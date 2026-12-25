@@ -59,7 +59,10 @@ export async function closePanelIfMobile(page: Page): Promise<void> {
 export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   await openPanelIfMobile(page);
   const planTab = page.getByRole('tab', { name: '일정' });
-  if ((await planTab.count()) > 0 && (await planTab.first().getAttribute('aria-selected')) !== 'true') {
+  if (
+    (await planTab.count()) > 0 &&
+    (await planTab.first().getAttribute('aria-selected')) !== 'true'
+  ) {
     await planTab.first().click();
   }
   const dayTab = page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${dayIndex}일차$`) });
@@ -134,7 +137,14 @@ export async function longPressMap(page: Page, dx = 0, dy = 0, holdMs = 900): Pr
         const el = document.elementFromPoint(x, y) as HTMLElement | null;
         if (!el) throw new Error('no element under long-press point');
         const mk = (type: string, withTouches: boolean) => {
-          const touch = new Touch({ identifier: 7, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+          const touch = new Touch({
+            identifier: 7,
+            target: el,
+            clientX: x,
+            clientY: y,
+            pageX: x,
+            pageY: y,
+          });
           return new TouchEvent(type, {
             bubbles: true,
             cancelable: true,
@@ -215,6 +225,7 @@ export async function deleteAllPoisInDay(page: Page): Promise<void> {
   for (let guard = 0; guard < 50 && (await buttons.count()) > 0; guard += 1) {
     await buttons.first().click();
     await page.getByRole('button', { name: '장소 삭제', exact: true }).click();
+    await page.getByTestId('poi-delete-confirm-confirm').click();
     await page.waitForTimeout(250);
   }
   await expect(buttons).toHaveCount(0);
@@ -281,6 +292,7 @@ export async function uploadTo(
 
 export async function deleteAttachmentRow(row: Locator): Promise<void> {
   await row.getByRole('button', { name: '삭제' }).click();
+  await row.page().getByTestId('trip-attachment-delete-confirm').click();
   await expect(row).toHaveCount(0);
 }
 
@@ -298,7 +310,9 @@ export async function stubWindowOpen(page: Page): Promise<void> {
 
 export async function lastOpenedUrl(page: Page): Promise<string> {
   await expect
-    .poll(() => page.evaluate(() => (window as Window & { __e2eOpenedUrl?: string }).__e2eOpenedUrl ?? ''))
+    .poll(() =>
+      page.evaluate(() => (window as Window & { __e2eOpenedUrl?: string }).__e2eOpenedUrl ?? ''),
+    )
     .not.toBe('');
   return page.evaluate(() => (window as Window & { __e2eOpenedUrl?: string }).__e2eOpenedUrl ?? '');
 }
@@ -323,8 +337,11 @@ export async function sweepE2eFiles(page: Page): Promise<number> {
     if (count === 0) return removed;
     for (let i = 0; i < count; i += 1) {
       const row = rows.first();
-      const fileName = ((await row.locator('span.font-semibold').first().textContent()) ?? '').trim();
-      if (!fileName.startsWith(e2ePrefix)) throw new Error('sweepE2eFiles: refusing to delete a non-[e2e] file');
+      const fileName = (
+        (await row.locator('span.font-semibold').first().textContent()) ?? ''
+      ).trim();
+      if (!fileName.startsWith(e2ePrefix))
+        throw new Error('sweepE2eFiles: refusing to delete a non-[e2e] file');
       await row.getByRole('button', { name: '삭제' }).click();
       const dialog = page.getByTestId('file-delete-confirm');
       await expect(dialog).toBeVisible();

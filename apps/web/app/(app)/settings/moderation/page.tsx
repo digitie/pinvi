@@ -1,12 +1,15 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { userApi } from '@pinvi/api-client';
 import type {
   ContentReportReasonCode,
   ContentReportRecord,
@@ -30,6 +33,24 @@ const REASON_OPTIONS: { value: ContentReportReasonCode; label: string }[] = [
   { value: 'safety', label: '안전 위험' },
   { value: 'other', label: '기타' },
 ];
+
+const TARGET_LABEL = Object.fromEntries(
+  TARGET_OPTIONS.map(({ value, label }) => [value, label]),
+) as Record<ContentReportTargetType, string>;
+
+const REASON_LABEL = Object.fromEntries(
+  REASON_OPTIONS.map(({ value, label }) => [value, label]),
+) as Record<ContentReportReasonCode, string>;
+
+const STATUS_LABEL: Record<ContentReportRecord['status'], string> = {
+  received: '접수',
+  reviewing: '검토 중',
+  hidden: '숨김',
+  taken_down: '내림',
+  rejected: '반려',
+  appealed: '이의 제기',
+  restored: '복구',
+};
 
 const APPEALABLE = new Set(['hidden', 'taken_down', 'rejected']);
 
@@ -78,7 +99,7 @@ export default function ModerationSettingsPage(
 }
 
 function useModerationSettingsPageModel() {
-  const [reports, setReports] = useState<ContentReportRecord[]>([]);
+  const [reports, setReports] = useState<ContentReportRecord[] | null>(null);
   const [targetType, setTargetType] = useState<ContentReportTargetType>('trip');
   const [targetId, setTargetId] = useState('');
   const [reasonCode, setReasonCode] = useState<ContentReportReasonCode>('privacy');
@@ -92,15 +113,16 @@ function useModerationSettingsPageModel() {
   const [saving, setSaving] = useState(false);
   const [appealing, setAppealing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const result = await userApi(apiClient).listContentReports(100);
       setReports(result.items);
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '신고 목록을 불러오지 못했습니다.');
+      setLoadError(publicErrorText(err, '신고 목록을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -139,9 +161,7 @@ function useModerationSettingsPageModel() {
       setLoading(true);
       await load();
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : '신고 실패',
-      );
+      setError(publicErrorText(err, err instanceof Error ? err.message : '신고 실패'));
     } finally {
       setSaving(false);
     }
@@ -163,7 +183,7 @@ function useModerationSettingsPageModel() {
       setLoading(true);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '이의제기 실패');
+      setError(publicErrorText(err, '이의제기 실패'));
     } finally {
       setAppealing(false);
     }
@@ -179,6 +199,7 @@ function useModerationSettingsPageModel() {
     evidenceNote,
     evidenceUrl,
     load,
+    loadError,
     loading,
     notice,
     onAppeal,
@@ -215,6 +236,7 @@ function ModerationSettingsPageView0({
     appealReportId,
     error,
     load,
+    loadError,
     loading,
     notice,
     reports,
@@ -236,7 +258,7 @@ function ModerationSettingsPageView0({
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -258,8 +280,8 @@ function ModerationSettingsPageView0({
               setLoading(true);
               void load();
             }}
-            disabled={loading}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            {...pendingProps(loading)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -271,6 +293,8 @@ function ModerationSettingsPageView0({
         </div>
         <SettingsList
           items={reports}
+          loadError={loadError}
+          onRetry={load}
           loading={loading}
           aria-label="신고 목록"
           rowKey={(row) => row.report_id}
@@ -280,8 +304,8 @@ function ModerationSettingsPageView0({
             <>
               <p className="font-mono text-sm text-ink">{row.target_id}</p>
               <p className="mt-1 text-sm text-muted">
-                {row.target_type} · {row.reason_code} · {row.status} · 접수{' '}
-                {formatDateTime(row.created_at)}
+                {TARGET_LABEL[row.target_type]} · {REASON_LABEL[row.reason_code]} ·{' '}
+                {STATUS_LABEL[row.status]} · 접수 {formatDateTime(row.created_at)}
               </p>
               {(row.resolution_summary ?? row.appeal_summary) && (
                 <p className="mt-1 text-sm text-body">
@@ -416,7 +440,7 @@ function ModerationSettingsPageSection0_0({
       </div>
       <button
         type="submit"
-        disabled={saving}
+        {...pendingProps(saving)}
         className={buttonClassName({ className: 'lg:col-start-2 lg:justify-self-start' })}
         data-testid="settings-moderation-submit"
       >
@@ -452,8 +476,15 @@ function ModerationSettingsPageSection0_1({
       />
       <div className="flex gap-2">
         <button
+          type="button"
+          onClick={() => setAppealReportId(null)}
+          className={buttonClassName({ variant: 'secondary' })}
+        >
+          취소
+        </button>
+        <button
           type="submit"
-          disabled={appealing}
+          {...pendingProps(appealing)}
           className={buttonClassName()}
           data-testid="settings-moderation-appeal-submit"
         >
@@ -463,13 +494,6 @@ function ModerationSettingsPageSection0_1({
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           )}
           제출
-        </button>
-        <button
-          type="button"
-          onClick={() => setAppealReportId(null)}
-          className={buttonClassName({ variant: 'secondary' })}
-        >
-          취소
         </button>
       </div>
     </form>

@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -107,7 +108,7 @@ export function ConflictDialog({
           data-testid="conflict-dialog-error"
           className="mb-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       <div className="overflow-hidden rounded-sm border border-hairline">

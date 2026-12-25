@@ -56,6 +56,7 @@ import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
 import { Button } from '@/components/admin/ui/button';
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 interface NavItem {
   href: string;
@@ -172,11 +173,11 @@ const ADMIN_MAIN_CONTENT_ID = 'admin-main-content';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'pinvi.admin.sidebar.collapsed';
 const ADMIN_AREA_FALLBACK = 'Pinvi 관리';
 const ADMIN_SHELL_LABELS = {
-  openMenu: 'Admin 메뉴 열기',
-  closeMenu: 'Admin 메뉴 닫기',
-  menu: 'Admin 메뉴',
-  collapseRail: 'Admin 메뉴 접기',
-  expandRail: 'Admin 메뉴 펼치기',
+  openMenu: '관리 메뉴 열기',
+  closeMenu: '관리 메뉴 닫기',
+  menu: '관리 메뉴',
+  collapseRail: '관리 메뉴 접기',
+  expandRail: '관리 메뉴 펼치기',
 };
 
 /** 메뉴에 없는 화면과 그 화면을 여는 메뉴. 제목의 영역과 선택 표시는 여는 메뉴를 따른다. */
@@ -417,7 +418,7 @@ function AdminGuardView3({ viewModel }: { viewModel: AdminGuardView3Model }) {
       <p>이 계정에는 관리 화면을 볼 권한이 없습니다.</p>
       <button
         type="button"
-        disabled={viewModel.loggingOut}
+        {...pendingProps(viewModel.loggingOut)}
         onClick={() => void viewModel.logout()}
         className="mt-3 underline"
       >

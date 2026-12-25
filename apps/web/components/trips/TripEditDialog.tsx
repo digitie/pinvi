@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useRef, useState } from 'react';
 import type { TripResponse, TripStatus, TripUpdate, TripVisibility } from '@pinvi/schemas';
 import {
@@ -177,7 +178,7 @@ export function TripEditDialog({
 
         {error && (
           <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
       </div>

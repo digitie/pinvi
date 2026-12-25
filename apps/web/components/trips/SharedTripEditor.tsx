@@ -1,7 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import type { TripResponse } from '@pinvi/schemas';
 import { useRef, useState } from 'react';
@@ -59,7 +62,7 @@ export function SharedTripEditor({
           onSaved(result);
           setSaved(true);
         } catch (err) {
-          setError(err instanceof ApiError ? err.message : '여행 정보를 저장하지 못했습니다.');
+          setError(publicErrorText(err, '여행 정보를 저장하지 못했습니다.'));
           setConflict(err instanceof ApiError && err.status === 409);
         } finally {
           requestPending.current = false;
@@ -87,7 +90,7 @@ export function SharedTripEditor({
           maxLength={200}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-3"
         />
       </label>
       <label className="block text-sm">
@@ -95,7 +98,7 @@ export function SharedTripEditor({
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className="mt-1 block w-full rounded-sm border border-hairline p-3"
+          className="mt-1 block w-full rounded-sm border border-muted p-3"
         />
       </label>
       <label className="block text-sm">
@@ -104,17 +107,22 @@ export function SharedTripEditor({
           maxLength={120}
           value={region}
           onChange={(e) => setRegion(e.target.value)}
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-3"
         />
       </label>
       <button
         type="submit"
-        disabled={saving || !title.trim()}
-        className="focus-ring min-h-11 rounded-sm bg-cta px-4 text-on-primary disabled:opacity-50"
+        disabled={!saving && !title.trim()}
+        {...pendingProps(saving)}
+        className="focus-ring min-h-11 rounded-sm bg-cta px-4 text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
       >
         {saving ? '저장 중…' : '여행 정보 저장'}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          <ErrorText>{error}</ErrorText>
+        </p>
+      )}
       {conflict && (
         <div className="space-y-2">
           <p className="text-sm">
@@ -122,7 +130,7 @@ export function SharedTripEditor({
           </p>
           <button
             type="button"
-            disabled={saving}
+            {...pendingProps(saving)}
             className="focus-ring min-h-11 border px-3"
             onClick={async () => {
               if (saving) return;
@@ -136,9 +144,7 @@ export function SharedTripEditor({
                 setRegion(view.trip.region_hint ?? '');
                 setConflict(false);
               } catch (err) {
-                setError(
-                  err instanceof ApiError ? err.message : '최신 정보를 불러오지 못했습니다.',
-                );
+                setError(publicErrorText(err, '최신 정보를 불러오지 못했습니다.'));
               } finally {
                 requestPending.current = false;
                 setSaving(false);

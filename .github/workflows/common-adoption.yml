@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
+          ref: b021bf742e74e126792864dd6e6c938caea79df2
           path: common
           persist-credentials: false
       - name: Check Common adoption
@@ -47,23 +47,27 @@ jobs:
           --ux apps/mobile
 
   migrations:
-    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@4a4c003ce2429293adf480b5cd91934ddc19978c
+    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@b021bf742e74e126792864dd6e6c938caea79df2
     with:
       name: migration-contract
-      common-ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
+      common-ref: b021bf742e74e126792864dd6e6c938caea79df2
+
+  # 배포한 migration이 바뀌거나 지워지면 막는다. 설정은 kor-travel-common.policy.toml이다.
+  policy:
+    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@b021bf742e74e126792864dd6e6c938caea79df2
 
   ledger:
-    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@4a4c003ce2429293adf480b5cd91934ddc19978c
+    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@b021bf742e74e126792864dd6e6c938caea79df2
     with:
       name: task-history
-      common-ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
+      common-ref: b021bf742e74e126792864dd6e6c938caea79df2
       config: .github/task-ledger.toml
 
   docs:
-    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@4a4c003ce2429293adf480b5cd91934ddc19978c
+    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@b021bf742e74e126792864dd6e6c938caea79df2
     with:
       name: documentation-policy
-      common-ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
+      common-ref: b021bf742e74e126792864dd6e6c938caea79df2
       # The step above runs Common's link validator with the journal fold location.
       link-check: false
       redaction-scope: docs

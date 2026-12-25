@@ -1323,3 +1323,55 @@ async def test_accounts_in_logs_follow_the_action_record_rule(
         lists
     )
     assert tags == {admin: set(), operator: both}
+
+
+async def test_action_past_its_lease_is_shown_as_unknown(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """결과를 적지 못하고 시한이 지난 작업: 개요, 감사 로그, 요청 흐름이 작업 이력처럼 "결과 모름"으로 보인다."""
+    admin = await _user(session_factory, ["user", "admin"])
+    request_id = str(uuid.uuid4())
+    keys = {}
+    async with session_factory() as db:
+        for name, lease in (("lost", -60), ("running", 600)):
+            keys[name] = _key()
+            await db.execute(
+                text(
+                    f"INSERT INTO {SCHEMA}.ops_action (actor, action_id, action, target_kind, "
+                    "target_id, tier, request_fingerprint, state, request_id, lease_until, "
+                    "attempt_token) VALUES (:actor, CAST(:key AS uuid), 'run.cancel', 'run', :run, "
+                    "1, 'fp', 'in_progress', :rid, now() + make_interval(secs => :lease), "
+                    "gen_random_uuid())"
+                ),
+                {
+                    "actor": admin,
+                    "key": keys[name],
+                    "run": str(uuid.uuid4()),
+                    "rid": request_id,
+                    "lease": lease,
+                },
+            )
+        await db.commit()
+    cookies = auth_cookies(admin)
+
+    async def data(path: str, **params: str) -> Any:
+        response = await client.get(f"/admin/ops/{path}", params=params, cookies=cookies)
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    recent = {x["action_id"]: x["result"] for x in (await data("overview"))["recent_actions"]}
+    assert recent[keys["lost"]] == "unknown"
+    assert keys["running"] not in recent
+
+    audit = {"source": "audit", "request_id": request_id}
+    logs = {x["detail"]["action_id"]: x for x in (await data("logs", **audit))["items"]}
+    assert logs[keys["lost"]]["level"] == "WARNING"
+    assert logs[keys["lost"]]["message"].endswith("→ unknown")
+    assert logs[keys["running"]]["level"] == "INFO"
+    assert logs[keys["running"]]["message"].endswith("→ in_progress")
+    warnings = (await data("logs", **audit, min_level="WARNING"))["items"]
+    assert [x["detail"]["action_id"] for x in warnings] == [keys["lost"]]
+
+    flow = {x["ref"]: x for x in (await data(f"timeline/{request_id}"))["items"]}
+    assert flow[keys["lost"]]["level"] == "WARNING"
+    assert flow[keys["running"]]["level"] == "INFO"

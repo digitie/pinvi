@@ -1,13 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { ButtonLink } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
-import { ApiError, authApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { authApi } from '@pinvi/api-client';
 import type { AttachmentLibraryItem } from '@pinvi/schemas';
 import { Download, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -27,6 +31,8 @@ export default function MyFilesPage() {
   const [items, setItems] = useState<AttachmentLibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  /** 한 번이라도 목록을 받았는가. 받기 전의 실패를 "파일 없음"으로 보이지 않는다. */
+  const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AttachmentLibraryItem | null>(null);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
@@ -37,6 +43,7 @@ export default function MyFilesPage() {
     const page = await authApi(apiClient).listFiles({ limit: 100 });
     setItems(page.items);
     setTotal(page.total);
+    setLoaded(true);
   };
 
   useEffect(() => {
@@ -46,7 +53,7 @@ export default function MyFilesPage() {
         await reload();
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : '파일을 불러오지 못했습니다.');
+          setError(publicErrorText(err, '파일을 불러오지 못했습니다.'));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -65,7 +72,7 @@ export default function MyFilesPage() {
       const res = await authApi(apiClient).fileDownloadUrl(attachmentId);
       window.open(res.download_url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '다운로드 링크를 만들지 못했습니다.');
+      setError(publicErrorText(err, '다운로드 링크를 만들지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -87,7 +94,7 @@ export default function MyFilesPage() {
       await authApi(apiClient).deleteFile(target.attachment_id);
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '삭제하지 못했습니다.');
+      setError(publicErrorText(err, '삭제하지 못했습니다.'));
     } finally {
       setBusyId(null);
       // 삭제에 성공하면 트리거(행 버튼)가 사라진다 — 포커스 복원 후보를 목록으로 바꾼다
@@ -103,7 +110,7 @@ export default function MyFilesPage() {
       <div>
         <h1 className="text-2xl font-bold text-ink">파일</h1>
         <p className="mt-1 text-sm text-muted">
-          {total.toLocaleString('ko-KR')}개
+          {loaded || loading ? `${total.toLocaleString('ko-KR')}개` : '개수를 확인하지 못했습니다'}
           {!loading && total > items.length
             ? ` · 최근 ${items.length.toLocaleString('ko-KR')}개 표시`
             : ''}
@@ -120,16 +127,16 @@ export default function MyFilesPage() {
           className="flex flex-wrap items-center gap-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="my-file-error"
         >
-          <span className="min-w-0">{error}</span>
+          <span className="min-w-0">
+            <ErrorText>{error}</ErrorText>
+          </span>
           <button
             type="button"
             onClick={() => {
               setError(null);
               setLoading(true);
               void reload()
-                .catch((err) =>
-                  setError(err instanceof ApiError ? err.message : '파일을 불러오지 못했습니다.'),
-                )
+                .catch((err) => setError(publicErrorText(err, '파일을 불러오지 못했습니다.')))
                 .finally(() => setLoading(false));
             }}
             className={buttonClassName({ variant: 'secondary', size: 'sm' })}
@@ -155,7 +162,7 @@ export default function MyFilesPage() {
             ))}
           </ul>
         </div>
-      ) : items.length === 0 ? (
+      ) : !loaded ? null : items.length === 0 ? (
         <div className="rounded-sm border border-hairline bg-canvas p-6">
           <p className="text-sm font-semibold text-ink">업로드한 파일이 없습니다.</p>
           <p className="mt-1 text-sm text-muted">
@@ -191,11 +198,15 @@ export default function MyFilesPage() {
                   <button
                     type="button"
                     onClick={() => void download(item.attachment_id)}
-                    disabled={busyId === item.attachment_id}
+                    {...pendingProps(busyId === item.attachment_id)}
                     aria-label="다운로드"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
                   >
-                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <PendingIcon
+                      pending={busyId === item.attachment_id}
+                      icon={Download}
+                      className="h-4 w-4"
+                    />
                   </button>
                   <button
                     type="button"

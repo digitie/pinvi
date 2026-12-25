@@ -1,8 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useEffect, useState } from 'react';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import { Button } from '@/components/ui/Button';
+import { publicFixedErrorText } from '@/lib/errorText';
 
 const apiClient = new ApiClient({
   baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
@@ -40,7 +42,7 @@ export function ResendVerificationButton({ email }: { email: string }) {
       setNotice(
         err instanceof ApiError && err.status === 429
           ? '잠시 후 다시 시도해 주세요. 재발송은 1분에 한 번만 가능합니다.'
-          : '재발송에 실패했어요. 잠시 후 다시 시도해 주세요.',
+          : publicFixedErrorText(err, '재발송에 실패했어요. 잠시 후 다시 시도해 주세요.'),
       );
     } finally {
       setLoading(false);
@@ -61,7 +63,7 @@ export function ResendVerificationButton({ email }: { email: string }) {
         {cooldown > 0 ? `다시 보내기 (${cooldown}초 후 가능)` : '인증 메일 다시 보내기'}
       </Button>
       <p className="min-h-[1.25rem] text-sm text-muted" role="status" aria-live="polite">
-        {notice}
+        {notice && <ErrorText>{notice}</ErrorText>}
       </p>
     </div>
   );

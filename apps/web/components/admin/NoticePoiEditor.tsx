@@ -1,15 +1,20 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { NoticePlan, NoticePoi, NoticePoiCreate, NoticePoiUpdate } from '@pinvi/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Edit3, Plus, Save, Trash2, X } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
-const inputClass = 'mt-0.5 w-full rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'mt-0.5 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 type PoiDraft = {
   day_index: string;
@@ -54,12 +59,19 @@ function draftFromPoi(poi: NoticePoi): PoiDraft {
   };
 }
 
+/** 확인 창에 적을 이름. 이름이 없는 자유 POI는 자리로 가리킨다. */
+function noticePoiName(poi: NoticePoi): string {
+  const name = poi.feature_snapshot?.name;
+  if (typeof name === 'string' && name) return name;
+  return poi.memo || poi.feature_id || `${poi.day_index}일차 ${poi.sort_order}번째 장소`;
+}
+
 function parseFeatureSnapshot(value: string): Record<string, unknown> {
   const trimmed = value.trim();
   if (!trimmed) return {};
   const parsed: unknown = JSON.parse(trimmed);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('feature snapshot은 JSON object여야 합니다.');
+    throw new Error('Feature 사본은 JSON 객체여야 합니다.');
   }
   return parsed as Record<string, unknown>;
 }
@@ -107,6 +119,9 @@ export function NoticePoiEditor({
   const [editing, setEditing] = useState<NoticePoi | null>(null);
   const [editDraft, setEditDraft] = useState<PoiDraft | null>(null);
   const [selectedAttachmentPoiId, setSelectedAttachmentPoiId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<NoticePoi | null>(null);
+  // 지운 장소의 단추는 사라진다. 그때 포커스를 돌려줄 자리다.
+  const sectionRef = useRef<HTMLElement | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -126,7 +141,7 @@ export function NoticePoiEditor({
       setError(null);
       await onReload();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'POI 추가에 실패했습니다.'),
+    onError: (err) => setError(adminErrorText(err, 'POI 추가에 실패했습니다.')),
   });
 
   const updateMutation = useMutation({
@@ -147,7 +162,7 @@ export function NoticePoiEditor({
       setEditDraft(null);
       await onReload();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'POI 저장에 실패했습니다.'),
+    onError: (err) => setError(adminErrorText(err, 'POI 저장에 실패했습니다.')),
   });
 
   const deleteMutation = useMutation({
@@ -159,7 +174,8 @@ export function NoticePoiEditor({
       setError(null);
       await onReload();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'POI 삭제에 실패했습니다.'),
+    onError: (err) => setError(adminErrorText(err, 'POI 삭제에 실패했습니다.')),
+    onSettled: () => setPendingDelete(null),
   });
 
   const startEdit = (poi: NoticePoi) => {
@@ -175,21 +191,21 @@ export function NoticePoiEditor({
     () => [
       {
         key: 'day',
-        header: 'day',
+        header: '일차',
         sortable: true,
         sortValue: (row) => row.day_index,
         cell: (row) => row.day_index,
       },
       {
         key: 'sort',
-        header: 'sort',
+        header: '순서',
         sortable: true,
         sortValue: (row) => row.sort_order,
         cell: (row) => <span className="font-mono text-xs">{row.sort_order}</span>,
       },
       {
         key: 'feature',
-        header: 'feature',
+        header: '장소',
         cell: (row) => row.feature_id ?? '자유 POI',
       },
       {
@@ -216,7 +232,7 @@ export function NoticePoiEditor({
               </button>
               <button
                 type="button"
-                onClick={() => deleteMutation.mutate(row)}
+                onClick={() => setPendingDelete(row)}
                 className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-error-text"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -226,7 +242,7 @@ export function NoticePoiEditor({
           ),
       },
     ],
-    [deleteMutation],
+    [],
   );
 
   const submitNew = (event: FormEvent<HTMLFormElement>) => {
@@ -258,7 +274,11 @@ export function NoticePoiEditor({
   const busy = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
 
   return (
-    <section className="space-y-4 rounded-sm border border-hairline bg-canvas p-4">
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      className="space-y-4 rounded-sm border border-hairline bg-canvas p-4 outline-hidden"
+    >
       <header>
         <h2 className="text-sm font-semibold text-ink">POI 편집</h2>
         <p className="mt-1 text-xs text-muted">
@@ -271,7 +291,7 @@ export function NoticePoiEditor({
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -284,22 +304,38 @@ export function NoticePoiEditor({
         <div className="md:col-span-6">
           <button
             type="submit"
-            disabled={busy}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+            disabled={!createMutation.isPending && busy}
+            {...pendingProps(createMutation.isPending)}
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-notice-poi-add"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <PendingIcon pending={createMutation.isPending} icon={Plus} className="h-4 w-4" />
             POI 추가
           </button>
         </div>
       </form>
 
       <AdminTable
+        received
+        allRows
         rows={plan.pois}
         columns={columns}
         rowKey={(row) => row.notice_poi_id}
         empty="등록된 POI가 없습니다."
         rowTestId={(row) => `admin-notice-poi-row-${row.notice_poi_id}`}
+      />
+      <AdminDeleteConfirm
+        open={pendingDelete != null}
+        title="이 장소를 추천 여행에서 삭제할까요?"
+        description={`${pendingDelete ? noticePoiName(pendingDelete) : ''} · 이 장소의 첨부도 함께 사라지며 되돌릴 수 없습니다.`}
+        confirmLabel="장소 삭제"
+        busy={deleteMutation.isPending}
+        onConfirm={() => {
+          if (pendingDelete) deleteMutation.mutate(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+        returnFocusRef={sectionRef}
+        testId="admin-notice-poi-delete"
       />
 
       {editing && editDraft && (
@@ -326,11 +362,12 @@ export function NoticePoiEditor({
           </div>
           <button
             type="submit"
-            disabled={busy}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50"
+            disabled={!updateMutation.isPending && busy}
+            {...pendingProps(updateMutation.isPending)}
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-notice-poi-save"
           >
-            <Save className="h-4 w-4" aria-hidden="true" />
+            <PendingIcon pending={updateMutation.isPending} icon={Save} className="h-4 w-4" />
             POI 저장
           </button>
         </form>
@@ -360,7 +397,7 @@ function PoiFields({
   return (
     <>
       <label className="block text-xs text-muted">
-        day
+        일차
         <input
           value={draft.day_index}
           onChange={(event) => update({ day_index: event.target.value })}
@@ -370,7 +407,7 @@ function PoiFields({
         />
       </label>
       <label className="block text-xs text-muted">
-        sort
+        순서
         <input
           value={draft.sort_order}
           onChange={(event) => update({ sort_order: event.target.value })}
@@ -388,7 +425,7 @@ function PoiFields({
         />
       </label>
       <label className="block text-xs text-muted md:col-span-2">
-        memo
+        메모
         <input
           value={draft.memo}
           onChange={(event) => update({ memo: event.target.value })}
@@ -399,7 +436,7 @@ function PoiFields({
       {!compact && (
         <>
           <label className="block text-xs text-muted">
-            budget
+            예산
             <input
               value={draft.budget_amount}
               onChange={(event) => update({ budget_amount: event.target.value })}
@@ -408,7 +445,7 @@ function PoiFields({
             />
           </label>
           <label className="block text-xs text-muted">
-            currency
+            통화
             <input
               value={draft.currency}
               onChange={(event) => update({ currency: event.target.value.toUpperCase() })}
@@ -425,7 +462,7 @@ function PoiFields({
             />
           </label>
           <label className="block text-xs text-muted">
-            marker color
+            마커 색
             <input
               value={draft.custom_marker_color}
               onChange={(event) => update({ custom_marker_color: event.target.value })}
@@ -434,7 +471,7 @@ function PoiFields({
             />
           </label>
           <label className="block text-xs text-muted">
-            marker icon
+            마커 아이콘
             <input
               value={draft.custom_marker_icon}
               onChange={(event) => update({ custom_marker_icon: event.target.value })}
@@ -443,7 +480,7 @@ function PoiFields({
             />
           </label>
           <label className="block text-xs text-muted md:col-span-6">
-            feature snapshot JSON
+            Feature 사본(JSON)
             <textarea
               value={draft.feature_snapshot}
               onChange={(event) => update({ feature_snapshot: event.target.value })}

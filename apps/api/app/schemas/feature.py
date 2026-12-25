@@ -22,7 +22,7 @@ from datetime import date as Date
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from app.core.coord_range import SERVICE_AREA_LAT_MAX
 from app.core.coord_source import CoordSource
@@ -63,12 +63,32 @@ class ExternalRef(BaseModel):
 
 
 class BBox(BaseModel):
-    """viewport bounding box."""
+    """viewport bounding box. `min_lon`…`max_lat`가 규약의 이름이고 `lng_*`, `lat_*`는 옛 이름이다."""
 
     lng_min: float = Field(ge=124.0, le=132.0)
     lat_min: float = Field(ge=33.0, le=43.0)
     lng_max: float = Field(ge=124.0, le=132.0)
     lat_max: float = Field(ge=33.0, le=43.0)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def min_lon(self) -> float:
+        return self.lng_min
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def min_lat(self) -> float:
+        return self.lat_min
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def max_lon(self) -> float:
+        return self.lng_max
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def max_lat(self) -> float:
+        return self.lat_max
 
     def as_tuple(self) -> tuple[float, float, float, float]:
         return (self.lng_min, self.lat_min, self.lng_max, self.lat_max)

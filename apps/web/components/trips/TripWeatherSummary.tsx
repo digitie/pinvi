@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { WeatherSourceInfo } from '@/components/weather/WeatherSourceInfo';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
@@ -8,6 +9,8 @@ import { weatherRefreshMessage } from '@/lib/weatherRefreshMessage';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { usePoiWeatherDetail, type PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
+import { publicFixedErrorText } from '@/lib/errorText';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   conditionFromText,
   conditionLabel,
@@ -478,8 +481,10 @@ function WeatherRefreshButton({
     setMessage(null);
     try {
       setMessage(weatherRefreshMessage(await onRefresh()));
-    } catch {
-      setMessage('날씨를 새로 고치지 못했습니다. 잠시 뒤 다시 시도하세요.');
+    } catch (err) {
+      setMessage(
+        publicFixedErrorText(err, '날씨를 새로 고치지 못했습니다. 잠시 뒤 다시 시도하세요.'),
+      );
     } finally {
       setBusy(false);
     }
@@ -489,11 +494,11 @@ function WeatherRefreshButton({
       <button
         type="button"
         onClick={() => void run()}
-        disabled={busy}
+        {...pendingProps(busy)}
         aria-label="날씨 새로고침"
         title="날씨 새로고침"
         aria-busy={busy}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
         data-testid="trip-weather-refresh"
       >
         {busy ? (
@@ -508,7 +513,7 @@ function WeatherRefreshButton({
           className="basis-full text-xs text-muted"
           data-testid="trip-weather-refresh-message"
         >
-          {message}
+          <ErrorText>{message}</ErrorText>
         </p>
       )}
     </>

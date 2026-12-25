@@ -126,7 +126,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
           accessibilityRole="button"
           accessibilityLabel="장소 정보 닫기"
           onPress={onClose}
-          className="absolute inset-0 bg-scrim/30"
+          className="absolute inset-0 bg-scrim-sheet"
         />
         <View
           className="max-h-[75%] rounded-t-lg border border-hairline bg-canvas px-4 pb-6 pt-3"
@@ -531,14 +531,14 @@ function HoursContent({
             <View
               key={day || text}
               testID={`place-sheet-hours-${day}`}
-              className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
+              className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary-tint-soft' : ''}`}
             >
               <View className="shrink-0 flex-row items-center gap-1.5">
                 <Text className={today ? 'text-sm font-semibold text-ink' : 'text-sm text-body'}>
                   {day}
                 </Text>
                 {today && (
-                  <Text className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-ink">
+                  <Text className="rounded-full bg-primary-tint px-1.5 py-0.5 text-xs font-semibold text-ink">
                     오늘
                   </Text>
                 )}

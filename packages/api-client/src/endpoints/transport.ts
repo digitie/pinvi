@@ -15,6 +15,7 @@ import {
 } from '@pinvi/schemas';
 import type { FuelProductCode, MobilityDataset, TransportLayer } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
+import { setViewport } from '../viewport';
 
 /** layer → PinVi 상세 경로 segment(Transport와 같은 복수 kebab). */
 export const TRANSPORT_LAYER_PATH: Record<TransportLayer, string> = {
@@ -66,13 +67,13 @@ export const transportApi = (client: ApiClient) => ({
       signal: opts?.signal,
     }),
 
-  /** bbox format: `lng_min,lat_min,lng_max,lat_max` — `featureApi.inBounds`와 같다. */
+  /** bbox format: `min_lon,min_lat,max_lon,max_lat` — `featureApi.inBounds`와 같다. */
   markersInBounds: (
     params: { bbox: string; zoom: number; layers: TransportLayer[]; limit?: number },
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     qs.set('layers', params.layers.join(','));
     if (params.limit) qs.set('limit', String(params.limit));
@@ -88,7 +89,11 @@ export const transportApi = (client: ApiClient) => ({
    * `points`가 비면 서버가 Transport를 부르지 않고 빈 `ok`를 준다.
    */
   markersNear: (
-    params: { points: ReadonlyArray<{ lon: number; lat: number }>; layers: TransportLayer[]; limit?: number },
+    params: {
+      points: ReadonlyArray<{ lon: number; lat: number }>;
+      layers: TransportLayer[];
+      limit?: number;
+    },
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
@@ -104,10 +109,11 @@ export const transportApi = (client: ApiClient) => ({
   },
 
   detail: (layer: TransportLayer, featureId: string, opts?: { signal?: AbortSignal }) =>
-    client.request(
-      `/transport/${TRANSPORT_LAYER_PATH[layer]}/${encodeURIComponent(featureId)}`,
-      { method: 'GET', schema: TransportDetailResponseSchema, signal: opts?.signal },
-    ),
+    client.request(`/transport/${TRANSPORT_LAYER_PATH[layer]}/${encodeURIComponent(featureId)}`, {
+      method: 'GET',
+      schema: TransportDetailResponseSchema,
+      signal: opts?.signal,
+    }),
 
   fuelPriceHistory: (
     featureId: string,

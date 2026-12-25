@@ -35,12 +35,12 @@ export function PlaceHours({
             {hours.week.map(({ day, text, today, timed }) => (
               <li
                 key={day || text}
-                className={`flex items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
+                className={`flex items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary-tint-soft' : ''}`}
               >
                 <span className={today ? 'shrink-0 font-semibold text-ink' : 'shrink-0 text-body'}>
                   {day}
                   {today && (
-                    <span className="ml-1.5 inline-block rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-ink">
+                    <span className="ml-1.5 inline-block rounded-full bg-primary-tint px-1.5 py-0.5 text-xs font-semibold text-ink">
                       오늘
                     </span>
                   )}

@@ -1,39 +1,40 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EyeOff, Gavel, Loader2, RefreshCw, RotateCcw, Send, Trash2, XCircle } from 'lucide-react';
-import {
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminContentReportListParams,
-} from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminContentReportListParams } from '@pinvi/api-client';
 import type { AdminContentReportRecord, ContentModerationActionType } from '@pinvi/schemas';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
-  { value: 'received', label: 'received' },
-  { value: 'reviewing', label: 'reviewing' },
-  { value: 'hidden', label: 'hidden' },
-  { value: 'taken_down', label: 'taken_down' },
-  { value: 'rejected', label: 'rejected' },
-  { value: 'appealed', label: 'appealed' },
-  { value: 'restored', label: 'restored' },
+  { value: 'received', label: codeLabel('received') },
+  { value: 'reviewing', label: codeLabel('reviewing') },
+  { value: 'hidden', label: codeLabel('hidden') },
+  { value: 'taken_down', label: codeLabel('taken_down') },
+  { value: 'rejected', label: codeLabel('rejected') },
+  { value: 'appealed', label: codeLabel('appealed') },
+  { value: 'restored', label: codeLabel('restored') },
 ] as const;
 
 const TARGET_OPTIONS = [
   { value: '', label: '대상 전체' },
-  { value: 'trip', label: 'trip' },
-  { value: 'comment', label: 'comment' },
-  { value: 'attachment', label: 'attachment' },
-  { value: 'share_link', label: 'share_link' },
+  { value: 'trip', label: codeLabel('trip') },
+  { value: 'comment', label: codeLabel('comment') },
+  { value: 'attachment', label: codeLabel('attachment') },
+  { value: 'share_link', label: codeLabel('share_link') },
 ] as const;
 
 const ACTION_LABEL: Record<Exclude<ContentModerationActionType, 'appeal'>, string> = {
@@ -49,7 +50,7 @@ type StatusFilter = Exclude<(typeof STATUS_OPTIONS)[number]['value'], ''>;
 type TargetFilter = Exclude<(typeof TARGET_OPTIONS)[number]['value'], ''>;
 
 const textareaClass =
-  'min-h-24 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-24 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';
@@ -70,7 +71,7 @@ function availableActions(item: AdminContentReportRecord): ModerationAction[] {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -85,13 +86,16 @@ export default function AdminModerationPage() {
   const [resolutionSummary, setResolutionSummary] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('contentReports', { key: 'created_at', order: 'desc' });
+
   const params = useMemo<AdminContentReportListParams>(
     () => ({
       status: statusFilter ? (statusFilter as StatusFilter) : undefined,
       targetType: targetFilter ? (targetFilter as TargetFilter) : undefined,
       pageSize: 100,
+      ...sort.params,
     }),
-    [statusFilter, targetFilter],
+    [statusFilter, targetFilter, sort.params],
   );
 
   const reportsQuery = useQuery({
@@ -128,16 +132,13 @@ export default function AdminModerationPage() {
   });
 
   const error =
-    (reportsQuery.isError &&
-      (reportsQuery.error instanceof ApiError
-        ? reportsQuery.error.message
-        : '신고 목록 조회에 실패했습니다.')) ||
     (actionMutation.isError &&
-      (actionMutation.error instanceof ApiError
-        ? actionMutation.error.message
-        : actionMutation.error instanceof Error
+      adminErrorText(
+        actionMutation.error,
+        actionMutation.error instanceof Error
           ? actionMutation.error.message
-          : '신고 조치에 실패했습니다.')) ||
+          : '신고 조치에 실패했습니다.',
+      )) ||
     null;
 
   const selectAction = (report: AdminContentReportRecord, action: ModerationAction) => {
@@ -151,13 +152,13 @@ export default function AdminModerationPage() {
   const columns: AdminTableColumn<AdminContentReportRecord>[] = [
     {
       key: 'target',
-      header: 'target',
+      header: '대상',
       sortable: true,
-      sortValue: (item) => `${item.target_type}:${item.target_id}`,
+      sortKey: 'target_type',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.target_id}</div>
-          <div className="text-xs text-muted">{item.target_type}</div>
+          <div className="text-xs text-muted">{codeLabel(item.target_type)}</div>
         </div>
       ),
     },
@@ -165,10 +166,10 @@ export default function AdminModerationPage() {
       key: 'reason',
       header: '사유',
       sortable: true,
-      sortValue: (item) => item.reason_code,
+      sortKey: 'reason_code',
       cell: (item) => (
         <div>
-          <div>{item.reason_code}</div>
+          <div>{codeLabel(item.reason_code)}</div>
           <div className="max-w-sm truncate text-xs text-muted">{item.reason_text}</div>
         </div>
       ),
@@ -177,21 +178,18 @@ export default function AdminModerationPage() {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'reporter',
-      header: 'reporter',
-      sortable: true,
-      sortValue: (item) => item.reporter_user_id ?? '',
+      header: '신고자',
       cell: (item) => <span className="font-mono text-xs">{item.reporter_user_id ?? '-'}</span>,
     },
     {
       key: 'created',
       header: '접수',
       sortable: true,
-      sortValue: (item) => new Date(item.created_at).getTime(),
+      sortKey: 'created_at',
       cell: (item) => formatDateTime(item.created_at),
     },
     {
@@ -234,8 +232,8 @@ export default function AdminModerationPage() {
         <button
           type="button"
           onClick={() => void reportsQuery.refetch()}
-          disabled={reportsQuery.isFetching}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+          {...pendingProps(reportsQuery.isFetching)}
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {reportsQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -285,25 +283,26 @@ export default function AdminModerationPage() {
         </FilterField>
       </FilterBar>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={reportsQuery.data?.items ?? []}
-          loading={reportsQuery.isLoading}
+          {...tableLoad(reportsQuery, '신고 목록을 불러오지 못했습니다')}
           rowKey={(row) => row.report_id}
           rowTestId={(row) => `admin-moderation-row-${row.report_id}`}
         />
 
         {selectedReport && (
-          <Section title="Moderation 조치">
+          <Section title="신고 조치">
             <form className="grid gap-3" onSubmit={submitAction}>
               <div className="font-mono text-xs text-muted">{selectedReport.report_id}</div>
               <label className="grid gap-1 text-sm font-semibold text-ink">
-                Action
+                조치
                 <select
                   value={selectedAction}
                   onChange={(event) => setSelectedAction(event.target.value as ModerationAction)}
-                  className="h-10 rounded-sm border border-hairline px-3 text-sm"
+                  className="h-10 rounded-sm border border-admin-control-line px-3 text-sm"
                 >
                   {availableActions(selectedReport).map((action) => (
                     <option key={action} value={action}>
@@ -334,9 +333,16 @@ export default function AdminModerationPage() {
               </label>
               <div className="flex gap-2">
                 <button
+                  type="button"
+                  onClick={() => setSelectedReport(null)}
+                  className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+                >
+                  취소
+                </button>
+                <button
                   type="submit"
-                  disabled={actionMutation.isPending}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+                  {...pendingProps(actionMutation.isPending)}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
                   data-testid="admin-moderation-action-submit"
                 >
                   {actionMutation.isPending ? (
@@ -345,13 +351,6 @@ export default function AdminModerationPage() {
                     <Send className="h-4 w-4" aria-hidden="true" />
                   )}
                   적용
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedReport(null)}
-                  className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-                >
-                  취소
                 </button>
               </div>
             </form>

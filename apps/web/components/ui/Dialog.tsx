@@ -122,7 +122,7 @@ export function Dialog({
         data-testid={testId}
         overlayProps={{
           'data-testid': testId + '-backdrop',
-          className: 'fixed inset-0 z-modal bg-scrim/50',
+          className: 'fixed inset-0 z-modal bg-scrim-modal',
           onPointerDown: (event) => {
             if (busy) event.preventDefault();
           },
@@ -132,7 +132,7 @@ export function Dialog({
         }}
         className={`fixed left-1/2 z-modal flex max-h-[88dvh] min-w-0 -translate-x-1/2 flex-col overflow-hidden border border-hairline bg-canvas shadow-overlay outline-hidden ${
           sheet
-            ? 'bottom-0 top-auto w-full max-w-full translate-y-0 rounded-t-md sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-md'
+            ? 'bottom-0 top-auto w-full max-w-full translate-y-0 rounded-t-md pb-[env(safe-area-inset-bottom)] sm:bottom-auto sm:pb-0 sm:top-1/2 sm:-translate-y-1/2 sm:rounded-md'
             : 'top-1/2 w-[calc(100%-2rem)] max-w-full -translate-y-1/2 rounded-md'
         } ${SIZE[size]}`}
       >
@@ -159,7 +159,7 @@ export function Dialog({
               disabled={busy && !closeWhileBusy}
               aria-label={closeWhileBusy ? '취소하고 닫기' : '닫기'}
               data-testid={testId + '-close'}
-              className="focus-ring -mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors duration-normal ease-pinvi hover:bg-surface-soft hover:text-ink disabled:cursor-not-allowed"
+              className="focus-ring -mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted transition-[color,background-color,border-color,outline-color] duration-normal ease-pinvi hover:bg-surface-soft hover:text-ink disabled:cursor-not-allowed"
             >
               <X className="size-5" aria-hidden="true" />
             </button>

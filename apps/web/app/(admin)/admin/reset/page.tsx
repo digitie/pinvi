@@ -1,13 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 export default function AdminResetPage() {
   const queryClient = useQueryClient();
@@ -28,9 +32,7 @@ export default function AdminResetPage() {
     statusQuery.error.status === 404;
   const error =
     statusQuery.isError && !unavailable
-      ? statusQuery.error instanceof ApiError
-        ? statusQuery.error.message
-        : 'reset 상태 조회에 실패했습니다.'
+      ? adminErrorText(statusQuery.error, '초기화 상태를 불러오지 못했습니다.')
       : null;
 
   const resetMutation = useMutation({
@@ -46,11 +48,11 @@ export default function AdminResetPage() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(error instanceof ApiError ? error.message : 'reset dry-run에 실패했습니다.');
+      setMutationError(adminErrorText(error, '초기화 모의 실행에 실패했습니다.'));
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.auditAll() });
-      setMutationNotice(`reset dry-run 감사 로그 #${result.audit_log_id} 기록 완료`);
+      setMutationNotice(`초기화 모의 실행 감사 기록 #${result.audit_log_id} 기록 완료`);
     },
   });
 
@@ -66,7 +68,7 @@ export default function AdminResetPage() {
   return (
     <AdminPage
       title="DB 리셋"
-      description="개발/스테이징 전용 dry-run"
+      description="개발·스테이징 전용 모의 실행"
       actions={
         <button
           type="button"
@@ -81,24 +83,24 @@ export default function AdminResetPage() {
     >
       {unavailable ? (
         <p className="rounded-sm border border-hairline bg-surface-soft p-4 text-sm text-muted">
-          reset route가 비활성화되어 있습니다.
+          초기화 경로가 꺼져 있습니다.
         </p>
       ) : (
-        <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_28rem]">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_28rem]">
           <div className="space-y-3 rounded-sm border border-hairline bg-canvas p-4 text-sm">
             {error && (
               <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-                {error}
+                <ErrorText>{error}</ErrorText>
               </p>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
-              <dt className="text-muted">environment</dt>
+              <dt className="text-muted">환경</dt>
               <dd data-testid="admin-reset-environment">{status?.environment ?? '—'}</dd>
-              <dt className="text-muted">mode</dt>
+              <dt className="text-muted">방식</dt>
               <dd>{status?.mode ?? '—'}</dd>
-              <dt className="text-muted">target</dt>
+              <dt className="text-muted">대상</dt>
               <dd>{status?.target_schemas.join(', ') ?? '—'}</dd>
-              <dt className="text-muted">confirm</dt>
+              <dt className="text-muted">확인 문구</dt>
               <dd className="font-mono">{status?.confirm_phrase ?? 'RESET'}</dd>
             </dl>
           </div>
@@ -121,7 +123,7 @@ export default function AdminResetPage() {
               <textarea
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                 rows={3}
                 data-testid="admin-reset-reason"
               />
@@ -141,7 +143,7 @@ export default function AdminResetPage() {
                 className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
                 data-testid="admin-reset-error"
               >
-                {mutationError}
+                <ErrorText>{mutationError}</ErrorText>
               </p>
             )}
             {mutationNotice && (
@@ -154,12 +156,12 @@ export default function AdminResetPage() {
             )}
             <button
               type="submit"
-              disabled={resetMutation.isPending}
-              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+              {...pendingProps(resetMutation.isPending)}
+              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
               data-testid="admin-reset-run"
             >
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              dry-run
+              <PendingIcon pending={resetMutation.isPending} icon={Play} className="h-3.5 w-3.5" />
+              모의 실행
             </button>
           </form>
         </section>

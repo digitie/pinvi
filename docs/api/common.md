@@ -12,7 +12,7 @@
 >   `{"data": {...}}`. `data.items`/`data.<plural>`/`data.rows` 변형은 폐기.
 > - **페이지네이션**: 사용자 대면 list는 **cursor**. Admin/S3 continuation은 예외로
 >   각 문서에 명문.
-> - **좌표**: `{"lon": .., "lat": ..}` (lng-first, 6자리). WebSocket 포함
+> - **좌표**: `{"lon": .., "lat": ..}` (lon-first, 6자리). WebSocket 포함
 >   전 구간 동일. `[lng,lat]`/`{lat,lng}`/평면/GeoJSON 변형 폐기.
 > - **datetime**: ISO 8601 `+09:00`(KST). admin 포함 통일.
 > - **id 필드**: `<entity>_id`. 현재 사용자 객체는 `data.user`.
@@ -36,7 +36,7 @@
 | 로컬 dev (Docker smoke) | `http://127.0.0.1:12805`    |
 | 운영                    | `https://pinvi.example.com` |
 
-OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`.
+OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`. 운영(`PINVI_ENVIRONMENT=production`)에서는 두 화면이 404이고 `/openapi.json`만 있다.
 
 ## 2. 응답 형식
 
@@ -134,7 +134,8 @@ CLI / 외부 도구가 access를 직접 사용하려면 `Authorization: Bearer <
 - DB: `timestamptz` (UTC 저장)
 - 응용 변환: KST (`Asia/Seoul`) — Python `zoneinfo`
 - 응답 JSON: ISO 8601 + offset, 예: `"2026-05-25T14:30:00+09:00"`
-- 요청 입력: ISO 8601 (offset 포함 권장). offset 없으면 KST로 해석.
+- 요청 입력: ISO 8601 + offset. offset이 없으면 422다(운영 화면의 실행 기록은 400 `INSTANT_OFFSET_REQUIRED`). 날씨의 `asof`만
+  offset 없이 받아 KST로 읽는다.
 
 ### 4.2 좌표
 
@@ -143,7 +144,7 @@ CLI / 외부 도구가 access를 직접 사용하려면 `Authorization: Bearer <
   GeoJSON `{"type": "Point", "coordinates": [127.0, 37.5]}`.
 - 응답 좌표 정밀도: 소수점 4자리 (~10m) — 사용자 위치(SPEC V8 O-3)는 4자리 제한,
   POI feature 좌표는 6자리 가능.
-- bbox: `{"sw": [lng, lat], "ne": [lng, lat]}` 또는 query `sw_lng,sw_lat,ne_lng,ne_lat`.
+- 지도 범위: query `min_lon`, `min_lat`, `max_lon`, `max_lat`. 옛 `bbox=min_lon,min_lat,max_lon,max_lat`(한 문자열, 경도가 먼저)도 받는다.
 
 ### 4.3 위치 감사
 
@@ -219,10 +220,10 @@ Content-Type: application/json
 `/admin/{resource}` 목록 endpoint는 SPEC V8 M-9 검색 문법 사용:
 
 ```http
-GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
+GET /admin/users?q=email:gmail.com+-status:disabled&sort=created_at&order=desc&page=1
 ```
 
-자세히는 [admin.md](./admin.md) §검색.
+자세히는 [admin.md](./admin.md) §검색. 목록마다 고를 수 있는 정렬은 같은 문서의 "목록 정렬"에 있다.
 
 ## 8. Rate Limit
 
@@ -315,6 +316,8 @@ bool·문자열 숫자·실수·0·음수·UUID가 아닌 키와 비정규 UUID 
   `https://pinvi.example.com`만 둔다.
 - 운영 `PINVI_CORS_ALLOWED_ORIGINS`는 정확히
   `["https://pinvi.example.com"]`로 설정한다. wildcard(`*`) 금지.
+- 관리 화면을 별도 주소로 열면 그 주소는 `PINVI_ADMIN_WEB_ORIGIN`에 넣는다. 이 origin에는 파일 올리기
+  (`PUT /storage/uploads/…`)만, 쿠키 없이 허용한다. 위 목록에는 넣지 않는다.
 - credential cookie를 쓰므로 `Access-Control-Allow-Credentials: true`와 wildcard
   origin을 함께 쓰면 안 된다.
 

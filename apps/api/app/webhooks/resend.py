@@ -18,6 +18,7 @@ from starlette.datastructures import Headers
 from app.core.config import settings
 from app.core.deps import DbSession
 from app.core.logging import get_logger
+from app.core.openapi import RESEND, declares_security
 from app.core.time import parse_iso_datetime
 from app.services.email_deliverability import (
     apply_resend_event_to_queue,
@@ -146,6 +147,7 @@ def _parse_event_time(value: Any) -> datetime | None:
 
 
 @router.post("", status_code=status.HTTP_200_OK)
+@declares_security(RESEND)
 async def resend_webhook(request: Request, db: DbSession) -> dict[str, bool]:
     payload = await request.body()
     webhook_secret = settings.pinvi_resend_webhook_secret.strip()

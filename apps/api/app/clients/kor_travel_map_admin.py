@@ -536,6 +536,14 @@ class KorTravelMapAdminClient:
         )
 
     @staticmethod
+    def _put_sort_params(params: dict[str, Any], sort: str | None, order: str | None) -> None:
+        """Map 정렬 규약 — `sort`를 보낼 때만 `order`도 보낸다(`order`만 보내면 422)."""
+        if sort is None:
+            return
+        params["sort"] = sort
+        params["order"] = order or "asc"
+
+    @staticmethod
     def _put_sequence_params(
         params: dict[str, Any],
         key: str,
@@ -780,6 +788,8 @@ class KorTravelMapAdminClient:
         parent_job_id: str | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        sort: str | None = None,
+        order: str | None = None,
     ) -> dict[str, Any]:
         """canonical import-job root timeline envelope를 반환한다."""
         params: dict[str, Any] = {"kind": "import_job", "page_size": page_size}
@@ -791,6 +801,7 @@ class KorTravelMapAdminClient:
             params["parent_job_id"] = parent_job_id
         if cursor:
             params["cursor"] = cursor
+        self._put_sort_params(params, sort, order)
         return self._payload(
             await self._send(
                 "GET",
@@ -894,6 +905,8 @@ class KorTravelMapAdminClient:
         q: str | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        sort: str | None = None,
+        order: str | None = None,
     ) -> dict[str, Any]:
         """GET /v1/ops/dedup-reviews — 읽기 전용 principal로 후보 목록 조회."""
         params: dict[str, Any] = {"page_size": page_size}
@@ -910,6 +923,7 @@ class KorTravelMapAdminClient:
             params["q"] = q
         if cursor:
             params["cursor"] = cursor
+        self._put_sort_params(params, sort, order)
         return self._payload(
             await self._send_ops_observability_read("/v1/ops/dedup-reviews", params=params)
         )
@@ -949,6 +963,8 @@ class KorTravelMapAdminClient:
         feature_id: str | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        sort: str | None = None,
+        order: str | None = None,
     ) -> dict[str, Any]:
         """GET /v1/ops/consistency/issues — integrity issue 목록 envelope 반환."""
         params: dict[str, Any] = {"page_size": page_size}
@@ -966,6 +982,7 @@ class KorTravelMapAdminClient:
             params["feature_id"] = feature_id
         if cursor:
             params["cursor"] = cursor
+        self._put_sort_params(params, sort, order)
         return self._payload(
             await self._send_ops_observability_read(
                 "/v1/ops/consistency/issues",
@@ -997,6 +1014,8 @@ class KorTravelMapAdminClient:
         severity_max: str | None = None,
         page_size: int = 50,
         cursor: str | None = None,
+        sort: str | None = None,
+        order: str | None = None,
     ) -> dict[str, Any]:
         """GET /v1/ops/consistency/reports — consistency report 목록 envelope 반환."""
         params: dict[str, Any] = {"page_size": page_size}
@@ -1004,6 +1023,7 @@ class KorTravelMapAdminClient:
             params["severity_max"] = severity_max
         if cursor:
             params["cursor"] = cursor
+        self._put_sort_params(params, sort, order)
         return self._payload(
             await self._send_ops_observability_read(
                 "/v1/ops/consistency/reports",

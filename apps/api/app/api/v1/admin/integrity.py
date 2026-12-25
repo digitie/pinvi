@@ -23,8 +23,13 @@ from app.schemas.admin import (
     AdminIntegrityIssuesResponse,
 )
 from app.schemas.envelope import Envelope
-from app.services.admin_app_integrity import list_pinvi_app_integrity_issue_page
+from app.services.admin_app_integrity import (
+    list_pinvi_app_integrity_issue_page,
+    sorted_pinvi_app_integrity_issues,
+)
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_integrity_merge import IntegrityCursorError, merge_integrity_issues
+from app.services.admin_sorts import AdminConsistencyReportSort, AdminIntegritySort, SortOrder
 
 router = APIRouter(prefix="/admin/integrity", tags=["admin"])
 _INTEGRITY_CURSOR_PREFIX = "pinvi-integrity:"
@@ -55,8 +60,68 @@ async def list_integrity_issues(
     feature_id: Annotated[str | None, Query()] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    sort: Annotated[AdminIntegritySort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminIntegrityIssuesResponse]:
     """Return kor-travel-map issues and Pinvi app-owned integrity issues."""
+    if sort is not None:
+        filters: dict[str, str | None] = {
+            "status_filter": status_filter,
+            "severity": severity,
+            "violation_type": violation_type,
+            "provider": provider,
+            "dataset_key": dataset_key,
+            "feature_id": feature_id,
+        }
+
+        async def fetch_upstream(
+            upstream_cursor: str | None,
+        ) -> tuple[list[AdminIntegrityIssueRecord], str | None]:
+            with map_ops_errors(message_subject="kor_travel_map integrity issue"):
+                payload = await admin_client.list_integrity_issues(
+                    **filters,
+                    page_size=page_size,
+                    cursor=upstream_cursor,
+                    sort=sort,
+                    order=order,
+                )
+            return (
+                _validate_items(
+                    payload,
+                    AdminIntegrityIssueRecord,
+                    "kor_travel_map integrity issue item 형식이 올바르지 않습니다.",
+                ),
+                next_cursor(_meta(payload)),
+            )
+
+        app_issues: list[AdminIntegrityIssueRecord] = []
+        if source != "kor_travel_map":
+            app_issues = await sorted_pinvi_app_integrity_issues(
+                db, **filters, sort=sort, order=order
+            )
+        try:
+            merged = await merge_integrity_issues(
+                app_issues,
+                fetch_upstream if source != "pinvi_app" else None,
+                sort=sort,
+                order=order,
+                page_size=page_size,
+                cursor=cursor,
+            )
+        except IntegrityCursorError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "code": "INVALID_CURSOR",
+                    "message": "정합성 issue cursor가 지금 정렬과 맞지 않습니다.",
+                },
+            ) from exc
+        return Envelope.of(
+            AdminIntegrityIssuesResponse(
+                items=merged.items, page_size=page_size, next_cursor=merged.next_cursor
+            )
+        )
+
     app_items: list[AdminIntegrityIssueRecord] = []
     upstream_items: list[AdminIntegrityIssueRecord] = []
     app_next_cursor: str | None = None
@@ -214,6 +279,8 @@ async def list_consistency_reports(
     severity_max: Annotated[str | None, Query(pattern="^(OK|WARN|ERROR)$")] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    sort: Annotated[AdminConsistencyReportSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminConsistencyReportsResponse]:
     """kor-travel-map `/v1/ops/consistency/reports` proxy."""
     with map_ops_errors(message_subject="kor_travel_map consistency report"):
@@ -221,6 +288,8 @@ async def list_consistency_reports(
             severity_max=severity_max,
             page_size=page_size,
             cursor=cursor,
+            sort=sort,
+            order=order,
         )
     return Envelope.of(
         AdminConsistencyReportsResponse(

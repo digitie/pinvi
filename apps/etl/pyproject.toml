@@ -10,7 +10,7 @@ license = "GPL-3.0-or-later"
 # 올릴 때는 `uv lock --upgrade-package dagster==<ver> ...`로 lock을 갱신한다 —
 # 공유 Dagster plane에서 code-server는 host보다 새 dagster를 돌리면 안 된다.
 dependencies = [
-  "kor-travel-common[dagster,ops] @ git+https://github.com/digitie/kor-travel-common.git@7f6f163744504348d6eaf96652534814764de77f#subdirectory=packages/py/kor-travel-common",
+  "kor-travel-common[dagster,ops] @ git+https://github.com/digitie/kor-travel-common.git@5c0c9b51655e06290fd283132fae2468b701a2de#subdirectory=packages/py/kor-travel-common",
   "dagster>=1.9",
   "dagster-webserver>=1.9",
   # instance storage를 PostgreSQL로 둔다(`apps/etl/dagster.yaml`).

@@ -22,6 +22,7 @@ from app.schemas.dsr import (
 )
 from app.schemas.envelope import Envelope
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminDsrSort, SortOrder
 from app.services.dsr_requests import (
     DsrRequestNotFoundError,
     DsrRequestTransitionError,
@@ -54,6 +55,8 @@ async def list_admin_dsr_requests(
     ] = None,
     overdue: bool | None = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    sort: Annotated[AdminDsrSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[DsrRequestListResponse]:
     result = await list_dsr_requests(
         db,
@@ -61,6 +64,8 @@ async def list_admin_dsr_requests(
         request_type=request_type,
         overdue=overdue,
         page_size=page_size,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(result)
 

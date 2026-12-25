@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { RetentionSummary } from '@kor-travel/ui/storage';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import {
@@ -11,7 +13,8 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/admin-api';
-import { adminApi, ApiError } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi } from '@pinvi/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
@@ -146,7 +149,7 @@ function StorageRetentionPanelView0Part0({
       )}
       {error && (
         <p role="alert" className="text-sm text-error-text">
-          {error instanceof ApiError ? error.message : '정리 작업을 확인하지 못했습니다.'} 상태를
+          <ErrorText>{adminErrorText(error, '정리 작업을 확인하지 못했습니다.')}</ErrorText> 상태를
           다시 확인한 뒤 재시도해 주세요.
         </p>
       )}
@@ -170,7 +173,8 @@ function StorageRetentionPanelView0Part0({
       <button
         type="button"
         className={buttonClassName({ variant: 'ghost' })}
-        disabled={summary.isFetching || run.isPending}
+        disabled={!summary.isFetching && run.isPending}
+        {...pendingProps(summary.isFetching)}
         onClick={() => void summary.refetch()}
       >
         상태 새로고침
@@ -205,7 +209,7 @@ function StorageRetentionPanelView0Part0({
             <button
               type="button"
               className={buttonClassName({ variant: 'danger' })}
-              disabled={run.isPending}
+              {...pendingProps(run.isPending)}
               onClick={() => run.mutate()}
               data-testid="storage-retention-confirm-confirm"
             >
@@ -229,7 +233,7 @@ function StorageRetentionPanelView0Part0Part0({
       <label className="block text-sm">
         첨부 정리 사유
         <textarea
-          className="mt-1 block min-h-20 w-full rounded-sm border border-hairline p-3"
+          className="mt-1 block min-h-20 w-full rounded-sm border border-admin-control-line p-3"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={1000}
@@ -239,7 +243,7 @@ function StorageRetentionPanelView0Part0Part0({
       <label className="block text-sm">
         첨부 정리 확인 문구: DELETE EXPIRED FILES
         <input
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-admin-control-line px-3"
           value={phrase}
           onChange={(e) => setPhrase(e.target.value)}
           disabled={run.isPending}

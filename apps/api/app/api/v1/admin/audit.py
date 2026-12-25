@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
 from kortravelcommon import hash_chain
+from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,13 @@ from app.core.rbac import AdminActor, require_role
 from app.models.audit import AdminAuditLog, LocationAccessLog
 from app.schemas.admin import AdminAuditEntry, AdminLocationAuditEntry
 from app.schemas.envelope import Envelope
+from app.services.admin_sorts import (
+    AdminAuditSort,
+    AdminLocationAuditSort,
+    SortOrder,
+    admin_audit_order,
+    admin_location_audit_order,
+)
 from app.services.location_audit import location_log_payload, previous_content_hash
 
 router = APIRouter(prefix="/admin/audit", tags=["admin"])
@@ -27,9 +34,11 @@ async def list_audit_log(
     _admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     limit: int = 50,
+    sort: Annotated[AdminAuditSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[AdminAuditEntry]]:
     result = await db.execute(
-        select(AdminAuditLog).order_by(AdminAuditLog.log_id.desc()).limit(limit)
+        select(AdminAuditLog).order_by(*admin_audit_order(sort, order)).limit(limit)
     )
     rows = list(result.scalars())
     return Envelope.of([_to_entry(r) for r in rows])
@@ -83,9 +92,11 @@ async def list_location_audit_log(
     db: DbSession,
     response: Response,
     user_id: uuid.UUID | None = None,
-    from_: Annotated[datetime | None, Query(alias="from")] = None,
-    to: datetime | None = None,
+    from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    to: AwareDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    sort: Annotated[AdminLocationAuditSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[AdminLocationAuditEntry]]:
     filters: list[Any] = []
     if user_id is not None:
@@ -98,7 +109,7 @@ async def list_location_audit_log(
     stmt = (
         select(LocationAccessLog)
         .where(*filters)
-        .order_by(LocationAccessLog.log_id.desc())
+        .order_by(*admin_location_audit_order(sort, order))
         .limit(limit)
     )
     result = await db.execute(stmt)
@@ -132,6 +143,7 @@ def _to_location_entry(r: LocationAccessLog) -> AdminLocationAuditEntry:
         purpose=r.purpose,
         lat_masked=_mask_coord(r.lat),
         lng_masked=_mask_coord(r.lng),
+        lon_masked=_mask_coord(r.lng),
         request_id=r.request_id,
         ip_hash=r.ip_hash,
         prev_hash=r.prev_hash,

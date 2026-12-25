@@ -1,12 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { type GeoCandidate, geoCandidateAddressLabel } from '@/lib/geoCandidateAddressLabel';
-import { ApiError, geoApi } from '@pinvi/api-client';
+import { geoApi } from '@pinvi/api-client';
 import { Loader2 } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
@@ -90,7 +92,7 @@ export function TripManualPoiDialog({
       } catch (err) {
         if (!active) return;
         if (isAbortError(err)) return;
-        setGeoError(err instanceof ApiError ? err.message : '주소를 확인하지 못했습니다.');
+        setGeoError(publicErrorText(err, '주소를 확인하지 못했습니다.'));
       } finally {
         if (active) setGeoLoading(false);
       }
@@ -180,7 +182,7 @@ export function TripManualPoiDialog({
 
         {error && (
           <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
       </div>
@@ -225,7 +227,7 @@ function PickedAddress({
         <div className="flex items-center justify-between gap-2">
           {error && (
             <p role="alert" className="text-xs text-error-text">
-              {error}
+              <ErrorText>{error}</ErrorText>
             </p>
           )}
           {/* `loading`은 버튼을 disabled로 만들어 초점을 잃는다. 조회 중에는 모양과 상태만 바꾼다. */}

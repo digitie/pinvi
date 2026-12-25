@@ -44,7 +44,7 @@ from app.clients.kor_travel_map import (
 from app.clients.kor_travel_transport import OptionalKorTravelTransportClientDep
 from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.clients.naver_local import NaverLocalClient, NaverLocalClientDep
-from app.core.bbox import MAX_ZOOM, MIN_ZOOM, parse_bbox
+from app.core.bbox import MAX_ZOOM, MIN_ZOOM, ViewportQuery, parse_bbox
 from app.core.config import settings
 from app.core.consent_deps import assert_location_consent, require_location_consent
 from app.core.coord_range import (
@@ -563,7 +563,7 @@ async def features_in_bounds(
     _current_user: CurrentUserId,
     client: KorTravelMapHttpClientDep,
     forest: OptionalDirectPlacesDep,
-    bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
+    bbox: ViewportQuery,
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     kinds: Annotated[list[FeatureKind] | None, Query()] = None,
     category_groups: Annotated[
@@ -1327,7 +1327,10 @@ async def get_feature_weather(
     weather_client: OptionalKorTravelWeatherDetailClientDep,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
     lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
-    asof: Annotated[datetime | None, Query()] = None,
+    asof: Annotated[
+        datetime | None,
+        Query(description="기준 시각. offset이 없으면 한국 시각(Asia/Seoul)으로 읽는다."),
+    ] = None,
 ) -> Envelope[FeatureWeatherCard]:
     """이미 표시 중인 장소 좌표를 사용한다. ID는 응답 상관키로만 사용한다."""
     if weather_client is None:

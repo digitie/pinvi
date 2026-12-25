@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import {
   DependencyHealthList,
   OpsStatusPanels,
@@ -11,7 +13,6 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useId, type ReactNode } from 'react';
 import { z } from 'zod';
-import { ApiError } from '@pinvi/api-client';
 import { Button } from '@/components/admin/ui/button';
 import { opsList } from '@/lib/admin-ops-pipeline';
 import { canReadOps, useAdminIdentity } from '@/lib/admin-identity';
@@ -36,10 +37,6 @@ const dependencySchema = z.object({
   ),
 }) satisfies z.ZodType<{ items: OpsDependencyStatus[] }>;
 const panelsSchema = opsList<OpsStatusPanelList>('items');
-function message(error: unknown, fallback: string) {
-  return error instanceof ApiError ? error.message : fallback;
-}
-
 function useOpsRead<T>(path: string, schema: z.ZodType<T>) {
   const scope = useId();
   return useQuery({
@@ -83,7 +80,9 @@ function DependencyHealthContent() {
   if (query.isError)
     return (
       <p role="alert" className="text-sm text-error-text">
-        {message(query.error, '의존 서비스 상태를 불러오지 못했습니다.')}{' '}
+        <ErrorText>
+          {adminErrorText(query.error, '의존 서비스 상태를 불러오지 못했습니다.')}
+        </ErrorText>{' '}
         <Button variant="outline" onClick={() => void query.refetch()}>
           다시 시도
         </Button>
@@ -105,7 +104,9 @@ export function PinviStatusPanels() {
         items={query.data?.data.items ?? null}
         meta={query.data?.meta}
         loading={query.isPending}
-        error={query.isError ? message(query.error, '운영 요약을 불러오지 못했습니다.') : null}
+        error={
+          query.isError ? adminErrorText(query.error, '운영 요약을 불러오지 못했습니다.') : null
+        }
         onRetry={() => void query.refetch()}
       />
     </div>
@@ -120,7 +121,9 @@ function SystemResourcesContent() {
         data={query.data?.data ?? null}
         meta={query.data?.meta}
         loading={query.isPending}
-        error={query.isError ? message(query.error, '자원 상태를 불러오지 못했습니다.') : null}
+        error={
+          query.isError ? adminErrorText(query.error, '자원 상태를 불러오지 못했습니다.') : null
+        }
         onRetry={() => void query.refetch()}
       />
     </div>

@@ -20,6 +20,8 @@ scrape_configs:
 
   - job_name: pinvi-api
     metrics_path: /metrics
+    authorization:
+      credentials_file: /tmp/pinvi-metrics-token
     static_configs:
       - targets:
           - app-api:8000

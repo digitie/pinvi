@@ -1,10 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
 import { NoticePoiEditor } from '@/components/admin/NoticePoiEditor';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { NoticePlan, NoticePlanCreate, NoticePlanUpdate } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
@@ -12,7 +16,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-const inputClass = 'mt-0.5 w-full rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'mt-0.5 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 type PlanDraft = {
   slug: string;
@@ -104,6 +108,7 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
   const [draft, setDraft] = useState<PlanDraft>(emptyDraft);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const planQuery = useQuery({
     queryKey: planId ? queryKeys.admin.noticePlan(planId) : ['admin', 'notice-plan', 'new'],
@@ -148,8 +153,7 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
         router.replace(`/admin/notice-plans/${saved.notice_plan_id}`);
       }
     },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : '추천 여행을 저장하지 못했습니다.'),
+    onError: (err) => setError(adminErrorText(err, '추천 여행을 저장하지 못했습니다.')),
   });
 
   const deleteMutation = useMutation({
@@ -158,8 +162,8 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
       await invalidate();
       router.replace('/admin/notice-plans');
     },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : '추천 여행을 삭제하지 못했습니다.'),
+    onError: (err) => setError(adminErrorText(err, '추천 여행을 삭제하지 못했습니다.')),
+    onSettled: () => setConfirmDelete(false),
   });
 
   const update = (patch: Partial<PlanDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
@@ -189,6 +193,8 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
   return {
     renderBranch: 'render2' as const,
     busy,
+    confirmDelete,
+    setConfirmDelete,
     deleteMutation,
     draft,
     error,
@@ -222,9 +228,7 @@ function NoticePlanEditorView1({ viewModel }: { viewModel: NoticePlanEditorView1
   return (
     <AdminPage title="추천 여행 편집">
       <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-        {planQuery.error instanceof ApiError
-          ? planQuery.error.message
-          : '추천 여행을 불러오지 못했습니다.'}
+        <ErrorText>{adminErrorText(planQuery.error, '추천 여행을 불러오지 못했습니다.')}</ErrorText>
       </p>
     </AdminPage>
   );
@@ -235,11 +239,12 @@ type NoticePlanEditorView2Model = Extract<
   { renderBranch: 'render2' }
 >;
 function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2Model }) {
-  const { error, isNew, message, plan, reload } = viewModel;
+  const { confirmDelete, deleteMutation, error, isNew, message, plan, reload, setConfirmDelete } =
+    viewModel;
   return (
     <AdminPage
       title={isNew ? '추천 여행 생성' : '추천 여행 편집'}
-      description="Pinvi-native 큐레이션과 kor-travel-map import 결과를 운영자가 편집합니다."
+      description="직접 쓴 추천 여행과 kor-travel-map에서 가져온 추천 여행을 편집합니다."
       actions={
         <Link
           href="/admin/notice-plans"
@@ -255,7 +260,7 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -264,7 +269,17 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
       {plan && (
         <>
           <NoticePoiEditor plan={plan} onReload={reload} />
-          <NoticeAttachmentPanel planId={plan.notice_plan_id} title="Plan 첨부" />
+          <NoticeAttachmentPanel planId={plan.notice_plan_id} title="추천 여행 첨부" />
+          <AdminDeleteConfirm
+            open={confirmDelete}
+            title="이 추천 여행을 삭제할까요?"
+            description={`${plan.title} · 안의 장소와 첨부도 함께 사라지며 되돌릴 수 없습니다. 이미 복사해 간 여행은 그대로 남습니다.`}
+            confirmLabel="추천 여행 삭제"
+            busy={deleteMutation.isPending}
+            onConfirm={() => deleteMutation.mutate()}
+            onCancel={() => setConfirmDelete(false)}
+            testId="admin-notice-plan-delete"
+          />
         </>
       )}
     </AdminPage>
@@ -274,7 +289,7 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
 function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditorView2Model }) {
   const {
     busy,
-    deleteMutation,
+    setConfirmDelete,
     draft,
     isCanonicalPlan,
     isNew,
@@ -287,12 +302,12 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
     <form onSubmit={submit} className="space-y-4 rounded-sm border border-hairline bg-canvas p-4">
       {isCanonicalPlan && (
         <p className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-muted">
-          Map에서 가져온 필드는 refresh로만 갱신됩니다. 여기에서는 공개 상태만 바꿀 수 있습니다.
+          Map에서 가져온 필드는 새로 가져올 때만 바뀝니다. 여기에서는 공개 상태만 바꿀 수 있습니다.
         </p>
       )}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label className="block text-xs text-muted">
-          slug
+          주소 이름(slug)
           <input
             value={draft.slug}
             onChange={(event) => update({ slug: event.target.value })}
@@ -302,7 +317,7 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
           />
         </label>
         <label className="block text-xs text-muted">
-          category
+          분류
           <input
             value={draft.category}
             onChange={(event) => update({ category: event.target.value })}
@@ -384,8 +399,9 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={busy}
-          className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50"
+          disabled={!saveMutation.isPending && busy}
+          {...pendingProps(saveMutation.isPending)}
+          className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-notice-save"
         >
           {saveMutation.isPending ? (
@@ -399,14 +415,14 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
           <button
             type="button"
             disabled={busy}
-            onClick={() => deleteMutation.mutate()}
+            onClick={() => setConfirmDelete(true)}
             className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold text-error-text disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             삭제
           </button>
         )}
-        {plan && <span className="self-center text-xs text-muted">version {plan.version}</span>}
+        {plan && <span className="self-center text-xs text-muted">버전 {plan.version}</span>}
       </div>
     </form>
   );

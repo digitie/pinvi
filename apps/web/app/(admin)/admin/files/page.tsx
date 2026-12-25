@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText, adminFixedErrorText } from '@/lib/errorText';
 import {
   StorageObjectList,
   StorageObjectName,
@@ -9,10 +11,11 @@ import {
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
-import { ApiError, adminApi } from '@pinvi/api-client';
+import { adminApi } from '@pinvi/api-client';
 import type { AdminFileStorageSettings, AttachmentLibraryItem } from '@pinvi/schemas';
-import { Download, Loader2, Save, Trash2 } from 'lucide-react';
+import { Download, Save, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 // T-356: 필터 툴바에 이어 삭제 다이얼로그까지 admin 프리미티브로 전환했다. `AdminButton`
 // 별칭은 기존 호출부를 그대로 두기 위해 유지한다(앱 공용 `Button` import는 제거됨).
@@ -34,6 +37,8 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { PendingIcon } from '@/components/PendingIcon';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -83,29 +88,46 @@ function useAdminFilesPageModel() {
   const [pendingDelete, setPendingDelete] = useState<AttachmentLibraryItem | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [deleteReasonError, setDeleteReasonError] = useState<string | null>(null);
+  const latestLoadRef = useRef(0);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const fileSectionRef = useRef<HTMLDivElement | null>(null);
   const deleteReasonRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const loadFiles = async () => {
-    const page = await adminApi(apiClient).listFiles({
-      q: q.trim() || undefined,
-      scope: scope || undefined,
-      limit: 100,
-    });
-    setItems(page.items);
-    setTotal(page.total);
-  };
+  const sort = useServerSort('files', { key: 'created_at', order: 'desc' }, (next) => {
+    void applyFilter(next);
+  });
+
+  // 정렬이나 필터를 잇달아 바꾸면 늦게 온 앞의 결과는 성공이든 실패든 버린다.
+  async function loadFiles(order = sort.params) {
+    const turn = ++latestLoadRef.current;
+    try {
+      const page = await adminApi(apiClient).listFiles({
+        q: q.trim() || undefined,
+        scope: scope || undefined,
+        limit: 100,
+        ...order,
+      });
+      if (turn !== latestLoadRef.current) return;
+      setItems(page.items);
+      setTotal(page.total);
+      setListState('ready');
+    } catch (err) {
+      if (turn === latestLoadRef.current) setListState(storageListState(false, err ?? true));
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
+    const turn = ++latestLoadRef.current;
     const admin = adminApi(apiClient);
     Promise.all([admin.listFiles({ limit: 100 }), admin.getFileSettings()])
       .then(([filePage, nextSettings]) => {
         if (cancelled) return;
-        setListState('ready');
-        setItems(filePage.items);
-        setTotal(filePage.total);
+        if (turn === latestLoadRef.current) {
+          setListState('ready');
+          setItems(filePage.items);
+          setTotal(filePage.total);
+        }
         setSettings(nextSettings);
         setSettingsDraft({
           attachment_max_upload_bytes: String(nextSettings.attachment_max_upload_bytes),
@@ -115,8 +137,13 @@ function useAdminFilesPageModel() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError('파일 정보와 전역 용량 정책을 불러오지 못했습니다. 페이지를 새로고침하세요.');
-          setListState(storageListState(false, err ?? true));
+          setError(
+            adminFixedErrorText(
+              err,
+              '파일 정보와 전역 용량 정책을 불러오지 못했습니다. 페이지를 새로고침하세요.',
+            ),
+          );
+          if (turn === latestLoadRef.current) setListState(storageListState(false, err ?? true));
         }
       });
     return () => {
@@ -124,16 +151,11 @@ function useAdminFilesPageModel() {
     };
   }, []);
 
-  const applyFilter = async () => {
+  async function applyFilter(order = sort.params) {
     setListState('loading');
     setError(null);
-    try {
-      await loadFiles();
-      setListState('ready');
-    } catch (err) {
-      setListState(storageListState(false, err ?? true));
-    }
-  };
+    await loadFiles(order);
+  }
 
   const download = async (attachmentId: string) => {
     setBusyId(attachmentId);
@@ -142,7 +164,7 @@ function useAdminFilesPageModel() {
       const res = await adminApi(apiClient).fileDownloadUrl(attachmentId);
       window.open(res.download_url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '다운로드 링크를 만들지 못했습니다.');
+      setError(adminErrorText(err, '다운로드 링크를 만들지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -176,7 +198,7 @@ function useAdminFilesPageModel() {
       setPendingDelete(null);
     } catch (err) {
       // 실패하면 다이얼로그를 열어 둔 채 원인을 그 안에서 알린다(입력 보존).
-      setDeleteReasonError(err instanceof ApiError ? err.message : '삭제하지 못했습니다.');
+      setDeleteReasonError(adminErrorText(err, '삭제하지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -195,7 +217,7 @@ function useAdminFilesPageModel() {
       setSettings(updated);
       setSettingsReason('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '설정을 저장하지 못했습니다.');
+      setError(adminErrorText(err, '설정을 저장하지 못했습니다.'));
     } finally {
       setSettingsBusy(false);
     }
@@ -205,6 +227,8 @@ function useAdminFilesPageModel() {
     {
       key: 'file',
       header: '파일',
+      sortable: true,
+      sortKey: 'original_filename',
       cell: (row) => (
         <StorageObjectName
           kind="file"
@@ -232,7 +256,6 @@ function useAdminFilesPageModel() {
       key: 'created_at',
       header: '등록',
       sortable: true,
-      sortValue: (row) => new Date(row.created_at).getTime(),
       cell: (row) => new Date(row.created_at).toLocaleString('ko-KR'),
     },
     {
@@ -243,11 +266,15 @@ function useAdminFilesPageModel() {
           <button
             type="button"
             onClick={() => void download(row.attachment_id)}
-            disabled={busyId === row.attachment_id}
+            {...pendingProps(busyId === row.attachment_id)}
             aria-label="다운로드"
-            className="rounded-sm p-2 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+            className="rounded-sm p-2 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <PendingIcon
+              pending={busyId === row.attachment_id}
+              icon={Download}
+              className="h-4 w-4"
+            />
           </button>
           <button
             type="button"
@@ -292,6 +319,7 @@ function useAdminFilesPageModel() {
     settingsBusy,
     settingsDraft,
     settingsReason,
+    sort,
     total,
   };
 }
@@ -313,11 +341,16 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
     scope,
     setQ,
     setScope,
+    sort,
     total,
   } = viewModel;
   return (
     <AdminSettingsPage section="storage" title="파일 관리" description="여행/날짜/POI 첨부 관리">
-      {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
+      {error && (
+        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+          <ErrorText>{error}</ErrorText>
+        </p>
+      )}
 
       <AdminFilesPageSection0_0 viewModel={viewModel} />
 
@@ -351,7 +384,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
           <FilterActions>
             <AdminButton
               variant="outline"
-              onClick={applyFilter}
+              onClick={() => applyFilter()}
               data-testid="admin-files-search-submit"
             >
               검색
@@ -367,12 +400,14 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
             state={listState}
             size={{ bytes: (row) => row.byte_size, format: formatBytes }}
             empty="파일이 없습니다."
-            onRetry={viewModel.settings ? applyFilter : undefined}
+            onRetry={viewModel.settings ? () => applyFilter() : undefined}
           >
             <AdminTable
               columns={columns}
+              serverSort={sort.serverSort}
               rows={items}
               rowKey={(row) => row.attachment_id}
+              received
               empty="파일이 없습니다."
             />
           </StorageObjectList>
@@ -411,7 +446,7 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
               value={settingsDraft[key]}
               onChange={(e) => setSettingsDraft((prev) => ({ ...prev, [key]: e.target.value }))}
               inputMode="numeric"
-              className="h-10 w-full rounded-sm border border-hairline px-3"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3"
               data-testid={`admin-file-setting-${key}`}
             />
             {settings && (
@@ -430,15 +465,12 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
           <button
             type="button"
             onClick={saveSettings}
-            disabled={settingsBusy || settingsReason.trim().length < 1}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+            disabled={!settingsBusy && settingsReason.trim().length < 1}
+            {...pendingProps(settingsBusy)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-file-settings-save"
           >
-            {settingsBusy ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Save className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PendingIcon pending={settingsBusy} icon={Save} className="h-4 w-4" />
             저장
           </button>
         </div>

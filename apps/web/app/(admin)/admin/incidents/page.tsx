@@ -1,17 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import {
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminSecurityIncidentListParams,
-} from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys, type AdminSecurityIncidentListParams } from '@pinvi/api-client';
 import type { AdminSecurityIncidentRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,32 +25,33 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { codeLabel, nextActionLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
-  { value: 'detected', label: 'detected' },
-  { value: 'triage', label: 'triage' },
-  { value: 'notification_decision', label: 'notification_decision' },
-  { value: 'reported', label: 'reported' },
-  { value: 'closed', label: 'closed' },
+  { value: 'detected', label: codeLabel('detected') },
+  { value: 'triage', label: codeLabel('triage') },
+  { value: 'notification_decision', label: codeLabel('notification_decision') },
+  { value: 'reported', label: codeLabel('reported') },
+  { value: 'closed', label: codeLabel('closed') },
 ] as const;
 
 const SEVERITY_OPTIONS = [
-  { value: '', label: 'severity 전체' },
-  { value: 'low', label: 'low' },
-  { value: 'medium', label: 'medium' },
-  { value: 'high', label: 'high' },
-  { value: 'critical', label: 'critical' },
+  { value: '', label: '심각도 전체' },
+  { value: 'low', label: codeLabel('low') },
+  { value: 'medium', label: codeLabel('medium') },
+  { value: 'high', label: codeLabel('high') },
+  { value: 'critical', label: codeLabel('critical') },
 ] as const;
 
 const OVERDUE_OPTIONS = [
-  { value: '', label: 'SLA 전체' },
-  { value: 'cpo_review', label: 'CPO review overdue' },
-  { value: 'external_report', label: '72h report overdue' },
+  { value: '', label: '처리 기한 전체' },
+  { value: 'cpo_review', label: '책임자 검토 마감 지남' },
+  { value: 'external_report', label: '72시간 신고 마감 지남' },
 ] as const;
 
 const ACTION_LABEL = {
-  triage: 'Triage',
+  triage: '분류',
   decision: '판정',
   notify: '통지',
   report: '신고',
@@ -62,10 +63,9 @@ type StatusFilter = Exclude<(typeof STATUS_OPTIONS)[number]['value'], ''>;
 type SeverityFilter = Exclude<(typeof SEVERITY_OPTIONS)[number]['value'], ''>;
 type OverdueFilter = Exclude<(typeof OVERDUE_OPTIONS)[number]['value'], ''>;
 
-const inputClass =
-  'h-10 rounded-sm border border-hairline px-3 text-sm outline-hidden focus:border-primary';
+const inputClass = 'h-10 rounded-sm border border-admin-control-line px-3 text-sm focus-ring';
 const textareaClass =
-  'min-h-24 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-24 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';
@@ -96,7 +96,7 @@ function ActionIcon({ action }: { action: IncidentAction }) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -133,14 +133,17 @@ function useAdminIncidentsPageModel() {
   const [closureNote, setClosureNote] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('securityIncidents', { key: 'detected_at', order: 'desc' });
+
   const params = useMemo<AdminSecurityIncidentListParams>(
     () => ({
       status: statusFilter ? (statusFilter as StatusFilter) : undefined,
       severity: severityFilter ? (severityFilter as SeverityFilter) : undefined,
       overdue: overdueFilter ? (overdueFilter as OverdueFilter) : undefined,
       pageSize: 100,
+      ...sort.params,
     }),
-    [overdueFilter, severityFilter, statusFilter],
+    [overdueFilter, severityFilter, statusFilter, sort.params],
   );
 
   const incidentsQuery = useQuery({
@@ -161,7 +164,7 @@ function useAdminIncidentsPageModel() {
         access_reason: createReason.trim(),
       }),
     onSuccess: (incident) => {
-      setNotice(`${incident.incident_id} incident를 등록했습니다.`);
+      setNotice(`${incident.incident_id} 사고를 등록했습니다.`);
       setSummary('');
       setCreateReason('');
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.securityIncidentsAll() });
@@ -170,7 +173,7 @@ function useAdminIncidentsPageModel() {
 
   const actionMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedIncident) throw new Error('incident가 선택되지 않았습니다.');
+      if (!selectedIncident) throw new Error('사고를 선택하지 않았습니다.');
       const reason = actionReason.trim();
       if (selectedAction === 'triage') {
         return adminApi(apiClient).triageSecurityIncident(selectedIncident.incident_id, {
@@ -207,7 +210,7 @@ function useAdminIncidentsPageModel() {
       });
     },
     onSuccess: (incident) => {
-      setNotice(`${incident.incident_id} incident를 ${ACTION_LABEL[selectedAction]} 처리했습니다.`);
+      setNotice(`${incident.incident_id} 사고를 ${ACTION_LABEL[selectedAction]} 처리했습니다.`);
       setSelectedIncident(null);
       setActionReason('');
       setDecisionReason('');
@@ -220,18 +223,10 @@ function useAdminIncidentsPageModel() {
   });
 
   const error =
-    (incidentsQuery.isError &&
-      (incidentsQuery.error instanceof ApiError
-        ? incidentsQuery.error.message
-        : 'incident 목록 조회에 실패했습니다.')) ||
     (createMutation.isError &&
-      (createMutation.error instanceof ApiError
-        ? createMutation.error.message
-        : 'incident 등록에 실패했습니다.')) ||
+      adminErrorText(createMutation.error, '사고를 등록하지 못했습니다.')) ||
     (actionMutation.isError &&
-      (actionMutation.error instanceof ApiError
-        ? actionMutation.error.message
-        : 'incident 조치에 실패했습니다.')) ||
+      adminErrorText(actionMutation.error, '사고 조치를 처리하지 못했습니다.')) ||
     null;
 
   const selectAction = (incident: AdminSecurityIncidentRecord, action: IncidentAction) => {
@@ -250,9 +245,9 @@ function useAdminIncidentsPageModel() {
   const columns: AdminTableColumn<AdminSecurityIncidentRecord>[] = [
     {
       key: 'incident',
-      header: 'incident',
+      header: '사고',
       sortable: true,
-      sortValue: (item) => item.incident_id,
+      sortKey: 'detected_at',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.incident_id}</div>
@@ -262,31 +257,29 @@ function useAdminIncidentsPageModel() {
     },
     {
       key: 'severity',
-      header: 'severity',
+      header: '심각도',
       sortable: true,
-      sortValue: (item) => item.severity,
-      cell: (item) => item.severity,
+      cell: (item) => codeLabel(item.severity),
     },
     {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'affected',
       header: '영향',
       sortable: true,
-      sortValue: (item) => item.affected_user_count,
+      sortKey: 'affected_user_count',
       cell: (item) => item.affected_user_count.toLocaleString('ko-KR'),
       align: 'right',
     },
     {
       key: 'due',
-      header: 'due',
+      header: '기한',
       sortable: true,
-      sortValue: (item) => new Date(item.external_report_due_at).getTime(),
+      sortKey: 'external_report_due_at',
       cell: (item) => (
         <div>
           <div className={item.cpo_review_overdue ? 'text-error-text' : undefined}>
@@ -300,10 +293,8 @@ function useAdminIncidentsPageModel() {
     },
     {
       key: 'next',
-      header: 'next',
-      sortable: true,
-      sortValue: (item) => item.next_action,
-      cell: (item) => item.next_action,
+      header: '다음 단계',
+      cell: (item) => nextActionLabel(item.next_action),
     },
     {
       key: 'actions',
@@ -350,6 +341,7 @@ function useAdminIncidentsPageModel() {
     affectedCount,
     closureNote,
     columns,
+    sort,
     createMutation,
     createReason,
     createSeverity,
@@ -399,6 +391,7 @@ type AdminIncidentsPageView0Model = Extract<
 function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageView0Model }) {
   const {
     columns,
+    sort,
     error,
     incidentsQuery,
     notice,
@@ -413,13 +406,13 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
   return (
     <AdminPage
       title="보안 사고"
-      description="PIPA incident CPO review, subject notification, KISA/PIPC report workflow."
+      description="개인정보 사고의 보호책임자 검토, 정보주체 통지, 기관 신고 절차."
       actions={
         <button
           type="button"
           onClick={() => void incidentsQuery.refetch()}
-          disabled={incidentsQuery.isFetching}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+          {...pendingProps(incidentsQuery.isFetching)}
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {incidentsQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -435,7 +428,7 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
       )}
       {error && <ErrorBox message={error} />}
 
-      {/* 전환 전에는 라벨이 없고 첫 option 문구(`상태 전체`/`severity 전체`/`SLA 전체`)가
+      {/* 전환 전에는 라벨이 없고 첫 option 문구(`상태 전체`/`심각도 전체`/`SLA 전체`)가
           라벨 대신이었다 — 값을 고르는 순간 그 문구가 사라져 무슨 칸인지 알 수 없었다.
           option 문구·값은 그대로 두고 가시 라벨만 얹는다. */}
       <FilterBar>
@@ -470,7 +463,7 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField htmlFor="admin-incidents-overdue-filter" label="SLA">
+        <FilterField htmlFor="admin-incidents-overdue-filter" label="처리 기한">
           <NativeSelect
             id="admin-incidents-overdue-filter"
             value={overdueFilter}
@@ -487,12 +480,13 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
         </FilterField>
       </FilterBar>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-4">
           <AdminTable
             columns={columns}
+            serverSort={sort.serverSort}
             rows={incidentsQuery.data?.items ?? []}
-            loading={incidentsQuery.isLoading}
+            {...tableLoad(incidentsQuery, '사고 목록을 불러오지 못했습니다')}
             rowKey={(row) => row.incident_id}
             rowTestId={(row) => `admin-incidents-row-${row.incident_id}`}
           />
@@ -526,7 +520,7 @@ function AdminIncidentsPageSection0_0({ viewModel }: { viewModel: AdminIncidents
     summary,
   } = viewModel;
   return (
-    <Section title="새 incident">
+    <Section title="새 사고">
       <form className="grid gap-3" onSubmit={submitCreate}>
         <label className="grid gap-1 text-sm font-semibold text-ink">
           유형
@@ -538,7 +532,7 @@ function AdminIncidentsPageSection0_0({ viewModel }: { viewModel: AdminIncidents
           />
         </label>
         <label className="grid gap-1 text-sm font-semibold text-ink">
-          Severity
+          심각도
           <select
             value={createSeverity}
             onChange={(event) => setCreateSeverity(event.target.value as SeverityFilter)}
@@ -552,7 +546,7 @@ function AdminIncidentsPageSection0_0({ viewModel }: { viewModel: AdminIncidents
           </select>
         </label>
         <label className="grid gap-1 text-sm font-semibold text-ink">
-          Source
+          출처
           <input
             value={source}
             onChange={(event) => setSource(event.target.value)}
@@ -561,7 +555,7 @@ function AdminIncidentsPageSection0_0({ viewModel }: { viewModel: AdminIncidents
           />
         </label>
         <label className="grid gap-1 text-sm font-semibold text-ink">
-          Summary
+          요약
           <input
             value={summary}
             onChange={(event) => setSummary(event.target.value)}
@@ -592,8 +586,8 @@ function AdminIncidentsPageSection0_0({ viewModel }: { viewModel: AdminIncidents
         </label>
         <button
           type="submit"
-          disabled={createMutation.isPending}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+          {...pendingProps(createMutation.isPending)}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-incidents-create"
         >
           {createMutation.isPending ? (
@@ -637,7 +631,7 @@ function AdminIncidentsPageSection0_1({ viewModel }: { viewModel: AdminIncidents
       <form className="grid gap-3" onSubmit={submitAction}>
         <div className="font-mono text-xs text-muted">{selectedIncident.incident_id}</div>
         <label className="grid gap-1 text-sm font-semibold text-ink">
-          Action
+          조치
           <select
             value={selectedAction}
             onChange={(event) => setSelectedAction(event.target.value as IncidentAction)}
@@ -731,9 +725,16 @@ function AdminIncidentsPageSection0_1({ viewModel }: { viewModel: AdminIncidents
         </label>
         <div className="flex gap-2">
           <button
+            type="button"
+            onClick={() => setSelectedIncident(null)}
+            className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+          >
+            취소
+          </button>
+          <button
             type="submit"
-            disabled={actionMutation.isPending}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            {...pendingProps(actionMutation.isPending)}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-incidents-action-submit"
           >
             {actionMutation.isPending ? (
@@ -742,13 +743,6 @@ function AdminIncidentsPageSection0_1({ viewModel }: { viewModel: AdminIncidents
               <Send className="h-4 w-4" aria-hidden="true" />
             )}
             적용
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedIncident(null)}
-            className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          >
-            취소
           </button>
         </div>
       </form>

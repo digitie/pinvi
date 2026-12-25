@@ -37,6 +37,7 @@ from app.services.admin_security_incidents import (
     to_security_incident_record,
     triage_security_incident,
 )
+from app.services.admin_sorts import AdminIncidentSort, SortOrder
 
 router = APIRouter(prefix="/admin/incidents", tags=["admin"])
 
@@ -61,6 +62,8 @@ async def list_incidents(
         Query(pattern="^(cpo_review|external_report)$"),
     ] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    sort: Annotated[AdminIncidentSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminSecurityIncidentListResponse]:
     result = await list_security_incidents(
         db,
@@ -68,6 +71,8 @@ async def list_incidents(
         severity=severity,
         overdue=overdue,
         page_size=page_size,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(result)
 

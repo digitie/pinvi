@@ -1,3 +1,4 @@
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { PARTIAL_FEATURES_MESSAGE } from '@/lib/partialFeatures';
 
 /** 지도 장소 조회의 오류 줄. 탐색 지도와 여행 지도가 함께 쓴다. */
@@ -19,7 +20,9 @@ export function MapFeaturesError({
       data-map-overlay=""
       data-testid={testId}
     >
-      <span className="min-w-0">{message}</span>
+      <span className="min-w-0">
+        <ErrorText>{message}</ErrorText>
+      </span>
       <button
         type="button"
         onClick={onRetry}

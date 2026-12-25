@@ -23,6 +23,7 @@ from app.schemas.admin import (
     AdminSecurityIncidentReportRequest,
     AdminSecurityIncidentTriageRequest,
 )
+from app.services.admin_sorts import AdminIncidentSort, SortOrder, admin_incident_order
 from app.services.telegram_outbox import enqueue_admin_notification
 
 CPO_REVIEW_SLA = timedelta(minutes=30)
@@ -44,6 +45,8 @@ async def list_security_incidents(
     severity: str | None,
     overdue: str | None,
     page_size: int,
+    sort: AdminIncidentSort | None = None,
+    order: SortOrder = "asc",
 ) -> AdminSecurityIncidentListResponse:
     conditions: list[Any] = []
     if status_filter:
@@ -71,7 +74,7 @@ async def list_security_incidents(
     stmt = (
         select(SecurityIncident)
         .where(*conditions)
-        .order_by(SecurityIncident.detected_at.desc())
+        .order_by(*admin_incident_order(sort, order))
         .limit(page_size)
     )
     count_stmt = select(func.count()).select_from(SecurityIncident).where(*conditions)

@@ -11,7 +11,7 @@ from app.clients.kor_travel_weather_detail import (
     KorTravelWeatherDetailUnavailable,
     OptionalKorTravelWeatherDetailClientDep,
 )
-from app.core.bbox import MAX_ZOOM, MIN_ZOOM, parse_bbox
+from app.core.bbox import MAX_ZOOM, MIN_ZOOM, ViewportQuery, parse_bbox
 from app.core.config import settings
 from app.core.deps import CurrentUserId
 from app.schemas.envelope import Envelope
@@ -43,7 +43,7 @@ def _weather_unavailable() -> HTTPException:
 async def weather_markers_in_bounds(
     _current_user: CurrentUserId,
     weather_client: OptionalKorTravelWeatherDetailClientDep,
-    bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
+    bbox: ViewportQuery,
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     limit: Annotated[int, Query(ge=1, le=_MAX_LIMIT)] = _DEFAULT_LIMIT,
 ) -> Envelope[WeatherMarkersInBoundsResponse]:

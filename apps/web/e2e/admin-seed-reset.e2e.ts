@@ -150,6 +150,6 @@ test('Seed production-hidden 응답에서는 action을 렌더링하지 않는다
   );
 
   await page.goto('/admin/seed');
-  await expect(page.getByText('seed route가 비활성화되어 있습니다.')).toBeVisible();
+  await expect(page.getByText('시드 경로가 꺼져 있습니다.')).toBeVisible();
   await expect(page.getByTestId('admin-seed-run')).toHaveCount(0);
 });

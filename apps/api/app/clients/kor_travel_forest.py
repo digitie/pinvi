@@ -31,6 +31,7 @@ from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
+from app.core.problem_codes import specific_problem_code
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.schemas.source_place import SourcePlace
 
@@ -344,8 +345,7 @@ def _problem_code(response: httpx.Response) -> str | None:
         body = response.json()
     except ValueError:
         return None
-    code = body.get("code") if isinstance(body, Mapping) else None
-    return code if isinstance(code, str) and code else None
+    return specific_problem_code(body.get("code")) if isinstance(body, Mapping) else None
 
 
 def create_kor_travel_forest_client(app_settings: Settings) -> KorTravelForestClient | None:

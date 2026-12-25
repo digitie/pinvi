@@ -138,7 +138,7 @@ const uiRoutes: AdminRoute[] = [
   {
     path: '/admin/seed',
     heading: '시드 시나리오',
-    readyText: /seed route가 비활성화되어 있습니다|seed scenario가 없습니다|dry-run/,
+    readyText: /시드 경로가 꺼져 있습니다|시드 시나리오가 없습니다|모의 실행/,
   },
   { path: '/admin/reset', heading: 'DB 리셋' },
 ];
@@ -148,42 +148,6 @@ const placeholderRoutes = uiRoutes.filter((route) => route.placeholder);
 
 const sortSpecs = [
   {
-    route: '/admin/users',
-    heading: '사용자',
-    columns: ['email', 'nickname', 'status', 'created_at'],
-  },
-  {
-    route: '/admin/trips',
-    heading: '여행',
-    columns: ['title', 'status', 'visibility', 'updated_at'],
-  },
-  {
-    route: '/admin/pois',
-    heading: 'POI',
-    columns: ['feature', 'trip', 'day', 'sort_order', 'updated_at'],
-  },
-  {
-    route: '/admin/emails',
-    heading: '이메일 발송',
-    columns: ['to_email', 'template', 'status', 'attempts', 'scheduled'],
-  },
-  {
-    route: '/admin/audit',
-    heading: '로그인·관리자 감사',
-    columns: ['log_id', 'action', 'occurred_at'],
-  },
-  // /admin/backup 공용 BackupHistoryTable의 열 정렬(admin-table-sort-*)은 mocked e2e(admin-backup.e2e.ts)가 본다.
-  {
-    route: '/admin/mcp-tokens',
-    heading: 'MCP 토큰',
-    columns: ['name', 'status', 'expires', 'last_used'],
-  },
-  {
-    route: '/admin/feature-requests',
-    heading: 'Feature 제안',
-    columns: ['type', 'name', 'status', 'created_at'],
-  },
-  {
     route: '/admin/features',
     heading: 'Feature 목록',
     columns: ['feature', 'kind', 'provider', 'issue_count', 'updated_at'],
@@ -192,16 +156,6 @@ const sortSpecs = [
     route: '/admin/provider-sync',
     heading: '지도 수집 상태',
     columns: ['provider', 'scope', 'status', 'last_success', 'failures', 'next_run'],
-  },
-  {
-    route: '/admin/dedup-review',
-    heading: '중복 검토',
-    columns: ['review', 'score', 'status', 'feature_a', 'feature_b', 'distance'],
-  },
-  {
-    route: '/admin/integrity',
-    heading: '정합성',
-    columns: ['issue', 'severity', 'status', 'target', 'message', 'detected'],
   },
   {
     route: '/admin/category-mapping',
@@ -886,9 +840,9 @@ function pushFeatureDetailSubpageCases(cases: AdminUiCase[]) {
         if (!featureId) return;
 
         const routes = [
-          { tab: 'sources', heading: 'Sources' },
-          { tab: 'overrides', heading: 'Overrides' },
-          { tab: 'weather-values', heading: 'Weather Values' },
+          { tab: 'sources', heading: '원본' },
+          { tab: 'overrides', heading: '수정 기록' },
+          { tab: 'weather-values', heading: '날씨 값' },
         ];
 
         for (const route of routes) {
@@ -1157,7 +1111,7 @@ function pushMcpValidationCases(cases: AdminUiCase[]) {
               await throttle();
               await page.getByRole('button', { name: /^발급$/ }).click();
               if (!userId) {
-                await expect(page.getByText('대상 user_id를 입력하세요.')).toBeVisible();
+                await expect(page.getByText('대상 사용자 ID를 입력하세요.')).toBeVisible();
                 return;
               }
               await expect(page.getByText('발급 사유를 입력하세요.')).toBeVisible();

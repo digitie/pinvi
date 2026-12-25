@@ -24,11 +24,11 @@ viewport 안 weather marker(위치+현재 온도) 조회. `/features/in-bounds`�
 있게).
 
 ```http
-GET /weather/markers-in-bounds?bbox=126.9,37.4,127.1,37.6&zoom=10&limit=100
+GET /weather/markers-in-bounds?min_lon=126.9&min_lat=37.4&max_lon=127.1&max_lat=37.6&zoom=10&limit=100
 Cookie: pinvi_access=...
 ```
 
-- `bbox`: `lng_min,lat_min,lng_max,lat_max` (EPSG:4326)
+- 지도 범위는 `min_lon`, `min_lat`, `max_lon`, `max_lat` 네 값이다(EPSG:4326). 옛 `bbox`도 받는다(`/features/in-bounds`와 같음).
 - zoom은 5~19다. 8 미만에서는 빈 목록을 반환한다.
 - limit은 기본 100, 최대 100이다.
 

@@ -25,6 +25,7 @@ from app.schemas.moderation import (
     ContentReportListResponse,
     ContentReportRecord,
 )
+from app.services.admin_sorts import AdminReportSort, SortOrder, admin_report_order
 from app.services.rustfs_storage import InvalidStorageRefError
 from app.services.storage_lifecycle import (
     TRASH_RETENTION_DAYS,
@@ -123,6 +124,8 @@ async def list_content_reports(
     status_filter: str | None,
     target_type: str | None,
     page_size: int,
+    sort: AdminReportSort | None = None,
+    order: SortOrder = "asc",
 ) -> ContentReportListResponse:
     conditions: list[Any] = []
     if status_filter:
@@ -132,7 +135,7 @@ async def list_content_reports(
     stmt = (
         select(ContentReport)
         .where(*conditions)
-        .order_by(ContentReport.created_at.desc())
+        .order_by(*admin_report_order(sort, order))
         .limit(page_size)
     )
     count_stmt = select(func.count()).select_from(ContentReport).where(*conditions)

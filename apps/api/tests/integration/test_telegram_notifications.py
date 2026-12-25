@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 
 from app.clients.telegram import TelegramError
@@ -264,6 +265,44 @@ async def test_cancelled_worker_releases_claim(
     assert len(provider.sent) == 1
 
 
+async def test_stopping_worker_records_the_message_being_sent(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    provider: Provider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """API가 멈출 때 보내던 메시지는 결과까지 적고, 다음 메시지는 집지 않는다. 다시 켜도 두 번 가지 않는다."""
+    from app.core.config import settings
+    from app.services.telegram_outbox import telegram_outbox_worker_lifespan
+
+    monkeypatch.setattr(settings, "pinvi_telegram_outbox_worker_enabled", True)
+    monkeypatch.setattr(settings, "pinvi_telegram_outbox_drain_interval_seconds", 0.05)
+    trip_id, _, cookies = await setup_trip(client, verified_user, auth_cookies, session_factory)
+    for _ in range(2):
+        assert (await send(client, trip_id, cookies)).status_code < 300
+
+    async def statuses() -> list[str]:
+        async with session_factory() as db:
+            return sorted((await db.scalars(select(TelegramDelivery.status))).all())
+
+    provider.block = asyncio.Event()
+    async with telegram_outbox_worker_lifespan(FastAPI()):
+        await asyncio.wait_for(provider.started.wait(), timeout=10)
+        asyncio.get_running_loop().call_later(0.3, provider.block.set)
+    assert len(provider.sent) == 1
+    assert await statuses() == ["pending", "sent"]
+
+    async with telegram_outbox_worker_lifespan(FastAPI()):
+        for _ in range(200):
+            if await statuses() == ["sent", "sent"]:
+                break
+            await asyncio.sleep(0.05)
+    assert await statuses() == ["sent", "sent"]
+    assert len(provider.sent) == 2
+
+
 async def test_owner_only_and_preferences_validation(
     client: Any, verified_user: Any, other_user: Any, auth_cookies: Any, session_factory: Any
 ) -> None:
@@ -402,12 +441,15 @@ async def test_planner_principal_is_separate_from_user_login(
             "/internal/telegram/plan", headers={"X-Pinvi-Notification-Planner-Key": "wrong"}
         )
     ).status_code == 404
-    good = await client.post(
-        "/internal/telegram/plan",
-        headers={"X-Pinvi-Notification-Planner-Key": "owned-planner-key-0123456789abcdef"},
-    )
-    assert good.status_code == 200
-    assert good.json()["data"]["enqueued"] == 0
+    key = "owned-planner-key-0123456789abcdef"
+    new, old = "X-Pinvi-Service-Token", "X-Pinvi-Notification-Planner-Key"
+    for headers in ({new: key, old: "wrong"}, {new: "wrong", old: key}, {new: ""}):
+        refused = await client.post("/internal/telegram/plan", headers=headers)
+        assert refused.status_code == 404
+    for headers in ({old: key}, {new: key}, {new: key, old: key}):
+        good = await client.post("/internal/telegram/plan", headers=headers)
+        assert good.status_code == 200
+        assert good.json()["data"]["enqueued"] == 0
 
 
 async def test_restore_boundary_counts_new_pending_delivery(

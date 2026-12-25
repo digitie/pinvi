@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LoadFailure } from '@/components/app/LoadFailure';
 
 /* Hallmark · genre: modern-minimal · macrostructure: Workbench(app) · design-system: DESIGN.md
  * 설정 화면 전용 표면 — 관리자 chrome(uppercase eyebrow h2 · 12px 표 헤더 · 카드 안 카드)을 쓰지 않는다.
@@ -30,7 +31,11 @@ export function SettingsSection({ title, description, actions, children }: Setti
 }
 
 export interface SettingsListProps<T> {
-  items: T[];
+  /** 아직 받지 못했으면 null이다. 빈 배열은 "없음"을 뜻한다. */
+  items: T[] | null;
+  /** 목록을 받지 못한 까닭. 이미 받은 줄은 그대로 두고 위에 알린다. */
+  loadError: string | null;
+  onRetry: () => Promise<unknown>;
   /** 행 key. */
   rowKey: (item: T) => string;
   /** 행 본문 — 주 라벨/보조 텍스트는 호출부가 구성한다. */
@@ -47,6 +52,8 @@ export interface SettingsListProps<T> {
 
 export function SettingsList<T>({
   items,
+  loadError,
+  onRetry,
   rowKey,
   renderRow,
   renderActions,
@@ -70,27 +77,38 @@ export function SettingsList<T>({
     );
   }
 
+  const failure = loadError ? <LoadFailure message={loadError} onRetry={onRetry} /> : null;
+  if (items == null) return failure;
+
   if (items.length === 0) {
-    return <div className="border-y border-hairline py-6 text-sm text-muted">{empty}</div>;
+    return (
+      <>
+        {failure}
+        <div className="border-y border-hairline py-6 text-sm text-muted">{empty}</div>
+      </>
+    );
   }
 
   return (
-    <ul
-      className="m-0 list-none divide-y divide-hairline border-y border-hairline p-0"
-      aria-label={ariaLabel}
-    >
-      {items.map((item) => (
-        <li
-          key={rowKey(item)}
-          data-testid={rowTestId?.(item)}
-          className="flex flex-wrap items-start justify-between gap-3 py-4"
-        >
-          <div className="min-w-0 flex-1">{renderRow(item)}</div>
-          {renderActions ? (
-            <div className="flex shrink-0 items-center gap-2">{renderActions(item)}</div>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+    <>
+      {failure}
+      <ul
+        className="m-0 list-none divide-y divide-hairline border-y border-hairline p-0"
+        aria-label={ariaLabel}
+      >
+        {items.map((item) => (
+          <li
+            key={rowKey(item)}
+            data-testid={rowTestId?.(item)}
+            className="flex flex-wrap items-start justify-between gap-3 py-4"
+          >
+            <div className="min-w-0 flex-1">{renderRow(item)}</div>
+            {renderActions ? (
+              <div className="flex shrink-0 items-center gap-2">{renderActions(item)}</div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

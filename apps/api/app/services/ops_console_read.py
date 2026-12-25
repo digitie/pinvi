@@ -35,7 +35,7 @@ from kortravelcommon.ops.models import (
 )
 from kortravelcommon.ops.redaction import redact_text
 from kortravelcommon.ops.request_id import is_valid_request_id
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import settings
@@ -261,6 +261,10 @@ async def _request_logs(
 
 #: 관리자는 모든 작업 기록을, 운영자는 자기 기록만 본다.
 _VISIBLE_ACTION = text(ACTION_VISIBLE_SQL)
+#: 결과를 적지 못하고 시한이 지난 작업. 작업 이력(`action_record_model`)처럼 "결과 모름"으로 보인다.
+ACTION_LOST_SQL = "(state = 'in_progress' AND lease_until < now())"
+_LOST_ACTION = text(ACTION_LOST_SQL)
+_SHOWN_RESULT = case((_LOST_ACTION, "unknown"), else_=ops_action.c.result).label("shown_result")
 
 
 async def _audit_logs(
@@ -276,9 +280,9 @@ async def _audit_logs(
     if rank > LOG_LEVELS.index("WARNING"):
         return []  # 동작 감사의 최대 수준은 WARNING이다.
     c = ops_action.c
-    stmt = select(ops_action).where(_VISIBLE_ACTION).params(audit_actor=audit_actor)
+    stmt = select(ops_action, _SHOWN_RESULT).where(_VISIBLE_ACTION).params(audit_actor=audit_actor)
     if rank >= LOG_LEVELS.index("WARNING"):
-        stmt = stmt.where(c.result.in_(("blocked", "unknown")))
+        stmt = stmt.where(or_(c.result.in_(("blocked", "unknown")), _LOST_ACTION))
     if q:
         pattern = _like(q)
         stmt = stmt.where(
@@ -298,13 +302,13 @@ async def _audit_logs(
         OpsLogRecord(
             log_id=str(r["id"]),
             source="audit",
-            level="WARNING" if r["result"] in ("blocked", "unknown") else "INFO",
+            level="WARNING" if r["shown_result"] in ("blocked", "unknown") else "INFO",
             at=r["created_at"],
             app=APP_NAME,
             logger="ops.action",
             event="ops.action",
             message=(
-                f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['result'] or r['state']}"
+                f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['shown_result'] or r['state']}"
             ),
             request_id=r["request_id"],
             actor=r["actor"],
@@ -552,7 +556,7 @@ async def _local_timeline(
             )
         for r in (
             await conn.execute(
-                select(ops_action)
+                select(ops_action, _SHOWN_RESULT)
                 .where(ops_action.c.request_id == request_id, _VISIBLE_ACTION)
                 .params(audit_actor=audit_actor)
             )
@@ -564,9 +568,9 @@ async def _local_timeline(
                     kind="action",
                     ref=str(r["action_id"]),
                     summary=_summary(
-                        f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['result'] or r['state']}"
+                        f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['shown_result'] or r['state']}"
                     ),
-                    level="WARNING" if r["result"] in ("blocked", "unknown") else "INFO",
+                    level="WARNING" if r["shown_result"] in ("blocked", "unknown") else "INFO",
                 )
             )
         items.extend(await _pinvi_audit_items(conn, request_id, audit_actor=audit_actor))

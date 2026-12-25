@@ -1,14 +1,19 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import { ApiError, adminApi, queryKeys, type AdminDedupReviewListParams } from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminDedupReviewListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { AdminDedupDecision, AdminDedupReviewRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GitMerge, RefreshCw, Search, X } from 'lucide-react';
@@ -38,7 +43,7 @@ const DECISION_OPTIONS = [
   { value: 'ignored', label: '무시' },
 ] as const;
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '—';
@@ -77,6 +82,8 @@ function useAdminDedupReviewPageModel() {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationNotice, setMutationNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('dedupReviews', { key: 'total_score', order: 'desc' });
+
   const params = useMemo<AdminDedupReviewListParams>(
     () => ({
       q: submittedQ || undefined,
@@ -86,8 +93,9 @@ function useAdminDedupReviewPageModel() {
           : [statusFilter],
       minScore: minScore.trim() ? Number(minScore) : undefined,
       pageSize: 50,
+      ...sort.params,
     }),
-    [minScore, statusFilter, submittedQ],
+    [minScore, sort.params, statusFilter, submittedQ],
   );
 
   const reviewsQuery = useQuery({
@@ -101,11 +109,6 @@ function useAdminDedupReviewPageModel() {
   const selected = data?.items.find((item) => item.review_id === selectedId) ?? null;
   const selectedReviewId = selected?.review_id ?? null;
   const selectedDefaultMasterFeatureId = selected?.feature_a.feature_id ?? '';
-  const error = reviewsQuery.isError
-    ? reviewsQuery.error instanceof ApiError
-      ? reviewsQuery.error.message
-      : 'dedup review 조회에 실패했습니다.'
-    : null;
 
   if (selectedReviewId && selectedReviewId !== prevSelectedReviewId) {
     setPrevSelectedReviewId(selectedReviewId);
@@ -130,14 +133,10 @@ function useAdminDedupReviewPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(
-        error instanceof ApiError ? error.message : 'dedup verdict 처리에 실패했습니다.',
-      );
+      setMutationError(adminErrorText(error, '중복 판정을 처리하지 못했습니다.'));
     },
     onSuccess: (result) => {
-      setMutationNotice(
-        `${STATUS_LABEL[result.decision] ?? result.decision} verdict를 반영했습니다.`,
-      );
+      setMutationNotice(`${STATUS_LABEL[result.decision] ?? result.decision} 판정을 반영했습니다.`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.dedupReviewsAll() });
       void reviewsQuery.refetch();
     },
@@ -146,9 +145,9 @@ function useAdminDedupReviewPageModel() {
   const columns: AdminTableColumn<AdminDedupReviewRecord>[] = [
     {
       key: 'review',
-      header: 'review',
+      header: '검토',
       sortable: true,
-      sortValue: (item) => item.review_id,
+      sortKey: 'created_at',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.review_id}</div>
@@ -158,9 +157,9 @@ function useAdminDedupReviewPageModel() {
     },
     {
       key: 'score',
-      header: 'score',
+      header: '점수',
       sortable: true,
-      sortValue: (item) => item.total_score,
+      sortKey: 'total_score',
       cell: (item) => score(item.total_score),
       align: 'right',
     },
@@ -168,14 +167,13 @@ function useAdminDedupReviewPageModel() {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (item) => item.status,
       cell: (item) => STATUS_LABEL[item.status] ?? item.status,
     },
     {
       key: 'feature_a',
-      header: 'feature A',
+      header: '장소 A',
       sortable: true,
-      sortValue: (item) => item.feature_a.name,
+      sortKey: 'feature_a_name',
       cell: (item) => (
         <div>
           <div>{item.feature_a.name}</div>
@@ -185,9 +183,9 @@ function useAdminDedupReviewPageModel() {
     },
     {
       key: 'feature_b',
-      header: 'feature B',
+      header: '장소 B',
       sortable: true,
-      sortValue: (item) => item.feature_b.name,
+      sortKey: 'feature_b_name',
       cell: (item) => (
         <div>
           <div>{item.feature_b.name}</div>
@@ -199,7 +197,7 @@ function useAdminDedupReviewPageModel() {
       key: 'distance',
       header: '거리',
       sortable: true,
-      sortValue: (item) => item.distance_m ?? 0,
+      sortKey: 'distance_m',
       cell: (item) => (item.distance_m === null ? '—' : `${Math.round(item.distance_m)}m`),
       align: 'right',
     },
@@ -218,7 +216,7 @@ function useAdminDedupReviewPageModel() {
       return;
     }
     if (decision === 'merged' && !masterFeatureId) {
-      setMutationError('병합 master feature를 선택하세요.');
+      setMutationError('남길 Feature를 선택하세요.');
       return;
     }
     decisionMutation.mutate({ item: selected });
@@ -228,10 +226,10 @@ function useAdminDedupReviewPageModel() {
     renderBranch: 'render0' as const,
     accessReason,
     columns,
+    sort,
     data,
     decision,
     decisionMutation,
-    error,
     mapReason,
     masterFeatureId,
     minScore,
@@ -275,7 +273,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
   return (
     <AdminPage
       title="중복 검토"
-      description="kor-travel-map record linkage 후보 조회"
+      description="kor-travel-map의 중복 후보 조회"
       actions={
         <button
           type="button"
@@ -303,7 +301,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
                 value={queryInput}
                 onChange={(event) => setQueryInput(event.target.value)}
                 className="pl-9"
-                placeholder="feature, provider…"
+                placeholder="Feature, 제공자…"
                 data-testid="admin-dedup-search"
               />
             </div>
@@ -331,7 +329,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField className="w-20" htmlFor="admin-dedup-min-score" label="min score">
+        <FilterField className="w-20" htmlFor="admin-dedup-min-score" label="최소 점수">
           <Input
             id="admin-dedup-min-score"
             value={minScore}
@@ -358,20 +356,19 @@ function AdminDedupReviewPageSection0_0({
 }: {
   viewModel: AdminDedupReviewPageView0Model;
 }) {
-  const { columns, data, error, reviewsQuery, setSelectedId } = viewModel;
+  const { columns, data, reviewsQuery, setSelectedId, sort } = viewModel;
   return (
-    <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
+        {...tableLoad(reviewsQuery, '중복 후보 목록을 불러오지 못했습니다')}
         loading={reviewsQuery.isLoading || reviewsQuery.isPlaceholderData}
-        isError={reviewsQuery.isError}
-        error={error ? { message: error } : null}
-        onRetry={() => reviewsQuery.refetch()}
         rowKey={(item) => item.review_id}
         rowTestId={(item) => `admin-dedup-row-${item.review_id}`}
         onRowClick={(item) => setSelectedId(item.review_id)}
-        empty="dedup 후보가 없습니다."
+        empty="중복 후보가 없습니다."
       />
       <AdminDedupReviewPageSection0_0Part0 viewModel={viewModel} />
     </section>
@@ -408,7 +405,7 @@ function AdminDedupReviewPageSection0_0Part0({
           )}
         </>
       ) : (
-        <p className="text-muted">후보를 선택하면 양쪽 feature 요약이 표시됩니다.</p>
+        <p className="text-muted">후보를 선택하면 양쪽 Feature 요약이 표시됩니다.</p>
       )}
     </section>
   );
@@ -427,14 +424,14 @@ function AdminDedupReviewPageSection0_0Part0Part0({
       <dd>{featureLabel(selected.feature_a)}</dd>
       <dt className="text-muted">B</dt>
       <dd>{featureLabel(selected.feature_b)}</dd>
-      <dt className="text-muted">provider</dt>
+      <dt className="text-muted">제공처</dt>
       <dd>
         {selected.feature_a.provider ?? '—'}/{selected.feature_a.dataset_key ?? '—'} ·{' '}
         {selected.feature_b.provider ?? '—'}/{selected.feature_b.dataset_key ?? '—'}
       </dd>
-      <dt className="text-muted">reviewed</dt>
+      <dt className="text-muted">검토 시각</dt>
       <dd>{formatDateTime(selected.reviewed_at)}</dd>
-      <dt className="text-muted">reason</dt>
+      <dt className="text-muted">사유</dt>
       <dd>{selected.decision_reason ?? '—'}</dd>
     </dl>
   );
@@ -513,7 +510,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
         <textarea
           value={accessReason}
           onChange={(event) => setAccessReason(event.target.value)}
-          className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+          className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
           rows={2}
           data-testid="admin-dedup-access-reason"
         />
@@ -523,7 +520,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
         <textarea
           value={mapReason}
           onChange={(event) => setMapReason(event.target.value)}
-          className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+          className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
           rows={2}
           data-testid="admin-dedup-map-reason"
         />
@@ -534,7 +531,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-dedup-mutation-error"
         >
-          {mutationError}
+          <ErrorText>{mutationError}</ErrorText>
         </p>
       )}
       {mutationNotice && (
@@ -547,8 +544,8 @@ function AdminDedupReviewPageSection0_0Part0Part1({
       )}
       <button
         type="submit"
-        disabled={decisionMutation.isPending}
-        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+        {...pendingProps(decisionMutation.isPending)}
+        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
         data-testid="admin-dedup-submit-verdict"
       >
         {decision === 'merged' ? (

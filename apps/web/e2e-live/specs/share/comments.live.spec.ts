@@ -51,6 +51,7 @@ test.describe('SHR 댓글', () => {
     await shot(page, 'SHR-019', '01-comment-posted');
 
     await list.getByRole('button', { name: '댓글 삭제' }).click();
+    await list.page().getByTestId('trip-comment-delete-confirm').click();
     await expect(section).toContainText('아직 댓글이 없습니다.');
     await expect(page.getByTestId('trip-comment-list')).toHaveCount(0);
   });
@@ -77,7 +78,10 @@ test.describe('SHR 댓글', () => {
     await expect(page.getByTestId('trip-comment-list')).toHaveCount(0);
   });
 
-  test('SHR-024 동행(test2)이 쓴 댓글이 소유자의 열린 댓글 탭에 실시간으로 나타난다', async ({ page, browser }) => {
+  test('SHR-024 동행(test2)이 쓴 댓글이 소유자의 열린 댓글 탭에 실시간으로 나타난다', async ({
+    page,
+    browser,
+  }) => {
     test.skip(isMobileProject(), '데스크톱 전용(두 신원)');
     const title = uniqueTitle('024');
     const { id } = await createTrip(page, { title, start: '2026-11-20', end: '2026-11-20' });
@@ -102,13 +106,18 @@ test.describe('SHR 댓글', () => {
       await expect(page.getByTestId('trip-comment-list')).toContainText(body, { timeout: 15_000 });
       await shot(page, 'SHR-024', '01-comment-visible-realtime');
 
-      await user2.page.getByTestId('trip-comment-list').getByRole('button', { name: '댓글 삭제' }).click();
+      await user2.page
+        .getByTestId('trip-comment-list')
+        .getByRole('button', { name: '댓글 삭제' })
+        .click();
+      await user2.page.getByTestId('trip-comment-delete-confirm').click();
       await expect(commentSection(user2.page)).toContainText('아직 댓글이 없습니다.');
     } finally {
       await user2.context.close();
     }
     await openTripTab(page, '동행');
     await companionSection(page).getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 
@@ -144,7 +153,10 @@ test.describe('SHR 댓글', () => {
       await expect(ownerList.getByRole('listitem')).toHaveCount(2);
       await expect(ownerList.getByRole('button', { name: '댓글 삭제' })).toHaveCount(2);
       await expect(
-        ownerList.getByRole('listitem').filter({ hasText: body }).getByRole('button', { name: '댓글 삭제' }),
+        ownerList
+          .getByRole('listitem')
+          .filter({ hasText: body })
+          .getByRole('button', { name: '댓글 삭제' }),
       ).toHaveCount(1);
       await shot(page, 'SHR-033', '01-owner-can-delete-both');
 
@@ -156,16 +168,23 @@ test.describe('SHR 댓글', () => {
       await expect(user2List.getByRole('button', { name: '댓글 삭제' })).toHaveCount(1);
 
       // 소유자가 동행의 댓글을 지운다 → 동행 화면에서도 실시간으로 사라진다(comment.deleted).
-      await ownerList.getByRole('listitem').filter({ hasText: body }).getByRole('button', { name: '댓글 삭제' }).click();
+      await ownerList
+        .getByRole('listitem')
+        .filter({ hasText: body })
+        .getByRole('button', { name: '댓글 삭제' })
+        .click();
+      await ownerList.page().getByTestId('trip-comment-delete-confirm').click();
       await expect(ownerList.getByRole('listitem')).toHaveCount(1);
       await expect(user2List).not.toContainText(body, { timeout: 15_000 });
       await ownerList.getByRole('button', { name: '댓글 삭제' }).click();
+      await ownerList.page().getByTestId('trip-comment-delete-confirm').click();
       await expect(commentSection(page)).toContainText('아직 댓글이 없습니다.');
     } finally {
       await user2.context.close();
     }
     await openTripTab(page, '동행');
     await companionSection(page).getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 });

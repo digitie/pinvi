@@ -22,6 +22,8 @@ UUID 짝**(Map ``docs/etl/rest-area-fuel-link.md`` §5 "UUID 짝 조회")으로 
 - ``feature_suggestions``는 옮기지 않는다(M05도 종결 제안은 역사 기록으로 두고, 진행 중 제안은 막는다). 옛
   휴게소를 가리키는 수만 보고한다.
 
+행 분류와 옮기기는 Map이 중복 장소를 합친 뒤의 재매핑(``feature_merge_remap``)도 함께 쓴다.
+
 쓰기는 행마다 ``admin_audit_log``(hash chain) 한 줄을 같은 transaction에 남긴다. 멱등이다 — 옮긴 행은 다음
 실행에서 ``already_new``로 센다.
 """
@@ -35,7 +37,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, Text, any_, cast, select
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.admin_account import AdminAccount
@@ -47,6 +51,22 @@ from app.services.admin_audit import append_admin_audit
 PAIRS_FORMAT: Final = "kor-travel-map.rest-area-identity-pairs.v1"
 AUDIT_ACTION: Final = "feature.rest_area_identity_remap"
 _SAMPLE_LIMIT: Final = 20
+
+
+@dataclass(frozen=True, slots=True)
+class RemapProfile:
+    """어떤 재매핑인지 감사 기록에 남기는 이름."""
+
+    action: str
+    source: str
+    user_agent: str
+
+
+REST_AREA_PROFILE: Final = RemapProfile(
+    action=AUDIT_ACTION,
+    source="Map ADR-136 휴게소 짝",
+    user_agent="pinvi-cli/rest_area_identity_remap",
+)
 
 Relation = Literal["trip_day_pois", "curated_plan_pois"]
 Outcome = Literal[
@@ -89,7 +109,7 @@ class RestAreaPairs:
         return frozenset(self.pairs) | self.ambiguous | self.retired
 
 
-def _canonical_uuid(value: object, *, where: str) -> uuid.UUID:
+def canonical_uuid(value: object, *, where: str) -> uuid.UUID:
     if not isinstance(value, str):
         raise RestAreaPairsFileError(f"{where}: UUID 문자열이 아닙니다.")
     try:
@@ -121,7 +141,7 @@ def _list(document: Mapping[str, Any], key: str) -> list[Any]:
 def _uuid_set(document: Mapping[str, Any], key: str) -> set[uuid.UUID]:
     values: set[uuid.UUID] = set()
     for index, value in enumerate(_list(document, key)):
-        parsed = _canonical_uuid(value, where=f"{key}[{index}]")
+        parsed = canonical_uuid(value, where=f"{key}[{index}]")
         if parsed in values:
             raise RestAreaPairsFileError(f"`{key}`에 UUID가 중복됩니다 ({value}).")
         values.add(parsed)
@@ -152,8 +172,8 @@ def parse_rest_area_pairs(raw: bytes) -> RestAreaPairs:
     for index, row in enumerate(_list(document, "pairs")):
         if not isinstance(row, dict):
             raise RestAreaPairsFileError(f"pairs[{index}]는 객체여야 합니다.")
-        old = _canonical_uuid(row.get("old_feature_uuid"), where=f"pairs[{index}].old")
-        new = _canonical_uuid(row.get("new_feature_uuid"), where=f"pairs[{index}].new")
+        old = canonical_uuid(row.get("old_feature_uuid"), where=f"pairs[{index}].old")
+        new = canonical_uuid(row.get("new_feature_uuid"), where=f"pairs[{index}].new")
         if old in pairs:
             raise RestAreaPairsFileError(f"옛 UUID가 짝 둘 이상에 있습니다 ({old}).")
         if old == new:
@@ -167,14 +187,14 @@ def parse_rest_area_pairs(raw: bytes) -> RestAreaPairs:
     for index, row in enumerate(_list(document, "ambiguous")):
         if not isinstance(row, dict):
             raise RestAreaPairsFileError(f"ambiguous[{index}]는 객체여야 합니다.")
-        old = _canonical_uuid(row.get("old_feature_uuid"), where=f"ambiguous[{index}].old")
+        old = canonical_uuid(row.get("old_feature_uuid"), where=f"ambiguous[{index}].old")
         candidates = row.get("candidate_new_feature_uuids")
         if not isinstance(candidates, list) or len(candidates) < 2:
             raise RestAreaPairsFileError(
                 f"ambiguous[{index}]: 후보 새 UUID가 둘 이상이어야 합니다."
             )
         for position, candidate in enumerate(candidates):
-            _canonical_uuid(candidate, where=f"ambiguous[{index}].candidates[{position}]")
+            canonical_uuid(candidate, where=f"ambiguous[{index}].candidates[{position}]")
         if old in pairs or old in ambiguous:
             raise RestAreaPairsFileError(f"옛 UUID가 짝과 모호 목록에 함께 있습니다 ({old}).")
         ambiguous.add(old)
@@ -265,6 +285,8 @@ class RestAreaRemapReport:
     retired_count: int
     relations: dict[str, RelationReport]
     suggestion_refs: int
+    # 이 실행의 감사 기록을 묶는 번호. 되돌릴 때 쓴다.
+    request_id: uuid.UUID | None = None
 
     def totals(self) -> dict[str, int]:
         totals: dict[str, int] = dict.fromkeys(_OUTCOMES, 0)
@@ -280,6 +302,7 @@ class RestAreaRemapReport:
     def as_dict(self) -> dict[str, Any]:
         return {
             "dry_run": self.dry_run,
+            "request_id": str(self.request_id) if self.request_id else None,
             "pairs": {
                 "sha256": self.pairs_sha256,
                 "generated_at": self.pairs_generated_at,
@@ -302,10 +325,21 @@ class RestAreaRemapReport:
         }
 
 
-async def _require_admin(db: AsyncSession, actor_user_id: uuid.UUID) -> None:
+async def require_admin(db: AsyncSession, actor_user_id: uuid.UUID) -> None:
     actor = await db.get(AdminAccount, actor_user_id)
     if actor is None or not actor.active or "admin" not in actor.roles:
         raise RestAreaRemapActorError("감사 행위자는 켜져 있는 admin 계정이어야 합니다.")
+
+
+def uuid_in(column: Any, values: list[uuid.UUID]) -> ColumnElement[bool]:
+    """배열 하나로 견준다. 짝이 많아도 질의 인자 수 상한에 걸리지 않는다."""
+    matched: ColumnElement[bool] = column == any_(cast(values, ARRAY(PgUUID(as_uuid=True))))
+    return matched
+
+
+def _text_in(column: Any, values: list[str]) -> ColumnElement[bool]:
+    matched: ColumnElement[bool] = column == any_(cast(values, ARRAY(Text())))
+    return matched
 
 
 def _refs_filter_values(pairs: RestAreaPairs) -> tuple[list[uuid.UUID], list[str]]:
@@ -321,7 +355,8 @@ async def _locked_trip_rows(db: AsyncSession, pairs: RestAreaPairs) -> list[Trip
                 select(TripDayPoi)
                 .where(
                     TripDayPoi.deleted_at.is_(None),
-                    TripDayPoi.feature_uuid.in_(uuids) | TripDayPoi.feature_id.in_(literals),
+                    uuid_in(TripDayPoi.feature_uuid, uuids)
+                    | _text_in(TripDayPoi.feature_id, literals),
                 )
                 .order_by(TripDayPoi.attachment_id)
                 .with_for_update()
@@ -338,8 +373,8 @@ async def _locked_curated_rows(db: AsyncSession, pairs: RestAreaPairs) -> list[C
                 select(CuratedPlanPoi)
                 .where(
                     CuratedPlanPoi.deleted_at.is_(None),
-                    CuratedPlanPoi.feature_uuid.in_(uuids)
-                    | CuratedPlanPoi.feature_id.in_(literals),
+                    uuid_in(CuratedPlanPoi.feature_uuid, uuids)
+                    | _text_in(CuratedPlanPoi.feature_id, literals),
                 )
                 .order_by(CuratedPlanPoi.curated_poi_id)
                 .with_for_update()
@@ -353,15 +388,15 @@ async def _suggestion_refs(db: AsyncSession, pairs: RestAreaPairs) -> int:
     rows = (
         await db.scalars(
             select(FeatureSuggestion.request_id).where(
-                FeatureSuggestion.target_feature_uuid.in_(olds)
-                | FeatureSuggestion.target_feature_id.in_([str(value) for value in olds])
+                uuid_in(FeatureSuggestion.target_feature_uuid, olds)
+                | _text_in(FeatureSuggestion.target_feature_id, [str(value) for value in olds])
             )
         )
     ).all()
     return len(rows)
 
 
-def _state(feature_id: str | None, feature_uuid: uuid.UUID | None) -> dict[str, Any]:
+def reference_state(feature_id: str | None, feature_uuid: uuid.UUID | None) -> dict[str, Any]:
     return {
         "feature_id": feature_id,
         "feature_uuid": str(feature_uuid) if feature_uuid is not None else None,
@@ -375,6 +410,7 @@ async def run_rest_area_identity_remap(
     apply: bool,
     actor_user_id: uuid.UUID | None = None,
     access_reason: str | None = None,
+    profile: RemapProfile = REST_AREA_PROFILE,
 ) -> RestAreaRemapReport:
     """짝으로 PinVi 참조를 분류하고 ``apply``면 옮긴다. commit은 호출자가 한다.
 
@@ -385,9 +421,9 @@ async def run_rest_area_identity_remap(
     if apply:
         if actor_user_id is None or not (access_reason or "").strip():
             raise RestAreaRemapActorError("적용에는 감사 행위자와 사유가 필요합니다.")
-        await _require_admin(db, actor_user_id)
+        await require_admin(db, actor_user_id)
     run_request_id = uuid.uuid4()
-    reason = f"{(access_reason or '').strip()} (Map ADR-136 휴게소 짝 sha256={pairs.sha256})"
+    reason = f"{(access_reason or '').strip()} ({profile.source} sha256={pairs.sha256})"
 
     relations: dict[str, RelationReport] = {
         "trip_day_pois": RelationReport(),
@@ -418,11 +454,11 @@ async def run_rest_area_identity_remap(
         if outcome != "remappable" or not apply:
             return
         new_uuid = pairs.pairs[ref]
-        before = _state(target.feature_id, target.feature_uuid)
+        before = reference_state(target.feature_id, target.feature_uuid)
         target.feature_id = str(new_uuid)
         # canonical 축은 이동만 한다(M05 `_rebound_uuid`와 같은 규칙) — 비어 있던 축은 비워 둔다.
         target.feature_uuid = new_uuid if target.feature_uuid is not None else None
-        after = _state(target.feature_id, target.feature_uuid)
+        after = reference_state(target.feature_id, target.feature_uuid)
         if isinstance(target, TripDayPoi):
             # 살아 있는 새 휴게소로 이어졌다 — 옛 휴게소 퇴역으로 붙은 "깨진 링크" 표시를 지운다(되돌리기용으로 남긴다).
             broken_at = target.feature_link_broken_at
@@ -434,7 +470,7 @@ async def run_rest_area_identity_remap(
         await append_admin_audit(
             db,
             actor_user_id=audit_actor,
-            action=AUDIT_ACTION,
+            action=profile.action,
             resource_type="poi" if relation == "trip_day_pois" else "curated_plan_poi",
             resource_id=str(target_id),
             before_state=before,
@@ -442,11 +478,12 @@ async def run_rest_area_identity_remap(
                 **after,
                 "old_feature_uuid": str(ref),
                 "pairs_sha256": pairs.sha256,
+                "version": target.version,
             },
             access_reason=reason,
             target_pii_fields=None,
             ip_hash_input="",
-            user_agent="pinvi-cli/rest_area_identity_remap",
+            user_agent=profile.user_agent,
             request_id=run_request_id,
         )
 
@@ -471,4 +508,5 @@ async def run_rest_area_identity_remap(
         retired_count=len(pairs.retired),
         relations=relations,
         suggestion_refs=await _suggestion_refs(db, pairs),
+        request_id=run_request_id if apply else None,
     )

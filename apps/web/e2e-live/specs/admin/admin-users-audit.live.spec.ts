@@ -27,7 +27,7 @@ test.describe('ADM users / audit (read-only)', () => {
       .filter({ hasText: masked })
       .first();
     await expect(row).toBeVisible({ timeout: 30_000 });
-    await expect(row).toContainText('user');
+    await expect(row).toContainText('사용자');
     // Raw email must never be rendered by the admin list.
     await expect(page.locator('main')).not.toContainText(email);
     const href = await row.getByRole('link', { name: masked }).getAttribute('href');

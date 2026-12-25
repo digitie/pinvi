@@ -19,6 +19,7 @@ from app.api.login_attempts import authenticate_login
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
 from app.core.logging import get_logger
+from app.core.openapi import MOBILE_LOGOUT, declares_security
 from app.models.user import User
 from app.schemas.auth import AuthUser, LoginRequest, VerifyEmailRequest
 from app.schemas.envelope import Envelope
@@ -241,6 +242,7 @@ async def mobile_refresh(
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+@declares_security(MOBILE_LOGOUT)
 async def mobile_logout(
     body: MobileRefreshRequest,
     db: DbSession,

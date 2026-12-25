@@ -63,6 +63,7 @@ def test_planner_calls_narrow_boundary_and_keeps_error_body_private(
             )
     assert seen[0].method == "POST" and seen[0].url.path == "/internal/telegram/plan"
     assert seen[0].headers["X-Pinvi-Notification-Planner-Key"] == "owned-planner-test-key"
+    assert seen[0].headers["X-Pinvi-Service-Token"] == "owned-planner-test-key"
 
 
 @pytest.mark.parametrize(

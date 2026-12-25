@@ -1,7 +1,7 @@
 /**
  * SRCH-013..018 — region bias (#615) and search-to-add inside a trip. MUTATING: every test creates its own
  * `[e2e]` trip and deletes it in afterEach (also on failure).
- * Contract: GET /search?bbox=lng_min,lat_min,lng_max,lat_max — a bias, not a filter; trip bbox = POI extent ± 0.25°
+ * Contract: GET /search?bbox=min_lon,min_lat,max_lon,max_lat — a bias, not a filter; trip bbox = POI extent ± 0.25°
  * (apps/web/lib/searchBias.ts). PinVi forwards it to Map /v1/features/search and keeps Map's order; Map weighs the
  * bbox only within a match stage, so an out-of-bbox name match stays above in-bbox similarity-only rows. PinVi no
  * longer lifts limit//2 in-bbox rows client-side (2026-11-16, SRCH-002).

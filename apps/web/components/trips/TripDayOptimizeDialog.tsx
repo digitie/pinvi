@@ -1,5 +1,6 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { apiClient } from '@/lib/api';
@@ -98,7 +99,7 @@ function useDayOptimize({
       } catch (err) {
         if (isCurrent())
           setError({
-            message: err instanceof ApiError ? err.message : '동선을 계산하지 못했어요.',
+            message: publicErrorText(err, '동선을 계산하지 못했어요.'),
             retry: false,
           });
       }
@@ -221,7 +222,7 @@ function DialogButtons({
       </Button>
       {onRecalculate && <Button onClick={onRecalculate}>다시 계산</Button>}
       {applyLabel && (
-        <Button onClick={onApply} disabled={applying}>
+        <Button onClick={onApply} loading={applying}>
           {applying ? '바꾸는 중…' : applyLabel}
         </Button>
       )}
@@ -247,7 +248,7 @@ function CalculationStatus({
       )}
       {loading && (
         <p role="status" className="flex items-center gap-2 py-8 text-base text-ink">
-          <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden="true" />
+          <Loader2 className="size-5 animate-spin" aria-hidden="true" />
           짧은 순서를 찾는 중…
         </p>
       )}

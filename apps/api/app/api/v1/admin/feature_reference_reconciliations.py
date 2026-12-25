@@ -28,6 +28,7 @@ from app.schemas.admin_feature_reference_reconciliation import (
     AdminFeatureReferenceReconciliationImpact as AdminImpact,
 )
 from app.schemas.envelope import Envelope
+from app.services.admin_sorts import AdminReconciliationSort, SortOrder, admin_reconciliation_order
 
 router = APIRouter(prefix="/admin/feature-reference-reconciliations", tags=["admin"])
 
@@ -111,6 +112,8 @@ async def list_feature_reference_reconciliations(
     status_filter: Annotated[Literal["blocked", "applied", "all"], Query(alias="status")] = "all",
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    sort: Annotated[AdminReconciliationSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminFeatureReferenceReconciliationPagedResponse]:
     """terminal receipt와 아직 ACK하지 않은 마지막 blocked 관측만 조회한다."""
 
@@ -160,7 +163,7 @@ async def list_feature_reference_reconciliations(
         (
             await db.execute(
                 select(candidates)
-                .order_by(candidates.c.observed_at.desc(), candidates.c.event_id.desc())
+                .order_by(*admin_reconciliation_order(candidates, sort, order))
                 .offset(start)
                 .limit(limit)
             )

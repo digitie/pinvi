@@ -1,5 +1,6 @@
 import { WeatherMarkersInBoundsResponseSchema } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
+import { setViewport } from '../viewport';
 
 /**
  * 지도 weather marker — `kor-travel-weather` 직접 조회(ADR-068, T-368).
@@ -10,14 +11,14 @@ import type { ApiClient } from '../client';
 export const weatherApi = (client: ApiClient) => ({
   /**
    * viewport 내 weather marker(위치+현재 온도) 목록. bbox format:
-   * `lng_min,lat_min,lng_max,lat_max` — `featureApi.inBounds`와 동일.
+   * `min_lon,min_lat,max_lon,max_lat` — `featureApi.inBounds`와 동일.
    */
   markersInBounds: (
     params: { bbox: string; zoom: number; limit?: number },
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     if (params.limit) qs.set('limit', String(params.limit));
     return client.request(`/weather/markers-in-bounds?${qs.toString()}`, {

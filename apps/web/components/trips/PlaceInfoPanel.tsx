@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
 import { LandslideNotice } from '@/components/map/LandslideNotice';
@@ -32,6 +33,7 @@ import {
 } from '@/lib/usePlaceDetails';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
 import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   activeAlerts,
   cardIntroduction,
@@ -137,7 +139,7 @@ function RefreshMessage({ refreshState }: { refreshState: PlaceDetailsRefreshSta
         className="mt-2 text-xs text-error-text"
         data-testid="place-info-refetch-error"
       >
-        {refreshState.message}
+        <ErrorText>{refreshState.message}</ErrorText>
       </p>
     );
   }
@@ -239,8 +241,9 @@ function HoursContent({
         <button
           type="button"
           onClick={onRefresh}
-          disabled={refreshing || state.status === 'loading'}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60"
+          disabled={!refreshing && state.status === 'loading'}
+          {...pendingProps(refreshing)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="place-info-refetch"
         >
           {refreshing ? (

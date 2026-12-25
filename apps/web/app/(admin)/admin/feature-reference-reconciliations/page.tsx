@@ -20,10 +20,14 @@
 // 보존한 것(계약): 모든 `data-testid`, '반영 완료'/'차단됨' 문구, 배지가 놓인 4곳
 // (결론 헤더 · attempt 목록 · 모바일 카드 · 테이블 status 컬럼)과 그 순서·정렬 키.
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type {
   AdminFeatureReferenceReconciliationDetail,
@@ -115,7 +119,7 @@ interface EvidenceField {
 function ContractLabel({ label, field }: { label: string; field: string }) {
   return (
     <>
-      {label} <span className="font-mono text-[11px] font-normal text-muted-soft">({field})</span>
+      {label} <span className="font-mono text-2xs font-normal text-muted-soft">({field})</span>
     </>
   );
 }
@@ -176,10 +180,12 @@ function LoadingState({ label }: { label: string }) {
   );
 }
 
-function DetailError({ onRetry }: { onRetry: () => void }) {
+function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div role="alert" className="space-y-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      <p>증거 상세를 불러오지 못했습니다.</p>
+      <p>
+        <ErrorText>{adminFixedErrorText(error, '증거 상세를 불러오지 못했습니다.')}</ErrorText>
+      </p>
       <Button
         type="button"
         variant="secondary"
@@ -398,7 +404,7 @@ function EvidenceDetail({
         className="min-w-0 space-y-3 border-t border-hairline pt-4"
       >
         <h3 id="admin-frr-impacts-title" className="text-sm font-semibold text-ink">
-          Row-level impact
+          바뀐 여행 장소
         </h3>
         {detail.impacts.length > 0 ? (
           <ul className="space-y-3">
@@ -533,7 +539,7 @@ function MobileEvidenceCard({
         <dd>#{row.latest_attempt.attempt_sequence}</dd>
         <dt className="text-muted">시각</dt>
         <dd>{formatDateTime(row.observed_at)}</dd>
-        <dt className="text-muted">Receipt</dt>
+        <dt className="text-muted">접수 번호</dt>
         <dd>{row.receipt ? '있음' : '없음'}</dd>
       </dl>
     </article>
@@ -552,18 +558,28 @@ export default function AdminFeatureReferenceReconciliationsPage(
 function useAdminFeatureReferenceReconciliationsPageModel() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]['value']>('all');
   const [page, setPage] = useState(1);
+  const sort = useServerSort(
+    'featureReferenceReconciliations',
+    { key: 'observed_at', order: 'desc' },
+    () => setPage(1),
+  );
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const detailReturnFocusRef = useRef<HTMLElement | null>(null);
   const detailReturnFocusKeyRef = useRef<string | null>(null);
   const pendingDetailFocusRestoreRef = useRef(false);
   const detailInitialFocusRef = useRef<HTMLParagraphElement | null>(null);
   const listQuery = useQuery({
-    queryKey: queryKeys.admin.featureReferenceReconciliations({ status: statusFilter, page }),
+    queryKey: queryKeys.admin.featureReferenceReconciliations({
+      status: statusFilter,
+      page,
+      ...sort.params,
+    }),
     queryFn: () =>
       adminApi(apiClient).listFeatureReferenceReconciliations({
         status: statusFilter,
         page,
         limit: 50,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
@@ -582,11 +598,6 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
 
   const data = listQuery.data;
   const rows = data?.items ?? [];
-  const error = listQuery.isError
-    ? listQuery.error instanceof ApiError
-      ? listQuery.error.message
-      : '증거 목록을 불러오지 못했습니다.'
-    : null;
   const openDetail = (
     event: MouseEvent<HTMLButtonElement>,
     row: AdminFeatureReferenceReconciliationSummary,
@@ -624,14 +635,12 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
       key: 'event_sequence',
       header: '순번',
       sortable: true,
-      sortValue: (row) => row.event_sequence,
       cell: (row) => row.event_sequence,
     },
     {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (row) => row.status,
       cell: (row) => <StatusBadge status={row.status} />,
     },
     {
@@ -652,7 +661,6 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
       key: 'observed_at',
       header: '시각',
       sortable: true,
-      sortValue: (row) => new Date(row.observed_at).getTime(),
       cell: (row) => formatDateTime(row.observed_at),
     },
     {
@@ -675,16 +683,16 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
       ),
     },
   ];
-  const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / 50));
+  const total = data?.total;
+  const totalPages = Math.max(1, Math.ceil((total ?? 0) / 50));
 
   return {
     renderBranch: 'render0' as const,
     closeDetail,
     columns,
+    sort,
     detailInitialFocusRef,
     detailQuery,
-    error,
     listQuery,
     openDetail,
     page,
@@ -710,7 +718,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
 }) {
   const {
     columns,
-    error,
+    sort,
     listQuery,
     openDetail,
     page,
@@ -758,31 +766,15 @@ function AdminFeatureReferenceReconciliationsPageView0({
         </FilterField>
       </FilterBar>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-        >
-          <span>{error}</span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() => void listQuery.refetch()}
-          >
-            다시 시도
-          </Button>
-        </div>
-      )}
-
-      {!listQuery.isLoading && rows.length === 0 ? (
+      {listQuery.isSuccess && rows.length === 0 ? (
         <EmptyState />
       ) : (
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={rows}
           rowKey={(row) => row.event_id}
-          loading={listQuery.isLoading}
+          {...tableLoad(listQuery, '증거 목록을 불러오지 못했습니다')}
           empty="아직 Feature 변경 반영 기록이 없습니다. 상태 필터를 전체로 바꿔 보세요."
           rowTestId={(row) => `admin-frr-row-${row.event_id}`}
           mobileCard={(row) => (
@@ -807,7 +799,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
           이전
         </Button>
         <span className="text-muted" aria-live="polite">
-          {page} / {totalPages} · {total}건
+          {page} / {totalPages} · {total ?? '—'}건
         </span>
         <Button
           type="button"
@@ -870,7 +862,7 @@ function AdminFeatureReferenceReconciliationsPageSection0_0({
           {detailQuery.isLoading ? (
             <LoadingState label="증거 상세를 불러오는 중입니다." />
           ) : detailQuery.isError ? (
-            <DetailError onRetry={() => void detailQuery.refetch()} />
+            <DetailError error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />
           ) : detailQuery.data ? (
             <EvidenceDetail detail={detailQuery.data} boundaryRef={detailInitialFocusRef} />
           ) : null}

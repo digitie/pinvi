@@ -120,7 +120,7 @@ test.describe('admin backup staging live mutating e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/backup');
-    await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '백업', level: 1 })).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 
@@ -143,7 +143,7 @@ test.describe('admin backup staging live mutating e2e', () => {
     expect(created!.path).toMatch(/^backup:\/\/[^/]+\.dump$/);
     expectNoRawBackupLeaksInText(JSON.stringify(created));
 
-    await expect(page.getByText('수동 백업 snapshot을 생성했습니다.')).toBeVisible();
+    await expect(page.getByText('수동 백업을 만들었습니다.')).toBeVisible();
     await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
       created!.filename,
     );

@@ -57,7 +57,7 @@ it('파일 검색과 전역 설정 저장 조건을 분리한다', async () => {
 });
 
 it('백업 이력 갱신은 수동 백업과 별도 동작이다', async () => {
-  const user = setup(<Backup />, 'backup', 'Snapshot 목록');
+  const user = setup(<Backup />, 'backup', '백업 목록');
   const refresh = screen.getByRole('button', { name: '새로고침' });
   await waitFor(() => expect(refresh).toBeEnabled());
   await user.click(refresh);
@@ -67,7 +67,7 @@ it('백업 이력 갱신은 수동 백업과 별도 동작이다', async () => {
 
 it('보존 권한 및 실행 게이트를 그대로 적용한다', async () => {
   setup(<Retention />, 'retention', '여행 휴지통·첨부 정리');
-  await screen.findByText('retention run이 없습니다.');
+  await screen.findByText('실행 기록이 없습니다.');
   expect(screen.getByTestId('admin-retention-execute')).toBeDisabled();
   expect(screen.queryByRole('button', { name: '기한 지난 여행·파일 정리' })).toBeNull();
 });

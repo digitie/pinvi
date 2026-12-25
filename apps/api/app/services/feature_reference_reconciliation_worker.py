@@ -224,7 +224,7 @@ async def feature_reference_reconciliation_worker_lifespan(app: FastAPI) -> Asyn
     runtime_lease_validator = getattr(settings, "validate_m05_runtime_lease", None)
 
     def mark_permanent_fault(fault: FeatureReferenceReconciliationRuntimeFault) -> None:
-        # health endpoint는 credential/token/remote error code를 노출하지 않는 고정형 diagnostic만 반환한다.
+        # health endpoint는 정상 여부만 반환한다. 까닭은 부르는 쪽이 로그에 남긴다.
         if fault not in _PERMANENT_FAULTS:  # pragma: no cover - Literal boundary defense
             raise RuntimeError("invalid M05 reconciliation runtime fault")
         app.state.feature_reference_reconciliation_runtime_fault = fault

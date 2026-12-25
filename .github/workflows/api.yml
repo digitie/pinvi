@@ -116,7 +116,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
+          ref: b021bf742e74e126792864dd6e6c938caea79df2
           path: common-python-policy
           persist-credentials: false
 
@@ -195,7 +195,7 @@ jobs:
         env:
           PINVI_JWT_SECRET_KEY: pinvi-ci-jwt-secret-32-bytes-minimum-aaaa
           PINVI_DATABASE_URL: postgresql+asyncpg://pinvi:pinvi_ci_password@localhost:5432/pinvi_ci
-        run: pytest tests/unit -q
+        run: pytest tests/unit -q -rs
 
       - name: Alembic migration sanity (PostGIS 컨테이너에 실제 적용)
         env:
@@ -224,7 +224,7 @@ jobs:
 
           assert Path(config.__file__).is_relative_to("/tmp/pinvi-api-wheel-verify")
           assert config.KOR_TRAVEL_MAP_SERVICE_OPENAPI_SHA256 == (
-              "25ee217002164665dd16e8918b58663d6a3254420c2f7d20b29d641bb46c7f35"
+              "b82322919a9fde40b9c7837926f3604e5ca2b909d125b103f3953115aea60874"
           )
           assert config.KOR_TRAVEL_MAP_CACHE_TARGET_CAPABILITY_GENERATION == 7
           assert config.KOR_TRAVEL_MAP_C6C_CANCEL_PROBE_CAPABILITY_GENERATION == 2
@@ -298,7 +298,7 @@ jobs:
           else
             split_args=(--splitting-algorithm least_duration --durations-path tests/integration/.test_durations)
           fi
-          pytest tests/integration -q --splits 4 --group ${{ matrix.group }} "${split_args[@]}"
+          pytest tests/integration -q -rs --splits 4 --group ${{ matrix.group }} "${split_args[@]}"
 
       - name: Upload measured durations
         if: inputs.store_integration_durations
@@ -337,7 +337,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "80ea5a5f5d293a119238a0b82a2676114775ddb4684036796da8cce1a9426c34"
+              "aac6a0f596b9cc70e5ef8c7ad864f92510e886d6b4b9bd5ea60a635acedf0215"
           )
           assert payload == {
               "capabilities": {

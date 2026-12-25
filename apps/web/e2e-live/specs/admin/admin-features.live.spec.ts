@@ -87,12 +87,12 @@ test.describe.serial('ADM features', () => {
       expect(new URL(response.url()).search).toContain(c.param);
       const rows = page.locator('[data-testid^="admin-features-row-"]');
       // the table re-renders after the response — wait for rows or the empty state before counting
-      await expect(rows.first().or(page.getByText('feature가 없습니다.'))).toBeVisible({
+      await expect(rows.first().or(page.getByText('Feature가 없습니다.'))).toBeVisible({
         timeout: 20_000,
       });
       const count = await rows.count();
       if (count === 0) {
-        await expect(page.getByText('feature가 없습니다.')).toBeVisible();
+        await expect(page.getByText('Feature가 없습니다.')).toBeVisible();
       } else {
         for (let i = 0; i < Math.min(count, 25); i += 1)
           await expect(rows.nth(i).getByTestId('admin-features-state-axes')).toContainText(c.label);
@@ -151,7 +151,7 @@ test.describe.serial('ADM features', () => {
     ).toBe(200);
     // Section → SectionCard renders a <div data-slot="card">, not a <section>.
     const section = page
-      .locator('[data-slot="card"]', { has: page.getByText('weather values', { exact: true }) })
+      .locator('[data-slot="card"]', { has: page.getByText('날씨 값', { exact: true }) })
       .first();
     await expect(section).toContainText('asof');
     await expect(section).toContainText('latest');
@@ -198,12 +198,10 @@ test.describe.serial('ADM features', () => {
     await expect(page.getByRole('heading', { name: 'Feature 제안' })).toBeVisible();
     await expect(page.getByText(/Application error|Unhandled Runtime Error/)).toHaveCount(0);
     expect(legacyCalls, 'removed Map change-request route must not be called').toBe(0);
-    test
-      .info()
-      .annotations.push({
-        type: 'drift',
-        description: 'legacy change-requests redirects to /admin/feature-requests (#659)',
-      });
+    test.info().annotations.push({
+      type: 'drift',
+      description: 'legacy change-requests redirects to /admin/feature-requests (#659)',
+    });
     await shot(page, 'ADM-038', 'change-requests');
   });
 });

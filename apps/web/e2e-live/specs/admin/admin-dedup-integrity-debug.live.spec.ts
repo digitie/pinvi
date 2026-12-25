@@ -64,8 +64,8 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     await issues;
     await reports;
     await expect(page.getByRole('heading', { name: '정합성' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '문제 목록', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '보고서', exact: true })).toBeVisible();
 
     const appIssues = waitForGet(page, /\/admin\/integrity\/issues\?.*source=pinvi_app/);
     await adminSelect(page, 'admin-integrity-source').selectOption('pinvi_app');
@@ -91,8 +91,10 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     const sev = new URL((await sevRes).url());
     expect(sev.searchParams.get('status')).toBe('acknowledged');
     expect(sev.searchParams.get('severity')).toBe('critical');
-    const provRes = waitForGet(page, /\/admin\/integrity\/issues\?.*provider=visitkorea/);
-    await page.getByTestId('admin-integrity-provider').fill('visitkorea');
+    const providers = adminSelect(page, 'admin-integrity-provider');
+    await expect(providers.locator('option').nth(1)).toBeAttached();
+    const provRes = waitForGet(page, /\/admin\/integrity\/issues\?.*provider=/);
+    await providers.selectOption({ index: 1 });
     await provRes;
     const repRes = waitForGet(page, /\/admin\/integrity\/reports\?.*severity_max=ERROR/);
     await adminSelect(page, 'admin-integrity-report-severity').selectOption('ERROR');
@@ -121,7 +123,7 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     expect((await inbound).ok()).toBe(true);
 
     if (requestId && /^[0-9a-f-]{36}$/i.test(requestId)) {
-      await page.getByLabel('요청 ID').fill(requestId);
+      await page.getByLabel('요청 번호').fill(requestId);
       await page.getByRole('button', { name: '타임라인 보기' }).click();
       await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
       await expect(page.locator('[data-slot=ops-timeline-request-id]')).toContainText(requestId);

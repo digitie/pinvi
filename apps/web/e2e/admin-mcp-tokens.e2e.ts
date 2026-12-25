@@ -29,9 +29,9 @@ test('MCP 토큰 발급 폼이 시각적 라벨을 갖는다(label↔input 연�
   await expect(page.getByRole('heading', { name: 'MCP 토큰' })).toBeVisible();
 
   // FormField/FormSelect가 시각적 라벨을 노출 → getByLabel로 접근 가능.
-  await expect(page.getByLabel('대상 user_id')).toBeVisible();
+  await expect(page.getByLabel('대상 사용자 ID')).toBeVisible();
   await expect(page.getByLabel('토큰 이름')).toBeVisible();
-  await expect(page.getByLabel('만료')).toBeVisible();
+  await expect(page.getByLabel('만료', { exact: true })).toBeVisible();
   await expect(page.getByLabel('발급 사유')).toBeVisible();
   await expect(page.getByLabel('회수 사유')).toBeVisible();
 });
@@ -46,7 +46,7 @@ test('user_id 없이 발급하면 필드 오류 + aria-invalid + 포커스', asy
 
   const userError = page.locator('#admin-mcp-user-error');
   await expect(userError).toBeVisible();
-  await expect(userError).toHaveText(/user_id/);
+  await expect(userError).toHaveText(/대상 사용자 ID/);
   await expect(page.getByTestId('admin-mcp-user')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByTestId('admin-mcp-user')).toBeFocused();
 });

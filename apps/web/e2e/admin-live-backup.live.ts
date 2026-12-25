@@ -88,12 +88,12 @@ test.describe('admin backup live read-only e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/backup');
-    await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '백업', level: 1 })).toBeVisible();
     await expect(page.locator('[data-slot="backup-history"]')).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 
-    // 공용 이력 표는 서버 최신순으로 시작하고 머리글로 열 정렬을 바꿀 수 있다(#915 `sortable`).
+    // 공용 이력 표는 서버가 준 최신순 그대로 보인다(최근 50건만 받으므로 열 정렬은 없다).
     // 상태 필터는 영어 엔진 값(`verified`)을 value로 고르고, 보이는 글자는 PinVi 표(한국어)다(소유자 결정 2026-12-18).
     await expect(page.getByTestId('admin-backup-status-filter')).toHaveValue('all');
 
@@ -104,9 +104,7 @@ test.describe('admin backup live read-only e2e', () => {
 
     await page.getByTestId('admin-backup-search').fill(`pinvi-live-no-match-${Date.now()}`);
     await expect(page.getByTestId('admin-backup-visible-count')).toContainText('0 /');
-    await expect(
-      page.getByText(/조건에 맞는 snapshot이 없습니다|생성된 snapshot이 없습니다/),
-    ).toBeVisible();
+    await expect(page.getByText(/조건에 맞는 백업이 없습니다|만든 백업이 없습니다/)).toBeVisible();
     await page.getByTestId('admin-backup-search').fill('');
 
     const restoreButtons = page.getByTestId('admin-backup-restore');

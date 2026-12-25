@@ -1,8 +1,11 @@
 'use client';
 
 import type { ColumnDef, OnChangeFn, RowData, SortingState } from '@kor-travel/ui/virtual-table';
-import { type ReactNode, useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/admin/ui/alert';
+import { Button } from '@/components/admin/ui/button';
 import { DataTable, type DataTableColumnMeta } from '@/components/admin/ui/data-table';
 
 /**
@@ -22,9 +25,8 @@ import { DataTable, type DataTableColumnMeta } from '@/components/admin/ui/data-
  *     것으로 로딩 완료를 판정한다. 문구를 없애면 그 대기가 조용히 무의미해지므로(항상 0건)
  *     skeleton은 KTM대로 그리되 같은 문구를 sr-only로 함께 둔다 — 스크린리더에도 이득이다.
  *
- * 기본값 차이 하나: KTM `DataTable`은 서버 정렬이 일반적이라 `manualSorting` 기본이 true다.
- * pinvi `AdminTable`은 지금까지 클라이언트 정렬만 했으므로 어댑터는 `manualSorting={false}`로
- * 고정해 기존 동작을 유지한다(서버 정렬이 필요한 페이지는 `DataTable`을 직접 쓰면 된다).
+ * 정렬: 나눠 받는 목록은 받은 줄만 정렬하면 전체가 정렬된 것처럼 보인다. 그래서 정렬 단추는 서버가
+ * 정렬하거나(`serverSort`) 목록을 전부 받았을 때(`allRows`)만 나온다. 둘 다 없으면 받은 순서 그대로다.
  */
 export interface AdminTableColumn<R extends RowData> {
   key: string;
@@ -43,12 +45,37 @@ export interface AdminTableColumn<R extends RowData> {
   align?: 'left' | 'right';
 }
 
-export interface AdminTableProps<R extends RowData> {
+export interface AdminTableError {
+  /** 무엇을 받지 못했는지. */
+  title: string;
+  /** 까닭과 요청 번호. */
+  message: string;
+}
+
+/**
+ * 줄을 어디서 받았는가. 실패를 "없음"으로 보이지 않도록 둘 중 하나를 꼭 밝힌다.
+ *
+ * 스스로 조회하는 목록은 세 값을 모두 준다(`lib/admin/table-load.ts`의 `tableLoad`). 화면이 이미 받은
+ * 자료의 일부이거나 바깥 부품이 실패를 보이면 `received`를 준다.
+ */
+export type AdminTableSource =
+  | {
+      isError: boolean;
+      error: AdminTableError | null;
+      /** `다시 시도`에 연결할 재조회. Promise를 돌려주면 끝날 때까지 단추가 잠긴다. */
+      onRetry: () => void | Promise<unknown>;
+      received?: never;
+    }
+  | { received: true; isError?: never; error?: never; onRetry?: never };
+
+interface AdminTableBaseProps<R extends RowData> {
   columns: AdminTableColumn<R>[];
   rows: R[];
   rowKey: (row: R) => string;
   empty?: string;
   loading?: boolean;
+  /** 앞 목록을 보이면서 새 정렬·쪽을 받는 중인가. */
+  updating?: boolean;
   onRowClick?: (row: R) => void;
   /** 안정적 행 testid(e2e). */
   rowTestId?: (row: R) => string;
@@ -62,13 +89,17 @@ export interface AdminTableProps<R extends RowData> {
   mobileCard?: (row: R) => ReactNode;
   /** 전체 정렬 토글(개별은 컬럼 `sortable`). */
   enableSorting?: boolean;
+  /**
+   * `rows`가 목록 전부인가. 전부일 때만 화면에서 정렬한다 — 쪽이나 건수 제한으로 나눠 받는 목록에는
+   * 주지 않는다.
+   */
+  allRows?: boolean;
+  /** 처음 정렬. `allRows`일 때만 쓴다. */
   initialSort?: { columnKey: string; desc: boolean };
   /**
    * 서버 정렬 연동(T-357). 주면 헤더 클릭이 **클라이언트 정렬 대신 서버 쿼리**를 바꾼다.
    *
-   * 없으면 헤더 정렬은 `getSortedRowModel`로 도는 클라이언트 정렬이고, 그건 **현재 페이지
-   * 안에서만** 유효하다. cursor/offset 페이징 목록에서 그대로 두면 사용자에게 "전체가 정렬된 것
-   * 처럼" 보이지만 실제로는 20행짜리 창만 뒤집힌다 — 화면이 거짓말을 한다.
+   * 나눠 받는 목록에서 정렬을 바꾸는 유일한 방법이다.
    *
    * `key`는 서버 파라미터 값이고 컬럼의 `sortKey ?? key`와 대응한다. 목록에 없는 키가 오면
    * 아무 헤더도 활성으로 표시되지 않는다(툴바 select로만 고를 수 있는 정렬 축이 있을 수 있다).
@@ -80,11 +111,49 @@ export interface AdminTableProps<R extends RowData> {
   };
   /** 표의 접근성 이름. 주지 않으면 한 화면에 표가 둘 이상일 때 스크린리더가 구분하지 못한다. */
   ariaLabel?: string;
-  /** 조회 실패 표면 — 주면 표 대신 what/why/다시 시도 Alert를 렌더한다. */
-  isError?: boolean;
-  error?: { message?: string } | null;
-  /** `다시 시도` 버튼에 연결할 refetch. Promise를 돌려주면 resolve까지 버튼이 잠긴다. */
-  onRetry?: () => void | Promise<unknown>;
+}
+
+export type AdminTableProps<R extends RowData> = AdminTableBaseProps<R> & AdminTableSource;
+
+/** 목록을 받지 못했을 때. 요청 번호를 베낄 수 있게 `ErrorText`로 그린다. */
+function AdminTableFailure({
+  error,
+  onRetry,
+}: {
+  error: AdminTableError | null | undefined;
+  onRetry: (() => void | Promise<unknown>) | undefined;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry?.();
+    } catch {
+      // 다시 실패하면 조회 상태가 새 오류를 보인다.
+    } finally {
+      setRetrying(false);
+    }
+  };
+  return (
+    <Alert variant="destructive" data-testid="admin-table-error">
+      <AlertTitle>{error?.title ?? '목록을 불러오지 못했습니다'}</AlertTitle>
+      <AlertDescription>
+        <ErrorText>{error?.message ?? ''}</ErrorText>
+      </AlertDescription>
+      <div className="mt-3 flex justify-end">
+        <Button
+          type="button"
+          variant="secondary"
+          className="min-h-11"
+          loading={retrying}
+          onClick={() => void retry()}
+          data-testid="admin-table-retry"
+        >
+          다시 시도
+        </Button>
+      </div>
+    </Alert>
+  );
 }
 
 /**
@@ -98,63 +167,11 @@ function pxWidthToSize(width: string | undefined): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-export function AdminTable<R extends RowData>({
-  columns,
-  rows,
-  rowKey,
-  empty = '항목이 없습니다.',
-  loading = false,
-  onRowClick,
-  rowTestId,
-  virtualized = false,
-  maxHeight = '70dvh',
-  virtualizeThreshold = 30,
-  mobileCard,
-  enableSorting = true,
-  initialSort,
-  ariaLabel,
-  isError,
-  error,
-  onRetry,
-  serverSort,
-}: AdminTableProps<R>) {
-  const tableColumns = useMemo<ColumnDef<R, unknown>[]>(
-    () =>
-      columns.map((col) => {
-        // 서버 정렬 모드에서는 `sortValue`가 필요 없다 — 비교를 서버가 한다.
-        const canSort = Boolean(
-          enableSorting && col.sortable && (serverSort ? true : col.sortValue),
-        );
-        const meta: DataTableColumnMeta = {
-          align: col.align,
-          // KTM DataTable에는 <colgroup>이 없다 — 폭은 헤더 셀로 옮긴다. 클래스가 아니라
-          // inline style인 이유: `col.width`는 런타임 값이라 `w-[...]`로 조립하면 Tailwind가
-          // 정적 추출을 못 해 CSS가 생성되지 않는다(폭이 조용히 사라진다).
-          headerStyle: col.width ? { width: col.width } : undefined,
-        };
-        const size = pxWidthToSize(col.width);
-        const base: ColumnDef<R, unknown> = {
-          id: col.key,
-          header: col.header,
-          cell: (ctx) => col.cell(ctx.row.original),
-          enableSorting: canSort,
-          ...(size === undefined ? {} : { size }),
-          // TanStack 기본은 숫자 컬럼의 첫 클릭이 내림차순이다. admin은 컬럼 종류와 무관하게
-          // 첫 클릭을 오름차순으로 통일해 왔고 단위 테스트가 그 동작을 잠그고 있다.
-          sortDescFirst: false,
-          meta,
-        };
-        if (!canSort) return base;
-        // TanStack `getCanSort()`는 `accessorFn` 존재를 요구한다 — 없으면 정렬 버튼 자체가
-        // 렌더되지 않는다. 서버 정렬 모드에서도 accessor는 남기되, `manualSorting`이 켜져 있어
-        // `getSortedRowModel`이 돌지 않으므로 이 값으로 행이 재정렬되지는 않는다.
-        // 서버 모드에서 `sortValue`가 없는 컬럼은 상수 accessor로 충분하다(비교는 서버 몫).
-        const accessorFn = col.sortValue ?? (() => '');
-        return { ...base, accessorFn: (row: R) => accessorFn(row) };
-      }),
-    [columns, enableSorting, serverSort],
-  );
-
+/** 서버 정렬 값과 머리글의 정렬 상태를 잇는다. */
+function useServerSorting<R extends RowData>(
+  columns: AdminTableColumn<R>[],
+  serverSort: AdminTableBaseProps<R>['serverSort'],
+) {
   // ── 서버 정렬 연동 ──
   // 서버 파라미터(`key`/`order`)를 TanStack `SortingState`로 비추고, 헤더 클릭을 다시 서버
   // 파라미터로 되돌린다. 컬럼 id는 `col.key`이고 서버 키는 `col.sortKey ?? col.key`라 양방향
@@ -187,6 +204,137 @@ export function AdminTable<R extends RowData>({
     [serverSort, serverSortState, columns],
   );
 
+  if (!serverSort) return { manualSorting: false };
+  return {
+    // TanStack에게 비교를 맡기지 않고(제어) 머리글 클릭을 쿼리로 돌린다.
+    manualSorting: true,
+    sorting: serverSortState,
+    onSortingChange: handleServerSortingChange,
+    // 서버 목록은 정렬 없이 조회할 수 없다(cursor 안정성). 해제를 허용하면 TanStack이
+    // `desc`에서 해제만 돌려주고 asc로 돌아갈 길이 없어진다 — asc ↔ desc 2상태로 만든다.
+    enableSortingRemoval: false,
+  };
+}
+
+function useTableColumns<R extends RowData>(
+  columns: AdminTableColumn<R>[],
+  {
+    enableSorting,
+    allRows,
+    serverSort,
+  }: Pick<AdminTableBaseProps<R>, 'enableSorting' | 'allRows' | 'serverSort'>,
+) {
+  return useMemo<ColumnDef<R, unknown>[]>(
+    () =>
+      columns.map((col) => {
+        // 서버 정렬 모드에서는 `sortValue`가 필요 없다 — 비교를 서버가 한다.
+        const canSort = Boolean(
+          enableSorting && col.sortable && (serverSort || (allRows && col.sortValue)),
+        );
+        const meta: DataTableColumnMeta = {
+          align: col.align,
+          // KTM DataTable에는 <colgroup>이 없다 — 폭은 헤더 셀로 옮긴다. 클래스가 아니라
+          // inline style인 이유: `col.width`는 런타임 값이라 `w-[...]`로 조립하면 Tailwind가
+          // 정적 추출을 못 해 CSS가 생성되지 않는다(폭이 조용히 사라진다).
+          headerStyle: col.width ? { width: col.width } : undefined,
+        };
+        const size = pxWidthToSize(col.width);
+        const base: ColumnDef<R, unknown> = {
+          id: col.key,
+          header: col.header,
+          cell: (ctx) => col.cell(ctx.row.original),
+          enableSorting: canSort,
+          ...(size === undefined ? {} : { size }),
+          // TanStack 기본은 숫자 컬럼의 첫 클릭이 내림차순이다. admin은 컬럼 종류와 무관하게
+          // 첫 클릭을 오름차순으로 통일해 왔고 단위 테스트가 그 동작을 잠그고 있다.
+          sortDescFirst: false,
+          meta,
+        };
+        if (!canSort) return base;
+        // TanStack `getCanSort()`는 `accessorFn` 존재를 요구한다 — 없으면 정렬 버튼 자체가
+        // 렌더되지 않는다. 서버 정렬 모드에서도 accessor는 남기되, `manualSorting`이 켜져 있어
+        // `getSortedRowModel`이 돌지 않으므로 이 값으로 행이 재정렬되지는 않는다.
+        // 서버 모드에서 `sortValue`가 없는 컬럼은 상수 accessor로 충분하다(비교는 서버 몫).
+        const accessorFn = col.sortValue ?? (() => '');
+        return { ...base, accessorFn: (row: R) => accessorFn(row) };
+      }),
+    [columns, enableSorting, allRows, serverSort],
+  );
+}
+
+function useMobileRows<R extends RowData>(
+  rows: R[],
+  columns: AdminTableColumn<R>[],
+  initialSort: AdminTableBaseProps<R>['initialSort'],
+) {
+  return useMemo(() => {
+    if (!initialSort) return rows;
+    const column = columns.find((col) => col.key === initialSort.columnKey);
+    if (!column?.sortValue) return rows;
+    const sortValue = column.sortValue;
+    const direction = initialSort.desc ? -1 : 1;
+    return [...rows].sort((a, b) => {
+      const left = sortValue(a);
+      const right = sortValue(b);
+      if (left === right) return 0;
+      return (left < right ? -1 : 1) * direction;
+    });
+  }, [initialSort, rows, columns]);
+}
+
+export function AdminTable<R extends RowData>({
+  isError,
+  error,
+  onRetry,
+  ...table
+}: AdminTableProps<R>) {
+  if (!isError) return <AdminTableBody {...table} />;
+  // 받아 둔 줄이 있으면 다시 읽기에 실패해도 지우지 않고 위에 알린다.
+  return (
+    <>
+      <AdminTableFailure error={error} onRetry={onRetry} />
+      {table.rows.length > 0 && <AdminTableBody {...table} />}
+    </>
+  );
+}
+
+function AdminTableProgress({ loading, updating }: { loading: boolean; updating: boolean }) {
+  if (loading) return <span className="sr-only">불러오는 중…</span>;
+  if (!updating) return null;
+  // 표가 밀리지 않게 머리글 위에 띄운다.
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute right-2 top-1 z-20 rounded-sm border border-hairline bg-canvas px-2 py-1 text-xs text-body"
+      data-testid="admin-table-updating"
+    >
+      새 목록을 받는 중…
+    </p>
+  );
+}
+
+function AdminTableBody<R extends RowData>({
+  columns,
+  rows,
+  rowKey,
+  empty = '항목이 없습니다.',
+  loading = false,
+  updating = false,
+  onRowClick,
+  rowTestId,
+  virtualized = false,
+  maxHeight = '70dvh',
+  virtualizeThreshold = 30,
+  mobileCard,
+  enableSorting = true,
+  allRows = false,
+  initialSort,
+  ariaLabel,
+  serverSort,
+}: AdminTableBaseProps<R>) {
+  const tableColumns = useTableColumns(columns, { enableSorting, allRows, serverSort });
+  const serverSorting = useServerSorting(columns, serverSort);
+
   // `virtualized` prop과 **실제 윈도잉**을 분리한다.
   //
   // pinvi에서 이 prop의 의미는 "높이를 제한하고 세로로 스크롤한다"이고, DOM 윈도잉은 행이
@@ -200,19 +348,11 @@ export function AdminTable<R extends RowData>({
   // 모바일 카드는 표와 같은 순서로 보여야 한다. 표는 DataTable 내부에서 정렬되므로 여기서는
   // `initialSort`만 재현한다(모바일에서는 헤더가 `hidden`이라 정렬을 바꿀 수단이 없어 초기
   // 정렬이 곧 최종 순서다). 정렬 지정이 없으면 원본 순서를 그대로 쓴다.
-  const mobileRows = useMemo(() => {
-    if (!showMobileCards || !initialSort) return rows;
-    const column = columns.find((col) => col.key === initialSort.columnKey);
-    if (!column?.sortValue) return rows;
-    const sortValue = column.sortValue;
-    const direction = initialSort.desc ? -1 : 1;
-    return [...rows].sort((a, b) => {
-      const left = sortValue(a);
-      const right = sortValue(b);
-      if (left === right) return 0;
-      return (left < right ? -1 : 1) * direction;
-    });
-  }, [showMobileCards, initialSort, rows, columns]);
+  const mobileRows = useMobileRows(
+    rows,
+    columns,
+    showMobileCards && allRows ? initialSort : undefined,
+  );
 
   return (
     <>
@@ -223,25 +363,19 @@ export function AdminTable<R extends RowData>({
           ))}
         </div>
       )}
-      <div className={showMobileCards ? 'hidden md:block' : undefined}>
-        {loading && <span className="sr-only">불러오는 중…</span>}
+      <div
+        className={showMobileCards ? 'relative hidden md:block' : 'relative'}
+        aria-busy={updating || undefined}
+      >
+        <AdminTableProgress loading={loading} updating={updating} />
         <DataTable<R>
           columns={tableColumns}
           data={rows}
           getRowId={(row) => rowKey(row)}
           isLoading={loading}
-          isError={isError}
-          error={error}
-          onRetry={onRetry}
           ariaLabel={ariaLabel}
           emptyMessage={empty}
-          // 서버 정렬 모드면 TanStack에게 비교를 맡기지 않고(제어) 헤더 클릭을 쿼리로 돌린다.
-          manualSorting={Boolean(serverSort)}
-          sorting={serverSortState}
-          onSortingChange={serverSort ? handleServerSortingChange : undefined}
-          // 서버 목록은 정렬 없이 조회할 수 없다(cursor 안정성). 해제를 허용하면 TanStack이
-          // `desc`에서 해제만 돌려주고 asc로 돌아갈 길이 없어진다 — asc ↔ desc 2상태로 만든다.
-          enableSortingRemoval={serverSort ? false : undefined}
+          {...serverSorting}
           onRowClick={onRowClick}
           rowTestId={rowTestId}
           virtualized={useVirtual}
@@ -263,7 +397,9 @@ export function AdminTable<R extends RowData>({
           // 아니라 DataTable 내부의 진짜 스크롤 컨테이너가 이 testid를 가져야 한다.
           containerTestId="admin-table-scroll"
           initialSorting={
-            initialSort ? [{ id: initialSort.columnKey, desc: initialSort.desc }] : undefined
+            allRows && initialSort
+              ? [{ id: initialSort.columnKey, desc: initialSort.desc }]
+              : undefined
           }
         />
       </div>

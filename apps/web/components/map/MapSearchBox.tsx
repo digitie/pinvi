@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
 import { useImeSearch } from '@kor-travel/ui/use-ime-search';
-import { ApiError, geoApi } from '@pinvi/api-client';
+import { geoApi } from '@pinvi/api-client';
 import { OPERATION_UNCONFIRMED_LABEL, routeSummaryLine } from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
@@ -16,7 +18,7 @@ export interface MapSearchBoxProps {
   allowFeatureDetail?: boolean;
   className?: string;
   /**
-   * 검색 시점의 지역 편향 bbox(`lng_min,lat_min,lng_max,lat_max`)를 돌려준다 — 여행 장소 범위 또는
+   * 검색 시점의 지역 편향 bbox(`min_lon,min_lat,max_lon,max_lat`)를 돌려준다 — 여행 장소 범위 또는
    * 지금 지도 화면. 그 범위 안의 장소가 먼저 나온다(밖의 결과도 뒤에 남는다). 없으면 null.
    */
   getBias?: () => string | null;
@@ -38,8 +40,8 @@ const SOURCE_META: Record<Source, { label: string; badgeClass: string; icon: 'pi
     feature: { label: '장소', badgeClass: 'bg-surface-soft text-muted', icon: 'pin' },
     my_poi: { label: '내 여행', badgeClass: 'bg-surface-strong text-ink', icon: 'bookmark' },
     address: { label: '주소', badgeClass: 'bg-surface-soft text-muted', icon: 'pin' },
-    kakao: { label: '카카오', badgeClass: 'bg-marker-p-03/20 text-ink', icon: 'pin' },
-    naver: { label: '네이버 검색', badgeClass: 'bg-marker-p-05/15 text-ink', icon: 'pin' },
+    kakao: { label: '카카오', badgeClass: 'bg-source-kakao text-ink', icon: 'pin' },
+    naver: { label: '네이버 검색', badgeClass: 'bg-source-naver text-ink', icon: 'pin' },
   };
 
 // 검색 줄 모양. card는 2026-11-29 전과 같다(여행 지도), floating은 전체 화면 지도 위 둥근 큰 검색창.
@@ -48,14 +50,14 @@ const VARIANT_LOOK: Record<
   { form: string; icon: string; input: string; error: string; list: string }
 > = {
   card: {
-    form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card',
+    form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
     icon: 'h-4 w-4 shrink-0 text-muted',
     input: 'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden',
     error: 'mt-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text',
     list: 'mt-1 max-h-64 overflow-auto rounded-sm border border-hairline bg-canvas shadow-card',
   },
   floating: {
-    form: 'flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-canvas pr-0.5 pl-4 shadow-card focus-within:border-ink',
+    form: 'flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-canvas pr-0.5 pl-4 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
     icon: 'size-5 shrink-0 text-ink',
     input:
       'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden placeholder:text-muted',
@@ -155,7 +157,7 @@ export function MapSearchBox({
       }
     } catch (err) {
       if (isAbortError(err) || searchAbort.current !== controller) return;
-      setError(err instanceof ApiError ? err.message : '검색에 실패했습니다.');
+      setError(publicErrorText(err, '검색에 실패했습니다.'));
     } finally {
       setLoading((current) => (searchAbort.current === controller ? false : current));
     }
@@ -248,7 +250,7 @@ export function MapSearchBox({
       </form>
       {error && (
         <p role="alert" className={look.error}>
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {results.length > 0 && (

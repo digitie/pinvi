@@ -679,7 +679,7 @@ describe('PlaceInfoPanel', () => {
     expect(await screen.findByTestId('place-info-phone')).toHaveTextContent('054-000-0000');
     const button = screen.getByTestId('place-info-refetch');
     fireEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
     resolveRefresh(details({ phone: '054-111-2222' }));
     expect(await screen.findByTestId('place-info-refetch-done')).toBeInTheDocument();
     expect(screen.getByTestId('place-info-phone')).toHaveTextContent('054-111-2222');

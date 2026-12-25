@@ -9,9 +9,8 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from kortravelcommon.ops.request_log import RequestLogMiddleware
 from kortravelcommon.service_tokens import service_key_problems
 
@@ -36,11 +35,17 @@ from app.clients.naver_local import naver_local_client_lifespan
 from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
+from app.core.openapi import install_openapi
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
 from app.middleware.admin_proxy import AdminProxyMiddleware
+from app.middleware.cors import PinviCORSMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
-from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
+from app.middleware.prometheus import (
+    PrometheusMetricsMiddleware,
+    metrics_access,
+    prometheus_metrics,
+)
 from app.middleware.rate_limit import RateLimitMiddleware, rate_limit_config_warnings
 from app.middleware.request_id import RequestIdMiddleware, StructlogRequestContextMiddleware
 from app.middleware.security_headers import (
@@ -148,8 +153,9 @@ app = FastAPI(
     version=__version__,
     description="Pinvi v2 backend — `app` schema 소유. `feature` schema는 kor-travel-map.",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    # 운영에서는 문서 화면을 두지 않는다. `/openapi.json`은 남긴다.
+    docs_url=None if settings.pinvi_environment == "production" else "/docs",
+    redoc_url=None if settings.pinvi_environment == "production" else "/redoc",
 )
 
 app.add_middleware(LocationAuditMiddleware)
@@ -166,14 +172,7 @@ app.add_middleware(
 )
 app.add_middleware(RequestIdMiddleware)
 app.add_middleware(PrometheusMetricsMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.pinvi_cors_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Retry-After"],
-)
+app.add_middleware(PinviCORSMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 # 접속 주소와 관리자 표시를 정하므로 가장 바깥에 둔다.
 app.add_middleware(AdminProxyMiddleware)
@@ -190,7 +189,9 @@ if settings.pinvi_prometheus_metrics_enabled:
         settings.pinvi_prometheus_metrics_path,
         prometheus_metrics,
         methods=["GET"],
+        dependencies=[Depends(metrics_access)],
         include_in_schema=False,
     )
 
 app.include_router(api_router)
+install_openapi(app)

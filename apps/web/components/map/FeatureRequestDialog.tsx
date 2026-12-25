@@ -1,8 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, MapPin } from 'lucide-react';
-import { ApiError, featureApi } from '@pinvi/api-client';
+import { featureApi } from '@pinvi/api-client';
 import type { FeatureSuggestionKind } from '@pinvi/schemas';
 import { apiClient } from '@/lib/api';
 import { buildNewPlaceRequest, type NewPlaceForm } from '@pinvi/domain';
@@ -72,7 +74,7 @@ export function FeatureRequestDialog({
       onSubmitted?.();
     } catch (err) {
       if (controller.signal.aborted) return;
-      setError(err instanceof ApiError ? err.message : '제안 등록에 실패했습니다.');
+      setError(publicErrorText(err, '제안 등록에 실패했습니다.'));
     } finally {
       if (submitAbortRef.current === controller) submitAbortRef.current = null;
       setSubmitting(false);
@@ -187,7 +189,7 @@ export function FeatureRequestDialog({
 
           {error && (
             <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-              {error}
+              <ErrorText>{error}</ErrorText>
             </p>
           )}
         </div>

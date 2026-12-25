@@ -1,24 +1,27 @@
 'use client';
 
+import { withRequestId } from '@kor-travel/ui/request-id';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { KorTravelMapCurationCollectionImportResponse } from '@pinvi/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const importFormSchema = z.object({
   collectionId: z
     .string()
     .trim()
-    .regex(uuidPattern, 'Map canonical collection UUID를 정확히 입력하세요.'),
+    .regex(uuidPattern, 'Map canonical 묶음 UUID를 정확히 입력하세요.'),
 });
 
 type PublishSelection = 'unchanged' | 'published' | 'draft';
@@ -33,6 +36,10 @@ function importErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return 'canonical collection import 요청을 완료하지 못했습니다. 같은 요청을 다시 시도할 수 있습니다.';
   }
+  return withRequestId(importStatusMessage(error), error.requestId);
+}
+
+function importStatusMessage(error: ApiError): string {
   if (error.status === 409) {
     return '원격 또는 로컬 상태가 바뀌었거나 이 Idempotency-Key가 다른 요청에 사용됐습니다. 입력을 확인한 뒤 새 요청으로 다시 실행하세요.';
   }
@@ -144,7 +151,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
 
       <form className="grid gap-3 md:grid-cols-4" onSubmit={submit}>
         <label className="grid gap-1 text-sm md:col-span-2">
-          <span>collection UUID</span>
+          <span>묶음 UUID</span>
           <input
             className={inputClass}
             {...form.register('collectionId', { onChange: () => resetForChangedInput() })}
@@ -187,8 +194,8 @@ export function KorTravelMapCurationCollectionImportPanel() {
         <div className="flex items-end gap-2 md:col-span-4">
           <button
             type="submit"
-            disabled={importMutation.isPending}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60"
+            {...pendingProps(importMutation.isPending)}
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:cursor-wait"
             data-testid="admin-notice-canonical-import-submit"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
@@ -199,7 +206,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
               type="button"
               className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold"
               onClick={() => importMutation.mutate({ commandKey: idempotencyKey })}
-              disabled={importMutation.isPending}
+              {...pendingProps(importMutation.isPending)}
               data-testid="admin-notice-canonical-import-retry"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -215,7 +222,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
           className="mt-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-notice-canonical-import-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

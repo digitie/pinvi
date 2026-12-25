@@ -1,41 +1,44 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminAuditEntry, AdminChainVerify } from '@pinvi/schemas';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminAuthEvents } from '@/components/admin/AdminAuthEvents';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'log_id',
     header: '#',
-    width: '80px',
     sortable: true,
-    sortValue: (r) => r.log_id,
+    width: '80px',
     cell: (r) => r.log_id,
   },
   {
     key: 'action',
-    header: 'Action',
+    header: '동작',
     sortable: true,
-    sortValue: (r) => r.action,
     cell: (r) => r.action,
   },
   {
     key: 'resource',
-    header: 'Resource',
+    header: '대상',
     cell: (r) => `${r.resource_type}/${r.resource_id ?? '—'}`,
   },
   { key: 'reason', header: '사유', cell: (r) => r.access_reason ?? '—' },
   {
     key: 'hash',
-    header: 'hash[:8]',
+    header: '해시 앞 8자',
     cell: (r) => (
       <span className="font-mono text-xs" title={r.content_hash}>
         {r.content_hash.slice(0, 8)}
@@ -46,28 +49,22 @@ const columns: AdminTableColumn<AdminAuditEntry>[] = [
     key: 'occurred_at',
     header: '발생',
     sortable: true,
-    sortValue: (r) => new Date(r.occurred_at).getTime(),
     cell: (r) => new Date(r.occurred_at).toLocaleString('ko-KR'),
   },
 ];
 
 export default function AdminAuditPage() {
+  const sort = useServerSort('audit', { key: 'log_id', order: 'desc' });
   const [verify, setVerify] = useState<AdminChainVerify | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const auditQuery = useQuery({
-    queryKey: queryKeys.admin.audit({ limit: 100 }),
-    queryFn: () => adminApi(apiClient).listAudit(100),
+    queryKey: queryKeys.admin.audit({ limit: 100, ...sort.params }),
+    queryFn: () => adminApi(apiClient).listAudit(100, sort.params),
   });
 
   const rows = auditQuery.data ?? [];
-  const listError = auditQuery.isError
-    ? auditQuery.error instanceof ApiError
-      ? auditQuery.error.message
-      : '조회 실패'
-    : null;
-  const error = verifyError ?? listError;
 
   const onVerify = async () => {
     setVerifying(true);
@@ -76,7 +73,7 @@ export default function AdminAuditPage() {
       const res = await adminApi(apiClient).verifyChain();
       setVerify(res);
     } catch (err) {
-      setVerifyError(err instanceof ApiError ? err.message : '검증 실패');
+      setVerifyError(adminErrorText(err, '검증 실패'));
     } finally {
       setVerifying(false);
     }
@@ -86,7 +83,7 @@ export default function AdminAuditPage() {
     <AdminSettingsPage
       section="audit"
       title="로그인·관리자 감사"
-      description="admin_audit_log read-only — SHA-256 chain. CPO 권한이 있어야 검증 가능."
+      description="읽기 전용 감사 기록(SHA-256으로 이어 적음). 검증은 개인정보 보호책임자만 할 수 있습니다."
       actions={
         <>
           <Link
@@ -98,17 +95,17 @@ export default function AdminAuditPage() {
           <button
             type="button"
             onClick={onVerify}
-            disabled={verifying}
-            className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50"
+            {...pendingProps(verifying)}
+            className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-audit-verify"
           >
-            {verifying ? '검증 중…' : 'chain 검증'}
+            {verifying ? '검증 중…' : '이어짐 검증'}
           </button>
         </>
       }
     >
       {verify && (
-        <SettingsSection title="chain 검증 결과">
+        <SettingsSection title="이어짐 검증 결과">
           <p
             className={
               verify.valid ? 'text-sm text-success-text' : 'text-sm font-bold text-error-text'
@@ -117,18 +114,23 @@ export default function AdminAuditPage() {
           >
             {verify.valid
               ? `OK — ${verify.rows_checked}건 검증 완료`
-              : `BROKEN — log_id ${verify.broken_at} 에서 chain 깨짐 (${verify.rows_checked}건 검사)`}
+              : `BROKEN — log_id ${verify.broken_at} 에서 이어짐이 끊김 (${verify.rows_checked}건 검사)`}
           </p>
         </SettingsSection>
       )}
 
-      {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
+      {verifyError && (
+        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+          <ErrorText>{verifyError}</ErrorText>
+        </p>
+      )}
 
       <SettingsSection title="관리자 활동">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={rows}
-          loading={auditQuery.isLoading}
+          {...tableLoad(auditQuery, '관리자 활동을 불러오지 못했습니다')}
           rowKey={(r) => String(r.log_id)}
           rowTestId={(r) => `admin-audit-row-${r.log_id}`}
           virtualized

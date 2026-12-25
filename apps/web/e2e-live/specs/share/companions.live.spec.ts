@@ -71,6 +71,7 @@ test.describe('SHR 동행 (desktop)', () => {
     await expect(section.getByLabel('이메일')).toHaveValue('');
 
     await list.getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
     await expect(section.getByRole('heading', { name: '동반자 (0)' })).toBeVisible();
   });
@@ -95,6 +96,7 @@ test.describe('SHR 동행 (desktop)', () => {
     await expect(page.getByTestId('companion-list').getByRole('listitem')).toHaveCount(1);
 
     await page.getByTestId('companion-list').getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 
@@ -113,6 +115,7 @@ test.describe('SHR 동행 (desktop)', () => {
     await expect(list).toContainText('초대됨');
     await expect(list).toContainText('보기 전용');
     await list.getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 
@@ -175,6 +178,7 @@ test.describe('SHR 동행 (desktop)', () => {
     }
     await openTripTab(page, '동행');
     await page.getByTestId('companion-list').getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 
@@ -217,6 +221,7 @@ test.describe('SHR 동행 (desktop)', () => {
     }
     await openTripTab(page, '동행');
     await page.getByTestId('companion-list').getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 
@@ -236,6 +241,7 @@ test.describe('SHR 동행 (desktop)', () => {
       await closePopover(user2.page);
 
       await page.getByTestId('companion-list').getByRole('button', { name: '동반자 제거' }).click();
+      await page.getByTestId('companion-remove-confirm').click();
       await expect(page.getByTestId('companion-list')).toHaveCount(0);
 
       // trip.member_changed → reload → 403 → 상세 오류. (WS가 먼저 끊기면 권한 상실 배너.)

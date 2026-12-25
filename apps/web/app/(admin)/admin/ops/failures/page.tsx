@@ -5,6 +5,7 @@ import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipel
 import { useOpsFailurePaging } from '@kor-travel/ui/ops-failure-paging';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { runHref, failureHref, failureSchema } from '@/lib/admin-ops-pipeline';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 export default function FailuresPage() {
   return (
@@ -41,7 +42,11 @@ function Inbox() {
         {...paging}
         links={{ run: runHref, signature: failureHref }}
         loading={query.isPending}
-        error={query.isError ? '실패 알림을 불러오지 못했습니다.' : undefined}
+        error={
+          query.isError
+            ? adminFixedErrorText(query.error, '실패 알림을 불러오지 못했습니다.')
+            : undefined
+        }
         onRetry={() => void query.refetch()}
       />
     </AdminPage>

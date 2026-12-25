@@ -1,0 +1,8 @@
+# common의 정책 검사 설정. 지금은 배포한 migration이 바뀌지 않았는지만 본다.
+# 의존성, 화면, 문서 검사는 .github/workflows/의 common-adoption, common-frontend-policy, doc-fragments가 맡는다.
+schema = "kor-travel-common.policy.v1"
+repo = "pinvi"
+
+[[deployed]]
+versions = "apps/api/alembic/versions"
+list = "apps/api/alembic/deployed.sha256"

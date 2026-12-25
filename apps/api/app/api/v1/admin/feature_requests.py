@@ -63,6 +63,7 @@ from app.schemas.feature import (
     FeatureSuggestionKind,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminFeatureRequestSort, SortOrder, admin_feature_request_order
 from app.services.admin_users import mask_email
 from app.services.feature_request import reconcile_pois_for_external_ref
 
@@ -264,6 +265,8 @@ async def list_feature_requests_endpoint(
     status_filter: Annotated[FeatureRequestStatus | None, Query(alias="status")] = "pending",
     page: int = 1,
     limit: int = 50,
+    sort: Annotated[AdminFeatureRequestSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminFeatureRequestPagedResponse]:
     """검토 큐 목록 — 기본 pending. 오래된 순(검토 FIFO). 요청자 이메일은 마스킹."""
     page = max(1, page)
@@ -276,7 +279,9 @@ async def list_feature_requests_endpoint(
         rows_q = rows_q.where(FeatureSuggestion.status == status_filter)
         count_q = count_q.where(FeatureSuggestion.status == status_filter)
     rows_q = (
-        rows_q.order_by(FeatureSuggestion.created_at.asc()).offset((page - 1) * limit).limit(limit)
+        rows_q.order_by(*admin_feature_request_order(sort, order))
+        .offset((page - 1) * limit)
+        .limit(limit)
     )
     total = int(await db.scalar(count_q) or 0)
     rows = (await db.execute(rows_q)).all()

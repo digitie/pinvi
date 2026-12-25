@@ -1,12 +1,13 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 import { apiClient } from '@/lib/api';
 import { getLocationConsentState, setLocationConsentGranted } from '@/lib/locationConsent';
 import { useLiftAboveObstacle } from '@/lib/useLiftAboveObstacle';
 import { useLocationFollow, type LocationFollowMode } from '@/lib/useLocationFollow';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { userApi } from '@pinvi/api-client';
 import { locationConsentItems } from '@pinvi/domain';
 import { LocateFixed, Locate, Navigation } from 'lucide-react';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export function useMyLocationControl(getMap: () => MapLibreMap | null) {
       setConsentOpen(false);
       startRef.current();
     } catch (err) {
-      setConsentError(err instanceof ApiError ? err.message : '동의 저장에 실패했습니다.');
+      setConsentError(publicErrorText(err, '동의 저장에 실패했습니다.'));
     } finally {
       setConsentSaving(false);
     }
@@ -104,7 +105,7 @@ export function MyLocationControl({
         {state.error && (
           <p
             role="status"
-            className="pointer-events-auto max-w-[16rem] rounded-sm bg-canvas/95 px-2 py-1 text-xs text-body shadow-card"
+            className="pointer-events-auto max-w-[16rem] rounded-sm bg-canvas-veil px-2 py-1 text-xs text-body shadow-card"
             data-testid="my-location-error"
           >
             {state.error}

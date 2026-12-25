@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 McpScope = Literal["mcp:read"]
 McpTokenStatus = Literal["active", "expired", "revoked"]
@@ -18,7 +18,7 @@ def default_mcp_scopes() -> list[McpScope]:
 
 class McpTokenIssueRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    expires_at: datetime | None = None
+    expires_at: AwareDatetime | None = None
     scopes: list[McpScope] = Field(default_factory=default_mcp_scopes)
 
     @field_validator("name")

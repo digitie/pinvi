@@ -12,12 +12,13 @@ import {
 import { z } from 'zod';
 import type { ApiClient } from '../client';
 import type { FeatureKind, FeatureRequestCreate } from '@pinvi/schemas';
+import { setViewport } from '../viewport';
 
 /** `docs/api/features.md` — Sprint 4 (v0.1.0 게이트). */
 export const featureApi = (client: ApiClient) => ({
   /**
    * viewport 내 feature + cluster 응답. zoom별 라이브러리 측 클러스터링.
-   * bbox format: `lng_min,lat_min,lng_max,lat_max`.
+   * bbox format: `min_lon,min_lat,max_lon,max_lat`.
    */
   inBounds: (
     params: {
@@ -43,7 +44,7 @@ export const featureApi = (client: ApiClient) => ({
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     if (params.includeGeometry) qs.set('include_geometry', 'true');
     if (params.kinds) for (const k of params.kinds) qs.append('kinds', k);

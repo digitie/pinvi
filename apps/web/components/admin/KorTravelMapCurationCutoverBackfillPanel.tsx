@@ -1,13 +1,17 @@
 'use client';
 
+import { withRequestId } from '@kor-travel/ui/request-id';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { KorTravelMapCurationCutoverBackfillResponse } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { adminFixedErrorText } from '@/lib/errorText';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const preflightQueryKey = [
   'admin',
@@ -20,6 +24,10 @@ function backfillErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return 'canonical cutover backfill 요청을 완료하지 못했습니다. 네트워크 또는 5xx 뒤에만 같은 요청을 다시 시도할 수 있습니다.';
   }
+  return withRequestId(backfillStatusMessage(error), error.requestId);
+}
+
+function backfillStatusMessage(error: ApiError): string {
   if (error.status === 409) {
     return 'sealed mapping 또는 legacy provenance가 바뀌었습니다. 아래 사전 점검을 다시 실행한 뒤 새 요청으로 확인하세요.';
   }
@@ -184,7 +192,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0({
           type="button"
           className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold"
           onClick={() => void preflightQuery.refetch()}
-          disabled={preflightQuery.isFetching}
+          {...pendingProps(preflightQuery.isFetching)}
           data-testid="admin-notice-cutover-preflight-refresh"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -194,7 +202,12 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0({
 
       {preflightQuery.isError && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          사전 점검을 읽지 못했습니다. canonical backfill은 시작하지 않았습니다.
+          <ErrorText>
+            {adminFixedErrorText(
+              preflightQuery.error,
+              '사전 점검을 읽지 못했습니다. canonical backfill은 시작하지 않았습니다.',
+            )}
+          </ErrorText>
         </p>
       )}
       {preflight && (
@@ -209,7 +222,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0({
           className="mt-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-notice-cutover-backfill-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {result && (
@@ -301,8 +314,9 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0Part1({
       <div className="flex items-end gap-2">
         <button
           type="submit"
-          disabled={backfillMutation.isPending || !ready}
-          className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60"
+          disabled={!backfillMutation.isPending && !ready}
+          {...pendingProps(backfillMutation.isPending)}
+          className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="admin-notice-cutover-backfill-submit"
         >
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -313,7 +327,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0Part1({
             type="button"
             className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold"
             onClick={() => backfillMutation.mutate({ commandKey: idempotencyKey })}
-            disabled={backfillMutation.isPending}
+            {...pendingProps(backfillMutation.isPending)}
             data-testid="admin-notice-cutover-backfill-retry"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />

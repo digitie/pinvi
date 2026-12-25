@@ -192,6 +192,14 @@ services:
     image: ${PINVI_PROMETHEUS_IMAGE:-prom/prometheus:v2.53.1}
     restart: unless-stopped
     user: "${PINVI_PROMETHEUS_RUN_AS_USER:-0}"
+    # 지표를 읽을 때 보내는 토큰. 설정 파일은 환경 변수를 읽지 못해 시작할 때 파일로 적는다.
+    environment:
+      PINVI_METRICS_TOKEN: ${PINVI_METRICS_TOKEN:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'umask 077 && printf %s "$$PINVI_METRICS_TOKEN" > /tmp/pinvi-metrics-token && exec /bin/prometheus "$$@"'
+      - prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus

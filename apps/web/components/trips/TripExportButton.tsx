@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useEffect, useRef, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import type { TripView } from '@pinvi/schemas';
@@ -96,7 +97,8 @@ export function TripExportButton({
             <Button
               variant="secondary"
               size="sm"
-              disabled={!calendar?.events || busy}
+              disabled={!calendar?.events}
+              loading={busy}
               onClick={download}
               data-testid="trip-export-ics"
             >
@@ -116,7 +118,7 @@ export function TripExportButton({
       >
         {error && (
           <p role="alert" className="mb-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
         {calendar && (

@@ -653,6 +653,7 @@ async def _search(map_answer: Any, forest: _Forest, monkeypatch: pytest.MonkeyPa
         None,
         None,
         UnobservedFuelStations(),
+        None,
         q="산음",
     )
     return response.data
@@ -1266,6 +1267,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
         None,
         None,
         unobserved,
+        None,
         q="경복궁",
     )
     return {

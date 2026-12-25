@@ -30,7 +30,7 @@ export function viewportSearchBias(bounds: LngLatBounds): string {
   );
 }
 
-/** 여행 장소들의 경계를 여백만큼 넓힌 bbox(`lng_min,lat_min,lng_max,lat_max`). 좌표가 없으면 null. */
+/** 여행 장소들의 경계를 여백만큼 넓힌 bbox(`min_lon,min_lat,max_lon,max_lat`). 좌표가 없으면 null. */
 export function tripSearchBias(
   points: ReadonlyArray<{ lon: number; lat: number }>,
   padDegrees: number = TRIP_BIAS_PADDING_DEGREES,

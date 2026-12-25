@@ -12,6 +12,24 @@ class HealthResponse(BaseModel):
     git_sha: str | None = None
 
 
+class ReadinessComponent(BaseModel):
+    name: Literal["db"]
+    status: Literal["ok", "failed", "timeout"]
+    latency_ms: float
+
+
+class ReadinessResponse(BaseModel):
+    status: Literal["ok", "degraded"]
+    ready: bool
+    components: list[ReadinessComponent]
+
+
+class VersionResponse(BaseModel):
+    service: Literal["pinvi-api"] = "pinvi-api"
+    version: str
+    commit: str | None
+
+
 class AdminLoginHealthResponse(BaseModel):
     ready: bool
 
@@ -23,6 +41,10 @@ class HealthDbResponse(BaseModel):
 
 
 class CacheTargetSyncHealthResponse(BaseModel):
+    ready: bool
+
+
+class CacheTargetSyncStatus(BaseModel):
     enabled: bool
     ready: bool
     disabled_reason: str | None
@@ -40,6 +62,4 @@ class CacheTargetSyncHealthResponse(BaseModel):
 
 
 class FeatureReferenceReconciliationHealthResponse(BaseModel):
-    enabled: bool
     ready: bool
-    fault: str | None

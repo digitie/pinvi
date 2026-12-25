@@ -1,15 +1,20 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { AdminSeedScenario } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 export default function AdminSeedPage(...args: Parameters<typeof useAdminSeedPageModel>) {
   const viewModel = useAdminSeedPageModel(...args);
@@ -37,12 +42,6 @@ function useAdminSeedPageModel() {
     scenariosQuery.isError &&
     scenariosQuery.error instanceof ApiError &&
     scenariosQuery.error.status === 404;
-  const error =
-    scenariosQuery.isError && !unavailable
-      ? scenariosQuery.error instanceof ApiError
-        ? scenariosQuery.error.message
-        : 'seed scenario 조회에 실패했습니다.'
-      : null;
 
   // selected scenario가 바뀌면(사용자 선택 또는 목록 재조회로 default가 바뀜) 폼을
   // 리셋한다 — effect 대신 렌더 중 이전 값과 비교해 그 자리에서 반영한다(React
@@ -68,7 +67,7 @@ function useAdminSeedPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(error instanceof ApiError ? error.message : 'seed dry-run에 실패했습니다.');
+      setMutationError(adminErrorText(error, '시드 모의 실행에 실패했습니다.'));
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.auditAll() });
@@ -79,7 +78,7 @@ function useAdminSeedPageModel() {
   const columns: AdminTableColumn<AdminSeedScenario>[] = [
     {
       key: 'scenario',
-      header: 'scenario',
+      header: '시나리오',
       sortable: true,
       sortValue: (row) => row.key,
       cell: (row) => (
@@ -91,14 +90,14 @@ function useAdminSeedPageModel() {
     },
     {
       key: 'confirm',
-      header: 'confirm',
+      header: '확인 문구',
       sortable: true,
       sortValue: (row) => row.confirm_phrase,
       cell: (row) => <span className="font-mono text-xs">{row.confirm_phrase}</span>,
     },
     {
       key: 'steps',
-      header: 'steps',
+      header: '단계',
       sortValue: (row) => row.steps.length,
       sortable: true,
       cell: (row) => row.steps.length.toLocaleString('ko-KR'),
@@ -121,7 +120,6 @@ function useAdminSeedPageModel() {
     accessReason,
     columns,
     confirm,
-    error,
     mutationError,
     mutationNotice,
     runMutation,
@@ -141,11 +139,11 @@ type AdminSeedPageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model }) {
-  const { error, scenariosQuery, unavailable } = viewModel;
+  const { scenariosQuery, unavailable } = viewModel;
   return (
     <AdminPage
       title="시드 시나리오"
-      description="개발/스테이징 전용 dry-run"
+      description="개발·스테이징 전용 모의 실행"
       actions={
         <button
           type="button"
@@ -160,15 +158,10 @@ function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model 
     >
       {unavailable ? (
         <p className="rounded-sm border border-hairline bg-surface-soft p-4 text-sm text-muted">
-          seed route가 비활성화되어 있습니다.
+          시드 경로가 꺼져 있습니다.
         </p>
       ) : (
         <>
-          {error && (
-            <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-              {error}
-            </p>
-          )}
           <AdminSeedPageSection0_0 viewModel={viewModel} />
         </>
       )}
@@ -193,15 +186,16 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
     submit,
   } = viewModel;
   return (
-    <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
+        allRows
         rows={scenarios}
-        loading={scenariosQuery.isLoading}
+        {...tableLoad(scenariosQuery, '시드 시나리오를 불러오지 못했습니다')}
         rowKey={(row) => row.key}
         rowTestId={(row) => `admin-seed-row-${row.key}`}
         onRowClick={(row) => setSelectedKey(row.key)}
-        empty="seed scenario가 없습니다."
+        empty="시드 시나리오가 없습니다."
       />
       <section
         className="space-y-4 rounded-sm border border-hairline bg-canvas p-4 text-sm"
@@ -233,7 +227,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
                 <textarea
                   value={accessReason}
                   onChange={(event) => setAccessReason(event.target.value)}
-                  className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                  className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                   rows={3}
                   data-testid="admin-seed-reason"
                 />
@@ -244,7 +238,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
                   className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
                   data-testid="admin-seed-error"
                 >
-                  {mutationError}
+                  <ErrorText>{mutationError}</ErrorText>
                 </p>
               )}
               {mutationNotice && (
@@ -257,17 +251,17 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
               )}
               <button
                 type="submit"
-                disabled={runMutation.isPending}
-                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+                {...pendingProps(runMutation.isPending)}
+                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
                 data-testid="admin-seed-run"
               >
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                dry-run
+                <PendingIcon pending={runMutation.isPending} icon={Play} className="h-3.5 w-3.5" />
+                모의 실행
               </button>
             </form>
           </>
         ) : (
-          <p className="text-muted">scenario를 선택하세요.</p>
+          <p className="text-muted">시나리오를 선택하세요.</p>
         )}
       </section>
     </section>

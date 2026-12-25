@@ -17,6 +17,7 @@ from app.schemas.moderation import (
     ContentReportRecord,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminReportSort, SortOrder
 from app.services.moderation import (
     ContentModerationActionName,
     ContentReportNotFoundError,
@@ -46,12 +47,16 @@ async def list_admin_content_reports(
         Query(pattern="^(trip|comment|attachment|share_link)$"),
     ] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    sort: Annotated[AdminReportSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[ContentReportListResponse]:
     result = await list_content_reports(
         db,
         status_filter=status_filter,
         target_type=target_type,
         page_size=page_size,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(result)
 

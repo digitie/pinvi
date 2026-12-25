@@ -1,17 +1,21 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/admin-api';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminRetentionRun, AdminRetentionSummary } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   CheckCircle2,
-  Loader2,
   PlayCircle,
   RefreshCw,
   ScrollText,
@@ -19,21 +23,21 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const displayFormatter1 = new Intl.NumberFormat('ko-KR');
 
 const SCOPE_OPTIONS = [
   { value: 'all', label: '전체' },
-  { value: 'pii', label: 'PII' },
-  { value: 'location', label: '위치 로그' },
+  { value: 'pii', label: '개인정보' },
+  { value: 'location', label: '위치 기록' },
 ] as const;
 
 type RetentionScope = (typeof SCOPE_OPTIONS)[number]['value'];
 
-const inputClass =
-  'h-10 rounded-sm border border-hairline px-3 text-sm outline-hidden focus:border-primary';
+const inputClass = 'h-10 rounded-sm border border-admin-control-line px-3 text-sm focus-ring';
 const textareaClass =
-  'min-h-20 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-20 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatMetric(value: number | null | undefined) {
   return displayFormatter1.format(value ?? 0);
@@ -44,12 +48,20 @@ function formatDateTime(value: string | null | undefined) {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  return error instanceof ApiError ? error.message : fallback;
+  return adminErrorText(error, fallback);
 }
 
 // T-345: `executing`이 `approved`(더 이상 시스템이 쓰지 않는 값) 같은 회색으로 묻히면 지난달
 // 멈춘 run과 방금 시작한 run을 구분할 수 없다. 새 색상 토큰을 만들지 않고(현재 디자인 토큰에
 // warning류가 없다) pulse 애니메이션으로 "진행 중"을 시각적으로 드러낸다.
+const RUN_STATUS_LABEL: Partial<Record<string, string>> = {
+  completed: '완료',
+  dry_run: '모의 실행',
+  failed: '실패',
+  rolled_back: '되돌림',
+  executing: '삭제 중',
+};
+
 function statusClass(status: AdminRetentionRun['status']) {
   if (status === 'completed' || status === 'dry_run') return 'bg-success-bg text-success-text';
   if (status === 'failed' || status === 'rolled_back') return 'bg-error-bg text-error-text';
@@ -120,7 +132,7 @@ function MetricBox({
   return (
     <div className="rounded-sm border border-hairline bg-canvas p-3" data-testid={testId}>
       <div className="text-xs text-muted">{label}</div>
-      <div className="mt-1 truncate text-lg font-semibold text-ink">
+      <div className="mt-1 text-lg [overflow-wrap:anywhere] font-semibold text-ink">
         {typeof value === 'number' ? formatMetric(value) : (value ?? '-')}
       </div>
     </div>
@@ -130,7 +142,7 @@ function MetricBox({
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -160,9 +172,10 @@ function useAdminRetentionPageModel() {
     queryFn: () => adminApi(apiClient).getRetentionSummary(),
   });
 
+  const sort = useServerSort('retentionRuns', { key: 'created_at', order: 'desc' });
   const runsQuery = useQuery({
-    queryKey: queryKeys.admin.retentionRuns({ pageSize: 20 }),
-    queryFn: () => adminApi(apiClient).listRetentionRuns(20),
+    queryKey: queryKeys.admin.retentionRuns({ pageSize: 20, ...sort.params }),
+    queryFn: () => adminApi(apiClient).listRetentionRuns(20, sort.params),
   });
 
   const summary = summaryQuery.data ?? null;
@@ -195,7 +208,7 @@ function useAdminRetentionPageModel() {
         access_reason: dryReason.trim(),
       }),
     onSuccess: (run) => {
-      setNotice(`${run.run_id} dry-run을 기록했습니다.`);
+      setNotice(`${run.run_id} 모의 실행을 기록했습니다.`);
       setDryReason('');
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.retentionAll() });
     },
@@ -210,7 +223,7 @@ function useAdminRetentionPageModel() {
         dry_run_id: manualDryRunId,
       }),
     onSuccess: (run) => {
-      setNotice(`${run.run_id} retention execute가 완료됐습니다.`);
+      setNotice(`${run.run_id} 보존 정리를 마쳤습니다.`);
       setExecuteReason('');
       setConfirmPhrase('');
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.retentionAll() });
@@ -218,10 +231,9 @@ function useAdminRetentionPageModel() {
   });
 
   const error =
-    retentionQueryError(summaryQuery, 'retention summary 조회에 실패했습니다.') ??
-    retentionQueryError(runsQuery, 'retention 실행 이력 조회에 실패했습니다.') ??
-    retentionQueryError(dryRunMutation, 'retention dry-run 기록에 실패했습니다.') ??
-    retentionQueryError(executeMutation, 'retention execute에 실패했습니다.');
+    retentionQueryError(summaryQuery, '보존 요약을 불러오지 못했습니다.') ??
+    retentionQueryError(dryRunMutation, '보존 모의 실행을 기록하지 못했습니다.') ??
+    retentionQueryError(executeMutation, '보존 정리를 실행하지 못했습니다.');
 
   const refresh = () => {
     setNotice(null);
@@ -244,9 +256,9 @@ function useAdminRetentionPageModel() {
     () => [
       {
         key: 'run',
-        header: 'run',
+        header: '실행',
         sortable: true,
-        sortValue: (run) => run.created_at,
+        sortKey: 'created_at',
         cell: (run) => (
           <div>
             <div className="font-mono text-xs">{run.run_id}</div>
@@ -256,16 +268,15 @@ function useAdminRetentionPageModel() {
       },
       {
         key: 'mode',
-        header: 'mode',
+        header: '방식',
         sortable: true,
-        sortValue: (run) => run.mode,
-        cell: (run) => `${run.mode} / ${run.scope}`,
+        cell: (run) =>
+          `${run.mode === 'dry_run' ? '모의 실행' : '실제 삭제'} / ${SCOPE_OPTIONS.find(({ value }) => value === run.scope)?.label ?? run.scope}`,
       },
       {
         key: 'status',
-        header: 'status',
+        header: '상태',
         sortable: true,
-        sortValue: (run) => run.status,
         cell: (run) => {
           const elapsed = run.status === 'executing' ? formatElapsed(run.started_at) : null;
           return (
@@ -273,7 +284,7 @@ function useAdminRetentionPageModel() {
               <span
                 className={`w-fit rounded-sm px-2 py-1 text-xs font-semibold ${statusClass(run.status)}`}
               >
-                {run.status}
+                {RUN_STATUS_LABEL[run.status] ?? run.status}
               </span>
               {/* §5.2의 15분 stale 기준과 시각적으로 맞물리게 경과 시간을 보여준다(T-345). */}
               {elapsed && <span className="text-xs text-muted">{elapsed} 경과</span>}
@@ -283,7 +294,7 @@ function useAdminRetentionPageModel() {
       },
       {
         key: 'result',
-        header: 'result',
+        header: '결과',
         cell: (run) => {
           const anonymized = nestedNumber(run.result, 'pii', 'anonymized_users');
           const archived = nestedNumber(run.result, 'location', 'archived_rows');
@@ -300,15 +311,15 @@ function useAdminRetentionPageModel() {
           if (anonymized === null && archived === null) return '-';
           return (
             <div className="text-xs">
-              <div>users {formatMetric(anonymized)}</div>
-              <div>location {formatMetric(archived)}</div>
+              <div>개인정보 {formatMetric(anonymized)}</div>
+              <div>위치 기록 {formatMetric(archived)}</div>
             </div>
           );
         },
       },
       {
         key: 'actor',
-        header: 'actor',
+        header: '실행한 사람',
         cell: (run) =>
           run.trigger === 'schedule' ? (
             <span className="text-xs">예약 {run.schedule_date ?? ''}</span>
@@ -330,6 +341,7 @@ function useAdminRetentionPageModel() {
     renderBranch: 'render0' as const,
     audit,
     columns,
+    sort,
     confirmPhrase,
     dryReason,
     dryRunMutation,
@@ -380,7 +392,7 @@ function scheduledDryRunSummary(run: AdminRetentionRun): string {
   const kept =
     Number(record.withdrawn_shared_pois_kept ?? 0) +
     Number(record.withdrawn_shared_attachments_kept ?? 0);
-  return `${run.schedule_date ?? ''} dry-run · 탈퇴 회원 ${count('withdrawn_users')}명 · 이전 ${count(
+  return `${run.schedule_date ?? ''} 모의 실행 · 탈퇴 회원 ${count('withdrawn_users')}명 · 이전 ${count(
     'withdrawn_trips_to_transfer',
   )} · 휴지통 ${count('withdrawn_trips_to_trash')} · 보류 ${count(
     'withdrawn_trips_held',
@@ -421,12 +433,13 @@ function RetentionReasonAction({
       {mutation.error && <ErrorBox message={errorMessage(mutation.error, failure)} />}
       <button
         type="button"
-        disabled={mutation.isPending || !reason.trim()}
+        disabled={!mutation.isPending && !reason.trim()}
+        {...pendingProps(mutation.isPending)}
         onClick={() => mutation.mutate(run.run_id)}
-        className={`inline-flex h-10 items-center gap-2 rounded-sm px-4 text-sm font-semibold disabled:opacity-50 ${buttonClass}`}
+        className={`inline-flex h-10 items-center gap-2 rounded-sm px-4 text-sm font-semibold disabled:opacity-50 aria-disabled:cursor-wait ${buttonClass}`}
         data-testid={testId}
       >
-        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        <PendingIcon pending={mutation.isPending} icon={ShieldCheck} className="h-4 w-4" />
         {label}
       </button>
     </div>
@@ -446,7 +459,7 @@ function ScheduledRetentionApproval({
   const api = adminApi(apiClient);
   const state = summary?.schedule_approved_at
     ? `승인됨 ${formatDateTime(summary.schedule_approved_at)} — 승인 24시간 뒤부터 매일 실제로 파기합니다.`
-    : '승인 전입니다. 예약 실행은 매일 dry-run 영수증만 남깁니다.';
+    : '승인 전입니다. 예약 실행은 매일 모의 실행 기록만 남깁니다.';
   return (
     <SettingsSection title="예약 파기 승인">
       <p className="text-sm text-muted" data-testid="admin-retention-approval-state">
@@ -470,7 +483,7 @@ function ScheduledRetentionApproval({
           <p className="mt-3 text-sm text-ink">{scheduledDryRunSummary(pending)}</p>
           <RetentionReasonAction
             run={pending}
-            label="이 dry-run을 승인"
+            label="이 모의 실행을 승인"
             reasonLabel="승인 사유"
             failure="승인에 실패했습니다."
             testId="admin-retention-approve"
@@ -490,13 +503,23 @@ type AdminRetentionPageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageView0Model }) {
-  const { columns, confirmPrefix, error, notice, refresh, runs, runsQuery, summary, summaryQuery } =
-    viewModel;
+  const {
+    columns,
+    confirmPrefix,
+    error,
+    notice,
+    refresh,
+    runs,
+    runsQuery,
+    sort,
+    summary,
+    summaryQuery,
+  } = viewModel;
   return (
     <AdminSettingsPage
       section="retention"
       title="보존 정책"
-      description="PII 보존기간 정리와 위치 로그 archive 실행 상태"
+      description="개인정보 보존 기간 정리와 위치 기록 보관 상태"
       actions={
         <button
           type="button"
@@ -518,17 +541,17 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
       <SettingsSection title="실행 게이트">
         <div className="grid gap-3 text-sm sm:grid-cols-4" data-testid="admin-retention-summary">
           <MetricBox
-            label="execute"
-            value={summary?.execute_enabled ? 'enabled' : 'disabled'}
+            label="실제 삭제"
+            value={summary?.execute_enabled ? '켬' : '끔'}
             testId="admin-retention-execute-enabled"
           />
           <MetricBox
-            label="auto (daily)"
-            value={summary?.auto_execute_enabled ? 'enabled' : 'disabled'}
+            label="자동 실행(매일)"
+            value={summary?.auto_execute_enabled ? '켬' : '끔'}
             testId="admin-retention-auto-enabled"
           />
-          <MetricBox label="confirm phrase" value={`${confirmPrefix} <dry-run id 앞 8자리>`} />
-          <MetricBox label="generated" value={formatDateTime(summary?.generated_at)} />
+          <MetricBox label="확인 문구" value={`${confirmPrefix} <모의 실행 id 앞 8자리>`} />
+          <MetricBox label="집계 시각" value={formatDateTime(summary?.generated_at)} />
         </div>
         {!summary?.execute_enabled && (
           <p className="mt-3 rounded-sm bg-surface-soft p-3 text-sm text-muted">
@@ -546,12 +569,13 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
       <SettingsSection title="실행 이력">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={runs}
           rowKey={(run) => run.run_id}
+          {...tableLoad(runsQuery, '보존 실행 기록을 불러오지 못했습니다')}
           loading={summaryQuery.isPending || runsQuery.isPending}
-          empty="retention run이 없습니다."
+          empty="실행 기록이 없습니다."
           rowTestId={(run) => `admin-retention-row-${run.run_id}`}
-          initialSort={{ columnKey: 'run', desc: true }}
         />
       </SettingsSection>
     </AdminSettingsPage>
@@ -566,67 +590,67 @@ function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetention
         <div className="rounded-sm border border-hairline p-3">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            PII
+            개인정보
           </h3>
           <div className="grid gap-3 sm:grid-cols-3">
             <MetricBox
-              label="candidates"
+              label="삭제 대상"
               value={pii?.total_candidates}
               testId="admin-retention-pii-total"
             />
-            <MetricBox label="deleted users" value={pii?.deleted_user_pii_candidates} />
+            <MetricBox label="탈퇴한 사용자" value={pii?.deleted_user_pii_candidates} />
             <MetricBox
-              label="sessions"
-              value={(pii?.old_revoked_sessions ?? 0) + (pii?.old_expired_sessions ?? 0)}
+              label="세션"
+              value={pii ? pii.old_revoked_sessions + pii.old_expired_sessions : undefined}
             />
           </div>
           <div className="mt-3 grid gap-2 text-xs text-muted sm:grid-cols-2">
-            <div>OAuth {formatMetric(pii?.expired_oauth_login_states)}</div>
-            <div>mobile OAuth {formatMetric(pii?.expired_mobile_oauth_exchanges)}</div>
-            <div>privileged excluded {formatMetric(pii?.excluded_privileged_deleted_users)}</div>
+            <div>만료된 로그인 시도 {formatMetric(pii?.expired_oauth_login_states)}</div>
+            <div>만료된 모바일 로그인 {formatMetric(pii?.expired_mobile_oauth_exchanges)}</div>
+            <div>제외한 관리 계정 {formatMetric(pii?.excluded_privileged_deleted_users)}</div>
           </div>
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
             <ScrollText className="h-4 w-4" aria-hidden="true" />
-            Audit retention
+            감사 기록 보존
           </h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <MetricBox
-              label="append-only skip"
+              label="지우지 않는 기록"
               value={audit?.admin_audit_pii_over_retention}
               testId="admin-retention-audit-total"
             />
-            <MetricBox label="retention days" value={audit?.audit_retention_days} />
+            <MetricBox label="보존 일수" value={audit?.audit_retention_days} />
           </div>
           <div className="mt-3 grid gap-2 text-xs text-muted">
-            <div>cutoff {formatDateTime(audit?.audit_cutoff)}</div>
-            <div>policy {audit?.policy ?? '-'}</div>
+            <div>기준 시각 {formatDateTime(audit?.audit_cutoff)}</div>
+            <div>정책 {audit?.policy ?? '-'}</div>
           </div>
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
             <Archive className="h-4 w-4" aria-hidden="true" />
-            위치 로그 archive
+            위치 기록 보관
           </h3>
           <div className="grid gap-3 sm:grid-cols-3">
             <MetricBox
-              label="candidates"
+              label="삭제 대상"
               value={location?.total_candidates}
               testId="admin-retention-location-total"
             />
-            <MetricBox label="active rows" value={location?.active_rows_after_cutoff} />
+            <MetricBox label="남은 활성 기록" value={location?.active_rows_after_cutoff} />
             <MetricBox
-              label="pending outbox"
+              label="보내기 대기"
               value={`${formatMetric(location?.pending_outbox_before_cutoff)} / ${formatMetric(
                 location?.pending_outbox_total,
               )}`}
             />
           </div>
           <div className="mt-3 grid gap-2 text-xs text-muted sm:grid-cols-2">
-            <div>cutoff {formatDateTime(location?.archive_cutoff)}</div>
+            <div>기준 시각 {formatDateTime(location?.archive_cutoff)}</div>
             <div data-testid="admin-retention-outbox-processed">
               처리 끝난 대기열(파기 대상) {formatMetric(record?.expired_location_outbox)}
             </div>
@@ -636,15 +660,17 @@ function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetention
                 ? ` · 가장 오래된 것 ${formatDateTime(location.oldest_pending_outbox_at)}`
                 : ''}
             </div>
-            <div>blocked {location?.archive_blocked_by_pending_outbox ? 'yes' : 'no'}</div>
-            <div>tail {location?.archive_tail_log_id ?? '-'}</div>
             <div>
-              bridge{' '}
+              대기열 때문에 막힘 {location?.archive_blocked_by_pending_outbox ? '예' : '아니요'}
+            </div>
+            <div>마지막 기록 번호 {location?.archive_tail_log_id ?? '-'}</div>
+            <div>
+              이어짐 확인{' '}
               {location?.chain_bridge_required
                 ? location.bridge_anchor_matches
-                  ? 'match'
-                  : 'mismatch'
-                : 'none'}
+                  ? '맞음'
+                  : '다름'
+                : '필요 없음'}
             </div>
           </div>
         </div>
@@ -678,10 +704,10 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
         <form className="space-y-3" onSubmit={submitDryRun}>
           <div className="flex items-center gap-2 text-sm font-semibold text-ink">
             <PlayCircle className="h-4 w-4" aria-hidden="true" />
-            Dry-run
+            모의 실행
           </div>
           <select
-            aria-label="Dry-run scope"
+            aria-label="모의 실행 범위"
             className={inputClass}
             value={dryScope}
             onChange={(event) => setDryScope(event.target.value as RetentionScope)}
@@ -693,33 +719,34 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
             ))}
           </select>
           <textarea
-            aria-label="Dry-run 사유"
+            aria-label="모의 실행 사유"
             className={`${textareaClass} w-full`}
             value={dryReason}
             onChange={(event) => setDryReason(event.target.value)}
           />
           <button
             type="submit"
-            disabled={dryRunMutation.isPending || !dryReason.trim()}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            disabled={!dryRunMutation.isPending && !dryReason.trim()}
+            {...pendingProps(dryRunMutation.isPending)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-retention-dry-run"
           >
-            {dryRunMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            )}
-            Dry-run 기록
+            <PendingIcon
+              pending={dryRunMutation.isPending}
+              icon={CheckCircle2}
+              className="h-4 w-4"
+            />
+            모의 실행 기록
           </button>
         </form>
 
         <form className="space-y-3" onSubmit={submitExecute}>
           <div className="flex items-center gap-2 text-sm font-semibold text-ink">
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Execute
+            실제 삭제
           </div>
           <select
-            aria-label="Execute scope"
+            aria-label="실제 삭제 범위"
             className={inputClass}
             value={executeScope}
             onChange={(event) => setExecuteScope(event.target.value as RetentionScope)}
@@ -731,34 +758,31 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
             ))}
           </select>
           <textarea
-            aria-label="Execute 사유"
+            aria-label="실제 삭제 사유"
             className={`${textareaClass} w-full`}
             value={executeReason}
             onChange={(event) => setExecuteReason(event.target.value)}
           />
           <p className="text-xs text-muted" data-testid="admin-retention-execute-dry-run">
             {expectedConfirmPhrase === null
-              ? '같은 범위로 24시간 안에 기록한 dry-run이 먼저 필요합니다.'
+              ? '같은 범위로 24시간 안에 기록한 모의 실행이 먼저 필요합니다.'
               : `확인 문구: ${expectedConfirmPhrase}`}
           </p>
           <input
-            aria-label="Confirm phrase"
+            aria-label="확인 문구"
             className={`${inputClass} w-full font-mono`}
             value={confirmPhrase}
             onChange={(event) => setConfirmPhrase(event.target.value)}
           />
           <button
             type="submit"
-            disabled={executeDisabled}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            disabled={!executeMutation.isPending && executeDisabled}
+            {...pendingProps(executeMutation.isPending)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-retention-execute"
           >
-            {executeMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            )}
-            Execute
+            <PendingIcon pending={executeMutation.isPending} icon={Trash2} className="h-4 w-4" />
+            실제 삭제
           </button>
         </form>
       </div>

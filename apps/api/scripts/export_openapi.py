@@ -19,34 +19,7 @@ def main() -> int:
         os.environ.clear()
         from app.main import app
 
-        # safe_validation_errors가 반환하는 공개 필드만 계약에 남긴다.
-        schema = app.openapi()
-        models = schema["components"]["schemas"]
-        fields = models["ValidationError"]["properties"]
-        for private in ("input", "ctx", "url"):
-            fields.pop(private, None)
-        # app.core.errors.validation_exception_handler의 422 봉투를 반영한다.
-        errors = models["HTTPValidationError"]["properties"]["detail"]
-        models["HTTPValidationError"] = {
-            "type": "object",
-            "required": ["error"],
-            "properties": {
-                "error": {
-                    "type": "object",
-                    "required": ["code", "message", "details"],
-                    "properties": {
-                        "code": {"type": "string", "const": "VALIDATION_ERROR"},
-                        "message": {"type": "string"},
-                        "details": {
-                            "type": "object",
-                            "required": ["errors"],
-                            "properties": {"errors": errors},
-                        },
-                    },
-                },
-            },
-        }
-        return openapi_cli(lambda: schema, ROOT / "openapi.json")
+        return openapi_cli(app.openapi, ROOT / "openapi.json")
 
 
 if __name__ == "__main__":

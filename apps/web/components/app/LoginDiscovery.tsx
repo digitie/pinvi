@@ -165,7 +165,7 @@ export function LoginDiscovery() {
       </div>
       <article
         aria-live={playing ? 'off' : 'polite'}
-        className="relative isolate flex h-52 touch-pan-y flex-col justify-end overflow-hidden rounded-2xl bg-ink p-5 text-on-primary md:h-[clamp(360px,50vh,494px)] md:rounded-3xl md:p-8"
+        className="relative isolate flex h-52 touch-pan-y flex-col justify-end overflow-hidden rounded-photo bg-ink p-5 text-on-primary md:h-[clamp(360px,50vh,494px)] md:rounded-photo-wide md:p-8"
         onTouchStart={(e) => {
           const p = e.touches[0];
           touch.current = p ? { x: p.clientX, y: p.clientY } : null;
@@ -191,7 +191,7 @@ export function LoginDiscovery() {
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/40 to-transparent"
+          className="absolute inset-0 -z-10 bg-linear-to-t from-photo-shade via-photo-shade-mid to-transparent"
         />
         {slide ? (
           <>

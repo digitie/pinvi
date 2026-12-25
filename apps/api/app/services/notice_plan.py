@@ -22,6 +22,7 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.services import lexorank
+from app.services.admin_sorts import AdminNoticePlanSort, SortOrder, admin_notice_plan_order
 from app.services.poi_research import enqueue_research
 from app.services.rustfs_storage import InvalidStorageRefError
 from app.services.storage_lifecycle import assert_copy_sources_writable
@@ -132,6 +133,8 @@ async def list_admin_plans(
     is_published: bool | None = None,
     limit: int = 100,
     offset: int = 0,
+    sort: AdminNoticePlanSort | None = None,
+    order: SortOrder = "asc",
 ) -> list[CuratedTripPlan]:
     stmt = select(CuratedTripPlan).where(CuratedTripPlan.deleted_at.is_(None))
     normalized_q = _optional_text(q)
@@ -149,7 +152,7 @@ async def list_admin_plans(
     if is_published is not None:
         stmt = stmt.where(CuratedTripPlan.is_published.is_(is_published))
     stmt = (
-        stmt.order_by(CuratedTripPlan.updated_at.desc(), CuratedTripPlan.curated_plan_id.desc())
+        stmt.order_by(*admin_notice_plan_order(sort, order))
         .offset(max(0, offset))
         .limit(max(1, min(limit, 200)))
     )

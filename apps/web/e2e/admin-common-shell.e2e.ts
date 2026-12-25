@@ -88,7 +88,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await expect(page.getByRole('main')).toBeFocused();
   if (output)
     await page.screenshot({ path: join(output, 'pinvi-admin-desktop.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Admin 메뉴 접기' }).click();
+  await page.getByRole('button', { name: '관리 메뉴 접기' }).click();
   await expect(rail).toHaveCSS('width', '64px');
   await expect(rail).toHaveAttribute('data-collapsed', 'true');
   await page.reload();
@@ -97,7 +97,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await expect(nav.getByRole('link', { name: '여행', exact: true })).toBeVisible();
   if (output)
     await page.screenshot({ path: join(output, 'pinvi-admin-collapsed.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Admin 메뉴 펼치기' }).click();
+  await page.getByRole('button', { name: '관리 메뉴 펼치기' }).click();
   await expect(rail).toHaveCSS('width', '256px');
   let logoutAttempts = 0;
   await page.route(
@@ -135,7 +135,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await page.goto('/admin/trips');
   await expect(page.locator(TITLE)).toHaveText('여행·콘텐츠 - 여행');
   const { menuButton } = await expectAdminShellNavigation(page, 'mobile');
-  await expect(menuButton).toHaveAccessibleName('Admin 메뉴 열기');
+  await expect(menuButton).toHaveAccessibleName('관리 메뉴 열기');
   expect((await menuButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile.png') });
 

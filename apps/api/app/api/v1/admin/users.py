@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.request_url import public_api_base_url
@@ -39,6 +39,7 @@ from app.schemas.storage import (
     UploadUrlResponse,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminUserSort, SortOrder
 from app.services.admin_user_lifecycle import (
     AdminUserLifecycleResult,
     anonymize_user_now,
@@ -267,6 +268,8 @@ async def list_users_endpoint(
     limit: int = 50,
     status_filter: str | None = None,
     q: str | None = None,
+    sort: Annotated[AdminUserSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminPagedResponse]:
     page = max(1, page)
     limit = min(100, max(1, limit))
@@ -276,6 +279,8 @@ async def list_users_endpoint(
         limit=limit,
         status_filter=status_filter,
         q=q,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(
         AdminPagedResponse(

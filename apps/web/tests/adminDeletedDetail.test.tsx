@@ -104,7 +104,12 @@ describe('관리자 상세 삭제 성공 후 목록 복귀', () => {
     render(<Page />);
     await user.click(await screen.findByTestId('admin-' + kind + '-delete-open'));
     await user.type(screen.getByTestId('admin-' + kind + '-operation-reason'), '삭제 승인');
-    await user.click(screen.getByTestId('admin-' + kind + '-operation-confirm'));
+    expect(screen.getByTestId('admin-' + kind + '-delete-notice')).toHaveTextContent(
+      kind === 'trip' ? '30일 안에 되살릴 수 있고' : '되돌릴 수 없습니다.',
+    );
+    const confirm = screen.getByTestId('admin-' + kind + '-operation-confirm');
+    expect(confirm).toHaveTextContent('삭제');
+    await user.click(confirm);
     await waitFor(() =>
       expect(mocks[kind === 'trip' ? 'deleteTrip' : 'deletePoi']).toHaveBeenCalledTimes(1),
     );

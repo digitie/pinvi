@@ -1,7 +1,9 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { apiClient } from '@/lib/api';
-import { ApiError, telegramApi } from '@pinvi/api-client';
+import { telegramApi } from '@pinvi/api-client';
 import type { TelegramNotification, TelegramTarget } from '@pinvi/schemas';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -41,7 +43,7 @@ export function TelegramNotificationHistory({
   targets?: TelegramTarget[];
 }) {
   const sequence = useRef(0);
-  const [rows, setRows] = useState<TelegramNotification[]>([]);
+  const [rows, setRows] = useState<TelegramNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
@@ -53,7 +55,7 @@ export function TelegramNotificationHistory({
       setError(null);
     } catch (err) {
       if (current !== sequence.current) return;
-      setError(err instanceof ApiError ? err.message : '발송 내역을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '발송 내역을 불러오지 못했습니다.'));
     } finally {
       if (current === sequence.current) setLoading(false);
     }
@@ -69,7 +71,7 @@ export function TelegramNotificationHistory({
       sequence.current += 1;
     };
   }, [tripId, refreshKey]);
-  const pending = rows.some((row) =>
+  const pending = rows?.some((row) =>
     row.deliveries.some((delivery) => delivery.status === 'pending'),
   );
   useEffect(() => {
@@ -96,14 +98,10 @@ export function TelegramNotificationHistory({
           새로고침
         </button>
       </div>
-      {error && (
-        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
-        </p>
-      )}
+      {error && <LoadFailure message={error} onRetry={load} />}
       {loading ? (
         <p className="text-sm text-muted">불러오는 중…</p>
-      ) : rows.length === 0 ? (
+      ) : rows == null ? null : rows.length === 0 ? (
         <p className="text-sm text-muted">발송 내역이 없습니다.</p>
       ) : (
         <ul className="space-y-2">

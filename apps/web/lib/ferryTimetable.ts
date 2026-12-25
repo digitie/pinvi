@@ -14,25 +14,37 @@ export interface FerryIsland {
   name: string;
   /** 아직 떠나지 않은 배(이른 순). 비어 있으면 오늘 남은 배가 없다. */
   left: { time: string; at: number }[];
+  /** 떠날 시각이 남은 배 가운데 예보가 결항이라고 한 배(이른 순). `left`에는 넣지 않는다. */
+  cancelled: { time: string; at: number; reason: string | null }[];
   /** 다음 배의 요금. 모르면 null. */
   fare: number | null;
 }
 
-/** 목적지별 오늘 배 — 다음 배가 이른 순이고, 남은 배가 없는 곳은 끝이다. */
+/** 예보가 결항이라고 한 배만 결항이다. 모르는 배(`unknown`)는 결항으로도 정상 운항으로도 적지 않는다. */
+export const isCancelled = ({ forecast_status: status }: FerryDeparture): boolean =>
+  status === 'not_operating';
+
+/** 목적지별 오늘 배 — 다음 배가 이른 순이고, 결항만 남은 곳, 남은 배가 없는 곳 차례다. */
 export function ferryIslands(departures: readonly FerryDeparture[], nowMs: number): FerryIsland[] {
   const islands = new Map<string, FerryIsland>();
   for (const departure of departures) {
     const at = Date.parse(departure.departure_time);
     for (const { port_name: name, fare_krw: fare } of departure.destinations) {
-      const island = islands.get(name) ?? { name, left: [], fare: null };
+      const island = islands.get(name) ?? { name, left: [], cancelled: [], fare: null };
       islands.set(name, island);
       if (at <= nowMs) continue;
+      const time = kstClock(departure.departure_time);
+      if (isCancelled(departure)) {
+        island.cancelled.push({ time, at, reason: departure.forecast_reason });
+        continue;
+      }
       if (island.left.length === 0) island.fare = fare;
-      island.left.push({ time: kstClock(departure.departure_time), at });
+      island.left.push({ time, at });
     }
   }
-  const next = ({ left }: FerryIsland) => left[0]?.at ?? Number.MAX_SAFE_INTEGER;
-  return [...islands.values()].sort((a, b) => next(a) - next(b));
+  const rank = ({ left, cancelled }: FerryIsland) => (left[0] ? 0 : cancelled[0] ? 1 : 2);
+  const next = ({ left, cancelled }: FerryIsland) => (left[0] ?? cancelled[0])?.at ?? 0;
+  return [...islands.values()].sort((a, b) => rank(a) - rank(b) || next(a) - next(b));
 }
 
 /** "46,000원". 자료에 요금이 없으면 "요금 정보 없음"(0원이 아니다). */
@@ -40,12 +52,32 @@ export function fareLabel(fare: number | null): string {
   return fare === null ? '요금 정보 없음' : `${fare.toLocaleString('ko-KR')}원`;
 }
 
+/** "14:30 · 17:00", 세 편이 넘으면 "… 외 2편". */
+function timesLabel(boats: readonly { time: string }[]): string {
+  const shown = boats.slice(0, 3).map(({ time }) => time);
+  const rest = boats.length - shown.length;
+  return `${shown.join(' · ')}${rest > 0 ? ` 외 ${rest}편` : ''}`;
+}
+
 /** 다음 배 뒤의 배 — "이후 14:30 · 17:00". 없으면 "오늘 마지막 배". */
 export function laterLabel(later: readonly { time: string }[]): string {
-  if (later.length === 0) return '오늘 마지막 배';
-  const shown = later.slice(0, 3).map(({ time }) => time);
-  const rest = later.length - shown.length;
-  return `이후 ${shown.join(' · ')}${rest > 0 ? ` 외 ${rest}편` : ''}`;
+  return later.length === 0 ? '오늘 마지막 배' : `이후 ${timesLabel(later)}`;
+}
+
+/** 결항한 배의 시각과 사유 — "12:00 · 13:00 (풍랑주의보)". 사유가 없으면 시각만. */
+export function cancelledLabel(cancelled: FerryIsland['cancelled']): string {
+  const reasons = [...new Set(cancelled.flatMap(({ reason }) => (reason ? [reason] : [])))];
+  return `${timesLabel(cancelled)}${reasons.length > 0 ? ` (${reasons.join(', ')})` : ''}`;
+}
+
+/** 결항이 있는 날에만 — "결항은 오늘 07:07에 받은 예보". 받은 시각을 모르면 "결항은 운항예보 기준". */
+export function forecastLabel(
+  { departures, forecast_collected_at: at }: FerryTimetableResponse,
+  nowMs: number,
+): string | null {
+  if (!departures.some(isCancelled)) return null;
+  const label = collectedLabel(at, nowMs);
+  return label ? `결항은 ${label.replace(' 수집', '')}에 받은 예보` : '결항은 운항예보 기준';
 }
 
 /** 전체 시간표에서 고를 날 — "오늘 23일(수)", "내일 24일(목)", "25일(금)". */

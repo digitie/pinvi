@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import {
   OpsLiveBadge,
   OpsLiveRejection,
@@ -37,6 +38,7 @@ import {
   useAdminIdentity,
 } from '@/lib/admin-identity';
 import { adminOpsScope, adminOpsSession } from '@/lib/admin-ops-session';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { Button } from '@/components/admin/ui/button';
 
 const capabilities = z.object({
@@ -147,7 +149,9 @@ export function PipelineAccess({
   if (query.isError)
     return (
       <p role="alert">
-        운영 권한을 확인하지 못했습니다.{' '}
+        <ErrorText>
+          {adminFixedErrorText(query.error, '운영 권한을 확인하지 못했습니다.')}
+        </ErrorText>{' '}
         <Button onClick={() => void query.refetch()}>다시 시도</Button>
       </p>
     );

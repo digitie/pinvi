@@ -238,6 +238,29 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     source_record_key: 'visitkorea:2',
   };
   await page.route(
+    (url) => adminPath(url) === '/admin/provider-sync',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            // 데이터 묶음이 여럿이어도 제공처는 한 번만 나온다. visitkorea는 받기를 그만둬 문제에만 있다.
+            items: ['python-mois-api', 'python-kma-api', 'python-mois-api'].map(
+              (provider, index) => ({
+                provider_dataset_id: index + 1,
+                provider,
+                dataset_key: `dataset-${index}`,
+                sync_scope: 'default',
+                operation_key: null,
+                status: 'ok',
+              }),
+            ),
+            total: 3,
+            schedule_source_status: 'ok',
+          },
+        },
+      }),
+  );
+  await page.route(
     (url) => adminPath(url) === '/admin/integrity/issues',
     async (route) => {
       seenIssueUrls.push(route.request().url());
@@ -341,7 +364,13 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
 
   await page.getByTestId('admin-integrity-status').selectOption('acknowledged');
   await page.getByTestId('admin-integrity-severity').selectOption('critical');
-  await page.getByTestId('admin-integrity-provider').fill('visitkorea');
+  await expect(page.getByTestId('admin-integrity-provider').locator('option')).toHaveText([
+    '제공처 전체',
+    'python-kma-api',
+    'python-mois-api',
+    'visitkorea',
+  ]);
+  await page.getByTestId('admin-integrity-provider').selectOption('visitkorea');
   await page.getByTestId('admin-integrity-report-severity').selectOption('ERROR');
   await expect(page.getByTestId('admin-integrity-issue-row-issue-1')).toBeVisible();
   await expect(page.getByTestId('admin-integrity-report-row-report-1')).toBeVisible();
@@ -354,7 +383,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
   expect(issueUrl.searchParams.get('source')).toBe('all');
   expect(reportUrl.searchParams.get('severity_max')).toBe('ERROR');
 
-  await page.getByTestId('admin-integrity-provider').fill('');
+  await page.getByTestId('admin-integrity-provider').selectOption('');
   await page.getByTestId('admin-integrity-severity').selectOption('all');
   await page.getByTestId('admin-integrity-source').selectOption('pinvi_app');
   await expect(page.getByTestId('admin-integrity-issue-row-pinvi-app-issue-1')).toBeVisible();
@@ -452,7 +481,7 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
     )
     .toBe(true);
 
-  await page.getByLabel('요청 ID').fill(timelineRequestId);
+  await page.getByLabel('요청 번호').fill(timelineRequestId);
   await page.getByRole('button', { name: '타임라인 보기' }).click();
   await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
   await expect(page.getByText('kor_travel_map API call')).toBeVisible();
@@ -488,7 +517,7 @@ test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다',
   await expect(
     page.getByRole('alert').filter({ hasText: '목록을 불러오지 못했습니다' }),
   ).toBeVisible();
-  await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('중복 후보가 없습니다.', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('admin-dedup-detail')).not.toContainText('review-1');
   await expect(page.getByText('0행', { exact: true })).toHaveCount(0);
   unavailable = false;
@@ -574,7 +603,7 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   } finally {
     release();
   }
-  await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toBeVisible();
+  await expect(page.getByText('중복 후보가 없습니다.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-submit-verdict')).toHaveCount(0);
 });
 

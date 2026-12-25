@@ -1,11 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { Section } from '@/components/admin/AdminPage';
 import { apiClient } from '@/lib/admin-api';
 import { opsFailure } from '@/lib/admin-ops';
 import { adminApi, queryKeys } from '@pinvi/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { GitBranch } from 'lucide-react';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 const STATUS_LABEL: Record<string, string> = {
   queued: '대기',
@@ -31,7 +33,11 @@ function formatMetric(value: number | null | undefined) {
 
 /** Map 쪽 Dagster와 최근 실행. 없어진 ETL 화면에서 옮겼다. */
 export function MapEtlSummary() {
-  const { data: summary, isError } = useQuery({
+  const {
+    data: summary,
+    isError,
+    error,
+  } = useQuery({
     queryKey: queryKeys.admin.etlSummary(),
     queryFn: ({ signal }) =>
       adminApi(apiClient)
@@ -43,7 +49,7 @@ export function MapEtlSummary() {
   if (isError)
     return (
       <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-        지도 수집 요약을 불러오지 못했습니다.
+        <ErrorText>{adminFixedErrorText(error, '지도 수집 요약을 불러오지 못했습니다.')}</ErrorText>
       </p>
     );
   return (
@@ -139,7 +145,7 @@ export function MapEtlSummary() {
         </ul>
       ) : null}
       <div className="mt-4">
-        <h3 className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase text-muted">
+        <h3 className="mb-2 flex items-center gap-1 text-xs font-semibold text-muted">
           <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
           최근 실행
         </h3>

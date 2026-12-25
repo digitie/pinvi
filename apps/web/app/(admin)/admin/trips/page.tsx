@@ -1,10 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type {
   AdminTripCreateRequest,
@@ -13,7 +17,13 @@ import type {
   TripStatus,
   TripVisibility,
 } from '@pinvi/schemas';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -30,6 +40,8 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { statusLabel } from '@/lib/admin/status-label';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES = [
   { value: '', label: '전체' },
@@ -42,9 +54,9 @@ const STATUSES = [
 
 const VISIBILITIES = [
   { value: '', label: '전체' },
-  { value: 'private', label: 'private' },
-  { value: 'unlisted', label: 'unlisted' },
-  { value: 'public', label: 'public' },
+  { value: 'private', label: codeLabel('private') },
+  { value: 'unlisted', label: codeLabel('unlisted') },
+  { value: 'public', label: codeLabel('public') },
 ];
 
 const CREATE_STATUSES: { value: TripStatus; label: string }[] = [
@@ -56,9 +68,9 @@ const CREATE_STATUSES: { value: TripStatus; label: string }[] = [
 ];
 
 const CREATE_VISIBILITIES: { value: TripVisibility; label: string }[] = [
-  { value: 'private', label: 'private' },
-  { value: 'unlisted', label: 'unlisted' },
-  { value: 'public', label: 'public' },
+  { value: 'private', label: codeLabel('private') },
+  { value: 'unlisted', label: codeLabel('unlisted') },
+  { value: 'public', label: codeLabel('public') },
 ];
 
 const formatDate = (value: string | null) =>
@@ -75,7 +87,6 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
     key: 'title',
     header: '여행',
     sortable: true,
-    sortValue: (trip) => trip.title,
     cell: (trip) => (
       <Link href={`/admin/trips/${trip.trip_id}`} className="text-primary underline">
         {trip.title}
@@ -87,15 +98,13 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
     key: 'status',
     header: '상태',
     sortable: true,
-    sortValue: (trip) => trip.status,
-    cell: (trip) => trip.status,
+    cell: (trip) => STATUSES.find(({ value }) => value === trip.status)?.label ?? trip.status,
   },
   {
     key: 'visibility',
     header: '공개',
     sortable: true,
-    sortValue: (trip) => trip.visibility,
-    cell: (trip) => trip.visibility,
+    cell: (trip) => codeLabel(trip.visibility),
   },
   {
     key: 'region',
@@ -113,10 +122,51 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
     key: 'updated_at',
     header: '수정',
     sortable: true,
-    sortValue: (trip) => new Date(trip.updated_at).getTime(),
     cell: (trip) => new Date(trip.updated_at).toLocaleString('ko-KR'),
   },
 ];
+
+function OwnerSearchResults({
+  result,
+  onSelect,
+}: {
+  result: Pick<
+    UseQueryResult<{ items: AdminUserSummary[] }>,
+    'data' | 'error' | 'isError' | 'isLoading'
+  >;
+  onSelect: (user: AdminUserSummary) => void;
+}) {
+  return (
+    <div className="mb-4 max-h-40 overflow-auto border-y border-hairline py-2">
+      {result.isLoading && <p className="text-sm text-muted">검색 중…</p>}
+      {result.isError && (
+        <p role="alert" className="text-sm text-error-text">
+          <ErrorText>{adminErrorText(result.error, '소유자를 검색하지 못했습니다.')}</ErrorText>
+        </p>
+      )}
+      {result.data?.items.length === 0 && <p className="text-sm text-muted">검색 결과 없음</p>}
+      <div className="grid grid-cols-1 gap-2" data-testid="admin-trip-owner-results">
+        {result.data?.items.map((user) => (
+          <button
+            key={user.user_id}
+            type="button"
+            onClick={() => onSelect(user)}
+            className="flex items-center justify-between gap-3 rounded-sm border border-hairline px-3 py-2 text-left text-sm"
+            data-testid={`admin-trip-owner-result-${user.user_id}`}
+          >
+            <span className="flex min-w-0 flex-wrap gap-x-2 wrap-anywhere">
+              <span className="min-w-0 font-medium text-ink">
+                {user.nickname ?? user.email_masked}
+              </span>
+              <span className="min-w-0 text-muted">{user.email_masked}</span>
+            </span>
+            <span className="shrink-0 text-xs text-muted">{statusLabel(user.status)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -193,7 +243,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
         access_reason: trimmedReason,
       });
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : '여행계획 생성 실패');
+      setFormError(adminErrorText(err, '여행계획 생성 실패'));
     } finally {
       createInFlight.current = false;
     }
@@ -229,7 +279,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
               className="mb-4 rounded-sm bg-error-bg p-3 text-sm text-error-text wrap-anywhere"
               data-testid="admin-trip-create-error"
             >
-              {formError}
+              <ErrorText>{formError}</ErrorText>
             </p>
           )}
 
@@ -240,7 +290,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                 type="search"
                 value={ownerQueryInput}
                 onChange={(event) => setOwnerQueryInput(event.target.value)}
-                className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 placeholder="마스킹 이메일, 닉네임, user_id"
                 data-testid="admin-trip-owner-search"
               />
@@ -255,31 +305,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
           </form>
 
           {ownerQuery.length > 0 && (
-            <div className="mb-4 max-h-40 overflow-auto border-y border-hairline py-2">
-              {ownerQueryResult.isLoading && <p className="text-sm text-muted">검색 중…</p>}
-              {ownerQueryResult.data?.items.length === 0 && (
-                <p className="text-sm text-muted">검색 결과 없음</p>
-              )}
-              <div className="grid grid-cols-1 gap-2" data-testid="admin-trip-owner-results">
-                {ownerQueryResult.data?.items.map((user) => (
-                  <button
-                    key={user.user_id}
-                    type="button"
-                    onClick={() => setSelectedOwner(user)}
-                    className="flex items-center justify-between gap-3 rounded-sm border border-hairline px-3 py-2 text-left text-sm"
-                    data-testid={`admin-trip-owner-result-${user.user_id}`}
-                  >
-                    <span className="flex min-w-0 flex-wrap gap-x-2 wrap-anywhere">
-                      <span className="min-w-0 font-medium text-ink">
-                        {user.nickname ?? user.email_masked}
-                      </span>
-                      <span className="min-w-0 text-muted">{user.email_masked}</span>
-                    </span>
-                    <span className="shrink-0 text-xs text-muted">{user.status}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <OwnerSearchResults result={ownerQueryResult} onSelect={setSelectedOwner} />
           )}
 
           {selectedOwner && (
@@ -298,7 +324,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                 <input
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   maxLength={200}
                   data-testid="admin-trip-create-title"
                 />
@@ -308,7 +334,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                 <input
                   value={regionHint}
                   onChange={(event) => setRegionHint(event.target.value)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   maxLength={120}
                   data-testid="admin-trip-create-region"
                 />
@@ -318,7 +344,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                 <input
                   value={primaryRegionCode}
                   onChange={(event) => setPrimaryRegionCode(event.target.value)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   pattern="[0-9]{2,10}"
                   data-testid="admin-trip-create-region-code"
                 />
@@ -328,7 +354,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                 <select
                   value={visibility}
                   onChange={(event) => setVisibility(event.target.value as TripVisibility)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   data-testid="admin-trip-create-visibility"
                 >
                   {CREATE_VISIBILITIES.map((item) => (
@@ -343,7 +369,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                 <select
                   value={status}
                   onChange={(event) => setStatus(event.target.value as TripStatus)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   data-testid="admin-trip-create-status"
                 >
                   {CREATE_STATUSES.map((item) => (
@@ -359,7 +385,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                   type="date"
                   value={startDate}
                   onChange={(event) => setStartDate(event.target.value)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   data-testid="admin-trip-create-start"
                 />
               </label>
@@ -369,7 +395,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                   type="date"
                   value={endDate}
                   onChange={(event) => setEndDate(event.target.value)}
-                  className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                  className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                   data-testid="admin-trip-create-end"
                 />
               </label>
@@ -380,7 +406,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
               <textarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                className="min-h-20 w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="min-h-20 w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 data-testid="admin-trip-create-description"
               />
             </label>
@@ -390,7 +416,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
               <textarea
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="min-h-16 w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="min-h-16 w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 maxLength={500}
                 data-testid="admin-trip-create-reason"
               />
@@ -404,7 +430,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
               </Button>
               <Button
                 type="submit"
-                disabled={createMutation.isPending}
+                loading={createMutation.isPending}
                 data-testid="admin-trip-create-submit"
               >
                 <Plus data-icon="inline-start" aria-hidden="true" />
@@ -424,6 +450,7 @@ export default function AdminTripsPage() {
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('trips', { key: 'updated_at', order: 'desc' }, () => setPage(1));
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const tripsQuery = useQuery({
@@ -432,6 +459,7 @@ export default function AdminTripsPage() {
       status: statusFilter,
       visibility: visibilityFilter,
       q: submittedQuery,
+      ...sort.params,
     }),
     queryFn: () =>
       adminApi(apiClient).listTrips({
@@ -440,16 +468,12 @@ export default function AdminTripsPage() {
         status: statusFilter || undefined,
         visibility: visibilityFilter || undefined,
         q: submittedQuery || undefined,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
 
   const data = tripsQuery.data ?? null;
-  const error = tripsQuery.isError
-    ? tripsQuery.error instanceof ApiError
-      ? tripsQuery.error.message
-      : '조회 실패'
-    : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -491,7 +515,7 @@ export default function AdminTripsPage() {
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="제목, 지역, owner email, trip_id"
+              placeholder="제목, 지역, 소유자 이메일, trip_id"
               data-testid="admin-trips-search"
             />
           </FilterField>
@@ -535,23 +559,14 @@ export default function AdminTripsPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}건</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-trips-error"
-        >
-          {error}
-        </p>
-      )}
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={tripsQuery.isLoading}
+        {...tableLoad(tripsQuery, '여행 목록을 불러오지 못했습니다')}
         rowKey={(trip) => trip.trip_id}
         rowTestId={(trip) => `admin-trips-row-${trip.trip_id}`}
       />

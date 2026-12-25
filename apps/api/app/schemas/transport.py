@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import date
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Final, Literal, get_args
 
 from pydantic import (
     AfterValidator,
@@ -22,7 +22,10 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
+    ValidationError,
     ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
     computed_field,
     field_validator,
     model_validator,
@@ -714,17 +717,48 @@ class FerryDestination(_Upstream):
     fare_krw: int | None
 
 
+FerryForecastStatus = Literal["not_operating", "operating", "unknown"]
+_FERRY_REASON_MAX: Final = 100
+
+
+def _known_forecast(value: Any) -> Any:
+    return value if value in get_args(FerryForecastStatus) else "unknown"
+
+
+def _forecast_reason(value: Any) -> str | None:
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    return text[:_FERRY_REASON_MAX] or None
+
+
+def _time_or_none(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+    try:
+        return handler(value)
+    except ValidationError:
+        return None
+
+
 class FerryDeparture(_Upstream):
     departure_time: AwareDatetime
     vessel_name: str | None
     #: 이름순이다. 들르는 순서가 아니다.
     destinations: list[FerryDestination]
+    #: 그날 운항예보가 말한 운항 여부. ``unknown``은 모른다는 뜻이고 정상 운항이 아니다. 옛 transport나 모르는 값도 ``unknown``이다.
+    #: 덧붙은 정보라, 값이 이상해도 시간표까지 버리지 않는다.
+    forecast_status: Annotated[FerryForecastStatus, BeforeValidator(_known_forecast)] = "unknown"
+    #: 결항 사유 원문. ``not_operating``일 때만 있고, 원천이 주지 않으면 null이다.
+    forecast_reason: Annotated[str | None, BeforeValidator(_forecast_reason)] = None
+
+    @model_validator(mode="after")
+    def _reason_only_when_cancelled(self) -> FerryDeparture:
+        if self.forecast_status != "not_operating":
+            self.forecast_reason = None
+        return self
 
 
 class FerryTimetableResponse(_Upstream):
     """`GET /transport/ferry-ports/timetable?port_key=&date=` — 항구 하나의 하루 계획 출발편.
 
-    운항이나 결항을 알려 주지 않는다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.
+    결항은 그날 아침에 받은 운항예보로만 안다. 실시간이 아니다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.
     """
 
     port_key: str
@@ -734,6 +768,8 @@ class FerryTimetableResponse(_Upstream):
     #: 받은 지 오래됐다. 기준은 transport가 정한다.
     stale: bool
     source_name: str | None
+    #: 그날의 운항예보를 받은 시각. 예보가 없거나 옛 transport면 null이다.
+    forecast_collected_at: Annotated[AwareDatetime | None, WrapValidator(_time_or_none)] = None
     departures: list[FerryDeparture]
 
 

@@ -1,11 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import {
-  ApiError,
   adminApi,
   queryKeys,
   type AdminConsistencyReportListParams,
@@ -26,9 +29,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/admin/ui/dialog';
-import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const ISSUE_STATUS_OPTIONS = [
   { value: 'open', label: '열림' },
@@ -38,24 +41,24 @@ const ISSUE_STATUS_OPTIONS = [
 ] as const;
 
 const ISSUE_SOURCE_OPTIONS = [
-  { value: 'all', label: 'source 전체' },
+  { value: 'all', label: '출처 전체' },
   { value: 'kor_travel_map', label: 'kor-travel-map' },
-  { value: 'pinvi_app', label: 'Pinvi app' },
+  { value: 'pinvi_app', label: 'PinVi 앱' },
 ] as const;
 
 const SEVERITY_OPTIONS = [
-  { value: 'all', label: 'severity 전체' },
-  { value: 'info', label: 'info' },
-  { value: 'warning', label: 'warning' },
-  { value: 'error', label: 'error' },
-  { value: 'critical', label: 'critical' },
+  { value: 'all', label: '심각도 전체' },
+  { value: 'info', label: codeLabel('info') },
+  { value: 'warning', label: codeLabel('warning') },
+  { value: 'error', label: codeLabel('error') },
+  { value: 'critical', label: codeLabel('critical') },
 ] as const;
 
 const REPORT_SEVERITY_OPTIONS = [
-  { value: 'all', label: 'report 전체' },
-  { value: 'OK', label: 'OK' },
-  { value: 'WARN', label: 'WARN' },
-  { value: 'ERROR', label: 'ERROR' },
+  { value: 'all', label: '보고서 전체' },
+  { value: 'OK', label: codeLabel('OK') },
+  { value: 'WARN', label: codeLabel('WARN') },
+  { value: 'ERROR', label: codeLabel('ERROR') },
 ] as const;
 
 type IssueAction = AdminIntegrityIssueActionBody['action'];
@@ -68,14 +71,6 @@ const ACTION_LABEL: Record<IssueAction, string> = {
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '—';
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
-    </p>
-  );
 }
 
 function issueActions(item: AdminIntegrityIssueRecord): IssueAction[] {
@@ -102,6 +97,44 @@ export default function AdminIntegrityPage(...args: Parameters<typeof useAdminIn
   if (viewModel.renderBranch === 'render0')
     return <AdminIntegrityPageView0 viewModel={viewModel} />;
   return null;
+}
+
+/**
+ * Map은 제공처 이름이 똑같을 때만 찾으므로 적지 않고 Map이 아는 이름에서 고른다. 받기를 그만둔 제공처의 옛 문제도
+ * 고를 수 있게 지금 보이는 문제의 제공처(`seen`)와 고른 값을 더한다.
+ */
+function ProviderSelect({
+  value,
+  seen,
+  onChange,
+}: {
+  value: string;
+  seen: (string | null)[];
+  onChange: (value: string) => void;
+}) {
+  const query = useQuery({
+    queryKey: queryKeys.admin.providerSync({}),
+    queryFn: () => adminApi(apiClient).listProviderSync(),
+  });
+  const known = (query.data?.items ?? []).map((item) => item.provider);
+  const names = [...new Set([...known, ...seen, value])].filter((name) => !!name).sort();
+  return (
+    <NativeSelect
+      id="admin-integrity-provider-filter"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      data-testid="admin-integrity-provider"
+    >
+      <NativeSelectOption value="">
+        {query.isError ? '제공처 목록을 받지 못했습니다' : '제공처 전체'}
+      </NativeSelectOption>
+      {names.map((name) => (
+        <NativeSelectOption key={name} value={name ?? ''}>
+          {name}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
 }
 
 function useAdminIntegrityPageModel() {
@@ -147,23 +180,28 @@ function useAdminIntegrityPageModel() {
   // Escape 닫기 + Tab focus-trap은 공통 Radix `Dialog`가 담당한다(T-356) — 손수 만든
   // `handleDialogKeyDown`은 걷어냈다. 두 트랩을 겹치면 서로의 preventDefault를 밟는다.
 
+  const issueSort = useServerSort('integrityIssues', null, () => setIssueCursor(null));
+  const reportSort = useServerSort('consistencyReports', { key: 'started_at', order: 'desc' });
+
   const issueParams = useMemo<AdminIntegrityIssueListParams>(
     () => ({
       source: issueSource,
       status: issueStatus,
       severity: severity === 'all' ? undefined : severity,
-      provider: provider.trim() || undefined,
+      provider: provider || undefined,
       pageSize: 50,
       cursor: issueCursor ?? undefined,
+      ...issueSort.params,
     }),
-    [issueCursor, issueSource, issueStatus, provider, severity],
+    [issueCursor, issueSort.params, issueSource, issueStatus, provider, severity],
   );
   const reportParams = useMemo<AdminConsistencyReportListParams>(
     () => ({
       severityMax: reportSeverity === 'all' ? undefined : reportSeverity,
       pageSize: 50,
+      ...reportSort.params,
     }),
-    [reportSeverity],
+    [reportSeverity, reportSort.params],
   );
 
   const issuesQuery = useQuery({
@@ -188,13 +226,11 @@ function useAdminIntegrityPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(
-        error instanceof ApiError ? error.message : '정합성 issue 조치에 실패했습니다.',
-      );
+      setMutationError(adminErrorText(error, '정합성 문제를 처리하지 못했습니다.'));
     },
     onSuccess: (result) => {
       setMutationNotice(
-        `${result.issue.issue_id} issue를 ${ACTION_LABEL[result.action]} 처리했습니다.`,
+        `${result.issue.issue_id} 문제를 ${ACTION_LABEL[result.action]} 처리했습니다.`,
       );
       closeIssueActionDialog();
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.integrityIssuesAll() });
@@ -202,23 +238,12 @@ function useAdminIntegrityPageModel() {
     },
   });
 
-  const issuesError = issuesQuery.isError
-    ? issuesQuery.error instanceof ApiError
-      ? issuesQuery.error.message
-      : '정합성 issue 조회에 실패했습니다.'
-    : null;
-  const reportsError = reportsQuery.isError
-    ? reportsQuery.error instanceof ApiError
-      ? reportsQuery.error.message
-      : '정합성 report 조회에 실패했습니다.'
-    : null;
-
   const issueColumns: AdminTableColumn<AdminIntegrityIssueRecord>[] = [
     {
       key: 'issue',
-      header: 'issue',
+      header: '문제',
       sortable: true,
-      sortValue: (item) => item.issue_id,
+      sortKey: 'violation_type',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.issue_id}</div>
@@ -231,30 +256,24 @@ function useAdminIntegrityPageModel() {
     },
     {
       key: 'source',
-      header: 'source',
-      sortable: true,
-      sortValue: (item) => item.source,
+      header: '출처',
       cell: (item) => item.source,
     },
     {
       key: 'severity',
-      header: 'severity',
+      header: '심각도',
       sortable: true,
-      sortValue: (item) => item.severity,
-      cell: (item) => item.severity,
+      cell: (item) => codeLabel(item.severity),
     },
     {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'target',
-      header: 'target',
-      sortable: true,
-      sortValue: (item) => item.feature_id ?? item.source_record_key ?? '',
+      header: '대상',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.feature_id ?? '—'}</div>
@@ -264,16 +283,14 @@ function useAdminIntegrityPageModel() {
     },
     {
       key: 'message',
-      header: 'message',
-      sortable: true,
-      sortValue: (item) => item.message,
+      header: '내용',
       cell: (item) => item.message,
     },
     {
       key: 'detected',
       header: '감지',
       sortable: true,
-      sortValue: (item) => new Date(item.detected_at).getTime(),
+      sortKey: 'detected_at',
       cell: (item) => formatDateTime(item.detected_at),
     },
     {
@@ -310,9 +327,7 @@ function useAdminIntegrityPageModel() {
   const reportColumns: AdminTableColumn<AdminConsistencyReportRecord>[] = [
     {
       key: 'report',
-      header: 'report',
-      sortable: true,
-      sortValue: (item) => item.report_id,
+      header: '보고서',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.report_id}</div>
@@ -322,16 +337,16 @@ function useAdminIntegrityPageModel() {
     },
     {
       key: 'severity',
-      header: 'severity',
+      header: '심각도',
       sortable: true,
-      sortValue: (item) => item.severity_max,
+      sortKey: 'severity_max',
       cell: (item) => item.severity_max,
     },
     {
       key: 'cases',
-      header: 'cases',
+      header: '건수',
       sortable: true,
-      sortValue: (item) => item.cases.length,
+      sortKey: 'case_count',
       cell: (item) => item.cases.length.toLocaleString('ko-KR'),
       align: 'right',
     },
@@ -339,14 +354,14 @@ function useAdminIntegrityPageModel() {
       key: 'started',
       header: '시작',
       sortable: true,
-      sortValue: (item) => new Date(item.started_at).getTime(),
+      sortKey: 'started_at',
       cell: (item) => formatDateTime(item.started_at),
     },
     {
       key: 'finished',
       header: '완료',
       sortable: true,
-      sortValue: (item) => (item.finished_at ? new Date(item.finished_at).getTime() : 0),
+      sortKey: 'finished_at',
       cell: (item) => formatDateTime(item.finished_at),
     },
   ];
@@ -371,18 +386,18 @@ function useAdminIntegrityPageModel() {
     actionMutation,
     closeIssueActionDialog,
     issueColumns,
+    issueSort,
     issueCursor,
     issueSource,
     issueStatus,
-    issuesError,
     issuesQuery,
     mapReason,
     mutationError,
     mutationNotice,
     provider,
     reportColumns,
+    reportSort,
     reportSeverity,
-    reportsError,
     reportsQuery,
     resetIssueCursor,
     selectedAction,
@@ -408,14 +423,13 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
   const {
     issueSource,
     issueStatus,
-    issuesError,
     issuesQuery,
     mutationError,
     mutationNotice,
     provider,
     reportColumns,
+    reportSort,
     reportSeverity,
-    reportsError,
     reportsQuery,
     resetIssueCursor,
     selectedIssue,
@@ -429,7 +443,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
   return (
     <AdminPage
       title="정합성 점검"
-      description="kor-travel-map consistency issue와 Pinvi app integrity issue 조회"
+      description="kor-travel-map과 PinVi의 정합성 문제"
       actions={
         <button
           type="button"
@@ -446,7 +460,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
       }
     >
       <FilterBar>
-        <FilterField htmlFor="admin-integrity-source-filter" label="source">
+        <FilterField htmlFor="admin-integrity-source-filter" label="출처">
           <NativeSelect
             id="admin-integrity-source-filter"
             value={issueSource}
@@ -480,7 +494,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField htmlFor="admin-integrity-severity-filter" label="severity">
+        <FilterField htmlFor="admin-integrity-severity-filter" label="심각도">
           <NativeSelect
             id="admin-integrity-severity-filter"
             value={severity}
@@ -497,20 +511,18 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField className="w-40" htmlFor="admin-integrity-provider-filter" label="provider">
-          <Input
-            id="admin-integrity-provider-filter"
+        <FilterField htmlFor="admin-integrity-provider-filter" label="제공처">
+          <ProviderSelect
             value={provider}
-            onChange={(event) => {
-              setProvider(event.target.value);
+            seen={(issuesQuery.data?.items ?? []).map((item) => item.provider)}
+            onChange={(next) => {
+              setProvider(next);
               resetIssueCursor();
             }}
-            placeholder="provider"
-            data-testid="admin-integrity-provider"
           />
         </FilterField>
         {/* 이 컨트롤만 Issues가 아니라 아래 Reports 표를 거른다 — 라벨에 그 대상을 드러낸다. */}
-        <FilterField htmlFor="admin-integrity-report-severity-filter" label="report severity">
+        <FilterField htmlFor="admin-integrity-report-severity-filter" label="보고서 심각도">
           <NativeSelect
             id="admin-integrity-report-severity-filter"
             value={reportSeverity}
@@ -525,19 +537,18 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
           </NativeSelect>
         </FilterField>
         <span className="ml-auto text-xs text-muted">
-          {issuesQuery.data?.items.length ?? 0} issues / {reportsQuery.data?.items.length ?? 0}{' '}
-          reports
+          문제 {issuesQuery.data?.items.length ?? '—'}건 / 보고서{' '}
+          {reportsQuery.data?.items.length ?? '—'}건
         </span>
       </FilterBar>
 
-      {issuesError && <ErrorBox message={issuesError} />}
       {mutationError && (
         <p
           role="alert"
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-integrity-action-error"
         >
-          {mutationError}
+          <ErrorText>{mutationError}</ErrorText>
         </p>
       )}
       {mutationNotice && (
@@ -551,16 +562,15 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
 
       <AdminIntegrityPageSection0_0 viewModel={viewModel} />
 
-      {reportsError && <ErrorBox message={reportsError} />}
-
-      <Section title="Reports">
+      <Section title="보고서">
         <AdminTable
           columns={reportColumns}
+          serverSort={reportSort.serverSort}
           rows={reportsQuery.data?.items ?? []}
-          loading={reportsQuery.isLoading}
+          {...tableLoad(reportsQuery, '정합성 보고서를 불러오지 못했습니다')}
           rowKey={(item) => item.report_id}
           rowTestId={(item) => `admin-integrity-report-row-${item.report_id}`}
-          empty="정합성 report가 없습니다."
+          empty="정합성 보고서가 없습니다."
         />
       </Section>
 
@@ -573,10 +583,11 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
 }
 
 function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrityPageView0Model }) {
-  const { issueColumns, issueCursor, issuesQuery, resetIssueCursor, setIssueCursor } = viewModel;
+  const { issueColumns, issueCursor, issueSort, issuesQuery, resetIssueCursor, setIssueCursor } =
+    viewModel;
   return (
     <Section
-      title="Issues"
+      title="문제 목록"
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -592,7 +603,7 @@ function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrity
           <button
             type="button"
             onClick={() => setIssueCursor(issuesQuery.data?.next_cursor ?? null)}
-            disabled={!issuesQuery.data?.next_cursor}
+            disabled={issuesQuery.isPlaceholderData || !issuesQuery.data?.next_cursor}
             className="inline-flex items-center gap-1 rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50"
             data-testid="admin-integrity-issues-next"
           >
@@ -604,11 +615,12 @@ function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrity
     >
       <AdminTable
         columns={issueColumns}
+        serverSort={issueSort.serverSort}
         rows={issuesQuery.data?.items ?? []}
-        loading={issuesQuery.isLoading}
+        {...tableLoad(issuesQuery, '정합성 문제를 불러오지 못했습니다')}
         rowKey={(item) => item.issue_id}
         rowTestId={(item) => `admin-integrity-issue-row-${item.issue_id}`}
-        empty="정합성 issue가 없습니다."
+        empty="정합성 문제가 없습니다."
       />
     </Section>
   );
@@ -644,7 +656,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
         <form onSubmit={submitIssueAction}>
           <DialogHeader>
             <div className="min-w-0">
-              <DialogTitle>정합성 issue {ACTION_LABEL[selectedAction]}</DialogTitle>
+              <DialogTitle>이 정합성 문제를 {ACTION_LABEL[selectedAction]} 처리할까요?</DialogTitle>
               <p className="font-mono text-xs text-muted">{selectedIssue.issue_id}</p>
             </div>
             <Button
@@ -660,15 +672,15 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
           </DialogHeader>
           <div className="flex flex-col gap-3 p-4">
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
-              <dt className="text-muted">status</dt>
-              <dd>{selectedIssue.status}</dd>
-              <dt className="text-muted">type</dt>
+              <dt className="text-muted">상태</dt>
+              <dd>{codeLabel(selectedIssue.status)}</dd>
+              <dt className="text-muted">유형</dt>
               <dd>{selectedIssue.violation_type}</dd>
-              <dt className="text-muted">target</dt>
+              <dt className="text-muted">대상</dt>
               <dd className="break-all font-mono text-xs">
                 {selectedIssue.feature_id ?? selectedIssue.source_record_key ?? '—'}
               </dd>
-              <dt className="text-muted">message</dt>
+              <dt className="text-muted">내용</dt>
               <dd>{selectedIssue.message}</dd>
             </dl>
             <label className="block text-xs text-muted">
@@ -677,7 +689,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
                 ref={accessReasonRef}
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                 rows={2}
                 data-testid="admin-integrity-action-access-reason"
               />
@@ -687,7 +699,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
               <textarea
                 value={mapReason}
                 onChange={(event) => setMapReason(event.target.value)}
-                className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                 rows={2}
                 data-testid="admin-integrity-action-map-reason"
               />
@@ -704,11 +716,11 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
             </Button>
             <Button
               type="submit"
-              disabled={actionMutation.isPending}
+              loading={actionMutation.isPending}
               data-testid="admin-integrity-action-submit"
             >
               <IssueActionIcon action={selectedAction} />
-              반영
+              {ACTION_LABEL[selectedAction]} 처리
             </Button>
           </DialogFooter>
         </form>

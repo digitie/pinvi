@@ -67,11 +67,20 @@ function hiddenBehind(page: Page, scope: string) {
   }, scope);
 }
 
-/** 안내가 가려지지 않고 `scope` 안의 다른 글자와 단추도 덮지 않는다. */
-export async function expectNoticeClear(page: Page, scope: string, state: string) {
+/**
+ * 안내가 가려지지 않고 `scope` 안의 다른 글자와 단추도 덮지 않는다. 화면을 내리지 않아도 안내가 다 보여야 한다.
+ * 안내를 지도 아래에 두는 관리자 장소 창만 `scroll`로 안내까지 내린 뒤 잰다.
+ */
+export async function expectNoticeClear(
+  page: Page,
+  scope: string,
+  state: string,
+  { scroll = false } = {},
+) {
   const notice = page.locator('[data-slot="basemap-notice"]');
   await expect(notice).toBeVisible({ timeout: 30_000 });
-  await notice.scrollIntoViewIfNeeded();
+  if (scroll) await notice.scrollIntoViewIfNeeded();
+  await expect(notice, `${state}: 첫 화면에 다 보인다`).toBeInViewport({ ratio: 0.99 });
   await expect.poll(() => coveredBy(page), { message: `${state}: 안내를 덮은 것` }).toEqual([]);
   await expect
     .poll(() => hiddenBehind(page, scope), { message: `${state}: 안내가 덮은 것` })

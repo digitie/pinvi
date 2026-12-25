@@ -68,7 +68,7 @@ function FilterChip({
       onClick={onToggle}
       data-testid={testId}
       data-included={included ? 'true' : undefined}
-      className={`focus-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-colors duration-100 ease-pinvi ${
+      className={`focus-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-[color,background-color,border-color,outline-color] duration-100 ease-pinvi ${
         pressed
           ? 'border-ink bg-ink text-canvas'
           : included

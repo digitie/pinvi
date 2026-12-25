@@ -1,8 +1,9 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
-import { ApiError, featureApi } from '@pinvi/api-client';
+import { featureApi } from '@pinvi/api-client';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import { createTtlCache } from '@/lib/ttlCache';
 import { useEffect, useState } from 'react';
@@ -81,7 +82,7 @@ export function useFeatureDetailCard(
       } catch (err) {
         if (!active) return;
         if (isAbortError(err)) return;
-        setError(err instanceof ApiError ? err.message : '상세 정보를 불러오지 못했습니다.');
+        setError(publicErrorText(err, '상세 정보를 불러오지 못했습니다.'));
       } finally {
         if (active) setLoading(false);
       }

@@ -179,7 +179,7 @@ soft delete. trip 연결도 함께 끊음.
 - POST /trips/{trip_id}/telegram/send: 소유자만 사용한다. request_id(UUID), scope(trip/day), day 범위의 day_index를 받아202와 발송 식별자를 반환한다. 같은 요청 ID는 최초 snapshot을 유지하며 다른 의미로 재사용하면422다. 사용자당 대기 중인 수동 전송이 3건이면 새 요청은 429 `TELEGRAM_SEND_BACKLOG`다(같은 요청 ID 재시도는 상한과 무관).
 - GET/PUT /users/me/telegram-notification-preferences: 기본 off 일간·주간 설정과 KST 시각·요일·본인 주간 대상을 조회·저장한다. 무효화된 대상이 수신 해제를 막지 않는다.
 - GET /users/me/telegram-notifications: 최근 발송의 대상별 진행·실패/skip 원인·다음 시도를 조회한다. trip_id로 현재 소유 여행만 좁힐 수 있다.
-- POST /internal/telegram/plan: 전용 X-Pinvi-Notification-Planner-Key만 받는다. Dagster의 pinvi_telegram_notification_planner_job이 호출한다.
+- POST /internal/telegram/plan: 전용 토큰을 X-Pinvi-Service-Token으로 받는다. 옛 이름 X-Pinvi-Notification-Planner-Key도 받고, 둘이 다르면 거절한다. Dagster의 pinvi_telegram_notification_planner_job이 호출한다.
 - GET /internal/telegram/plan/pending: 같은 키만 받는 읽기 전용 점검이다. `pinvi_telegram_notification_planner_schedule`은 매분 tick마다 이 경로로 이번 분에 적재할 가능성(특보: 오늘이 기간 안인 여행, 일간: `send_time`이 지났고 발생키 없는 오늘·내일 일자, 주간: 오늘 회차 미적재)을 묻고, `due`일 때만 run을 띄운다. 외부 HTTP·잠금 없음. 점검 실패·옛 API(404)는 run을 띄우는 쪽으로 닫는다(2026-11-24, 수집 실패 감사 §4 #12).
 
 ## 7. 메시지 생성
@@ -223,7 +223,7 @@ transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 
 이 경로에도 쓰인다 — common이 주소를 검사해 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 받는다(점 있는 공인 host의
 http는 그 바퀴가 실패로 남는다). 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
 
-성공 ACK는 literal ok=true와 양의 message_id가 필요하다. HTTP 요청·response hook 전체에 timeout을 적용하고 오류를 받은 시각부터 양의 retry_after와 backoff를 존중한다. 확인한 chunk는 재발송하지 않지만 Telegram 수락 후 DB ACK가 유실되면 해당 chunk가 중복될 수 있다.
+성공 ACK는 literal ok=true와 양의 message_id가 필요하다. HTTP 요청·response hook 전체에 timeout을 적용하고 오류를 받은 시각부터 양의 retry_after와 backoff를 존중한다. 확인한 chunk는 재발송하지 않지만 Telegram 수락 후 DB ACK가 유실되면 해당 chunk가 중복될 수 있다. API를 정상으로 멈출 때는 새 chunk를 집지 않고 보내던 chunk의 결과까지 적은 뒤 끝낸다(전송 시한 + 2초까지 기다린다). 강제 종료나 DB 장애에서는 여전히 한 chunk가 다시 갈 수 있다.
 
 너무 긴 일정은 사용자별 실패로 기록하고 뒤 사용자를 계속 처리한다. 부모 오류도 UI·운영 SQL·Prometheus에 표시한다. 자세한 설정과 검증 범위는 [운영 안내](../runbooks/telegram-notifications.md)를 따른다.
 

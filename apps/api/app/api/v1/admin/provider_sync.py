@@ -24,6 +24,7 @@ from app.schemas.admin import (
 )
 from app.schemas.envelope import Envelope
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminImportJobSort, SortOrder
 from app.services.kor_travel_map_ops_projection import (
     KorTravelMapOpsContractError,
     pipeline_executions_canonical_url,
@@ -98,6 +99,8 @@ async def list_provider_import_jobs(
     parent_job_id: Annotated[UUID | None, Query()] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    sort: Annotated[AdminImportJobSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminProviderImportJobsResponse]:
     """canonical pipeline execution 중 import-job root 목록을 투영한다."""
     canonical_load_batch_id = str(load_batch_id) if load_batch_id is not None else None
@@ -109,6 +112,8 @@ async def list_provider_import_jobs(
             parent_job_id=canonical_parent_job_id,
             page_size=page_size,
             cursor=cursor,
+            sort=sort,
+            order=order,
         )
     data = payload.get("data")
     meta = payload.get("meta")
@@ -127,6 +132,8 @@ async def list_provider_import_jobs(
                 status_filter=status_filter,
                 load_batch_id=canonical_load_batch_id,
                 parent_job_id=canonical_parent_job_id,
+                sort=sort,
+                order=order,
             ),
         )
         projected_next_cursor = project_pipeline_page_next_cursor(

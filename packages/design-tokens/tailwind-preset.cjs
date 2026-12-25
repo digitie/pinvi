@@ -47,7 +47,16 @@ module.exports = {
         'warning-text': '#8a5300',
         'warning-bg': '#fdf3e3',
         'legal-link': '#428bff',
-        scrim: '#000000',
+        // 비치는 색. `bg-x/50` 대신 이름으로 쓴다(공용 규칙 P5). 값은 위 색에 투명도만 더한 것이다.
+        scrim: { DEFAULT: '#000000', modal: 'rgb(0 0 0 / 0.5)', sheet: 'rgb(0 0 0 / 0.3)' },
+        'canvas-veil': { DEFAULT: 'rgb(255 255 255 / 0.95)', soft: 'rgb(255 255 255 / 0.9)' },
+        'primary-tint': { DEFAULT: 'rgb(255 56 92 / 0.1)', soft: 'rgb(255 56 92 / 0.05)' },
+        'ink-ring': 'rgb(34 34 34 / 0.2)',
+        // 장소 검색 결과의 출처 배지 = marker p-03 20%, p-05 15%.
+        'source-kakao': 'rgb(253 216 53 / 0.2)',
+        'source-naver': 'rgb(67 160 71 / 0.15)',
+        // 사진 위 글자를 받치는 그늘.
+        'photo-shade': { DEFAULT: 'rgb(0 0 0 / 0.9)', mid: 'rgb(0 0 0 / 0.4)' },
         // 첫 화면·로그인의 지도 색. 새 색이 아니라 marker p-16을 흰색에 섞은 값(15%·45%)이고, far는 sea와 surface-soft의 중간이다.
         'map-sea': '#d9f0fb',
         'map-far': '#e7f3f9',
@@ -90,11 +99,19 @@ module.exports = {
         md: '14px',
         lg: '20px',
         xl: '32px',
+        // 20px 체크박스와 지도 가격 칩.
+        checkbox: '4px',
+        // 로그인 소개 사진. 넓은 화면은 wide.
+        photo: '16px',
+        'photo-wide': '24px',
       },
       // 그림자 티어는 둘뿐(≤8% opacity, DESIGN.md/StyleSeed): card(hover 카드·드롭다운) / overlay(모달·시트).
       boxShadow: {
         card: '0 0 0 1px rgba(0,0,0,0.02), 0 2px 6px rgba(0,0,0,0.04), 0 4px 8px rgba(0,0,0,0.08)',
         overlay: '0 0 0 1px rgba(0,0,0,0.02), 0 8px 24px rgba(0,0,0,0.08)',
+        // 지도 가격 마커 전용(DESIGN.md의 마커 예외).
+        'marker-chip': '0 1px 3px rgb(0 0 0 / 0.3)',
+        'marker-label': '0 1px 4px rgb(0 0 0 / 0.24)',
       },
       // 이름 있는 z-index 5단 — 임의 숫자(z-[70]) 대신.
       zIndex: {

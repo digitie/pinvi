@@ -42,7 +42,7 @@ from app.clients.kor_travel_transport import (
 )
 from app.clients.kor_travel_transport_ferry import read_ferry_timetable
 from app.clients.kor_travel_transport_state import TransportStateClient
-from app.core.bbox import MAX_ZOOM, MIN_ZOOM
+from app.core.bbox import MAX_ZOOM, MIN_ZOOM, ViewportQuery
 from app.core.config import settings
 from app.core.deps import CurrentUserId
 from app.core.time import kst_now
@@ -127,7 +127,7 @@ def _raise_for(exc: KorTravelTransportError) -> NoReturn:
 
 
 def _parse_bbox(raw: str) -> BBox:
-    """`lng_min,lat_min,lng_max,lat_max` → 국내 범위(`BBox` 제약)로 clamp한 `BBox`.
+    """`min_lon,min_lat,max_lon,max_lat` → 국내 범위(`BBox` 제약)로 clamp한 `BBox`.
 
     `core.bbox.parse_bbox`는 범위 밖 값에서 `BBox` 검증 오류(500)를 낸다 — 이 표면은 5xx를 내지 않으므로
     범위 밖은 clamp하고, 숫자가 아니거나 비유한·빈 교차면 400이다.
@@ -136,7 +136,7 @@ def _parse_bbox(raw: str) -> BBox:
         status_code=status.HTTP_400_BAD_REQUEST,
         detail={
             "code": "VALIDATION_ERROR",
-            "message": "bbox 는 'lng_min,lat_min,lng_max,lat_max' 형식이어야 합니다.",
+            "message": "bbox 는 'min_lon,min_lat,max_lon,max_lat' 형식이어야 합니다.",
         },
     )
     parts = raw.split(",")
@@ -210,7 +210,7 @@ async def transport_markers_in_bounds(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
     unobserved: UnobservedFuelStationsDep,
-    bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
+    bbox: ViewportQuery,
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     layers: Annotated[list[str] | None, Query(max_length=8)] = None,
     limit: Annotated[int, Query(ge=1, le=_MAX_LIMIT)] = _DEFAULT_LIMIT,
@@ -996,7 +996,7 @@ async def ferry_timetable(
         date | None, Query(alias="date", description="운항일(한국 날짜). 비우면 오늘이다.")
     ] = None,
 ) -> Envelope[FerryTimetableResponse]:
-    """여객선 항구 하나의 하루 계획 출발편. 실제 운항이나 결항이 아니다.
+    """여객선 항구 하나의 하루 계획 출발편. 결항은 그날 아침 운항예보로만 알고, 실제 운항 결과가 아니다.
 
     오늘부터 7일까지다(그 밖은 422). 404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_TIMETABLE_UNAVAILABLE``(항구가 없거나
     transport가 아직 시간표를 주지 않음) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.

@@ -109,45 +109,58 @@ test.beforeEach(async ({ page }) => {
   await mockAdminSession(page, adminUser);
 });
 
-test('table/columnheader role과 정렬 가능 헤더(버튼)를 렌더한다', async ({ page }) => {
-  await mockUsers(page, THREE_USERS);
+test('사용자 표의 머리글은 서버에 정렬을 묻고 1쪽으로 돌아간다', async ({ page }) => {
+  const queries: URLSearchParams[] = [];
+  await page.route(
+    (url) => adminPath(url) === '/admin/users',
+    async (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      queries.push(query);
+      // 서버의 차례를 흉내 낸다. 화면은 받은 차례를 바꾸지 않아야 한다.
+      const items = [...THREE_USERS];
+      if (query.get('sort') === 'nickname') {
+        items.sort((a, b) => a.nickname.localeCompare(b.nickname));
+        if (query.get('order') === 'desc') items.reverse();
+      }
+      await route.fulfill({
+        json: { data: { items, total: 120, page: Number(query.get('page')), limit: 50 } },
+      });
+    },
+  );
   await page.goto('/admin/users');
 
-  await expect(page.getByRole('table')).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: /이메일/ })).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: /닉네임/ })).toBeVisible();
-  // 정렬 가능 컬럼은 헤더 버튼이 있고, roles 컬럼은 정렬 불가 → 버튼 없음
-  await expect(page.getByTestId('admin-table-sort-nickname')).toBeVisible();
-  await expect(page.getByTestId('admin-table-sort-roles')).toHaveCount(0);
-});
-
-test('헤더 클릭으로 asc→desc 정렬하고 aria-sort를 갱신한다', async ({ page }) => {
-  await mockUsers(page, THREE_USERS);
-  await page.goto('/admin/users');
   await expect(page.getByTestId(usersRowId(UID.alice))).toBeVisible();
+  const last = () => queries.at(-1);
+  expect(last()?.has('sort')).toBe(false);
+  expect(await rowOrder(page)).toEqual([UID.charlie, UID.alice, UID.bob].map(usersRowId));
+  // 고르기 전에는 서버의 기본 차례를 머리글에 보인다.
+  await expect(page.getByRole('columnheader', { name: /가입/ })).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
+  // 역할은 서버가 정렬하지 않는 칸이라 단추가 없다.
+  await expect(page.getByTestId('admin-table-sort-roles')).toHaveCount(0);
 
-  expect(await rowOrder(page)).toEqual([
-    usersRowId(UID.charlie),
-    usersRowId(UID.alice),
-    usersRowId(UID.bob),
-  ]);
+  await page.getByRole('button', { name: '다음', exact: true }).click();
+  await expect.poll(() => last()?.get('page')).toBe('2');
 
-  const nicknameHeader = page.getByRole('columnheader', { name: /닉네임/ });
-  await page.getByTestId('admin-table-sort-nickname').click();
-  expect(await rowOrder(page)).toEqual([
-    usersRowId(UID.alice),
-    usersRowId(UID.bob),
-    usersRowId(UID.charlie),
-  ]);
-  await expect(nicknameHeader).toHaveAttribute('aria-sort', 'ascending');
+  const nickname = page.getByTestId('admin-table-sort-nickname');
+  await nickname.click();
+  await expect
+    .poll(() => rowOrder(page))
+    .toEqual([UID.alice, UID.bob, UID.charlie].map(usersRowId));
+  expect(last()?.toString()).toContain('sort=nickname&order=asc');
+  expect(last()?.get('page')).toBe('1');
 
-  await page.getByTestId('admin-table-sort-nickname').click();
-  expect(await rowOrder(page)).toEqual([
-    usersRowId(UID.charlie),
-    usersRowId(UID.bob),
-    usersRowId(UID.alice),
-  ]);
-  await expect(nicknameHeader).toHaveAttribute('aria-sort', 'descending');
+  await nickname.click();
+  await expect
+    .poll(() => rowOrder(page))
+    .toEqual([UID.charlie, UID.bob, UID.alice].map(usersRowId));
+  expect(last()?.get('order')).toBe('desc');
+  await expect(page.getByRole('columnheader', { name: /닉네임/ })).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
 });
 
 test('빈 목록은 안내 문구를 표시한다', async ({ page }) => {

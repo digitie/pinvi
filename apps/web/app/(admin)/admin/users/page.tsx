@@ -3,16 +3,19 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminUserSummary } from '@pinvi/schemas';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES = [
   { value: '', label: '전체' },
@@ -29,7 +32,6 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
     key: 'email',
     header: '이메일 (마스킹)',
     sortable: true,
-    sortValue: (u) => u.email_masked,
     cell: (u) => (
       <Link href={`/admin/users/${u.user_id}`} className="text-primary underline">
         {u.email_masked}
@@ -40,26 +42,23 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
     key: 'nickname',
     header: '닉네임',
     sortable: true,
-    sortValue: (u) => u.nickname ?? '',
     cell: (u) => u.nickname ?? '—',
   },
   {
     key: 'status',
     header: '상태',
     sortable: true,
-    sortValue: (u) => u.status,
-    cell: (u) => u.status,
+    cell: (u) => codeLabel(u.status),
   },
   {
     key: 'roles',
     header: '역할',
-    cell: (u) => u.roles.join(', '),
+    cell: (u) => u.roles.map(codeLabel).join(', '),
   },
   {
     key: 'created_at',
     header: '가입',
     sortable: true,
-    sortValue: (u) => new Date(u.created_at).getTime(),
     cell: (u) => new Date(u.created_at).toLocaleDateString('ko-KR'),
   },
 ];
@@ -69,25 +68,27 @@ export default function AdminUsersPage() {
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('users', { key: 'created_at', order: 'desc' }, () => setPage(1));
 
   const usersQuery = useQuery({
-    queryKey: queryKeys.admin.users({ page, status: statusFilter, q: submittedQuery }),
+    queryKey: queryKeys.admin.users({
+      page,
+      status: statusFilter,
+      q: submittedQuery,
+      ...sort.params,
+    }),
     queryFn: () =>
       adminApi(apiClient).listUsers({
         page,
         limit: 50,
         status: statusFilter || undefined,
         q: submittedQuery || undefined,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
 
   const data = usersQuery.data ?? null;
-  const error = usersQuery.isError
-    ? usersQuery.error instanceof ApiError
-      ? usersQuery.error.message
-      : '조회 실패'
-    : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -138,23 +139,14 @@ export default function AdminUsersPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}명</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}명</span>
       </FilterBar>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-users-error"
-        >
-          {error}
-        </p>
-      )}
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={usersQuery.isLoading}
+        {...tableLoad(usersQuery, '사용자 목록을 불러오지 못했습니다')}
         rowKey={(u) => u.user_id}
         rowTestId={(u) => `admin-users-row-${u.user_id}`}
       />

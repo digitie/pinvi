@@ -680,6 +680,81 @@ for (const viewport of NOTICE_VIEWPORTS) {
         await map.locator('.maplibregl-ctrl-zoom-in').click();
       await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 1_500 });
     }).toPass({ timeout: 30_000 });
-    await expectNoticeClear(page, '[data-testid="admin-trip-poi-dialog"]', '관리자');
+    await expectNoticeClear(page, '[data-testid="admin-trip-poi-dialog"]', '관리자', {
+      scroll: true,
+    });
+  });
+}
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`관리자 장소 지도의 이름 창은 지도 안에서 선택 단추와 핀을 가리지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await page.setViewportSize(viewport);
+    let label = '';
+    await page.route(
+      (url) => adminPath(url) === `/admin/trips/${tripId}`,
+      (route) => {
+        const pois = [{ ...tripDetail.pois[0]!, feature_label: label }];
+        return route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ data: { ...tripDetail, pois } }),
+        });
+      },
+    );
+    // 이름이 짧으면 창이 낮아 핀 위로, 길면 핀 아래로 가려 한다. 둘 다 본다.
+    for (const [name, value] of [
+      ['짧은', '가짜 장소'],
+      ['긴', '이름이 아주 긴 가짜 장소 '.repeat(4).trim()],
+    ] as const) {
+      label = value;
+      await page.goto(`/admin/trips/${tripId}`);
+      await page.getByTestId(`admin-trip-poi-row-${poiId}`).click();
+      const map = page.getByTestId('admin-trip-poi-map');
+      await map.scrollIntoViewIfNeeded();
+      const popup = map.locator('.maplibregl-popup-content');
+      await expect(popup).toBeVisible({ timeout: 30_000 });
+      if (process.env.CAP) {
+        const { width, height } = viewport;
+        await page.screenshot({
+          path: `${process.env.CAP}/관리자-${name}이름-${width}x${height}.png`,
+        });
+      }
+      const [box, picker, pin, frame] = (await Promise.all(
+        [
+          popup,
+          map.locator('[data-slot="basemap-picker"]'),
+          map.locator('.maplibregl-marker'),
+          map,
+        ].map((el) => el.boundingBox()),
+      )) as { x: number; y: number; width: number; height: number }[];
+      const apart = (a: typeof box, b: typeof box) =>
+        a!.x + a!.width <= b!.x + 1 ||
+        b!.x + b!.width <= a!.x + 1 ||
+        a!.y + a!.height <= b!.y + 1 ||
+        b!.y + b!.height <= a!.y + 1;
+      const seen = JSON.stringify({ box, picker, pin, frame });
+      expect(apart(box, picker), `${name} 이름 창과 선택 단추: ${seen}`).toBe(true);
+      expect(apart(box, pin), `${name} 이름 창과 핀: ${seen}`).toBe(true);
+      expect(apart(pin, picker), `${name} 핀과 선택 단추: ${seen}`).toBe(true);
+      // 창의 안쪽 여백은 좌우가 같다. 긴 JSON이 칸을 밀어 넓히지 않는다.
+      const dialog = page.getByTestId('admin-trip-poi-dialog');
+      expect(
+        await dialog.evaluate((el) => {
+          const outer = el.getBoundingClientRect();
+          return ['admin-trip-poi-map', 'admin-trip-poi-snapshot'].filter((id) => {
+            const inner = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+            return outer.right - inner.right < inner.left - outer.left - 1;
+          });
+        }),
+        '오른쪽 여백이 좁은 상자',
+      ).toEqual([]);
+      expect(box!.y).toBeGreaterThanOrEqual(frame!.y);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(frame!.y + frame!.height);
+    }
   });
 }

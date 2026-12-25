@@ -411,3 +411,18 @@ test.each([
     );
   }
 });
+
+test.each([
+  [false, '실패 알림을 불러오지 못했습니다.'],
+  [true, '실패 알림 상세를 불러오지 못했습니다.'],
+])('조회가 실패하면 요청 번호를 함께 보인다 (상세 %s)', async (detail, message) => {
+  snapshots.mockImplementation(() =>
+    Response.json(
+      { error: { code: 'INTERNAL_ERROR', message: '서버 문장', request_id: 'req-failed' } },
+      { status: 500 },
+    ),
+  );
+  open(detail);
+  expect((await screen.findAllByText(new RegExp(message)))[0]).toBeInTheDocument();
+  expect(screen.getAllByText(/req-failed/)[0]).toBeInTheDocument();
+});

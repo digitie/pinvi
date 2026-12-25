@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
+          ref: b021bf742e74e126792864dd6e6c938caea79df2
           path: common-python-policy
           persist-credentials: false
 
@@ -101,4 +101,4 @@ jobs:
         run: ruff check .
 
       - name: Dagster definitions load test
-        run: pytest tests -q
+        run: pytest tests -q -rs

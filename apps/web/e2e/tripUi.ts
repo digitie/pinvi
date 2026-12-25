@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * Trip detail controls that moved behind ⋯ / ⓘ popovers (2026-12-12). Popover contents are portaled to
  * <body> (Radix), so they are looked up on the page, not inside the trigger's row.
  *  - trip ⋯ `trip-actions-menu` ('여행 메뉴') → `trip-actions`: 여행 편집(`trip-edit`) / 여행 복사 / 여행 삭제
- *    → 삭제 확인(`trip-delete-confirm`) + 취소
+ *    → 확인 창(`trip-delete-confirm`)
  *  - trip ⓘ `trip-info` ('여행 정보') → `trip-info-popover`: `trip-realtime-status`, `trip-realtime-reconnect`
  *  - day ⋯ `trip-day-menu` ('N일차 메뉴') → `trip-day-rename`('일자 편집') / `trip-day-delete`('일자 삭제')
  *  - day ⓘ `trip-day-info` ('<dayLabel> 날씨·일출일몰') → `trip-day-info-popover`

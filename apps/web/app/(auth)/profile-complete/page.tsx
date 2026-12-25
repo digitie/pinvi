@@ -1,10 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { CONSENT_LEGAL_SLUG } from '@/lib/legalDocs';
 import { DEFAULT_LOGIN_LANDING } from '@/lib/loginReturnTo';
-import { ApiClient, ApiError } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { ApiClient } from '@pinvi/api-client';
 import { validateForm, type FieldErrors } from '@pinvi/domain';
 import type { ConsentType } from '@pinvi/schemas';
 import { ProfileCompleteRequestSchema } from '@pinvi/schemas';
@@ -93,7 +96,7 @@ export default function ProfileCompletePage() {
       });
       router.push(DEFAULT_LOGIN_LANDING);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '오류가 발생했습니다.');
+      setError(publicErrorText(err, '오류가 발생했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -164,13 +167,14 @@ export default function ProfileCompletePage() {
 
         {error && (
           <p className="text-sm text-error-text" data-testid="profile-error">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
 
         <button
           type="submit"
-          disabled={loading || !allRequired}
+          disabled={!loading && !allRequired}
+          {...pendingProps(loading)}
           className={buttonClassName({ fullWidth: true })}
           data-testid="profile-submit"
         >

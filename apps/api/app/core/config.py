@@ -24,6 +24,7 @@ from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from kortravelcommon.origins import normalize_origin
 from pydantic import (
     Field,
     PrivateAttr,
@@ -1086,6 +1087,9 @@ class Settings(BaseSettings):
     pinvi_cors_allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:12805", "http://127.0.0.1:12805"]
     )
+    # 따로 연 관리 화면의 주소(docs/architecture/admin-login.md §8). 이 출처에는 파일 올리기만 허용한다.
+    # `pinvi_cors_allowed_origins`에는 넣지 않는다. 비우면 관리 화면은 일반 웹의 주소에서 열린다.
+    pinvi_admin_web_origin: str = ""
 
     # Geofencing (ADR-018) — 기본은 비활성, 운영에서 3차 fallback으로 활성.
     pinvi_geofence_enabled: bool = False
@@ -1101,6 +1105,8 @@ class Settings(BaseSettings):
         default_factory=lambda: [
             "/health",
             "/health/db",
+            "/readyz",
+            "/version",
             "/metrics",
             "/docs",
             "/redoc",
@@ -1144,6 +1150,8 @@ class Settings(BaseSettings):
         default_factory=lambda: [
             "/health",
             "/health/db",
+            "/readyz",
+            "/version",
             "/metrics",
             "/docs",
             "/redoc",
@@ -1177,8 +1185,10 @@ class Settings(BaseSettings):
     # Prometheus metrics (Sprint 5 observability)
     pinvi_prometheus_metrics_enabled: bool = True
     pinvi_prometheus_metrics_path: str = "/metrics"
+    # 지표를 읽는 쪽이 보내는 Bearer 토큰(공백 없는 ASCII 32자 이상). 다른 비밀과 같은 값을 쓰지 않는다.
+    pinvi_metrics_token: SecretStr = SecretStr("")
     pinvi_prometheus_exclude_paths: list[str] = Field(
-        default_factory=lambda: ["/health", "/health/db", "/metrics"]
+        default_factory=lambda: ["/health", "/health/db", "/readyz", "/metrics"]
     )
 
     # 공용 운영 콘솔 관측 기록(common ops console §9, T-OPS-CONSOLE) — `ops_console` 스키마.
@@ -1701,6 +1711,16 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().rstrip("/")
         return value
+
+    @field_validator("pinvi_admin_web_origin")
+    @classmethod
+    def _admin_web_origin_is_an_origin(cls, value: str) -> str:
+        """브라우저의 `Origin`과 글자 그대로 비교한다. 경로나 끝의 `/`가 있으면 맞지 않으므로 거절한다."""
+
+        origin = value.strip()
+        if origin and normalize_origin(origin, http="allow") != origin:
+            raise ValueError("PINVI_ADMIN_WEB_ORIGIN must be an http(s) origin without a path")
+        return origin
 
     @field_validator("pinvi_dagster_location_name")
     @classmethod

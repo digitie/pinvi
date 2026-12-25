@@ -72,6 +72,7 @@ export const AdminLocationAuditEntrySchema = z.object({
   purpose: z.string(),
   lat_masked: z.string().nullable(),
   lng_masked: z.string().nullable(),
+  lon_masked: z.string().nullable().optional(),
   request_id: z.string().uuid(),
   ip_hash: z.string(),
   prev_hash: z.string(),

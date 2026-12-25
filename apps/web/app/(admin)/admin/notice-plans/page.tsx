@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys, type AdminNoticePlanListParams } from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminNoticePlanListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { NoticePlan } from '@pinvi/schemas';
 import { Edit3, Plus, RefreshCw, Search } from 'lucide-react';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { KorTravelMapCurationCollectionImportPanel } from '@/components/admin/KorTravelMapCurationCollectionImportPanel';
 import { KorTravelMapCurationCutoverBackfillPanel } from '@/components/admin/KorTravelMapCurationCutoverBackfillPanel';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
@@ -27,14 +29,17 @@ export default function AdminNoticePlansPage() {
   const [category, setCategory] = useState('');
   const [published, setPublished] = useState<'all' | 'true' | 'false'>('all');
 
+  const sort = useServerSort('noticePlans', { key: 'updated_at', order: 'desc' });
+
   const params = useMemo<AdminNoticePlanListParams>(
     () => ({
       q: submittedQ || undefined,
       category: category || undefined,
       isPublished: published === 'all' ? undefined : published === 'true',
       limit: 100,
+      ...sort.params,
     }),
-    [category, published, submittedQ],
+    [category, published, submittedQ, sort.params],
   );
 
   const plansQuery = useQuery({
@@ -49,7 +54,6 @@ export default function AdminNoticePlansPage() {
       key: 'title',
       header: '제목',
       sortable: true,
-      sortValue: (row) => row.title,
       cell: (row) => (
         <div>
           <div className="font-medium">{row.title}</div>
@@ -59,9 +63,8 @@ export default function AdminNoticePlansPage() {
     },
     {
       key: 'category',
-      header: 'category',
+      header: '분류',
       sortable: true,
-      sortValue: (row) => row.category,
       cell: (row) => row.category,
     },
     {
@@ -73,8 +76,8 @@ export default function AdminNoticePlansPage() {
       key: 'published',
       header: '공개',
       sortable: true,
-      sortValue: (row) => (row.is_published ? 1 : 0),
-      cell: (row) => (row.is_published ? 'published' : 'draft'),
+      sortKey: 'is_published',
+      cell: (row) => (row.is_published ? '공개' : '초안'),
     },
     {
       key: 'period',
@@ -105,7 +108,7 @@ export default function AdminNoticePlansPage() {
   return (
     <AdminPage
       title="추천 여행"
-      description="Admin이 작성하거나 kor-travel-map에서 가져온 추천 여행을 관리합니다."
+      description="관리자가 쓰거나 kor-travel-map에서 가져온 추천 여행을 관리합니다."
       actions={
         <Link
           href="/admin/notice-plans/new"
@@ -134,7 +137,7 @@ export default function AdminNoticePlansPage() {
               id="admin-notice-category"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              placeholder="category"
+              placeholder="분류"
               data-testid="admin-notice-category-filter"
             />
           </FilterField>
@@ -166,19 +169,12 @@ export default function AdminNoticePlansPage() {
       <KorTravelMapCurationCollectionImportPanel />
       <KorTravelMapCurationCutoverBackfillPanel />
 
-      {plansQuery.isError && (
-        <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {plansQuery.error instanceof ApiError
-            ? plansQuery.error.message
-            : '추천 여행 목록을 불러오지 못했습니다.'}
-        </p>
-      )}
-
       <AdminTable
         rows={rows}
         columns={columns}
+        serverSort={sort.serverSort}
         rowKey={(row) => row.notice_plan_id}
-        loading={plansQuery.isLoading}
+        {...tableLoad(plansQuery, '추천 여행 목록을 불러오지 못했습니다')}
         empty="추천 여행이 없습니다."
         rowTestId={(row) => `admin-notice-row-${row.notice_plan_id}`}
       />

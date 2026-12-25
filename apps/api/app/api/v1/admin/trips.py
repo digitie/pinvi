@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import DbSession
@@ -49,6 +49,7 @@ from app.services.admin_pois import (
     extract_feature_coord,
     extract_feature_label,
 )
+from app.services.admin_sorts import AdminTripSort, SortOrder
 from app.services.admin_trip_operations import (
     AdminTripOperationConflictError,
     AdminTripOperationNotFoundError,
@@ -339,6 +340,8 @@ async def list_trips_endpoint(
     visibility_filter: str | None = None,
     owner_user_id: uuid.UUID | None = None,
     q: str | None = None,
+    sort: Annotated[AdminTripSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminTripPagedResponse]:
     page = max(1, page)
     limit = min(100, max(1, limit))
@@ -350,6 +353,8 @@ async def list_trips_endpoint(
         visibility_filter=visibility_filter,
         owner_user_id=owner_user_id,
         q=q,
+        sort=sort,
+        order=order,
     )
     owner_emails = await load_owner_emails(
         db,

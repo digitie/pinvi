@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { apiClient } from '@/lib/admin-api';
@@ -9,6 +11,7 @@ import {
   toCommonRestorePlan,
 } from '@/lib/admin/backupRestoreBridge';
 import { PINVI_BACKUP_STATE_LABELS, backupStateFilterOptions } from '@/lib/admin/backupStateLabels';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   BackupHistoryTable,
   RestoreSwapDialog,
@@ -21,7 +24,7 @@ import type {
   RestorePlan,
   RestoreRun,
 } from '@kor-travel/ui/backup-restore-model';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminBackupRecord } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DatabaseBackup, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
@@ -74,7 +77,6 @@ const backupExtraColumns: readonly BackupExtraColumn<BackupRecord>[] = [
         {recordFilename(record)}
       </span>
     ),
-    sortValue: recordFilename,
   },
 ];
 const backupHeaderLabels: BackupHeaderLabels = {
@@ -83,7 +85,6 @@ const backupHeaderLabels: BackupHeaderLabels = {
   actions: 'restore',
 };
 const backupRowTestId = (record: BackupRecord) => `admin-backup-row-${recordFilename(record)}`;
-const backupSortTestId = (key: string) => `admin-table-sort-${key === 'state' ? 'status' : key}`;
 
 /* Hallmark · component: data-table + dialog(admin, destructive) · design-system: common ui
  * 이력 표와 복원 대화는 공용 `@kor-travel/ui/backup-restore`가 그린다(common backup-restore §8·§9).
@@ -107,20 +108,18 @@ export default function AdminBackupPage() {
     mutationFn: (access_reason: string) =>
       adminApi(apiClient).createBackupSnapshot({ access_reason }),
     onSuccess: () => {
-      setMessage('수동 백업 snapshot을 생성했습니다.');
+      setMessage('수동 백업을 만들었습니다.');
       setCreateError(null);
       // 이력은 서버가 공용 BackupRecord 형식으로 만든다 — 낙관적 삽입 대신 다시 읽는다.
       void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
     },
     onError: (err) => {
-      setCreateError(err instanceof ApiError ? err.message : '수동 백업을 시작하지 못했습니다.');
+      setCreateError(adminErrorText(err, '수동 백업을 시작하지 못했습니다.'));
     },
   });
 
   const listError = recordsQuery.isError
-    ? recordsQuery.error instanceof ApiError
-      ? recordsQuery.error.message
-      : '백업 snapshot을 불러오지 못했습니다.'
+    ? adminErrorText(recordsQuery.error, '백업을 불러오지 못했습니다.')
     : null;
   const error = createError ?? listError;
   const records = useMemo<BackupRecord[]>(() => recordsQuery.data ?? [], [recordsQuery.data]);
@@ -156,7 +155,7 @@ export default function AdminBackupPage() {
         }),
       onFinished: (run: RestoreRun) => {
         if (run.state === 'done') {
-          setMessage(`핫스왑 restore 요청이 완료됐습니다. restore id: ${run.run_id}`);
+          setMessage(`복원 요청을 마쳤습니다. 복원 번호: ${run.run_id}`);
         }
         void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
       },
@@ -187,7 +186,7 @@ export default function AdminBackupPage() {
         data-testid="admin-backup-restore"
       >
         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-        Restore
+        복원
       </button>
     </span>
   );
@@ -196,13 +195,13 @@ export default function AdminBackupPage() {
     <AdminSettingsPage
       section="backup"
       title="백업"
-      description="ADR-022 수동 snapshot trigger와 복구 준비 상태."
+      description="수동 백업과 복구 준비 상태"
       actions={
         <button
           type="button"
           onClick={() => void recordsQuery.refetch()}
           className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          disabled={recordsQuery.isFetching}
+          {...pendingProps(recordsQuery.isFetching)}
         >
           {recordsQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -221,18 +220,18 @@ export default function AdminBackupPage() {
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-backup-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
-      <SettingsSection title="수동 snapshot">
+      <SettingsSection title="수동 백업">
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
           <label className="space-y-1 text-sm font-semibold text-ink">
             사유
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3 text-sm font-normal text-ink"
               maxLength={500}
               data-testid="admin-backup-reason"
             />
@@ -240,8 +239,8 @@ export default function AdminBackupPage() {
           <button
             type="button"
             onClick={createSnapshot}
-            disabled={createMutation.isPending}
-            className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 md:mt-auto"
+            {...pendingProps(createMutation.isPending)}
+            className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait md:mt-auto"
             data-testid="admin-backup-create"
           >
             {createMutation.isPending ? (
@@ -254,14 +253,14 @@ export default function AdminBackupPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Snapshot 목록">
+      <SettingsSection title="백업 목록">
         <div className="grid gap-3 md:grid-cols-[1fr_180px_auto]">
           <label className="space-y-1 text-sm font-semibold text-ink">
             검색
             <input
               value={recordQuery}
               onChange={(event) => setRecordQuery(event.target.value)}
-              className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3 text-sm font-normal text-ink"
               data-testid="admin-backup-search"
               maxLength={120}
             />
@@ -273,7 +272,7 @@ export default function AdminBackupPage() {
               onChange={(event) =>
                 setStatusFilter(event.target.value as 'all' | AdminBackupRecord['state'])
               }
-              className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3 text-sm font-normal text-ink"
               data-testid="admin-backup-status-filter"
             >
               <option value="all">전체</option>
@@ -288,6 +287,7 @@ export default function AdminBackupPage() {
             {filteredRecords.length} / {records.length}
           </p>
         </div>
+        <p className="text-sm text-muted">최근 {recordListLimit}건을 최신순으로 보여 줍니다.</p>
         <BackupHistoryTable
           items={filteredRecords}
           // 신선도는 거르지 않은 전체 목록으로 판정한다(필터로 최신 백업이 빠져도 경고가 틀리지 않는다).
@@ -300,22 +300,18 @@ export default function AdminBackupPage() {
           stateLabels={PINVI_BACKUP_STATE_LABELS}
           getRowTestId={backupRowTestId}
           containerTestId="admin-table-scroll"
-          sortButtonTestId={backupSortTestId}
-          caption="백업 snapshot 목록"
+          caption="백업 목록"
           placeholder="없음"
-          sortable
           renderActions={renderActions}
           formatTime={formatDateTime}
           formatSize={formatSize}
           isLoading={recordsQuery.isLoading}
           error={listError ? '백업 이력을 불러오지 못했습니다.' : undefined}
-          emptyText={
-            records.length > 0 ? '조건에 맞는 snapshot이 없습니다.' : '생성된 snapshot이 없습니다.'
-          }
+          emptyText={records.length > 0 ? '조건에 맞는 백업이 없습니다.' : '만든 백업이 없습니다.'}
         />
       </SettingsSection>
 
-      <SettingsSection title="Restore">
+      <SettingsSection title="복원">
         <p className="text-sm text-muted">
           핫스왑 restore는 동일 DB schema-swap 스크립트로 실행되며 결과 단계와 schema 이름이 audit
           log에 남는다. staging/production은 root restore runner만 실행하고 이 화면은 읽기 전용
@@ -328,7 +324,7 @@ export default function AdminBackupPage() {
         onOpenChange={(open) => {
           if (!open) setRestoreRecord(null);
         }}
-        title="Restore schema-swap"
+        title="스키마 교체 복원"
         loadPlan={restoreBridge?.loadPlan ?? noRestorePlan}
         execute={restoreBridge?.execute ?? noRestoreExecute}
         loadRun={restoreBridge?.loadRun ?? noRestoreRun}

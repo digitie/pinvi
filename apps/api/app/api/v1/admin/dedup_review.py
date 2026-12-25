@@ -21,6 +21,7 @@ from app.schemas.admin import (
 )
 from app.schemas.envelope import Envelope
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminDedupSort, SortOrder
 
 router = APIRouter(prefix="/admin/dedup-review", tags=["admin"])
 
@@ -39,6 +40,8 @@ async def list_dedup_reviews(
     q: Annotated[str | None, Query()] = None,
     page_size: Annotated[int, Query(ge=1, le=500)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    sort: Annotated[AdminDedupSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminDedupReviewPagedResponse]:
     """kor-travel-map `/v1/ops/dedup-reviews` 읽기 전용 queue proxy."""
     with map_ops_errors(message_subject="kor_travel_map dedup review"):
@@ -53,6 +56,8 @@ async def list_dedup_reviews(
             q=q,
             page_size=page_size,
             cursor=cursor,
+            sort=sort,
+            order=order,
         )
     data = payload.get("data")
     meta = payload.get("meta")

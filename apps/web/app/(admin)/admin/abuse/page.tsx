@@ -1,12 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { ApiError, adminApi, queryKeys, type AdminRateLimitAbuseParams } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys, type AdminRateLimitAbuseParams } from '@pinvi/api-client';
 import type {
   AdminRateLimitBucketRecord,
   AdminRateLimitOverrideRecord,
@@ -15,6 +20,7 @@ import type {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Loader2, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const POLICY_IDENTITY = {
   public: 'ip',
@@ -32,10 +38,9 @@ type PolicyName = keyof typeof POLICY_IDENTITY;
 type IdentityKind = (typeof POLICY_IDENTITY)[PolicyName];
 type OverrideAction = 'blocked' | 'allowed';
 
-const inputClass =
-  'h-10 rounded-sm border border-hairline px-3 text-sm outline-hidden focus:border-primary';
+const inputClass = 'h-10 rounded-sm border border-admin-control-line px-3 text-sm focus-ring';
 const textareaClass =
-  'min-h-20 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-20 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';
@@ -48,7 +53,9 @@ function StatusPill({ status }: { status: string }) {
       : status === 'degraded' || status === 'blocked'
         ? 'bg-error-bg text-error-text'
         : 'bg-surface-soft text-muted';
-  return <span className={`rounded-sm px-2 py-1 text-xs font-semibold ${cls}`}>{status}</span>;
+  return (
+    <span className={`rounded-sm px-2 py-1 text-xs font-semibold ${cls}`}>{codeLabel(status)}</span>
+  );
 }
 
 function MetricBox({
@@ -89,9 +96,19 @@ function useAdminAbusePageModel() {
   const [rollbackReason, setRollbackReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const bucketSort = useServerSort('rateLimitBuckets', { key: 'count', order: 'desc' });
+  const suspiciousSort = useServerSort('rateLimitSuspicious', { key: 'count', order: 'desc' });
+  const overrideSort = useServerSort('rateLimitOverrides', null);
+
   const params = useMemo<AdminRateLimitAbuseParams>(
-    () => ({ limitName: limitFilter || undefined, pageSize: 100 }),
-    [limitFilter],
+    () => ({
+      limitName: limitFilter || undefined,
+      pageSize: 100,
+      buckets: bucketSort.params,
+      suspicious: suspiciousSort.params,
+      overrides: overrideSort.params,
+    }),
+    [bucketSort.params, limitFilter, overrideSort.params, suspiciousSort.params],
   );
   const summaryQuery = useQuery({
     queryKey: queryKeys.admin.rateLimitAbuse(params),
@@ -113,7 +130,7 @@ function useAdminAbusePageModel() {
         access_reason: reason.trim(),
       }),
     onSuccess: (row) => {
-      setNotice(`${row.identity_label} override를 ${row.action} 상태로 등록했습니다.`);
+      setNotice(`${row.identity_label} 예외를 ${codeLabel(row.action)}(으)로 등록했습니다.`);
       setReason('');
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.rateLimitAbuseAll() });
     },
@@ -126,7 +143,7 @@ function useAdminAbusePageModel() {
         rollback_reason: rollbackReason.trim() || undefined,
       }),
     onSuccess: (row) => {
-      setNotice(`${row.identity_label} override를 rollback했습니다.`);
+      setNotice(`${row.identity_label} 예외를 되돌렸습니다.`);
       setRollbackReason('');
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.rateLimitAbuseAll() });
     },
@@ -135,54 +152,41 @@ function useAdminAbusePageModel() {
   const summary = summaryQuery.data ?? null;
   const policies = summary?.policies ?? [];
   const error =
-    (summaryQuery.isError &&
-      (summaryQuery.error instanceof ApiError
-        ? summaryQuery.error.message
-        : 'abuse 상태 조회에 실패했습니다.')) ||
     (createMutation.isError &&
-      (createMutation.error instanceof ApiError
-        ? createMutation.error.message
-        : 'override 등록에 실패했습니다.')) ||
+      adminErrorText(createMutation.error, '예외를 등록하지 못했습니다.')) ||
     (rollbackMutation.isError &&
-      (rollbackMutation.error instanceof ApiError
-        ? rollbackMutation.error.message
-        : 'override rollback에 실패했습니다.')) ||
+      adminErrorText(rollbackMutation.error, '예외를 되돌리지 못했습니다.')) ||
     null;
 
   const bucketColumns: AdminTableColumn<AdminRateLimitBucketRecord>[] = [
     {
       key: 'bucket',
-      header: 'Bucket',
+      header: '제한 단위',
       sortable: true,
-      sortValue: (row) => row.bucket_hash_prefix,
       cell: (row) => <span className="font-mono text-xs">{row.bucket_hash_prefix}</span>,
     },
     {
       key: 'policy',
-      header: 'Policy',
+      header: '정책',
       sortable: true,
-      sortValue: (row) => row.limit_name,
+      sortKey: 'limit_name',
       cell: (row) => row.limit_name,
     },
     {
       key: 'count',
-      header: 'Count',
+      header: '횟수',
       sortable: true,
-      sortValue: (row) => row.count,
       cell: (row) => `${row.count}/${row.limit}`,
     },
     {
       key: 'remaining',
-      header: 'Remaining',
+      header: '남은 횟수',
       sortable: true,
-      sortValue: (row) => row.remaining,
       cell: (row) => row.remaining,
     },
     {
       key: 'status',
-      header: 'Status',
-      sortable: true,
-      sortValue: (row) => row.status,
+      header: '상태',
       cell: (row) => (
         <div className="space-y-1">
           <StatusPill status={row.status} />
@@ -194,9 +198,9 @@ function useAdminAbusePageModel() {
     },
     {
       key: 'expires',
-      header: 'Expires',
+      header: '만료',
       sortable: true,
-      sortValue: (row) => new Date(row.expires_at).getTime(),
+      sortKey: 'expires_at',
       cell: (row) => formatDateTime(row.expires_at),
     },
   ];
@@ -204,72 +208,67 @@ function useAdminAbusePageModel() {
   const suspiciousColumns: AdminTableColumn<AdminRateLimitSuspiciousActivityRecord>[] = [
     {
       key: 'signal',
-      header: 'Signal',
-      sortable: true,
-      sortValue: (row) => row.signal,
+      header: '신호',
       cell: (row) => row.signal,
     },
     {
       key: 'policy',
-      header: 'Policy',
+      header: '정책',
       sortable: true,
-      sortValue: (row) => row.bucket.limit_name,
+      sortKey: 'limit_name',
       cell: (row) => row.bucket.limit_name,
     },
     {
       key: 'bucket',
-      header: 'Bucket',
+      header: '제한 단위',
       cell: (row) => <span className="font-mono text-xs">{row.bucket.bucket_hash_prefix}</span>,
     },
     {
       key: 'count',
-      header: 'Count',
+      header: '횟수',
       sortable: true,
-      sortValue: (row) => row.bucket.count,
       cell: (row) => `${row.bucket.count}/${row.bucket.limit}`,
     },
-    { key: 'status', header: 'Status', cell: (row) => <StatusPill status={row.bucket.status} /> },
+    { key: 'status', header: '상태', cell: (row) => <StatusPill status={row.bucket.status} /> },
   ];
 
   const overrideColumns: AdminTableColumn<AdminRateLimitOverrideRecord>[] = [
     {
       key: 'identity',
-      header: 'Identity',
+      header: '대상',
       sortable: true,
-      sortValue: (row) => row.identity_label,
+      sortKey: 'identity_label',
       cell: (row) => <span className="font-mono text-xs">{row.identity_label}</span>,
     },
     {
       key: 'policy',
-      header: 'Policy',
+      header: '정책',
       sortable: true,
-      sortValue: (row) => row.limit_name,
+      sortKey: 'limit_name',
       cell: (row) => row.limit_name,
     },
     {
       key: 'action',
-      header: 'Action',
+      header: '동작',
       sortable: true,
-      sortValue: (row) => row.action,
       cell: (row) => <StatusPill status={row.action} />,
     },
     {
       key: 'status',
-      header: 'Status',
+      header: '상태',
       sortable: true,
-      sortValue: (row) => row.status,
-      cell: (row) => row.status,
+      cell: (row) => codeLabel(row.status),
     },
     {
       key: 'expires',
-      header: 'Expires',
+      header: '만료',
       sortable: true,
-      sortValue: (row) => new Date(row.expires_at).getTime(),
+      sortKey: 'expires_at',
       cell: (row) => formatDateTime(row.expires_at),
     },
     {
       key: 'rollback',
-      header: 'Rollback',
+      header: '되돌리기',
       cell: (row) =>
         row.status === 'blocked' || row.status === 'allowed' ? (
           <button
@@ -278,8 +277,14 @@ function useAdminAbusePageModel() {
               event.stopPropagation();
               rollbackMutation.mutate(row.override_id);
             }}
-            disabled={rollbackMutation.isPending}
-            className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            disabled={
+              !(rollbackMutation.isPending && rollbackMutation.variables === row.override_id) &&
+              rollbackMutation.isPending
+            }
+            {...pendingProps(
+              rollbackMutation.isPending && rollbackMutation.variables === row.override_id,
+            )}
+            className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid={`admin-abuse-rollback-${row.override_id}`}
           >
             {rollbackMutation.isPending && rollbackMutation.variables === row.override_id ? (
@@ -287,7 +292,7 @@ function useAdminAbusePageModel() {
             ) : (
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            Rollback
+            되돌리기
           </button>
         ) : (
           '-'
@@ -311,6 +316,7 @@ function useAdminAbusePageModel() {
     renderBranch: 'render0' as const,
     action,
     bucketColumns,
+    bucketSort,
     createMutation,
     email,
     error,
@@ -321,6 +327,7 @@ function useAdminAbusePageModel() {
     notice,
     onLimitNameChange,
     overrideColumns,
+    overrideSort,
     policies,
     queryClient,
     reason,
@@ -339,6 +346,7 @@ function useAdminAbusePageModel() {
     summary,
     summaryQuery,
     suspiciousColumns,
+    suspiciousSort,
     ttlMinutes,
     userId,
   };
@@ -349,12 +357,21 @@ type AdminAbusePageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Model }) {
-  const { error, notice, overrideColumns, queryClient, summary, summaryQuery, suspiciousColumns } =
-    viewModel;
+  const {
+    error,
+    notice,
+    overrideColumns,
+    overrideSort,
+    queryClient,
+    summary,
+    summaryQuery,
+    suspiciousColumns,
+    suspiciousSort,
+  } = viewModel;
   return (
     <AdminPage
       title="어뷰징"
-      description="ADR-038 bucket 상태와 block/allow override"
+      description="요청 제한 상태와 차단·허용 예외"
       actions={
         <button
           type="button"
@@ -371,7 +388,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
     >
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {notice && (
@@ -388,15 +405,18 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
           className="grid gap-3 text-sm md:grid-cols-2 xl:grid-cols-5"
           data-testid="admin-abuse-status"
         >
-          <MetricBox label="backend" value={summary?.backend.effective_backend} />
+          <MetricBox label="저장 방식" value={summary?.backend.effective_backend} />
           <MetricBox
-            label="store"
-            value={summary?.backend.store_status}
+            label="저장소"
+            value={summary && codeLabel(summary.backend.store_status)}
             testId="admin-abuse-store-status"
           />
-          <MetricBox label="fail-closed" value={summary?.backend.fail_closed ? 'true' : 'false'} />
-          <MetricBox label="429 buckets" value={summary?.rate_limited_bucket_count ?? 0} />
-          <MetricBox label="active overrides" value={summary?.active_override_count ?? 0} />
+          <MetricBox
+            label="장애 때 차단"
+            value={summary ? (summary.backend.fail_closed ? '예' : '아니요') : undefined}
+          />
+          <MetricBox label="제한에 걸린 단위" value={summary?.rate_limited_bucket_count} />
+          <MetricBox label="적용 중인 예외" value={summary?.active_override_count} />
         </div>
         {summary?.backend.store_status === 'degraded' && (
           <p className="mt-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
@@ -409,25 +429,27 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
 
       <AdminAbusePageSection0_1 viewModel={viewModel} />
 
-      <Section title="Suspicious">
+      <Section title="의심 신호">
         <AdminTable
           columns={suspiciousColumns}
+          serverSort={suspiciousSort.serverSort}
           rows={summary?.suspicious ?? []}
-          loading={summaryQuery.isLoading}
+          {...tableLoad(summaryQuery, '의심 신호를 불러오지 못했습니다')}
           rowKey={(row) => `${row.signal}:${row.bucket.bucket_hash_prefix}`}
           rowTestId={(row) => `admin-abuse-suspicious-${row.signal}`}
-          empty="suspicious activity가 없습니다."
+          empty="의심 신호가 없습니다."
         />
       </Section>
 
-      <Section title="Overrides">
+      <Section title="예외">
         <AdminTable
           columns={overrideColumns}
+          serverSort={overrideSort.serverSort}
           rows={summary?.overrides ?? []}
-          loading={summaryQuery.isLoading}
+          {...tableLoad(summaryQuery, '예외 목록을 불러오지 못했습니다')}
           rowKey={(row) => row.override_id}
           rowTestId={(row) => `admin-abuse-override-${row.override_id}`}
-          empty="override가 없습니다."
+          empty="예외가 없습니다."
         />
       </Section>
     </AdminPage>
@@ -460,13 +482,13 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
     userId,
   } = viewModel;
   return (
-    <Section title="Override 생성">
+    <Section title="예외 추가">
       <form className="grid gap-3 lg:grid-cols-6" onSubmit={submitOverride}>
         <select
           value={limitName}
           onChange={(event) => onLimitNameChange(event.target.value)}
           className={inputClass}
-          aria-label="Policy"
+          aria-label="정책"
           data-testid="admin-abuse-policy"
         >
           {(policies.length
@@ -482,19 +504,19 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
           value={action}
           onChange={(event) => setAction(event.target.value as OverrideAction)}
           className={inputClass}
-          aria-label="Action"
+          aria-label="동작"
           data-testid="admin-abuse-action"
         >
-          <option value="blocked">blocked</option>
-          <option value="allowed">allowed</option>
+          <option value="blocked">차단</option>
+          <option value="allowed">허용</option>
         </select>
         <input
           value={ttlMinutes}
           onChange={(event) => setTtlMinutes(event.target.value)}
           className={inputClass}
           inputMode="numeric"
-          aria-label="TTL minutes"
-          placeholder="TTL"
+          aria-label="유지 시간(분)"
+          placeholder="유지 시간(분)"
           data-testid="admin-abuse-ttl"
         />
         {(identityKind === 'ip' || identityKind === 'ip_email') && (
@@ -512,8 +534,8 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className={inputClass}
-            aria-label="Email"
-            placeholder="Email"
+            aria-label="이메일"
+            placeholder="이메일"
             data-testid="admin-abuse-email"
           />
         )}
@@ -522,8 +544,8 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
             value={userId}
             onChange={(event) => setUserId(event.target.value)}
             className={inputClass}
-            aria-label="User ID"
-            placeholder="User ID"
+            aria-label="사용자 ID"
+            placeholder="사용자 ID"
             data-testid="admin-abuse-user-id"
           />
         )}
@@ -532,8 +554,8 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
             value={sharedToken}
             onChange={(event) => setSharedToken(event.target.value)}
             className={inputClass}
-            aria-label="Share token"
-            placeholder="Share token"
+            aria-label="공유 토큰"
+            placeholder="공유 토큰"
             data-testid="admin-abuse-shared-token"
           />
         )}
@@ -547,8 +569,8 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
         />
         <button
           type="submit"
-          disabled={createMutation.isPending}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+          {...pendingProps(createMutation.isPending)}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-abuse-create"
         >
           {createMutation.isPending ? (
@@ -566,8 +588,8 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
           value={rollbackReason}
           onChange={(event) => setRollbackReason(event.target.value)}
           className={`${inputClass} w-full max-w-xl`}
-          aria-label="Rollback reason"
-          placeholder="Rollback reason"
+          aria-label="되돌리는 사유"
+          placeholder="되돌리는 까닭"
           data-testid="admin-abuse-rollback-reason"
         />
       </div>
@@ -576,9 +598,17 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
 }
 
 function AdminAbusePageSection0_1({ viewModel }: { viewModel: AdminAbusePageView0Model }) {
-  const { bucketColumns, limitFilter, policies, setLimitFilter, summary, summaryQuery } = viewModel;
+  const {
+    bucketColumns,
+    bucketSort,
+    limitFilter,
+    policies,
+    setLimitFilter,
+    summary,
+    summaryQuery,
+  } = viewModel;
   return (
-    <Section title="Buckets">
+    <Section title="제한 단위">
       <FilterBar>
         {/* 가시 라벨이 접근성 이름을 갖게 됐으므로 중복이 되는 aria-label("Bucket policy
               filter")은 제거했다 — 저장소에서 그 문자열을 잡는 테스트는 없다(T-356). */}
@@ -600,11 +630,12 @@ function AdminAbusePageSection0_1({ viewModel }: { viewModel: AdminAbusePageView
       </FilterBar>
       <AdminTable
         columns={bucketColumns}
+        serverSort={bucketSort.serverSort}
         rows={summary?.buckets ?? []}
-        loading={summaryQuery.isLoading}
+        {...tableLoad(summaryQuery, '제한 단위를 불러오지 못했습니다')}
         rowKey={(row) => `${row.limit_name}:${row.bucket_hash_prefix}`}
         rowTestId={(row) => `admin-abuse-bucket-${row.limit_name}-${row.bucket_hash_prefix}`}
-        empty="bucket이 없습니다."
+        empty="제한 단위가 없습니다."
       />
     </Section>
   );

@@ -114,8 +114,24 @@ it('로그인한 관리자의 요청에만 내부 비밀과 계정 ID를 붙이�
   expect((await proxyRequest(auth, users(cookie))).status).toBe(200);
   const [call] = api.filter(({ path }) => path === '/admin/users?limit=5');
   expect(call!.headers.get('x-pinvi-admin-proxy-secret')).toBe(SECRET);
+  expect(call!.headers.get('x-pinvi-actor')).toBe(session.user_id);
   expect(call!.headers.get('x-pinvi-admin-id')).toBe(session.user_id);
   expect(call!.headers.get('cookie')).toBeNull();
+});
+
+it('브라우저가 붙인 계정 헤더는 버리고 로그인한 계정의 값만 넘긴다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  const { user_id: account } = await (
+    await auth.handleSession(request('/api/auth/session', { cookie }))
+  ).json();
+  api = [];
+  const sent = users(cookie);
+  for (const name of ['x-pinvi-actor', 'x-pinvi-admin-id']) sent.headers.set(name, 'someone-else');
+  expect((await proxyRequest(auth, sent)).status).toBe(200);
+  const [call] = api.filter(({ path }) => path === '/admin/users?limit=5');
+  expect(call!.headers.get('x-pinvi-actor')).toBe(account);
+  expect(call!.headers.get('x-pinvi-admin-id')).toBe(account);
 });
 
 it('일반 사용자의 쿠키로는 관리 API와 관리 화면을 열지 못한다', async () => {

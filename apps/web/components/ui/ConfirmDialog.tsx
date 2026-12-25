@@ -3,6 +3,7 @@ import { AlertDialogDescription, AlertDialogTitle } from '@kor-travel/ui/alert-d
 import { ControlledConfirm } from '@kor-travel/ui/confirm-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { useBusyDialogFocus, useDialogFocus } from '@/lib/dialogFocus';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useId, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 
@@ -76,7 +77,7 @@ export function ConfirmDialog({
       data-testid={testId}
       overlayProps={{
         'data-testid': testId + '-backdrop',
-        className: 'fixed inset-0 z-modal bg-scrim/50',
+        className: 'fixed inset-0 z-modal bg-scrim-modal',
         onPointerDown: (event) => {
           if (busy) event.preventDefault();
         },
@@ -123,7 +124,7 @@ export function ConfirmDialog({
         <button
           type="button"
           onClick={onConfirm}
-          disabled={busy}
+          {...pendingProps(busy)}
           data-testid={testId + '-confirm'}
           className={buttonClassName({ variant: isDanger ? 'danger' : 'primary', size: 'sm' })}
         >

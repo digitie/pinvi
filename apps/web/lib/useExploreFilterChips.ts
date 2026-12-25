@@ -21,6 +21,7 @@ import {
   type ExploreFilterState,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
+import { publicFixedErrorText } from '@/lib/errorText';
 
 /** 보이는 안내가 떠 있는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
 export const CHIP_HINT_VISIBLE_MS = 4_500;
@@ -119,8 +120,11 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
             return;
           }
           await saveRecommendations(ids, active, account);
-        } catch {
-          announce('계정에 저장하지 못했어요. 현재 지도에만 적용합니다.', true);
+        } catch (err) {
+          announce(
+            publicFixedErrorText(err, '계정에 저장하지 못했어요. 현재 지도에만 적용합니다.'),
+            true,
+          );
         }
       });
     },

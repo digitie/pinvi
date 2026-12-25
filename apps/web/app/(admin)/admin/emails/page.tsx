@@ -1,16 +1,22 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminEmailDeliverability, AdminEmailEntry } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const displayFormatter1 = new Intl.NumberFormat('ko-KR');
 
@@ -69,17 +75,22 @@ export default function AdminEmailsPage(...args: Parameters<typeof useAdminEmail
 
 function queueError(query: { isError: boolean; error: unknown }, fallback: string) {
   if (!query.isError) return null;
-  return query.error instanceof ApiError ? query.error.message : fallback;
+  return adminErrorText(query.error, fallback);
 }
 
 function useAdminEmailsPageModel() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
+  const sort = useServerSort('emails', { key: 'scheduled_at', order: 'desc' });
 
   const emailsQuery = useQuery({
-    queryKey: queryKeys.admin.emails({ status: statusFilter, limit: 100 }),
+    queryKey: queryKeys.admin.emails({ status: statusFilter, limit: 100, ...sort.params }),
     queryFn: () =>
-      adminApi(apiClient).listEmails({ status: statusFilter || undefined, limit: 100 }),
+      adminApi(apiClient).listEmails({
+        status: statusFilter || undefined,
+        limit: 100,
+        ...sort.params,
+      }),
   });
 
   const deliverabilityQuery = useQuery({
@@ -93,8 +104,7 @@ function useAdminEmailsPageModel() {
   });
 
   const error =
-    queueError(emailsQuery, '조회 실패') ??
-    queueError(deliverabilityQuery, 'deliverability 조회 실패') ??
+    queueError(deliverabilityQuery, '발송 상태를 불러오지 못했습니다.') ??
     queueError(resendMutation, '재발송 실패');
 
   const resendingId = resendMutation.isPending ? resendMutation.variables : null;
@@ -108,40 +118,36 @@ function useAdminEmailsPageModel() {
       key: 'to_email',
       header: '수신자',
       sortable: true,
-      sortValue: (r) => r.to_email,
       cell: (r) => <span className="font-mono text-xs">{r.to_email}</span>,
     },
     {
       key: 'template',
       header: '템플릿',
       sortable: true,
-      sortValue: (r) => r.template,
       cell: (r) => r.template,
     },
     {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (r) => r.status,
-      cell: (r) => r.status,
+      cell: (r) => STATUSES.find(({ value }) => value === r.status)?.label ?? codeLabel(r.status),
     },
     {
       key: 'attempts',
       header: '시도',
       sortable: true,
-      sortValue: (r) => r.attempts,
       cell: (r) => r.attempts,
     },
     {
       key: 'bounce',
-      header: 'bounce',
+      header: '반송',
       cell: (r) => r.bounce_type ?? '—',
     },
     {
       key: 'scheduled',
       header: '예약',
       sortable: true,
-      sortValue: (r) => new Date(r.scheduled_at).getTime(),
+      sortKey: 'scheduled_at',
       cell: (r) => new Date(r.scheduled_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }),
     },
     {
@@ -150,12 +156,12 @@ function useAdminEmailsPageModel() {
       cell: (r) => (
         <button
           type="button"
-          disabled={resendingId === r.email_id}
+          {...pendingProps(resendingId === r.email_id)}
           onClick={(e) => {
             e.stopPropagation();
             resendMutation.mutate(r.email_id);
           }}
-          className="rounded-sm border border-primary px-2 py-1 text-xs text-primary disabled:opacity-50"
+          className="rounded-sm border border-primary px-2 py-1 text-xs text-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid={`admin-email-resend-${r.email_id}`}
         >
           {resendingId === r.email_id ? '…' : '재발송'}
@@ -167,6 +173,7 @@ function useAdminEmailsPageModel() {
   return {
     renderBranch: 'render0' as const,
     columns,
+    sort,
     deliverability,
     emailsQuery,
     error,
@@ -182,12 +189,20 @@ type AdminEmailsPageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Model }) {
-  const { columns, emailsQuery, error, refresh, resendMutation, setStatusFilter, statusFilter } =
-    viewModel;
+  const {
+    sort,
+    columns,
+    emailsQuery,
+    error,
+    refresh,
+    resendMutation,
+    setStatusFilter,
+    statusFilter,
+  } = viewModel;
   return (
     <AdminPage
       title="이메일 발송"
-      description="email_queue 행 + deliverability 상태"
+      description="메일 대기열과 발송 상태"
       actions={
         <button
           type="button"
@@ -225,14 +240,15 @@ function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Mo
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={emailsQuery.data ?? []}
-        loading={emailsQuery.isLoading}
+        {...tableLoad(emailsQuery, '메일 목록을 불러오지 못했습니다')}
         rowKey={(r) => r.email_id}
         rowTestId={(r) => `admin-emails-row-${r.email_id}`}
       />
@@ -243,21 +259,21 @@ function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Mo
 function AdminEmailsPageSection0_0({ viewModel }: { viewModel: AdminEmailsPageView0Model }) {
   const { deliverability } = viewModel;
   return (
-    <Section title="Deliverability">
+    <Section title="메일 전달 상태">
       <div className="grid gap-3 text-sm lg:grid-cols-4" data-testid="admin-email-deliverability">
         <MetricBox
-          label="status"
-          value={deliverability?.status}
+          label="상태"
+          value={deliverability && codeLabel(deliverability.status)}
           testId="admin-email-deliverability-status"
         />
-        <MetricBox label="from domain" value={deliverability?.domain.from_domain} />
+        <MetricBox label="보내는 도메인" value={deliverability?.domain.from_domain} />
         <MetricBox
-          label="domain"
+          label="도메인"
           value={deliverability?.domain.domain_status ?? deliverability?.domain.error_class}
           testId="admin-email-domain-status"
         />
         <MetricBox
-          label="active suppressions"
+          label="발송 제외 주소"
           value={deliverability?.suppression.active_suppressions}
           testId="admin-email-suppression-count"
         />
@@ -274,41 +290,37 @@ function AdminEmailsPageSection0_0({ viewModel }: { viewModel: AdminEmailsPageVi
             <span
               className={`rounded-sm px-2 py-1 text-xs ${statusClass(deliverability?.status ?? 'unknown')}`}
             >
-              {deliverability?.status ?? 'unknown'}
+              {deliverability ? codeLabel(deliverability.status) : '—'}
             </span>
           </div>
           <div className="grid gap-1 text-xs text-muted">
-            <div>api {deliverability?.resend_api_configured ? 'configured' : 'missing'}</div>
-            <div>console {deliverability?.console_mode ? 'on' : 'off'}</div>
-            <div>sending {deliverability?.domain.sending_capability ?? '-'}</div>
+            <div>발송 API {deliverability?.resend_api_configured ? '설정됨' : '없음'}</div>
+            <div>화면 출력 모드 {deliverability?.console_mode ? '켬' : '끔'}</div>
+            <div>발송 권한 {deliverability?.domain.sending_capability ?? '-'}</div>
           </div>
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
           <div className="mb-2 text-sm font-semibold text-ink">Webhook</div>
           <div className="grid gap-1 text-xs text-muted">
-            <div>
-              signature {deliverability?.webhook.signature_configured ? 'configured' : 'missing'}
-            </div>
-            <div>unsigned {deliverability?.webhook.unsigned_allowed ? 'allowed' : 'disabled'}</div>
-            <div>
-              bounced {formatMetric(deliverability?.webhook.recent_events['email.bounced'])}
-            </div>
+            <div>서명 확인 {deliverability?.webhook.signature_configured ? '설정됨' : '없음'}</div>
+            <div>서명 없는 요청 {deliverability?.webhook.unsigned_allowed ? '허용' : '막음'}</div>
+            <div>반송 {formatMetric(deliverability?.webhook.recent_events['email.bounced'])}</div>
           </div>
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
-          <div className="mb-2 text-sm font-semibold text-ink">Queue</div>
+          <div className="mb-2 text-sm font-semibold text-ink">대기열</div>
           <div className="grid grid-cols-2 gap-1 text-xs text-muted">
-            <div>pending {formatMetric(deliverability?.queue.pending)}</div>
-            <div>failed {formatMetric(deliverability?.queue.failed)}</div>
-            <div>delayed {formatMetric(deliverability?.queue.delivery_delayed)}</div>
-            <div>suppressed {formatMetric(deliverability?.queue.suppressed)}</div>
+            <div>대기 {formatMetric(deliverability?.queue.pending)}</div>
+            <div>실패 {formatMetric(deliverability?.queue.failed)}</div>
+            <div>지연 {formatMetric(deliverability?.queue.delivery_delayed)}</div>
+            <div>발송 제외 {formatMetric(deliverability?.queue.suppressed)}</div>
           </div>
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
-          <div className="mb-2 text-sm font-semibold text-ink">Checks</div>
+          <div className="mb-2 text-sm font-semibold text-ink">점검</div>
           <div className="flex flex-wrap gap-1" data-testid="admin-email-checks">
             {(deliverability?.checks ?? []).map((check) => (
               <span

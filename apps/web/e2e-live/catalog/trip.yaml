@@ -756,7 +756,7 @@
     - account: test@test.com (user)
   data_sources: [map:heritage, geo]
   steps:
-    - 생성 + 장소 1곳(안동하회마을) → 상태 '예정'으로 저장 → '삭제' → '삭제 확인'
+    - 생성 + 장소 1곳(안동하회마을) → 상태 '예정'으로 저장 → '삭제' → 확인 창의 '여행 삭제'
     - 목록 두 버킷 확인 → /trips/{id} 직접 접근
     - /trips 의 '휴지통' → /trips/trash 에서 해당 여행 '복원'
     - /trips 목록 → 상세
@@ -883,7 +883,7 @@
     - account: test@test.com (user)
   data_sources: [map:heritage, geo]
   steps:
-    - 당일 + 안동하회마을 → 시트 머리글 ⋯ '여행 메뉴' → '여행 복사' → 복사본에서 ⋯ → '여행 삭제' → '삭제 확인'
+    - 당일 + 안동하회마을 → 시트 머리글 ⋯ '여행 메뉴' → '여행 복사' → 복사본에서 ⋯ → '여행 삭제' → 확인 창의 '여행 삭제'
   expected:
     - 복사본 제목 '<원본> copy', 장소 1개; 삭제 후 목록에 원본만
   cleanup:

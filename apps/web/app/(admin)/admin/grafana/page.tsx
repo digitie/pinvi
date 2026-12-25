@@ -12,6 +12,7 @@ import { ApiError, adminApi } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 type GrafanaHealthStatus = 'checking' | 'ok' | 'degraded' | 'denied';
 
@@ -82,7 +83,7 @@ export default function AdminGrafanaPage() {
           setHealthStatus('denied');
           return;
         }
-        setHealthMessage('Grafana health 확인 필요');
+        setHealthMessage(adminFixedErrorText(error, 'Grafana health 확인 필요'));
         setHealthStatus('degraded');
       });
     return () => controller.abort();
@@ -96,7 +97,7 @@ export default function AdminGrafanaPage() {
   return (
     <AdminPage
       title="Grafana"
-      description="운영 대시보드 iframe embed와 Grafana health probe."
+      description="운영 대시보드와 Grafana 상태."
       actions={
         <>
           <button
@@ -133,7 +134,7 @@ export default function AdminGrafanaPage() {
         </div>
       </Section>
 
-      <Section title="Dashboard">
+      <Section title="대시보드">
         <div className="flex flex-wrap gap-2" data-testid="admin-grafana-dashboard-list">
           {GRAFANA_DASHBOARDS.map((dashboard) => {
             const selected = dashboard.path === dashboardPath;
@@ -173,7 +174,7 @@ export default function AdminGrafanaPage() {
           <iframe
             key={frameKey}
             src={grafanaUrl}
-            title="Pinvi Grafana"
+            title="PinVi Grafana"
             className="h-full w-full border-0"
             sandbox={grafanaEmbedSandbox(embeddingOrigin, grafanaOrigin)}
             referrerPolicy="no-referrer"
@@ -182,18 +183,16 @@ export default function AdminGrafanaPage() {
         )}
       </section>
 
-      <Section title="Embed">
+      <Section title="화면 넣기">
         <dl className="grid gap-3 text-sm md:grid-cols-2">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-normal text-muted">origin</dt>
+            <dt className="text-xs font-semibold text-muted">주소</dt>
             <dd className="mt-1 break-all text-ink" data-testid="admin-grafana-origin">
               {grafanaOrigin}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-normal text-muted">
-              dashboard
-            </dt>
+            <dt className="text-xs font-semibold text-muted">dashboard</dt>
             <dd className="mt-1 break-all text-ink" data-testid="admin-grafana-dashboard-path">
               {grafanaUrl}
             </dd>

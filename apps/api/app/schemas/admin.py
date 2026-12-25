@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from app.schemas.feature import WeatherMetric
 from app.schemas.storage import AttachmentLibraryItem, AvatarApplyRequest
@@ -53,7 +53,8 @@ class AdminLocationAuditEntry(BaseModel):
     endpoint: str
     purpose: str
     lat_masked: str | None
-    lng_masked: str | None
+    lng_masked: str | None  # 옛 이름. `lon_masked`와 같은 값
+    lon_masked: str | None
     request_id: uuid.UUID
     ip_hash: str
     prev_hash: str
@@ -761,7 +762,7 @@ class AdminSecurityIncidentCreateRequest(BaseModel):
     summary: str = Field(min_length=1, max_length=240)
     details: dict[str, Any] = Field(default_factory=dict)
     affected_user_count: int = Field(default=0, ge=0)
-    detected_at: datetime | None = None
+    detected_at: AwareDatetime | None = None
     access_reason: str = Field(min_length=1, max_length=500)
     evidence_attachment_id: uuid.UUID | None = None
 
@@ -1660,8 +1661,8 @@ class AdminPoiCreateRequest(BaseModel):
     feature_snapshot: dict[str, Any] = Field(default_factory=dict)
     custom_marker_color: str | None = Field(default=None, pattern=r"^P-\d{2}$")
     custom_marker_icon: str | None = Field(default=None, max_length=64)
-    planned_arrival_at: datetime | None = None
-    planned_departure_at: datetime | None = None
+    planned_arrival_at: AwareDatetime | None = None
+    planned_departure_at: AwareDatetime | None = None
     user_note: str | None = None
     budget_amount: Decimal | None = Field(default=None, ge=0)
     actual_amount: Decimal | None = Field(default=None, ge=0)

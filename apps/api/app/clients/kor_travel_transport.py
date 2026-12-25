@@ -52,6 +52,7 @@ from pydantic import ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
+from app.core.problem_codes import specific_problem_code
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.schemas.transport import (
     RailStationAmenity,
@@ -141,11 +142,7 @@ def _problem_code(resp: httpx.Response) -> str | None:
         payload = resp.json()
     except ValueError, RecursionError:
         return None
-    if isinstance(payload, Mapping):
-        value = payload.get("code")
-        if isinstance(value, str) and value:
-            return value
-    return None
+    return specific_problem_code(payload.get("code")) if isinstance(payload, Mapping) else None
 
 
 def _retry_after(resp: httpx.Response) -> int | None:

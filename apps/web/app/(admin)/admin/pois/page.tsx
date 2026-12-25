@@ -1,10 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminPoiCreateRequest, AdminPoiSummary, AdminTripSummary } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,6 +28,7 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { statusLabel } from '@/lib/admin/status-label';
 
 const LINK_FILTERS = [
   { value: '', label: '전체' },
@@ -44,7 +49,7 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
     key: 'feature',
     header: 'POI',
     sortable: true,
-    sortValue: (poi) => poi.feature_label ?? poi.feature_id ?? '',
+    sortKey: 'feature_label',
     cell: (poi) => (
       <Link href={`/admin/pois/${poi.attachment_id}`} className="text-primary underline">
         {poi.feature_label ?? poi.feature_id}
@@ -55,7 +60,7 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
     key: 'trip',
     header: '여행',
     sortable: true,
-    sortValue: (poi) => poi.trip_title,
+    sortKey: 'trip_title',
     cell: (poi) => (
       <Link href={`/admin/trips/${poi.trip_id}`} className="text-primary underline">
         {poi.trip_title}
@@ -67,23 +72,21 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
     key: 'day',
     header: '일차',
     sortable: true,
-    sortValue: (poi) => poi.day_index,
+    sortKey: 'day_index',
     cell: (poi) => `${poi.day_index}일차`,
   },
   {
     key: 'sort_order',
     header: '순서',
     sortable: true,
-    sortValue: (poi) => poi.sort_order,
     cell: (poi) => poi.sort_order,
   },
-  { key: 'feature_id', header: 'feature_id', cell: (poi) => poi.feature_id },
+  { key: 'feature_id', header: '장소 ID', cell: (poi) => poi.feature_id },
   { key: 'link', header: '연결', cell: formatLinkStatus },
   {
     key: 'updated_at',
     header: '수정',
     sortable: true,
-    sortValue: (poi) => new Date(poi.updated_at).getTime(),
     cell: (poi) => formatDateTime(poi.updated_at),
   },
 ];
@@ -218,7 +221,7 @@ function useAdminPoiCreateDialogModel({ onClose }: { onClose: () => void }) {
         access_reason: trimmedReason,
       });
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'POI 생성 실패');
+      setFormError(adminErrorText(err, 'POI 생성 실패'));
     } finally {
       createInFlight.current = false;
     }
@@ -327,7 +330,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               className="mb-4 rounded-sm bg-error-bg p-3 text-sm text-error-text wrap-anywhere"
               data-testid="admin-poi-create-error"
             >
-              {formError}
+              <ErrorText>{formError}</ErrorText>
             </p>
           )}
 
@@ -338,8 +341,8 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
                 type="search"
                 value={tripQueryInput}
                 onChange={(event) => setTripQueryInput(event.target.value)}
-                className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
-                placeholder="제목, 지역, trip_id, owner"
+                className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
+                placeholder="제목, 지역, trip_id, 소유자"
                 data-testid="admin-poi-trip-search"
               />
             </label>
@@ -355,6 +358,13 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
           {tripQuery.length > 0 && (
             <div className="mb-4 max-h-40 overflow-auto border-y border-hairline py-2">
               {tripQueryResult.isLoading && <p className="text-sm text-muted">검색 중…</p>}
+              {tripQueryResult.isError && (
+                <p role="alert" className="text-sm text-error-text">
+                  <ErrorText>
+                    {adminErrorText(tripQueryResult.error, '여행계획을 검색하지 못했습니다.')}
+                  </ErrorText>
+                </p>
+              )}
               {tripQueryResult.data?.items.length === 0 && (
                 <p className="text-sm text-muted">검색 결과 없음</p>
               )}
@@ -371,7 +381,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
                       <span className="min-w-0 font-medium text-ink">{trip.title}</span>
                       <span className="min-w-0 text-muted">{trip.owner_email_masked}</span>
                     </span>
-                    <span className="shrink-0 text-xs text-muted">{trip.status}</span>
+                    <span className="shrink-0 text-xs text-muted">{statusLabel(trip.status)}</span>
                   </button>
                 ))}
               </div>
@@ -397,7 +407,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               <textarea
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                className="min-h-16 w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="min-h-16 w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 data-testid="admin-poi-create-note"
               />
             </label>
@@ -407,7 +417,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               <textarea
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="min-h-16 w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="min-h-16 w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 maxLength={500}
                 data-testid="admin-poi-create-reason"
               />
@@ -422,7 +432,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               </Button>
               <Button
                 type="submit"
-                disabled={createMutation.isPending}
+                loading={createMutation.isPending}
                 data-testid="admin-poi-create-submit"
               >
                 <Plus data-icon="inline-start" aria-hidden="true" />
@@ -441,28 +451,25 @@ export default function AdminPoisPage() {
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('pois', { key: 'updated_at', order: 'desc' }, () => setPage(1));
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const hasBrokenLink = linkFilter === '' ? undefined : linkFilter === 'true';
 
   const poisQuery = useQuery({
-    queryKey: queryKeys.admin.pois({ page, hasBrokenLink, q: submittedQuery }),
+    queryKey: queryKeys.admin.pois({ page, hasBrokenLink, q: submittedQuery, ...sort.params }),
     queryFn: () =>
       adminApi(apiClient).listPois({
         page,
         limit: 50,
         hasBrokenLink,
         q: submittedQuery || undefined,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
 
   const data = poisQuery.data ?? null;
-  const error = poisQuery.isError
-    ? poisQuery.error instanceof ApiError
-      ? poisQuery.error.message
-      : '조회 실패'
-    : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -504,7 +511,7 @@ export default function AdminPoisPage() {
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="feature_id, label, trip, owner email, poi_id"
+              placeholder="feature_id, 이름, 여행, 소유자 이메일, poi_id"
               data-testid="admin-pois-search"
             />
           </FilterField>
@@ -531,23 +538,14 @@ export default function AdminPoisPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}건</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-pois-error"
-        >
-          {error}
-        </p>
-      )}
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={poisQuery.isLoading}
+        {...tableLoad(poisQuery, '장소 목록을 불러오지 못했습니다')}
         rowKey={(poi) => poi.attachment_id}
         rowTestId={(poi) => `admin-pois-row-${poi.attachment_id}`}
       />
@@ -623,7 +621,7 @@ function AdminPoiCreateDialogView0Part0({
           min={1}
           value={dayIndex}
           onChange={(event) => setDayIndex(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-day"
         />
       </label>
@@ -632,7 +630,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={sortOrder}
           onChange={(event) => setSortOrder(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           maxLength={80}
           data-testid="admin-poi-create-sort"
         />
@@ -642,7 +640,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={featureId}
           onChange={(event) => setFeatureId(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           maxLength={200}
           data-testid="admin-poi-create-feature-id"
         />
@@ -652,27 +650,27 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={poiName}
           onChange={(event) => setPoiName(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-name"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="text-xs text-muted">lon</span>
+        <span className="text-xs text-muted">경도</span>
         <input
           inputMode="decimal"
           value={lon}
           onChange={(event) => setLon(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-lon"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="text-xs text-muted">lat</span>
+        <span className="text-xs text-muted">위도</span>
         <input
           inputMode="decimal"
           value={lat}
           onChange={(event) => setLat(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-lat"
         />
       </label>
@@ -681,7 +679,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={addressLabel}
           onChange={(event) => setAddressLabel(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-address"
         />
       </label>
@@ -690,7 +688,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={markerColor}
           onChange={(event) => setMarkerColor(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           placeholder="P-08"
           data-testid="admin-poi-create-marker-color"
         />
@@ -700,7 +698,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={markerIcon}
           onChange={(event) => setMarkerIcon(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           maxLength={64}
           data-testid="admin-poi-create-marker-icon"
         />
@@ -711,7 +709,7 @@ function AdminPoiCreateDialogView0Part0({
           type="datetime-local"
           value={arrivalAt}
           onChange={(event) => setArrivalAt(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-arrival"
         />
       </label>
@@ -721,7 +719,7 @@ function AdminPoiCreateDialogView0Part0({
           type="datetime-local"
           value={departureAt}
           onChange={(event) => setDepartureAt(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-departure"
         />
       </label>
@@ -731,7 +729,7 @@ function AdminPoiCreateDialogView0Part0({
           inputMode="decimal"
           value={budgetAmount}
           onChange={(event) => setBudgetAmount(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-budget"
         />
       </label>
@@ -741,7 +739,7 @@ function AdminPoiCreateDialogView0Part0({
           inputMode="decimal"
           value={actualAmount}
           onChange={(event) => setActualAmount(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-actual"
         />
       </label>
@@ -750,7 +748,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={currency}
           onChange={(event) => setCurrency(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2 uppercase"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2 uppercase"
           maxLength={3}
           data-testid="admin-poi-create-currency"
         />
@@ -760,7 +758,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={userUrl}
           onChange={(event) => setUserUrl(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-url"
         />
       </label>

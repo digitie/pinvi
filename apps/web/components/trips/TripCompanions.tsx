@@ -1,10 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
+import { useRef, useState } from 'react';
 import { Loader2, UserPlus, Users, X } from 'lucide-react';
-import { ApiError, tripApi } from '@pinvi/api-client';
+import { tripApi } from '@pinvi/api-client';
 import type { TripCompanionResponse, TripCompanionRole } from '@pinvi/schemas';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { ROLE_LABEL, companionDisplayName, companionJoined } from '@pinvi/domain';
 
 const ROLES: TripCompanionRole[] = ['editor', 'viewer', 'co_owner'];
@@ -19,7 +23,9 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TripCompanionRole>('editor');
   const [inviting, setInviting] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<TripCompanionResponse | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   const invite = async () => {
@@ -35,22 +41,24 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
       setEmail('');
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '초대에 실패했습니다.');
+      setError(publicErrorText(err, '초대에 실패했습니다.'));
     } finally {
       setInviting(false);
     }
   };
 
-  const remove = async (companionId: string) => {
-    setBusyId(companionId);
+  const remove = async () => {
+    if (!pendingRemove) return;
+    setRemoving(true);
     setError(null);
     try {
-      await tripApi(apiClient).removeMember(tripId, companionId);
+      await tripApi(apiClient).removeMember(tripId, pendingRemove.companion_id);
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '제거에 실패했습니다.');
+      setError(publicErrorText(err, '제거에 실패했습니다.'));
     } finally {
-      setBusyId(null);
+      setRemoving(false);
+      setPendingRemove(null);
     }
   };
 
@@ -59,7 +67,11 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
       className="space-y-3 rounded-sm border border-hairline bg-canvas p-4"
       aria-label="동반자"
     >
-      <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="flex items-center gap-2 text-sm font-bold text-ink outline-hidden"
+      >
         <Users className="h-4 w-4 text-primary" aria-hidden="true" />
         동반자 ({companions.length})
       </h2>
@@ -72,7 +84,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="friend@example.com"
-            className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-2 text-base font-normal text-ink outline-hidden focus:border-primary"
+            className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
           />
         </label>
         <label className="text-xs font-semibold text-ink">
@@ -80,7 +92,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
           <select
             value={role}
             onChange={(event) => setRole(event.target.value as TripCompanionRole)}
-            className="mt-1 block min-h-11 rounded-sm border border-hairline px-2 text-base font-normal text-ink outline-hidden focus:border-primary"
+            className="mt-1 block min-h-11 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>
@@ -92,8 +104,9 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
         <button
           type="button"
           onClick={() => void invite()}
-          disabled={inviting || !email.trim()}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+          disabled={!inviting && !email.trim()}
+          {...pendingProps(inviting)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {inviting ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -106,7 +119,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -128,22 +141,36 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
               </span>
               <button
                 type="button"
-                onClick={() => void remove(companion.companion_id)}
-                disabled={busyId === companion.companion_id}
+                onClick={() => setPendingRemove(companion)}
                 aria-label="동반자 제거"
-                className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text"
               >
-                {busyId === companion.companion_id ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
                 제거
               </button>
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={pendingRemove != null}
+        tone="danger"
+        title="이 동반자를 제거할까요?"
+        description="이 여행의 동반자에서 바로 빠집니다. 필요하면 다시 초대할 수 있습니다."
+        confirmLabel="제거"
+        busy={removing}
+        onConfirm={() => void remove()}
+        onCancel={() => setPendingRemove(null)}
+        returnFocusRef={headingRef}
+        testId="companion-remove"
+      >
+        {pendingRemove && (
+          <p className="rounded-sm bg-surface-soft px-3 py-2 wrap-anywhere">
+            {companionDisplayName(pendingRemove)}
+          </p>
+        )}
+      </ConfirmDialog>
     </section>
   );
 }

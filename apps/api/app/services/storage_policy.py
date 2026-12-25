@@ -17,6 +17,7 @@ from app.models.poi import TripDayPoi
 from app.models.storage_settings import StorageSettings
 from app.models.trip import Trip
 from app.models.user import User
+from app.services.admin_sorts import AdminFileSort, SortOrder, admin_file_order
 
 DEFAULT_AVATAR_MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 DEFAULT_ATTACHMENT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -374,6 +375,8 @@ async def list_admin_file_library(
     trip_id: uuid.UUID | None,
     limit: int,
     offset: int,
+    sort: AdminFileSort | None = None,
+    order: SortOrder = "asc",
 ) -> tuple[list[tuple[CuratedPlanAttachment, str | None, str | None, str | None]], int]:
     filters: list[Any] = [
         CuratedPlanAttachment.deleted_at.is_(None),
@@ -443,7 +446,7 @@ async def list_admin_file_library(
     )
     total = int(await db.scalar(count_base) or 0)
     result = await db.execute(
-        base.order_by(CuratedPlanAttachment.created_at.desc()).offset(offset).limit(limit)
+        base.order_by(*admin_file_order(sort, order)).offset(offset).limit(limit)
     )
     return [
         (attachment, trip_title, poi_name, uploaded_by_email)

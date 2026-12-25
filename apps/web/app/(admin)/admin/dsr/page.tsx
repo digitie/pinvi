@@ -1,12 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { ApiError, adminApi, queryKeys, type AdminDsrRequestListParams } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys, type AdminDsrRequestListParams } from '@pinvi/api-client';
 import type { AdminDsrRequestRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -19,29 +24,30 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { codeLabel, nextActionLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
-  { value: 'received', label: 'received' },
-  { value: 'identity_check', label: 'identity_check' },
-  { value: 'processing', label: 'processing' },
-  { value: 'completed', label: 'completed' },
-  { value: 'rejected', label: 'rejected' },
-  { value: 'withdrawn', label: 'withdrawn' },
+  { value: 'received', label: codeLabel('received') },
+  { value: 'identity_check', label: codeLabel('identity_check') },
+  { value: 'processing', label: codeLabel('processing') },
+  { value: 'completed', label: codeLabel('completed') },
+  { value: 'rejected', label: codeLabel('rejected') },
+  { value: 'withdrawn', label: codeLabel('withdrawn') },
 ] as const;
 
 const TYPE_OPTIONS = [
   { value: '', label: '유형 전체' },
-  { value: 'access', label: 'access' },
-  { value: 'correction', label: 'correction' },
-  { value: 'delete', label: 'delete' },
-  { value: 'suspend', label: 'suspend' },
+  { value: 'access', label: codeLabel('access') },
+  { value: 'correction', label: codeLabel('correction') },
+  { value: 'delete', label: codeLabel('delete') },
+  { value: 'suspend', label: codeLabel('suspend') },
 ] as const;
 
 const OVERDUE_OPTIONS = [
   { value: '', label: '마감 전체' },
-  { value: 'true', label: 'overdue' },
-  { value: 'false', label: 'not overdue' },
+  { value: 'true', label: '마감 지남' },
+  { value: 'false', label: '마감 전' },
 ] as const;
 
 const ACTION_LABEL = {
@@ -56,10 +62,9 @@ type TypeFilter = Exclude<(typeof TYPE_OPTIONS)[number]['value'], ''>;
 type OverdueFilter = (typeof OVERDUE_OPTIONS)[number]['value'];
 type DsrAction = keyof typeof ACTION_LABEL;
 
-const inputClass =
-  'h-10 rounded-sm border border-hairline px-3 text-sm outline-hidden focus:border-primary';
+const inputClass = 'h-10 rounded-sm border border-admin-control-line px-3 text-sm focus-ring';
 const textareaClass =
-  'min-h-24 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-24 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';
@@ -82,7 +87,7 @@ function actionIcon(action: DsrAction) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -90,7 +95,7 @@ function ErrorBox({ message }: { message: string }) {
 function parseJsonObject(value: string): Record<string, unknown> {
   const parsed = JSON.parse(value) as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('export_manifest는 JSON object여야 합니다.');
+    throw new Error('내보내기 목록은 JSON 객체여야 합니다.');
   }
   return parsed as Record<string, unknown>;
 }
@@ -118,14 +123,17 @@ function useAdminDsrPageModel() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('dsrRequests', { key: 'due_at', order: 'asc' });
+
   const params = useMemo<AdminDsrRequestListParams>(
     () => ({
       status: statusFilter ? (statusFilter as StatusFilter) : undefined,
       requestType: typeFilter ? (typeFilter as TypeFilter) : undefined,
       overdue: overdueFilter === '' ? undefined : overdueFilter === 'true',
       pageSize: 100,
+      ...sort.params,
     }),
-    [overdueFilter, statusFilter, typeFilter],
+    [overdueFilter, statusFilter, typeFilter, sort.params],
   );
 
   const dsrQuery = useQuery({
@@ -180,16 +188,13 @@ function useAdminDsrPageModel() {
   });
 
   const error =
-    (dsrQuery.isError &&
-      (dsrQuery.error instanceof ApiError
-        ? dsrQuery.error.message
-        : 'DSR 목록 조회에 실패했습니다.')) ||
     (actionMutation.isError &&
-      (actionMutation.error instanceof ApiError
-        ? actionMutation.error.message
-        : actionMutation.error instanceof Error
+      adminErrorText(
+        actionMutation.error,
+        actionMutation.error instanceof Error
           ? actionMutation.error.message
-          : 'DSR 조치에 실패했습니다.')) ||
+          : 'DSR 조치에 실패했습니다.',
+      )) ||
     null;
 
   const selectAction = (request: AdminDsrRequestRecord, action: DsrAction) => {
@@ -209,9 +214,9 @@ function useAdminDsrPageModel() {
   const columns: AdminTableColumn<AdminDsrRequestRecord>[] = [
     {
       key: 'request',
-      header: 'request',
+      header: '요청',
       sortable: true,
-      sortValue: (item) => item.request_id,
+      sortKey: 'created_at',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.request_id}</div>
@@ -223,28 +228,26 @@ function useAdminDsrPageModel() {
       key: 'requester',
       header: '요청자',
       sortable: true,
-      sortValue: (item) => item.requester_email_masked,
       cell: (item) => <span className="font-mono text-xs">{item.requester_email_masked}</span>,
     },
     {
       key: 'type',
       header: '유형',
       sortable: true,
-      sortValue: (item) => item.request_type,
-      cell: (item) => item.request_type,
+      sortKey: 'request_type',
+      cell: (item) => codeLabel(item.request_type),
     },
     {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'due',
       header: '마감',
       sortable: true,
-      sortValue: (item) => new Date(item.due_at).getTime(),
+      sortKey: 'due_at',
       cell: (item) => (
         <div>
           <div className={item.response_overdue ? 'text-error-text' : undefined}>
@@ -258,17 +261,13 @@ function useAdminDsrPageModel() {
     },
     {
       key: 'owner',
-      header: 'owner',
-      sortable: true,
-      sortValue: (item) => item.assigned_cpo_user_id ?? '',
+      header: '담당자',
       cell: (item) => <span className="font-mono text-xs">{item.assigned_cpo_user_id ?? '-'}</span>,
     },
     {
       key: 'next',
-      header: 'next',
-      sortable: true,
-      sortValue: (item) => item.next_action,
-      cell: (item) => item.next_action,
+      header: '다음 단계',
+      cell: (item) => nextActionLabel(item.next_action),
     },
     {
       key: 'actions',
@@ -307,6 +306,7 @@ function useAdminDsrPageModel() {
     accessReason,
     actionMutation,
     columns,
+    sort,
     dsrQuery,
     error,
     exportManifest,
@@ -346,6 +346,7 @@ type AdminDsrPageView0Model = Extract<
 function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model }) {
   const {
     columns,
+    sort,
     dsrQuery,
     error,
     notice,
@@ -365,8 +366,8 @@ function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model })
         <button
           type="button"
           onClick={() => void dsrQuery.refetch()}
-          disabled={dsrQuery.isFetching}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+          {...pendingProps(dsrQuery.isFetching)}
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {dsrQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -429,11 +430,12 @@ function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model })
         </FilterField>
       </FilterBar>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={dsrQuery.data?.items ?? []}
-          loading={dsrQuery.isLoading}
+          {...tableLoad(dsrQuery, 'DSR 목록을 불러오지 못했습니다')}
           rowKey={(row) => row.request_id}
           rowTestId={(row) => `admin-dsr-row-${row.request_id}`}
         />
@@ -475,7 +477,7 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
       <form className="grid gap-3" onSubmit={submitAction}>
         <div className="font-mono text-xs text-muted">{selectedRequest.request_id}</div>
         <label className="grid gap-1 text-sm font-semibold text-ink">
-          Action
+          조치
           <select
             value={selectedAction}
             onChange={(event) => setSelectedAction(event.target.value as DsrAction)}
@@ -533,7 +535,7 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
               />
             </label>
             <label className="grid gap-1 text-sm font-semibold text-ink">
-              Export manifest
+              내보내기 목록
               <textarea
                 value={exportManifest}
                 onChange={(event) => setExportManifest(event.target.value)}
@@ -575,9 +577,16 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
         </label>
         <div className="flex gap-2">
           <button
+            type="button"
+            onClick={() => setSelectedRequest(null)}
+            className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+          >
+            취소
+          </button>
+          <button
             type="submit"
-            disabled={actionMutation.isPending}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            {...pendingProps(actionMutation.isPending)}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-dsr-action-submit"
           >
             {actionMutation.isPending ? (
@@ -586,13 +595,6 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
               <Send className="h-4 w-4" aria-hidden="true" />
             )}
             적용
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedRequest(null)}
-            className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          >
-            취소
           </button>
         </div>
       </form>

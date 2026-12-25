@@ -1,7 +1,8 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import { apiClient } from '@/lib/api';
-import { ApiError, featureApi, weatherApi } from '@pinvi/api-client';
+import { featureApi, weatherApi } from '@pinvi/api-client';
 import type {
   FeaturesInBoundsResponse,
   PlaceSearchResult,
@@ -406,7 +407,7 @@ function useFeatureMapViewModel({
         if (isAbortError(err) || requestId !== latestRequest.current) return;
         // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
         cancelClusterZoom(zoomToken);
-        setError(err instanceof ApiError ? err.message : '지도 데이터를 불러오지 못했습니다.');
+        setError(publicErrorText(err, '지도 데이터를 불러오지 못했습니다.'));
       } finally {
         setLoading((current) => (requestId === latestRequest.current ? false : current));
       }

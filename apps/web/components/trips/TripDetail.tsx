@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
@@ -31,6 +33,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { pickSearchBias, tripSearchBias } from '@/lib/searchBias';
 import {
   buildPoiConflictFields,
@@ -639,6 +642,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     },
   };
   // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
+  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<{ poiId: string; name: string } | null>(
+    null,
+  );
+  const poiDeleteReturnRef = useRef<HTMLElement | null>(null);
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
     poiCount: number;
@@ -750,7 +757,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
           const denied = err instanceof ApiError && err.status >= 401 && err.status <= 404;
           if (quiet && !denied) return null;
-          setError(err instanceof ApiError ? err.message : '여행을 불러오지 못했습니다.');
+          setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
           return null;
         }
       }),
@@ -1123,7 +1130,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           options.onConflict(latest);
           return false;
         }
-        const message = err instanceof ApiError ? err.message : '변경에 실패했습니다.';
+        const message = publicErrorText(err, '변경에 실패했습니다.');
         // captureError를 준 호출부(다이얼로그)는 오류를 **자기 모달 안에서** 보여준다 —
         // 전역 배너는 scrim 뒤라 보이지도, aria-modal 안에서 읽히지도 않는다(T-315 4·5차 리뷰).
         if (options.captureError) options.captureError(message);
@@ -1387,7 +1394,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   };
 
   const handleDelete = (poiId: string) => {
-    void runMutation(() => poiApi(apiClient).delete(tripId, poiId));
+    const poi = view?.days.flatMap((day) => day.pois).find((item) => item.poi_id === poiId);
+    poiDeleteReturnRef.current = null;
+    setPoiDeleteConfirm({ poiId, name: poi?.title ?? poi?.feature_id ?? '장소' });
+  };
+
+  const confirmDeletePoi = () => {
+    const target = poiDeleteConfirm;
+    if (!target) return;
+    void runMutation(() => poiApi(apiClient).delete(tripId, target.poiId)).then((ok) => {
+      // 지운 장소의 메뉴 단추는 사라진다 — 포커스를 일자 목록으로 넘긴다.
+      if (ok) poiDeleteReturnRef.current = dayListRef.current;
+      setPoiDeleteConfirm(null);
+    });
   };
 
   const handleAddDay = () => {
@@ -1520,7 +1539,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           dayConflictNotice();
           return;
         }
-        setMutationError(err instanceof ApiError ? err.message : '변경에 실패했습니다.');
+        setMutationError(publicErrorText(err, '변경에 실패했습니다.'));
         await reload();
       } finally {
         setBusy(false);
@@ -1666,7 +1685,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           return;
         }
         // 충돌 다이얼로그는 실패해도 열린 채 남는다 — 원인을 모달 안에서 알린다(5차 리뷰).
-        setConflictError(err instanceof ApiError ? err.message : '충돌 해결에 실패했습니다.');
+        setConflictError(publicErrorText(err, '충돌 해결에 실패했습니다.'));
       } finally {
         setBusy(false);
       }
@@ -1757,6 +1776,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     confirmForceDeleteDay,
     conflict,
     conflictError,
+    poiDeleteConfirm,
+    poiDeleteReturnRef,
+    confirmDeletePoi,
+    setPoiDeleteConfirm,
     dayDeleteConfirm,
     dayDeleteTriggerRef,
     dayListRef,
@@ -1848,7 +1871,7 @@ function TripDetailView0() {
       role="status"
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas text-sm text-muted"
     >
-      <Loader2 className="size-6 text-primary motion-safe:animate-spin" aria-hidden="true" />
+      <Loader2 className="size-6 text-primary animate-spin" aria-hidden="true" />
       지도를 불러오는 중…
     </div>
   );
@@ -1871,7 +1894,7 @@ function TripDetailView1({ viewModel }: { viewModel: TripDetailView1Model }) {
         className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
         data-testid="trip-detail-error"
       >
-        {error ?? '여행을 찾을 수 없습니다.'}
+        <ErrorText>{error ?? '여행을 찾을 수 없습니다.'}</ErrorText>
       </p>
     </div>
   );
@@ -1925,6 +1948,7 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
       {conflict && <TripConflictDialog viewModel={viewModel} />}
 
       {/* ADR-055 F2: POI가 있는 일자 삭제 경고 — 확인 시 force로 함께 삭제. */}
+      <DeletePoiDialog viewModel={viewModel} />
       <DeleteTripDayDialog viewModel={viewModel} />
     </div>
   );
@@ -1957,7 +1981,7 @@ function TripMapPlaceSearch({
         // 검색창과 같은 자리·높이지만 입력란이 아님을 보인다(점선·그림자 없음·흐린 글자). 맞춤이 피할 줄
         // (`data-map-fit-anchor`)은 그대로다.
         <p
-          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas/90 px-4 text-sm text-muted"
+          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas-veil-soft px-4 text-sm text-muted"
           data-map-fit-anchor=""
           data-testid="trip-map-place-search-disabled"
         >
@@ -2242,7 +2266,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
       {showRealtimeBackoffNotice && (
         <p
           role="status"
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-sm bg-canvas/95 px-3 py-2 text-xs text-muted shadow-card"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-sm bg-canvas-veil px-3 py-2 text-xs text-muted shadow-card"
           data-testid="trip-realtime-backoff-notice"
         >
           실시간 연결을 잠시 늦춰 다시 시도합니다.
@@ -2333,7 +2357,7 @@ function MutationNotice({
         className={`rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text ${className}`}
         data-testid="poi-mutation-error"
       >
-        {mutationError}
+        <ErrorText>{mutationError}</ErrorText>
       </p>
     );
   if (!addNotice) return null;
@@ -2398,7 +2422,7 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
       </div>
       <BrokenFeatureNotice count={view.broken_feature_count} className="mx-3 my-2" />
       <RealtimeNotices viewModel={viewModel} className="mx-3 my-2" />
@@ -2441,7 +2465,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
         <button
           type="button"
           onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
@@ -2564,11 +2588,11 @@ function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
       <button
         type="button"
         onClick={() => (blocked ? setHint(addDayDisabledReason) : handleAddDay())}
-        disabled={busy}
         aria-disabled={blocked || undefined}
+        {...pendingProps(busy)}
         aria-describedby={hint ? 'trip-add-day-hint' : undefined}
         className={
-          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium disabled:opacity-50 ' +
+          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium aria-busy:cursor-wait ' +
           (blocked ? 'cursor-not-allowed text-muted opacity-60' : 'text-ink hover:bg-surface-soft')
         }
         data-testid="trip-add-day"
@@ -2821,7 +2845,7 @@ function TripDayHeading({
             onChange={() => toggleDayVisibility(day.day_index)}
             disabled={visible && visibleLayerCount <= 1}
             aria-label={`${dayLabel} 지도 표시`}
-            className="mt-3.5 h-5 w-5 shrink-0 rounded border-hairline text-primary focus:ring-primary"
+            className="mt-3.5 h-5 w-5 shrink-0 rounded border-muted text-primary focus:ring-primary"
           />
           <div className="min-w-0 flex-1">
             {/* 글자를 키워 날짜 옆에 자리가 없으면 버튼들이 아랫줄로 내려간다. */}
@@ -3170,6 +3194,25 @@ function TripConflictDialog({ viewModel }: { viewModel: TripDetailView2Model }) 
       onApply={handleApplyConflict}
       onUseServer={handleUseServerConflict}
       onKeepEditing={handleKeepEditingConflict}
+    />
+  );
+}
+
+function DeletePoiDialog({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { busy, confirmDeletePoi, poiDeleteConfirm, poiDeleteReturnRef, setPoiDeleteConfirm } =
+    viewModel;
+  return (
+    <ConfirmDialog
+      open={poiDeleteConfirm != null}
+      tone="danger"
+      title="이 장소를 여행에서 삭제할까요?"
+      description={`${poiDeleteConfirm?.name ?? ''} · 적어 둔 메모와 올린 파일도 함께 지워지며 되돌릴 수 없습니다.`}
+      confirmLabel="장소 삭제"
+      busy={busy}
+      onConfirm={confirmDeletePoi}
+      onCancel={() => setPoiDeleteConfirm(null)}
+      returnFocusRef={poiDeleteReturnRef}
+      testId="poi-delete-confirm"
     />
   );
 }

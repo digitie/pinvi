@@ -28,6 +28,11 @@ from app.services.admin_etl import (
     build_location_log_archive_summary,
     build_pii_retention_summary,
 )
+from app.services.admin_sorts import (
+    AdminRetentionRunSort,
+    SortOrder,
+    admin_retention_run_order_sql,
+)
 from app.services.attachment_retention import retention_status
 from app.services.record_retention import (
     build_record_retention_summary,
@@ -141,12 +146,14 @@ async def list_retention_runs(
     db: AsyncSession,
     *,
     page_size: int = 20,
+    sort: AdminRetentionRunSort | None = None,
+    order: SortOrder = "asc",
 ) -> list[AdminRetentionRun]:
     rows = (
         await db.execute(
             text(
                 f"SELECT {_RUN_COLUMNS} FROM app.retention_runs "  # noqa: S608 - 고정 컬럼
-                "ORDER BY created_at DESC LIMIT :page_size"
+                f"ORDER BY {admin_retention_run_order_sql(sort, order)} LIMIT :page_size"
             ),
             {"page_size": page_size},
         )

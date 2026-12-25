@@ -168,7 +168,7 @@ async def test_404_409_422_mapping() -> None:
     handler, _ = _recorder(httpx.Response(422, json=fx.problem_body(422, "VALIDATION_ERROR")))
     with pytest.raises(StateRejected) as caught:
         await _client(handler).list_items("airports", bbox=(126, 37, 127, 38))
-    assert caught.value.code == "VALIDATION_ERROR"
+    assert caught.value.code is None
 
 
 async def test_success_body_is_parsed_strictly() -> None:

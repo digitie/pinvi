@@ -140,6 +140,14 @@ class PinviNotificationPlannerResource(ConfigurableResource[Any]):
     base_url: str = "http://app-api:8000"
     planner_key: str = ""
 
+    @property
+    def headers(self) -> dict[str, str]:
+        """새 이름과 옛 이름을 같은 값으로 보낸다. API만 옛 버전으로 되돌려도 움직인다."""
+        return {
+            "X-Pinvi-Service-Token": self.planner_key,
+            "X-Pinvi-Notification-Planner-Key": self.planner_key,
+        }
+
     def setup_for_execution(self, context: InitResourceContext) -> None:
         mark_run(context)
 
