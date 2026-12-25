@@ -77,7 +77,6 @@ const backupExtraColumns: readonly BackupExtraColumn<BackupRecord>[] = [
         {recordFilename(record)}
       </span>
     ),
-    sortValue: recordFilename,
   },
 ];
 const backupHeaderLabels: BackupHeaderLabels = {
@@ -86,7 +85,6 @@ const backupHeaderLabels: BackupHeaderLabels = {
   actions: 'restore',
 };
 const backupRowTestId = (record: BackupRecord) => `admin-backup-row-${recordFilename(record)}`;
-const backupSortTestId = (key: string) => `admin-table-sort-${key === 'state' ? 'status' : key}`;
 
 /* Hallmark · component: data-table + dialog(admin, destructive) · design-system: common ui
  * 이력 표와 복원 대화는 공용 `@kor-travel/ui/backup-restore`가 그린다(common backup-restore §8·§9).
@@ -274,7 +272,7 @@ export default function AdminBackupPage() {
               onChange={(event) =>
                 setStatusFilter(event.target.value as 'all' | AdminBackupRecord['state'])
               }
-              className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3 text-sm font-normal text-ink"
               data-testid="admin-backup-status-filter"
             >
               <option value="all">전체</option>
@@ -289,6 +287,7 @@ export default function AdminBackupPage() {
             {filteredRecords.length} / {records.length}
           </p>
         </div>
+        <p className="text-sm text-muted">최근 {recordListLimit}건을 최신순으로 보여 줍니다.</p>
         <BackupHistoryTable
           items={filteredRecords}
           // 신선도는 거르지 않은 전체 목록으로 판정한다(필터로 최신 백업이 빠져도 경고가 틀리지 않는다).
@@ -301,10 +300,8 @@ export default function AdminBackupPage() {
           stateLabels={PINVI_BACKUP_STATE_LABELS}
           getRowTestId={backupRowTestId}
           containerTestId="admin-table-scroll"
-          sortButtonTestId={backupSortTestId}
           caption="백업 목록"
           placeholder="없음"
-          sortable
           renderActions={renderActions}
           formatTime={formatDateTime}
           formatSize={formatSize}

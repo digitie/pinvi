@@ -169,16 +169,12 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   );
   await expect(verifiedRow).toContainText('1.0 MB');
   await expect(page.getByTestId('admin-table-scroll')).toBeVisible();
-  // 처음 정렬은 생성 시각 내림차순 — 파일 이름 머리글을 누르면 오름차순으로 바뀐다.
+  // 최근 50건만 받으므로 받은 최신순 그대로 보이고, 그 안에서만 바꾸는 정렬 단추는 없다.
   await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
     'pinvi-app-20260606-003000.dump',
   );
-  await page.getByTestId('admin-table-sort-filename').click();
-  await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
-    'pinvi-app-20260606-001500.dump',
-  );
-  await page.getByTestId('admin-table-sort-created_at').click();
-  await expect(page.getByTestId('admin-table-sort-status')).toBeVisible();
+  await expect(page.getByText('최근 50건을 최신순으로 보여 줍니다.')).toBeVisible();
+  await expect(page.getByTestId('admin-table-scroll').locator('th button')).toHaveCount(0);
 
   await page.getByTestId('admin-backup-search').fill('001500');
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(1);

@@ -147,7 +147,6 @@ const dashboardRoute = uiRoutes[0]!;
 const placeholderRoutes = uiRoutes.filter((route) => route.placeholder);
 
 const sortSpecs = [
-  // /admin/backup 공용 BackupHistoryTable의 열 정렬(admin-table-sort-*)은 mocked e2e(admin-backup.e2e.ts)가 본다.
   {
     route: '/admin/features',
     heading: 'Feature 목록',
