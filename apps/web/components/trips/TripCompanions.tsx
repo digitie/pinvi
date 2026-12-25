@@ -95,7 +95,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
           onClick={() => void invite()}
           disabled={!inviting && !email.trim()}
           {...pendingProps(inviting)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {inviting ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -133,7 +133,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
                 onClick={() => void remove(companion.companion_id)}
                 {...pendingProps(busyId === companion.companion_id)}
                 aria-label="동반자 제거"
-                className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:opacity-50"
+                className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
               >
                 {busyId === companion.companion_id ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

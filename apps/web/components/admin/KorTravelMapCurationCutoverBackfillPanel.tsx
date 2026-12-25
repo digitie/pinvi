@@ -304,7 +304,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0Part1({
           type="submit"
           disabled={!backfillMutation.isPending && !ready}
           {...pendingProps(backfillMutation.isPending)}
-          className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="admin-notice-cutover-backfill-submit"
         >
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />

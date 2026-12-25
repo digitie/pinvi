@@ -242,7 +242,7 @@ export default function AdminBackupPage() {
             type="button"
             onClick={createSnapshot}
             {...pendingProps(createMutation.isPending)}
-            className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50 md:mt-auto"
+            className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait md:mt-auto"
             data-testid="admin-backup-create"
           >
             {createMutation.isPending ? (

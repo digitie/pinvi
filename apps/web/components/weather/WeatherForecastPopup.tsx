@@ -243,7 +243,7 @@ function SourceFooter({
           type="button"
           onClick={onRefresh}
           {...pendingProps(loading)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:opacity-60"
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="weather-refresh"
         >
           {loading ? (

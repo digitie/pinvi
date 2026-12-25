@@ -30,6 +30,7 @@ import {
 } from '@tanstack/react-query';
 import { Ban, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const IMPORT_JOB_STATUS_OPTIONS = [
   { value: 'all', label: '작업 전체' },
@@ -884,10 +885,10 @@ function AdminProviderSyncPageSection0_1({
             type="submit"
             disabled={!cancelMutation.isPending && jobPaginationLocked}
             {...pendingProps(cancelMutation.isPending)}
-            className="inline-flex items-center gap-1 rounded-sm border border-ink bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-sm border border-ink bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-provider-job-cancel-submit"
           >
-            <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+            <PendingIcon pending={cancelMutation.isPending} icon={Ban} className="h-3.5 w-3.5" />
             취소 요청
           </button>
         </div>

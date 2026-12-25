@@ -9,6 +9,7 @@ import type { AdminSeedScenario } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
@@ -262,10 +263,10 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
               <button
                 type="submit"
                 {...pendingProps(runMutation.isPending)}
-                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
                 data-testid="admin-seed-run"
               >
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                <PendingIcon pending={runMutation.isPending} icon={Play} className="h-3.5 w-3.5" />
                 모의 실행
               </button>
             </form>

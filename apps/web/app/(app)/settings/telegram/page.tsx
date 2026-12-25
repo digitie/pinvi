@@ -8,8 +8,9 @@ import { apiClient } from '@/lib/api';
 import { pendingProps } from '@/lib/pending';
 import { ApiError, telegramApi } from '@pinvi/api-client';
 import type { TelegramTarget } from '@pinvi/schemas';
-import { BadgeCheck, Loader2, Send, Star, Trash2 } from 'lucide-react';
+import { BadgeCheck, Send, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 function targetStatus(target: TelegramTarget): string {
   if (!target.is_enabled) return '비활성';
@@ -176,11 +177,7 @@ export default function TelegramTargetsSettingsPage() {
             className={buttonClassName({ className: 'mt-7' })}
             data-testid="telegram-create"
           >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Send className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PendingIcon pending={saving} icon={Send} className="h-4 w-4" />
             연결
           </button>
         </form>
@@ -219,10 +216,14 @@ export default function TelegramTargetsSettingsPage() {
                 disabled={!(busyTargetId === t.id) && busyTargetId !== null}
                 {...pendingProps(busyTargetId === t.id)}
                 onClick={() => void onVerify(t.id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-ink hover:bg-surface-soft disabled:opacity-40 aria-disabled:opacity-40"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-ink hover:bg-surface-soft disabled:opacity-40 aria-disabled:cursor-wait"
                 data-testid={`telegram-verify-${t.telegram_chat_id}`}
               >
-                <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                <PendingIcon
+                  pending={busyTargetId === t.id}
+                  icon={BadgeCheck}
+                  className="h-4 w-4"
+                />
               </button>
               <button
                 type="button"
@@ -231,10 +232,10 @@ export default function TelegramTargetsSettingsPage() {
                 disabled={!(busyTargetId === t.id) && busyTargetId !== null}
                 {...pendingProps(busyTargetId === t.id)}
                 onClick={() => void onDelete(t.id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40 aria-disabled:opacity-40"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40 aria-disabled:cursor-wait"
                 data-testid={`telegram-delete-${t.telegram_chat_id}`}
               >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <PendingIcon pending={busyTargetId === t.id} icon={Trash2} className="h-4 w-4" />
               </button>
             </>
           )}

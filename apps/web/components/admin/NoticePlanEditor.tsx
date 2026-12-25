@@ -403,7 +403,7 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
           type="submit"
           disabled={!saveMutation.isPending && busy}
           {...pendingProps(saveMutation.isPending)}
-          className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-notice-save"
         >
           {saveMutation.isPending ? (

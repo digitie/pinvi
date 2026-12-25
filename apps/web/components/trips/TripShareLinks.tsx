@@ -127,7 +127,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
           type="button"
           onClick={() => void create()}
           {...pendingProps(creating)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           링크 만들기

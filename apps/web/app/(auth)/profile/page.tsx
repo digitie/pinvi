@@ -541,7 +541,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
             disabled={!(avatarAction === 'delete') && (!me?.has_avatar || avatarAction !== null)}
             {...pendingProps(avatarAction === 'delete')}
             onClick={(event) => requestDeleteAvatar(event.currentTarget)}
-            className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="profile-avatar-delete"
           >
             {avatarAction === 'delete' ? (

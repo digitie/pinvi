@@ -109,7 +109,7 @@ export function TripTrash() {
                   !(busyId === trip.trip_id) && (busyId != null || trip.can_restore === false)
                 }
                 {...pendingProps(busyId === trip.trip_id)}
-                className="focus-ring min-h-11 rounded-sm border border-hairline px-4 disabled:opacity-50 aria-disabled:opacity-50"
+                className="focus-ring min-h-11 rounded-sm border border-hairline px-4 disabled:opacity-50 aria-disabled:cursor-wait"
                 onClick={async () => {
                   if (busyId) return;
                   setBusyId(trip.trip_id);

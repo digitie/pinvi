@@ -159,7 +159,7 @@ function useAdminEmailsPageModel() {
             e.stopPropagation();
             resendMutation.mutate(r.email_id);
           }}
-          className="rounded-sm border border-primary px-2 py-1 text-xs text-primary disabled:opacity-50 aria-disabled:opacity-50"
+          className="rounded-sm border border-primary px-2 py-1 text-xs text-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid={`admin-email-resend-${r.email_id}`}
         >
           {resendingId === r.email_id ? '…' : '재발송'}

@@ -242,7 +242,7 @@ function HoursContent({
           onClick={onRefresh}
           disabled={!refreshing && state.status === 'loading'}
           {...pendingProps(refreshing)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:opacity-60"
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="place-info-refetch"
         >
           {refreshing ? (

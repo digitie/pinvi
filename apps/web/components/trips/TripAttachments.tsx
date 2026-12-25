@@ -25,6 +25,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { type ReactNode, use, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf';
 
@@ -351,11 +352,7 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
               : 'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
           }
         >
-          {uploading ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Upload className="h-4 w-4" aria-hidden="true" />
-          )}
+          <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
           <input
             ref={inputRef}
             type="file"
@@ -420,11 +417,7 @@ function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Mo
           title="파일 올리기"
           className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover"
         >
-          {uploading ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Upload className="h-4 w-4" aria-hidden="true" />
-          )}
+          <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
           <input
             ref={inputRef}
             type="file"
@@ -499,9 +492,13 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                   onClick={() => void download(item.attachment_id)}
                   {...pendingProps(busyId === item.attachment_id)}
                   aria-label="다운로드"
-                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
+                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
                 >
-                  <Download className="h-4 w-4" />
+                  <PendingIcon
+                    pending={busyId === item.attachment_id}
+                    icon={Download}
+                    className="h-4 w-4"
+                  />
                 </button>
                 <button
                   type="button"

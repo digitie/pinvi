@@ -791,7 +791,7 @@ function AdminUserDetailPageSection2_3({
                 }
                 {...pendingProps(avatarAction === 'delete')}
                 onClick={(event) => requestDeleteAvatar(event.currentTarget)}
-                className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
                 data-testid="admin-user-avatar-delete"
               >
                 {avatarAction === 'delete' ? (
@@ -832,7 +832,7 @@ function AdminUserDetailPageSection2_3({
             disabled={!(avatarAction === 'settings') && avatarAction !== null}
             {...pendingProps(avatarAction === 'settings')}
             onClick={onSaveAvatarSettings}
-            className="inline-flex items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-avatar-settings-save"
           >
             {avatarAction === 'settings' && (
@@ -906,7 +906,7 @@ function AdminUserDetailPageSection2_4({
             disabled={!quotaBusy && quotaReason.trim().length < 1}
             {...pendingProps(quotaBusy)}
             onClick={onSaveQuota}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-user-file-quota-save"
           >
             {quotaBusy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -1098,7 +1098,7 @@ function AdminUserDetailPageSection2_2Part0({
           }
           {...pendingProps(lifecycleBusy === 'resend-verify')}
           onClick={(event) => requestLifecycleAction('resend-verify', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-resend-verify"
         >
           {lifecycleBusy === 'resend-verify' ? (
@@ -1116,7 +1116,7 @@ function AdminUserDetailPageSection2_2Part0({
           }
           {...pendingProps(lifecycleBusy === 'force-password-reset')}
           onClick={(event) => requestLifecycleAction('force-password-reset', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-force-password-reset"
         >
           {lifecycleBusy === 'force-password-reset' ? (
@@ -1133,7 +1133,7 @@ function AdminUserDetailPageSection2_2Part0({
           }
           {...pendingProps(lifecycleBusy === 'revoke-all')}
           onClick={(event) => requestLifecycleAction('revoke-all', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-revoke-all-sessions"
         >
           {lifecycleBusy === 'revoke-all' ? (
@@ -1150,7 +1150,7 @@ function AdminUserDetailPageSection2_2Part0({
           }
           {...pendingProps(lifecycleBusy === 'reactivate')}
           onClick={(event) => requestLifecycleAction('reactivate', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-success-text px-3 text-sm font-semibold text-success-text disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-success-text px-3 text-sm font-semibold text-success-text disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-reactivate"
         >
           {lifecycleBusy === 'reactivate' ? (
@@ -1165,7 +1165,7 @@ function AdminUserDetailPageSection2_2Part0({
           disabled={!(lifecycleBusy === 'delete') && lifecycleActionDisabled('delete', viewModel)}
           {...pendingProps(lifecycleBusy === 'delete')}
           onClick={(event) => requestLifecycleAction('delete', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-error-text px-3 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-error-text px-3 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-schedule-delete"
         >
           {lifecycleBusy === 'delete' ? (
@@ -1182,7 +1182,7 @@ function AdminUserDetailPageSection2_2Part0({
           }
           {...pendingProps(lifecycleBusy === 'anonymize')}
           onClick={(event) => requestLifecycleAction('anonymize', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-anonymize"
         >
           {lifecycleBusy === 'anonymize' ? (
@@ -1293,7 +1293,7 @@ function AdminUserDetailPageSection2_2Part1({
                     }
                     {...pendingProps(sessionBusy === session.session_id)}
                     onClick={() => void onRevokeSession(session.session_id)}
-                    className="rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50 aria-disabled:opacity-50"
+                    className="rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50 aria-disabled:cursor-wait"
                     data-testid={`admin-user-session-revoke-${session.session_id}`}
                   >
                     {sessionBusy === session.session_id ? '처리 중…' : '강제 로그아웃'}

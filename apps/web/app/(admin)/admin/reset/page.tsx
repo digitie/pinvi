@@ -7,6 +7,7 @@ import { pendingProps } from '@/lib/pending';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
@@ -158,10 +159,10 @@ export default function AdminResetPage() {
             <button
               type="submit"
               {...pendingProps(resetMutation.isPending)}
-              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
               data-testid="admin-reset-run"
             >
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              <PendingIcon pending={resetMutation.isPending} icon={Play} className="h-3.5 w-3.5" />
               모의 실행
             </button>
           </form>

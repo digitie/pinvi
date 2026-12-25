@@ -10,6 +10,7 @@ import type { NoticePlan, NoticePoi, NoticePoiCreate, NoticePoiUpdate } from '@p
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Edit3, Plus, Save, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const inputClass = 'mt-0.5 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
@@ -303,10 +304,10 @@ export function NoticePoiEditor({
             type="submit"
             disabled={!createMutation.isPending && busy}
             {...pendingProps(createMutation.isPending)}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-notice-poi-add"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <PendingIcon pending={createMutation.isPending} icon={Plus} className="h-4 w-4" />
             POI 추가
           </button>
         </div>
@@ -360,10 +361,10 @@ export function NoticePoiEditor({
             type="submit"
             disabled={!updateMutation.isPending && busy}
             {...pendingProps(updateMutation.isPending)}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-notice-poi-save"
           >
-            <Save className="h-4 w-4" aria-hidden="true" />
+            <PendingIcon pending={updateMutation.isPending} icon={Save} className="h-4 w-4" />
             POI 저장
           </button>
         </form>

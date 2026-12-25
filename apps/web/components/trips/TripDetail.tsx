@@ -2590,7 +2590,7 @@ function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
         {...pendingProps(busy)}
         aria-describedby={hint ? 'trip-add-day-hint' : undefined}
         className={
-          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium aria-busy:opacity-50 ' +
+          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium aria-busy:cursor-wait ' +
           (blocked ? 'cursor-not-allowed text-muted opacity-60' : 'text-ink hover:bg-surface-soft')
         }
         data-testid="trip-add-day"

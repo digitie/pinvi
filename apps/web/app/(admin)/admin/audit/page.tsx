@@ -99,7 +99,7 @@ export default function AdminAuditPage() {
             type="button"
             onClick={onVerify}
             {...pendingProps(verifying)}
-            className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50 aria-disabled:opacity-50"
+            className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-audit-verify"
           >
             {verifying ? '검증 중…' : '이어짐 검증'}

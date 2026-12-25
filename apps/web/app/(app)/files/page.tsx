@@ -9,6 +9,7 @@ import { ApiError, authApi } from '@pinvi/api-client';
 import type { AttachmentLibraryItem } from '@pinvi/schemas';
 import { Download, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -194,9 +195,13 @@ export default function MyFilesPage() {
                     onClick={() => void download(item.attachment_id)}
                     {...pendingProps(busyId === item.attachment_id)}
                     aria-label="다운로드"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
+                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
                   >
-                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <PendingIcon
+                      pending={busyId === item.attachment_id}
+                      icon={Download}
+                      className="h-4 w-4"
+                    />
                   </button>
                   <button
                     type="button"

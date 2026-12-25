@@ -241,7 +241,7 @@ export default function DsrSettingsPage() {
               void load();
             }}
             {...pendingProps(loading)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -283,7 +283,7 @@ export default function DsrSettingsPage() {
                 aria-label={`${row.request_id} 요청 철회`}
                 {...pendingProps(pendingWithdraw === row.request_id)}
                 onClick={() => void onWithdraw(row.request_id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:opacity-50"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
               >
                 {pendingWithdraw === row.request_id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

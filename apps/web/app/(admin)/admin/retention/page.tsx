@@ -13,7 +13,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   CheckCircle2,
-  Loader2,
   PlayCircle,
   RefreshCw,
   ScrollText,
@@ -21,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const displayFormatter1 = new Intl.NumberFormat('ko-KR');
 
@@ -434,10 +434,10 @@ function RetentionReasonAction({
         disabled={!mutation.isPending && !reason.trim()}
         {...pendingProps(mutation.isPending)}
         onClick={() => mutation.mutate(run.run_id)}
-        className={`inline-flex h-10 items-center gap-2 rounded-sm px-4 text-sm font-semibold disabled:opacity-50 aria-disabled:opacity-50 ${buttonClass}`}
+        className={`inline-flex h-10 items-center gap-2 rounded-sm px-4 text-sm font-semibold disabled:opacity-50 aria-disabled:cursor-wait ${buttonClass}`}
         data-testid={testId}
       >
-        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        <PendingIcon pending={mutation.isPending} icon={ShieldCheck} className="h-4 w-4" />
         {label}
       </button>
     </div>
@@ -725,14 +725,14 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
             type="submit"
             disabled={!dryRunMutation.isPending && !dryReason.trim()}
             {...pendingProps(dryRunMutation.isPending)}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-retention-dry-run"
           >
-            {dryRunMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PendingIcon
+              pending={dryRunMutation.isPending}
+              icon={CheckCircle2}
+              className="h-4 w-4"
+            />
             모의 실행 기록
           </button>
         </form>
@@ -775,14 +775,10 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
             type="submit"
             disabled={!executeMutation.isPending && executeDisabled}
             {...pendingProps(executeMutation.isPending)}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-retention-execute"
           >
-            {executeMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PendingIcon pending={executeMutation.isPending} icon={Trash2} className="h-4 w-4" />
             실제 삭제
           </button>
         </form>

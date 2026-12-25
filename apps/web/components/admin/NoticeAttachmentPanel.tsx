@@ -13,7 +13,8 @@ import {
 } from '@pinvi/domain';
 import type { AttachmentResponse } from '@pinvi/schemas';
 import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
-import { ExternalLink, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, Paperclip, Trash2, Upload } from 'lucide-react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf';
 
@@ -21,6 +22,52 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function AttachmentRow({
+  item,
+  busy,
+  onDelete,
+}: {
+  item: AttachmentResponse;
+  busy: boolean;
+  onDelete: (item: AttachmentResponse) => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline px-3 py-2 text-sm">
+      <span className="min-w-0">
+        <span className="block truncate font-medium text-ink">{item.original_filename}</span>
+        <span className="text-xs text-muted">
+          {item.content_type} · {formatBytes(item.byte_size)}
+        </span>
+      </span>
+      {item.public_url && (
+        <a
+          href={item.public_url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`${item.original_filename} 열기`}
+          title="첨부 열기"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-hairline text-muted hover:text-ink"
+        >
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        </a>
+      )}
+      <button
+        type="button"
+        onClick={() => onDelete(item)}
+        disabled={busy}
+        className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-error-text disabled:opacity-50"
+      >
+        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        삭제
+      </button>
+    </li>
+  );
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
 }
 
 export interface NoticeAttachmentPanelProps {
@@ -78,9 +125,7 @@ export function NoticeAttachmentPanel({
       await invalidate();
     },
     onError: (err) => {
-      setError(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : '업로드 실패',
-      );
+      setError(err instanceof Error ? err.message : '업로드 실패');
     },
     onSettled: () => {
       if (inputRef.current) inputRef.current.value = '';
@@ -96,8 +141,7 @@ export function NoticeAttachmentPanel({
       setError(null);
       await invalidate();
     },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : '첨부를 삭제하지 못했습니다.'),
+    onError: (err) => setError(errorText(err, '첨부를 삭제하지 못했습니다.')),
     onSettled: () => setPendingDelete(null),
   });
 
@@ -116,11 +160,7 @@ export function NoticeAttachmentPanel({
           {title}
         </h2>
         <label className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50">
-          {uploadMutation.isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Upload className="h-4 w-4" aria-hidden="true" />
-          )}
+          <PendingIcon pending={uploadMutation.isPending} icon={Upload} className="h-4 w-4" />
           파일 올리기
           <input
             ref={inputRef}
@@ -141,10 +181,7 @@ export function NoticeAttachmentPanel({
 
       {(error || attachmentsQuery.isError) && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error ??
-            (attachmentsQuery.error instanceof ApiError
-              ? attachmentsQuery.error.message
-              : '첨부를 불러오지 못했습니다.')}
+          {error ?? errorText(attachmentsQuery.error, '첨부를 불러오지 못했습니다.')}
         </p>
       )}
 
@@ -158,40 +195,12 @@ export function NoticeAttachmentPanel({
           data-testid={poiId ? 'admin-notice-poi-attachments' : 'admin-notice-attachments'}
         >
           {items.map((item) => (
-            <li
+            <AttachmentRow
               key={item.attachment_id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline px-3 py-2 text-sm"
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium text-ink">
-                  {item.original_filename}
-                </span>
-                <span className="text-xs text-muted">
-                  {item.content_type} · {formatBytes(item.byte_size)}
-                </span>
-              </span>
-              {item.public_url && (
-                <a
-                  href={item.public_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${item.original_filename} 열기`}
-                  title="첨부 열기"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-hairline text-muted hover:text-ink"
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => setPendingDelete(item)}
-                disabled={busy}
-                className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-error-text disabled:opacity-50"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                삭제
-              </button>
-            </li>
+              item={item}
+              busy={busy}
+              onDelete={setPendingDelete}
+            />
           ))}
         </ul>
       )}

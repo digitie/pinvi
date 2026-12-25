@@ -20,6 +20,7 @@ import type { AdminCategoryMappingItem, AdminCategoryMappingUpdateRequest } from
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Edit3, RefreshCw, RotateCcw, Save, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { PendingIcon } from '@/components/PendingIcon';
 
 const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 const MARKER_COLORS = Array.from(
@@ -641,10 +642,10 @@ function AdminCategoryMappingPageSection0_0({
             type="submit"
             disabled={!updatePending && (!accessReason.trim() || !isDirty || mutationPending)}
             {...pendingProps(updatePending)}
-            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-category-save"
           >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <PendingIcon pending={updatePending} icon={Save} className="h-3.5 w-3.5" />
             저장
           </button>
           <button
@@ -652,10 +653,10 @@ function AdminCategoryMappingPageSection0_0({
             onClick={rollbackOverride}
             disabled={!rollbackPending && (!accessReason.trim() || mutationPending)}
             {...pendingProps(rollbackPending)}
-            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-category-rollback"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <PendingIcon pending={rollbackPending} icon={RotateCcw} className="h-3.5 w-3.5" />
             되돌리기
           </button>
         </div>

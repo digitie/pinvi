@@ -289,7 +289,7 @@ function useAdminAbusePageModel() {
             {...pendingProps(
               rollbackMutation.isPending && rollbackMutation.variables === row.override_id,
             )}
-            className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid={`admin-abuse-rollback-${row.override_id}`}
           >
             {rollbackMutation.isPending && rollbackMutation.variables === row.override_id ? (
@@ -575,7 +575,7 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
         <button
           type="submit"
           {...pendingProps(createMutation.isPending)}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-abuse-create"
         >
           {createMutation.isPending ? (

@@ -598,7 +598,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
         </div>
         <button
           type="submit"
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
           {...pendingProps(creating)}
           data-testid="trip-create-submit"
         >

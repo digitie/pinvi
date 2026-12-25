@@ -494,7 +494,7 @@ function WeatherRefreshButton({
         aria-label="날씨 새로고침"
         title="날씨 새로고침"
         aria-busy={busy}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
         data-testid="trip-weather-refresh"
       >
         {busy ? (

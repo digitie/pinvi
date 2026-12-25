@@ -552,7 +552,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
       <button
         type="submit"
         {...pendingProps(decisionMutation.isPending)}
-        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
+        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
         data-testid="admin-dedup-submit-verdict"
       >
         {decision === 'merged' ? (

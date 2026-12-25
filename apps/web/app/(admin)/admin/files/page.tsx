@@ -13,7 +13,7 @@ import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { ApiError, adminApi } from '@pinvi/api-client';
 import type { AdminFileStorageSettings, AttachmentLibraryItem } from '@pinvi/schemas';
-import { Download, Loader2, Save, Trash2 } from 'lucide-react';
+import { Download, Save, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 // T-356: 필터 툴바에 이어 삭제 다이얼로그까지 admin 프리미티브로 전환했다. `AdminButton`
 // 별칭은 기존 호출부를 그대로 두기 위해 유지한다(앱 공용 `Button` import는 제거됨).
@@ -36,6 +36,7 @@ import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { apiClient } from '@/lib/admin-api';
 import { pendingProps } from '@/lib/pending';
+import { PendingIcon } from '@/components/PendingIcon';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -257,9 +258,13 @@ function useAdminFilesPageModel() {
             onClick={() => void download(row.attachment_id)}
             {...pendingProps(busyId === row.attachment_id)}
             aria-label="다운로드"
-            className="rounded-sm p-2 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
+            className="rounded-sm p-2 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <PendingIcon
+              pending={busyId === row.attachment_id}
+              icon={Download}
+              className="h-4 w-4"
+            />
           </button>
           <button
             type="button"
@@ -447,14 +452,10 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
             onClick={saveSettings}
             disabled={!settingsBusy && settingsReason.trim().length < 1}
             {...pendingProps(settingsBusy)}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-file-settings-save"
           >
-            {settingsBusy ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Save className="h-4 w-4" aria-hidden="true" />
-            )}
+            <PendingIcon pending={settingsBusy} icon={Save} className="h-4 w-4" />
             저장
           </button>
         </div>

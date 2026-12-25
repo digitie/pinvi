@@ -189,7 +189,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
           <button
             type="submit"
             {...pendingProps(importMutation.isPending)}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:cursor-wait"
             data-testid="admin-notice-canonical-import-submit"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
