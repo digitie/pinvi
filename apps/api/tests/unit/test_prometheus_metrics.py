@@ -57,8 +57,10 @@ def test_prometheus_metrics_endpoint_emits_route_template_labels(
 def test_probe_responses_are_not_counted_as_requests(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """점검이 503을 받아도 서버 오류 경보가 세는 지표에는 들어가지 않는다."""
     monkeypatch.setattr(settings, "pinvi_prometheus_metrics_enabled", True)
-    default = type(settings).model_fields["pinvi_prometheus_exclude_paths"].get_default(
-        call_default_factory=True
+    default = (
+        type(settings)
+        .model_fields["pinvi_prometheus_exclude_paths"]
+        .get_default(call_default_factory=True)
     )
     monkeypatch.setattr(settings, "pinvi_prometheus_exclude_paths", default)
     app = FastAPI()
