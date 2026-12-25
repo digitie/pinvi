@@ -160,8 +160,8 @@ export function VWorldMap({
   return (
     <>
       <DynamicVWorldMap
-        onBasemapStatus={onBasemapStatus}
         {...props}
+        onBasemapStatus={props.onBasemapStatus ?? onBasemapStatus}
         errorFallback={errorFallback}
         loadTimeoutMs={loadTimeoutMs}
         loadingSkeleton={loadingSkeleton}

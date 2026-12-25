@@ -6,7 +6,7 @@ requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
 
 dependencies = [
-  "kor-travel-common[http,ops,web] @ git+https://github.com/digitie/kor-travel-common.git@2580ed42f08d5945f4e1ebc45ff9ff69bedc0b29#subdirectory=packages/py/kor-travel-common",
+  "kor-travel-common[http,ops,web] @ git+https://github.com/digitie/kor-travel-common.git@7f6f163744504348d6eaf96652534814764de77f#subdirectory=packages/py/kor-travel-common",
   "python-enckc-api @ git+https://github.com/digitie/python-enckc-api.git@2fb889f0048ee1179babeb8cc8b12b463e0b042b",
   "fastapi==0.168.4",
   "uvicorn[standard]==0.58.0",

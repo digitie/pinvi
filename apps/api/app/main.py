@@ -17,6 +17,7 @@ from kortravelcommon.service_tokens import service_key_problems
 
 from app import __version__
 from app.api.v1 import api_router
+from app.api.v1.admin.ops import collections_warm_lifespan
 from app.api.v1.telegram_planner import planner_keys
 from app.clients.kakao_local import kakao_local_client_lifespan
 from app.clients.kor_travel_forest import kor_travel_forest_client_lifespan
@@ -113,6 +114,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         ops_live_lifespan(app),
         # Dagster GraphQL client(프로세스 수명)와 브리지 leader task(§6.1) — live hub 뒤에 연다(휘발 run 로그).
         ops_dagster_lifespan(app),
+        # Dagster client가 열린 뒤에 둔다.
+        collections_warm_lifespan(app),
         kor_travel_map_client_lifespan(app),
         kor_travel_map_admin_client_lifespan(app),
         feature_request_service_client_lifespan(app),

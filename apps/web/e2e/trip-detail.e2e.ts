@@ -1,3 +1,4 @@
+import { coveredBy, expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 import { expect, test, type Locator, type Page } from './fixtures';
 import {
   clickDayRename,
@@ -2267,6 +2268,70 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
   await label.click();
   await expect(legend).toHaveAttribute('data-marker-selected', 'true');
 });
+
+test('여행 지도 묶음을 누르면 패널을 비켜 확대한 뒤 보이는 지점을 알린다', async ({ page }) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  const coords = [
+    { lon: 128.73, lat: 36.57 },
+    { lon: 128.75, lat: 36.57 },
+    { lon: 126.9, lat: 35.1 },
+  ];
+  await mockTripDetailRoutes(page, {
+    ...TRIP_VIEW,
+    days: [
+      {
+        ...BASE_MARKER_DAY,
+        pois: coords.map((coord, index) => ({ ...LONG_PANEL_POIS[index]!, feature: { coord } })),
+      },
+    ],
+  });
+  await stubTilesInCanvasMode(page);
+  await page.goto(`/trips/${tripId}`);
+  const cluster = page.locator('.maplibregl-marker[data-is-cluster="true"]').first();
+  await expect(cluster).toBeVisible({ timeout: 20_000 });
+  await cluster.click();
+  // 왼쪽 패널만큼 비켜 옮겨도 지도가 멈춘 자리를 알아본다.
+  await expect(page.getByTestId('map-zoom-announcement').getByRole('status')).toContainText(
+    /지점 [1-9]/,
+    { timeout: 15_000 },
+  );
+  await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+});
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`바탕지도 중단 안내는 여행 상세에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await cutBasemap(page);
+    await mockTripDetailRoutes(page, TRIP_VIEW);
+    await page.goto(`/trips/${tripId}`);
+    await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 30_000 });
+    const clear = (state: string) =>
+      expectNoticeClear(page, '[data-testid="trip-map-overlay-stack"]', `여행상세-${state}`);
+
+    if (viewport.width < 1024) {
+      // 목록 시트는 전체 높이로 시작해 지도를 덮는다. 줄이면 안내가 그대로 있다.
+      await expect(page.getByRole('button', { name: '패널 줄이기' })).toBeVisible();
+      expect(await coveredBy(page)).not.toEqual([]);
+      await page.getByRole('button', { name: '패널 줄이기' }).click();
+      await clear('절반');
+      await page.getByTestId('trip-view-switch').click();
+      await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+      await clear('닫힘');
+    } else {
+      await clear('패널');
+      await page.getByTestId('trip-poi-list').getByText('해운대 해수욕장').first().click();
+      await expect(page.getByRole('button', { name: '장소 정보 닫기' })).toBeVisible();
+      await clear('패널과상세');
+    }
+  });
+}
 
 test('마커 아이콘은 텍스트 대신 아이콘 칩으로 고르고 custom_marker_icon으로 저장한다', async ({
   page,

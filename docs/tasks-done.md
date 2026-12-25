@@ -1,5 +1,11 @@
 # tasks-done.md — 완료·아카이브
 
+## 2026-12-25 — T-COMMON-113 · T-COMMON-114 (#975)
+
+- [x] T-COMMON-113 — kor-travel-common Python 1.13.1과 UI·tokens·toast 1.11.1을 채택해 배포했다. 운영자는 자기 작업 기록만 보고
+  관리자는 모두 본다.
+- [x] T-COMMON-114 — kor-travel-common Python 1.14.1과 UI·tokens·toast 1.12.1을 채택해 배포했다(#975).
+
 ## 2026-12-24 — T-ADMIN-LOGIN-RETENTION
 
 - [x] T-ADMIN-LOGIN-RETENTION — 관리자 로그인 기록을 1년 보관한다. 1년이 지난 기록은 보존기한 파기(ADR-083)의 대상이 된다.

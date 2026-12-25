@@ -50,7 +50,8 @@ OPS_ROLES = frozenset({"admin", "operator"})
 ADMIN_ONLY = frozenset({"admin"})
 MUTE_DEFAULT_HOURS = 24
 MEMO_MAX = 500
-CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})  # common `dagster_ops._CANCELABLE`
+# common `dagster_ops._CANCELABLE`. 외부 작업을 기다리며 멈춘 실행(`SUSPENDED`)도 취소할 수 있다.
+CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED", "SUSPENDED"})
 
 
 @dataclass(frozen=True)
@@ -79,9 +80,12 @@ ACTIONS: Mapping[str, Spec] = {
 }
 
 
-def access(actor: str, scopes: frozenset[str], roles: frozenset[str]) -> ActionAccess:
+def access(
+    actor: str, scopes: frozenset[str], roles: frozenset[str], *, name: str | None = None
+) -> ActionAccess:
     return ActionAccess(
         actor=actor,
+        actor_name=name,
         scopes=scopes,
         actions=frozenset(name for name, spec in ACTIONS.items() if roles & spec.roles),
         # 운영자는 자기 작업 기록만, 관리자는 모든 계정의 기록을 본다.

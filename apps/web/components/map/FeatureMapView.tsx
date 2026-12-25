@@ -11,7 +11,15 @@ import type {
 import { useShelters } from '@/lib/mobility';
 import { Marker as ShelterMarker } from './vworldPrimitives';
 import { MobilityPanel, MobilitySearch } from './MobilitySearch';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
@@ -37,6 +45,7 @@ import {
   type MapLibreMap,
   type MapMouseEvent,
 } from '@/components/map/vworldPrimitives';
+import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import { isAbortError } from '@/lib/abort';
 import {
   ClientClusterBubble,
@@ -46,6 +55,7 @@ import {
 import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
+import { copyText } from '@kor-travel/ui/share-text';
 import {
   explorePointFromFeature,
   explorePointFromSearch,
@@ -798,11 +808,10 @@ function useFeatureMapViewModel({
   const copyCoord = useCallback(
     async (lat: number, lon: number) => {
       const text = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-      try {
-        await navigator.clipboard?.writeText(text);
+      if (await copyText(text)) {
         setNotice(null);
         showHint(`좌표 복사됨: ${text}`);
-      } catch {
+      } else {
         // 복사하지 못하면 직접 옮겨 적을 수 있게 남겨 둔다.
         setNotice(`좌표: ${text}`);
       }
@@ -984,6 +993,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     };
   }, [points, viewedStation]);
   const hiddenLabels = useHiddenLabels(singlePoints, clusteredPoints, viewModel.mapZoom ?? 0);
+  const basemap = useMapBasemap();
   const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick);
   // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청 2026-11-17 "탐색지도의 마커도
   // 여행과 동일하게".
@@ -1021,7 +1031,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           className="relative min-h-0 flex-1 [--map-inset:12px] has-data-[docked=true]:[--map-inset:384px]"
           data-map-fit-boundary=""
         >
-          <FeatureMapViewView0Part0 viewModel={viewModel} />
+          <FeatureMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
 
           {/* 지도는 상자를 **절대 위치로** 채운다 — 부모 높이가 min-height로만 정해지면 `h-full`이 풀리지
               않아 360px(min-h)에서 멈췄다(2026-11-02 prod e2e: 데스크톱 지도 아래 절반 이상이 비었다).
@@ -1033,6 +1043,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           <MapMarkerSkipLink targetId={MARKER_SKIP_TARGET_ID} />
           <div className="absolute inset-0 max-sm:[&_.maplibregl-ctrl-top-right]:top-[6.75rem]!">
             <VWorldMap
+              onBasemapStatus={basemap.onBasemapStatus}
               apiKey={apiKey}
               center={camera.center}
               zoom={camera.zoom}
@@ -1259,7 +1270,13 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
   );
 }
 
-function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
+function FeatureMapViewView0Part0({
+  viewModel,
+  basemapNotice,
+}: {
+  viewModel: FeatureMapViewView0Model;
+  basemapNotice: ReactNode;
+}) {
   const {
     handleSearchSelect,
     getSearchBias,
@@ -1382,6 +1399,15 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           onOpenTransportDetail={openTransportDetail}
           className={`sm:w-80 ${belowChips}`}
         />
+        {/* 공용 자리(지도 왼쪽 아래)는 장소 상세가 덮는다. 이 스택은 상세를 비켜 선다. */}
+        {basemapNotice && (
+          <div
+            className={`map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0 ${belowChips}`}
+            data-map-overlay=""
+          >
+            {basemapNotice}
+          </div>
+        )}
       </div>
       {/* 오른쪽 아래, 축척 막대·출처 표기(아래 ~80px) 위 — 여행 지도와 같은 자리(구글·네이버 지도의 내 위치 버튼).
           전체 화면에서 bottom-4/10이면 축척 막대와 겹쳤다. */}

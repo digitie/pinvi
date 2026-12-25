@@ -271,7 +271,11 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <section className="min-h-[460px]" aria-label="여행 지도">
+        {/* 좁은 지도에서는 바탕지도 중단 안내가 오른쪽 아래 축척 막대를 덮지 않게 그 위로 올린다. */}
+        <section
+          className="min-h-[460px] max-sm:[--kt-basemap-bottom:5.25rem]"
+          aria-label="여행 지도"
+        >
           <TripMapView
             apiKey={VWORLD_API_KEY}
             points={mapPoints}

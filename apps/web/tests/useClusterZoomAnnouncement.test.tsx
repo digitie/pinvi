@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
-import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
+import { shiftedCenter, useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 
 function setup() {
   vi.useFakeTimers();
@@ -17,7 +17,12 @@ function setup() {
     getContainer: () => root,
     getCenter: () => ({ lng: 127, lat: 37 }),
     getZoom: () => 12,
-    getBounds: () => ({ getWest: () => 126, getSouth: () => 36, getEast: () => 128, getNorth: () => 38 }),
+    getBounds: () => ({
+      getWest: () => 126,
+      getSouth: () => 36,
+      getEast: () => 128,
+      getNorth: () => 38,
+    }),
     stop: vi.fn(),
     isMoving: () => false,
     once: (name: string, fn: EventListener) => events.addEventListener(name, fn, { once: true }),
@@ -27,7 +32,8 @@ function setup() {
   const { result, unmount } = renderHook(() => useClusterZoomAnnouncement());
   const live = render(result.current.announcement);
   return {
-    canvas, unmount,
+    canvas,
+    unmount,
     marker(kind: string, x = 1) {
       const el = document.createElement('div');
       el.setAttribute('role', 'button');
@@ -44,9 +50,14 @@ function setup() {
         fail: () => act(() => result.current.cancel(token)),
       };
     },
-    move: (name = 'moveend') => act(() => { events.dispatchEvent(new Event(name)); }),
+    move: (name = 'moveend') =>
+      act(() => {
+        events.dispatchEvent(new Event(name));
+      }),
     status() {
-      act(() => { vi.advanceTimersByTime(80); });
+      act(() => {
+        vi.advanceTimersByTime(80);
+      });
       live.rerender(result.current.announcement);
       return screen.getByRole('status');
     },
@@ -98,5 +109,19 @@ describe('useClusterZoomAnnouncement', () => {
     if (reason === 'pan') view.move('movestart');
     req.success();
     expect(view.status().textContent).toBe('');
+  });
+});
+
+describe('shiftedCenter', () => {
+  it('오른쪽으로 비키면 지도 가운데는 그만큼 서쪽이다', () => {
+    const [lng, lat] = shiftedCenter([127, 37], 12, [200, 0], 0);
+    expect(lng).toBeCloseTo(127 - (200 * 360) / (512 * 2 ** 12), 9);
+    expect(lat).toBeCloseTo(37, 9);
+  });
+
+  it('동쪽이 위인 지도에서 오른쪽으로 비키면 가운데는 북쪽이다', () => {
+    const [lng, lat] = shiftedCenter([127, 37], 12, [200, 0], 90);
+    expect(lng).toBeCloseTo(127, 9);
+    expect(lat).toBeGreaterThan(37.01);
   });
 });

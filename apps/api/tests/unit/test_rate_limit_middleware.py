@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import datetime, tzinfo
 
 import pytest
 from fastapi import FastAPI, Request
@@ -25,6 +26,19 @@ from app.middleware.rate_limit import (
 USER_ID = "00000000-0000-0000-0000-000000000101"
 FRONT = "10.0.0.1"
 VISITOR = "1.1.1.1"
+
+
+@pytest.fixture(autouse=True)
+def _one_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """횟수는 실제 시각의 1분 창으로 센다. 시험 도중 분이 바뀌어도 한 창에서 세게 시각을 멈춘다."""
+    started = datetime.now().astimezone()
+
+    class Stopped(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]
+            return started.astimezone(tz)
+
+    monkeypatch.setattr("app.middleware.rate_limit.datetime", Stopped)
 
 
 @pytest.fixture(autouse=True)

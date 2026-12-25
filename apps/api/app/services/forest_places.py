@@ -82,7 +82,7 @@ LOOKUP_SECONDS: Final = 2.0
 @dataclass(frozen=True, slots=True)
 class Lookup:
     places: Mapping[str, SourcePlace]
-    #: 원천이 답하지 않아 그 원천의 장소인지 알 수 없는 번호.
+    #: 원천이 답하지 않아 그 원천의 장소인지 알 수 없는 번호. 종료된 기록을 찾았지만 같은 곳의 남은 기록을 읽지 못한 번호도 든다.
     unsure: frozenset[str] = frozenset()
 
 
@@ -125,7 +125,8 @@ class ForestPlaces:
 
         `saved`는 옛 글자 번호(`f_…`)와 함께 저장해 둔 UUID다. forest는 UUID만 안다.
         보관한 지 오래된 값은 다시 묻고, 묻지 못하면 그 값을 그대로 쓴다. 답은 묶음마다 바로 기억해, 번호가 많은 여행도 다시 열 때는
-        남은 것만 묻는다. 원천에서 빠진 옛 기록은 같은 곳의 남은 기록으로 바꿔 준다. 그 기록을 읽지 못하면 옛 기록을 그대로 준다.
+        남은 것만 묻는다. 원천에서 빠진 옛 기록은 같은 곳의 남은 기록으로 바꿔 준다. 그 기록을 읽지 못하면 옛 기록을 주고 `unsure`에도
+        적는다. 종료됐다고 단정하지 않는다.
         """
         saved = saved or {}
         numbers = {
@@ -147,7 +148,10 @@ class ForestPlaces:
             if entry is None:
                 unsure.add(key)
             elif entry[1] is not None:
-                shown = self._cache.get(self._left_as(number) or number, entry)[1]
+                kept = self._cache.get(self._left_as(number) or number)
+                if kept is None:
+                    unsure.add(key)
+                shown = kept[1] if kept else None
                 places[key] = shown if shown and shown.retired_at is None else entry[1]
         return Lookup(places, frozenset(unsure) if failed else frozenset())
 
@@ -544,6 +548,8 @@ async def read_feature_with_same_places(
             merged = (
                 overlay(feature, place, feature_id) if feature else to_feature(place, feature_id)
             )
+            if feature_id in found.unsure:
+                merged["closed_on"] = None
             return merged, await others if others else SamePlaces()
         finally:
             if others:

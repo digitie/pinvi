@@ -62,6 +62,7 @@ class FakeShared:
             "runId": RUN_ID,
             "pipelineName": JOBS[KASI],
             "status": "SUCCESS",
+            "creationTime": now - 65,
             "startTime": now - 60,
             "endTime": now - 30,
             "allPools": [],

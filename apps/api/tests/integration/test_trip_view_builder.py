@@ -1055,6 +1055,8 @@ async def test_saved_forest_places_open_by_their_old_number(
             },
         }
         ids = request.url.params.get_list("id")
+        if down == "남은 기록만" and shown in ids:
+            return httpx.Response(502, text="down")
         return httpx.Response(
             200, json={"items": [{"requested_id": key, "place": known.get(key)} for key in ids]}
         )
@@ -1103,6 +1105,10 @@ async def test_saved_forest_places_open_by_their_old_number(
 
         first = await view()
         requested = set(client.requested)
+        # 앞에서 읽어 둔 것이 없을 때의 일이라 새로 만든다.
+        down = "남은 기록만"
+        forest = ForestPlaces(KorTravelForestClient(http, service_token="fixture"))
+        partial = await view()
         down = None
         # 못 읽은 결과가 캐시에 남지 않아 forest가 돌아오면 바로 보인다.
         second = await view()
@@ -1112,6 +1118,11 @@ async def test_saved_forest_places_open_by_their_old_number(
     states = {key: poi["feature_resolution_state"] for key, poi in pois.items()}
     assert states[restaurant] == "found"
     assert pois[restaurant]["title"] == "식당"
+    # 남은 기록만 읽지 못한 곳은 종료됐다고 하지 않는다.
+    unread = {
+        poi["feature_id"]: poi["feature_resolution_state"] for poi in partial["days"][0]["pois"]
+    }
+    assert (unread[camp], unread[ended], unread[merged]) == ("found", "retired", "unverified")
     recovered = {
         poi["feature_id"]: poi["feature_resolution_state"] for poi in second["days"][0]["pois"]
     }

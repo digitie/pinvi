@@ -807,10 +807,7 @@ function TransportSource({ loaded }: { loaded: Loaded }) {
     </div>
   );
 }
-function Contact({
-  address,
-  phone,
-}: Pick<TransportDetailDialogView1Model, 'address' | 'phone'>) {
+function Contact({ address, phone }: Pick<TransportDetailDialogView1Model, 'address' | 'phone'>) {
   if (!address && !phone) return null;
   return (
     <dl>

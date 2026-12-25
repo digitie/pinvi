@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -63,7 +64,7 @@ def console(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     app = FastAPI()
     app.include_router(ops.router)
     store = create_autospec(ActionStore, instance=True)
-    user = SimpleNamespace(admin_id="owner", roles=frozenset({"admin"}))
+    user = SimpleNamespace(admin_id="owner", username="관리자", roles=frozenset({"admin"}))
     ctx = SimpleNamespace(
         app=app,
         user=user,
@@ -245,12 +246,15 @@ def test_failure_submission_preserves_signature_and_original_fingerprint_body(
         target_kind="signature",
         result="accepted",
         http_status=200,
+        effect={"actor_name": "관리자"},
     )
     target = {"kind": "signature", "id": RUN}
     body = {"action": "failure.mute", "target": target, "reason": "공급자 점검 중"}
     with TestClient(console.app) as client:
         result = client.post(BASE, json=body, headers={"Idempotency-Key": KEY})
         assert result.status_code == 200 and result.json()["data"]["target"] == target
+        assert "effect" not in result.json()["data"]  # 이름만 있으면 결과가 없는 것과 같다.
+    assert console.store.begin.await_args.kwargs["actor_name"] == "관리자"
     stored = console.store.begin.await_args.kwargs["body"]
     assert stored["target"] == target and stored["params"] == {}
     assert console.execute.await_args.args[0].params == {"hours": 24}
@@ -339,3 +343,52 @@ async def test_recovery_ignores_swapped_run(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(pipe, "dagster", read)
     assert await actions.probe(_record()) is None
     read.assert_awaited_once_with("KtOpsRunDetail", {"runId": RUN})
+
+
+@pytest.mark.parametrize(
+    ("expired", "shown"), [(True, ("done", "unknown")), (False, ("in_progress", None))]
+)
+def test_history_shows_who_acted_and_ends_a_lost_action(
+    console: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    expired: bool,
+    shown: tuple[str, str | None],
+) -> None:
+    record = replace(
+        console.record,
+        state="in_progress",
+        result=None,
+        effect={"actor_name": "관리자"},
+        lease_expired=expired,
+    )
+    monkeypatch.setattr(actions, "history", AsyncMock(return_value=([record], None)))
+    with TestClient(console.app) as client:
+        found = client.get(BASE, params={"target_kind": "run", "target_id": RUN}).json()
+    (item,) = found["data"]["items"]
+    assert (item["state"], item.get("result"), item["actor_name"]) == (*shown, "관리자")
+    assert "effect" not in item
+
+
+async def test_collections_are_read_ahead_without_holding_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def warm() -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(ops, "_collection_console", lambda _app: SimpleNamespace(warm=warm))
+    monkeypatch.setattr(ops_dagster.state, "bridge_executor", object())
+    async with ops.collections_warm_lifespan(FastAPI()):
+        await asyncio.wait_for(started.wait(), 1)
+    assert stopped.is_set()
+
+    started.clear()
+    monkeypatch.setattr(ops_dagster.state, "bridge_executor", None)
+    async with ops.collections_warm_lifespan(FastAPI()):
+        await asyncio.sleep(0)
+    assert not started.is_set()
