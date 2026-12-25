@@ -243,15 +243,17 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
       route.fulfill({
         json: {
           data: {
-            // 데이터 묶음이 여럿이어도 제공처는 한 번만 나온다.
-            items: ['visitkorea', 'python-mois-api', 'visitkorea'].map((provider, index) => ({
-              provider_dataset_id: index + 1,
-              provider,
-              dataset_key: `dataset-${index}`,
-              sync_scope: 'default',
-              operation_key: null,
-              status: 'ok',
-            })),
+            // 데이터 묶음이 여럿이어도 제공처는 한 번만 나온다. visitkorea는 받기를 그만둬 문제에만 있다.
+            items: ['python-mois-api', 'python-kma-api', 'python-mois-api'].map(
+              (provider, index) => ({
+                provider_dataset_id: index + 1,
+                provider,
+                dataset_key: `dataset-${index}`,
+                sync_scope: 'default',
+                operation_key: null,
+                status: 'ok',
+              }),
+            ),
             total: 3,
             schedule_source_status: 'ok',
           },
@@ -364,6 +366,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
   await page.getByTestId('admin-integrity-severity').selectOption('critical');
   await expect(page.getByTestId('admin-integrity-provider').locator('option')).toHaveText([
     '제공처 전체',
+    'python-kma-api',
     'python-mois-api',
     'visitkorea',
   ]);

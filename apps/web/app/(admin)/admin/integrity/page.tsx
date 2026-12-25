@@ -105,13 +105,25 @@ export default function AdminIntegrityPage(...args: Parameters<typeof useAdminIn
   return null;
 }
 
-/** Map은 제공처 이름이 똑같을 때만 찾으므로 적지 않고 Map이 아는 이름에서 고른다. */
-function ProviderSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/**
+ * Map은 제공처 이름이 똑같을 때만 찾으므로 적지 않고 Map이 아는 이름에서 고른다. 받기를 그만둔 제공처의 옛 문제도
+ * 고를 수 있게 지금 보이는 문제의 제공처(`seen`)와 고른 값을 더한다.
+ */
+function ProviderSelect({
+  value,
+  seen,
+  onChange,
+}: {
+  value: string;
+  seen: (string | null)[];
+  onChange: (value: string) => void;
+}) {
   const query = useQuery({
     queryKey: queryKeys.admin.providerSync({}),
     queryFn: () => adminApi(apiClient).listProviderSync(),
   });
-  const names = [...new Set((query.data?.items ?? []).map((item) => item.provider))].sort();
+  const known = (query.data?.items ?? []).map((item) => item.provider);
+  const names = [...new Set([...known, ...seen, value])].filter((name) => !!name).sort();
   return (
     <NativeSelect
       id="admin-integrity-provider-filter"
@@ -123,7 +135,7 @@ function ProviderSelect({ value, onChange }: { value: string; onChange: (value: 
         {query.isError ? '제공처 목록을 받지 못했습니다' : '제공처 전체'}
       </NativeSelectOption>
       {names.map((name) => (
-        <NativeSelectOption key={name} value={name}>
+        <NativeSelectOption key={name} value={name ?? ''}>
           {name}
         </NativeSelectOption>
       ))}
@@ -525,6 +537,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
         <FilterField htmlFor="admin-integrity-provider-filter" label="제공처">
           <ProviderSelect
             value={provider}
+            seen={(issuesQuery.data?.items ?? []).map((item) => item.provider)}
             onChange={(next) => {
               setProvider(next);
               resetIssueCursor();
