@@ -343,6 +343,37 @@ async def test_list_admin_features_rejects_retired_status_sort_key(
     assert fake.list_kwargs is None
 
 
+async def test_list_admin_features_takes_only_instants_with_an_offset(
+    client: Any, session_factory: Any, auth_cookies: Any
+) -> None:
+    """offset 없는 시각은 Map도 거절한다. 여기서 막고 Map을 부르지 않는다."""
+    admin_id = await _create_user(
+        session_factory, email="admin@example.com", roles=["user", "operator"]
+    )
+    fake = _FakeAdminClient()
+    _override(fake)
+    try:
+        for field in ("updated_from", "updated_to"):
+            resp = await client.get(
+                "/admin/features",
+                params={field: "2026-12-01T09:00:00"},
+                cookies=auth_cookies(str(admin_id)),
+            )
+            assert resp.status_code == 422, resp.text
+            assert fake.list_kwargs is None
+        resp = await client.get(
+            "/admin/features",
+            params={"updated_from": "2026-12-01T09:00:00+09:00"},
+            cookies=auth_cookies(str(admin_id)),
+        )
+    finally:
+        _clear()
+
+    assert resp.status_code == 200, resp.text
+    assert fake.list_kwargs is not None
+    assert fake.list_kwargs["updated_from"] == "2026-12-01T09:00:00+09:00"
+
+
 async def test_list_admin_features_exposes_three_state_axes_without_status(
     client: Any, session_factory: Any, auth_cookies: Any
 ) -> None:
