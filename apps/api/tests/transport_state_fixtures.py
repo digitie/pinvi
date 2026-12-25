@@ -133,7 +133,7 @@ _INCIDENT: dict[str, Any] = {
     "kind": "notice",
     "category": "99000000",
     "marker_icon": "roadblock",
-    "marker_color": "P-13",
+    "marker_color": "P-01",
     "title": "경부선 사고",
     "notice_type": "highway_incident",
     "natural_key": "INC-1",
