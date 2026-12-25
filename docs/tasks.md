@@ -45,11 +45,11 @@
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
 - [/] T-COMMON-115 — kor-travel-common Python 1.15.0(제작 커밋 `7f6f163744504348d6eaf96652534814764de77f`)과 UI·tokens 1.13.1(제작 커밋 `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`)을 채택한다. PR #976 병합(`34a05598`). 남은 것: 배포 → 아이폰 Safari에서 시트를 미는 동작 확인.
 - [/] T-COMMON-116 — kor-travel-common 다음 버전(Python 1.16.0, UI·tokens 1.14.0)을 채택한다. 화면 규칙 위반과 OpenAPI 규약 차이를 함께 정리한다. Claude, `claude/common-ui-1-14`. 남은 것: 묶음과 Map·forest·weather 명세 사본 반영 → 전체 시험 → 리뷰 → 병합 → 배포.
-- [ ] T-ADMIN-POI-MAP-POPUP — 관리자 장소 지도의 휴대폰 폭에서 장소 이름 창이 "일반 지도" 선택 단추를 일부 가린다. 겹치지 않게 한다.
-- [ ] T-SHEET-SWIPE-TEST — `trip-list-sheet.e2e.ts`의 "상세를 미는 도중 화면이 넓어져도 X로 닫힌다"가 UI 1.13.0에서 실패하는지 확인한다. 화면을 넓히기 전에 상세의 `style.transform`이 `translateY(...)`인지도 본다.
-- [ ] T-NOTICE-TEST-SCROLL — `expectNoticeClear`가 안내까지 화면을 내린 뒤 재는 것을 관리자 장소 창에서만 하게 한다. 다른 지도에서는 안내가 첫 화면에 있는지도 함께 확인한다.
-- [ ] T-TELEGRAM-STOP-DUPLICATE — 텔레그램이 메시지를 받은 뒤 결과를 DB에 적기 전에 API가 멈추면, 보내던 한 조각이 다시 간다(`telegram_notifications.py`의 `process_one`). 고칠 방향의 예: 멈출 때 새 조각을 집지 않고, 보내던 조각의 결과까지 적은 뒤 끝낸다. 코드로만 확인했고 재현은 하지 않았다.
-- [ ] T-OPS-LEASE-DISPLAY — 결과를 적지 못하고 시한이 지난 운영 동작을 개요의 최근 동작(`ops_console_pipeline.py`)과 감사 로그(`ops_console_read.py`)에서도 동작 이력처럼 "결과 모름"으로 보인다. 지금은 개요에 나오지 않고 감사 로그에는 진행 중으로 나온다.
+- [/] T-ADMIN-POI-MAP-POPUP — 관리자 장소 지도의 휴대폰 폭에서 장소 이름 창이 "일반 지도" 선택 단추를 일부 가린다. 겹치지 않게 한다. **PR #978에서 고침**: 이름 창이 핀을 피해 지도 안에 선다. 병합하면 닫는다.
+- [/] T-SHEET-SWIPE-TEST — `trip-list-sheet.e2e.ts`의 "상세를 미는 도중 화면이 넓어져도 X로 닫힌다"가 UI 1.13.0에서 실패하는지 확인한다. 화면을 넓히기 전에 상세의 `style.transform`이 `translateY(...)`인지도 본다. **PR #978에서 고침**: UI 1.13.0에서 실패, 1.13.1에서 통과. 병합하면 닫는다.
+- [/] T-NOTICE-TEST-SCROLL — `expectNoticeClear`가 안내까지 화면을 내린 뒤 재는 것을 관리자 장소 창에서만 하게 한다. 다른 지도에서는 안내가 첫 화면에 있는지도 함께 확인한다. **PR #978에서 고침**: 관리자 장소 창에서만 화면을 내린다. 병합하면 닫는다.
+- [/] T-TELEGRAM-STOP-DUPLICATE — 텔레그램이 메시지를 받은 뒤 결과를 DB에 적기 전에 API가 멈추면, 보내던 한 조각이 다시 간다(`telegram_notifications.py`의 `process_one`). 고칠 방향의 예: 멈출 때 새 조각을 집지 않고, 보내던 조각의 결과까지 적은 뒤 끝낸다. 코드로만 확인했고 재현은 하지 않았다. **PR #978에서 고침**: 멈출 때 보내던 조각의 결과까지 적는다. 강제 종료나 DB 장애는 여전히 한 조각이 다시 갈 수 있다. 병합하면 닫는다.
+- [/] T-OPS-LEASE-DISPLAY — 결과를 적지 못하고 시한이 지난 운영 동작을 개요의 최근 동작(`ops_console_pipeline.py`)과 감사 로그(`ops_console_read.py`)에서도 동작 이력처럼 "결과 모름"으로 보인다. 지금은 개요에 나오지 않고 감사 로그에는 진행 중으로 나온다. **PR #978에서 고침**: 개요, 감사 로그, 요청 흐름이 "결과 모름"으로 보인다. 병합하면 닫는다.
 - [ ] T-MAP-OUT-OF-AREA-HINT — 탐색 지도를 국내 밖에서 열면 나오는 "국내 서비스 범위 밖" 안내가 가끔 바로 사라진다. 원인은 아직 모른다. 지도가 자리를 잡는 움직임이 안내를 지우는지(`useExploreFilterChips`의 `dismissChipHint`)부터 본다. 채택 전 코드에서도 같다.
 - [ ] T-ADMIN-LOGIN — 관리자 로그인 분리(ADR-089, [설계](architecture/admin-login.md)). ① 공용 여러 계정 로그인 적용과 전환 ② 관리 화면을 별도 주소로. Claude, `claude/admin-login`.
 - [ ] **T-EXPO-RN-0882**: Expo SDK 58 patch가 `react-native` 0.88.2를 기대한다. Common `frontend-dependencies.json`이 0.88.2를 승격하면 `apps/mobile/package.json`의 `expo.install.exclude`에서 `react-native`를 빼고 root·mobile 핀·`scripts/check-mobile-styling.mjs`를 올린다(2026-12-12 Expo 정렬 PR).
