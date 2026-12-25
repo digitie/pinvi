@@ -115,7 +115,7 @@ interface EvidenceField {
 function ContractLabel({ label, field }: { label: string; field: string }) {
   return (
     <>
-      {label} <span className="font-mono text-[11px] font-normal text-muted-soft">({field})</span>
+      {label} <span className="font-mono text-2xs font-normal text-muted-soft">({field})</span>
     </>
   );
 }
