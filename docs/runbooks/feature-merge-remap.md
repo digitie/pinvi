@@ -70,7 +70,7 @@ docker exec <pinvi-api-container> python -m app.commands.feature_merge_remap --r
 | 이름 | 뜻 | 되돌리나 |
 | --- | --- | --- |
 | `restorable` | 옮긴 뒤 그대로다 | 되돌린다 |
-| `edited` | 장소는 그대로인데 메모, 차례 등을 고쳤다 | 그대로 둔다 |
+| `edited` | 장소는 그대로인데 메모, 차례 등을 고쳤다 | 장소 참조만 되돌린다. 고친 내용은 그대로다 |
 | `moved_on` | 다른 장소로 바뀌었다 | 그대로 둔다 |
 | `deleted` | 지웠다 | 그대로 둔다 |
 | `already_restored` | 이미 앞 값이다 | 할 일이 없다 |

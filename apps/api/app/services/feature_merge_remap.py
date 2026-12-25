@@ -5,7 +5,7 @@ Map은 합쳐서 내린 장소를 ``retired``라고만 답하므로 저장한 �
 다른 점은 옛 장소 여럿이 같은 새 장소로 갈 수 있다는 것뿐이다.
 
 되돌리기는 옮길 때 남긴 감사 기록만 쓴다. 처음부터 새 장소를 가리키던 행은 기록이 없어 건드리지 않고, 그사이
-고치거나 지운 행은 그대로 두고 수만 알린다. 안내서: ``docs/runbooks/feature-merge-remap.md``.
+다른 장소로 바꾸거나 지운 행은 그대로 두고 수만 알린다. 메모나 차례를 고친 행은 고친 내용을 두고 장소 참조만 되돌린다. 안내서: ``docs/runbooks/feature-merge-remap.md``.
 """
 
 from __future__ import annotations
@@ -201,9 +201,9 @@ async def rollback_merge_remap(
         row = rows.get(uuid.UUID(record.resource_id or ""))
         outcome = _rollback_outcome(row, before, after)
         report.counts[outcome] += 1
-        if outcome in {"edited", "moved_on", "deleted"}:
+        if outcome in {"moved_on", "deleted"}:
             report.skipped.append(f"{outcome}:{record.resource_type}:{record.resource_id}")
-        if outcome != "restorable" or row is None or not apply:
+        if outcome not in {"restorable", "edited"} or row is None or not apply:
             continue
         previous = reference_state(row.feature_id, row.feature_uuid)
         row.feature_id = before["feature_id"]

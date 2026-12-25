@@ -227,7 +227,7 @@ async def test_moves_only_the_reference_and_rolls_back_exactly(
     assert len(logs) == 4
 
 
-async def test_rollback_leaves_rows_the_user_changed_or_deleted(
+async def test_rollback_keeps_user_edits_and_leaves_other_places(
     session_factory: Factory, case: Case
 ) -> None:
     applied = await _move(session_factory, case, apply=True)
@@ -237,12 +237,18 @@ async def test_rollback_leaves_rows_the_user_changed_or_deleted(
         moved_on = await db.get(TripDayPoi, case.poi["legacy"])
         deleted = await db.get(TripDayPoi, case.poi["b"])
         assert edited is not None and moved_on is not None and deleted is not None
-        edited.user_note, edited.version = "새 메모", edited.version + 1
+        edited.user_note, edited.sort_order = "새 메모", "z9"
+        edited.feature_snapshot = {"name": "새 이름"}
+        edited.version += 1
         moved_on.feature_id, moved_on.feature_uuid = str(case.other), case.other
+        moved_on.version += 1
         deleted.deleted_at = datetime.now(UTC)
         await db.commit()
     before = await _snapshot(session_factory, case)
 
+    look = await _undo(session_factory, case, applied.request_id, apply=False)
+    assert (look.counts["edited"], look.restored_rows) == (1, 0)
+    assert await _snapshot(session_factory, case) == before
     report = await _undo(session_factory, case, applied.request_id, apply=True)
     assert report.counts == {
         "restorable": 1,
@@ -251,10 +257,19 @@ async def test_rollback_leaves_rows_the_user_changed_or_deleted(
         "deleted": 1,
         "already_restored": 0,
     }
-    assert (report.restored_rows, len(report.skipped)) == (1, 3)
+    assert (report.restored_rows, len(report.skipped)) == (2, 2)
     after = await _snapshot(session_factory, case)
     assert after["curated"]["ref"] == (str(case.old_b), None)
-    assert {name: after[name] for name in case.poi} == {name: before[name] for name in case.poi}
+    # 메모, 이름, 차례를 고친 항목은 장소 참조만 앞 값이고 고친 내용은 그대로다.
+    assert after["a"]["ref"] == (str(case.old_a), None) and after["a"]["broken"] == BROKEN_AT
+    assert after["a"]["own"] == before["a"]["own"]
+    # 다른 장소로 바꾼 항목과 지운 항목은 조금도 바뀌지 않는다.
+    untouched = set(case.poi) - {"a"}
+    assert {name: after[name] for name in untouched} == {name: before[name] for name in untouched}
+
+    twice = await _undo(session_factory, case, applied.request_id, apply=True)
+    assert (twice.counts["already_restored"], twice.restored_rows) == (2, 0)
+    assert await _snapshot(session_factory, case) == after
 
 
 async def test_failure_midway_changes_nothing(
