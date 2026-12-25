@@ -243,6 +243,7 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - **검색**: Map 결과는 그대로 두고, Map에 없는 항구를 이름으로 찾아 더한다. 출발편이 없는 항구도 나오지만 뒤에 둔다. 사라진 항구는 더하지 않는다.
 - **이름**: Map이 저장한 이름과 같은 규칙으로 만든다. "백령도"는 "백령도 여객선터미널"이고, 항·터미널·선착장·포구·부두·나루로 끝나면 그대로다. 밑줄은 띄어쓰기로 바꾼다.
 - **시간표**: 상세를 열 때 `GET /v1/service/transport/ferry-ports/{port_key}/timetable`을 읽고 5분 동안 둔다. 화면 규칙은 [`docs/api/transport.md`](../api/transport.md)에 있다.
+- **결항**: 시간표에 붙어 오는 운항예보(`forecast_status`, `forecast_reason`)를 쓴다. transport가 예보와 확실히 이은 편에만 값이 있다. 옛 transport는 이 값을 주지 않고, 그때 화면은 결항을 말하지 않는다. PinVi가 먼저 배포돼도 된다.
 - **막혔을 때**: 마지막 목록을 계속 쓴다. 다시 뜬 뒤 한 번도 읽지 못했으면 Map에 묻고, Map도 모르는 번호는 "없음"이 아니라 "확인하지 못함"이다. transport가 이 경로(404)나 `feature_id`를 아직 주지 않으면 장애로 보지 않고 항구도 Map의 것을 그대로 쓴다.
 
-계약 사본(`transport-state-v1.json`)의 항구 두 경로는 transport #476의 `b9ff4265`에서 옮겼다. 병합된 뒤 최종 커밋과 다시 대조한다.
+계약 사본(`transport-state-v1.json`)의 항구 두 경로는 transport #476의 `b9ff4265`에서 옮겼다. 병합된 뒤 최종 커밋과 다시 대조한다. 시간표의 예보 필드는 transport #481의 `18316cdd`에서 옮겼다.
