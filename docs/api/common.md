@@ -316,6 +316,8 @@ bool·문자열 숫자·실수·0·음수·UUID가 아닌 키와 비정규 UUID 
   `https://pinvi.example.com`만 둔다.
 - 운영 `PINVI_CORS_ALLOWED_ORIGINS`는 정확히
   `["https://pinvi.example.com"]`로 설정한다. wildcard(`*`) 금지.
+- 관리 화면을 별도 주소로 열면 그 주소는 `PINVI_ADMIN_WEB_ORIGIN`에 넣는다. 이 origin에는 파일 올리기
+  (`PUT /storage/uploads/…`)만, 쿠키 없이 허용한다. 위 목록에는 넣지 않는다.
 - credential cookie를 쓰므로 `Access-Control-Allow-Credentials: true`와 wildcard
   origin을 함께 쓰면 안 된다.
 
