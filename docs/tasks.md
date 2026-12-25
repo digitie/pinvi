@@ -47,6 +47,7 @@
 - [ ] T-ADMIN-POI-MAP-POPUP — 관리자 장소 지도의 휴대폰 폭에서 장소 이름 창이 "일반 지도" 선택 단추를 일부 가린다. 겹치지 않게 한다.
 - [ ] T-SHEET-SWIPE-TEST — `trip-list-sheet.e2e.ts`의 "상세를 미는 도중 화면이 넓어져도 X로 닫힌다"가 UI 1.13.0에서 실패하는지 확인한다. 화면을 넓히기 전에 상세의 `style.transform`이 `translateY(...)`인지도 본다.
 - [ ] T-NOTICE-TEST-SCROLL — `expectNoticeClear`가 안내까지 화면을 내린 뒤 재는 것을 관리자 장소 창에서만 하게 한다. 다른 지도에서는 안내가 첫 화면에 있는지도 함께 확인한다.
+- [ ] T-TELEGRAM-STOP-DUPLICATE — 텔레그램이 메시지를 받은 뒤 결과를 DB에 적기 전에 API가 멈추면, 보내던 한 조각이 다시 간다(`telegram_notifications.py`의 `process_one`). 고칠 방향의 예: 멈출 때 새 조각을 집지 않고, 보내던 조각의 결과까지 적은 뒤 끝낸다. 코드로만 확인했고 재현은 하지 않았다.
 - [ ] T-OPS-LEASE-DISPLAY — 결과를 적지 못하고 시한이 지난 운영 동작을 개요의 최근 동작(`ops_console_pipeline.py`)과 감사 로그(`ops_console_read.py`)에서도 동작 이력처럼 "결과 모름"으로 보인다. 지금은 개요에 나오지 않고 감사 로그에는 진행 중으로 나온다.
 - [ ] T-MAP-OUT-OF-AREA-HINT — 탐색 지도를 국내 밖에서 열면 나오는 "국내 서비스 범위 밖" 안내가 가끔 바로 사라진다. 원인은 아직 모른다. 지도가 자리를 잡는 움직임이 안내를 지우는지(`useExploreFilterChips`의 `dismissChipHint`)부터 본다. 채택 전 코드에서도 같다.
 - [ ] T-ADMIN-LOGIN — 관리자 로그인 분리(ADR-089, [설계](architecture/admin-login.md)). ① 공용 여러 계정 로그인 적용과 전환 ② 관리 화면을 별도 주소로. Claude, `claude/admin-login`.
