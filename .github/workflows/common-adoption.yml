@@ -52,6 +52,10 @@ jobs:
       name: migration-contract
       common-ref: b021bf742e74e126792864dd6e6c938caea79df2
 
+  # 배포한 migration이 바뀌거나 지워지면 막는다. 설정은 kor-travel-common.policy.toml이다.
+  policy:
+    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@b021bf742e74e126792864dd6e6c938caea79df2
+
   ledger:
     uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@b021bf742e74e126792864dd6e6c938caea79df2
     with:
