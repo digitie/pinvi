@@ -144,6 +144,7 @@ function AdminTableFailure({
         <Button
           type="button"
           variant="secondary"
+          className="min-h-11"
           loading={retrying}
           onClick={() => void retry()}
           data-testid="admin-table-retry"
