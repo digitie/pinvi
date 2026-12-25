@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import {
   StorageObjectList,
   StorageObjectName,
@@ -11,7 +13,7 @@ import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
-import { ApiError, adminApi } from '@pinvi/api-client';
+import { adminApi } from '@pinvi/api-client';
 import type { AdminFileStorageSettings, AttachmentLibraryItem } from '@pinvi/schemas';
 import { Download, Save, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -35,7 +37,7 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { PendingIcon } from '@/components/PendingIcon';
 
 function formatBytes(bytes: number): string {
@@ -154,7 +156,7 @@ function useAdminFilesPageModel() {
       const res = await adminApi(apiClient).fileDownloadUrl(attachmentId);
       window.open(res.download_url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '다운로드 링크를 만들지 못했습니다.');
+      setError(adminErrorText(err, '다운로드 링크를 만들지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -188,7 +190,7 @@ function useAdminFilesPageModel() {
       setPendingDelete(null);
     } catch (err) {
       // 실패하면 다이얼로그를 열어 둔 채 원인을 그 안에서 알린다(입력 보존).
-      setDeleteReasonError(err instanceof ApiError ? err.message : '삭제하지 못했습니다.');
+      setDeleteReasonError(adminErrorText(err, '삭제하지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -207,7 +209,7 @@ function useAdminFilesPageModel() {
       setSettings(updated);
       setSettingsReason('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '설정을 저장하지 못했습니다.');
+      setError(adminErrorText(err, '설정을 저장하지 못했습니다.'));
     } finally {
       setSettingsBusy(false);
     }
@@ -336,7 +338,11 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
   } = viewModel;
   return (
     <AdminSettingsPage section="storage" title="파일 관리" description="여행/날짜/POI 첨부 관리">
-      {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
+      {error && (
+        <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+          <ErrorText>{error}</ErrorText>
+        </p>
+      )}
 
       <AdminFilesPageSection0_0 viewModel={viewModel} />
 

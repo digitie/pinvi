@@ -1,5 +1,7 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -182,7 +184,7 @@ export default function SignupPage() {
         if (err.code === 'EMAIL_ALREADY_USED') {
           setError('이미 가입된 이메일입니다.');
         } else {
-          setError(err.message);
+          setError(publicErrorText(err, err.message));
         }
       } else {
         setError('알 수 없는 오류가 발생했습니다.');
@@ -283,7 +285,7 @@ export default function SignupPage() {
 
         {error && (
           <p className="text-sm text-error-text" role="alert" data-testid="signup-error">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
 

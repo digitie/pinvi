@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
@@ -108,7 +109,7 @@ export function FeatureDetailBody({
           role="alert"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
+          <span>{typeof error === 'string' ? <ErrorText>{error}</ErrorText> : error}</span>
         </div>
       ) : (
         children

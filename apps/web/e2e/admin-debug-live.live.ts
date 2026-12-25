@@ -179,7 +179,7 @@ test.describe('admin debug live UI e2e', () => {
     await expectNoRawSecrets(page);
 
     const requestId = (await visibleRequestId(page)) ?? (await waitForCapturedRequestId(captured));
-    await page.getByLabel('요청 ID').fill(requestId);
+    await page.getByLabel('요청 번호').fill(requestId);
     await throttle();
     await page.getByRole('button', { name: '타임라인 보기' }).click();
     await expect(page).toHaveURL(

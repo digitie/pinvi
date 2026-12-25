@@ -1,11 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useState } from 'react';
 import { Loader2, UserPlus, Users, X } from 'lucide-react';
-import { ApiError, tripApi } from '@pinvi/api-client';
+import { tripApi } from '@pinvi/api-client';
 import type { TripCompanionResponse, TripCompanionRole } from '@pinvi/schemas';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { ROLE_LABEL, companionDisplayName, companionJoined } from '@pinvi/domain';
 
 const ROLES: TripCompanionRole[] = ['editor', 'viewer', 'co_owner'];
@@ -36,7 +38,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
       setEmail('');
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '초대에 실패했습니다.');
+      setError(publicErrorText(err, '초대에 실패했습니다.'));
     } finally {
       setInviting(false);
     }
@@ -49,7 +51,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
       await tripApi(apiClient).removeMember(tripId, companionId);
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '제거에 실패했습니다.');
+      setError(publicErrorText(err, '제거에 실패했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -108,7 +110,7 @@ export function TripCompanions({ tripId, companions, onChanged }: TripCompanions
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

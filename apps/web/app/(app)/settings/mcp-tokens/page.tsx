@@ -1,12 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { userApi } from '@pinvi/api-client';
 import type { McpToken } from '@pinvi/schemas';
 import {
   IssuedMcpToken,
@@ -32,7 +34,7 @@ export default function McpTokensSettingsPage() {
       setTokens(await userApi(apiClient).listMcpTokens());
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '조회 실패');
+      setError(publicErrorText(err, '조회 실패'));
     } finally {
       setLoading(false);
     }
@@ -56,7 +58,7 @@ export default function McpTokensSettingsPage() {
       setIssued(created.token);
       setTokens((prev) => [mcpListEntry(created), ...prev]);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '발급 실패');
+      setError(publicErrorText(err, '발급 실패'));
     } finally {
       setSaving(false);
     }
@@ -71,7 +73,7 @@ export default function McpTokensSettingsPage() {
         setLoading(true);
         await load();
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : '회수 실패');
+        setError(publicErrorText(err, '회수 실패'));
       }
     },
     [load],
@@ -87,7 +89,7 @@ export default function McpTokensSettingsPage() {
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

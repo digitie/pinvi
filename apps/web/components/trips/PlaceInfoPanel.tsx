@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
 import { LandslideNotice } from '@/components/map/LandslideNotice';
@@ -32,7 +33,7 @@ import {
 } from '@/lib/usePlaceDetails';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
 import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   activeAlerts,
   cardIntroduction,
@@ -138,7 +139,7 @@ function RefreshMessage({ refreshState }: { refreshState: PlaceDetailsRefreshSta
         className="mt-2 text-xs text-error-text"
         data-testid="place-info-refetch-error"
       >
-        {refreshState.message}
+        <ErrorText>{refreshState.message}</ErrorText>
       </p>
     );
   }

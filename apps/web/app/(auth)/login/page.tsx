@@ -1,5 +1,7 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
 import { safeLoginReturnTo } from '@/lib/loginReturnTo';
@@ -106,8 +108,8 @@ function RememberMeField({
           로그인 유지
         </label>
         <p id="login-remember-me-hint" className="text-sm text-muted">
-          켜면 이 기기에서 1년 동안 로그인 상태를 유지합니다. 끄면 마지막 사용 후 7일까지 유지됩니다.
-          공용 기기에서는 사용 후 로그아웃하세요.
+          켜면 이 기기에서 1년 동안 로그인 상태를 유지합니다. 끄면 마지막 사용 후 7일까지
+          유지됩니다. 공용 기기에서는 사용 후 로그아웃하세요.
         </p>
       </div>
     </div>
@@ -217,7 +219,7 @@ export default function LoginPage() {
         } else if (err.code === 'AUTH_INVALID_CREDENTIALS') {
           setError('이메일 또는 비밀번호가 올바르지 않습니다.');
         } else {
-          setError(err.message);
+          setError(publicErrorText(err, err.message));
         }
       } else {
         setError('알 수 없는 오류가 발생했습니다.');
@@ -256,7 +258,7 @@ export default function LoginPage() {
       if (err instanceof ApiError && err.code === 'OAUTH_NOT_CONFIGURED') {
         setOauthError(`${label} 로그인이 아직 설정되지 않았습니다.`);
       } else if (err instanceof ApiError) {
-        setOauthError(err.message);
+        setOauthError(publicErrorText(err, err.message));
       } else {
         setOauthError(`${label} 로그인을 시작하지 못했습니다.`);
       }
@@ -311,15 +313,12 @@ export default function LoginPage() {
 
         {error && (
           <p className="text-sm text-error-text" role="alert" data-testid="login-error">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
 
         {unverifiedEmail && (
-          <div
-            className="space-y-2 rounded-sm bg-canvas p-3"
-            data-testid="resend-verification"
-          >
+          <div className="space-y-2 rounded-sm bg-canvas p-3" data-testid="resend-verification">
             <Button
               variant="secondary"
               size="sm"
@@ -377,16 +376,13 @@ export default function LoginPage() {
           <div className="space-y-2" aria-busy={oauthProvidersLoading || undefined}>
             {oauthError && (
               <p className="text-sm text-error-text" role="alert" data-testid="oauth-error">
-                {oauthError}
+                <ErrorText>{oauthError}</ErrorText>
               </p>
             )}
 
             {oauthProvidersLoading ? (
               // 로딩 중 자리 고정 — 버튼 1개 높이(44px)만큼 skeleton, 도착 후 layout shift 없음.
-              <div
-                className="min-h-11 animate-pulse rounded-sm bg-canvas"
-                aria-hidden="true"
-              />
+              <div className="min-h-11 animate-pulse rounded-sm bg-canvas" aria-hidden="true" />
             ) : null}
 
             {visibleOAuthProviders.map((provider) => {

@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminUserSummary } from '@pinvi/schemas';
 import { AdminPage } from '@/components/admin/AdminPage';
@@ -88,11 +90,7 @@ export default function AdminUsersPage() {
   });
 
   const data = usersQuery.data ?? null;
-  const error = usersQuery.isError
-    ? usersQuery.error instanceof ApiError
-      ? usersQuery.error.message
-      : '조회 실패'
-    : null;
+  const error = usersQuery.isError ? adminErrorText(usersQuery.error, '조회 실패') : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -152,7 +150,7 @@ export default function AdminUsersPage() {
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-users-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

@@ -1,11 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminPoiCreateRequest, AdminPoiSummary, AdminTripSummary } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -218,7 +220,7 @@ function useAdminPoiCreateDialogModel({ onClose }: { onClose: () => void }) {
         access_reason: trimmedReason,
       });
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'POI 생성 실패');
+      setFormError(adminErrorText(err, 'POI 생성 실패'));
     } finally {
       createInFlight.current = false;
     }
@@ -327,7 +329,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               className="mb-4 rounded-sm bg-error-bg p-3 text-sm text-error-text wrap-anywhere"
               data-testid="admin-poi-create-error"
             >
-              {formError}
+              <ErrorText>{formError}</ErrorText>
             </p>
           )}
 
@@ -460,11 +462,7 @@ export default function AdminPoisPage() {
   });
 
   const data = poisQuery.data ?? null;
-  const error = poisQuery.isError
-    ? poisQuery.error instanceof ApiError
-      ? poisQuery.error.message
-      : '조회 실패'
-    : null;
+  const error = poisQuery.isError ? adminErrorText(poisQuery.error, '조회 실패') : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -542,7 +540,7 @@ export default function AdminPoisPage() {
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-pois-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

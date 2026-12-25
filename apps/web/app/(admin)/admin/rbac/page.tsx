@@ -1,7 +1,9 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminPermissionMatrixEntry } from '@pinvi/schemas';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
@@ -55,18 +57,14 @@ export default function AdminRbacPage() {
     queryFn: () => adminApi(apiClient).getRbacPermissionMatrix(),
   });
 
-  const error = matrixQuery.isError
-    ? matrixQuery.error instanceof ApiError
-      ? matrixQuery.error.message
-      : '조회 실패'
-    : null;
+  const error = matrixQuery.isError ? adminErrorText(matrixQuery.error, '조회 실패') : null;
   const matrix = matrixQuery.data ?? null;
 
   return (
     <AdminPage title="역할" description="역할별 관리자 권한">
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

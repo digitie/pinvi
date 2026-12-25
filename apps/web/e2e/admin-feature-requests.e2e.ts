@@ -282,7 +282,7 @@ test('Map 전달 참조를 구조화해 보여준다', async ({ page }) => {
 
   const mapRef = page.getByTestId('admin-fr-kor_travel_map-ref');
   await expect(mapRef).toContainText('Map 전달 상태');
-  await expect(mapRef).toContainText('요청 ID');
+  await expect(mapRef).toContainText('요청 번호');
   await expect(mapRef).toContainText('Map Feature 요청 큐 ID');
   await expect(mapRef).toContainText('01900000-0000-7000-8000-000000000009');
   const jsonSummary = page.getByTestId('admin-fr-map-ref-json-summary');

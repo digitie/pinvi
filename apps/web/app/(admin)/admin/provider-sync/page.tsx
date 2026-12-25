@@ -1,5 +1,8 @@
 'use client';
 
+import { withRequestId } from '@kor-travel/ui/request-id';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { MapEtlSummary } from '@/components/admin/MapEtlSummary';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
@@ -18,7 +21,7 @@ import {
   type AdminProviderSyncListParams,
 } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { AdminProviderDatasetSummary, AdminProviderImportJobRecord } from '@pinvi/schemas';
 import {
   keepPreviousData,
@@ -114,18 +117,21 @@ function cancellationWarning(error: ApiError) {
     : [];
   const retryAfter =
     error.retryAfterSeconds === undefined ? null : `${error.retryAfterSeconds}초 후 조회 가능`;
-  return [
-    `HTTP ${error.status}`,
-    error.code,
-    error.message,
-    detailStatus ? `취소 상태=${detailStatus}` : null,
-    unresolved === null ? null : `미해결=${unresolved}`,
-    retryAfter,
-    ...warnings,
-    'canonical 상세 상태를 확인하기 전에는 취소를 재시도할 수 없습니다.',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  return withRequestId(
+    [
+      `HTTP ${error.status}`,
+      error.code,
+      error.message,
+      detailStatus ? `취소 상태=${detailStatus}` : null,
+      unresolved === null ? null : `미해결=${unresolved}`,
+      retryAfter,
+      ...warnings,
+      'canonical 상세 상태를 확인하기 전에는 취소를 재시도할 수 없습니다.',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    error.requestId,
+  );
 }
 
 function isDeterministicCancelRejection(error: unknown): error is ApiError {
@@ -139,9 +145,10 @@ function isDeterministicCancelRejection(error: unknown): error is ApiError {
 function cancellationRejection(error: ApiError) {
   const retryAfter =
     error.retryAfterSeconds === undefined ? null : `${error.retryAfterSeconds}초 후 재시도 가능`;
-  return [`HTTP ${error.status}`, error.code, error.message, retryAfter]
-    .filter(Boolean)
-    .join(' · ');
+  return withRequestId(
+    [`HTTP ${error.status}`, error.code, error.message, retryAfter].filter(Boolean).join(' · '),
+    error.requestId,
+  );
 }
 
 function ErrorBox({ message }: { message: string }) {
@@ -151,7 +158,7 @@ function ErrorBox({ message }: { message: string }) {
       className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
       data-testid="admin-provider-sync-error"
     >
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -269,14 +276,10 @@ function useAdminProviderSyncPageModel() {
   const cancelJob = importJobs.find((item) => item.job_id === cancelJobId) ?? null;
 
   const providerError = providersQuery.isError
-    ? providersQuery.error instanceof ApiError
-      ? providersQuery.error.message
-      : '제공자 동기화 상태를 불러오지 못했습니다.'
+    ? adminErrorText(providersQuery.error, '제공자 동기화 상태를 불러오지 못했습니다.')
     : null;
   const jobsError = jobsQuery.isError
-    ? jobsQuery.error instanceof ApiError
-      ? jobsQuery.error.message
-      : '가져오기 작업을 불러오지 못했습니다.'
+    ? adminErrorText(jobsQuery.error, '가져오기 작업을 불러오지 못했습니다.')
     : null;
 
   const cancelMutation = useMutation({
@@ -704,7 +707,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
                 className="rounded-sm border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
                 data-testid="admin-provider-cancel-warning"
               >
-                {message.warning}
+                <ErrorText>{message.warning}</ErrorText>
                 {reconciliation?.data?.cancellation?.status === 'retryable' &&
                   ' canonical 상세 재조회에서 retryable 상태가 확인되어 재시도할 수 있습니다.'}
               </p>

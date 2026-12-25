@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -30,9 +32,7 @@ export default function AdminResetPage() {
     statusQuery.error.status === 404;
   const error =
     statusQuery.isError && !unavailable
-      ? statusQuery.error instanceof ApiError
-        ? statusQuery.error.message
-        : '초기화 상태를 불러오지 못했습니다.'
+      ? adminErrorText(statusQuery.error, '초기화 상태를 불러오지 못했습니다.')
       : null;
 
   const resetMutation = useMutation({
@@ -48,9 +48,7 @@ export default function AdminResetPage() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(
-        error instanceof ApiError ? error.message : '초기화 모의 실행에 실패했습니다.',
-      );
+      setMutationError(adminErrorText(error, '초기화 모의 실행에 실패했습니다.'));
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.auditAll() });
@@ -92,7 +90,7 @@ export default function AdminResetPage() {
           <div className="space-y-3 rounded-sm border border-hairline bg-canvas p-4 text-sm">
             {error && (
               <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-                {error}
+                <ErrorText>{error}</ErrorText>
               </p>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
@@ -145,7 +143,7 @@ export default function AdminResetPage() {
                 className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
                 data-testid="admin-reset-error"
               >
-                {mutationError}
+                <ErrorText>{mutationError}</ErrorText>
               </p>
             )}
             {mutationNotice && (

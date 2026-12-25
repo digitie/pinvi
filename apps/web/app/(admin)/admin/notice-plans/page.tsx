@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys, type AdminNoticePlanListParams } from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminNoticePlanListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { NoticePlan } from '@pinvi/schemas';
 import { Edit3, Plus, RefreshCw, Search } from 'lucide-react';
@@ -170,9 +172,9 @@ export default function AdminNoticePlansPage() {
 
       {plansQuery.isError && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {plansQuery.error instanceof ApiError
-            ? plansQuery.error.message
-            : '추천 여행 목록을 불러오지 못했습니다.'}
+          <ErrorText>
+            {adminErrorText(plansQuery.error, '추천 여행 목록을 불러오지 못했습니다.')}
+          </ErrorText>
         </p>
       )}
 

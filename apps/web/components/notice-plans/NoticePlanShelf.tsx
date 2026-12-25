@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import {
   AddPlaceToTripDialog,
   type AddablePlace,
@@ -8,8 +10,8 @@ import { NoticePlanCopyDialog } from '@/components/notice-plans/NoticePlanCopyDi
 import { NoticePlanHighlights } from '@/components/notice-plans/NoticePlanHighlights';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, noticePlanApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { noticePlanApi } from '@pinvi/api-client';
 import type { NoticePlan } from '@pinvi/schemas';
 import { ChevronDown, CopyPlus, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -90,7 +92,7 @@ function useNoticePlanShelfModel() {
       setPlans(items);
     } catch (err) {
       if (request !== requestSequence.current) return;
-      setError(err instanceof ApiError ? err.message : '추천 여행을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '추천 여행을 불러오지 못했습니다.'));
     } finally {
       setLoading((current) => (request === requestSequence.current ? false : current));
     }
@@ -186,7 +188,7 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
           role="alert"
           data-testid="notice-plans-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

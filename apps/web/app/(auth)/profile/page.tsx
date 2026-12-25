@@ -2,10 +2,12 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { LogoutButton } from '@/components/app/LogoutButton';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import {
   IMAGE_UPLOAD_CONTENT_TYPES,
@@ -170,7 +172,7 @@ function useProfilePageModel() {
         router.replace('/login');
         return;
       }
-      setError(err instanceof ApiError ? err.message : '프로필을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '프로필을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -204,7 +206,7 @@ function useProfilePageModel() {
       if (err instanceof ApiError && PROFILE_OAUTH_ERROR_CODES.has(err.code)) {
         setError(getProfileOAuthErrorMessage(err.code, provider));
       } else {
-        setError(err instanceof ApiError ? err.message : `${label} 연결을 시작하지 못했습니다.`);
+        setError(publicErrorText(err, `${label} 연결을 시작하지 못했습니다.`));
       }
       setAction(null);
     }
@@ -239,7 +241,7 @@ function useProfilePageModel() {
       if (err instanceof ApiError && err.code === 'OAUTH_UNLINK_PASSWORD_REQUIRED') {
         setError(`비밀번호가 없는 계정은 ${label} 연결을 해제할 수 없습니다.`);
       } else {
-        setError(err instanceof ApiError ? err.message : `${label} 연결을 해제하지 못했습니다.`);
+        setError(publicErrorText(err, `${label} 연결을 해제하지 못했습니다.`));
       }
     } finally {
       setAction(null);
@@ -278,7 +280,7 @@ function useProfilePageModel() {
       setLoading(true);
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 저장하지 못했습니다.');
+      setError(publicErrorText(err, '아바타를 저장하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
     }
@@ -294,7 +296,7 @@ function useProfilePageModel() {
       setLoading(true);
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 삭제하지 못했습니다.');
+      setError(publicErrorText(err, '아바타를 삭제하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
       // 삭제 성공 시 트리거(삭제 버튼)가 disabled로 바뀐다 — 포커스는 섹션이 받는다.
@@ -380,7 +382,7 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="profile-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

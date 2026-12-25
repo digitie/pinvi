@@ -71,6 +71,10 @@ describe('PinVi 공통 관리자 셸', () => {
     );
     expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
   });
+  it('탭 제목을 "영역 - 페이지"로 맞춘다', async () => {
+    await open();
+    expect(document.title).toMatch(/^\S.* - \S.*$/);
+  });
   it('기존 "1"/"0" 저장값을 읽고 같은 형식으로 접힘을 저장한다', async () => {
     localStorage.setItem('pinvi.admin.sidebar.collapsed', '0');
     await open();

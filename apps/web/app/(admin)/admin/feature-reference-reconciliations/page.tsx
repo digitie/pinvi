@@ -20,11 +20,13 @@
 // 보존한 것(계약): 모든 `data-testid`, '반영 완료'/'차단됨' 문구, 배지가 놓인 4곳
 // (결론 헤더 · attempt 목록 · 모바일 카드 · 테이블 status 컬럼)과 그 순서·정렬 키.
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type {
   AdminFeatureReferenceReconciliationDetail,
@@ -594,9 +596,7 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
   const data = listQuery.data;
   const rows = data?.items ?? [];
   const error = listQuery.isError
-    ? listQuery.error instanceof ApiError
-      ? listQuery.error.message
-      : '증거 목록을 불러오지 못했습니다.'
+    ? adminErrorText(listQuery.error, '증거 목록을 불러오지 못했습니다.')
     : null;
   const openDetail = (
     event: MouseEvent<HTMLButtonElement>,
@@ -773,7 +773,9 @@ function AdminFeatureReferenceReconciliationsPageView0({
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-error-bg p-3 text-sm text-error-text"
         >
-          <span>{error}</span>
+          <span>
+            <ErrorText>{error}</ErrorText>
+          </span>
           <Button
             type="button"
             variant="secondary"

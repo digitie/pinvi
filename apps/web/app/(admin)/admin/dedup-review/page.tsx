@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -8,9 +10,9 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import { ApiError, adminApi, queryKeys, type AdminDedupReviewListParams } from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminDedupReviewListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { AdminDedupDecision, AdminDedupReviewRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GitMerge, RefreshCw, Search, X } from 'lucide-react';
@@ -107,9 +109,7 @@ function useAdminDedupReviewPageModel() {
   const selectedReviewId = selected?.review_id ?? null;
   const selectedDefaultMasterFeatureId = selected?.feature_a.feature_id ?? '';
   const error = reviewsQuery.isError
-    ? reviewsQuery.error instanceof ApiError
-      ? reviewsQuery.error.message
-      : '중복 후보를 불러오지 못했습니다.'
+    ? adminErrorText(reviewsQuery.error, '중복 후보를 불러오지 못했습니다.')
     : null;
 
   if (selectedReviewId && selectedReviewId !== prevSelectedReviewId) {
@@ -135,9 +135,7 @@ function useAdminDedupReviewPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(
-        error instanceof ApiError ? error.message : '중복 판정을 처리하지 못했습니다.',
-      );
+      setMutationError(adminErrorText(error, '중복 판정을 처리하지 못했습니다.'));
     },
     onSuccess: (result) => {
       setMutationNotice(`${STATUS_LABEL[result.decision] ?? result.decision} 판정을 반영했습니다.`);
@@ -538,7 +536,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-dedup-mutation-error"
         >
-          {mutationError}
+          <ErrorText>{mutationError}</ErrorText>
         </p>
       )}
       {mutationNotice && (

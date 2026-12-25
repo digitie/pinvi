@@ -1,15 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Copy, Loader2, Pencil, Trash2 } from 'lucide-react';
-import { ApiError, tripApi } from '@pinvi/api-client';
+import { tripApi } from '@pinvi/api-client';
 import { OverflowMenu } from '@/components/trips/OverflowMenu';
 import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 export interface TripActionsProps {
   tripId: string;
@@ -35,7 +37,7 @@ export function TripActions({ tripId, title, menuOnEdit }: TripActionsProps) {
       const res = await tripApi(apiClient).copy(tripId);
       router.push(`/trips/${res.trip.trip_id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '복사에 실패했습니다.');
+      setError(publicErrorText(err, '복사에 실패했습니다.'));
       setBusy(null);
     }
   };
@@ -47,14 +49,14 @@ export function TripActions({ tripId, title, menuOnEdit }: TripActionsProps) {
       await tripApi(apiClient).delete(tripId);
       router.push('/trips');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.');
+      setError(publicErrorText(err, '삭제에 실패했습니다.'));
       setBusy(null);
     }
   };
 
   const errorNotice = error && (
     <p role="alert" className="m-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
-      {error}
+      <ErrorText>{error}</ErrorText>
     </p>
   );
 

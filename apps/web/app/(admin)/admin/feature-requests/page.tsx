@@ -1,4 +1,6 @@
 'use client';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { createStore, useStore } from 'zustand';
 // T-356 배선 단계 — 이 화면의 **수제 상태 배지**와 **수제 JSON `<pre>`**를 KTM admin idiom으로
 // 갈아끼웠다. (KTM `src/components/status-badge.tsx` / `src/components/json-viewer.tsx` 이식본 소비처)
@@ -128,7 +130,7 @@ const statusText = (status: string) => STATUS_LABEL[status] ?? sharedStatusLabel
 
 const MAP_REF_LABEL: Record<string, string> = {
   review_mode: '검토 경로',
-  request_id: '요청 ID',
+  request_id: '요청 번호',
   state: 'Map 상태',
   action: 'Map 액션',
   feature_id: 'Feature ID',
@@ -526,7 +528,7 @@ function useReviewDialogModel({
       if (!isNewPlace) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.admin.featureRequestsAll() });
       }
-      setErr(error instanceof ApiError ? error.message : '승인에 실패했습니다.');
+      setErr(adminErrorText(error, '승인에 실패했습니다.'));
     },
   });
 
@@ -551,11 +553,7 @@ function useReviewDialogModel({
       setReconcileConfirmOpen(false);
       setResolutionNotice(null);
       setCommandPending(true);
-      setErr(
-        error instanceof ApiError
-          ? error.message
-          : 'Map 처리 결과를 확인하지 못했습니다. 대기 상태를 유지합니다.',
-      );
+      setErr(adminErrorText(error, 'Map 처리 결과를 확인하지 못했습니다. 대기 상태를 유지합니다.'));
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.featureRequestsAll() });
     },
   });
@@ -568,7 +566,7 @@ function useReviewDialogModel({
     onSuccess: () => onDone('제안을 거절했습니다.'),
     onError: (error) => {
       setRejectConfirmOpen(false);
-      setErr(error instanceof ApiError ? error.message : '거절에 실패했습니다.');
+      setErr(adminErrorText(error, '거절에 실패했습니다.'));
     },
   });
 
@@ -587,7 +585,7 @@ function useReviewDialogModel({
     },
     onError: (error) => {
       setDryRunNotice(null);
-      setErr(error instanceof ApiError ? error.message : '검증에 실패했습니다.');
+      setErr(adminErrorText(error, '검증에 실패했습니다.'));
     },
   });
   const deleteMutation = useMutation({
@@ -599,7 +597,7 @@ function useReviewDialogModel({
       onDone('처리 완료된 제안을 삭제했습니다. 감사 기록과 Map·여행 데이터는 보존됩니다.'),
     onError: (error) => {
       setDeleteConfirmOpen(false);
-      setErr(error instanceof ApiError ? error.message : '삭제에 실패했습니다.');
+      setErr(adminErrorText(error, '삭제에 실패했습니다.'));
     },
   });
   const busy =
@@ -896,7 +894,7 @@ function ReviewDialogView0({ viewModel }: { viewModel: ReviewDialogView0Model })
                   tabIndex={-1}
                   data-testid="admin-fr-panel-error"
                 >
-                  {err}
+                  <ErrorText>{err}</ErrorText>
                 </p>
               )}
             </div>
@@ -1115,7 +1113,7 @@ function ReviewDialogSection0_0({ viewModel }: { viewModel: ReviewDialogView0Mod
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-fr-panel-error"
         >
-          {err}
+          <ErrorText>{err}</ErrorText>
         </p>
       )}
     </form>
@@ -1345,9 +1343,7 @@ export default function AdminFeatureRequestsPage() {
 
   const data = featureRequestsQuery.data ?? null;
   const error = featureRequestsQuery.isError
-    ? featureRequestsQuery.error instanceof ApiError
-      ? featureRequestsQuery.error.message
-      : '조회에 실패했습니다.'
+    ? adminErrorText(featureRequestsQuery.error, '조회에 실패했습니다.')
     : null;
 
   const total = data?.total ?? 0;
@@ -1466,7 +1462,9 @@ export default function AdminFeatureRequestsPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-fr-error"
         >
-          <span>{error}</span>
+          <span>
+            <ErrorText>{error}</ErrorText>
+          </span>
           <Button
             type="button"
             variant="secondary"

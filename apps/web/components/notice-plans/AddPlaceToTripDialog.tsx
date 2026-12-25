@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { apiClient } from '@/lib/api';
-import { ApiError, poiApi, tripApi } from '@pinvi/api-client';
+import { poiApi, tripApi } from '@pinvi/api-client';
 import { appendRank } from '@pinvi/domain';
 import type { TripResponse, TripView } from '@pinvi/schemas';
 import { CheckCircle2 } from 'lucide-react';
@@ -57,7 +59,7 @@ function useAddPlaceToTrip(place: AddablePlace) {
       .catch((err: unknown) => {
         if (cancelled) return;
         setTrips([]);
-        setError(err instanceof ApiError ? err.message : '여행 목록을 불러오지 못했습니다.');
+        setError(publicErrorText(err, '여행 목록을 불러오지 못했습니다.'));
       });
     return () => {
       cancelled = true;
@@ -76,7 +78,7 @@ function useAddPlaceToTrip(place: AddablePlace) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : '여행 일정을 불러오지 못했습니다.');
+          setError(publicErrorText(err, '여행 일정을 불러오지 못했습니다.'));
         }
       });
     return () => {
@@ -121,7 +123,7 @@ function useAddPlaceToTrip(place: AddablePlace) {
       });
       setAddedTripId(tripId);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '장소를 추가하지 못했습니다.');
+      setError(publicErrorText(err, '장소를 추가하지 못했습니다.'));
     } finally {
       setSaving(false);
     }
@@ -181,7 +183,7 @@ export function AddPlaceToTripDialog({ place, onClose }: AddPlaceToTripDialogPro
           {model.tripId != null ? <DayPicker model={model} /> : null}
           {model.error ? (
             <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-              {model.error}
+              <ErrorText>{model.error}</ErrorText>
             </p>
           ) : null}
         </div>

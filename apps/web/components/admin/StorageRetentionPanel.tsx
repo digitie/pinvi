@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { RetentionSummary } from '@kor-travel/ui/storage';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import {
@@ -11,8 +13,8 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
-import { adminApi, ApiError } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi } from '@pinvi/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
@@ -147,7 +149,7 @@ function StorageRetentionPanelView0Part0({
       )}
       {error && (
         <p role="alert" className="text-sm text-error-text">
-          {error instanceof ApiError ? error.message : '정리 작업을 확인하지 못했습니다.'} 상태를
+          <ErrorText>{adminErrorText(error, '정리 작업을 확인하지 못했습니다.')}</ErrorText> 상태를
           다시 확인한 뒤 재시도해 주세요.
         </p>
       )}

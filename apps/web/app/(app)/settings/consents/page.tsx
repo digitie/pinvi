@@ -1,14 +1,16 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, ShieldCheck } from 'lucide-react';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { userApi } from '@pinvi/api-client';
 import type { ConsentType, UserConsent } from '@pinvi/schemas';
 import { apiClient } from '@/lib/api';
 import { invalidateLocationConsent } from '@/lib/locationConsent';
 import { CONSENT_LEGAL_SLUG } from '@/lib/legalDocs';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 interface ConsentMeta {
   type: ConsentType;
@@ -51,7 +53,7 @@ export default function ConsentsSettingsPage() {
       setConsents(await userApi(apiClient).getConsents());
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '동의 정보를 불러오지 못했습니다.');
+      setError(publicErrorText(err, '동의 정보를 불러오지 못했습니다.'));
     }
   }, []);
 
@@ -80,7 +82,7 @@ export default function ConsentsSettingsPage() {
       invalidateLocationConsent();
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '철회에 실패했습니다.');
+      setError(publicErrorText(err, '철회에 실패했습니다.'));
     } finally {
       setPending(null);
     }
@@ -104,7 +106,7 @@ export default function ConsentsSettingsPage() {
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="consents-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

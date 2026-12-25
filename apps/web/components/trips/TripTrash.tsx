@@ -1,8 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, tripApi, type TripListPage } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { tripApi, type TripListPage } from '@pinvi/api-client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
@@ -29,7 +31,7 @@ export function TripTrash() {
         if (!cancelled)
           setResult({
             key,
-            error: err instanceof ApiError ? err.message : '휴지통을 불러오지 못했습니다.',
+            error: publicErrorText(err, '휴지통을 불러오지 못했습니다.'),
           });
       });
     return () => {
@@ -61,14 +63,16 @@ export function TripTrash() {
       )}
       {actionError && (
         <p role="alert" className="text-sm text-error-text">
-          {actionError}
+          <ErrorText>{actionError}</ErrorText>
         </p>
       )}
       {loading ? (
         <p role="status">휴지통을 불러오는 중…</p>
       ) : result?.error ? (
         <div role="alert">
-          <p>{result.error}</p>
+          <p>
+            <ErrorText>{result.error}</ErrorText>
+          </p>
           <button
             type="button"
             onClick={() => setRevision((v) => v + 1)}
@@ -122,9 +126,7 @@ export function TripTrash() {
                     setPrevious([]);
                     setRevision((v) => v + 1);
                   } catch (err) {
-                    setActionError(
-                      err instanceof ApiError ? err.message : '여행을 복원하지 못했습니다.',
-                    );
+                    setActionError(publicErrorText(err, '여행을 복원하지 못했습니다.'));
                   } finally {
                     setBusyId(null);
                   }

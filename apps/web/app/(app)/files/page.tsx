@@ -1,11 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { ButtonLink } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, authApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { authApi } from '@pinvi/api-client';
 import type { AttachmentLibraryItem } from '@pinvi/schemas';
 import { Download, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -48,7 +50,7 @@ export default function MyFilesPage() {
         await reload();
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : '파일을 불러오지 못했습니다.');
+          setError(publicErrorText(err, '파일을 불러오지 못했습니다.'));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -67,7 +69,7 @@ export default function MyFilesPage() {
       const res = await authApi(apiClient).fileDownloadUrl(attachmentId);
       window.open(res.download_url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '다운로드 링크를 만들지 못했습니다.');
+      setError(publicErrorText(err, '다운로드 링크를 만들지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -89,7 +91,7 @@ export default function MyFilesPage() {
       await authApi(apiClient).deleteFile(target.attachment_id);
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '삭제하지 못했습니다.');
+      setError(publicErrorText(err, '삭제하지 못했습니다.'));
     } finally {
       setBusyId(null);
       // 삭제에 성공하면 트리거(행 버튼)가 사라진다 — 포커스 복원 후보를 목록으로 바꾼다
@@ -122,16 +124,16 @@ export default function MyFilesPage() {
           className="flex flex-wrap items-center gap-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="my-file-error"
         >
-          <span className="min-w-0">{error}</span>
+          <span className="min-w-0">
+            <ErrorText>{error}</ErrorText>
+          </span>
           <button
             type="button"
             onClick={() => {
               setError(null);
               setLoading(true);
               void reload()
-                .catch((err) =>
-                  setError(err instanceof ApiError ? err.message : '파일을 불러오지 못했습니다.'),
-                )
+                .catch((err) => setError(publicErrorText(err, '파일을 불러오지 못했습니다.')))
                 .finally(() => setLoading(false));
             }}
             className={buttonClassName({ variant: 'secondary', size: 'sm' })}

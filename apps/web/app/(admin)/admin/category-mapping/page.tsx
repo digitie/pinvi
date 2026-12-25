@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
@@ -7,14 +9,9 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import {
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminCategoryMappingListParams,
-} from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminCategoryMappingListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { CATEGORY_MARKER, markerStyleFor, paletteHex, paletteLabelColor } from '@pinvi/domain';
 import type { AdminCategoryMappingItem, AdminCategoryMappingUpdateRequest } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -149,17 +146,14 @@ function useAdminCategoryMappingPageModel() {
   const overrideCount = enrichedRows.filter((row) => row.item.has_override).length;
   const selectedRow = enrichedRows.find((row) => row.item.code === selectedCode) ?? null;
   const error = mappingsQuery.isError
-    ? mappingsQuery.error instanceof ApiError
-      ? mappingsQuery.error.message
-      : '카테고리 매핑 조회에 실패했습니다.'
+    ? adminErrorText(mappingsQuery.error, '카테고리 매핑 조회에 실패했습니다.')
     : null;
   const mutationError =
     updateMutation.error || rollbackMutation.error
-      ? updateMutation.error instanceof ApiError
-        ? updateMutation.error.message
-        : rollbackMutation.error instanceof ApiError
-          ? rollbackMutation.error.message
-          : '카테고리 마커를 저장하지 못했습니다.'
+      ? adminErrorText(
+          updateMutation.error,
+          adminErrorText(rollbackMutation.error, '카테고리 마커를 저장하지 못했습니다.'),
+        )
       : null;
   const mutationPending = updateMutation.isPending || rollbackMutation.isPending;
   const isDirty =
@@ -499,7 +493,7 @@ function AdminCategoryMappingPageView0({
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -669,7 +663,7 @@ function AdminCategoryMappingPageSection0_0({
           }`}
           data-testid="admin-category-mutation-status"
         >
-          {mutationError ?? mutationMessage}
+          <ErrorText>{mutationError ?? mutationMessage ?? ''}</ErrorText>
         </p>
       )}
     </section>

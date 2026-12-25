@@ -8,7 +8,7 @@ import { weatherRefreshMessage } from '@/lib/weatherRefreshMessage';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { usePoiWeatherDetail, type PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   conditionFromText,
   conditionLabel,

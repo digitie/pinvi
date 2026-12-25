@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminAuditEntry, AdminChainVerify } from '@pinvi/schemas';
 import { SettingsSection } from '@kor-travel/ui/settings';
@@ -11,7 +13,7 @@ import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminAuthEvents } from '@/components/admin/AdminAuthEvents';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
@@ -62,11 +64,7 @@ export default function AdminAuditPage() {
   });
 
   const rows = auditQuery.data ?? [];
-  const listError = auditQuery.isError
-    ? auditQuery.error instanceof ApiError
-      ? auditQuery.error.message
-      : '조회 실패'
-    : null;
+  const listError = auditQuery.isError ? adminErrorText(auditQuery.error, '조회 실패') : null;
   const error = verifyError ?? listError;
 
   const onVerify = async () => {
@@ -76,7 +74,7 @@ export default function AdminAuditPage() {
       const res = await adminApi(apiClient).verifyChain();
       setVerify(res);
     } catch (err) {
-      setVerifyError(err instanceof ApiError ? err.message : '검증 실패');
+      setVerifyError(adminErrorText(err, '검증 실패'));
     } finally {
       setVerifying(false);
     }
@@ -122,7 +120,11 @@ export default function AdminAuditPage() {
         </SettingsSection>
       )}
 
-      {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
+      {error && (
+        <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+          <ErrorText>{error}</ErrorText>
+        </p>
+      )}
 
       <SettingsSection title="관리자 활동">
         <AdminTable

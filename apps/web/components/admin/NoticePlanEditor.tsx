@@ -1,12 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
 import { NoticePoiEditor } from '@/components/admin/NoticePoiEditor';
 import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { NoticePlan, NoticePlanCreate, NoticePlanUpdate } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
@@ -151,8 +153,7 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
         router.replace(`/admin/notice-plans/${saved.notice_plan_id}`);
       }
     },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : '추천 여행을 저장하지 못했습니다.'),
+    onError: (err) => setError(adminErrorText(err, '추천 여행을 저장하지 못했습니다.')),
   });
 
   const deleteMutation = useMutation({
@@ -161,8 +162,7 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
       await invalidate();
       router.replace('/admin/notice-plans');
     },
-    onError: (err) =>
-      setError(err instanceof ApiError ? err.message : '추천 여행을 삭제하지 못했습니다.'),
+    onError: (err) => setError(adminErrorText(err, '추천 여행을 삭제하지 못했습니다.')),
     onSettled: () => setConfirmDelete(false),
   });
 
@@ -228,9 +228,7 @@ function NoticePlanEditorView1({ viewModel }: { viewModel: NoticePlanEditorView1
   return (
     <AdminPage title="추천 여행 편집">
       <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-        {planQuery.error instanceof ApiError
-          ? planQuery.error.message
-          : '추천 여행을 불러오지 못했습니다.'}
+        <ErrorText>{adminErrorText(planQuery.error, '추천 여행을 불러오지 못했습니다.')}</ErrorText>
       </p>
     </AdminPage>
   );
@@ -262,7 +260,7 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

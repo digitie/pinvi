@@ -1,5 +1,7 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { ButtonLink } from '@/components/ui/Button';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -56,7 +58,9 @@ function VerifyEmailContent() {
         setStatus('error');
         if (err instanceof ApiError) {
           setError(
-            err.code === 'VALIDATION_ERROR' ? '토큰이 잘못되었거나 만료되었습니다.' : err.message,
+            err.code === 'VALIDATION_ERROR'
+              ? '토큰이 잘못되었거나 만료되었습니다.'
+              : publicErrorText(err, err.message),
           );
         } else {
           setError('알 수 없는 오류가 발생했습니다.');
@@ -91,7 +95,7 @@ function VerifyEmailContent() {
       {status === 'error' && (
         <>
           <p className="text-base text-error-text" role="alert" data-testid="verify-error">
-            {error}
+            <ErrorText>{error ?? ''}</ErrorText>
           </p>
           <ButtonLink href="/login" variant="secondary">
             로그인 화면으로

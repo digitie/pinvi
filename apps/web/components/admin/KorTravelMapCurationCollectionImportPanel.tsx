@@ -1,12 +1,14 @@
 'use client';
 
+import { withRequestId } from '@kor-travel/ui/request-id';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { KorTravelMapCurationCollectionImportResponse } from '@pinvi/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
@@ -34,6 +36,10 @@ function importErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return 'canonical collection import 요청을 완료하지 못했습니다. 같은 요청을 다시 시도할 수 있습니다.';
   }
+  return withRequestId(importStatusMessage(error), error.requestId);
+}
+
+function importStatusMessage(error: ApiError): string {
   if (error.status === 409) {
     return '원격 또는 로컬 상태가 바뀌었거나 이 Idempotency-Key가 다른 요청에 사용됐습니다. 입력을 확인한 뒤 새 요청으로 다시 실행하세요.';
   }
@@ -216,7 +222,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
           className="mt-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-notice-canonical-import-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

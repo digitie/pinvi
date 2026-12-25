@@ -472,7 +472,7 @@
   expected:
     - PinVi 로그와 Map 로그 탭 렌더
     - 필터 값이 system/api-calls 요청 쿼리에 실림
-    - 요청 타임라인 제목과 동일 요청 ID 표시
+    - 요청 타임라인 제목과 동일 요청 번호 표시
     - 화면 텍스트에 'secret', 'token=' 원문 패턴이 없다
   cleanup:
     - 없음

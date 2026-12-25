@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -7,8 +9,8 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, adminApi, queryKeys, type AdminDsrRequestListParams } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys, type AdminDsrRequestListParams } from '@pinvi/api-client';
 import type { AdminDsrRequestRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -84,7 +86,7 @@ function actionIcon(action: DsrAction) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -185,16 +187,14 @@ function useAdminDsrPageModel() {
   });
 
   const error =
-    (dsrQuery.isError &&
-      (dsrQuery.error instanceof ApiError
-        ? dsrQuery.error.message
-        : 'DSR 목록 조회에 실패했습니다.')) ||
+    (dsrQuery.isError && adminErrorText(dsrQuery.error, 'DSR 목록 조회에 실패했습니다.')) ||
     (actionMutation.isError &&
-      (actionMutation.error instanceof ApiError
-        ? actionMutation.error.message
-        : actionMutation.error instanceof Error
+      adminErrorText(
+        actionMutation.error,
+        actionMutation.error instanceof Error
           ? actionMutation.error.message
-          : 'DSR 조치에 실패했습니다.')) ||
+          : 'DSR 조치에 실패했습니다.',
+      )) ||
     null;
 
   const selectAction = (request: AdminDsrRequestRecord, action: DsrAction) => {

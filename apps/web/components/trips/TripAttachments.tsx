@@ -1,12 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
 import { ListShownContext } from '@/lib/listShown';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, storageApi, tripApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { storageApi, tripApi } from '@pinvi/api-client';
 import {
   allowedUploadMessage,
   buildAttachmentCreate,
@@ -128,7 +130,7 @@ function useTripAttachmentsModel({
       }
       setLoadError(null);
     } catch (err) {
-      setLoadError(err instanceof ApiError ? err.message : '첨부를 불러오지 못했습니다.');
+      setLoadError(publicErrorText(err, '첨부를 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -187,13 +189,7 @@ function useTripAttachmentsModel({
       setListOpen(true);
       onChanged?.();
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : '업로드에 실패했습니다.',
-      );
+      setError(publicErrorText(err, err instanceof Error ? err.message : '업로드에 실패했습니다.'));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -211,7 +207,7 @@ function useTripAttachmentsModel({
           : await tripApi(apiClient).attachmentDownloadUrl(tripId, attachmentId);
       window.open(res.download_url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '다운로드 링크를 만들지 못했습니다.');
+      setError(publicErrorText(err, '다운로드 링크를 만들지 못했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -239,7 +235,7 @@ function useTripAttachmentsModel({
       await reload();
       onChanged?.();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.');
+      setError(publicErrorText(err, '삭제에 실패했습니다.'));
     } finally {
       setBusyId(null);
       setPendingDelete(null);
@@ -296,7 +292,7 @@ function TripAttachmentsSection0_0({ viewModel }: { viewModel: TripAttachmentsVi
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -434,7 +430,7 @@ function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Mo
       </div>
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       <TripAttachmentsSection0_0Part1 viewModel={viewModel} />

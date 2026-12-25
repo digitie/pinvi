@@ -1,8 +1,10 @@
 'use client';
 
+import { withRequestId } from '@kor-travel/ui/request-id';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { KorTravelMapCurationCutoverBackfillResponse } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
@@ -21,6 +23,10 @@ function backfillErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return 'canonical cutover backfill 요청을 완료하지 못했습니다. 네트워크 또는 5xx 뒤에만 같은 요청을 다시 시도할 수 있습니다.';
   }
+  return withRequestId(backfillStatusMessage(error), error.requestId);
+}
+
+function backfillStatusMessage(error: ApiError): string {
   if (error.status === 409) {
     return 'sealed mapping 또는 legacy provenance가 바뀌었습니다. 아래 사전 점검을 다시 실행한 뒤 새 요청으로 확인하세요.';
   }
@@ -210,7 +216,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0({
           className="mt-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-notice-cutover-backfill-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {result && (

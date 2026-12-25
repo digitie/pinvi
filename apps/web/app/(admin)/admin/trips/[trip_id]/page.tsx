@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { BasemapPicker, useMapBasemap, type BasemapLayer } from '@kor-travel/ui/map-engine';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
@@ -642,7 +644,7 @@ function useAdminTripDetailPageModel() {
           setMissing(true);
           return;
         }
-        setError(err instanceof ApiError ? err.message : '조회 실패');
+        setError(adminErrorText(err, '조회 실패'));
       });
     return () => {
       cancelled = true;
@@ -695,7 +697,7 @@ function useAdminTripDetailPageModel() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setOperationError(err instanceof ApiError ? err.message : '대상 여행 검색 실패');
+        setOperationError(adminErrorText(err, '대상 여행 검색 실패'));
       });
     return () => {
       cancelled = true;
@@ -718,7 +720,7 @@ function useAdminTripDetailPageModel() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setOperationError(err instanceof ApiError ? err.message : '영향도 조회 실패');
+        setOperationError(adminErrorText(err, '영향도 조회 실패'));
       });
     return () => {
       cancelled = true;
@@ -739,7 +741,7 @@ function useAdminTripDetailPageModel() {
       setReason('');
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '상태 변경 실패');
+      setError(adminErrorText(err, '상태 변경 실패'));
     } finally {
       setActing(false);
     }
@@ -804,7 +806,7 @@ function useAdminTripDetailPageModel() {
       await refreshTrip();
       setOperationReason('');
     } catch (err) {
-      setOperationError(err instanceof ApiError ? err.message : '운영 작업 실패');
+      setOperationError(adminErrorText(err, '운영 작업 실패'));
     } finally {
       setActing(false);
     }
@@ -895,7 +897,9 @@ function AdminTripDetailPageView0({ viewModel }: { viewModel: AdminTripDetailPag
   const { error } = viewModel;
   return (
     <AdminPage title="여행 상세">
-      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>
+      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+        <ErrorText>{error}</ErrorText>
+      </p>
     </AdminPage>
   );
 }
@@ -1501,7 +1505,7 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
           className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-trip-operation-error"
         >
-          {operationError}
+          <ErrorText>{operationError}</ErrorText>
         </p>
       )}
       {operationResult && (

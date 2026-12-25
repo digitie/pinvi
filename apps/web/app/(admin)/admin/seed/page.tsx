@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { AdminSeedScenario } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
@@ -41,9 +43,7 @@ function useAdminSeedPageModel() {
     scenariosQuery.error.status === 404;
   const error =
     scenariosQuery.isError && !unavailable
-      ? scenariosQuery.error instanceof ApiError
-        ? scenariosQuery.error.message
-        : '시드 시나리오를 불러오지 못했습니다.'
+      ? adminErrorText(scenariosQuery.error, '시드 시나리오를 불러오지 못했습니다.')
       : null;
 
   // selected scenario가 바뀌면(사용자 선택 또는 목록 재조회로 default가 바뀜) 폼을
@@ -70,9 +70,7 @@ function useAdminSeedPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(
-        error instanceof ApiError ? error.message : '시드 모의 실행에 실패했습니다.',
-      );
+      setMutationError(adminErrorText(error, '시드 모의 실행에 실패했습니다.'));
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.auditAll() });
@@ -170,7 +168,7 @@ function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model 
         <>
           {error && (
             <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-              {error}
+              <ErrorText>{error}</ErrorText>
             </p>
           )}
           <AdminSeedPageSection0_0 viewModel={viewModel} />
@@ -249,7 +247,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
                   className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
                   data-testid="admin-seed-error"
                 >
-                  {mutationError}
+                  <ErrorText>{mutationError}</ErrorText>
                 </p>
               )}
               {mutationNotice && (

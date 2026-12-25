@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
 import { useImeSearch } from '@kor-travel/ui/use-ime-search';
-import { ApiError, geoApi } from '@pinvi/api-client';
+import { geoApi } from '@pinvi/api-client';
 import { OPERATION_UNCONFIRMED_LABEL, routeSummaryLine } from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
@@ -155,7 +157,7 @@ export function MapSearchBox({
       }
     } catch (err) {
       if (isAbortError(err) || searchAbort.current !== controller) return;
-      setError(err instanceof ApiError ? err.message : '검색에 실패했습니다.');
+      setError(publicErrorText(err, '검색에 실패했습니다.'));
     } finally {
       setLoading((current) => (searchAbort.current === controller ? false : current));
     }
@@ -248,7 +250,7 @@ export function MapSearchBox({
       </form>
       {error && (
         <p role="alert" className={look.error}>
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {results.length > 0 && (

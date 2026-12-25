@@ -1,12 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { TelegramNotificationPreferences } from '@/components/trips/TelegramNotificationPreferences';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, telegramApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { telegramApi } from '@pinvi/api-client';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { BadgeCheck, Send, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -35,7 +37,7 @@ export default function TelegramTargetsSettingsPage() {
       setTargets(await telegramApi(apiClient).listTargets());
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '조회 실패');
+      setError(publicErrorText(err, '조회 실패'));
     } finally {
       setLoading(false);
     }
@@ -72,7 +74,7 @@ export default function TelegramTargetsSettingsPage() {
       setChatId('');
       setLabel('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '등록 실패');
+      setError(publicErrorText(err, '등록 실패'));
     } finally {
       setSaving(false);
     }
@@ -86,7 +88,7 @@ export default function TelegramTargetsSettingsPage() {
         const updated = await telegramApi(apiClient).verifyTarget(targetId);
         setTargets((prev) => prev.map((t) => (t.id === targetId ? updated : t)));
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : '검증 실패');
+        setError(publicErrorText(err, '검증 실패'));
         setLoading(true);
         await load();
       } finally {
@@ -103,7 +105,7 @@ export default function TelegramTargetsSettingsPage() {
       await telegramApi(apiClient).deleteTarget(targetId);
       setTargets((prev) => prev.filter((t) => t.id !== targetId));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '삭제 실패');
+      setError(publicErrorText(err, '삭제 실패'));
     } finally {
       setBusyTargetId(null);
     }
@@ -128,7 +130,7 @@ export default function TelegramTargetsSettingsPage() {
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="telegram-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

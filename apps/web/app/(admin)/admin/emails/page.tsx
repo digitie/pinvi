@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -7,8 +9,8 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminEmailDeliverability, AdminEmailEntry } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
@@ -72,7 +74,7 @@ export default function AdminEmailsPage(...args: Parameters<typeof useAdminEmail
 
 function queueError(query: { isError: boolean; error: unknown }, fallback: string) {
   if (!query.isError) return null;
-  return query.error instanceof ApiError ? query.error.message : fallback;
+  return adminErrorText(query.error, fallback);
 }
 
 function useAdminEmailsPageModel() {
@@ -238,7 +240,7 @@ function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Mo
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

@@ -1,13 +1,15 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminRetentionRun, AdminRetentionSummary } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -45,7 +47,7 @@ function formatDateTime(value: string | null | undefined) {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  return error instanceof ApiError ? error.message : fallback;
+  return adminErrorText(error, fallback);
 }
 
 // T-345: `executing`이 `approved`(더 이상 시스템이 쓰지 않는 값) 같은 회색으로 묻히면 지난달
@@ -139,7 +141,7 @@ function MetricBox({
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }

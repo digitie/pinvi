@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
@@ -31,7 +33,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { pickSearchBias, tripSearchBias } from '@/lib/searchBias';
 import {
   buildPoiConflictFields,
@@ -755,7 +757,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
           const denied = err instanceof ApiError && err.status >= 401 && err.status <= 404;
           if (quiet && !denied) return null;
-          setError(err instanceof ApiError ? err.message : '여행을 불러오지 못했습니다.');
+          setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
           return null;
         }
       }),
@@ -1128,7 +1130,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           options.onConflict(latest);
           return false;
         }
-        const message = err instanceof ApiError ? err.message : '변경에 실패했습니다.';
+        const message = publicErrorText(err, '변경에 실패했습니다.');
         // captureError를 준 호출부(다이얼로그)는 오류를 **자기 모달 안에서** 보여준다 —
         // 전역 배너는 scrim 뒤라 보이지도, aria-modal 안에서 읽히지도 않는다(T-315 4·5차 리뷰).
         if (options.captureError) options.captureError(message);
@@ -1537,7 +1539,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           dayConflictNotice();
           return;
         }
-        setMutationError(err instanceof ApiError ? err.message : '변경에 실패했습니다.');
+        setMutationError(publicErrorText(err, '변경에 실패했습니다.'));
         await reload();
       } finally {
         setBusy(false);
@@ -1683,7 +1685,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           return;
         }
         // 충돌 다이얼로그는 실패해도 열린 채 남는다 — 원인을 모달 안에서 알린다(5차 리뷰).
-        setConflictError(err instanceof ApiError ? err.message : '충돌 해결에 실패했습니다.');
+        setConflictError(publicErrorText(err, '충돌 해결에 실패했습니다.'));
       } finally {
         setBusy(false);
       }
@@ -1892,7 +1894,7 @@ function TripDetailView1({ viewModel }: { viewModel: TripDetailView1Model }) {
         className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
         data-testid="trip-detail-error"
       >
-        {error ?? '여행을 찾을 수 없습니다.'}
+        <ErrorText>{error ?? '여행을 찾을 수 없습니다.'}</ErrorText>
       </p>
     </div>
   );
@@ -2355,7 +2357,7 @@ function MutationNotice({
         className={`rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text ${className}`}
         data-testid="poi-mutation-error"
       >
-        {mutationError}
+        <ErrorText>{mutationError}</ErrorText>
       </p>
     );
   if (!addNotice) return null;

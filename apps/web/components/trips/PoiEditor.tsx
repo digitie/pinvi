@@ -10,7 +10,7 @@ import { FormTextArea } from '@/components/forms/FormTextArea';
 import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { MakiIcon } from '@/components/map/MakiIcon';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { MARKER_ICON_OPTIONS, type MarkerIconOption } from '@pinvi/domain';
 
 const COLOR_KEYS = Object.keys(MARKER_PALETTE) as MarkerColorKey[];

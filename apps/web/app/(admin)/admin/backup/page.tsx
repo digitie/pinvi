@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { apiClient } from '@/lib/admin-api';
@@ -9,7 +11,7 @@ import {
   toCommonRestorePlan,
 } from '@/lib/admin/backupRestoreBridge';
 import { PINVI_BACKUP_STATE_LABELS, backupStateFilterOptions } from '@/lib/admin/backupStateLabels';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   BackupHistoryTable,
   RestoreSwapDialog,
@@ -22,7 +24,7 @@ import type {
   RestorePlan,
   RestoreRun,
 } from '@kor-travel/ui/backup-restore-model';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminBackupRecord } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DatabaseBackup, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
@@ -114,14 +116,12 @@ export default function AdminBackupPage() {
       void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
     },
     onError: (err) => {
-      setCreateError(err instanceof ApiError ? err.message : '수동 백업을 시작하지 못했습니다.');
+      setCreateError(adminErrorText(err, '수동 백업을 시작하지 못했습니다.'));
     },
   });
 
   const listError = recordsQuery.isError
-    ? recordsQuery.error instanceof ApiError
-      ? recordsQuery.error.message
-      : '백업을 불러오지 못했습니다.'
+    ? adminErrorText(recordsQuery.error, '백업을 불러오지 못했습니다.')
     : null;
   const error = createError ?? listError;
   const records = useMemo<BackupRecord[]>(() => recordsQuery.data ?? [], [recordsQuery.data]);
@@ -222,7 +222,7 @@ export default function AdminBackupPage() {
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-backup-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

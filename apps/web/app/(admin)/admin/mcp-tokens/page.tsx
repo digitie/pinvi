@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -10,9 +12,9 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { McpToken } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -84,7 +86,7 @@ function useAdminMcpTokensPageModel() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
     onError: (err) => {
-      setActionError(err instanceof ApiError ? err.message : '발급 실패');
+      setActionError(adminErrorText(err, '발급 실패'));
     },
   });
 
@@ -97,15 +99,11 @@ function useAdminMcpTokensPageModel() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
     onError: (err) => {
-      setActionError(err instanceof ApiError ? err.message : '회수 실패');
+      setActionError(adminErrorText(err, '회수 실패'));
     },
   });
 
-  const listError = tokensQuery.isError
-    ? tokensQuery.error instanceof ApiError
-      ? tokensQuery.error.message
-      : '조회 실패'
-    : null;
+  const listError = tokensQuery.isError ? adminErrorText(tokensQuery.error, '조회 실패') : null;
   const error = actionError ?? listError;
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -312,7 +310,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

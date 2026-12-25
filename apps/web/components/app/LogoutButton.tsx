@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, authApi } from '@pinvi/api-client';
+import { authApi } from '@pinvi/api-client';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 /** 서버 세션을 종료한 뒤 인증 화면으로 이동한다. */
 export function LogoutButton() {
@@ -26,11 +28,7 @@ export function LogoutButton() {
             router.replace('/login');
             router.refresh();
           } catch (err) {
-            setError(
-              err instanceof ApiError
-                ? err.message
-                : '로그아웃하지 못했습니다. 다시 시도해 주세요.',
-            );
+            setError(publicErrorText(err, '로그아웃하지 못했습니다. 다시 시도해 주세요.'));
             setPending(false);
           }
         }}
@@ -39,7 +37,7 @@ export function LogoutButton() {
       </button>
       {error && (
         <p role="alert" className="text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
     </div>

@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, authApi, tripApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { authApi, tripApi } from '@pinvi/api-client';
 import { canDeleteComment } from '@pinvi/domain';
 import type { TripCommentResponse } from '@pinvi/schemas';
 import { Loader2, MessageSquare, Send, Trash2 } from 'lucide-react';
@@ -61,7 +63,7 @@ export function TripComments({
       setComments(result);
     } catch (err) {
       if (revision === loadRevision.current)
-        setError(err instanceof ApiError ? err.message : '댓글을 불러오지 못했습니다.');
+        setError(publicErrorText(err, '댓글을 불러오지 못했습니다.'));
     } finally {
       if (revision === loadRevision.current) setLoading(false);
     }
@@ -122,7 +124,7 @@ export function TripComments({
       setBody('');
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '댓글 작성에 실패했습니다.');
+      setError(publicErrorText(err, '댓글 작성에 실패했습니다.'));
     } finally {
       setPosting(false);
     }
@@ -142,7 +144,7 @@ export function TripComments({
       deleteReturnRef.current = inputRef.current;
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.');
+      setError(publicErrorText(err, '삭제에 실패했습니다.'));
     } finally {
       setBusyId(null);
       setPendingDelete(null);
@@ -203,7 +205,7 @@ export function TripComments({
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

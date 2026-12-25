@@ -3,7 +3,7 @@ import { AlertDialogDescription, AlertDialogTitle } from '@kor-travel/ui/alert-d
 import { ControlledConfirm } from '@kor-travel/ui/confirm-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { useBusyDialogFocus, useDialogFocus } from '@/lib/dialogFocus';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useId, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 

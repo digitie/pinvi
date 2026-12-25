@@ -8,7 +8,7 @@ import {
   type ButtonVariant,
   buttonClassName,
 } from '@/components/ui/button-styles';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { Loader2 } from 'lucide-react';
 import Link, { type LinkProps } from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';

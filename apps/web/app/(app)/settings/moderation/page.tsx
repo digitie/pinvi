@@ -1,13 +1,15 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { userApi } from '@pinvi/api-client';
 import type {
   ContentReportReasonCode,
   ContentReportRecord,
@@ -101,7 +103,7 @@ function useModerationSettingsPageModel() {
       setReports(result.items);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '신고 목록을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '신고 목록을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -140,9 +142,7 @@ function useModerationSettingsPageModel() {
       setLoading(true);
       await load();
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : '신고 실패',
-      );
+      setError(publicErrorText(err, err instanceof Error ? err.message : '신고 실패'));
     } finally {
       setSaving(false);
     }
@@ -164,7 +164,7 @@ function useModerationSettingsPageModel() {
       setLoading(true);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '이의제기 실패');
+      setError(publicErrorText(err, '이의제기 실패'));
     } finally {
       setAppealing(false);
     }
@@ -237,7 +237,7 @@ function ModerationSettingsPageView0({
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

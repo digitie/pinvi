@@ -1,5 +1,6 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import {
   ClusterLayer,
   MapFallback,
@@ -11,7 +12,7 @@ import {
   type MapLibreMap,
 } from '@/components/map/vworldPrimitives';
 import { apiClient } from '@/lib/api';
-import { ApiError, featureApi } from '@pinvi/api-client';
+import { featureApi } from '@pinvi/api-client';
 import type { FeatureCluster, FeatureSummary, TripWeatherCard } from '@pinvi/schemas';
 import {
   useCallback,
@@ -512,9 +513,7 @@ function useTripMapViewModel({
         // 지도 feature layer는 보조 정보라 실패해도 여행 지도 자체를 막지 않는다 — 비우고 한 줄로 알린다.
         setFeatures([]);
         setFeatureClusters([]);
-        setFeaturesError(
-          err instanceof ApiError ? err.message : '지도 장소를 불러오지 못했습니다.',
-        );
+        setFeaturesError(publicErrorText(err, '지도 장소를 불러오지 못했습니다.'));
       } finally {
         setFeaturesLoading((current) =>
           requestId === latestFeatureRequestRef.current ? false : current,

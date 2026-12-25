@@ -1,14 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EyeOff, Gavel, Loader2, RefreshCw, RotateCcw, Send, Trash2, XCircle } from 'lucide-react';
-import {
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminContentReportListParams,
-} from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminContentReportListParams } from '@pinvi/api-client';
 import type { AdminContentReportRecord, ContentModerationActionType } from '@pinvi/schemas';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
@@ -17,7 +14,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
@@ -73,7 +70,7 @@ function availableActions(item: AdminContentReportRecord): ModerationAction[] {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -135,15 +132,14 @@ export default function AdminModerationPage() {
 
   const error =
     (reportsQuery.isError &&
-      (reportsQuery.error instanceof ApiError
-        ? reportsQuery.error.message
-        : '신고 목록 조회에 실패했습니다.')) ||
+      adminErrorText(reportsQuery.error, '신고 목록 조회에 실패했습니다.')) ||
     (actionMutation.isError &&
-      (actionMutation.error instanceof ApiError
-        ? actionMutation.error.message
-        : actionMutation.error instanceof Error
+      adminErrorText(
+        actionMutation.error,
+        actionMutation.error instanceof Error
           ? actionMutation.error.message
-          : '신고 조치에 실패했습니다.')) ||
+          : '신고 조치에 실패했습니다.',
+      )) ||
     null;
 
   const selectAction = (report: AdminContentReportRecord, action: ModerationAction) => {

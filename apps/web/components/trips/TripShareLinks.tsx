@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { copyText } from '@kor-travel/ui/share-text';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, tripApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { tripApi } from '@pinvi/api-client';
 import {
   buildShareUrl,
   SHARE_STATUS_LABEL,
@@ -69,7 +71,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
       setExpiresAt('');
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '공유 링크를 만들지 못했습니다.');
+      setError(publicErrorText(err, '공유 링크를 만들지 못했습니다.'));
     } finally {
       setCreating(false);
     }
@@ -82,7 +84,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
       await tripApi(apiClient).revokeShareToken(tripId, shareId);
       await onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '철회에 실패했습니다.');
+      setError(publicErrorText(err, '철회에 실패했습니다.'));
     } finally {
       setRevokingId(null);
     }
@@ -136,7 +138,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
 
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

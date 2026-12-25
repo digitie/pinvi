@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 /** 끝나지 않는 저장을 시작하는 폼. 두 번째 제출이 막히는지 센다. */
 function SlowForm({ save, raw }: { save: () => void; raw: boolean }) {

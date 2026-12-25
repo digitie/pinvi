@@ -1,7 +1,9 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { apiClient } from '@/lib/api';
-import { ApiError, telegramApi } from '@pinvi/api-client';
+import { telegramApi } from '@pinvi/api-client';
 import type { TelegramNotification, TelegramTarget } from '@pinvi/schemas';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -53,7 +55,7 @@ export function TelegramNotificationHistory({
       setError(null);
     } catch (err) {
       if (current !== sequence.current) return;
-      setError(err instanceof ApiError ? err.message : '발송 내역을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '발송 내역을 불러오지 못했습니다.'));
     } finally {
       if (current === sequence.current) setLoading(false);
     }
@@ -98,7 +100,7 @@ export function TelegramNotificationHistory({
       </div>
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {loading ? (

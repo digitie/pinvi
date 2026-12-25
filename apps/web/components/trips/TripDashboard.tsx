@@ -1,13 +1,15 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
 import { TripMapView } from '@/components/trips/TripMapView';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { formatTripDateRange } from '@/lib/tripDateLabels';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, tripApi, type TripBucket } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { tripApi, type TripBucket } from '@pinvi/api-client';
 import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
@@ -241,7 +243,7 @@ function useTripDashboardModel() {
       setTrips([]);
       setMapPointsByTripId({});
       setMapLoading(false);
-      setListError(err instanceof ApiError ? err.message : '여행 목록을 불러오지 못했습니다.');
+      setListError(publicErrorText(err, '여행 목록을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -302,7 +304,7 @@ function useTripDashboardModel() {
       setEndDate('');
       setMessage('초안 여행을 저장했습니다.');
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : '여행을 저장하지 못했습니다.');
+      setFormError(publicErrorText(err, '여행을 저장하지 못했습니다.'));
     } finally {
       setCreating(false);
     }
@@ -426,7 +428,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="trips-error"
         >
-          {formError}
+          <ErrorText>{formError}</ErrorText>
         </p>
       )}
       <div

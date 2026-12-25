@@ -56,7 +56,7 @@ import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
 import { Button } from '@/components/admin/ui/button';
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 
 interface NavItem {
   href: string;

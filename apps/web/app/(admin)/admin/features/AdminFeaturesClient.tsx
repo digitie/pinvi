@@ -43,6 +43,8 @@
 // `첫 페이지`/`다음`), option 텍스트·value, 로컬 `formatDateTime`(ko-KR `toLocaleString` —
 // `@/lib/admin/format`의 것으로 바꾸면 표시 포맷이 달라진다).
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
@@ -53,7 +55,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import { ApiError, adminApi, queryKeys, type AdminFeatureListParams } from '@pinvi/api-client';
+import { adminApi, queryKeys, type AdminFeatureListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { statusLabel } from '@/lib/admin/status-label';
 import type {
@@ -212,11 +214,7 @@ function useDetailInspectorModel({ featureId }: { featureId: string | null }) {
   }
 
   const detail = detailQuery.data ?? null;
-  const error = detailQuery.isError
-    ? detailQuery.error instanceof ApiError
-      ? detailQuery.error.message
-      : '상세 조회 실패'
-    : null;
+  const error = detailQuery.isError ? adminErrorText(detailQuery.error, '상세 조회 실패') : null;
 
   return { renderBranch: 'render1' as const, detail, detailQuery, error, featureId };
 }
@@ -271,7 +269,7 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-features-detail-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -447,11 +445,7 @@ function useAdminFeaturesClientModel({
 
   const data = featuresQuery.data ?? null;
   const nextCursor = data?.next_cursor ?? null;
-  const error = featuresQuery.isError
-    ? featuresQuery.error instanceof ApiError
-      ? featuresQuery.error.message
-      : '조회 실패'
-    : null;
+  const error = featuresQuery.isError ? adminErrorText(featuresQuery.error, '조회 실패') : null;
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -792,7 +786,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-features-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

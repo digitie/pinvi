@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
 
 /* eslint-disable @next/next/no-img-element */
@@ -57,7 +59,7 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { FormTextArea } from '@/components/forms/FormTextArea';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { codeLabel } from '@/lib/admin/code-label';
 
 type ActionKind = 'force-verify' | 'disable' | 'reveal-email';
@@ -192,7 +194,7 @@ function useAdminUserDetailPageModel() {
           setMissing(true);
           return;
         }
-        setError(err instanceof ApiError ? err.message : '조회 실패');
+        setError(adminErrorText(err, '조회 실패'));
       }
     };
     void load();
@@ -217,7 +219,7 @@ function useAdminUserDetailPageModel() {
       setActionDialog(null);
       setReason('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '액션 실패');
+      setError(adminErrorText(err, '액션 실패'));
     } finally {
       setActing(false);
     }
@@ -274,7 +276,7 @@ function useAdminUserDetailPageModel() {
       setMessage('아바타를 저장했습니다.');
       await refreshAvatarUrl(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 저장하지 못했습니다.');
+      setError(adminErrorText(err, '아바타를 저장하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
     }
@@ -307,7 +309,7 @@ function useAdminUserDetailPageModel() {
       setMessage('아바타를 삭제했습니다.');
       await refreshAvatarUrl(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 삭제하지 못했습니다.');
+      setError(adminErrorText(err, '아바타를 삭제하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
       setPendingDestructive(null);
@@ -338,7 +340,7 @@ function useAdminUserDetailPageModel() {
       setSettingsReason('');
       setMessage('아바타 설정을 저장했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타 설정을 저장하지 못했습니다.');
+      setError(adminErrorText(err, '아바타 설정을 저장하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
     }
@@ -380,9 +382,7 @@ function useAdminUserDetailPageModel() {
       setQuotaReason('');
       setMessage('파일 용량 예외를 저장했습니다.');
     } catch (err) {
-      setError(
-        err instanceof ApiError || err instanceof Error ? err.message : '저장하지 못했습니다.',
-      );
+      setError(adminErrorText(err, err instanceof Error ? err.message : '저장하지 못했습니다.'));
     } finally {
       setQuotaBusy(false);
     }
@@ -443,7 +443,7 @@ function useAdminUserDetailPageModel() {
       await refreshSessions();
       setMessage('계정 조치를 처리했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '계정 조치를 처리하지 못했습니다.');
+      setError(adminErrorText(err, '계정 조치를 처리하지 못했습니다.'));
     } finally {
       setLifecycleBusy(null);
       // 요청이 끝난 뒤 닫는다(busy 표시·포커스 복원 유지).
@@ -468,7 +468,7 @@ function useAdminUserDetailPageModel() {
       await refreshSessions();
       setMessage('세션을 강제 로그아웃했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '세션을 강제 로그아웃하지 못했습니다.');
+      setError(adminErrorText(err, '세션을 강제 로그아웃하지 못했습니다.'));
     } finally {
       setSessionBusy(null);
     }
@@ -542,7 +542,9 @@ function AdminUserDetailPageView0({ viewModel }: { viewModel: AdminUserDetailPag
   const { error } = viewModel;
   return (
     <AdminPage title="사용자 상세">
-      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>
+      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+        <ErrorText>{error}</ErrorText>
+      </p>
     </AdminPage>
   );
 }
@@ -578,7 +580,7 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-user-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

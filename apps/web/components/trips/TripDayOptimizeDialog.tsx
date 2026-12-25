@@ -1,5 +1,6 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { apiClient } from '@/lib/api';
@@ -98,7 +99,7 @@ function useDayOptimize({
       } catch (err) {
         if (isCurrent())
           setError({
-            message: err instanceof ApiError ? err.message : '동선을 계산하지 못했어요.',
+            message: publicErrorText(err, '동선을 계산하지 못했어요.'),
             retry: false,
           });
       }

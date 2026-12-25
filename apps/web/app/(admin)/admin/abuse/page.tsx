@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -7,8 +9,8 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, adminApi, queryKeys, type AdminRateLimitAbuseParams } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys, type AdminRateLimitAbuseParams } from '@pinvi/api-client';
 import type {
   AdminRateLimitBucketRecord,
   AdminRateLimitOverrideRecord,
@@ -150,17 +152,11 @@ function useAdminAbusePageModel() {
   const policies = summary?.policies ?? [];
   const error =
     (summaryQuery.isError &&
-      (summaryQuery.error instanceof ApiError
-        ? summaryQuery.error.message
-        : '요청 제한 상태를 불러오지 못했습니다.')) ||
+      adminErrorText(summaryQuery.error, '요청 제한 상태를 불러오지 못했습니다.')) ||
     (createMutation.isError &&
-      (createMutation.error instanceof ApiError
-        ? createMutation.error.message
-        : '예외를 등록하지 못했습니다.')) ||
+      adminErrorText(createMutation.error, '예외를 등록하지 못했습니다.')) ||
     (rollbackMutation.isError &&
-      (rollbackMutation.error instanceof ApiError
-        ? rollbackMutation.error.message
-        : '예외를 되돌리지 못했습니다.')) ||
+      adminErrorText(rollbackMutation.error, '예외를 되돌리지 못했습니다.')) ||
     null;
 
   const bucketColumns: AdminTableColumn<AdminRateLimitBucketRecord>[] = [
@@ -393,7 +389,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
     >
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
       {notice && (

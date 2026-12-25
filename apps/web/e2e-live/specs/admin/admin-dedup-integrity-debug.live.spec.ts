@@ -123,7 +123,7 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     expect((await inbound).ok()).toBe(true);
 
     if (requestId && /^[0-9a-f-]{36}$/i.test(requestId)) {
-      await page.getByLabel('요청 ID').fill(requestId);
+      await page.getByLabel('요청 번호').fill(requestId);
       await page.getByRole('button', { name: '타임라인 보기' }).click();
       await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
       await expect(page.locator('[data-slot=ops-timeline-request-id]')).toContainText(requestId);

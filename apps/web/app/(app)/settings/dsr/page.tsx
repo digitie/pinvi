@@ -1,13 +1,15 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { userApi } from '@pinvi/api-client';
 import type { DsrRequestRecord, DsrRequestType } from '@pinvi/schemas';
 import { ClipboardCheck, Loader2, RefreshCw, Send, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -72,7 +74,7 @@ export default function DsrSettingsPage() {
       setRequests(result.items);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'DSR 요청을 불러오지 못했습니다.');
+      setError(publicErrorText(err, 'DSR 요청을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -105,9 +107,7 @@ export default function DsrSettingsPage() {
       setLoading(true);
       await load();
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : '접수 실패',
-      );
+      setError(publicErrorText(err, err instanceof Error ? err.message : '접수 실패'));
     } finally {
       setSaving(false);
     }
@@ -126,7 +126,7 @@ export default function DsrSettingsPage() {
         setLoading(true);
         await load();
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : '철회 실패');
+        setError(publicErrorText(err, '철회 실패'));
       } finally {
         setPendingWithdraw(null);
       }
@@ -148,7 +148,7 @@ export default function DsrSettingsPage() {
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

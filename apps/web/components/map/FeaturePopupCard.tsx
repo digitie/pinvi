@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
@@ -361,7 +362,7 @@ function LoadState({
   if (error) {
     return (
       <p role="alert" className="mt-1 text-error-text">
-        {error}
+        <ErrorText>{error}</ErrorText>
       </p>
     );
   }

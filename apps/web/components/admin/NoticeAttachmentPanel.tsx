@@ -1,8 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import {
   allowedUploadMessage,
@@ -66,10 +68,6 @@ function AttachmentRow({
   );
 }
 
-function errorText(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
-
 export interface NoticeAttachmentPanelProps {
   planId: string;
   poiId?: string;
@@ -125,7 +123,7 @@ export function NoticeAttachmentPanel({
       await invalidate();
     },
     onError: (err) => {
-      setError(err instanceof Error ? err.message : '업로드 실패');
+      setError(adminErrorText(err, err instanceof Error ? err.message : '업로드 실패'));
     },
     onSettled: () => {
       if (inputRef.current) inputRef.current.value = '';
@@ -141,7 +139,7 @@ export function NoticeAttachmentPanel({
       setError(null);
       await invalidate();
     },
-    onError: (err) => setError(errorText(err, '첨부를 삭제하지 못했습니다.')),
+    onError: (err) => setError(adminErrorText(err, '첨부를 삭제하지 못했습니다.')),
     onSettled: () => setPendingDelete(null),
   });
 
@@ -181,7 +179,9 @@ export function NoticeAttachmentPanel({
 
       {(error || attachmentsQuery.isError) && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
-          {error ?? errorText(attachmentsQuery.error, '첨부를 불러오지 못했습니다.')}
+          <ErrorText>
+            {error ?? adminErrorText(attachmentsQuery.error, '첨부를 불러오지 못했습니다.')}
+          </ErrorText>
         </p>
       )}
 

@@ -1,11 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
 import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { NoticePlan, NoticePoi, NoticePoiCreate, NoticePoiUpdate } from '@pinvi/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Edit3, Plus, Save, Trash2, X } from 'lucide-react';
@@ -139,7 +141,7 @@ export function NoticePoiEditor({
       setError(null);
       await onReload();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'POI 추가에 실패했습니다.'),
+    onError: (err) => setError(adminErrorText(err, 'POI 추가에 실패했습니다.')),
   });
 
   const updateMutation = useMutation({
@@ -160,7 +162,7 @@ export function NoticePoiEditor({
       setEditDraft(null);
       await onReload();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'POI 저장에 실패했습니다.'),
+    onError: (err) => setError(adminErrorText(err, 'POI 저장에 실패했습니다.')),
   });
 
   const deleteMutation = useMutation({
@@ -172,7 +174,7 @@ export function NoticePoiEditor({
       setError(null);
       await onReload();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'POI 삭제에 실패했습니다.'),
+    onError: (err) => setError(adminErrorText(err, 'POI 삭제에 실패했습니다.')),
     onSettled: () => setPendingDelete(null),
   });
 
@@ -289,7 +291,7 @@ export function NoticePoiEditor({
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

@@ -1,12 +1,13 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import {
-  ApiError,
   adminApi,
   queryKeys,
   type AdminConsistencyReportListParams,
@@ -74,7 +75,7 @@ function formatDateTime(value: string | null | undefined) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -232,9 +233,7 @@ function useAdminIntegrityPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(
-        error instanceof ApiError ? error.message : '정합성 문제를 처리하지 못했습니다.',
-      );
+      setMutationError(adminErrorText(error, '정합성 문제를 처리하지 못했습니다.'));
     },
     onSuccess: (result) => {
       setMutationNotice(
@@ -247,14 +246,10 @@ function useAdminIntegrityPageModel() {
   });
 
   const issuesError = issuesQuery.isError
-    ? issuesQuery.error instanceof ApiError
-      ? issuesQuery.error.message
-      : '정합성 문제를 불러오지 못했습니다.'
+    ? adminErrorText(issuesQuery.error, '정합성 문제를 불러오지 못했습니다.')
     : null;
   const reportsError = reportsQuery.isError
-    ? reportsQuery.error instanceof ApiError
-      ? reportsQuery.error.message
-      : '정합성 보고서를 불러오지 못했습니다.'
+    ? adminErrorText(reportsQuery.error, '정합성 보고서를 불러오지 못했습니다.')
     : null;
 
   const issueColumns: AdminTableColumn<AdminIntegrityIssueRecord>[] = [
@@ -572,7 +567,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-integrity-action-error"
         >
-          {mutationError}
+          <ErrorText>{mutationError}</ErrorText>
         </p>
       )}
       {mutationNotice && (

@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@/components/app/SettingsSurface';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
-import { ApiError, telegramApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { telegramApi } from '@pinvi/api-client';
 import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
 import { useEffect, useState, type FormEvent } from 'react';
 import { TelegramNotificationHistory } from './TelegramNotificationHistory';
@@ -22,8 +24,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
         if (active) setValue(result);
       })
       .catch((err) => {
-        if (active)
-          setError(err instanceof ApiError ? err.message : '예약 설정을 불러오지 못했습니다.');
+        if (active) setError(publicErrorText(err, '예약 설정을 불러오지 못했습니다.'));
       });
     return () => {
       active = false;
@@ -40,7 +41,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
       setValue(await telegramApi(apiClient).savePreferences(value));
       setSaved(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '예약 설정을 저장하지 못했습니다.');
+      setError(publicErrorText(err, '예약 설정을 저장하지 못했습니다.'));
     } finally {
       setBusy(false);
     }
@@ -60,7 +61,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
         </p>
         {error && (
           <p role="alert" className="mb-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
         {value ? (

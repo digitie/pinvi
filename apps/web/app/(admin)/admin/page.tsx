@@ -26,11 +26,13 @@
 // 2026-12-18: 시스템 상태 보드는 공용 `{ops}/dependencies` + `DependencyHealthList`(옛 `/admin/system/summary`)로
 // 바꿨다 — 통계 조회와 따로 읽어 운영 권한이 없거나 의존 확인이 실패해도 통계는 보인다.
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { DependencyHealth } from '@/components/admin/OpsSystemPanels';
 import { StatStrip } from '@/components/admin/stat-strip';
 import { apiClient } from '@/lib/admin-api';
-import { ApiError, adminApi } from '@pinvi/api-client';
+import { adminApi } from '@pinvi/api-client';
 import type { AdminStatsOverview } from '@pinvi/schemas';
 import { useEffect, useState } from 'react';
 
@@ -135,7 +137,7 @@ export default function AdminDashboardPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err.message : '운영 지표를 불러오지 못했습니다.');
+        setError(adminErrorText(err, '운영 지표를 불러오지 못했습니다.'));
       })
       .finally(() => !cancelled && setLoading(false));
     return () => {
@@ -190,7 +192,11 @@ export default function AdminDashboardPage() {
 
   return (
     <AdminPage title="홈" description="서비스 상태와 이용 현황">
-      {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
+      {error && (
+        <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+          <ErrorText>{error}</ErrorText>
+        </p>
+      )}
 
       <Section title="시스템 상태">
         <DependencyHealth />

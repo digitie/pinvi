@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Send, Star, Trash2 } from 'lucide-react';
@@ -7,7 +9,7 @@ import { ApiError, telegramApi } from '@pinvi/api-client';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { TelegramNotificationHistory } from './TelegramNotificationHistory';
 import { apiClient } from '@/lib/api';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { PendingIcon } from '@/components/PendingIcon';
 
 function targetName(target: TelegramTarget): string {
@@ -80,9 +82,7 @@ function SendItinerary({
       setRefreshKey((key) => key + 1);
     } catch (err) {
       onError(
-        err instanceof ApiError
-          ? err.message
-          : '전송 요청에 실패했습니다. 다시 누르면 같은 요청으로 재시도합니다.',
+        publicErrorText(err, '전송 요청에 실패했습니다. 다시 누르면 같은 요청으로 재시도합니다.'),
       );
     } finally {
       setSending(false);
@@ -150,7 +150,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
       setLinked(tripTargets);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '알림 대상을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '알림 대상을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -178,7 +178,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
       if (err instanceof ApiError && err.code === 'MAX_TARGETS_REACHED') {
         setError('여행당 최대 3개 대상까지 연결할 수 있습니다.');
       } else {
-        setError(err instanceof ApiError ? err.message : '연결에 실패했습니다.');
+        setError(publicErrorText(err, '연결에 실패했습니다.'));
       }
     } finally {
       setBusy(false);
@@ -192,7 +192,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
       await telegramApi(apiClient).unlinkTripTarget(tripId, targetId);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '연결 해제에 실패했습니다.');
+      setError(publicErrorText(err, '연결 해제에 실패했습니다.'));
     } finally {
       setBusyId(null);
     }
@@ -222,7 +222,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
           className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text"
           data-testid="trip-telegram-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 

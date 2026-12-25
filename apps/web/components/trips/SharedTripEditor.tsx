@@ -1,8 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import type { TripResponse } from '@pinvi/schemas';
 import { useRef, useState } from 'react';
@@ -60,7 +62,7 @@ export function SharedTripEditor({
           onSaved(result);
           setSaved(true);
         } catch (err) {
-          setError(err instanceof ApiError ? err.message : '여행 정보를 저장하지 못했습니다.');
+          setError(publicErrorText(err, '여행 정보를 저장하지 못했습니다.'));
           setConflict(err instanceof ApiError && err.status === 409);
         } finally {
           requestPending.current = false;
@@ -116,7 +118,11 @@ export function SharedTripEditor({
       >
         {saving ? '저장 중…' : '여행 정보 저장'}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          <ErrorText>{error}</ErrorText>
+        </p>
+      )}
       {conflict && (
         <div className="space-y-2">
           <p className="text-sm">
@@ -138,9 +144,7 @@ export function SharedTripEditor({
                 setRegion(view.trip.region_hint ?? '');
                 setConflict(false);
               } catch (err) {
-                setError(
-                  err instanceof ApiError ? err.message : '최신 정보를 불러오지 못했습니다.',
-                );
+                setError(publicErrorText(err, '최신 정보를 불러오지 못했습니다.'));
               } finally {
                 requestPending.current = false;
                 setSaving(false);

@@ -22,6 +22,8 @@
 // 보존한 것(계약): 모든 `data-testid`, 라벨/값 문구, `formatDateTime`·`formatAmount`의 `—` 글리프,
 // Section 제목과 순서.
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -181,7 +183,7 @@ function useAdminPoiDetailPageModel() {
           setMissing(true);
           return;
         }
-        setError(err instanceof ApiError ? err.message : '조회 실패');
+        setError(adminErrorText(err, '조회 실패'));
       });
     return () => {
       cancelled = true;
@@ -224,7 +226,7 @@ function useAdminPoiDetailPageModel() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setOperationError(err instanceof ApiError ? err.message : '대상 여행 검색 실패');
+        setOperationError(adminErrorText(err, '대상 여행 검색 실패'));
       });
     return () => {
       cancelled = true;
@@ -245,7 +247,7 @@ function useAdminPoiDetailPageModel() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setOperationError(err instanceof ApiError ? err.message : '영향도 조회 실패');
+        setOperationError(adminErrorText(err, '영향도 조회 실패'));
       });
     return () => {
       cancelled = true;
@@ -266,7 +268,7 @@ function useAdminPoiDetailPageModel() {
       setReason('');
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '연결 상태 변경 실패');
+      setError(adminErrorText(err, '연결 상태 변경 실패'));
     } finally {
       setActing(false);
     }
@@ -310,7 +312,7 @@ function useAdminPoiDetailPageModel() {
       await refreshPoi();
       setOperationReason('');
     } catch (err) {
-      setOperationError(err instanceof ApiError ? err.message : '운영 작업 실패');
+      setOperationError(adminErrorText(err, '운영 작업 실패'));
     } finally {
       setActing(false);
     }
@@ -386,7 +388,9 @@ function AdminPoiDetailPageView0({ viewModel }: { viewModel: AdminPoiDetailPageV
   const { error } = viewModel;
   return (
     <AdminPage title="POI 상세">
-      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>
+      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+        <ErrorText>{error}</ErrorText>
+      </p>
     </AdminPage>
   );
 }
@@ -632,7 +636,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                   className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
                   data-testid="admin-poi-operation-error"
                 >
-                  {operationError}
+                  <ErrorText>{operationError}</ErrorText>
                 </p>
               )}
               {operationResult && (

@@ -1,8 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { statusLabel } from '@/lib/admin/status-label';
 import type {
@@ -56,7 +58,7 @@ function ErrorBox({ message }: { message: string }) {
       className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
       data-testid="admin-feature-tab-error"
     >
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -315,11 +317,7 @@ function SourcesTab({ featureId }: { featureId: string }) {
     queryKey: queryKeys.admin.featureSources(featureId),
     queryFn: () => adminApi(apiClient).getFeatureSources(featureId),
   });
-  const error = query.isError
-    ? query.error instanceof ApiError
-      ? query.error.message
-      : '원본을 불러오지 못했습니다.'
-    : null;
+  const error = query.isError ? adminErrorText(query.error, '원본을 불러오지 못했습니다.') : null;
   return (
     <Section title="원본 연결">
       {error && <ErrorBox message={error} />}
@@ -342,9 +340,7 @@ function OverridesTab({ featureId }: { featureId: string }) {
     queryFn: () => adminApi(apiClient).getFeatureOverrides(featureId),
   });
   const error = query.isError
-    ? query.error instanceof ApiError
-      ? query.error.message
-      : '수정 기록을 불러오지 못했습니다.'
+    ? adminErrorText(query.error, '수정 기록을 불러오지 못했습니다.')
     : null;
   return (
     <Section title="수정 기록">
@@ -369,9 +365,7 @@ function WeatherValuesTab({ featureId }: { featureId: string }) {
     queryFn: () => adminApi(apiClient).getFeatureWeatherValues(featureId, coord),
   });
   const error = query.isError
-    ? query.error instanceof ApiError
-      ? query.error.message
-      : '날씨 값을 불러오지 못했습니다.'
+    ? adminErrorText(query.error, '날씨 값을 불러오지 못했습니다.')
     : null;
   const data = query.data ?? null;
   return (

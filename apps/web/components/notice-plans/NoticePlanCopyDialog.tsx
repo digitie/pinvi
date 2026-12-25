@@ -1,10 +1,12 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { apiClient } from '@/lib/api';
-import { ApiError, noticePlanApi, tripApi } from '@pinvi/api-client';
+import { noticePlanApi, tripApi } from '@pinvi/api-client';
 import { buildCopyRequest, canCopy, type CopyForm } from '@pinvi/domain';
 import type { NoticePlan, NoticePlanCopyResponse, TripResponse } from '@pinvi/schemas';
 import { CheckCircle2 } from 'lucide-react';
@@ -91,7 +93,7 @@ function useNoticePlanCopyDialogModel({
       onCopied?.(res);
     } catch (err) {
       if (controller.signal.aborted) return; // 사용자가 취소한 요청은 오류로 표시하지 않는다.
-      setError(err instanceof ApiError ? err.message : '복사에 실패했습니다.');
+      setError(publicErrorText(err, '복사에 실패했습니다.'));
     } finally {
       if (copyAbortRef.current === controller) copyAbortRef.current = null;
       setCopying(false);
@@ -297,7 +299,7 @@ function NoticePlanCopyDialogSection0_0({
 
           {error ? (
             <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-              {error}
+              <ErrorText>{error}</ErrorText>
             </p>
           ) : null}
         </div>

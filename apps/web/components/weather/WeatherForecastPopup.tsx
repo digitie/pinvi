@@ -4,7 +4,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
-import { pendingProps } from '@/lib/pending';
+import { pendingProps } from '@kor-travel/ui/pending';
 import {
   activeAlerts,
   conditionLabel,

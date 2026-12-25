@@ -481,7 +481,7 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
     )
     .toBe(true);
 
-  await page.getByLabel('요청 ID').fill(timelineRequestId);
+  await page.getByLabel('요청 번호').fill(timelineRequestId);
   await page.getByRole('button', { name: '타임라인 보기' }).click();
   await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
   await expect(page.getByText('kor_travel_map API call')).toBeVisible();

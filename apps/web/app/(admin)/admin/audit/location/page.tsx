@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminLocationAuditEntry } from '@pinvi/schemas';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
@@ -107,9 +109,7 @@ export default function AdminLocationAuditPage() {
 
   const rows = locationAuditQuery.data ?? [];
   const error = locationAuditQuery.isError
-    ? locationAuditQuery.error instanceof ApiError
-      ? locationAuditQuery.error.message
-      : '위치 감사 로그를 불러오지 못했습니다.'
+    ? adminErrorText(locationAuditQuery.error, '위치 감사 로그를 불러오지 못했습니다.')
     : null;
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -180,7 +180,7 @@ export default function AdminLocationAuditPage() {
 
         {error && (
           <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
 

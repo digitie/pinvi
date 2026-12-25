@@ -1,5 +1,7 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -7,13 +9,8 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
-import { pendingProps } from '@/lib/pending';
-import {
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminSecurityIncidentListParams,
-} from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi, queryKeys, type AdminSecurityIncidentListParams } from '@pinvi/api-client';
 import type { AdminSecurityIncidentRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -98,7 +95,7 @@ function ActionIcon({ action }: { action: IncidentAction }) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -226,17 +223,11 @@ function useAdminIncidentsPageModel() {
 
   const error =
     (incidentsQuery.isError &&
-      (incidentsQuery.error instanceof ApiError
-        ? incidentsQuery.error.message
-        : '사고 목록을 불러오지 못했습니다.')) ||
+      adminErrorText(incidentsQuery.error, '사고 목록을 불러오지 못했습니다.')) ||
     (createMutation.isError &&
-      (createMutation.error instanceof ApiError
-        ? createMutation.error.message
-        : '사고를 등록하지 못했습니다.')) ||
+      adminErrorText(createMutation.error, '사고를 등록하지 못했습니다.')) ||
     (actionMutation.isError &&
-      (actionMutation.error instanceof ApiError
-        ? actionMutation.error.message
-        : '사고 조치를 처리하지 못했습니다.')) ||
+      adminErrorText(actionMutation.error, '사고 조치를 처리하지 못했습니다.')) ||
     null;
 
   const selectAction = (incident: AdminSecurityIncidentRecord, action: IncidentAction) => {
