@@ -38,4 +38,15 @@ describe('로그아웃', () => {
     fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
   });
+  it('두 번 눌러도 한 번만 보내고, 끝난 뒤에도 화면이 넘어갈 때까지 진행 중이다', async () => {
+    state.logout.mockResolvedValue(undefined);
+    render(<LogoutButton />);
+    const button = screen.getByRole('button', { name: '로그아웃' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
+    expect(state.logout).toHaveBeenCalledTimes(1);
+    expect(button).toHaveTextContent('로그아웃 중…');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+  });
 });
