@@ -67,9 +67,9 @@ describe('ConfirmDialog', () => {
     expect(screen.getByTestId('confirm-dialog-confirm')).toHaveClass('bg-error-text');
   });
 
-  it('busy면 버튼을 비활성화한다', () => {
+  it('busy면 취소는 막고 확인은 진행 중으로 보인다', () => {
     render(<ConfirmDialog open busy title="삭제할까요?" onConfirm={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByTestId('confirm-dialog-confirm')).toBeDisabled();
+    expect(screen.getByTestId('confirm-dialog-confirm')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByTestId('confirm-dialog-cancel')).toBeDisabled();
   });
 
@@ -95,7 +95,7 @@ describe('ConfirmDialog', () => {
 });
 
 describe('공통 AlertDialog 취소 정책', () => {
-  it('확인 요청 중 버튼이 disabled돼도 포커스와 취소 잠금은 패널 안에 남는다', async () => {
+  it('확인 요청 중에도 포커스는 누른 버튼에 남고 취소는 잠긴다', async () => {
     const cancel = vi.fn();
     function PendingConfirm() {
       const [busy, setBusy] = useState(false);
@@ -112,10 +112,10 @@ describe('공통 AlertDialog 취소 정책', () => {
     const user = userEvent.setup();
     render(<PendingConfirm />);
     await user.click(screen.getByTestId('confirm-dialog-confirm'));
-    expect(screen.getByTestId('confirm-dialog')).toHaveFocus();
+    expect(screen.getByTestId('confirm-dialog-confirm')).toHaveFocus();
     await user.click(screen.getByTestId('confirm-dialog-backdrop'));
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('confirm-dialog')).toHaveFocus();
+    expect(screen.getByTestId('confirm-dialog').contains(document.activeElement)).toBe(true);
     expect(cancel).not.toHaveBeenCalled();
   });
 

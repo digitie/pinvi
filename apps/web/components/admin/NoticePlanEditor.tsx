@@ -3,6 +3,7 @@
 import { AdminPage } from '@/components/admin/AdminPage';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
 import { NoticePoiEditor } from '@/components/admin/NoticePoiEditor';
+import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { pendingProps } from '@/lib/pending';
@@ -105,6 +106,7 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
   const [draft, setDraft] = useState<PlanDraft>(emptyDraft);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const planQuery = useQuery({
     queryKey: planId ? queryKeys.admin.noticePlan(planId) : ['admin', 'notice-plan', 'new'],
@@ -161,6 +163,7 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
     },
     onError: (err) =>
       setError(err instanceof ApiError ? err.message : '추천 여행을 삭제하지 못했습니다.'),
+    onSettled: () => setConfirmDelete(false),
   });
 
   const update = (patch: Partial<PlanDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
@@ -190,6 +193,8 @@ function useNoticePlanEditorModel({ planId }: { planId?: string }) {
   return {
     renderBranch: 'render2' as const,
     busy,
+    confirmDelete,
+    setConfirmDelete,
     deleteMutation,
     draft,
     error,
@@ -236,7 +241,8 @@ type NoticePlanEditorView2Model = Extract<
   { renderBranch: 'render2' }
 >;
 function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2Model }) {
-  const { error, isNew, message, plan, reload } = viewModel;
+  const { confirmDelete, deleteMutation, error, isNew, message, plan, reload, setConfirmDelete } =
+    viewModel;
   return (
     <AdminPage
       title={isNew ? '추천 여행 생성' : '추천 여행 편집'}
@@ -265,7 +271,17 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
       {plan && (
         <>
           <NoticePoiEditor plan={plan} onReload={reload} />
-          <NoticeAttachmentPanel planId={plan.notice_plan_id} title="Plan 첨부" />
+          <NoticeAttachmentPanel planId={plan.notice_plan_id} title="추천 여행 첨부" />
+          <AdminDeleteConfirm
+            open={confirmDelete}
+            title="이 추천 여행을 삭제할까요?"
+            description={`${plan.title} · 안의 장소와 첨부도 함께 사라지며 되돌릴 수 없습니다. 이미 복사해 간 여행은 그대로 남습니다.`}
+            confirmLabel="추천 여행 삭제"
+            busy={deleteMutation.isPending}
+            onConfirm={() => deleteMutation.mutate()}
+            onCancel={() => setConfirmDelete(false)}
+            testId="admin-notice-plan-delete"
+          />
         </>
       )}
     </AdminPage>
@@ -275,7 +291,7 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
 function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditorView2Model }) {
   const {
     busy,
-    deleteMutation,
+    setConfirmDelete,
     draft,
     isCanonicalPlan,
     isNew,
@@ -401,7 +417,7 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
           <button
             type="button"
             disabled={busy}
-            onClick={() => deleteMutation.mutate()}
+            onClick={() => setConfirmDelete(true)}
             className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold text-error-text disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />

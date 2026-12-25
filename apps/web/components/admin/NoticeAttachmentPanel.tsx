@@ -12,6 +12,7 @@ import {
   putToPresigned,
 } from '@pinvi/domain';
 import type { AttachmentResponse } from '@pinvi/schemas';
+import { AdminDeleteConfirm } from '@/components/admin/AdminDeleteConfirm';
 import { ExternalLink, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 
 const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf';
@@ -36,6 +37,9 @@ export function NoticeAttachmentPanel({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AttachmentResponse | null>(null);
+  // 지운 파일의 단추는 사라진다. 그때 포커스를 돌려줄 자리다.
+  const panelRef = useRef<HTMLElement | null>(null);
   const queryKey = poiId
     ? queryKeys.admin.noticePoiAttachments(planId, poiId)
     : queryKeys.admin.noticePlanAttachments(planId);
@@ -94,13 +98,18 @@ export function NoticeAttachmentPanel({
     },
     onError: (err) =>
       setError(err instanceof ApiError ? err.message : '첨부를 삭제하지 못했습니다.'),
+    onSettled: () => setPendingDelete(null),
   });
 
   const items = attachmentsQuery.data ?? [];
   const busy = uploadMutation.isPending || deleteMutation.isPending;
 
   return (
-    <section className="space-y-3 rounded-sm border border-hairline bg-canvas p-4">
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      className="space-y-3 rounded-sm border border-hairline bg-canvas p-4 outline-hidden"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Paperclip className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -175,7 +184,7 @@ export function NoticeAttachmentPanel({
               )}
               <button
                 type="button"
-                onClick={() => deleteMutation.mutate(item)}
+                onClick={() => setPendingDelete(item)}
                 disabled={busy}
                 className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-error-text disabled:opacity-50"
               >
@@ -186,6 +195,19 @@ export function NoticeAttachmentPanel({
           ))}
         </ul>
       )}
+      <AdminDeleteConfirm
+        open={pendingDelete != null}
+        title="이 첨부를 삭제할까요?"
+        description={`${pendingDelete?.original_filename ?? ''} · 삭제하면 되돌릴 수 없습니다.`}
+        confirmLabel="삭제"
+        busy={deleteMutation.isPending}
+        onConfirm={() => {
+          if (pendingDelete) deleteMutation.mutate(pendingDelete);
+        }}
+        onCancel={() => setPendingDelete(null)}
+        returnFocusRef={panelRef}
+        testId="admin-notice-attachment-delete"
+      />
     </section>
   );
 }

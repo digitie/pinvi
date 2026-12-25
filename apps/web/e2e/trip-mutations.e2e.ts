@@ -164,11 +164,14 @@ test('동반자를 초대하면 목록에 나타난다', async ({ page }) => {
 
 test('POI를 삭제하면 장소 목록에서 제거된다', async ({ page }) => {
   let deleted = false;
+  let requests = 0;
   await commonRoutes(page);
 
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/pois\/[0-9a-f-]{36}$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     if (request.method() === 'DELETE') {
+      requests += 1;
+      await new Promise((resolve) => setTimeout(resolve, 800));
       deleted = true;
       await route.fulfill({ status: 204, body: '' });
       return;
@@ -196,8 +199,19 @@ test('POI를 삭제하면 장소 목록에서 제거된다', async ({ page }) =>
   await expect(page.getByTestId('trip-poi-list')).toContainText('경복궁');
 
   await choosePoiMenu(page, '장소 삭제');
+  // 고르기만 해서는 지워지지 않는다. 이름을 보고 확인해야 지운다.
+  await expect(page.getByTestId('poi-delete-confirm')).toContainText('경복궁');
+  await expect(page.getByTestId('trip-poi-list')).toContainText('경복궁');
+  const confirm = page.getByTestId('poi-delete-confirm-confirm');
+  await confirm.click();
+  // 늦은 응답을 기다리는 동안 다시 눌러도 한 번만 보내고, 초점은 단추에 남는다.
+  await expect(confirm).toHaveAttribute('aria-disabled', 'true');
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
 
   await expect(page.getByTestId('trip-poi-list')).toHaveCount(0);
+  expect(requests).toBe(1);
   await expect(page.getByText('등록된 장소가 없습니다')).toHaveCount(0);
 });
 

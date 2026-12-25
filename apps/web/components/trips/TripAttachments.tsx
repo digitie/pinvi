@@ -1,9 +1,11 @@
 'use client';
 
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
 import { ListShownContext } from '@/lib/listShown';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, storageApi, tripApi } from '@pinvi/api-client';
 import {
   allowedUploadMessage,
@@ -109,6 +111,10 @@ function useTripAttachmentsModel({
   const error = actionError ?? loadError;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<TripAttachmentResponse | null>(null);
+  // 지운 파일의 단추는 사라진다. 그때 포커스를 돌려줄 자리다.
+  const deleteReturnRef = useRef<HTMLElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -210,7 +216,14 @@ function useTripAttachmentsModel({
     }
   };
 
-  const remove = async (attachmentId: string) => {
+  const requestRemove = (item: TripAttachmentResponse, trigger: HTMLElement) => {
+    deleteReturnRef.current = trigger;
+    setPendingDelete(item);
+  };
+
+  const remove = async () => {
+    if (!pendingDelete) return;
+    const attachmentId = pendingDelete.attachment_id;
     setBusyId(attachmentId);
     setError(null);
     try {
@@ -221,12 +234,14 @@ function useTripAttachmentsModel({
       } else {
         await tripApi(apiClient).deleteAttachment(tripId, attachmentId);
       }
+      deleteReturnRef.current = listRef.current;
       await reload();
       onChanged?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.');
     } finally {
       setBusyId(null);
+      setPendingDelete(null);
     }
   };
 
@@ -235,6 +250,7 @@ function useTripAttachmentsModel({
     busyId,
     compact,
     // 펼치기 전에는 여행 응답의 수를 쓴다.
+    deleteReturnRef,
     count: lazy && (!listOpen || loading) ? (knownCount ?? 0) : items.length,
     download,
     error,
@@ -242,10 +258,14 @@ function useTripAttachmentsModel({
     items,
     listId,
     listOpen,
+    listRef,
     loadError,
     loading,
     onPick,
+    pendingDelete,
     remove,
+    requestRemove,
+    setPendingDelete,
     setListOpen,
     title,
     uploading,
@@ -430,9 +450,9 @@ function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Mo
 }
 
 function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachmentsView0Model }) {
-  const { listId, loading, compact, items, download, busyId, remove } = viewModel;
+  const { listId, listRef, loading, compact, items, download, busyId, requestRemove } = viewModel;
   return (
-    <div id={listId}>
+    <div id={listId} ref={listRef} tabIndex={-1} className="outline-hidden">
       {loading ? (
         <div
           className={
@@ -477,18 +497,18 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                 <button
                   type="button"
                   onClick={() => void download(item.attachment_id)}
-                  disabled={busyId === item.attachment_id}
+                  {...pendingProps(busyId === item.attachment_id)}
                   aria-label="다운로드"
-                  className="rounded-sm p-1.5 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
                 >
                   <Download className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => void remove(item.attachment_id)}
+                  onClick={(event) => requestRemove(item, event.currentTarget)}
                   disabled={busyId === item.attachment_id}
                   aria-label="삭제"
-                  className="rounded-sm p-1.5 text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -497,6 +517,25 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
           ))}
         </ul>
       )}
+      <TripAttachmentDeleteDialog viewModel={viewModel} />
     </div>
+  );
+}
+
+function TripAttachmentDeleteDialog({ viewModel }: { viewModel: TripAttachmentsView0Model }) {
+  const { busyId, deleteReturnRef, pendingDelete, remove, setPendingDelete } = viewModel;
+  return (
+    <ConfirmDialog
+      open={pendingDelete != null}
+      tone="danger"
+      title="이 파일을 삭제할까요?"
+      description={`${pendingDelete?.original_filename ?? ''} · 삭제하면 되돌릴 수 없습니다.`}
+      confirmLabel="삭제"
+      busy={busyId != null}
+      onConfirm={() => void remove()}
+      onCancel={() => setPendingDelete(null)}
+      returnFocusRef={deleteReturnRef}
+      testId="trip-attachment-delete"
+    />
   );
 }

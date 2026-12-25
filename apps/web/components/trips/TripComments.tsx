@@ -1,7 +1,9 @@
 'use client';
 
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, authApi, tripApi } from '@pinvi/api-client';
 import { canDeleteComment } from '@pinvi/domain';
 import type { TripCommentResponse } from '@pinvi/schemas';
@@ -42,6 +44,10 @@ export function TripComments({
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<TripCommentResponse | null>(null);
+  // 지운 댓글의 단추는 사라진다. 그때 포커스를 돌려줄 자리다.
+  const deleteReturnRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const loadRevision = useRef(0);
   const reload = useCallback(async () => {
@@ -122,7 +128,9 @@ export function TripComments({
     }
   };
 
-  const remove = async (commentId: string) => {
+  const remove = async () => {
+    if (!pendingDelete) return;
+    const commentId = pendingDelete.comment_id;
     setBusyId(commentId);
     setError(null);
     try {
@@ -131,11 +139,13 @@ export function TripComments({
       } else {
         await tripApi(apiClient).deleteComment(tripId, commentId);
       }
+      deleteReturnRef.current = inputRef.current;
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.');
     } finally {
       setBusyId(null);
+      setPendingDelete(null);
     }
   };
 
@@ -166,19 +176,21 @@ export function TripComments({
 
       <div className="flex items-end gap-2">
         <textarea
+          ref={inputRef}
           value={body}
           onChange={(event) => setBody(event.target.value)}
           maxLength={2000}
           rows={2}
           placeholder="여행에 대한 의견을 남겨보세요."
           aria-label="댓글 입력"
-          className="min-w-0 flex-1 rounded-sm border border-hairline px-2 py-1 text-sm text-ink outline-hidden focus:border-primary"
+          className="min-w-0 flex-1 rounded-sm border border-muted px-2 py-1 text-base text-ink focus-ring"
         />
         <button
           type="button"
           onClick={() => void post()}
-          disabled={posting || !body.trim()}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+          disabled={!posting && !body.trim()}
+          {...pendingProps(posting)}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
         >
           {posting ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -215,10 +227,13 @@ export function TripComments({
                 {canDeleteComment(comment, currentUserId, ownerUserId) && (
                   <button
                     type="button"
-                    onClick={() => void remove(comment.comment_id)}
+                    onClick={(event) => {
+                      deleteReturnRef.current = event.currentTarget;
+                      setPendingDelete(comment);
+                    }}
                     disabled={busyId === comment.comment_id}
                     aria-label="댓글 삭제"
-                    className="shrink-0 rounded-sm p-1 text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    className="focus-ring -my-1.5 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -229,6 +244,22 @@ export function TripComments({
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={pendingDelete != null}
+        tone="danger"
+        title="이 댓글을 삭제할까요?"
+        description="삭제하면 되돌릴 수 없습니다."
+        confirmLabel="삭제"
+        busy={busyId != null}
+        onConfirm={() => void remove()}
+        onCancel={() => setPendingDelete(null)}
+        returnFocusRef={deleteReturnRef}
+        testId="trip-comment-delete"
+      >
+        <p className="line-clamp-3 whitespace-pre-wrap rounded-sm bg-surface-soft px-3 py-2 wrap-anywhere">
+          {pendingDelete?.body}
+        </p>
+      </ConfirmDialog>
     </section>
   );
 }

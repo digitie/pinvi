@@ -31,6 +31,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
+import { pendingProps } from '@/lib/pending';
 import { pickSearchBias, tripSearchBias } from '@/lib/searchBias';
 import {
   buildPoiConflictFields,
@@ -639,6 +640,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     },
   };
   // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
+  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<{ poiId: string; name: string } | null>(
+    null,
+  );
+  const poiDeleteReturnRef = useRef<HTMLElement | null>(null);
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
     poiCount: number;
@@ -1387,7 +1392,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   };
 
   const handleDelete = (poiId: string) => {
-    void runMutation(() => poiApi(apiClient).delete(tripId, poiId));
+    const poi = view?.days.flatMap((day) => day.pois).find((item) => item.poi_id === poiId);
+    poiDeleteReturnRef.current = null;
+    setPoiDeleteConfirm({ poiId, name: poi?.title ?? poi?.feature_id ?? '장소' });
+  };
+
+  const confirmDeletePoi = () => {
+    const target = poiDeleteConfirm;
+    if (!target) return;
+    void runMutation(() => poiApi(apiClient).delete(tripId, target.poiId)).then((ok) => {
+      // 지운 장소의 메뉴 단추는 사라진다 — 포커스를 일자 목록으로 넘긴다.
+      if (ok) poiDeleteReturnRef.current = dayListRef.current;
+      setPoiDeleteConfirm(null);
+    });
   };
 
   const handleAddDay = () => {
@@ -1757,6 +1774,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     confirmForceDeleteDay,
     conflict,
     conflictError,
+    poiDeleteConfirm,
+    poiDeleteReturnRef,
+    confirmDeletePoi,
+    setPoiDeleteConfirm,
     dayDeleteConfirm,
     dayDeleteTriggerRef,
     dayListRef,
@@ -1925,6 +1946,7 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
       {conflict && <TripConflictDialog viewModel={viewModel} />}
 
       {/* ADR-055 F2: POI가 있는 일자 삭제 경고 — 확인 시 force로 함께 삭제. */}
+      <DeletePoiDialog viewModel={viewModel} />
       <DeleteTripDayDialog viewModel={viewModel} />
     </div>
   );
@@ -2398,7 +2420,7 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
       </div>
       <BrokenFeatureNotice count={view.broken_feature_count} className="mx-3 my-2" />
       <RealtimeNotices viewModel={viewModel} className="mx-3 my-2" />
@@ -2441,7 +2463,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
         <button
           type="button"
           onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
@@ -2564,11 +2586,11 @@ function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
       <button
         type="button"
         onClick={() => (blocked ? setHint(addDayDisabledReason) : handleAddDay())}
-        disabled={busy}
         aria-disabled={blocked || undefined}
+        {...pendingProps(busy)}
         aria-describedby={hint ? 'trip-add-day-hint' : undefined}
         className={
-          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium disabled:opacity-50 ' +
+          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium aria-busy:opacity-50 ' +
           (blocked ? 'cursor-not-allowed text-muted opacity-60' : 'text-ink hover:bg-surface-soft')
         }
         data-testid="trip-add-day"
@@ -3170,6 +3192,25 @@ function TripConflictDialog({ viewModel }: { viewModel: TripDetailView2Model }) 
       onApply={handleApplyConflict}
       onUseServer={handleUseServerConflict}
       onKeepEditing={handleKeepEditingConflict}
+    />
+  );
+}
+
+function DeletePoiDialog({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { busy, confirmDeletePoi, poiDeleteConfirm, poiDeleteReturnRef, setPoiDeleteConfirm } =
+    viewModel;
+  return (
+    <ConfirmDialog
+      open={poiDeleteConfirm != null}
+      tone="danger"
+      title="이 장소를 여행에서 삭제할까요?"
+      description={`${poiDeleteConfirm?.name ?? ''} · 적어 둔 메모와 올린 파일도 함께 지워지며 되돌릴 수 없습니다.`}
+      confirmLabel="장소 삭제"
+      busy={busy}
+      onConfirm={confirmDeletePoi}
+      onCancel={() => setPoiDeleteConfirm(null)}
+      returnFocusRef={poiDeleteReturnRef}
+      testId="poi-delete-confirm"
     />
   );
 }
