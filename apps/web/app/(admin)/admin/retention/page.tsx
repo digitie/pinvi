@@ -3,6 +3,7 @@
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/admin-api';
 import { pendingProps } from '@/lib/pending';
@@ -168,9 +169,10 @@ function useAdminRetentionPageModel() {
     queryFn: () => adminApi(apiClient).getRetentionSummary(),
   });
 
+  const sort = useServerSort('retentionRuns', { key: 'created_at', order: 'desc' });
   const runsQuery = useQuery({
-    queryKey: queryKeys.admin.retentionRuns({ pageSize: 20 }),
-    queryFn: () => adminApi(apiClient).listRetentionRuns(20),
+    queryKey: queryKeys.admin.retentionRuns({ pageSize: 20, ...sort.params }),
+    queryFn: () => adminApi(apiClient).listRetentionRuns(20, sort.params),
   });
 
   const summary = summaryQuery.data ?? null;
@@ -253,6 +255,8 @@ function useAdminRetentionPageModel() {
       {
         key: 'run',
         header: '실행',
+        sortable: true,
+        sortKey: 'created_at',
         cell: (run) => (
           <div>
             <div className="font-mono text-xs">{run.run_id}</div>
@@ -263,12 +267,14 @@ function useAdminRetentionPageModel() {
       {
         key: 'mode',
         header: '방식',
+        sortable: true,
         cell: (run) =>
           `${run.mode === 'dry_run' ? '모의 실행' : '실제 삭제'} / ${SCOPE_OPTIONS.find(({ value }) => value === run.scope)?.label ?? run.scope}`,
       },
       {
         key: 'status',
         header: '상태',
+        sortable: true,
         cell: (run) => {
           const elapsed = run.status === 'executing' ? formatElapsed(run.started_at) : null;
           return (
@@ -333,6 +339,7 @@ function useAdminRetentionPageModel() {
     renderBranch: 'render0' as const,
     audit,
     columns,
+    sort,
     confirmPhrase,
     dryReason,
     dryRunMutation,
@@ -494,8 +501,18 @@ type AdminRetentionPageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageView0Model }) {
-  const { columns, confirmPrefix, error, notice, refresh, runs, runsQuery, summary, summaryQuery } =
-    viewModel;
+  const {
+    columns,
+    confirmPrefix,
+    error,
+    notice,
+    refresh,
+    runs,
+    runsQuery,
+    sort,
+    summary,
+    summaryQuery,
+  } = viewModel;
   return (
     <AdminSettingsPage
       section="retention"
@@ -550,6 +567,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
       <SettingsSection title="실행 이력">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={runs}
           rowKey={(run) => run.run_id}
           loading={summaryQuery.isPending || runsQuery.isPending}

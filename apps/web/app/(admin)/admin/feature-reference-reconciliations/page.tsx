@@ -22,6 +22,7 @@
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
@@ -552,18 +553,28 @@ export default function AdminFeatureReferenceReconciliationsPage(
 function useAdminFeatureReferenceReconciliationsPageModel() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]['value']>('all');
   const [page, setPage] = useState(1);
+  const sort = useServerSort(
+    'featureReferenceReconciliations',
+    { key: 'observed_at', order: 'desc' },
+    () => setPage(1),
+  );
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const detailReturnFocusRef = useRef<HTMLElement | null>(null);
   const detailReturnFocusKeyRef = useRef<string | null>(null);
   const pendingDetailFocusRestoreRef = useRef(false);
   const detailInitialFocusRef = useRef<HTMLParagraphElement | null>(null);
   const listQuery = useQuery({
-    queryKey: queryKeys.admin.featureReferenceReconciliations({ status: statusFilter, page }),
+    queryKey: queryKeys.admin.featureReferenceReconciliations({
+      status: statusFilter,
+      page,
+      ...sort.params,
+    }),
     queryFn: () =>
       adminApi(apiClient).listFeatureReferenceReconciliations({
         status: statusFilter,
         page,
         limit: 50,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
@@ -623,11 +634,13 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
     {
       key: 'event_sequence',
       header: '순번',
+      sortable: true,
       cell: (row) => row.event_sequence,
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (row) => <StatusBadge status={row.status} />,
     },
     {
@@ -647,6 +660,7 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
     {
       key: 'observed_at',
       header: '시각',
+      sortable: true,
       cell: (row) => formatDateTime(row.observed_at),
     },
     {
@@ -676,6 +690,7 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
     renderBranch: 'render0' as const,
     closeDetail,
     columns,
+    sort,
     detailInitialFocusRef,
     detailQuery,
     error,
@@ -704,6 +719,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
 }) {
   const {
     columns,
+    sort,
     error,
     listQuery,
     openDetail,
@@ -774,6 +790,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
       ) : (
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={rows}
           rowKey={(row) => row.event_id}
           loading={listQuery.isLoading}

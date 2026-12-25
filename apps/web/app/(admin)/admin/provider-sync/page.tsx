@@ -3,6 +3,7 @@
 import { MapEtlSummary } from '@/components/admin/MapEtlSummary';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
@@ -193,13 +194,18 @@ function useAdminProviderSyncPageModel() {
     }),
     [submittedKey],
   );
+  const jobSort = useServerSort('providerImportJobs', { key: 'created_at', order: 'desc' }, () => {
+    setJobCursor(null);
+    setJobCursorHistory([]);
+  });
   const importJobParams = useMemo<AdminProviderImportJobListParams>(
     () => ({
       status: jobStatus === 'all' ? undefined : jobStatus,
       pageSize: 50,
       cursor: jobCursor ?? undefined,
+      ...jobSort.params,
     }),
-    [jobCursor, jobStatus],
+    [jobCursor, jobSort.params, jobStatus],
   );
 
   const providersQuery = useQuery({
@@ -406,6 +412,7 @@ function useAdminProviderSyncPageModel() {
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (item) => (
         <div>
           <div>{statusLabel(item.status)}</div>
@@ -418,6 +425,7 @@ function useAdminProviderSyncPageModel() {
     {
       key: 'progress',
       header: '진행',
+      sortable: true,
       cell: (item) => (
         <div>
           <div>{progressLabel(item.progress)}</div>
@@ -431,16 +439,20 @@ function useAdminProviderSyncPageModel() {
     {
       key: 'stage',
       header: '단계',
+      sortable: true,
+      sortKey: 'current_stage',
       cell: (item) => item.current_stage ?? '—',
     },
     {
       key: 'created_at',
       header: '생성',
+      sortable: true,
       cell: (item) => formatDateTime(item.created_at),
     },
     {
       key: 'finished_at',
       header: '완료',
+      sortable: true,
       cell: (item) => formatDateTime(item.finished_at),
     },
     {
@@ -513,6 +525,7 @@ function useAdminProviderSyncPageModel() {
     cancelReason,
     importJobs,
     jobColumns,
+    jobSort,
     jobCursor,
     jobCursorHistory,
     jobPaginationLocked,
@@ -729,6 +742,7 @@ function AdminProviderSyncPageSection0_0({
   const {
     importJobs,
     jobColumns,
+    jobSort,
     jobCursor,
     jobCursorHistory,
     jobPaginationLocked,
@@ -741,6 +755,7 @@ function AdminProviderSyncPageSection0_0({
     <Section title="실행 이력">
       <AdminTable
         columns={jobColumns}
+        serverSort={jobSort.serverSort}
         rows={importJobs}
         loading={jobsQuery.isLoading}
         rowKey={(item) => item.job_id}

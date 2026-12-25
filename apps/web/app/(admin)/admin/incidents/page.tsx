@@ -2,6 +2,7 @@
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
@@ -134,14 +135,17 @@ function useAdminIncidentsPageModel() {
   const [closureNote, setClosureNote] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('securityIncidents', { key: 'detected_at', order: 'desc' });
+
   const params = useMemo<AdminSecurityIncidentListParams>(
     () => ({
       status: statusFilter ? (statusFilter as StatusFilter) : undefined,
       severity: severityFilter ? (severityFilter as SeverityFilter) : undefined,
       overdue: overdueFilter ? (overdueFilter as OverdueFilter) : undefined,
       pageSize: 100,
+      ...sort.params,
     }),
-    [overdueFilter, severityFilter, statusFilter],
+    [overdueFilter, severityFilter, statusFilter, sort.params],
   );
 
   const incidentsQuery = useQuery({
@@ -252,6 +256,8 @@ function useAdminIncidentsPageModel() {
     {
       key: 'incident',
       header: '사고',
+      sortable: true,
+      sortKey: 'detected_at',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.incident_id}</div>
@@ -262,22 +268,28 @@ function useAdminIncidentsPageModel() {
     {
       key: 'severity',
       header: '심각도',
+      sortable: true,
       cell: (item) => codeLabel(item.severity),
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (item) => codeLabel(item.status),
     },
     {
       key: 'affected',
       header: '영향',
+      sortable: true,
+      sortKey: 'affected_user_count',
       cell: (item) => item.affected_user_count.toLocaleString('ko-KR'),
       align: 'right',
     },
     {
       key: 'due',
       header: '기한',
+      sortable: true,
+      sortKey: 'external_report_due_at',
       cell: (item) => (
         <div>
           <div className={item.cpo_review_overdue ? 'text-error-text' : undefined}>
@@ -339,6 +351,7 @@ function useAdminIncidentsPageModel() {
     affectedCount,
     closureNote,
     columns,
+    sort,
     createMutation,
     createReason,
     createSeverity,
@@ -388,6 +401,7 @@ type AdminIncidentsPageView0Model = Extract<
 function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageView0Model }) {
   const {
     columns,
+    sort,
     error,
     incidentsQuery,
     notice,
@@ -480,6 +494,7 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
         <div className="space-y-4">
           <AdminTable
             columns={columns}
+            serverSort={sort.serverSort}
             rows={incidentsQuery.data?.items ?? []}
             loading={incidentsQuery.isLoading}
             rowKey={(row) => row.incident_id}

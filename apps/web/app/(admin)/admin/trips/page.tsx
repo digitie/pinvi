@@ -2,6 +2,7 @@
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
@@ -76,6 +77,7 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
   {
     key: 'title',
     header: '여행',
+    sortable: true,
     cell: (trip) => (
       <Link href={`/admin/trips/${trip.trip_id}`} className="text-primary underline">
         {trip.title}
@@ -86,11 +88,13 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
   {
     key: 'status',
     header: '상태',
+    sortable: true,
     cell: (trip) => STATUSES.find(({ value }) => value === trip.status)?.label ?? trip.status,
   },
   {
     key: 'visibility',
     header: '공개',
+    sortable: true,
     cell: (trip) => codeLabel(trip.visibility),
   },
   {
@@ -108,6 +112,7 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
   {
     key: 'updated_at',
     header: '수정',
+    sortable: true,
     cell: (trip) => new Date(trip.updated_at).toLocaleString('ko-KR'),
   },
 ];
@@ -418,6 +423,7 @@ export default function AdminTripsPage() {
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('trips', { key: 'updated_at', order: 'desc' }, () => setPage(1));
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const tripsQuery = useQuery({
@@ -426,6 +432,7 @@ export default function AdminTripsPage() {
       status: statusFilter,
       visibility: visibilityFilter,
       q: submittedQuery,
+      ...sort.params,
     }),
     queryFn: () =>
       adminApi(apiClient).listTrips({
@@ -434,6 +441,7 @@ export default function AdminTripsPage() {
         status: statusFilter || undefined,
         visibility: visibilityFilter || undefined,
         q: submittedQuery || undefined,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
@@ -544,6 +552,7 @@ export default function AdminTripsPage() {
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
         loading={tripsQuery.isLoading}
         rowKey={(trip) => trip.trip_id}

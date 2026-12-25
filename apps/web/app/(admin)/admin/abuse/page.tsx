@@ -2,6 +2,7 @@
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
@@ -92,9 +93,19 @@ function useAdminAbusePageModel() {
   const [rollbackReason, setRollbackReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const bucketSort = useServerSort('rateLimitBuckets', { key: 'count', order: 'desc' });
+  const suspiciousSort = useServerSort('rateLimitSuspicious', { key: 'count', order: 'desc' });
+  const overrideSort = useServerSort('rateLimitOverrides', null);
+
   const params = useMemo<AdminRateLimitAbuseParams>(
-    () => ({ limitName: limitFilter || undefined, pageSize: 100 }),
-    [limitFilter],
+    () => ({
+      limitName: limitFilter || undefined,
+      pageSize: 100,
+      buckets: bucketSort.params,
+      suspicious: suspiciousSort.params,
+      overrides: overrideSort.params,
+    }),
+    [bucketSort.params, limitFilter, overrideSort.params, suspiciousSort.params],
   );
   const summaryQuery = useQuery({
     queryKey: queryKeys.admin.rateLimitAbuse(params),
@@ -156,21 +167,26 @@ function useAdminAbusePageModel() {
     {
       key: 'bucket',
       header: '제한 단위',
+      sortable: true,
       cell: (row) => <span className="font-mono text-xs">{row.bucket_hash_prefix}</span>,
     },
     {
       key: 'policy',
       header: '정책',
+      sortable: true,
+      sortKey: 'limit_name',
       cell: (row) => row.limit_name,
     },
     {
       key: 'count',
       header: '횟수',
+      sortable: true,
       cell: (row) => `${row.count}/${row.limit}`,
     },
     {
       key: 'remaining',
       header: '남은 횟수',
+      sortable: true,
       cell: (row) => row.remaining,
     },
     {
@@ -188,6 +204,8 @@ function useAdminAbusePageModel() {
     {
       key: 'expires',
       header: '만료',
+      sortable: true,
+      sortKey: 'expires_at',
       cell: (row) => formatDateTime(row.expires_at),
     },
   ];
@@ -201,6 +219,8 @@ function useAdminAbusePageModel() {
     {
       key: 'policy',
       header: '정책',
+      sortable: true,
+      sortKey: 'limit_name',
       cell: (row) => row.bucket.limit_name,
     },
     {
@@ -211,6 +231,7 @@ function useAdminAbusePageModel() {
     {
       key: 'count',
       header: '횟수',
+      sortable: true,
       cell: (row) => `${row.bucket.count}/${row.bucket.limit}`,
     },
     { key: 'status', header: '상태', cell: (row) => <StatusPill status={row.bucket.status} /> },
@@ -220,26 +241,34 @@ function useAdminAbusePageModel() {
     {
       key: 'identity',
       header: '대상',
+      sortable: true,
+      sortKey: 'identity_label',
       cell: (row) => <span className="font-mono text-xs">{row.identity_label}</span>,
     },
     {
       key: 'policy',
       header: '정책',
+      sortable: true,
+      sortKey: 'limit_name',
       cell: (row) => row.limit_name,
     },
     {
       key: 'action',
       header: '동작',
+      sortable: true,
       cell: (row) => <StatusPill status={row.action} />,
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (row) => codeLabel(row.status),
     },
     {
       key: 'expires',
       header: '만료',
+      sortable: true,
+      sortKey: 'expires_at',
       cell: (row) => formatDateTime(row.expires_at),
     },
     {
@@ -292,6 +321,7 @@ function useAdminAbusePageModel() {
     renderBranch: 'render0' as const,
     action,
     bucketColumns,
+    bucketSort,
     createMutation,
     email,
     error,
@@ -302,6 +332,7 @@ function useAdminAbusePageModel() {
     notice,
     onLimitNameChange,
     overrideColumns,
+    overrideSort,
     policies,
     queryClient,
     reason,
@@ -320,6 +351,7 @@ function useAdminAbusePageModel() {
     summary,
     summaryQuery,
     suspiciousColumns,
+    suspiciousSort,
     ttlMinutes,
     userId,
   };
@@ -330,8 +362,17 @@ type AdminAbusePageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Model }) {
-  const { error, notice, overrideColumns, queryClient, summary, summaryQuery, suspiciousColumns } =
-    viewModel;
+  const {
+    error,
+    notice,
+    overrideColumns,
+    overrideSort,
+    queryClient,
+    summary,
+    summaryQuery,
+    suspiciousColumns,
+    suspiciousSort,
+  } = viewModel;
   return (
     <AdminPage
       title="어뷰징"
@@ -396,6 +437,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
       <Section title="의심 신호">
         <AdminTable
           columns={suspiciousColumns}
+          serverSort={suspiciousSort.serverSort}
           rows={summary?.suspicious ?? []}
           loading={summaryQuery.isLoading}
           rowKey={(row) => `${row.signal}:${row.bucket.bucket_hash_prefix}`}
@@ -407,6 +449,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
       <Section title="예외">
         <AdminTable
           columns={overrideColumns}
+          serverSort={overrideSort.serverSort}
           rows={summary?.overrides ?? []}
           loading={summaryQuery.isLoading}
           rowKey={(row) => row.override_id}
@@ -560,7 +603,15 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
 }
 
 function AdminAbusePageSection0_1({ viewModel }: { viewModel: AdminAbusePageView0Model }) {
-  const { bucketColumns, limitFilter, policies, setLimitFilter, summary, summaryQuery } = viewModel;
+  const {
+    bucketColumns,
+    bucketSort,
+    limitFilter,
+    policies,
+    setLimitFilter,
+    summary,
+    summaryQuery,
+  } = viewModel;
   return (
     <Section title="제한 단위">
       <FilterBar>
@@ -584,6 +635,7 @@ function AdminAbusePageSection0_1({ viewModel }: { viewModel: AdminAbusePageView
       </FilterBar>
       <AdminTable
         columns={bucketColumns}
+        serverSort={bucketSort.serverSort}
         rows={summary?.buckets ?? []}
         loading={summaryQuery.isLoading}
         rowKey={(row) => `${row.limit_name}:${row.bucket_hash_prefix}`}

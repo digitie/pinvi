@@ -9,6 +9,7 @@ import {
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { ApiError, adminApi } from '@pinvi/api-client';
 import type { AdminFileStorageSettings, AttachmentLibraryItem } from '@pinvi/schemas';
@@ -84,19 +85,28 @@ function useAdminFilesPageModel() {
   const [pendingDelete, setPendingDelete] = useState<AttachmentLibraryItem | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [deleteReasonError, setDeleteReasonError] = useState<string | null>(null);
+  const latestLoadRef = useRef(0);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const fileSectionRef = useRef<HTMLDivElement | null>(null);
   const deleteReasonRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const loadFiles = async () => {
+  const sort = useServerSort('files', { key: 'created_at', order: 'desc' }, (next) => {
+    void applyFilter(next);
+  });
+
+  async function loadFiles(order = sort.params) {
+    const turn = ++latestLoadRef.current;
     const page = await adminApi(apiClient).listFiles({
       q: q.trim() || undefined,
       scope: scope || undefined,
       limit: 100,
+      ...order,
     });
+    // 정렬이나 필터를 잇달아 바꾸면 늦게 온 앞의 응답은 버린다.
+    if (turn !== latestLoadRef.current) return;
     setItems(page.items);
     setTotal(page.total);
-  };
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -125,16 +135,16 @@ function useAdminFilesPageModel() {
     };
   }, []);
 
-  const applyFilter = async () => {
+  async function applyFilter(order = sort.params) {
     setListState('loading');
     setError(null);
     try {
-      await loadFiles();
+      await loadFiles(order);
       setListState('ready');
     } catch (err) {
       setListState(storageListState(false, err ?? true));
     }
-  };
+  }
 
   const download = async (attachmentId: string) => {
     setBusyId(attachmentId);
@@ -206,6 +216,8 @@ function useAdminFilesPageModel() {
     {
       key: 'file',
       header: '파일',
+      sortable: true,
+      sortKey: 'original_filename',
       cell: (row) => (
         <StorageObjectName
           kind="file"
@@ -232,6 +244,7 @@ function useAdminFilesPageModel() {
     {
       key: 'created_at',
       header: '등록',
+      sortable: true,
       cell: (row) => new Date(row.created_at).toLocaleString('ko-KR'),
     },
     {
@@ -291,6 +304,7 @@ function useAdminFilesPageModel() {
     settingsBusy,
     settingsDraft,
     settingsReason,
+    sort,
     total,
   };
 }
@@ -312,6 +326,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
     scope,
     setQ,
     setScope,
+    sort,
     total,
   } = viewModel;
   return (
@@ -350,7 +365,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
           <FilterActions>
             <AdminButton
               variant="outline"
-              onClick={applyFilter}
+              onClick={() => applyFilter()}
               data-testid="admin-files-search-submit"
             >
               검색
@@ -366,10 +381,11 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
             state={listState}
             size={{ bytes: (row) => row.byte_size, format: formatBytes }}
             empty="파일이 없습니다."
-            onRetry={viewModel.settings ? applyFilter : undefined}
+            onRetry={viewModel.settings ? () => applyFilter() : undefined}
           >
             <AdminTable
               columns={columns}
+              serverSort={sort.serverSort}
               rows={items}
               rowKey={(row) => row.attachment_id}
               empty="파일이 없습니다."

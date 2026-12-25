@@ -2,6 +2,7 @@
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
@@ -77,11 +78,16 @@ function queueError(query: { isError: boolean; error: unknown }, fallback: strin
 function useAdminEmailsPageModel() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
+  const sort = useServerSort('emails', { key: 'scheduled_at', order: 'desc' });
 
   const emailsQuery = useQuery({
-    queryKey: queryKeys.admin.emails({ status: statusFilter, limit: 100 }),
+    queryKey: queryKeys.admin.emails({ status: statusFilter, limit: 100, ...sort.params }),
     queryFn: () =>
-      adminApi(apiClient).listEmails({ status: statusFilter || undefined, limit: 100 }),
+      adminApi(apiClient).listEmails({
+        status: statusFilter || undefined,
+        limit: 100,
+        ...sort.params,
+      }),
   });
 
   const deliverabilityQuery = useQuery({
@@ -109,21 +115,25 @@ function useAdminEmailsPageModel() {
     {
       key: 'to_email',
       header: '수신자',
+      sortable: true,
       cell: (r) => <span className="font-mono text-xs">{r.to_email}</span>,
     },
     {
       key: 'template',
       header: '템플릿',
+      sortable: true,
       cell: (r) => r.template,
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (r) => STATUSES.find(({ value }) => value === r.status)?.label ?? codeLabel(r.status),
     },
     {
       key: 'attempts',
       header: '시도',
+      sortable: true,
       cell: (r) => r.attempts,
     },
     {
@@ -134,6 +144,8 @@ function useAdminEmailsPageModel() {
     {
       key: 'scheduled',
       header: '예약',
+      sortable: true,
+      sortKey: 'scheduled_at',
       cell: (r) => new Date(r.scheduled_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }),
     },
     {
@@ -159,6 +171,7 @@ function useAdminEmailsPageModel() {
   return {
     renderBranch: 'render0' as const,
     columns,
+    sort,
     deliverability,
     emailsQuery,
     error,
@@ -174,8 +187,16 @@ type AdminEmailsPageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Model }) {
-  const { columns, emailsQuery, error, refresh, resendMutation, setStatusFilter, statusFilter } =
-    viewModel;
+  const {
+    sort,
+    columns,
+    emailsQuery,
+    error,
+    refresh,
+    resendMutation,
+    setStatusFilter,
+    statusFilter,
+  } = viewModel;
   return (
     <AdminPage
       title="이메일 발송"
@@ -223,6 +244,7 @@ function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Mo
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={emailsQuery.data ?? []}
         loading={emailsQuery.isLoading}
         rowKey={(r) => r.email_id}

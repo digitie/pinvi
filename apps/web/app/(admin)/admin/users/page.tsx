@@ -8,6 +8,7 @@ import { apiClient } from '@/lib/admin-api';
 import type { AdminUserSummary } from '@pinvi/schemas';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
@@ -29,6 +30,7 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'email',
     header: '이메일 (마스킹)',
+    sortable: true,
     cell: (u) => (
       <Link href={`/admin/users/${u.user_id}`} className="text-primary underline">
         {u.email_masked}
@@ -38,11 +40,13 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'nickname',
     header: '닉네임',
+    sortable: true,
     cell: (u) => u.nickname ?? '—',
   },
   {
     key: 'status',
     header: '상태',
+    sortable: true,
     cell: (u) => codeLabel(u.status),
   },
   {
@@ -53,6 +57,7 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'created_at',
     header: '가입',
+    sortable: true,
     cell: (u) => new Date(u.created_at).toLocaleDateString('ko-KR'),
   },
 ];
@@ -62,15 +67,22 @@ export default function AdminUsersPage() {
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('users', { key: 'created_at', order: 'desc' }, () => setPage(1));
 
   const usersQuery = useQuery({
-    queryKey: queryKeys.admin.users({ page, status: statusFilter, q: submittedQuery }),
+    queryKey: queryKeys.admin.users({
+      page,
+      status: statusFilter,
+      q: submittedQuery,
+      ...sort.params,
+    }),
     queryFn: () =>
       adminApi(apiClient).listUsers({
         page,
         limit: 50,
         status: statusFilter || undefined,
         q: submittedQuery || undefined,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
@@ -146,6 +158,7 @@ export default function AdminUsersPage() {
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
         loading={usersQuery.isLoading}
         rowKey={(u) => u.user_id}

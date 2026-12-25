@@ -2,6 +2,7 @@
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
@@ -44,6 +45,8 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'feature',
     header: 'POI',
+    sortable: true,
+    sortKey: 'feature_label',
     cell: (poi) => (
       <Link href={`/admin/pois/${poi.attachment_id}`} className="text-primary underline">
         {poi.feature_label ?? poi.feature_id}
@@ -53,6 +56,8 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'trip',
     header: '여행',
+    sortable: true,
+    sortKey: 'trip_title',
     cell: (poi) => (
       <Link href={`/admin/trips/${poi.trip_id}`} className="text-primary underline">
         {poi.trip_title}
@@ -63,11 +68,14 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'day',
     header: '일차',
+    sortable: true,
+    sortKey: 'day_index',
     cell: (poi) => `${poi.day_index}일차`,
   },
   {
     key: 'sort_order',
     header: '순서',
+    sortable: true,
     cell: (poi) => poi.sort_order,
   },
   { key: 'feature_id', header: '장소 ID', cell: (poi) => poi.feature_id },
@@ -75,6 +83,7 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'updated_at',
     header: '수정',
+    sortable: true,
     cell: (poi) => formatDateTime(poi.updated_at),
   },
 ];
@@ -432,18 +441,20 @@ export default function AdminPoisPage() {
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('pois', { key: 'updated_at', order: 'desc' }, () => setPage(1));
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const hasBrokenLink = linkFilter === '' ? undefined : linkFilter === 'true';
 
   const poisQuery = useQuery({
-    queryKey: queryKeys.admin.pois({ page, hasBrokenLink, q: submittedQuery }),
+    queryKey: queryKeys.admin.pois({ page, hasBrokenLink, q: submittedQuery, ...sort.params }),
     queryFn: () =>
       adminApi(apiClient).listPois({
         page,
         limit: 50,
         hasBrokenLink,
         q: submittedQuery || undefined,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
@@ -537,6 +548,7 @@ export default function AdminPoisPage() {
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
         loading={poisQuery.isLoading}
         rowKey={(poi) => poi.attachment_id}

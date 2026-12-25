@@ -25,6 +25,7 @@ import { createStore, useStore } from 'zustand';
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
@@ -1291,6 +1292,9 @@ export default function AdminFeatureRequestsPage() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('featureRequests', { key: 'created_at', order: 'asc' }, () =>
+    setPage(1),
+  );
   const [selected, setSelected] = useState<AdminFeatureRequestSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const reviewReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -1328,12 +1332,13 @@ export default function AdminFeatureRequestsPage() {
   }, [focusAfterDialogTeardown, notice]);
 
   const featureRequestsQuery = useQuery({
-    queryKey: queryKeys.admin.featureRequests({ status: statusFilter, page }),
+    queryKey: queryKeys.admin.featureRequests({ status: statusFilter, page, ...sort.params }),
     queryFn: () =>
       adminApi(apiClient).listFeatureRequests({
         status: statusFilter || undefined,
         page,
         limit: 50,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
@@ -1364,9 +1369,10 @@ export default function AdminFeatureRequestsPage() {
     {
       key: 'type',
       header: '유형',
+      sortable: true,
       cell: (r) => TYPE_LABEL[r.type] ?? r.type,
     },
-    { key: 'name', header: '이름', sortable: true, sortValue: (r) => r.name, cell: (r) => r.name },
+    { key: 'name', header: '이름', sortable: true, cell: (r) => r.name },
     { key: 'kind', header: '종류', cell: (r) => KIND_LABEL[r.kind] ?? r.kind },
     {
       key: 'coord',
@@ -1377,11 +1383,13 @@ export default function AdminFeatureRequestsPage() {
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (r) => <StatusBadge status={r.status} />,
     },
     {
       key: 'created_at',
       header: '등록',
+      sortable: true,
       cell: (r) => formatDateTime(r.created_at),
     },
     {
@@ -1473,6 +1481,7 @@ export default function AdminFeatureRequestsPage() {
 
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
         loading={featureRequestsQuery.isLoading}
         empty="선택한 상태의 Feature 제안이 없습니다. 상태를 전체로 바꿔 처리 이력을 확인하세요."

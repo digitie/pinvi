@@ -3,7 +3,8 @@
  * `docs/architecture/frontend.md` §4.3.
  */
 
-import type { AdminFeatureListParams } from './endpoints/admin';
+import type { AdminFeatureListParams, AdminRateLimitAbuseParams } from './endpoints/admin';
+import type { AdminSortParams } from './endpoints/admin-sorts';
 
 export const queryKeys = {
   auth: {
@@ -56,80 +57,102 @@ export const queryKeys = {
     etlSummary: () => ['admin', 'etl', 'summary'] as const,
     providerSync: (params: { key?: string }) => ['admin', 'provider-sync', params] as const,
     providerSyncAll: () => ['admin', 'provider-sync'] as const,
-    providerImportJobs: (params: {
-      status?: string;
-      loadBatchId?: string;
-      parentJobId?: string;
-      pageSize?: number;
-      cursor?: string;
-    }) => ['admin', 'provider-import-jobs', params] as const,
+    providerImportJobs: (
+      params: {
+        status?: string;
+        loadBatchId?: string;
+        parentJobId?: string;
+        pageSize?: number;
+        cursor?: string;
+      } & AdminSortParams<'providerImportJobs'>,
+    ) => ['admin', 'provider-import-jobs', params] as const,
     providerImportJobsAll: () => ['admin', 'provider-import-jobs'] as const,
     providerImportJob: (jobId: string) => ['admin', 'provider-import-job', jobId] as const,
-    dedupReviews: (params: {
-      q?: string;
-      status?: string[];
-      provider?: string[];
-      datasetKey?: string[];
-      kind?: string[];
-      category?: string[];
-      minScore?: number;
-      maxScore?: number;
-      pageSize?: number;
-      cursor?: string;
-    }) => ['admin', 'dedup-reviews', params] as const,
+    dedupReviews: (
+      params: {
+        q?: string;
+        status?: string[];
+        provider?: string[];
+        datasetKey?: string[];
+        kind?: string[];
+        category?: string[];
+        minScore?: number;
+        maxScore?: number;
+        pageSize?: number;
+        cursor?: string;
+      } & AdminSortParams<'dedupReviews'>,
+    ) => ['admin', 'dedup-reviews', params] as const,
     dedupReviewsAll: () => ['admin', 'dedup-reviews'] as const,
     categoryMappings: (params: { q?: string; includeCounts?: boolean; activeOnly?: boolean }) =>
       ['admin', 'category-mappings', params] as const,
-    noticePlans: (params: {
-      q?: string;
-      category?: string;
-      isPublished?: boolean;
-      limit?: number;
-    }) => ['admin', 'notice-plans', params] as const,
+    noticePlans: (
+      params: {
+        q?: string;
+        category?: string;
+        isPublished?: boolean;
+        limit?: number;
+      } & AdminSortParams<'noticePlans'>,
+    ) => ['admin', 'notice-plans', params] as const,
     noticePlansAll: () => ['admin', 'notice-plans'] as const,
     noticePlan: (planId: string) => ['admin', 'notice-plan', planId] as const,
     noticePlanAttachments: (planId: string) =>
       ['admin', 'notice-plan', planId, 'attachments'] as const,
     noticePoiAttachments: (planId: string, poiId: string) =>
       ['admin', 'notice-plan', planId, 'poi', poiId, 'attachments'] as const,
-    integrityIssues: (params: {
-      source?: string;
-      status?: string;
-      severity?: string;
-      violationType?: string;
-      provider?: string;
-      datasetKey?: string;
-      featureId?: string;
-      pageSize?: number;
-      cursor?: string;
-    }) => ['admin', 'integrity-issues', params] as const,
+    integrityIssues: (
+      params: {
+        source?: string;
+        status?: string;
+        severity?: string;
+        violationType?: string;
+        provider?: string;
+        datasetKey?: string;
+        featureId?: string;
+        pageSize?: number;
+        cursor?: string;
+      } & AdminSortParams<'integrityIssues'>,
+    ) => ['admin', 'integrity-issues', params] as const,
     integrityIssuesAll: () => ['admin', 'integrity-issues'] as const,
-    securityIncidents: (params: {
-      status?: string;
-      severity?: string;
-      overdue?: string;
-      pageSize?: number;
-    }) => ['admin', 'security-incidents', params] as const,
+    securityIncidents: (
+      params: {
+        status?: string;
+        severity?: string;
+        overdue?: string;
+        pageSize?: number;
+      } & AdminSortParams<'securityIncidents'>,
+    ) => ['admin', 'security-incidents', params] as const,
     securityIncidentsAll: () => ['admin', 'security-incidents'] as const,
-    dsrRequests: (params: {
-      status?: string;
-      requestType?: string;
-      overdue?: boolean;
-      pageSize?: number;
-    }) => ['admin', 'dsr-requests', params] as const,
+    dsrRequests: (
+      params: {
+        status?: string;
+        requestType?: string;
+        overdue?: boolean;
+        pageSize?: number;
+      } & AdminSortParams<'dsrRequests'>,
+    ) => ['admin', 'dsr-requests', params] as const,
     dsrRequestsAll: () => ['admin', 'dsr-requests'] as const,
-    contentReports: (params: { status?: string; targetType?: string; pageSize?: number }) =>
-      ['admin', 'content-reports', params] as const,
+    contentReports: (
+      params: {
+        status?: string;
+        targetType?: string;
+        pageSize?: number;
+      } & AdminSortParams<'contentReports'>,
+    ) => ['admin', 'content-reports', params] as const,
     contentReportsAll: () => ['admin', 'content-reports'] as const,
     retentionSummary: () => ['admin', 'retention', 'summary'] as const,
-    retentionRuns: (params: { pageSize?: number } = {}) =>
+    retentionRuns: (params: { pageSize?: number } & AdminSortParams<'retentionRuns'> = {}) =>
       ['admin', 'retention', 'runs', params] as const,
     retentionAll: () => ['admin', 'retention'] as const,
-    rateLimitAbuse: (params: { limitName?: string; pageSize?: number } = {}) =>
+    rateLimitAbuse: (params: AdminRateLimitAbuseParams = {}) =>
       ['admin', 'rate-limit-abuse', params] as const,
     rateLimitAbuseAll: () => ['admin', 'rate-limit-abuse'] as const,
-    consistencyReports: (params: { severityMax?: string; pageSize?: number; cursor?: string }) =>
-      ['admin', 'consistency-reports', params] as const,
+    consistencyReports: (
+      params: {
+        severityMax?: string;
+        pageSize?: number;
+        cursor?: string;
+      } & AdminSortParams<'consistencyReports'>,
+    ) => ['admin', 'consistency-reports', params] as const,
     upstreamSystemLogs: (params: {
       level?: string;
       source?: string;
@@ -147,21 +170,29 @@ export const queryKeys = {
       cursor?: string;
     }) => ['admin', 'upstream-api-call-logs', params] as const,
     debugLogStreamStatus: () => ['admin', 'debug-log-stream-status'] as const,
-    users: (params: { page?: number; status?: string; q?: string }) =>
+    users: (params: { page?: number; status?: string; q?: string } & AdminSortParams<'users'>) =>
       ['admin', 'users', params] as const,
     user: (userId: string) => ['admin', 'user', userId] as const,
     userSessions: (userId: string) => ['admin', 'user', userId, 'sessions'] as const,
     rbacPermissionMatrix: () => ['admin', 'rbac', 'permission-matrix'] as const,
-    trips: (params: {
-      page?: number;
-      status?: string;
-      visibility?: string;
-      ownerUserId?: string;
-      q?: string;
-    }) => ['admin', 'trips', params] as const,
+    trips: (
+      params: {
+        page?: number;
+        status?: string;
+        visibility?: string;
+        ownerUserId?: string;
+        q?: string;
+      } & AdminSortParams<'trips'>,
+    ) => ['admin', 'trips', params] as const,
     trip: (tripId: string) => ['admin', 'trip', tripId] as const,
-    pois: (params: { page?: number; tripId?: string; hasBrokenLink?: boolean; q?: string }) =>
-      ['admin', 'pois', params] as const,
+    pois: (
+      params: {
+        page?: number;
+        tripId?: string;
+        hasBrokenLink?: boolean;
+        q?: string;
+      } & AdminSortParams<'pois'>,
+    ) => ['admin', 'pois', params] as const,
     poi: (poiId: string) => ['admin', 'poi', poiId] as const,
     // 요청 파라미터 타입을 그대로 재사용한다 — key와 request가 갈라지면 캐시가
     // 조용히 어긋난다(3축 cutover 때 이 목록만 legacy `status`/`provider`/`datasetKey`로
@@ -172,34 +203,51 @@ export const queryKeys = {
     featureOverrides: (featureId: string) => ['admin', 'feature', featureId, 'overrides'] as const,
     featureWeatherValues: (featureId: string) =>
       ['admin', 'feature', featureId, 'weather-values'] as const,
-    featureRequests: (params: { status?: string; page?: number }) =>
-      ['admin', 'feature-requests', params] as const,
+    featureRequests: (
+      params: { status?: string; page?: number } & AdminSortParams<'featureRequests'>,
+    ) => ['admin', 'feature-requests', params] as const,
     // list-prefix 키 — mutation 후 invalidate 일관성용(파라미터 무관 전체 무효화).
     featureRequestsAll: () => ['admin', 'feature-requests'] as const,
-    featureReferenceReconciliations: (params: {
-      status?: 'blocked' | 'applied' | 'all';
-      page?: number;
-    }) => ['admin', 'feature-reference-reconciliations', params] as const,
+    featureReferenceReconciliations: (
+      params: {
+        status?: 'blocked' | 'applied' | 'all';
+        page?: number;
+      } & AdminSortParams<'featureReferenceReconciliations'>,
+    ) => ['admin', 'feature-reference-reconciliations', params] as const,
     featureReferenceReconciliationsAll: () =>
       ['admin', 'feature-reference-reconciliations'] as const,
     featureReferenceReconciliation: (eventId: string) =>
       ['admin', 'feature-reference-reconciliation', eventId] as const,
-    emails: (params: { status?: string; limit?: number }) => ['admin', 'emails', params] as const,
+    emails: (params: { status?: string; limit?: number } & AdminSortParams<'emails'>) =>
+      ['admin', 'emails', params] as const,
     emailDeliverability: () => ['admin', 'emails', 'deliverability'] as const,
     emailsAll: () => ['admin', 'emails'] as const,
-    audit: (params: { limit?: number }) => ['admin', 'audit', params] as const,
+    audit: (params: { limit?: number } & AdminSortParams<'audit'>) =>
+      ['admin', 'audit', params] as const,
     authEvents: () => ['admin', 'auth-events'] as const,
     auditAll: () => ['admin', 'audit'] as const,
-    locationAudit: (params: { userId?: string; from?: string; to?: string; limit?: number }) =>
-      ['admin', 'location-audit', params] as const,
+    locationAudit: (
+      params: {
+        userId?: string;
+        from?: string;
+        to?: string;
+        limit?: number;
+      } & AdminSortParams<'locationAudit'>,
+    ) => ['admin', 'location-audit', params] as const,
     apiCalls: (params: {
       provider?: string;
       statusCode?: number;
       errorClass?: string;
       limit?: number;
     }) => ['admin', 'api-calls', params] as const,
-    mcpTokens: (params: { userId?: string; status?: string; q?: string; limit?: number }) =>
-      ['admin', 'mcp-tokens', params] as const,
+    mcpTokens: (
+      params: {
+        userId?: string;
+        status?: string;
+        q?: string;
+        limit?: number;
+      } & AdminSortParams<'mcpTokens'>,
+    ) => ['admin', 'mcp-tokens', params] as const,
     mcpTokensAll: () => ['admin', 'mcp-tokens'] as const,
     backupSnapshots: (params: { limit?: number } = {}) =>
       ['admin', 'backup', 'snapshots', params] as const,

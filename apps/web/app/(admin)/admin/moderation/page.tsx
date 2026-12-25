@@ -12,6 +12,7 @@ import {
 import type { AdminContentReportRecord, ContentModerationActionType } from '@pinvi/schemas';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
@@ -87,13 +88,16 @@ export default function AdminModerationPage() {
   const [resolutionSummary, setResolutionSummary] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('contentReports', { key: 'created_at', order: 'desc' });
+
   const params = useMemo<AdminContentReportListParams>(
     () => ({
       status: statusFilter ? (statusFilter as StatusFilter) : undefined,
       targetType: targetFilter ? (targetFilter as TargetFilter) : undefined,
       pageSize: 100,
+      ...sort.params,
     }),
-    [statusFilter, targetFilter],
+    [statusFilter, targetFilter, sort.params],
   );
 
   const reportsQuery = useQuery({
@@ -154,6 +158,8 @@ export default function AdminModerationPage() {
     {
       key: 'target',
       header: '대상',
+      sortable: true,
+      sortKey: 'target_type',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.target_id}</div>
@@ -164,6 +170,8 @@ export default function AdminModerationPage() {
     {
       key: 'reason',
       header: '사유',
+      sortable: true,
+      sortKey: 'reason_code',
       cell: (item) => (
         <div>
           <div>{codeLabel(item.reason_code)}</div>
@@ -174,6 +182,7 @@ export default function AdminModerationPage() {
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (item) => codeLabel(item.status),
     },
     {
@@ -184,6 +193,8 @@ export default function AdminModerationPage() {
     {
       key: 'created',
       header: '접수',
+      sortable: true,
+      sortKey: 'created_at',
       cell: (item) => formatDateTime(item.created_at),
     },
     {
@@ -280,6 +291,7 @@ export default function AdminModerationPage() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={reportsQuery.data?.items ?? []}
           loading={reportsQuery.isLoading}
           rowKey={(row) => row.report_id}

@@ -10,18 +10,21 @@ import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminAuthEvents } from '@/components/admin/AdminAuthEvents';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { pendingProps } from '@/lib/pending';
 
 const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'log_id',
     header: '#',
+    sortable: true,
     width: '80px',
     cell: (r) => r.log_id,
   },
   {
     key: 'action',
     header: '동작',
+    sortable: true,
     cell: (r) => r.action,
   },
   {
@@ -42,18 +45,20 @@ const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'occurred_at',
     header: '발생',
+    sortable: true,
     cell: (r) => new Date(r.occurred_at).toLocaleString('ko-KR'),
   },
 ];
 
 export default function AdminAuditPage() {
+  const sort = useServerSort('audit', { key: 'log_id', order: 'desc' });
   const [verify, setVerify] = useState<AdminChainVerify | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const auditQuery = useQuery({
-    queryKey: queryKeys.admin.audit({ limit: 100 }),
-    queryFn: () => adminApi(apiClient).listAudit(100),
+    queryKey: queryKeys.admin.audit({ limit: 100, ...sort.params }),
+    queryFn: () => adminApi(apiClient).listAudit(100, sort.params),
   });
 
   const rows = auditQuery.data ?? [];
@@ -122,6 +127,7 @@ export default function AdminAuditPage() {
       <SettingsSection title="관리자 활동">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={rows}
           loading={auditQuery.isLoading}
           rowKey={(r) => String(r.log_id)}

@@ -9,6 +9,7 @@ import type { NoticePlan } from '@pinvi/schemas';
 import { Edit3, Plus, RefreshCw, Search } from 'lucide-react';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { KorTravelMapCurationCollectionImportPanel } from '@/components/admin/KorTravelMapCurationCollectionImportPanel';
 import { KorTravelMapCurationCutoverBackfillPanel } from '@/components/admin/KorTravelMapCurationCutoverBackfillPanel';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
@@ -27,14 +28,17 @@ export default function AdminNoticePlansPage() {
   const [category, setCategory] = useState('');
   const [published, setPublished] = useState<'all' | 'true' | 'false'>('all');
 
+  const sort = useServerSort('noticePlans', { key: 'updated_at', order: 'desc' });
+
   const params = useMemo<AdminNoticePlanListParams>(
     () => ({
       q: submittedQ || undefined,
       category: category || undefined,
       isPublished: published === 'all' ? undefined : published === 'true',
       limit: 100,
+      ...sort.params,
     }),
-    [category, published, submittedQ],
+    [category, published, submittedQ, sort.params],
   );
 
   const plansQuery = useQuery({
@@ -48,6 +52,7 @@ export default function AdminNoticePlansPage() {
     {
       key: 'title',
       header: '제목',
+      sortable: true,
       cell: (row) => (
         <div>
           <div className="font-medium">{row.title}</div>
@@ -58,6 +63,7 @@ export default function AdminNoticePlansPage() {
     {
       key: 'category',
       header: '분류',
+      sortable: true,
       cell: (row) => row.category,
     },
     {
@@ -68,6 +74,8 @@ export default function AdminNoticePlansPage() {
     {
       key: 'published',
       header: '공개',
+      sortable: true,
+      sortKey: 'is_published',
       cell: (row) => (row.is_published ? '공개' : '초안'),
     },
     {
@@ -171,6 +179,7 @@ export default function AdminNoticePlansPage() {
       <AdminTable
         rows={rows}
         columns={columns}
+        serverSort={sort.serverSort}
         rowKey={(row) => row.notice_plan_id}
         loading={plansQuery.isLoading}
         empty="추천 여행이 없습니다."

@@ -2,6 +2,7 @@
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
@@ -78,6 +79,8 @@ function useAdminDedupReviewPageModel() {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationNotice, setMutationNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('dedupReviews', { key: 'total_score', order: 'desc' });
+
   const params = useMemo<AdminDedupReviewListParams>(
     () => ({
       q: submittedQ || undefined,
@@ -87,8 +90,9 @@ function useAdminDedupReviewPageModel() {
           : [statusFilter],
       minScore: minScore.trim() ? Number(minScore) : undefined,
       pageSize: 50,
+      ...sort.params,
     }),
-    [minScore, statusFilter, submittedQ],
+    [minScore, sort.params, statusFilter, submittedQ],
   );
 
   const reviewsQuery = useQuery({
@@ -146,6 +150,8 @@ function useAdminDedupReviewPageModel() {
     {
       key: 'review',
       header: '검토',
+      sortable: true,
+      sortKey: 'created_at',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.review_id}</div>
@@ -156,17 +162,22 @@ function useAdminDedupReviewPageModel() {
     {
       key: 'score',
       header: '점수',
+      sortable: true,
+      sortKey: 'total_score',
       cell: (item) => score(item.total_score),
       align: 'right',
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (item) => STATUS_LABEL[item.status] ?? item.status,
     },
     {
       key: 'feature_a',
       header: '장소 A',
+      sortable: true,
+      sortKey: 'feature_a_name',
       cell: (item) => (
         <div>
           <div>{item.feature_a.name}</div>
@@ -177,6 +188,8 @@ function useAdminDedupReviewPageModel() {
     {
       key: 'feature_b',
       header: '장소 B',
+      sortable: true,
+      sortKey: 'feature_b_name',
       cell: (item) => (
         <div>
           <div>{item.feature_b.name}</div>
@@ -187,6 +200,8 @@ function useAdminDedupReviewPageModel() {
     {
       key: 'distance',
       header: '거리',
+      sortable: true,
+      sortKey: 'distance_m',
       cell: (item) => (item.distance_m === null ? '—' : `${Math.round(item.distance_m)}m`),
       align: 'right',
     },
@@ -215,6 +230,7 @@ function useAdminDedupReviewPageModel() {
     renderBranch: 'render0' as const,
     accessReason,
     columns,
+    sort,
     data,
     decision,
     decisionMutation,
@@ -345,11 +361,12 @@ function AdminDedupReviewPageSection0_0({
 }: {
   viewModel: AdminDedupReviewPageView0Model;
 }) {
-  const { columns, data, error, reviewsQuery, setSelectedId } = viewModel;
+  const { columns, data, error, reviewsQuery, setSelectedId, sort } = viewModel;
   return (
     <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
         loading={reviewsQuery.isLoading || reviewsQuery.isPlaceholderData}
         isError={reviewsQuery.isError}

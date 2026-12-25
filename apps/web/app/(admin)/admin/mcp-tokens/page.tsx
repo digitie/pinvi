@@ -2,6 +2,7 @@
 
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
@@ -49,17 +50,21 @@ function useAdminMcpTokensPageModel() {
   const userIdRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
 
+  const sort = useServerSort('mcpTokens', { key: 'created_at', order: 'desc' });
+
   const tokensQuery = useQuery({
     queryKey: queryKeys.admin.mcpTokens({
       status: statusFilter,
       q: submittedQuery,
       limit: 100,
+      ...sort.params,
     }),
     queryFn: () =>
       adminApi(apiClient).listMcpTokens({
         status: statusFilter || undefined,
         q: submittedQuery.trim() || undefined,
         limit: 100,
+        ...sort.params,
       }),
   });
 
@@ -155,6 +160,7 @@ function useAdminMcpTokensPageModel() {
       {
         key: 'name',
         header: '이름',
+        sortable: true,
         cell: (t) => t.name,
       },
       {
@@ -165,6 +171,7 @@ function useAdminMcpTokensPageModel() {
       {
         key: 'status',
         header: '상태',
+        sortable: true,
         cell: (t) => tokenStatus(t),
       },
       {
@@ -175,11 +182,15 @@ function useAdminMcpTokensPageModel() {
       {
         key: 'expires',
         header: '만료',
+        sortable: true,
+        sortKey: 'expires_at',
         cell: (t) => (t.expires_at ? new Date(t.expires_at).toLocaleString('ko-KR') : '무기한'),
       },
       {
         key: 'last_used',
         header: '마지막 사용',
+        sortable: true,
+        sortKey: 'last_used_at',
         cell: (t) => (t.last_used_at ? new Date(t.last_used_at).toLocaleString('ko-KR') : '—'),
       },
       {
@@ -208,6 +219,7 @@ function useAdminMcpTokensPageModel() {
   return {
     renderBranch: 'render0' as const,
     columns,
+    sort,
     error,
     expiry,
     issueErrors,
@@ -242,6 +254,7 @@ type AdminMcpTokensPageView0Model = Extract<
 function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageView0Model }) {
   const {
     columns,
+    sort,
     error,
     issued,
     dismissIssued,
@@ -326,6 +339,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
       <SettingsSection title="토큰 목록">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={tokensQuery.data ?? []}
           loading={tokensQuery.isLoading}
           rowKey={(t) => t.token_id}

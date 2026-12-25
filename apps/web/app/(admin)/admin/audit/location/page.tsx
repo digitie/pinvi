@@ -8,6 +8,7 @@ import type { AdminLocationAuditEntry } from '@pinvi/schemas';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
@@ -19,6 +20,7 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   {
     key: 'log_id',
     header: '#',
+    sortable: true,
     width: '80px',
     cell: (row) => row.log_id,
   },
@@ -34,11 +36,13 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   {
     key: 'purpose',
     header: '목적',
+    sortable: true,
     cell: (row) => row.purpose,
   },
   {
     key: 'endpoint',
     header: 'API 경로',
+    sortable: true,
     cell: (row) => <span className="font-mono text-xs">{row.endpoint}</span>,
   },
   {
@@ -70,6 +74,8 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   {
     key: 'occurred',
     header: '발생',
+    sortable: true,
+    sortKey: 'occurred_at',
     cell: (row) => formatDateTime(row.occurred_at),
   },
 ];
@@ -79,6 +85,7 @@ export default function AdminLocationAuditPage() {
   const [fromInput, setFromInput] = useState('');
   const [toInput, setToInput] = useState('');
   const [filters, setFilters] = useState({ userId: '', from: '', to: '' });
+  const sort = useServerSort('locationAudit', { key: 'log_id', order: 'desc' });
 
   const locationAuditQuery = useQuery({
     queryKey: queryKeys.admin.locationAudit({
@@ -86,6 +93,7 @@ export default function AdminLocationAuditPage() {
       from: filters.from || undefined,
       to: filters.to || undefined,
       limit: 100,
+      ...sort.params,
     }),
     queryFn: () =>
       adminApi(apiClient).listLocationAudit({
@@ -93,6 +101,7 @@ export default function AdminLocationAuditPage() {
         from: filters.from || undefined,
         to: filters.to || undefined,
         limit: 100,
+        ...sort.params,
       }),
   });
 
@@ -177,6 +186,7 @@ export default function AdminLocationAuditPage() {
 
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={rows}
           loading={locationAuditQuery.isLoading}
           rowKey={(row) => String(row.log_id)}

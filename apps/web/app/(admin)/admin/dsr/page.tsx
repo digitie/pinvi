@@ -2,6 +2,7 @@
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
@@ -119,14 +120,17 @@ function useAdminDsrPageModel() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sort = useServerSort('dsrRequests', { key: 'due_at', order: 'asc' });
+
   const params = useMemo<AdminDsrRequestListParams>(
     () => ({
       status: statusFilter ? (statusFilter as StatusFilter) : undefined,
       requestType: typeFilter ? (typeFilter as TypeFilter) : undefined,
       overdue: overdueFilter === '' ? undefined : overdueFilter === 'true',
       pageSize: 100,
+      ...sort.params,
     }),
-    [overdueFilter, statusFilter, typeFilter],
+    [overdueFilter, statusFilter, typeFilter, sort.params],
   );
 
   const dsrQuery = useQuery({
@@ -211,6 +215,8 @@ function useAdminDsrPageModel() {
     {
       key: 'request',
       header: '요청',
+      sortable: true,
+      sortKey: 'created_at',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.request_id}</div>
@@ -221,21 +227,27 @@ function useAdminDsrPageModel() {
     {
       key: 'requester',
       header: '요청자',
+      sortable: true,
       cell: (item) => <span className="font-mono text-xs">{item.requester_email_masked}</span>,
     },
     {
       key: 'type',
       header: '유형',
+      sortable: true,
+      sortKey: 'request_type',
       cell: (item) => codeLabel(item.request_type),
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (item) => codeLabel(item.status),
     },
     {
       key: 'due',
       header: '마감',
+      sortable: true,
+      sortKey: 'due_at',
       cell: (item) => (
         <div>
           <div className={item.response_overdue ? 'text-error-text' : undefined}>
@@ -294,6 +306,7 @@ function useAdminDsrPageModel() {
     accessReason,
     actionMutation,
     columns,
+    sort,
     dsrQuery,
     error,
     exportManifest,
@@ -333,6 +346,7 @@ type AdminDsrPageView0Model = Extract<
 function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model }) {
   const {
     columns,
+    sort,
     dsrQuery,
     error,
     notice,
@@ -419,6 +433,7 @@ function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model })
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <AdminTable
           columns={columns}
+          serverSort={sort.serverSort}
           rows={dsrQuery.data?.items ?? []}
           loading={dsrQuery.isLoading}
           rowKey={(row) => row.request_id}

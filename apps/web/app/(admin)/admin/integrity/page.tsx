@@ -2,6 +2,7 @@
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import {
@@ -148,6 +149,9 @@ function useAdminIntegrityPageModel() {
   // Escape 닫기 + Tab focus-trap은 공통 Radix `Dialog`가 담당한다(T-356) — 손수 만든
   // `handleDialogKeyDown`은 걷어냈다. 두 트랩을 겹치면 서로의 preventDefault를 밟는다.
 
+  const issueSort = useServerSort('integrityIssues', null, () => setIssueCursor(null));
+  const reportSort = useServerSort('consistencyReports', { key: 'started_at', order: 'desc' });
+
   const issueParams = useMemo<AdminIntegrityIssueListParams>(
     () => ({
       source: issueSource,
@@ -156,15 +160,17 @@ function useAdminIntegrityPageModel() {
       provider: provider.trim() || undefined,
       pageSize: 50,
       cursor: issueCursor ?? undefined,
+      ...issueSort.params,
     }),
-    [issueCursor, issueSource, issueStatus, provider, severity],
+    [issueCursor, issueSort.params, issueSource, issueStatus, provider, severity],
   );
   const reportParams = useMemo<AdminConsistencyReportListParams>(
     () => ({
       severityMax: reportSeverity === 'all' ? undefined : reportSeverity,
       pageSize: 50,
+      ...reportSort.params,
     }),
-    [reportSeverity],
+    [reportSeverity, reportSort.params],
   );
 
   const issuesQuery = useQuery({
@@ -218,6 +224,8 @@ function useAdminIntegrityPageModel() {
     {
       key: 'issue',
       header: '문제',
+      sortable: true,
+      sortKey: 'violation_type',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.issue_id}</div>
@@ -236,11 +244,13 @@ function useAdminIntegrityPageModel() {
     {
       key: 'severity',
       header: '심각도',
+      sortable: true,
       cell: (item) => codeLabel(item.severity),
     },
     {
       key: 'status',
       header: '상태',
+      sortable: true,
       cell: (item) => codeLabel(item.status),
     },
     {
@@ -261,6 +271,8 @@ function useAdminIntegrityPageModel() {
     {
       key: 'detected',
       header: '감지',
+      sortable: true,
+      sortKey: 'detected_at',
       cell: (item) => formatDateTime(item.detected_at),
     },
     {
@@ -308,22 +320,30 @@ function useAdminIntegrityPageModel() {
     {
       key: 'severity',
       header: '심각도',
+      sortable: true,
+      sortKey: 'severity_max',
       cell: (item) => item.severity_max,
     },
     {
       key: 'cases',
       header: '건수',
+      sortable: true,
+      sortKey: 'case_count',
       cell: (item) => item.cases.length.toLocaleString('ko-KR'),
       align: 'right',
     },
     {
       key: 'started',
       header: '시작',
+      sortable: true,
+      sortKey: 'started_at',
       cell: (item) => formatDateTime(item.started_at),
     },
     {
       key: 'finished',
       header: '완료',
+      sortable: true,
+      sortKey: 'finished_at',
       cell: (item) => formatDateTime(item.finished_at),
     },
   ];
@@ -348,6 +368,7 @@ function useAdminIntegrityPageModel() {
     actionMutation,
     closeIssueActionDialog,
     issueColumns,
+    issueSort,
     issueCursor,
     issueSource,
     issueStatus,
@@ -358,6 +379,7 @@ function useAdminIntegrityPageModel() {
     mutationNotice,
     provider,
     reportColumns,
+    reportSort,
     reportSeverity,
     reportsError,
     reportsQuery,
@@ -391,6 +413,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
     mutationNotice,
     provider,
     reportColumns,
+    reportSort,
     reportSeverity,
     reportsError,
     reportsQuery,
@@ -533,6 +556,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
       <Section title="보고서">
         <AdminTable
           columns={reportColumns}
+          serverSort={reportSort.serverSort}
           rows={reportsQuery.data?.items ?? []}
           loading={reportsQuery.isLoading}
           rowKey={(item) => item.report_id}
@@ -550,7 +574,8 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
 }
 
 function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrityPageView0Model }) {
-  const { issueColumns, issueCursor, issuesQuery, resetIssueCursor, setIssueCursor } = viewModel;
+  const { issueColumns, issueCursor, issueSort, issuesQuery, resetIssueCursor, setIssueCursor } =
+    viewModel;
   return (
     <Section
       title="문제 목록"
@@ -569,7 +594,7 @@ function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrity
           <button
             type="button"
             onClick={() => setIssueCursor(issuesQuery.data?.next_cursor ?? null)}
-            disabled={!issuesQuery.data?.next_cursor}
+            disabled={issuesQuery.isPlaceholderData || !issuesQuery.data?.next_cursor}
             className="inline-flex items-center gap-1 rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50"
             data-testid="admin-integrity-issues-next"
           >
@@ -581,6 +606,7 @@ function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrity
     >
       <AdminTable
         columns={issueColumns}
+        serverSort={issueSort.serverSort}
         rows={issuesQuery.data?.items ?? []}
         loading={issuesQuery.isLoading}
         rowKey={(item) => item.issue_id}
