@@ -8,28 +8,34 @@ import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { telegramApi } from '@pinvi/api-client';
 import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { TelegramNotificationHistory } from './TelegramNotificationHistory';
 
-export function TelegramNotificationPreferences({ targets }: { targets: TelegramTarget[] }) {
+export function TelegramNotificationPreferences({
+  targets,
+}: {
+  /** 대상 목록을 아직 받지 못했으면 null이다. */
+  targets: TelegramTarget[] | null;
+}) {
   const [value, setValue] = useState<TelegramPreferences | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void telegramApi(apiClient)
-      .preferences()
-      .then((result) => {
-        if (active) setValue(result);
-      })
-      .catch((err) => {
-        if (active) setError(publicErrorText(err, '예약 설정을 불러오지 못했습니다.'));
-      });
-    return () => {
-      active = false;
-    };
+  const load = useCallback(async () => {
+    try {
+      setValue(await telegramApi(apiClient).preferences());
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(publicErrorText(err, '예약 설정을 불러오지 못했습니다.'));
+    }
   }, []);
+  useEffect(() => {
+    void (async () => {
+      await load();
+    })();
+  }, [load]);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,6 +70,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
             <ErrorText>{error}</ErrorText>
           </p>
         )}
+        {loadError && <LoadFailure message={loadError} onRetry={load} />}
         {value ? (
           <form
             onSubmit={(event) => void save(event)}
@@ -133,7 +140,10 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                   className="ml-3 min-h-11 max-w-full rounded-sm border border-muted bg-canvas px-3"
                 >
                   <option value="">선택하세요</option>
-                  {targets
+                  {targets == null && value.weekly_target_id && (
+                    <option value={value.weekly_target_id}>저장된 대상</option>
+                  )}
+                  {(targets ?? [])
                     .filter((target) => target.is_enabled && target.last_verified_at)
                     .map((target) => (
                       <option key={target.id} value={target.id}>
@@ -157,11 +167,11 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
             )}
           </form>
         ) : (
-          !error && <p className="text-sm text-muted">불러오는 중…</p>
+          !loadError && <p className="text-sm text-muted">불러오는 중…</p>
         )}
       </SettingsSection>
       <SettingsSection title="발송 결과">
-        <TelegramNotificationHistory targets={targets} />
+        <TelegramNotificationHistory targets={targets ?? []} />
       </SettingsSection>
     </>
   );

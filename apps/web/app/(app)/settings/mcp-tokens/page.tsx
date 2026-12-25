@@ -22,12 +22,13 @@ import { KeyRound, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 export default function McpTokensSettingsPage() {
-  const [tokens, setTokens] = useState<McpToken[]>([]);
+  const [tokens, setTokens] = useState<McpToken[] | null>(null);
   const [name, setName] = useState('Claude Desktop');
   const [expiry, setExpiry] = useState<(typeof EXPIRY_OPTIONS)[number]['value']>('30');
   const [issued, setIssued] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
   const [revoking, setRevoking] = useState(false);
@@ -36,9 +37,9 @@ export default function McpTokensSettingsPage() {
   const load = useCallback(async () => {
     try {
       setTokens(await userApi(apiClient).listMcpTokens());
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(publicErrorText(err, '조회 실패'));
+      setLoadError(publicErrorText(err, '토큰 목록을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -60,7 +61,9 @@ export default function McpTokensSettingsPage() {
       const body = { name, expires_at: mcpExpiresAt(expiry) };
       const created = await userApi(apiClient).issueMcpToken(body);
       setIssued(created.token);
-      setTokens((prev) => [mcpListEntry(created), ...prev]);
+      // 목록을 아직 받지 못했으면 새 토큰만으로 전부인 것처럼 보이지 않게 다시 읽는다.
+      if (tokens == null) await load();
+      else setTokens((prev) => [mcpListEntry(created), ...(prev ?? [])]);
     } catch (err) {
       setError(publicErrorText(err, '발급 실패'));
     } finally {
@@ -147,6 +150,8 @@ export default function McpTokensSettingsPage() {
       <SettingsSection title="토큰 목록">
         <SettingsList
           items={tokens}
+          loadError={loadError}
+          onRetry={load}
           loading={loading}
           aria-label="MCP 토큰 목록"
           rowKey={(t) => t.token_id}

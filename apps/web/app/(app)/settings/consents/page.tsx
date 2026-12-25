@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { userApi } from '@pinvi/api-client';
 import type { ConsentType, UserConsent } from '@pinvi/schemas';
@@ -36,24 +37,36 @@ const CONSENTS: ConsentMeta[] = [
 // 철회 가능 항목(필수 약관 철회 = 회원 탈퇴 수준이라 본 화면에서는 제외).
 const WITHDRAWABLE: ConsentType[] = ['location_collection', 'demographic_use', 'marketing'];
 
-function statusOf(consents: UserConsent[], type: ConsentType): 'agreed' | 'withdrawn' | 'none' {
+type ConsentStatus = 'agreed' | 'withdrawn' | 'none' | 'unknown';
+
+const STATUS_LABEL: Record<ConsentStatus, string> = {
+  agreed: '동의함',
+  withdrawn: '철회함',
+  none: '미동의',
+  unknown: '확인하지 못했습니다',
+};
+
+/** 목록을 받지 못했으면(null) 동의하지 않은 것이 아니라 모르는 것이다. */
+function statusOf(consents: UserConsent[] | null, type: ConsentType): ConsentStatus {
+  if (consents == null) return 'unknown';
   const row = consents.find((c) => c.consent_type === type);
   if (!row) return 'none';
   return row.withdrawn_at ? 'withdrawn' : 'agreed';
 }
 
 export default function ConsentsSettingsPage() {
-  const [consents, setConsents] = useState<UserConsent[]>([]);
+  const [consents, setConsents] = useState<UserConsent[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<ConsentType | null>(null);
 
   const reload = useCallback(async () => {
     try {
       setConsents(await userApi(apiClient).getConsents());
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(publicErrorText(err, '동의 정보를 불러오지 못했습니다.'));
+      setLoadError(publicErrorText(err, '동의 정보를 불러오지 못했습니다.'));
     }
   }, []);
 
@@ -80,6 +93,14 @@ export default function ConsentsSettingsPage() {
       // 지도의 위치 동의 캐시를 즉시 무효화한다 — 철회 후 60초 동안 stale 'granted'가 남으면
       // 지도로 돌아갔을 때 좌표를 취득하게 된다(LBS 제16조).
       invalidateLocationConsent();
+      // 다시 읽기에 실패해도 방금 철회한 항목이 "동의함"으로 남지 않게 한다.
+      const withdrawnAt = new Date().toISOString();
+      setConsents(
+        (prev) =>
+          prev?.map((row) =>
+            row.consent_type === type ? { ...row, withdrawn_at: withdrawnAt } : row,
+          ) ?? null,
+      );
       await reload();
     } catch (err) {
       setError(publicErrorText(err, '철회에 실패했습니다.'));
@@ -108,6 +129,10 @@ export default function ConsentsSettingsPage() {
         >
           <ErrorText>{error}</ErrorText>
         </p>
+      )}
+
+      {loadError && (
+        <LoadFailure message={loadError} onRetry={reload} testId="consents-load-error" />
       )}
 
       {loading ? (
@@ -144,9 +169,7 @@ export default function ConsentsSettingsPage() {
                     )}
                   </p>
                   <p className="mt-1 text-xs text-muted">
-                    {status === 'agreed' && '동의함'}
-                    {status === 'withdrawn' && '철회함'}
-                    {status === 'none' && '미동의'}
+                    {STATUS_LABEL[status]}
                     {meta.note ? ` · ${meta.note}` : ''}
                   </p>
                 </div>

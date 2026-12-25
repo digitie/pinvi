@@ -3,6 +3,7 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { apiClient, sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -39,7 +40,11 @@ export function TripComments({
   refreshKey = 0,
   sharedToken,
 }: TripCommentsProps) {
-  const [comments, setComments] = useState<TripCommentResponse[]>([]);
+  // 받은 댓글과 실패를 함께 바꾼다. 다시 읽기에 실패해도 받은 댓글은 남긴다.
+  const [{ comments, loadError }, setList] = useState<{
+    comments: TripCommentResponse[] | null;
+    loadError: string | null;
+  }>({ comments: null, loadError: null });
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState('');
@@ -54,16 +59,16 @@ export function TripComments({
   const loadRevision = useRef(0);
   const reload = useCallback(async () => {
     const revision = advanceLoadRevision(loadRevision);
-    setError(null);
     try {
       const result = await (sharedToken
         ? tripApi(apiClient).listSharedComments(tripId, sharedToken)
         : tripApi(apiClient).listComments(tripId));
       if (revision !== loadRevision.current) return;
-      setComments(result);
+      setList({ comments: result, loadError: null });
     } catch (err) {
-      if (revision === loadRevision.current)
-        setError(publicErrorText(err, '댓글을 불러오지 못했습니다.'));
+      if (revision !== loadRevision.current) return;
+      const message = publicErrorText(err, '댓글을 불러오지 못했습니다.');
+      setList((prev) => ({ ...prev, loadError: message }));
     } finally {
       if (revision === loadRevision.current) setLoading(false);
     }
@@ -209,12 +214,14 @@ export function TripComments({
         </p>
       )}
 
+      {loadError && <LoadFailure message={loadError} onRetry={reload} />}
+
       {loading ? (
         <div className="flex h-16 items-center justify-center text-sm text-muted">
           <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
           불러오는 중…
         </div>
-      ) : comments.length === 0 ? (
+      ) : comments == null ? null : comments.length === 0 ? (
         <p className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-muted">
           아직 댓글이 없습니다.
         </p>

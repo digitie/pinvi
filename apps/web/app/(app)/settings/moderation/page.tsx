@@ -99,7 +99,7 @@ export default function ModerationSettingsPage(
 }
 
 function useModerationSettingsPageModel() {
-  const [reports, setReports] = useState<ContentReportRecord[]>([]);
+  const [reports, setReports] = useState<ContentReportRecord[] | null>(null);
   const [targetType, setTargetType] = useState<ContentReportTargetType>('trip');
   const [targetId, setTargetId] = useState('');
   const [reasonCode, setReasonCode] = useState<ContentReportReasonCode>('privacy');
@@ -113,15 +113,16 @@ function useModerationSettingsPageModel() {
   const [saving, setSaving] = useState(false);
   const [appealing, setAppealing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const result = await userApi(apiClient).listContentReports(100);
       setReports(result.items);
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(publicErrorText(err, '신고 목록을 불러오지 못했습니다.'));
+      setLoadError(publicErrorText(err, '신고 목록을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -198,6 +199,7 @@ function useModerationSettingsPageModel() {
     evidenceNote,
     evidenceUrl,
     load,
+    loadError,
     loading,
     notice,
     onAppeal,
@@ -234,6 +236,7 @@ function ModerationSettingsPageView0({
     appealReportId,
     error,
     load,
+    loadError,
     loading,
     notice,
     reports,
@@ -290,6 +293,8 @@ function ModerationSettingsPageView0({
         </div>
         <SettingsList
           items={reports}
+          loadError={loadError}
+          onRetry={load}
           loading={loading}
           aria-label="신고 목록"
           rowKey={(row) => row.report_id}

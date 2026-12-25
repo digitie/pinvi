@@ -69,7 +69,7 @@ function formatDateTime(value: string | null | undefined) {
 }
 
 export default function DsrSettingsPage() {
-  const [requests, setRequests] = useState<DsrRequestRecord[]>([]);
+  const [requests, setRequests] = useState<DsrRequestRecord[] | null>(null);
   const [requestType, setRequestType] = useState<DsrRequestType>('access');
   const [summary, setSummary] = useState('');
   const [scope, setScope] = useState('profile');
@@ -82,15 +82,16 @@ export default function DsrSettingsPage() {
   const [withdrawing, setWithdrawing] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const result = await userApi(apiClient).listDsrRequests(100);
       setRequests(result.items);
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(publicErrorText(err, 'DSR 요청을 불러오지 못했습니다.'));
+      setLoadError(publicErrorText(err, 'DSR 요청을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -272,6 +273,8 @@ export default function DsrSettingsPage() {
         </div>
         <SettingsList
           items={requests}
+          loadError={loadError}
+          onRetry={load}
           loading={loading}
           aria-label="DSR 요청 목록"
           rowKey={(row) => row.request_id}

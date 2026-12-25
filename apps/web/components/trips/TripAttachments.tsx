@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { apiClient } from '@/lib/api';
 import { ListShownContext } from '@/lib/listShown';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
@@ -104,14 +105,13 @@ function useTripAttachmentsModel({
 }: TripAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listId = useId();
-  const [items, setItems] = useState<TripAttachmentResponse[]>([]);
+  const [items, setItems] = useState<TripAttachmentResponse[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   // 목록 불러오기 오류와 사용자 동작(파일 선택·업로드·다운로드·삭제) 오류를 나눈다. 하나로 두면 늦게 끝난
   // 첫 목록 응답의 `setError(null)`이 그 사이 낸 형식 거부 안내를 지웠다(2026-11-16 live POI-023).
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setError] = useState<string | null>(null);
-  const error = actionError ?? loadError;
+  const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TripAttachmentResponse | null>(null);
@@ -246,9 +246,9 @@ function useTripAttachmentsModel({
     renderBranch: 'render0' as const,
     busyId,
     compact,
-    // 펼치기 전에는 여행 응답의 수를 쓴다.
     deleteReturnRef,
-    count: lazy && (!listOpen || loading) ? (knownCount ?? 0) : items.length,
+    // 펼치기 전이거나 목록을 받지 못했으면 여행 응답의 수를 쓴다.
+    count: lazy && (!listOpen || items == null) ? (knownCount ?? 0) : (items?.length ?? 0),
     download,
     error,
     inputRef,
@@ -260,6 +260,7 @@ function useTripAttachmentsModel({
     loading,
     onPick,
     pendingDelete,
+    reload,
     remove,
     requestRemove,
     setPendingDelete,
@@ -278,7 +279,7 @@ function TripAttachmentsView0({ viewModel }: { viewModel: TripAttachmentsView0Mo
 }
 
 function TripAttachmentsSection0_0({ viewModel }: { viewModel: TripAttachmentsView0Model }) {
-  const { compact, error, listOpen } = viewModel;
+  const { compact, error, listOpen, loadError, reload } = viewModel;
   return (
     <section
       className={
@@ -295,6 +296,8 @@ function TripAttachmentsSection0_0({ viewModel }: { viewModel: TripAttachmentsVi
           <ErrorText>{error}</ErrorText>
         </p>
       )}
+
+      {loadError && <LoadFailure message={loadError} onRetry={reload} />}
 
       {listOpen && <TripAttachmentsSection0_0Part1 viewModel={viewModel} />}
     </section>
@@ -369,7 +372,7 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
 
 function TripAttachmentsTrigger({ viewModel }: { viewModel: TripAttachmentsView0Model }) {
   const { loadError, items, listId, listOpen, loading, setListOpen, title } = viewModel;
-  const count = loading || loadError ? null : items.length;
+  const count = loading || items == null ? null : items.length;
   const hint =
     loadError ?? (count == null ? '파일 불러오는 중' : count > 0 ? `파일 ${count}개` : '파일 없음');
   return (
@@ -396,7 +399,7 @@ function TripAttachmentsTrigger({ viewModel }: { viewModel: TripAttachmentsView0
 }
 
 function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Model }) {
-  const { error, inputRef, onPick, title, uploading } = viewModel;
+  const { error, inputRef, loadError, onPick, reload, title, uploading } = viewModel;
   return (
     <section
       className="space-y-2 rounded-sm border border-hairline bg-canvas p-2"
@@ -433,6 +436,7 @@ function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Mo
           <ErrorText>{error}</ErrorText>
         </p>
       )}
+      {loadError && <LoadFailure message={loadError} onRetry={reload} />}
       <TripAttachmentsSection0_0Part1 viewModel={viewModel} />
     </section>
   );
@@ -453,7 +457,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
           <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
           불러오는 중…
         </div>
-      ) : items.length === 0 ? (
+      ) : items == null ? null : items.length === 0 ? (
         <p
           className={
             compact

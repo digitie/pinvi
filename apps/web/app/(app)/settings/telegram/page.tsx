@@ -22,7 +22,7 @@ function targetStatus(target: TelegramTarget): string {
 }
 
 export default function TelegramTargetsSettingsPage() {
-  const [targets, setTargets] = useState<TelegramTarget[]>([]);
+  const [targets, setTargets] = useState<TelegramTarget[] | null>(null);
   const [chatId, setChatId] = useState('');
   const [label, setLabel] = useState('');
   const [isDefault, setIsDefault] = useState(true);
@@ -30,6 +30,7 @@ export default function TelegramTargetsSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyTargetId, setBusyTargetId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<TelegramTarget | null>(null);
   const chatIdRef = useRef<HTMLInputElement>(null);
@@ -38,9 +39,9 @@ export default function TelegramTargetsSettingsPage() {
   const load = useCallback(async () => {
     try {
       setTargets(await telegramApi(apiClient).listTargets());
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(publicErrorText(err, '조회 실패'));
+      setLoadError(publicErrorText(err, '연결된 대상을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -70,10 +71,13 @@ export default function TelegramTargetsSettingsPage() {
         telegram_label: label.trim() || null,
         is_default: isDefault,
       });
-      setTargets((prev) => [
-        created,
-        ...prev.map((t) => (created.is_default ? { ...t, is_default: false } : t)),
-      ]);
+      // 목록을 아직 받지 못했으면 새 대상만으로 전부인 것처럼 보이지 않게 다시 읽는다.
+      if (targets == null) await load();
+      else
+        setTargets((prev) => [
+          created,
+          ...(prev ?? []).map((t) => (created.is_default ? { ...t, is_default: false } : t)),
+        ]);
       setChatId('');
       setLabel('');
     } catch (err) {
@@ -89,7 +93,7 @@ export default function TelegramTargetsSettingsPage() {
       setError(null);
       try {
         const updated = await telegramApi(apiClient).verifyTarget(targetId);
-        setTargets((prev) => prev.map((t) => (t.id === targetId ? updated : t)));
+        setTargets((prev) => prev && prev.map((t) => (t.id === targetId ? updated : t)));
       } catch (err) {
         setError(publicErrorText(err, '검증 실패'));
         setLoading(true);
@@ -108,7 +112,7 @@ export default function TelegramTargetsSettingsPage() {
     setError(null);
     try {
       await telegramApi(apiClient).deleteTarget(targetId);
-      setTargets((prev) => prev.filter((t) => t.id !== targetId));
+      setTargets((prev) => prev && prev.filter((t) => t.id !== targetId));
     } catch (err) {
       setError(publicErrorText(err, '삭제 실패'));
     } finally {
@@ -198,6 +202,8 @@ export default function TelegramTargetsSettingsPage() {
       <SettingsSection title="연결된 대상">
         <SettingsList
           items={targets}
+          loadError={loadError}
+          onRetry={load}
           loading={loading}
           aria-label="연결된 Telegram 대상"
           rowKey={(t) => t.id}
