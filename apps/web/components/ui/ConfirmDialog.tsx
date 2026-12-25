@@ -76,7 +76,7 @@ export function ConfirmDialog({
       data-testid={testId}
       overlayProps={{
         'data-testid': testId + '-backdrop',
-        className: 'fixed inset-0 z-modal bg-scrim/50',
+        className: 'fixed inset-0 z-modal bg-scrim-modal',
         onPointerDown: (event) => {
           if (busy) event.preventDefault();
         },

@@ -491,7 +491,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
       </div>
 
       {(mapError || selectedMapPoint) && (
-        <div className="pointer-events-auto absolute bottom-3 left-3 right-3 max-w-md rounded-sm border border-hairline bg-canvas/95 p-3 shadow-card">
+        <div className="pointer-events-auto absolute bottom-3 left-3 right-3 max-w-md rounded-sm border border-hairline bg-canvas-veil p-3 shadow-card">
           {mapError && <p className="text-xs text-error-text">{mapError}</p>}
           {selectedMapPoint && (
             <div className={mapError ? 'mt-2 border-t border-hairline pt-2' : ''}>
@@ -737,7 +737,7 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
             className={
               selected
                 ? 'block rounded-sm border border-primary bg-canvas p-4 shadow-card'
-                : 'block rounded-sm border border-hairline bg-canvas p-4 transition hover:border-primary hover:bg-surface-soft'
+                : 'block rounded-sm border border-hairline bg-canvas p-4 transition-[background-color,border-color,outline-color] hover:border-primary hover:bg-surface-soft'
             }
           >
             <div className="flex items-start justify-between gap-3">

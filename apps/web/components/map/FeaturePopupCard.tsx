@@ -523,7 +523,7 @@ export function FeaturePopupCard({
   };
   return (
     <div
-      className="pinvi-preview-card max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-b-[14px] bg-canvas text-sm leading-5 text-body"
+      className="pinvi-preview-card max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-b-md bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >

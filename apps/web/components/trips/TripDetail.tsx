@@ -1957,7 +1957,7 @@ function TripMapPlaceSearch({
         // 검색창과 같은 자리·높이지만 입력란이 아님을 보인다(점선·그림자 없음·흐린 글자). 맞춤이 피할 줄
         // (`data-map-fit-anchor`)은 그대로다.
         <p
-          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas/90 px-4 text-sm text-muted"
+          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas-veil-soft px-4 text-sm text-muted"
           data-map-fit-anchor=""
           data-testid="trip-map-place-search-disabled"
         >
@@ -2242,7 +2242,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
       {showRealtimeBackoffNotice && (
         <p
           role="status"
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-sm bg-canvas/95 px-3 py-2 text-xs text-muted shadow-card"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-sm bg-canvas-veil px-3 py-2 text-xs text-muted shadow-card"
           data-testid="trip-realtime-backoff-notice"
         >
           실시간 연결을 잠시 늦춰 다시 시도합니다.

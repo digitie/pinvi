@@ -16,7 +16,7 @@ export interface MapSearchBoxProps {
   allowFeatureDetail?: boolean;
   className?: string;
   /**
-   * 검색 시점의 지역 편향 bbox(`lng_min,lat_min,lng_max,lat_max`)를 돌려준다 — 여행 장소 범위 또는
+   * 검색 시점의 지역 편향 bbox(`min_lon,min_lat,max_lon,max_lat`)를 돌려준다 — 여행 장소 범위 또는
    * 지금 지도 화면. 그 범위 안의 장소가 먼저 나온다(밖의 결과도 뒤에 남는다). 없으면 null.
    */
   getBias?: () => string | null;
@@ -38,8 +38,8 @@ const SOURCE_META: Record<Source, { label: string; badgeClass: string; icon: 'pi
     feature: { label: '장소', badgeClass: 'bg-surface-soft text-muted', icon: 'pin' },
     my_poi: { label: '내 여행', badgeClass: 'bg-surface-strong text-ink', icon: 'bookmark' },
     address: { label: '주소', badgeClass: 'bg-surface-soft text-muted', icon: 'pin' },
-    kakao: { label: '카카오', badgeClass: 'bg-marker-p-03/20 text-ink', icon: 'pin' },
-    naver: { label: '네이버 검색', badgeClass: 'bg-marker-p-05/15 text-ink', icon: 'pin' },
+    kakao: { label: '카카오', badgeClass: 'bg-source-kakao text-ink', icon: 'pin' },
+    naver: { label: '네이버 검색', badgeClass: 'bg-source-naver text-ink', icon: 'pin' },
   };
 
 // 검색 줄 모양. card는 2026-11-29 전과 같다(여행 지도), floating은 전체 화면 지도 위 둥근 큰 검색창.

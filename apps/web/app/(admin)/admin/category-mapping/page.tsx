@@ -606,7 +606,7 @@ function AdminCategoryMappingPageSection0_0({
                   type="button"
                   onClick={() => setDraftColor(color)}
                   className={`h-7 w-7 rounded-full border ${
-                    draftColor === color ? 'border-ink ring-2 ring-ink/20' : 'border-hairline'
+                    draftColor === color ? 'border-ink ring-2 ring-ink-ring' : 'border-hairline'
                   }`}
                   style={{ backgroundColor: hex }}
                   aria-label={color}

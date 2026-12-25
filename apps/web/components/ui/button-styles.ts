@@ -17,7 +17,7 @@ export function buttonClassName({
 } = {}): string {
   const base =
     'focus-ring inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-sm font-semibold ' +
-    'transition-colors duration-normal ease-pinvi disabled:cursor-not-allowed ' +
+    'transition-[color,background-color,border-color,outline-color] duration-normal ease-pinvi disabled:cursor-not-allowed ' +
     'aria-busy:cursor-progress data-[state=error]:outline data-[state=error]:outline-2 data-[state=error]:outline-error-text ' +
     'data-[state=success]:outline data-[state=success]:outline-2 data-[state=success]:outline-success-text';
   const sizes: Record<ButtonSize, string> = {

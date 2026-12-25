@@ -104,7 +104,7 @@ export function MyLocationControl({
         {state.error && (
           <p
             role="status"
-            className="pointer-events-auto max-w-[16rem] rounded-sm bg-canvas/95 px-2 py-1 text-xs text-body shadow-card"
+            className="pointer-events-auto max-w-[16rem] rounded-sm bg-canvas-veil px-2 py-1 text-xs text-body shadow-card"
             data-testid="my-location-error"
           >
             {state.error}
