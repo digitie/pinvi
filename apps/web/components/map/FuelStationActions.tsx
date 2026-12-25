@@ -1,6 +1,8 @@
 'use client';
 import { PhoneLink } from '@/components/map/DetailLinks';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
+import { directionsLinks } from '@kor-travel/ui/map-directions';
+import { copyText, shareText } from '@kor-travel/ui/share-text';
 import { useState } from 'react';
 import { Copy, MapPin, Navigation, Phone, Share2, Store } from 'lucide-react';
 import { fuelStationFacilities } from '@pinvi/domain';
@@ -9,36 +11,27 @@ import type { FuelStationItem } from '@pinvi/schemas';
 const action =
   'focus-ring inline-flex min-h-11 items-center justify-center gap-1 rounded-full bg-surface-soft px-2.5 text-sm font-semibold hover:bg-surface-soft';
 
+const COPY_FAILED = '아래 주소를 길게 눌러 복사하세요.';
+
 type Destination = Pick<FuelStationItem, 'name' | 'address' | 'coord'>;
 
 export function Directions({ item, category }: { item: Destination; category: string }) {
   if (!item.coord) return null;
-  const { lat, lon } = item.coord;
-  const name = encodeURIComponent(item.name);
-  const dest = lat + ',' + lon;
-  const query = encodeURIComponent(
-    [item.name, item.address.road ?? item.address.jibun].filter(Boolean).join(' '),
-  );
-  const params = new URLSearchParams({
-    dlat: String(lat),
-    dlng: String(lon),
-    dname: item.name,
-    appname: typeof window === 'undefined' ? 'PinVi' : window.location.origin,
+  const place = {
+    name: item.name,
+    address: item.address.road ?? item.address.jibun,
+    latitude: item.coord.lat,
+    longitude: item.coord.lon,
+  };
+  const to = directionsLinks(place, {
+    appName: typeof window === 'undefined' ? 'PinVi' : window.location.origin,
   });
   const links = [
-    ['네이버지도', 'nmap://route/car?' + params.toString()],
-    ['웹 지도', 'https://map.naver.com/p/search/' + query],
-    ['카카오맵', 'https://map.kakao.com/link/to/' + name + ',' + dest],
-    [
-      'Google 지도',
-      'https://www.google.com/maps/dir/?' +
-        new URLSearchParams({ api: '1', destination: dest, travelmode: 'driving' }),
-    ],
-    [
-      'Apple 지도',
-      'https://maps.apple.com/directions?' +
-        new URLSearchParams({ destination: dest, mode: 'driving' }),
-    ],
+    ['네이버지도', to.naverApp],
+    ['웹 지도', to.naverWeb],
+    ['카카오맵', to.kakao],
+    ['Google 지도', to.google],
+    ['Apple 지도', to.apple],
   ] as const;
   return (
     <section className="space-y-2">
@@ -69,33 +62,25 @@ export function FuelStationActions({
   const [notice, setNotice] = useState('');
   const [open, show] = useState(false);
   const address = item.address.road ?? item.address.jibun ?? '';
-  async function send(share: boolean) {
-    if (share && navigator.share) {
-      try {
-        await navigator.share({ title: item.name, text: item.name + ' ' + address });
-        setNotice('');
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(address);
-      setNotice(share ? '공유창 대신 주소를 복사했어요.' : '주소를 복사했어요.');
-    } catch {
-      setNotice('아래 주소를 길게 눌러 복사하세요.');
-    }
+  async function share() {
+    const result = await shareText({ title: item.name, text: item.name + ' ' + address }, address);
+    if (result === 'cancelled') return;
+    if (result === 'shared') setNotice('');
+    else setNotice(result === 'copied' ? '공유창 대신 주소를 복사했어요.' : COPY_FAILED);
+  }
+  async function copy() {
+    setNotice((await copyText(address)) ? '주소를 복사했어요.' : COPY_FAILED);
   }
   return (
     <div className="space-y-2">
       <div className="fuel-actions flex flex-wrap gap-1.5">
         {address && (
           <>
-            <button type="button" className={action} onClick={() => void send(true)}>
+            <button type="button" className={action} onClick={() => void share()}>
               <Share2 size={15} aria-hidden />
               주소 공유
             </button>
-            <button type="button" className={action} onClick={() => void send(false)}>
+            <button type="button" className={action} onClick={() => void copy()}>
               <Copy size={15} aria-hidden />
               주소 복사
             </button>

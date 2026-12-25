@@ -2268,6 +2268,107 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
   await expect(legend).toHaveAttribute('data-marker-selected', 'true');
 });
 
+test('여행 지도 묶음을 누르면 패널을 비켜 확대한 뒤 보이는 지점을 알린다', async ({ page }) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  const coords = [
+    { lon: 128.73, lat: 36.57 },
+    { lon: 128.75, lat: 36.57 },
+    { lon: 126.9, lat: 35.1 },
+  ];
+  await mockTripDetailRoutes(page, {
+    ...TRIP_VIEW,
+    days: [
+      {
+        ...BASE_MARKER_DAY,
+        pois: coords.map((coord, index) => ({ ...LONG_PANEL_POIS[index]!, feature: { coord } })),
+      },
+    ],
+  });
+  await stubTilesInCanvasMode(page);
+  await page.goto(`/trips/${tripId}`);
+  const cluster = page.locator('.maplibregl-marker[data-is-cluster="true"]').first();
+  await expect(cluster).toBeVisible({ timeout: 20_000 });
+  await cluster.click();
+  // 왼쪽 패널만큼 비켜 옮겨도 지도가 멈춘 자리를 알아본다.
+  await expect(page.getByTestId('map-zoom-announcement').getByRole('status')).toContainText(
+    /지점 [1-9]/,
+    { timeout: 15_000 },
+  );
+  await expect(page.locator('.maplibregl-canvas')).toBeFocused();
+});
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 390, height: 667 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 },
+]) {
+  test(`바탕지도 중단 안내는 패널, 시트, 장소 수에 가리지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await mockTripDetailRoutes(page, TRIP_VIEW);
+    await page.route(
+      (url) => url.hostname === 'api.vworld.kr',
+      (route) => route.fulfill({ status: 503, body: '' }),
+    );
+    await page.goto(`/trips/${tripId}`);
+    const notice = page.locator('[data-slot="basemap-notice"]');
+    await expect(notice).toBeVisible({ timeout: 30_000 });
+
+    /** 네 모서리와 가운데를 실제로 누를 수 있는가. 둥근 모서리는 비켜 잰다. */
+    const covered = () =>
+      notice.evaluate((el) => {
+        const parts = [el, el.querySelector('strong')!, ...el.querySelectorAll('button')];
+        return parts.flatMap((part) => {
+          const box = part.getBoundingClientRect();
+          return [
+            [0.5, 0.5],
+            [0.04, 0.15],
+            [0.96, 0.15],
+            [0.04, 0.85],
+            [0.96, 0.85],
+          ].flatMap(([x, y]) => {
+            const top = document.elementFromPoint(box.x + box.width * x!, box.y + box.height * y!);
+            return el.contains(top) ? [] : [`${part.tagName}: ${top?.outerHTML.slice(0, 80)}`];
+          });
+        });
+      });
+    const clear = async (state: string) => {
+      await expect.poll(covered, { message: state }).toEqual([]);
+      if (process.env.CAP)
+        await page.screenshot({
+          path: `${process.env.CAP}/n-${viewport.width}x${viewport.height}-${state}.png`,
+        });
+    };
+
+    if (viewport.width < 1024) {
+      const toggle = page.getByTestId('trip-view-switch');
+      await clear('절반');
+      await toggle.click();
+      await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+      await clear('닫힘');
+      await toggle.click();
+      await page.getByRole('button', { name: '패널 펼치기' }).click();
+      // 전체 높이의 시트는 지도를 덮는다. 줄이면 안내가 그대로 있다.
+      await expect.poll(async () => (await covered()).length).toBeGreaterThan(0);
+      await page.getByRole('button', { name: '패널 줄이기' }).click();
+      await clear('다시절반');
+    } else {
+      await clear('패널');
+      await page.getByTestId('trip-poi-list').getByText('해운대 해수욕장').first().click();
+      await expect(page.getByRole('button', { name: '장소 정보 닫기' })).toBeVisible();
+      await clear('패널과상세');
+    }
+  });
+}
+
 test('마커 아이콘은 텍스트 대신 아이콘 칩으로 고르고 custom_marker_icon으로 저장한다', async ({
   page,
 }) => {

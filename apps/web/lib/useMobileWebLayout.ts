@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useMediaQuery } from '@kor-travel/ui/use-media-query';
 
 /**
  * 모바일 웹 레이아웃 판정 — **뷰포트·포인터 능력만** 본다(UA 스니핑 없음, Hallmark audit Mj9).
@@ -13,20 +13,10 @@ export const DESKTOP_LAYOUT_QUERY = ['(hover: hover)', '(pointer: fine)', '(poin
   .map((input) => `(min-width: 1023.02px) and ${input}`)
   .join(', ');
 
-function subscribe(notify: () => void) {
-  const media = window.matchMedia(MOBILE_LAYOUT_QUERY);
-  media.addEventListener('change', notify);
-  return () => media.removeEventListener('change', notify);
-}
-
 /**
  * SSR과 hydration은 데스크톱 레이아웃(false)으로 시작해 화면을 그리기 전에 보정한다. 나중에 열리는 창과 상세는 첫 렌더부터
  * 맞는 값을 받는다. 지도가 상세를 피하는 계산이 그 첫 렌더 직후에 돌기 때문이다.
  */
 export function useMobileWebLayout() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(MOBILE_LAYOUT_QUERY).matches,
-    () => false,
-  );
+  return useMediaQuery(MOBILE_LAYOUT_QUERY);
 }

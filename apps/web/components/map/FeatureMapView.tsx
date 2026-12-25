@@ -46,6 +46,7 @@ import {
 import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
+import { copyText } from '@kor-travel/ui/share-text';
 import {
   explorePointFromFeature,
   explorePointFromSearch,
@@ -798,11 +799,10 @@ function useFeatureMapViewModel({
   const copyCoord = useCallback(
     async (lat: number, lon: number) => {
       const text = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-      try {
-        await navigator.clipboard?.writeText(text);
+      if (await copyText(text)) {
         setNotice(null);
         showHint(`좌표 복사됨: ${text}`);
-      } catch {
+      } else {
         // 복사하지 못하면 직접 옮겨 적을 수 있게 남겨 둔다.
         setNotice(`좌표: ${text}`);
       }

@@ -569,12 +569,14 @@ describe('유가 차트 키보드 시점 이동', () => {
     expect(screen.getByRole('status')).toHaveTextContent('1970-01-03');
   });
 
-  it('목록이 짧아지면 첫 왼쪽 이동에서 마지막 시점을 건너뛰지 않는다', () => {
+  it('고른 시점이 목록에서 빠지면 다른 날짜로 옮기지 않고 선택을 푼다', () => {
     const { rerender } = render(chart([0, 1, 2]));
     const button = screen.getByRole('button', { name: '시험 유가 날짜 선택' });
     fireEvent.keyDown(button, { key: 'End' });
     rerender(chart([0, 1]));
-    fireEvent.keyDown(button, { key: 'ArrowLeft' });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(button).toHaveAccessibleName('시험 유가 날짜 선택');
+    fireEvent.keyDown(button, { key: 'End' });
     expect(screen.getByRole('status')).toHaveTextContent('1970-01-02');
     fireEvent.keyDown(button, { key: 'ArrowLeft' });
     expect(screen.getByRole('status')).toHaveTextContent('1970-01-01');

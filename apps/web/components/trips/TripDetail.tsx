@@ -1,6 +1,7 @@
 'use client';
 
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
+import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
@@ -49,7 +50,6 @@ import { TripListLink } from '@/components/trips/TripListLink';
 import { useStaleReload } from '@/lib/useStaleReload';
 import { tripDayDates } from '@/lib/weatherDay';
 import { type PoiLift, usePoiTouchDrag } from '@/lib/usePoiTouchDrag';
-import { useSheetSwipe } from '@/lib/useSheetSwipe';
 import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
@@ -3223,7 +3223,9 @@ function usePlanSheetSwipe(viewModel: TripDetailView2Model) {
     expanded: mobilePanelExpanded,
     fullHeight: () => (sheet?.parentElement?.clientHeight ?? window.innerHeight) - 64,
     onExpand: () => setMobilePanelExpanded(true),
-    onDown: closeMobilePanel,
+    onClose: closeMobilePanel,
+    // 장소를 끄는 손잡이는 시트를 밀지 않는다.
+    ignore: '[data-poi-drag-handle]',
   });
   return setSheet;
 }

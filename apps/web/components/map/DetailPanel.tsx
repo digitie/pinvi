@@ -9,11 +9,11 @@ import {
   DetailSheetHeader,
   DetailSheetTitle,
 } from '@kor-travel/ui/detail-sheet';
+import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
 import { X } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { FeatureDetailBody } from '@/components/map/FeatureDetailModal';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { useSheetSwipe } from '@/lib/useSheetSwipe';
 import type { DetailSteps } from '@/lib/useDetailSteps';
 import type { StationTrail } from '@/lib/useStationTrail';
 
@@ -55,7 +55,7 @@ export function DetailPanel({
     fullHeight: () => window.innerHeight - 64,
     onExpand: () => steps.onExpandedChange(true),
     // 목록과 같이 한 번에 닫는다. 반으로 줄이는 것은 손잡이 단추가 한다.
-    onDown: onClose,
+    onClose,
   });
   // 공용 시트도 머리글 끌기를 듣는다. 손가락으로 미는 동안에는 위의 규칙만 쓴다.
   const unlessSwiping =

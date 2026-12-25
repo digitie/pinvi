@@ -9,15 +9,17 @@ capability: `overview`·`dagster`(카탈로그·job·실행·정체·스케줄)�
 
 from __future__ import annotations
 
+import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends, Header, Path, Query, Request
+from fastapi import APIRouter, Body, Depends, FastAPI, Header, Path, Query, Request
 from fastapi.responses import JSONResponse
-from kortravelcommon.ops.action_handler import ActionAccess
+from kortravelcommon.ops.action_handler import ActionAccess, action_record_model, shown_effect
 from kortravelcommon.ops.action_store import REPLAY_HEADERS, ActionRecord
 from kortravelcommon.ops.actions import MIN_REASON_CHARS, parse_idempotency_key
 from kortravelcommon.ops.capabilities import build_ops_capabilities
@@ -29,7 +31,6 @@ from kortravelcommon.ops.models import (
     LogSource,
     OpsActionHistory,
     OpsActionOutcome,
-    OpsActionRecord,
     OpsActionRequest,
     OpsActionResolution,
     OpsActionTarget,
@@ -72,7 +73,7 @@ from app.core.config import settings
 from app.core.rbac import AdminActor
 from app.db import session as db_session
 from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
-from app.services import ops_collections, ops_panels, ops_system
+from app.services import ops_collections, ops_dagster, ops_panels, ops_system
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
 from app.services import ops_console_read as reads
@@ -121,8 +122,12 @@ _RESOURCE_TARGETS = (
 
 
 def _resource_reader(request: Request) -> ResourceReader:
+    return _app_resource_reader(request.app)
+
+
+def _app_resource_reader(app: FastAPI) -> ResourceReader:
     # 라우터는 모듈 단위로 등록하지만 DB 엔진과 캐시는 앱마다 분리한다.
-    reader = getattr(request.app.state, "ops_resource_reader", None)
+    reader = getattr(app.state, "ops_resource_reader", None)
     if not isinstance(reader, ResourceReader):
         reader = ops_system.PinviResourceReader(
             lambda: db_session.engine,
@@ -132,7 +137,7 @@ def _resource_reader(request: Request) -> ResourceReader:
             shared_network_targets=_RESOURCE_TARGETS,
             psi_unsupported_hosts=("odroid",),
         )
-        request.app.state.ops_resource_reader = reader
+        app.state.ops_resource_reader = reader
     return reader
 
 
@@ -182,13 +187,31 @@ class _CollectionCaller:
     console: CollectionConsole
 
 
-def _collection_caller(request: Request, principal: OpsPrincipal) -> _CollectionCaller:
+def _collection_console(app: FastAPI) -> CollectionConsole:
     # 콘솔은 읽은 값을 잠시 담아 두므로 앱마다 하나만 만든다(자원 reader와 같다).
-    console = getattr(request.app.state, "ops_collection_console", None)
+    console = getattr(app.state, "ops_collection_console", None)
     if not isinstance(console, CollectionConsole):
-        console = ops_collections.build_console(_resource_reader(request))
-        request.app.state.ops_collection_console = console
-    return _CollectionCaller(principal, console)
+        console = ops_collections.build_console(_app_resource_reader(app))
+        app.state.ops_collection_console = console
+    return console
+
+
+@asynccontextmanager
+async def collections_warm_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """수집 화면이 읽을 값을 뒤에서 한 번 미리 읽는다. 기동을 막지 않고, 실패하면 화면을 열 때 다시 읽는다."""
+    if ops_dagster.state.bridge_executor is None:
+        yield
+        return
+    task = asyncio.create_task(_collection_console(app).warm(), name="pinvi-ops-collections-warm")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def _collection_caller(request: Request, principal: OpsPrincipal) -> _CollectionCaller:
+    return _CollectionCaller(principal, _collection_console(request.app))
 
 
 def _collection_reader(name: str) -> Callable[[OpsReadQuery], Awaitable[OpsReadResult]]:
@@ -609,7 +632,7 @@ async def get_call(
 # 파이프라인(§4.4~§4.8a) ---------------------------------------------------------------
 def _access(principal: Principal, user: AdminActor) -> ActionAccess:
     roles = user.roles if str(user.admin_id) == principal.sub else frozenset()
-    return actions.access(principal.sub, principal.scopes, roles)
+    return actions.access(principal.sub, principal.scopes, roles, name=user.username)
 
 
 def _envelope(
@@ -874,7 +897,7 @@ def _action_response(
         action=record.action,
         target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
         result=record.result,
-        effect=record.effect,
+        effect=shown_effect(record),
         reason_code=record.reason_code,
     )
     envelope: OpsEnvelope[OpsActionOutcome] = OpsEnvelope(
@@ -950,6 +973,7 @@ async def post_action(
         body=body_in,
         tier=tier,
         request_id=_rid(request),
+        actor_name=caller.actor_name,
     )
     if begin.kind == "replay":
         if (
@@ -1011,14 +1035,14 @@ async def get_action(
     record = await actions.lookup(caller, key) if key else None
     if record is None:
         return _problem(request, 404, "ACTION_NOT_FOUND")
-    effect = dict(record.effect or {})
+    effect = dict(shown_effect(record) or {})
     if record.result == "unknown":
         resolved, observed = await actions.requery(record, caller=caller, request_id=_rid(request))
         if resolved is not None:
             if not actions.can_read(caller, resolved):
                 return _problem(request, 404, "ACTION_NOT_FOUND")
             record = resolved
-            effect = dict(record.effect or {})
+            effect = dict(shown_effect(record) or {})
         else:
             effect["observed"] = observed
     outcome = OpsActionOutcome(
@@ -1146,7 +1170,7 @@ async def resolve_action(
         action=record.action,
         target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
         result=record.result or "unknown",
-        effect=record.effect,
+        effect=shown_effect(record),
         reason_code=record.reason_code,
     )
     return JSONResponse(
@@ -1213,7 +1237,7 @@ async def list_action_history(request: Request, principal: OpsPrincipal, user: O
     records, nxt = await actions.history(
         caller, target_kind, target_id, limit=page_size, before=before
     )
-    data = OpsActionHistory(items=[_action_record(record) for record in records])
+    data = OpsActionHistory(items=[action_record_model(record) for record in records])
     next_cursor = (
         None
         if nxt is None
@@ -1223,27 +1247,4 @@ async def list_action_history(request: Request, principal: OpsPrincipal, user: O
     return JSONResponse(
         OpsEnvelope(data=data, meta=meta).model_dump(mode="json", exclude_none=True),
         headers={"Cache-Control": "no-store"},
-    )
-
-
-def _action_record(record: ActionRecord) -> OpsActionRecord:
-    return OpsActionRecord(
-        action_id=record.action_id,
-        action=record.action,
-        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
-        actor=record.actor,
-        tier=record.tier,
-        dry_run=record.dry_run,
-        state=record.state,
-        result=record.result,
-        reason_code=record.reason_code,
-        reason=record.reason,
-        effect=record.effect,
-        attempt=record.attempt,
-        request_id=record.request_id,
-        created_at=record.created_at,
-        updated_at=record.updated_at,
-        resolved_by=record.resolved_by,
-        resolution_actor=record.resolution_actor,
-        resolution_reason=record.resolution_reason,
     )

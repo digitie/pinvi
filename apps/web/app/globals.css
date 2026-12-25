@@ -344,9 +344,10 @@ body {
   }
 }
 
-/* 공통 로그인·메뉴·관리자 셸의 색상 역할을 PinVi 팔레트에 매핑한다. 사용자 표면에는 전파하지 않는다.
+/* 공통 화면의 색상 역할을 PinVi 팔레트에 매핑한다. 관리 화면과 사용자 화면(지도 안내 등)이 같은 값을 쓴다.
    메뉴의 밝기와 위험 색은 공용 서비스 프로필이 담당한다.
    공용 화면이 스스로 여는 창(`.bg-popover`)은 body 아래에 그려지므로 따로 적는다. 사용자 화면의 창은 이 class가 없다. */
+:root,
 [data-pv-surface='admin'],
 [data-slot='admin-shell-drawer'],
 :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
@@ -360,6 +361,7 @@ body {
      관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
   --primary: var(--color-primary);
 }
+:root,
 [data-pv-surface='admin'],
 :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --kt-brand-tint: var(--color-admin-brand-tint);
@@ -519,4 +521,11 @@ body {
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-panel);
   --radius-xl: var(--radius-panel);
+}
+
+/* 여행 지도의 바탕지도 중단 안내는 지도 구석 대신 검색 줄 아래에 놓는다(`TripMapView`). */
+.trip-basemap-notice > [data-slot='basemap-notice'] {
+  position: relative;
+  inset: auto;
+  inline-size: 100%;
 }

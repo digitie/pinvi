@@ -73,10 +73,12 @@ export function TransportMarkers({
         const id = cluster.properties.cluster_id;
         if (id == null) return null;
         // 같은 좌표에서도 돌발은 여러 건일 수 있어 이 묶음의 구성만 확인한다.
-        const incidents = index.getLeaves(id, count).some(
-          (leaf: { properties: unknown }) =>
-            (leaf.properties as TransportMapPoint).layer === 'highway_incident',
-        );
+        const incidents = index
+          .getLeaves(id, count)
+          .some(
+            (leaf: { properties: unknown }) =>
+              (leaf.properties as TransportMapPoint).layer === 'highway_incident',
+          );
         return (
           <ClientClusterBubble
             cluster={cluster}

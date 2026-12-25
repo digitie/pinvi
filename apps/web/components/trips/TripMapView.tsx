@@ -60,7 +60,7 @@ import {
 } from '@/lib/exploreKindFilters';
 import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
-import { syncMapSize } from '@kor-travel/ui/map-engine';
+import { syncMapSize, useMapBasemap } from '@kor-travel/ui/map-engine';
 import { MAP_MARKERS, clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
@@ -875,7 +875,7 @@ function useTripMapViewModel({
       userMovedRef.current = true;
       setSelectedFeature(null);
       const zoom = clusterFlyZoom(map.getZoom(), expansionZoom);
-      beginClusterZoom(map, lngLat, zoom, !includeFeatures);
+      beginClusterZoom(map, lngLat, zoom, !includeFeatures, true);
       map.flyTo({ center: lngLat, zoom, ...insetOffset(map.getContainer()) });
     },
     [beginClusterZoom, notifyUserMove, includeFeatures, setSelectedFeature],
@@ -1215,6 +1215,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       setSelectedFeature(p.feature);
     },
   );
+  const basemap = useMapBasemap();
   const { clustered: clusteredFeaturePoints, single: singleFeaturePoints } = useMemo(
     () => splitUnclustered(featurePoints.filter((point) => point.id !== viewedStation?.id)),
     [featurePoints, viewedStation],
@@ -1272,12 +1273,13 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         {/* 지도 위 오버레이는 DOM에서 지도보다 **먼저** 둔다 — 키보드 Tab이 캔버스와 마커들을 다 지나야
             검색창에 닿지 않게(위치는 absolute·z-10이라 보이는 모습은 같다). `data-map-overlay`는 길게
             누르기/우클릭 "여기에 장소 추가" 제스처가 오버레이 위에서 시작되지 않게 한다. */}
-        {(overlayTopLeft != null || showFeatures || transport.visible) && (
-          <TripMapViewView0Part0 viewModel={viewModel} />
+        {(overlayTopLeft != null || showFeatures || transport.visible || basemap.notice) && (
+          <TripMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
         )}
         {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
         <MapMarkerSkipLink targetId={markerSkipTargetId} />
         <VWorldMap
+          onBasemapStatus={basemap.onBasemapStatus}
           apiKey={apiKey}
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
@@ -1455,7 +1457,13 @@ function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model 
  *   피한다. 칩 상태 줄·조회 상태 줄·검색 결과는 잠깐 뜨는 것이라 맞춤이 피하지 않고, 맞춤 패널보다 아래에 있어 그 위치도
  *   바꾸지 않는다. 장소 조회 상태 줄은 칩으로 거를 때만 보인다('전체'의 지도 장소는 보조 정보라 조용히 둔다).
  */
-function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model }) {
+function TripMapViewView0Part0({
+  viewModel,
+  basemapNotice,
+}: {
+  viewModel: TripMapViewView0Model;
+  basemapNotice: ReactNode;
+}) {
   const {
     overlayStackRef,
     overlayTopLeftClassName,
@@ -1542,6 +1550,15 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
           장소를 불러오는 중…
         </p>
       ) : null}
+      {/* 공용 자리(지도 왼쪽 아래)는 여행 패널과 목록 시트가 덮는다. 이 스택은 늘 그 밖에 있다. */}
+      {basemapNotice && (
+        <div
+          className="trip-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
+          data-map-overlay=""
+        >
+          {basemapNotice}
+        </div>
+      )}
     </div>
   );
 }

@@ -10,8 +10,10 @@ type MarkerProps = ComponentProps<typeof Marker>;
 const LABEL_HALO =
   '-1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff, 0 0 3px #fff, 0 0 3px #fff';
 
-export interface CirclePlaceMarkerProps
-  extends Omit<MarkerProps, 'children' | 'anchor' | 'offset' | 'color'> {
+export interface CirclePlaceMarkerProps extends Omit<
+  MarkerProps,
+  'children' | 'anchor' | 'offset' | 'color'
+> {
   /** 원 채움색(hex). */
   color: string;
   /** 원 지름(px). 원의 중심이 좌표다. */

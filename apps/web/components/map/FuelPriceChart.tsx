@@ -1,18 +1,19 @@
 'use client';
 // kor-travel-transport 886735eb fuel-price-chart.tsx 중 주유소 30일 모드.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   EChartsLineChart,
   escapeTooltipHtml as escapeHtml,
 } from '@kor-travel/ui/echarts-line-chart';
-import { nextChartTime } from '@kor-travel/ui/chart-time-selector';
-import { normalizeColor } from '@kor-travel/ui/chart-runtime';
+import { useChartColors } from '@kor-travel/ui/chart-colors';
+import { useChartTimeKeys } from '@kor-travel/ui/chart-time-selector';
 
 import { fuelProductLabel as nameOf, FUEL_PRODUCT_ORDER as FUEL_CHART_ORDER } from '@pinvi/domain';
 import { fuelLineValues, kstDateTime, type TrendPoint } from '@/lib/fuelPriceTrend';
 const fuelProductLabel = (code: string) => nameOf(code, null, code);
 type FuelChartSeries = { product: string; points: TrendPoint[] };
 const tokens = ['--brand', '--success', '--warning', '--danger', '--text-secondary'];
+const colors = [...tokens, '--card', '--text-primary', '--control-line'];
 const amount = (value?: number | null) =>
   value == null ? '미제공' : value.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
 const price = (value?: number | null) => (value == null ? '미제공' : `${amount(value)}원/L`);
@@ -28,30 +29,8 @@ export default function FuelPriceChart({
   window: { from_at: number; to_at: number };
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const [palette, setPalette] = useState<string[]>([]);
-  const [active, setActive] = useState<number | null>(null);
-  useEffect(() => {
-    const read = () => {
-      if (!host.current) return;
-      const style = getComputedStyle(host.current);
-      const next = [...tokens, '--card', '--text-primary', '--control-line'].map((token) =>
-        normalizeColor(style.getPropertyValue(token).trim()),
-      );
-      setPalette((previous) => (previous.join('|') === next.join('|') ? previous : next));
-    };
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class', 'data-theme', 'style'],
-    });
-    if (document.body)
-      observer.observe(document.body, {
-        attributes: true,
-        attributeFilter: ['class', 'data-theme', 'style'],
-      });
-    return () => observer.disconnect();
-  }, []);
+  const palette = useChartColors(host, colors);
+  const [selected, setSelected] = useState<number | null>(null);
   const times = useMemo(
     () =>
       [
@@ -155,7 +134,7 @@ export default function FuelPriceChart({
       series: charts,
     };
   }, [series, palette, window]);
-  const selected = active === null ? null : times[Math.min(active, times.length - 1)];
+  const { active, onKeyDown } = useChartTimeKeys({ times, selected, onChange: setSelected });
   return (
     <div ref={host} className="fuel-echarts-block">
       <div className="fuel-echarts" role="img" data-testid="fuel-trend-chart" aria-label={label}>
@@ -175,23 +154,11 @@ export default function FuelPriceChart({
       <button
         type="button"
         className="sr-only fuel-chart-keyboard"
-        aria-label={`${label} 날짜 선택${selected == null ? '' : ' 해제'}`}
-        onClick={() => setActive(selected == null ? Math.max(0, times.length - 1) : null)}
-        onKeyDown={(event) => {
-          const { key } = event;
-          if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End')
-            return;
-          event.preventDefault();
-          setActive((index) => {
-            // 목록이 줄어 기존 인덱스가 벗어나면 첫 왼쪽 이동도 마지막 시점에 머문다.
-            const current = index === null ? null : times[index];
-            const move = current === undefined && key === 'ArrowLeft' ? 'End' : key;
-            const next = nextChartTime(times, current ?? null, move);
-            return next === null ? 0 : times.indexOf(next);
-          });
-        }}
+        aria-label={`${label} 날짜 선택${active == null ? '' : ' 해제'}`}
+        onClick={() => setSelected(active == null ? (times.at(-1) ?? null) : null)}
+        onKeyDown={onKeyDown}
       >
-        {selected == null ? '날짜별 가격 확인' : '날짜 선택 해제'} · 좌우 방향키 / Home / End
+        {active == null ? '날짜별 가격 확인' : '날짜 선택 해제'} · 좌우 방향키 / Home / End
       </button>
       <p className="sr-only">
         터치 또는 마우스로 관측 시각과 가격을 확인합니다. 좌우 방향키로 날짜를 선택할 수 있습니다.
@@ -210,11 +177,11 @@ export default function FuelPriceChart({
         ))}
       </div>
 
-      {selected != null && (
+      {active != null && (
         <div role="status">
           {series.flatMap((row) =>
             row.points
-              .filter((point) => point.at === selected)
+              .filter((point) => point.at === active)
               .map((point) => (
                 <p key={row.product}>
                   {fuelProductLabel(row.product)} · {kstDateTime(point.at)} KST ·{' '}

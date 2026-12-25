@@ -1,5 +1,6 @@
 'use client';
 
+import { copyText } from '@kor-travel/ui/share-text';
 import { apiClient } from '@/lib/api';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import {
@@ -147,7 +148,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
             <code className="min-w-0 flex-1 truncate text-xs text-ink">{newUrl}</code>
             <button
               type="button"
-              onClick={() => void navigator.clipboard?.writeText(newUrl)}
+              onClick={() => void copyText(newUrl)}
               aria-label="링크 복사"
               className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline bg-canvas px-2 text-xs font-semibold text-ink hover:bg-surface-soft"
             >
