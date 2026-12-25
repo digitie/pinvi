@@ -17677,6 +17677,27 @@
             "title": "Destinations",
             "type": "array"
           },
+          "forecast_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Reason"
+          },
+          "forecast_status": {
+            "default": "unknown",
+            "enum": [
+              "not_operating",
+              "operating",
+              "unknown"
+            ],
+            "title": "Forecast Status",
+            "type": "string"
+          },
           "vessel_name": {
             "anyOf": [
               {
@@ -17758,7 +17779,7 @@
         "type": "object"
       },
       "FerryTimetableResponse": {
-        "description": "`GET /transport/ferry-ports/timetable?port_key=&date=` — 항구 하나의 하루 계획 출발편.\n\n운항이나 결항을 알려 주지 않는다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.",
+        "description": "`GET /transport/ferry-ports/timetable?port_key=&date=` — 항구 하나의 하루 계획 출발편.\n\n결항은 그날 아침에 받은 운항예보로만 안다. 실시간이 아니다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.",
         "properties": {
           "collected_at": {
             "anyOf": [
@@ -17778,6 +17799,18 @@
             },
             "title": "Departures",
             "type": "array"
+          },
+          "forecast_collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Collected At"
           },
           "port_key": {
             "title": "Port Key",
@@ -56405,7 +56438,7 @@
     },
     "/transport/ferry-ports/timetable": {
       "get": {
-        "description": "여객선 항구 하나의 하루 계획 출발편. 실제 운항이나 결항이 아니다.\n\n오늘부터 7일까지다(그 밖은 422). 404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_TIMETABLE_UNAVAILABLE``(항구가 없거나\ntransport가 아직 시간표를 주지 않음) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.",
+        "description": "여객선 항구 하나의 하루 계획 출발편. 결항은 그날 아침 운항예보로만 알고, 실제 운항 결과가 아니다.\n\n오늘부터 7일까지다(그 밖은 422). 404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_TIMETABLE_UNAVAILABLE``(항구가 없거나\ntransport가 아직 시간표를 주지 않음) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.",
         "operationId": "ferry_timetable_transport_ferry_ports_timetable_get",
         "parameters": [
           {
