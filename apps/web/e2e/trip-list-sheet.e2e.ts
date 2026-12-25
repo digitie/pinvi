@@ -1194,6 +1194,10 @@ test.describe('터치가 되는 노트북', () => {
     await touch.down(150, box.y + 24);
     await touch.move(150, box.y + 70);
     await expect(detail(page)).toHaveAttribute('data-dragging', '');
+    // 미는 만큼 실제로 움직였는지 본다. 움직임이 없으면 넓어진 뒤 남을 것도 없어 시험이 아무것도 보지 못한다.
+    expect(await detail(page).evaluate((el: HTMLElement) => el.style.transform)).toMatch(
+      /^translateY\(\d/,
+    );
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(detail(page)).toHaveAttribute('data-docked', 'true');
     await touch.up();

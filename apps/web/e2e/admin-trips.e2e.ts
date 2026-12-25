@@ -680,6 +680,8 @@ for (const viewport of NOTICE_VIEWPORTS) {
         await map.locator('.maplibregl-ctrl-zoom-in').click();
       await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 1_500 });
     }).toPass({ timeout: 30_000 });
-    await expectNoticeClear(page, '[data-testid="admin-trip-poi-dialog"]', '관리자');
+    await expectNoticeClear(page, '[data-testid="admin-trip-poi-dialog"]', '관리자', {
+      scroll: true,
+    });
   });
 }
