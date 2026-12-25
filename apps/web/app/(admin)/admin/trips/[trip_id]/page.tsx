@@ -545,6 +545,67 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
   );
 }
 
+/** 삭제를 고른 때 되돌릴 수 있는지 알린다. */
+function DeleteNotice({
+  mode,
+  childPolicy,
+}: {
+  mode: TripOperationMode;
+  childPolicy: 'keep' | 'delete';
+}) {
+  if (mode !== 'trip_delete' && mode !== 'day_delete') return null;
+  return (
+    <div
+      className="mt-4 space-y-1 rounded-sm bg-error-bg p-3 text-sm text-error-text"
+      data-testid="admin-trip-delete-notice"
+    >
+      {mode === 'day_delete' ? (
+        <p>되돌릴 수 없습니다. 이 날짜의 장소·파일·댓글도 함께 삭제됩니다.</p>
+      ) : (
+        <>
+          <p>
+            여행은 소유자의 휴지통으로 옮겨집니다. 소유자가 30일 안에 되살릴 수 있고, 관리
+            화면에서는 되살릴 수 없습니다.
+          </p>
+          {childPolicy === 'delete' && (
+            <p>
+              함께 삭제하는 장소·파일·댓글과 공유 링크는 되돌릴 수 없습니다. 여행을 되살려도
+              돌아오지 않습니다.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 창의 실행 단추. 삭제는 위험 색과 "삭제"로 보인다. */
+function OperationConfirmButton({
+  mode,
+  disabled,
+  acting,
+  onConfirm,
+}: {
+  mode: TripOperationMode;
+  disabled: boolean;
+  acting: boolean;
+  onConfirm: () => void;
+}) {
+  const deleting = mode === 'trip_delete' || mode === 'day_delete';
+  return (
+    <Button
+      type="button"
+      variant={deleting ? 'destructive-solid' : 'default'}
+      disabled={disabled}
+      loading={acting}
+      onClick={onConfirm}
+      data-testid="admin-trip-operation-confirm"
+    >
+      {acting ? (deleting ? '삭제 중…' : '처리 중…') : deleting ? '삭제' : '실행'}
+    </Button>
+  );
+}
+
 function OperationImpactPanel({ impact }: { impact: AdminOperationImpact | null }) {
   if (!impact) {
     return <p className="text-sm text-muted">영향도를 불러오는 중…</p>;
@@ -945,6 +1006,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="동반자">
         <div data-testid="admin-trip-companions">
           <AdminTable
+            received
             columns={companionColumns}
             allRows
             rows={trip.companions}
@@ -958,6 +1020,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         <div className="space-y-4">
           <div data-testid="admin-trip-days">
             <AdminTable
+              received
               columns={dayColumns}
               allRows
               rows={trip.days}
@@ -968,6 +1031,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
           </div>
           <div data-testid="admin-trip-pois">
             <AdminTable
+              received
               columns={poiColumns}
               allRows
               rows={trip.pois}
@@ -984,6 +1048,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="공유 링크">
         <div data-testid="admin-trip-share-links">
           <AdminTable
+            received
             columns={shareLinkColumns}
             allRows
             rows={trip.share_links}
@@ -996,6 +1061,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="파일">
         <div data-testid="admin-trip-files">
           <AdminTable
+            received
             columns={attachmentColumns}
             allRows
             rows={trip.attachments}
@@ -1008,6 +1074,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="최근 감사 기록">
         <div data-testid="admin-trip-audit-list">
           <AdminTable
+            received
             columns={auditColumns}
             rows={trip.recent_audit}
             rowKey={(row) => String(row.log_id)}
@@ -1050,15 +1117,12 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>
-              <Button
-                type="button"
+              <OperationConfirmButton
+                mode={operationMode}
                 disabled={operationConfirmDisabled}
-                loading={acting}
-                onClick={onOperationSave}
-                data-testid="admin-trip-operation-confirm"
-              >
-                {acting ? '처리 중…' : '실행'}
-              </Button>
+                acting={acting}
+                onConfirm={onOperationSave}
+              />
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -1495,6 +1559,8 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
           />
         </div>
       </div>
+
+      <DeleteNotice mode={operationMode} childPolicy={tripDeleteChildPolicy} />
 
       <div className="mt-4">
         <OperationImpactPanel impact={operationImpact} />

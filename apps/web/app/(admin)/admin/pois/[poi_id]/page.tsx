@@ -98,6 +98,32 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   },
 ];
 
+/** 창의 실행 단추. 삭제는 위험 색과 "삭제"로 보인다. */
+function OperationConfirmButton({
+  deleting,
+  disabled,
+  acting,
+  onConfirm,
+}: {
+  deleting: boolean;
+  disabled: boolean;
+  acting: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={deleting ? 'destructive-solid' : 'default'}
+      disabled={disabled}
+      loading={acting}
+      onClick={onConfirm}
+      data-testid="admin-poi-operation-confirm"
+    >
+      {acting ? (deleting ? '삭제 중…' : '처리 중…') : deleting ? '삭제' : '실행'}
+    </Button>
+  );
+}
+
 function OperationImpactPanel({ impact }: { impact: AdminOperationImpact | null }) {
   if (!impact) {
     return <p className="text-sm text-muted">영향도를 불러오는 중…</p>;
@@ -479,6 +505,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
       <Section title="최근 감사 기록">
         <div data-testid="admin-poi-audit-list">
           <AdminTable
+            received
             columns={auditColumns}
             rows={poi.recent_audit}
             rowKey={(row) => String(row.log_id)}
@@ -627,6 +654,15 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                 </div>
               </div>
 
+              {operationMode === 'poi_delete' && (
+                <p
+                  className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
+                  data-testid="admin-poi-delete-notice"
+                >
+                  되돌릴 수 없습니다. 이 장소의 파일·댓글도 함께 삭제됩니다.
+                </p>
+              )}
+
               <div className="mt-4">
                 <OperationImpactPanel impact={operationImpact} />
               </div>
@@ -653,15 +689,12 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>
-              <Button
-                type="button"
+              <OperationConfirmButton
+                deleting={operationMode === 'poi_delete'}
                 disabled={operationConfirmDisabled}
-                loading={acting}
-                onClick={onOperationSave}
-                data-testid="admin-poi-operation-confirm"
-              >
-                {acting ? '처리 중…' : '실행'}
-              </Button>
+                acting={acting}
+                onConfirm={onOperationSave}
+              />
             </DialogFooter>
           </DialogContent>
         </Dialog>
