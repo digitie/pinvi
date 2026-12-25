@@ -66,7 +66,14 @@ test('Telegram 대상 등록 → 목록 반영 → 삭제', async ({ page }) => 
   await expect(list).toHaveValue(''); // 폼 리셋
 
   await page.getByTestId('telegram-delete--1001234').click();
+  await expect(page.getByTestId('telegram-delete-confirm')).toContainText('가족 단톡');
+  await expect(page.getByText('가족 단톡방')).toBeVisible();
+  await page.getByTestId('telegram-delete-confirm-cancel').click();
+  await expect(page.getByTestId('telegram-delete--1001234')).toBeFocused();
+  await page.getByTestId('telegram-delete--1001234').click();
+  await page.getByTestId('telegram-delete-confirm-confirm').click();
   await expect(page.getByText('가족 단톡방')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Telegram 알림' })).toBeFocused();
 });
 
 test('Chat ID 없이 연결하면 필드 오류 + aria-invalid + 포커스', async ({ page }) => {

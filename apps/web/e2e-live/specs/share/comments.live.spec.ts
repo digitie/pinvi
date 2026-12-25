@@ -117,6 +117,7 @@ test.describe('SHR 댓글', () => {
     }
     await openTripTab(page, '동행');
     await companionSection(page).getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 
@@ -183,6 +184,7 @@ test.describe('SHR 댓글', () => {
     }
     await openTripTab(page, '동행');
     await companionSection(page).getByRole('button', { name: '동반자 제거' }).click();
+    await page.getByTestId('companion-remove-confirm').click();
     await expect(page.getByTestId('companion-list')).toHaveCount(0);
   });
 });

@@ -126,6 +126,7 @@ test.describe('SHR 공유 링크 (desktop)', () => {
 
     const list = page.getByTestId('share-link-list');
     await list.getByRole('button', { name: '공유 링크 철회' }).click();
+    await page.getByTestId('share-link-revoke-confirm').click();
     const item = list.getByRole('listitem').first();
     await expect(item).toContainText('철회');
     await expect(item.getByRole('button', { name: '공유 링크 철회' })).toHaveCount(0);
@@ -156,6 +157,7 @@ test.describe('SHR 공유 링크 (desktop)', () => {
       .getByTestId('share-link-list')
       .getByRole('button', { name: '공유 링크 철회' })
       .click();
+    await page.getByTestId('share-link-revoke-confirm').click();
     await expect(page.getByTestId('share-link-list').getByRole('listitem').first()).toContainText(
       '철회',
     );

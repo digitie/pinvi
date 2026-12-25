@@ -66,6 +66,42 @@ type ActionKind = 'force-verify' | 'disable' | 'reveal-email';
 type LifecycleActionKind =
   'resend-verify' | 'force-password-reset' | 'revoke-all' | 'reactivate' | 'delete' | 'anonymize';
 
+const LIFECYCLE_REASON_ID = 'admin-user-lifecycle-reason';
+
+type DestructiveKind = 'avatar' | 'session' | 'revoke-all' | 'delete' | 'anonymize';
+
+const DESTRUCTIVE_COPY: Record<
+  DestructiveKind,
+  { title: string; description: string; confirm: string }
+> = {
+  avatar: {
+    title: '이 사용자의 아바타 이미지를 삭제할까요?',
+    description: '삭제하면 되돌릴 수 없습니다.',
+    confirm: '아바타 삭제',
+  },
+  session: {
+    title: '이 기기를 강제로 로그아웃할까요?',
+    description: '그 기기에서 바로 로그아웃됩니다. 되돌릴 수 없고 사용자가 다시 로그인해야 합니다.',
+    confirm: '강제 로그아웃',
+  },
+  'revoke-all': {
+    title: '이 사용자를 모든 기기에서 로그아웃할까요?',
+    description:
+      '모든 기기에서 바로 로그아웃됩니다. 되돌릴 수 없고 사용자가 다시 로그인해야 합니다.',
+    confirm: '전체 로그아웃',
+  },
+  delete: {
+    title: '이 사용자를 삭제 대기 상태로 전환할까요?',
+    description: '삭제 대기로 전환되며 보존 정책에 따라 처리됩니다.',
+    confirm: '삭제 대기로 전환',
+  },
+  anonymize: {
+    title: '이 사용자의 계정을 즉시 익명화할까요?',
+    description: '즉시 실행되며 되돌릴 수 없습니다.',
+    confirm: '즉시 익명화',
+  },
+};
+
 function formatBytes(value: number | null | undefined) {
   if (!value) {
     return '크기 기록 없음';
@@ -141,8 +177,9 @@ function useAdminUserDetailPageModel() {
   const [lifecycleReason, setLifecycleReason] = useState('');
   const [lifecycleBusy, setLifecycleBusy] = useState<LifecycleActionKind | null>(null);
   const [pendingDestructive, setPendingDestructive] = useState<{
-    kind: 'avatar' | 'delete' | 'anonymize';
+    kind: DestructiveKind;
     reason: string;
+    sessionId?: string;
   } | null>(null);
   const destructiveTriggerRef = useRef<HTMLElement | null>(null);
   // 파괴적 확인의 기본 포커스는 '취소'(안전한 쪽) — 전환 전 ConfirmDialog와 같은 계약.
@@ -393,14 +430,14 @@ function useAdminUserDetailPageModel() {
     setSessions(nextSessions.items);
   };
 
-  // delete/anonymize는 비가역이므로 확인 다이얼로그를 거친 뒤에만 실행된다.
+  // 전체 로그아웃·삭제·익명화는 되돌릴 수 없으므로 확인 다이얼로그를 거친 뒤에만 실행된다.
   const requestLifecycleAction = (kind: LifecycleActionKind, trigger: HTMLElement | null) => {
     const accessReason = lifecycleReason.trim();
     if (accessReason.length < 1) {
       setError('계정 조치 사유가 필요합니다.');
       return;
     }
-    if (kind !== 'delete' && kind !== 'anonymize') {
+    if (kind !== 'revoke-all' && kind !== 'delete' && kind !== 'anonymize') {
       void onLifecycleAction(kind);
       return;
     }
@@ -441,6 +478,7 @@ function useAdminUserDetailPageModel() {
       setUser(updated);
       setLifecycleReason('');
       await refreshSessions();
+      destructiveTriggerRef.current = document.getElementById(LIFECYCLE_REASON_ID);
       setMessage('계정 조치를 처리했습니다.');
     } catch (err) {
       setError(adminErrorText(err, '계정 조치를 처리하지 못했습니다.'));
@@ -449,6 +487,16 @@ function useAdminUserDetailPageModel() {
       // 요청이 끝난 뒤 닫는다(busy 표시·포커스 복원 유지).
       setPendingDestructive(null);
     }
+  };
+
+  const requestRevokeSession = (sessionId: string, trigger: HTMLElement | null) => {
+    destructiveTriggerRef.current = trigger;
+    setError(null);
+    setPendingDestructive({
+      kind: 'session',
+      reason: lifecycleReason.trim(),
+      sessionId,
+    });
   };
 
   const onRevokeSession = async (sessionId: string) => {
@@ -466,11 +514,14 @@ function useAdminUserDetailPageModel() {
       });
       setUser(updated);
       await refreshSessions();
+      // 끝난 줄의 단추는 꺼지므로 초점은 사유 칸으로 돌려준다.
+      destructiveTriggerRef.current = document.getElementById(LIFECYCLE_REASON_ID);
       setMessage('세션을 강제 로그아웃했습니다.');
     } catch (err) {
       setError(adminErrorText(err, '세션을 강제 로그아웃하지 못했습니다.'));
     } finally {
       setSessionBusy(null);
+      setPendingDestructive(null);
     }
   };
 
@@ -509,6 +560,7 @@ function useAdminUserDetailPageModel() {
     onDeleteAvatar,
     onLifecycleAction,
     onRevokeSession,
+    requestRevokeSession,
     onSaveAvatarSettings,
     onSaveQuota,
     pendingDestructive,
@@ -1005,15 +1057,17 @@ function AdminUserDetailPageSection2_6({
     onLifecycleAction,
     pendingDestructive,
     setPendingDestructive,
+    onRevokeSession,
+    sessionBusy,
   } = viewModel;
   if (pendingDestructive == null) return null;
+  const copy = DESTRUCTIVE_COPY[pendingDestructive.kind];
+  const busy = lifecycleBusy !== null || avatarAction !== null || sessionBusy !== null;
   return (
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open && lifecycleBusy === null && avatarAction === null) {
-          setPendingDestructive(null);
-        }
+        if (!open && !busy) setPendingDestructive(null);
       }}
     >
       <AlertDialogContent
@@ -1021,20 +1075,8 @@ function AdminUserDetailPageSection2_6({
         initialFocus={destructiveCancelRef}
         finalFocus={destructiveTriggerRef}
       >
-        <AlertDialogTitle>
-          {pendingDestructive.kind === 'avatar'
-            ? '이 사용자의 아바타 이미지를 삭제할까요?'
-            : pendingDestructive.kind === 'delete'
-              ? '이 사용자를 삭제 대기 상태로 전환할까요?'
-              : '이 사용자의 계정을 즉시 익명화할까요?'}
-        </AlertDialogTitle>
-        <AlertDialogDescription>
-          {pendingDestructive.kind === 'anonymize'
-            ? '즉시 실행되며 되돌릴 수 없습니다.'
-            : pendingDestructive.kind === 'delete'
-              ? '삭제 대기로 전환되며 보존 정책에 따라 처리됩니다.'
-              : '삭제하면 되돌릴 수 없습니다.'}
-        </AlertDialogDescription>
+        <AlertDialogTitle>{copy.title}</AlertDialogTitle>
+        <AlertDialogDescription>{copy.description}</AlertDialogDescription>
         {/* 사유를 재수집하지 않는다 — 폼에서 이미 받은 값을 그대로 보여 준다(이중 입력 방지). */}
         <p className="mt-4 rounded-sm bg-surface-soft px-3 py-2 text-sm text-body">
           사유: {pendingDestructive.reason}
@@ -1044,7 +1086,7 @@ function AdminUserDetailPageSection2_6({
             ref={destructiveCancelRef}
             type="button"
             variant="outline"
-            disabled={lifecycleBusy !== null || avatarAction !== null}
+            disabled={busy}
             onClick={() => setPendingDestructive(null)}
             data-testid="admin-user-destructive-confirm-cancel"
           >
@@ -1054,19 +1096,16 @@ function AdminUserDetailPageSection2_6({
           <Button
             type="button"
             variant="destructive-solid"
-            loading={lifecycleBusy !== null || avatarAction !== null}
+            loading={busy}
             onClick={() => {
               const target = pendingDestructive;
               if (target.kind === 'avatar') void onDeleteAvatar();
+              else if (target.kind === 'session') void onRevokeSession(target.sessionId ?? '');
               else void onLifecycleAction(target.kind);
             }}
             data-testid="admin-user-destructive-confirm-confirm"
           >
-            {pendingDestructive.kind === 'avatar'
-              ? '아바타 삭제'
-              : pendingDestructive.kind === 'delete'
-                ? '삭제 대기로 전환'
-                : '즉시 익명화'}
+            {copy.confirm}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -1083,7 +1122,7 @@ function AdminUserDetailPageSection2_2Part0({
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
       <FormTextArea
-        id="admin-user-lifecycle-reason"
+        id={LIFECYCLE_REASON_ID}
         label="계정 조치 사유"
         value={lifecycleReason}
         onChange={(e) => setLifecycleReason(e.target.value)}
@@ -1204,7 +1243,7 @@ function AdminUserDetailPageSection2_2Part1({
 }: {
   viewModel: AdminUserDetailPageView2Model;
 }) {
-  const { sessions, sessionBusy, lifecycleReason, onRevokeSession } = viewModel;
+  const { sessions, sessionBusy, lifecycleReason, requestRevokeSession } = viewModel;
   return (
     <div
       className="focus-ring overflow-x-auto"
@@ -1294,7 +1333,9 @@ function AdminUserDetailPageSection2_2Part1({
                         lifecycleReason.trim().length < 1)
                     }
                     {...pendingProps(sessionBusy === session.session_id)}
-                    onClick={() => void onRevokeSession(session.session_id)}
+                    onClick={(event) =>
+                      requestRevokeSession(session.session_id, event.currentTarget)
+                    }
                     className="rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50 aria-disabled:cursor-wait"
                     data-testid={`admin-user-session-revoke-${session.session_id}`}
                   >

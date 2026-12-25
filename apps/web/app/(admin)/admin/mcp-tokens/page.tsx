@@ -6,6 +6,13 @@ import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -51,6 +58,9 @@ function useAdminMcpTokensPageModel() {
   const [actionError, setActionError] = useState<string | null>(null);
   const userIdRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
+  const revokeReturnRef = useRef<HTMLElement | null>(null);
+  const revokeReasonRef = useRef<HTMLInputElement>(null);
 
   const sort = useServerSort('mcpTokens', { key: 'created_at', order: 'desc' });
 
@@ -93,14 +103,17 @@ function useAdminMcpTokensPageModel() {
   const revokeMutation = useMutation({
     mutationFn: ({ tokenId, access_reason }: { tokenId: string; access_reason: string }) =>
       adminApi(apiClient).revokeMcpToken(tokenId, { access_reason }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setIssued(null);
       setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
+      // 회수한 줄은 사라지거나 단추가 꺼지므로 초점은 사유 칸으로 돌려준다.
+      revokeReturnRef.current = revokeReasonRef.current;
+      await queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
     onError: (err) => {
       setActionError(adminErrorText(err, '회수 실패'));
     },
+    onSettled: () => setPendingRevoke(null),
   });
 
   const listError = tokensQuery.isError ? adminErrorText(tokensQuery.error, '조회 실패') : null;
@@ -137,15 +150,17 @@ function useAdminMcpTokensPageModel() {
   };
 
   const onRevoke = useCallback(
-    (tokenId: string) => {
+    (token: McpToken, trigger: HTMLElement) => {
       if (!revokeReason.trim()) {
         setActionError('회수 사유를 입력하세요.');
+        revokeReasonRef.current?.focus();
         return;
       }
       setActionError(null);
-      revokeMutation.mutate({ tokenId, access_reason: revokeReason });
+      revokeReturnRef.current = trigger;
+      setPendingRevoke(token);
     },
-    [revokeMutation, revokeReason],
+    [revokeReason],
   );
 
   const columns = useMemo<AdminTableColumn<McpToken>[]>(
@@ -201,7 +216,7 @@ function useAdminMcpTokensPageModel() {
             title="회수"
             aria-label={`${t.name} 토큰 회수`}
             disabled={Boolean(t.revoked_at)}
-            onClick={() => onRevoke(t.token_id)}
+            onClick={(event) => onRevoke(t, event.currentTarget)}
             className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-hairline text-error-text disabled:opacity-40"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -231,6 +246,11 @@ function useAdminMcpTokensPageModel() {
     reason,
     reasonRef,
     revokeReason,
+    revokeReasonRef,
+    revokeReturnRef,
+    revokeMutation,
+    pendingRevoke,
+    setPendingRevoke,
     setExpiry,
     setName,
     setQuery,
@@ -259,6 +279,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
     onSearch,
     query,
     revokeReason,
+    revokeReasonRef,
     setQuery,
     setRevokeReason,
     setStatusFilter,
@@ -324,6 +345,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
 
       <SettingsSection title="회수 사유">
         <FormField
+          ref={revokeReasonRef}
           id="admin-mcp-revoke-reason"
           label="회수 사유"
           type="text"
@@ -344,7 +366,60 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
           rowTestId={(t) => `admin-mcp-row-${t.token_id ?? t.user_id}`}
         />
       </SettingsSection>
+
+      <RevokeConfirm viewModel={viewModel} />
     </AdminSettingsPage>
+  );
+}
+
+function RevokeConfirm({ viewModel }: { viewModel: AdminMcpTokensPageView0Model }) {
+  const { pendingRevoke, revokeMutation, revokeReason, revokeReturnRef, setPendingRevoke } =
+    viewModel;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  if (pendingRevoke == null) return null;
+  const busy = revokeMutation.isPending;
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && !busy && setPendingRevoke(null)}>
+      <AlertDialogContent
+        data-testid="admin-mcp-revoke-confirm"
+        initialFocus={cancelRef}
+        finalFocus={revokeReturnRef}
+      >
+        <AlertDialogTitle>이 토큰을 회수할까요?</AlertDialogTitle>
+        <AlertDialogDescription>
+          이 토큰을 쓰는 도구는 바로 연결이 끊깁니다. 되돌릴 수 없으며, 다시 쓰려면 새 토큰을
+          발급해야 합니다.
+        </AlertDialogDescription>
+        <p className="mt-4 rounded-sm bg-surface-soft px-3 py-2 text-sm text-body wrap-anywhere">
+          {pendingRevoke.name} · 사유: {revokeReason.trim()}
+        </p>
+        <AlertDialogFooter>
+          <Button
+            ref={cancelRef}
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setPendingRevoke(null)}
+          >
+            취소
+          </Button>
+          <Button
+            type="button"
+            variant="destructive-solid"
+            loading={busy}
+            onClick={() =>
+              revokeMutation.mutate({
+                tokenId: pendingRevoke.token_id,
+                access_reason: revokeReason,
+              })
+            }
+            data-testid="admin-mcp-revoke-confirm-confirm"
+          >
+            토큰 회수
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

@@ -312,6 +312,11 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
 
   await page.getByTestId('admin-user-lifecycle-reason').fill('분실 기기 세션 종료');
   await page.getByTestId(`admin-user-session-revoke-${sessionId}`).click();
+  await expect(page.getByTestId('admin-user-destructive-confirm')).toContainText(
+    '분실 기기 세션 종료',
+  );
+  expect(revokedReason).toBeNull();
+  await page.getByTestId('admin-user-destructive-confirm-confirm').click();
   await expect(page.getByTestId('admin-user-sessions')).toContainText('폐기됨');
   await expect(page.getByTestId('admin-user-audit-list')).toContainText('user.session_revoke');
   expect(revokedReason).toBe('분실 기기 세션 종료');

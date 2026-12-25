@@ -34,6 +34,24 @@ const REASON_OPTIONS: { value: ContentReportReasonCode; label: string }[] = [
   { value: 'other', label: '기타' },
 ];
 
+const TARGET_LABEL = Object.fromEntries(
+  TARGET_OPTIONS.map(({ value, label }) => [value, label]),
+) as Record<ContentReportTargetType, string>;
+
+const REASON_LABEL = Object.fromEntries(
+  REASON_OPTIONS.map(({ value, label }) => [value, label]),
+) as Record<ContentReportReasonCode, string>;
+
+const STATUS_LABEL: Record<ContentReportRecord['status'], string> = {
+  received: '접수',
+  reviewing: '검토 중',
+  hidden: '숨김',
+  taken_down: '내림',
+  rejected: '반려',
+  appealed: '이의 제기',
+  restored: '복구',
+};
+
 const APPEALABLE = new Set(['hidden', 'taken_down', 'rejected']);
 
 /**
@@ -281,8 +299,8 @@ function ModerationSettingsPageView0({
             <>
               <p className="font-mono text-sm text-ink">{row.target_id}</p>
               <p className="mt-1 text-sm text-muted">
-                {row.target_type} · {row.reason_code} · {row.status} · 접수{' '}
-                {formatDateTime(row.created_at)}
+                {TARGET_LABEL[row.target_type]} · {REASON_LABEL[row.reason_code]} ·{' '}
+                {STATUS_LABEL[row.status]} · 접수 {formatDateTime(row.created_at)}
               </p>
               {(row.resolution_summary ?? row.appeal_summary) && (
                 <p className="mt-1 text-sm text-body">

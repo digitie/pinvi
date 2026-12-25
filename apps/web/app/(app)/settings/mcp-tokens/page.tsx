@@ -5,6 +5,7 @@ import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -18,7 +19,7 @@ import {
   mcpListEntry,
 } from '@kor-travel/ui/settings';
 import { KeyRound, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 export default function McpTokensSettingsPage() {
   const [tokens, setTokens] = useState<McpToken[]>([]);
@@ -28,6 +29,9 @@ export default function McpTokensSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -64,27 +68,30 @@ export default function McpTokensSettingsPage() {
     }
   };
 
-  const onRevoke = useCallback(
-    async (tokenId: string) => {
-      setError(null);
-      try {
-        await userApi(apiClient).revokeMcpToken(tokenId);
-        setIssued(null);
-        setLoading(true);
-        await load();
-      } catch (err) {
-        setError(publicErrorText(err, '회수 실패'));
-      }
-    },
-    [load],
-  );
+  const onRevoke = async () => {
+    if (!pendingRevoke) return;
+    setRevoking(true);
+    setError(null);
+    try {
+      await userApi(apiClient).revokeMcpToken(pendingRevoke.token_id);
+      setIssued(null);
+      await load();
+    } catch (err) {
+      setError(publicErrorText(err, '회수 실패'));
+    } finally {
+      setRevoking(false);
+      setPendingRevoke(null);
+    }
+  };
 
   const dismissIssued = () => setIssued(null);
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold text-ink">MCP 토큰</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-ink outline-hidden">
+          MCP 토큰
+        </h1>
       </header>
 
       {error && (
@@ -156,7 +163,7 @@ export default function McpTokensSettingsPage() {
               title="회수"
               aria-label={`${t.name} 토큰 회수`}
               disabled={Boolean(t.revoked_at)}
-              onClick={() => void onRevoke(t.token_id)}
+              onClick={() => setPendingRevoke(t)}
               className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -164,6 +171,21 @@ export default function McpTokensSettingsPage() {
           )}
         />
       </SettingsSection>
+
+      <ConfirmDialog
+        open={pendingRevoke != null}
+        tone="danger"
+        title="이 토큰을 회수할까요?"
+        description="이 토큰을 쓰는 도구는 바로 연결이 끊깁니다. 되돌릴 수 없으며, 다시 쓰려면 새 토큰을 발급해야 합니다."
+        confirmLabel="회수"
+        busy={revoking}
+        onConfirm={() => void onRevoke()}
+        onCancel={() => setPendingRevoke(null)}
+        returnFocusRef={headingRef}
+        testId="settings-mcp-revoke"
+      >
+        <p className="rounded-sm bg-surface-soft px-3 py-2 wrap-anywhere">{pendingRevoke?.name}</p>
+      </ConfirmDialog>
     </div>
   );
 }
