@@ -178,15 +178,11 @@ const overrideColumns: AdminTableColumn<AdminFeatureDetailOverride>[] = [
   {
     key: 'field',
     header: '항목',
-    sortable: true,
-    sortValue: (row) => row.field_path,
     cell: (row) => <span className="break-all font-mono text-xs">{row.field_path}</span>,
   },
   {
     key: 'status',
     header: '상태',
-    sortable: true,
-    sortValue: (row) => row.status,
     cell: (row) => (
       <div className="text-xs">
         <div>{statusLabel(row.status)}</div>
@@ -222,8 +218,6 @@ const overrideColumns: AdminTableColumn<AdminFeatureDetailOverride>[] = [
   {
     key: 'created_at',
     header: '생성',
-    sortable: true,
-    sortValue: (row) => new Date(row.created_at).getTime(),
     cell: (row) => formatDateTime(row.created_at),
   },
 ];
@@ -345,8 +339,8 @@ function OverridesTab({ featureId }: { featureId: string }) {
   return (
     <Section title="수정 기록">
       {error && <ErrorBox message={error} />}
+      <p className="mb-2 text-xs text-muted">적용 중인 것부터 최신순으로 100건까지 보여 줍니다.</p>
       <AdminTable
-        allRows
         columns={overrideColumns}
         rows={query.data?.items ?? []}
         loading={query.isLoading}
