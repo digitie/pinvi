@@ -25,12 +25,14 @@ async function check(port, env, expected) {
       assert(tries < 60 && server.exitCode === null, '웹 서버가 뜨지 않습니다');
       await sleep(500);
     }
-    for (const [path, status, location] of expected) {
-      const response = await get(path);
-      const name = `${env.PINVI_WEB_SURFACE} ${path}`;
-      assert.equal(response.status, status, name);
-      if (location) assert.equal(response.headers.get('location'), location, name);
-    }
+    await Promise.all(
+      expected.map(async ([path, status, location]) => {
+        const response = await get(path);
+        const name = `${env.PINVI_WEB_SURFACE} ${path}`;
+        assert.equal(response.status, status, name);
+        if (location) assert.equal(response.headers.get('location'), location, name);
+      }),
+    );
   } finally {
     server.kill();
     await once(server, 'exit');
