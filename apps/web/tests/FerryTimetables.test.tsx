@@ -26,6 +26,8 @@ const boat = (time: string, vessel: string | null, stops: Stop[], day = '2026-12
   departure_time: `${day}T${time}:00+09:00`,
   vessel_name: vessel,
   destinations: stops.map(([port_name, fare_krw]) => ({ port_name, fare_krw })),
+  forecast_status: 'unknown' as const,
+  forecast_reason: null,
 });
 const BOATS = [
   boat('08:00', '가나호', [['연평도', 60100]]),
