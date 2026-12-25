@@ -112,15 +112,11 @@ async def cache_target_sync_health(
 async def feature_reference_reconciliation_health(
     request: Request,
 ) -> FeatureReferenceReconciliationHealthResponse | JSONResponse:
-    """M05 paired worker의 permanent pairing fault를 token 없이 노출한다."""
+    """참조 맞추기가 정상인지. 자세한 상태는 서버 로그에 남는다."""
 
     fault = getattr(request.app.state, "feature_reference_reconciliation_runtime_fault", None)
     enabled = settings.pinvi_kor_travel_map_feature_reference_reconciliation_enabled
-    response = FeatureReferenceReconciliationHealthResponse(
-        enabled=enabled,
-        ready=not enabled or fault is None,
-        fault=fault,
-    )
+    response = FeatureReferenceReconciliationHealthResponse(ready=not enabled or fault is None)
     if not response.ready:
         return JSONResponse(
             status_code=readiness_status_code(response.ready), content=response.model_dump()

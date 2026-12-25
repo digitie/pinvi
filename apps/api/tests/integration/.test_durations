@@ -563,7 +563,7 @@
     "tests/integration/test_feature_reference_reconciliation.py::test_append_only_evidence_trigger_fires_in_replica_mode": 0.3520583160000115,
     "tests/integration/test_feature_reference_reconciliation.py::test_canonical_uuid_match_with_a_legacy_alias_is_not_a_conflict": 0.28034420499997736,
     "tests/integration/test_feature_reference_reconciliation.py::test_concurrent_consumer_delivery_uses_one_receipt_and_one_applied_attempt": 0.28183557299999507,
-    "tests/integration/test_feature_reference_reconciliation.py::test_m05_fault_health_is_not_ready_and_does_not_reflect_map_error": 0.1752441199999737,
+    "tests/integration/test_feature_reference_reconciliation.py::test_m05_health_returns_only_readiness": 0.1752441199999737,
     "tests/integration/test_feature_reference_reconciliation.py::test_non_owner_runtime_login_cannot_disable_or_bypass_m05_evidence_guard": 0.7846500810000236,
     "tests/integration/test_feature_reference_reconciliation.py::test_nonterminal_feature_suggestion_blocks_without_target_mutation": 0.25783277299996143,
     "tests/integration/test_feature_reference_reconciliation.py::test_null_uuid_shadow_is_filled_not_blocked": 0.24505518699996287,

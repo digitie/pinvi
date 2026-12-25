@@ -812,7 +812,7 @@ async def test_non_owner_runtime_login_cannot_disable_or_bypass_m05_evidence_gua
 
 
 @pytest.mark.asyncio
-async def test_m05_fault_health_is_not_ready_and_does_not_reflect_map_error(
+async def test_m05_health_returns_only_readiness(
     client: Any,
 ) -> None:
     from app.core.config import settings
@@ -828,11 +828,7 @@ async def test_m05_fault_health_is_not_ready_and_does_not_reflect_map_error(
         settings.pinvi_kor_travel_map_feature_reference_reconciliation_enabled = enabled_before
 
     assert response.status_code == 503
-    assert response.json() == {
-        "enabled": True,
-        "ready": False,
-        "fault": "map_pairing_fault",
-    }
+    assert response.json() == {"ready": False}
 
 
 @pytest.mark.asyncio

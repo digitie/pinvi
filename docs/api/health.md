@@ -52,6 +52,13 @@ Map cache target 동기화가 정상인지만 답한다. 정상이든 아니든 
 현재 `restore_epoch`, local/remote ACK cursor, 밀린 수, 마지막 snapshot과 대조 상태, 마지막 오류 코드를 준다. 접속 정보와 오류 본문은
 담지 않는다. 기본 off는 `disabled_reason=network_disabled_by_default`다.
 
+### 1.4.1 `GET /health/feature-reference-reconciliation`
+
+Map 참조 맞추기가 정상인지만 답한다. 까닭은 서버 로그에 남는다. 배포 이미지의 `healthcheck`가 부른다.
+
+- 정상이거나 꺼 두었으면 → `200` + `{"ready": true}`
+- 아니면 → `503` + `{"ready": false}`
+
 ### 1.5 `GET /health/external`
 
 ```http

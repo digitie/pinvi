@@ -62,6 +62,4 @@ class CacheTargetSyncStatus(BaseModel):
 
 
 class FeatureReferenceReconciliationHealthResponse(BaseModel):
-    enabled: bool
     ready: bool
-    fault: str | None
