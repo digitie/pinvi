@@ -97,29 +97,37 @@ function useAdminFilesPageModel() {
     void applyFilter(next);
   });
 
+  // 정렬이나 필터를 잇달아 바꾸면 늦게 온 앞의 결과는 성공이든 실패든 버린다.
   async function loadFiles(order = sort.params) {
     const turn = ++latestLoadRef.current;
-    const page = await adminApi(apiClient).listFiles({
-      q: q.trim() || undefined,
-      scope: scope || undefined,
-      limit: 100,
-      ...order,
-    });
-    // 정렬이나 필터를 잇달아 바꾸면 늦게 온 앞의 응답은 버린다.
-    if (turn !== latestLoadRef.current) return;
-    setItems(page.items);
-    setTotal(page.total);
+    try {
+      const page = await adminApi(apiClient).listFiles({
+        q: q.trim() || undefined,
+        scope: scope || undefined,
+        limit: 100,
+        ...order,
+      });
+      if (turn !== latestLoadRef.current) return;
+      setItems(page.items);
+      setTotal(page.total);
+      setListState('ready');
+    } catch (err) {
+      if (turn === latestLoadRef.current) setListState(storageListState(false, err ?? true));
+    }
   }
 
   useEffect(() => {
     let cancelled = false;
+    const turn = ++latestLoadRef.current;
     const admin = adminApi(apiClient);
     Promise.all([admin.listFiles({ limit: 100 }), admin.getFileSettings()])
       .then(([filePage, nextSettings]) => {
         if (cancelled) return;
-        setListState('ready');
-        setItems(filePage.items);
-        setTotal(filePage.total);
+        if (turn === latestLoadRef.current) {
+          setListState('ready');
+          setItems(filePage.items);
+          setTotal(filePage.total);
+        }
         setSettings(nextSettings);
         setSettingsDraft({
           attachment_max_upload_bytes: String(nextSettings.attachment_max_upload_bytes),
@@ -135,7 +143,7 @@ function useAdminFilesPageModel() {
               '파일 정보와 전역 용량 정책을 불러오지 못했습니다. 페이지를 새로고침하세요.',
             ),
           );
-          setListState(storageListState(false, err ?? true));
+          if (turn === latestLoadRef.current) setListState(storageListState(false, err ?? true));
         }
       });
     return () => {
@@ -146,12 +154,7 @@ function useAdminFilesPageModel() {
   async function applyFilter(order = sort.params) {
     setListState('loading');
     setError(null);
-    try {
-      await loadFiles(order);
-      setListState('ready');
-    } catch (err) {
-      setListState(storageListState(false, err ?? true));
-    }
+    await loadFiles(order);
   }
 
   const download = async (attachmentId: string) => {
@@ -344,7 +347,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
   return (
     <AdminSettingsPage section="storage" title="파일 관리" description="여행/날짜/POI 첨부 관리">
       {error && (
-        <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
           <ErrorText>{error}</ErrorText>
         </p>
       )}
@@ -404,6 +407,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
               serverSort={sort.serverSort}
               rows={items}
               rowKey={(row) => row.attachment_id}
+              received
               empty="파일이 없습니다."
             />
           </StorageObjectList>
