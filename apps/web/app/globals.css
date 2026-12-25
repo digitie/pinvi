@@ -523,8 +523,8 @@ body {
   --radius-xl: var(--radius-panel);
 }
 
-/* 여행 지도의 바탕지도 중단 안내는 지도 구석 대신 검색 줄 아래에 놓는다(`TripMapView`). */
-.trip-basemap-notice > [data-slot='basemap-notice'] {
+/* 바탕지도 중단 안내를 지도 구석 대신 지도 위쪽 줄 아래에 놓는 화면이 쓴다. */
+.map-basemap-notice > [data-slot='basemap-notice'] {
   position: relative;
   inset: auto;
   inline-size: 100%;

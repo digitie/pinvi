@@ -116,7 +116,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 3bb99bee97d64e87beab2a279f1f219e09fb35e0
+          ref: 4a4c003ce2429293adf480b5cd91934ddc19978c
           path: common-python-policy
           persist-credentials: false
 
@@ -337,7 +337,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "235e33e4c832b7e946023ae89999b2f449caee7ba4ac1a731ffb68cc2cd0ccaa"
+              "80ea5a5f5d293a119238a0b82a2676114775ddb4684036796da8cce1a9426c34"
           )
           assert payload == {
               "capabilities": {

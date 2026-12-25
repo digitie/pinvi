@@ -66,7 +66,7 @@ def _query_names(operation: dict[str, Any]) -> set[str]:
 
 
 def test_admin_snapshot_is_byte_pinned_to_a_reviewed_map_revision() -> None:
-    assert _UPSTREAM_COMMIT == "2e69dbd66305ea72f3b1c444f235ab0e79d60003"
+    assert _UPSTREAM_COMMIT == "6ae24061a78ba0a04c49f044986af25553e6e40e"
     assert hashlib.sha256(_SNAPSHOT.read_bytes()).hexdigest() == _SNAPSHOT_SHA256
 
 

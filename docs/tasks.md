@@ -43,7 +43,8 @@
 - [/] T-PLANNER-CONNECT-RETRY — 예약 알림 planner가 API에 연결하지 못했을 때(`httpx.ConnectError`)만 op 안에서 다섯 번까지 다시 시도한다(기다리는 시간은 모두 225초, 다음 tick은 5분 뒤). 끝까지 연결되지 않으면 지금처럼 실패로 남는다. 남은 것: #971 병합 → 배포 → 다음 API 교체 때 경보가 나지 않는지 확인.
 - [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `759d7a490cde10db1bae1cd5dc81825f014a7ace`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
-- [/] T-COMMON-115 — kor-travel-common 제작 커밋 `7f6f163744504348d6eaf96652534814764de77f`(Python 1.15.0, UI·tokens 1.13.0)를 채택한다. 남은 것: 리뷰 → 병합 → 배포 → 아이폰 Safari에서 시트를 미는 동작 확인.
+- [/] T-COMMON-115 — kor-travel-common Python 1.15.0(제작 커밋 `7f6f163744504348d6eaf96652534814764de77f`)과 UI·tokens 1.13.1(제작 커밋 `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`)을 채택한다. 남은 것: 리뷰 → 병합 → 배포 → 아이폰 Safari에서 시트를 미는 동작 확인.
+- [ ] T-OPS-LEASE-DISPLAY — 결과를 적지 못하고 시한이 지난 운영 동작을 개요의 최근 동작(`ops_console_pipeline.py`)과 감사 로그(`ops_console_read.py`)에서도 동작 이력처럼 "결과 모름"으로 보인다. 지금은 개요에 나오지 않고 감사 로그에는 진행 중으로 나온다.
 - [ ] T-MAP-OUT-OF-AREA-HINT — 탐색 지도를 국내 밖에서 열면 나오는 "국내 서비스 범위 밖" 안내가 가끔 바로 사라진다. 원인은 아직 모른다. 지도가 자리를 잡는 움직임이 안내를 지우는지(`useExploreFilterChips`의 `dismissChipHint`)부터 본다. 채택 전 코드에서도 같다.
 - [ ] T-ADMIN-LOGIN — 관리자 로그인 분리(ADR-089, [설계](architecture/admin-login.md)). ① 공용 여러 계정 로그인 적용과 전환 ② 관리 화면을 별도 주소로. Claude, `claude/admin-login`.
 - [ ] **T-EXPO-RN-0882**: Expo SDK 58 patch가 `react-native` 0.88.2를 기대한다. Common `frontend-dependencies.json`이 0.88.2를 승격하면 `apps/mobile/package.json`의 `expo.install.exclude`에서 `react-native`를 빼고 root·mobile 핀·`scripts/check-mobile-styling.mjs`를 올린다(2026-12-12 Expo 정렬 PR).

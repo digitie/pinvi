@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const token = 'share-token-abc';
@@ -113,7 +114,9 @@ test('공유 링크로 읽기전용 여행 뷰가 로그인 없이 렌더링된�
 });
 
 // #671 — 공유 토큰은 페이지 URL과 공유 API 호출 밖으로 나가면 안 된다(로그인 링크·prefetch·OAuth return_to).
-test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 같은 탭이 공유 화면으로 돌아온다', async ({ page }) => {
+test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 같은 탭이 공유 화면으로 돌아온다', async ({
+  page,
+}) => {
   await routeSharedView(page);
   const authUser = {
     user_id: '88888888-8888-4888-8888-888888888888',
@@ -127,7 +130,10 @@ test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 �
     oauth_identities: [],
   };
   await page.route(/.*\/auth\/oauth\/providers$/, (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { providers: [] } }) }),
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ data: { providers: [] } }),
+    }),
   );
   await page.route(/.*\/auth\/login$/, (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: authUser }) }),
@@ -139,7 +145,11 @@ test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 �
     if (!url.includes(token)) return;
     const { pathname } = new URL(url);
     // 허용: 공유 화면 문서 자체와 공유 API(`/trips/{id}/shared/{token}…`).
-    if (pathname === `/shared/${tripId}/${token}` || pathname.includes(`/trips/${tripId}/shared/${token}`)) return;
+    if (
+      pathname === `/shared/${tripId}/${token}` ||
+      pathname.includes(`/trips/${tripId}/shared/${token}`)
+    )
+      return;
     leaks.push(url);
   });
 
@@ -148,13 +158,17 @@ test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 �
 
   const loginLinks = page.locator('a[href^="/login"]');
   expect(await loginLinks.count()).toBeGreaterThan(0);
-  for (const href of await loginLinks.evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''))) {
+  for (const href of await loginLinks.evaluateAll((els) =>
+    els.map((el) => el.getAttribute('href') ?? ''),
+  )) {
     expect(href).not.toContain(token);
     expect(href).toBe(`/login?next=${encodeURIComponent(`/shared/${tripId}`)}`);
   }
 
   await page.getByRole('banner').getByRole('link', { name: '로그인' }).click();
-  await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(`/shared/${tripId}`)}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/login\\?next=${encodeURIComponent(`/shared/${tripId}`)}$`),
+  );
   await page.getByTestId('login-email').fill('viewer@example.com');
   await page.getByTestId('login-password').fill('password-1234');
   await page.getByTestId('login-submit').click();
@@ -164,7 +178,27 @@ test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 �
   expect(leaks).toEqual([]);
 });
 
-test('토큰을 모르는 탭(새 탭 로그인)의 /shared/{tripId} 는 원래 탭으로 돌아가라고 안내한다', async ({ page }) => {
+test('토큰을 모르는 탭(새 탭 로그인)의 /shared/{tripId} 는 원래 탭으로 돌아가라고 안내한다', async ({
+  page,
+}) => {
   await page.goto(`/shared/${tripId}`);
   await expect(page.getByTestId('shared-resume-missing')).toContainText('원래 탭으로 돌아가');
 });
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`바탕지도 중단 안내는 공유 여행에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await cutBasemap(page);
+    await routeSharedView(page);
+    await page.goto(`/shared/${tripId}/${token}`);
+    await page.getByTestId('trip-map').scrollIntoViewIfNeeded();
+    await expectNoticeClear(page, 'section[aria-label="여행 지도"]', '공유');
+  });
+}

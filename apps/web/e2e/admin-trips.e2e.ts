@@ -1,5 +1,6 @@
 import { expectDialogBodyFits } from './dialog-body-geometry';
 import { expect, test } from './fixtures';
+import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminOperationImpact,
@@ -230,102 +231,104 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   });
 });
 
+const tripDetail: AdminTripDetail = {
+  ...tripSummary,
+  description: '운영자가 확인할 여행 상세',
+  companions: [
+    {
+      companion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      user_id: null,
+      invited_email_masked: 'f***@example.com',
+      invited_nickname: '친구',
+      role: 'editor',
+      invited_at: '2026-06-06T10:00:00+09:00',
+      joined_at: null,
+    },
+    {
+      companion_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      user_id: companionUserId,
+      invited_email_masked: 'j***@example.com',
+      invited_nickname: '가입 동반자',
+      role: 'viewer',
+      invited_at: '2026-06-06T09:00:00+09:00',
+      joined_at: '2026-06-06T12:00:00+09:00',
+    },
+  ],
+  days: [
+    {
+      day_index: 1,
+      date: '2026-07-01',
+      title: '1일차',
+      note: null,
+      poi_count: 1,
+      created_at: '2026-06-06T10:00:00+09:00',
+      updated_at: '2026-06-06T11:00:00+09:00',
+    },
+    {
+      day_index: 2,
+      date: '2026-07-02',
+      title: '2일차',
+      note: null,
+      poi_count: 0,
+      created_at: '2026-06-06T10:00:00+09:00',
+      updated_at: '2026-06-06T11:00:00+09:00',
+    },
+  ],
+  pois: [
+    {
+      attachment_id: poiId,
+      day_index: 1,
+      day_date: '2026-07-01',
+      day_title: '1일차',
+      sort_order: 'a0',
+      feature_id: 'feature-place-1',
+      feature_label: '해운대',
+      feature_snapshot: {
+        name: '해운대',
+        coord: { lon: 129.1604, lat: 35.1587 },
+        marker_color: 'P-07',
+        marker_icon: 'swimming',
+        category: '해수욕장',
+        address: { road: '부산 해운대구 해운대해변로' },
+      },
+      lon: 129.1604,
+      lat: 35.1587,
+      address_label: '부산 해운대구 해운대해변로',
+      added_by_user_id: ownerUserId,
+      added_by_email_masked: 'o***@example.com',
+      feature_link_broken_at: null,
+      custom_marker_color: 'P-08',
+      custom_marker_icon: 'marker',
+      planned_arrival_at: '2026-07-01T10:00:00+09:00',
+      planned_departure_at: '2026-07-01T11:00:00+09:00',
+      user_note: '오전 산책',
+      budget_amount: '12000.00',
+      actual_amount: null,
+      currency: 'KRW',
+      user_url: 'https://example.com/poi',
+      version: 1,
+      created_at: '2026-06-06T10:00:00+09:00',
+      updated_at: '2026-06-06T11:00:00+09:00',
+    },
+  ],
+  attachments: [],
+  share_links: [
+    {
+      share_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      visibility: 'view_only',
+      expires_at: '2026-07-01T10:00:00+09:00',
+      revoked_at: null,
+      last_used_at: null,
+      created_at: '2026-06-06T10:00:00+09:00',
+    },
+  ],
+  recent_audit: [],
+};
+
 test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page }) => {
   const requests: string[] = [];
   let patchReason: string | null = null;
-  let currentTrip: AdminTripDetail = {
-    ...tripSummary,
-    description: '운영자가 확인할 여행 상세',
-    companions: [
-      {
-        companion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        user_id: null,
-        invited_email_masked: 'f***@example.com',
-        invited_nickname: '친구',
-        role: 'editor',
-        invited_at: '2026-06-06T10:00:00+09:00',
-        joined_at: null,
-      },
-      {
-        companion_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        user_id: companionUserId,
-        invited_email_masked: 'j***@example.com',
-        invited_nickname: '가입 동반자',
-        role: 'viewer',
-        invited_at: '2026-06-06T09:00:00+09:00',
-        joined_at: '2026-06-06T12:00:00+09:00',
-      },
-    ],
-    days: [
-      {
-        day_index: 1,
-        date: '2026-07-01',
-        title: '1일차',
-        note: null,
-        poi_count: 1,
-        created_at: '2026-06-06T10:00:00+09:00',
-        updated_at: '2026-06-06T11:00:00+09:00',
-      },
-      {
-        day_index: 2,
-        date: '2026-07-02',
-        title: '2일차',
-        note: null,
-        poi_count: 0,
-        created_at: '2026-06-06T10:00:00+09:00',
-        updated_at: '2026-06-06T11:00:00+09:00',
-      },
-    ],
-    pois: [
-      {
-        attachment_id: poiId,
-        day_index: 1,
-        day_date: '2026-07-01',
-        day_title: '1일차',
-        sort_order: 'a0',
-        feature_id: 'feature-place-1',
-        feature_label: '해운대',
-        feature_snapshot: {
-          name: '해운대',
-          coord: { lon: 129.1604, lat: 35.1587 },
-          marker_color: 'P-07',
-          marker_icon: 'swimming',
-          category: '해수욕장',
-          address: { road: '부산 해운대구 해운대해변로' },
-        },
-        lon: 129.1604,
-        lat: 35.1587,
-        address_label: '부산 해운대구 해운대해변로',
-        added_by_user_id: ownerUserId,
-        added_by_email_masked: 'o***@example.com',
-        feature_link_broken_at: null,
-        custom_marker_color: 'P-08',
-        custom_marker_icon: 'marker',
-        planned_arrival_at: '2026-07-01T10:00:00+09:00',
-        planned_departure_at: '2026-07-01T11:00:00+09:00',
-        user_note: '오전 산책',
-        budget_amount: '12000.00',
-        actual_amount: null,
-        currency: 'KRW',
-        user_url: 'https://example.com/poi',
-        version: 1,
-        created_at: '2026-06-06T10:00:00+09:00',
-        updated_at: '2026-06-06T11:00:00+09:00',
-      },
-    ],
-    attachments: [],
-    share_links: [
-      {
-        share_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        visibility: 'view_only',
-        expires_at: '2026-07-01T10:00:00+09:00',
-        revoked_at: null,
-        last_used_at: null,
-        created_at: '2026-06-06T10:00:00+09:00',
-      },
-    ],
-    recent_audit: [],
-  };
+  let currentTrip = tripDetail;
 
   page.on('request', (request) => requests.push(request.url()));
 
@@ -645,5 +648,38 @@ for (const viewport of [
       searchSameRow: viewport.width >= 768,
       fieldsSameRow: viewport.width >= 768,
     });
+  });
+}
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`바탕지도 중단 안내는 관리자 장소 지도에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await cutBasemap(page);
+    await page.route(
+      (url) => adminPath(url) === `/admin/trips/${tripId}`,
+      (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ data: tripDetail }),
+        }),
+    );
+    await page.goto(`/admin/trips/${tripId}`);
+    await page.getByTestId(`admin-trip-poi-row-${poiId}`).click();
+    const map = page.getByTestId('admin-trip-poi-map');
+    await map.scrollIntoViewIfNeeded();
+    // 작은 지도는 타일이 몇 장뿐이라 중단으로 판정되지 않는다. 확대해 타일을 더 부른다.
+    await expect(async () => {
+      if (!(await page.locator('[data-slot="basemap-notice"]').isVisible()))
+        await map.locator('.maplibregl-ctrl-zoom-in').click();
+      await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 30_000 });
+    await expectNoticeClear(page, '[data-testid="admin-trip-poi-map"]', '관리자');
   });
 }

@@ -694,6 +694,52 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await expectList(page);
   });
 
+  test('상세를 미는 도중 손가락 아래 내용이 사라져도 제자리로 돌아가고 뒤로 가기로 닫힌다', async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await enter(page);
+    await openPlace(page, 4);
+    const half = await height(page, detail(page));
+    // 불러온 내용으로 바뀌며 빠지는 자리를 흉내 낸다.
+    await detail(page)
+      .locator('[data-slot="detail-sheet-body"]')
+      .evaluate((el) => {
+        const spot = document.createElement('div');
+        spot.id = 'leaving';
+        spot.style.height = '60px';
+        el.prepend(spot);
+      });
+    const box = (await page.locator('#leaving').boundingBox())!;
+    const touch = await finger(page);
+    await touch.down(150, box.y + 30);
+    await touch.move(150, box.y + 60);
+    await page.locator('#leaving').evaluate((el) => el.remove());
+    await touch.move(150, box.y + 70);
+    await page.waitForTimeout(150);
+    await touch.up();
+    await expect.poll(() => detail(page).evaluate((el) => el.style.transform)).toBe('');
+    expect(await height(page, detail(page))).toBe(half);
+    await back(page, 1);
+    await expectList(page);
+  });
+
+  test('상세를 미는 도중 화면이 넓어져도 X로 닫힌다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await openPlace(page, 4);
+    await height(page, detail(page));
+    const box = (await detail(page).boundingBox())!;
+    const touch = await finger(page);
+    await touch.down(150, box.y + 24);
+    await touch.move(150, box.y + 70);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(detail(page)).toHaveAttribute('data-docked', 'true');
+    await touch.up();
+    await page.getByTestId('place-info-close').click();
+    await expect(detail(page)).toHaveCount(0);
+  });
+
   test('"일정에서 보기"를 되풀이해도 목록이 뜨고 뒤로 한 번에 나간다', async ({ page }) => {
     await mockApi(page);
     await enter(page);

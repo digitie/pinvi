@@ -1,3 +1,4 @@
+import { coveredBy, expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 import { expect, test, type Locator, type Page } from './fixtures';
 import {
   clickDayRename,
@@ -2297,14 +2298,8 @@ test('여행 지도 묶음을 누르면 패널을 비켜 확대한 뒤 보이는
   await expect(page.locator('.maplibregl-canvas')).toBeFocused();
 });
 
-for (const viewport of [
-  { width: 390, height: 844 },
-  { width: 390, height: 667 },
-  { width: 768, height: 1024 },
-  { width: 1024, height: 768 },
-  { width: 1440, height: 900 },
-]) {
-  test(`바탕지도 중단 안내는 패널, 시트, 장소 수에 가리지 않는다 ${viewport.width}x${viewport.height}`, async ({
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`바탕지도 중단 안내는 여행 상세에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
     page,
   }) => {
     test.skip(
@@ -2313,45 +2308,17 @@ for (const viewport of [
     );
     test.setTimeout(60_000);
     await page.setViewportSize(viewport);
+    await cutBasemap(page);
     await mockTripDetailRoutes(page, TRIP_VIEW);
-    await page.route(
-      (url) => url.hostname === 'api.vworld.kr',
-      (route) => route.fulfill({ status: 503, body: '' }),
-    );
     await page.goto(`/trips/${tripId}`);
-    const notice = page.locator('[data-slot="basemap-notice"]');
-    await expect(notice).toBeVisible({ timeout: 30_000 });
-
-    /** 네 모서리와 가운데를 실제로 누를 수 있는가. 둥근 모서리는 비켜 잰다. */
-    const covered = () =>
-      notice.evaluate((el) => {
-        const parts = [el, el.querySelector('strong')!, ...el.querySelectorAll('button')];
-        return parts.flatMap((part) => {
-          const box = part.getBoundingClientRect();
-          return [
-            [0.5, 0.5],
-            [0.04, 0.15],
-            [0.96, 0.15],
-            [0.04, 0.85],
-            [0.96, 0.85],
-          ].flatMap(([x, y]) => {
-            const top = document.elementFromPoint(box.x + box.width * x!, box.y + box.height * y!);
-            return el.contains(top) ? [] : [`${part.tagName}: ${top?.outerHTML.slice(0, 80)}`];
-          });
-        });
-      });
-    const clear = async (state: string) => {
-      await expect.poll(covered, { message: state }).toEqual([]);
-      if (process.env.CAP)
-        await page.screenshot({
-          path: `${process.env.CAP}/n-${viewport.width}x${viewport.height}-${state}.png`,
-        });
-    };
+    await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 30_000 });
+    const clear = (state: string) =>
+      expectNoticeClear(page, '[data-testid="trip-map-overlay-stack"]', `여행상세-${state}`);
 
     if (viewport.width < 1024) {
       // 목록 시트는 전체 높이로 시작해 지도를 덮는다. 줄이면 안내가 그대로 있다.
       await expect(page.getByRole('button', { name: '패널 줄이기' })).toBeVisible();
-      expect(await covered()).not.toEqual([]);
+      expect(await coveredBy(page)).not.toEqual([]);
       await page.getByRole('button', { name: '패널 줄이기' }).click();
       await clear('절반');
       await page.getByTestId('trip-view-switch').click();

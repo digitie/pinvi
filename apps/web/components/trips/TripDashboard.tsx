@@ -24,6 +24,7 @@ import {
   Save,
   SlidersHorizontal,
 } from 'lucide-react';
+import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -453,6 +454,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
     selectedPoiId,
     setSelectedPoiId,
   } = viewModel;
+  const basemap = useMapBasemap();
   return (
     <section
       className={
@@ -464,19 +466,28 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
     >
       <TripMapView
         apiKey={VWORLD_API_KEY}
+        onBasemapStatus={basemap.onBasemapStatus}
         points={filteredMapPoints}
         selectedPoiId={selectedPoiId}
         onSelectPoi={setSelectedPoiId}
         className="h-[calc(100svh-14rem)] min-h-[520px] lg:h-[calc(100svh-14rem)]"
       />
 
-      <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-2">
-        <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-          {filteredTrips.length}개 여행
-        </span>
-        <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-          {mapLoading ? '장소 불러오는 중' : `${filteredMapPoints.length}개 장소`}
-        </span>
+      {/* 바탕지도 중단 안내는 글자 줄 아래에 둔다. 왼쪽 아래는 고른 장소의 카드 자리다. */}
+      <div className="pointer-events-none absolute left-3 right-16 top-3 z-10">
+        <div className="flex flex-wrap gap-2">
+          <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
+            {filteredTrips.length}개 여행
+          </span>
+          <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
+            {mapLoading ? '장소 불러오는 중' : `${filteredMapPoints.length}개 장소`}
+          </span>
+        </div>
+        {basemap.notice && (
+          <div className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem]">
+            {basemap.notice}
+          </div>
+        )}
       </div>
 
       {(mapError || selectedMapPoint) && (

@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type TouchEvent,
@@ -177,6 +178,11 @@ export interface TripMapViewProps {
    * 받는다. 모바일 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿으므로 스택에 overflow를 두지 않는다.
    */
   overlayTopLeftClassName?: string;
+  /**
+   * 바탕지도 중단 안내를 호출부가 그릴 때 준다(`useMapBasemap`). 없으면 `overlayTopLeft`가 있는 화면은 그 스택 맨 아래,
+   * 나머지는 공용 자리(지도 왼쪽 아래)에 나온다.
+   */
+  onBasemapStatus?: ComponentProps<typeof VWorldMap>['onBasemapStatus'];
   /** 지도 화면이 바뀔 때마다(로드·이동·줌) 그 bbox를 알린다 — 장소 검색 지역 편향의 화면 fallback. */
   onViewportBboxChange?: (bbox: string) => void;
   /**
@@ -350,6 +356,7 @@ function useTripMapViewModel({
   transportLayers = false,
   overlayTopLeft,
   overlayTopLeftClassName = 'pointer-events-none absolute left-2 right-2 top-2 z-10',
+  onBasemapStatus,
   onViewportBboxChange,
   showSelectedPoiPopup = true,
   weatherCardsByPoiId,
@@ -1052,6 +1059,7 @@ function useTripMapViewModel({
     overlayStackRef,
     overlayTopLeft,
     overlayTopLeftClassName,
+    onBasemapStatus,
     points,
     selected,
     selectedFeature,
@@ -1190,6 +1198,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     openCoordinatePoiDialog,
     openTransportDetail,
     overlayTopLeft,
+    onBasemapStatus,
     selectedFeature,
     selectedPoiId,
     setDetailFeature,
@@ -1216,6 +1225,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     },
   );
   const basemap = useMapBasemap();
+  const stackStatus = overlayTopLeft != null ? basemap.onBasemapStatus : undefined;
   const { clustered: clusteredFeaturePoints, single: singleFeaturePoints } = useMemo(
     () => splitUnclustered(featurePoints.filter((point) => point.id !== viewedStation?.id)),
     [featurePoints, viewedStation],
@@ -1279,7 +1289,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
         <MapMarkerSkipLink targetId={markerSkipTargetId} />
         <VWorldMap
-          onBasemapStatus={basemap.onBasemapStatus}
+          onBasemapStatus={onBasemapStatus ?? stackStatus}
           apiKey={apiKey}
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
@@ -1553,7 +1563,7 @@ function TripMapViewView0Part0({
       {/* 공용 자리(지도 왼쪽 아래)는 여행 패널과 목록 시트가 덮는다. 이 스택은 늘 그 밖에 있다. */}
       {basemapNotice && (
         <div
-          className="trip-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
+          className="map-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
           data-map-overlay=""
         >
           {basemapNotice}

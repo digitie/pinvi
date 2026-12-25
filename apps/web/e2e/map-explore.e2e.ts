@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
 
@@ -1079,3 +1080,26 @@ test.describe('분류 줄 입력', () => {
     await expect(place).toHaveAttribute('aria-pressed', 'true');
   });
 });
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`바탕지도 중단 안내는 탐색 지도에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await cutBasemap(page);
+    await mockExploreRoutes(page, [CENTER_FEATURE]);
+    await page.goto('/map');
+    const scope = '[data-testid="feature-map-frame"]';
+    await expectNoticeClear(page, scope, '탐색');
+    const marker = page.locator('.maplibregl-marker.explore-map-marker').first();
+    await marker.getByTestId('circle-place-marker-dot').click();
+    await page.getByRole('button', { name: '상세보기' }).click();
+    await expect(page.locator('[data-slot="detail-sheet"]')).toBeVisible();
+    await expectNoticeClear(page, scope, '탐색-상세');
+  });
+}

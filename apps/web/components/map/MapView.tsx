@@ -118,52 +118,54 @@ export function MapView({
   return (
     <div className={`flex min-h-0 flex-col ${className ?? ''}`} data-testid="trip-map-shell">
       <div className="flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-sm border border-hairline bg-canvas">
-        <div className="relative min-h-0 flex-1">
-          <VWorldMap
-            apiKey={apiKey}
-            center={initialCenter}
-            zoom={initialZoom}
-            layerType="Base"
-            navigation
-            scale
-            geolocate={false}
-            animateCameraChanges
-            onLoad={handleMapLoad}
-            onMoveEnd={handleMoveEnd}
-            onZoomEnd={handleZoomEnd}
-            loadingSkeleton={<MapLoadingSkeleton />}
-            className="h-full min-h-[360px]"
-            unsupportedTileFallback={{ label: 'VWorld tile' }}
-          >
-            <ClusterLayer
-              points={SHELL_POINTS}
-              radius={48}
-              maxZoom={15}
-              renderMarker={(point) => {
-                const shellPoint = point as (typeof SHELL_POINTS)[number];
-                return (
-                  <MakiMarker
-                    key={shellPoint.id}
-                    lngLat={shellPoint.lngLat}
-                    icon={shellPoint.icon}
-                    color={shellPoint.color}
-                    title={shellPoint.title}
-                    selected={shellPoint.id.toString() === selectedPointId}
-                    ariaLabel={shellPoint.title}
-                    onClick={() => setSelectedPointId(shellPoint.id.toString())}
-                  />
-                );
-              }}
-            />
-            {selectedPoint && (
-              <Popup lngLat={selectedPoint.lngLat} maxWidth="240px" closeButton={false}>
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-ink">{selectedPoint.title}</p>
-                  <p className="text-xs text-muted">{formatLngLat(selectedPoint.lngLat)}</p>
-                </div>
-              </Popup>
-            )}
-          </VWorldMap>
+        <div className="relative min-h-[360px] flex-1 max-sm:[--kt-basemap-bottom:5.25rem]">
+          <div className="absolute inset-0">
+            <VWorldMap
+              apiKey={apiKey}
+              center={initialCenter}
+              zoom={initialZoom}
+              layerType="Base"
+              navigation
+              scale
+              geolocate={false}
+              animateCameraChanges
+              onLoad={handleMapLoad}
+              onMoveEnd={handleMoveEnd}
+              onZoomEnd={handleZoomEnd}
+              loadingSkeleton={<MapLoadingSkeleton />}
+              className="h-full w-full"
+              unsupportedTileFallback={{ label: 'VWorld tile' }}
+            >
+              <ClusterLayer
+                points={SHELL_POINTS}
+                radius={48}
+                maxZoom={15}
+                renderMarker={(point) => {
+                  const shellPoint = point as (typeof SHELL_POINTS)[number];
+                  return (
+                    <MakiMarker
+                      key={shellPoint.id}
+                      lngLat={shellPoint.lngLat}
+                      icon={shellPoint.icon}
+                      color={shellPoint.color}
+                      title={shellPoint.title}
+                      selected={shellPoint.id.toString() === selectedPointId}
+                      ariaLabel={shellPoint.title}
+                      onClick={() => setSelectedPointId(shellPoint.id.toString())}
+                    />
+                  );
+                }}
+              />
+              {selectedPoint && (
+                <Popup lngLat={selectedPoint.lngLat} maxWidth="240px" closeButton={false}>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-ink">{selectedPoint.title}</p>
+                    <p className="text-xs text-muted">{formatLngLat(selectedPoint.lngLat)}</p>
+                  </div>
+                </Popup>
+              )}
+            </VWorldMap>
+          </div>
         </div>
       </div>
     </div>
