@@ -724,22 +724,6 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await expectList(page);
   });
 
-  test('상세를 미는 도중 화면이 넓어져도 X로 닫힌다', async ({ page }) => {
-    await mockApi(page);
-    await enter(page);
-    await openPlace(page, 4);
-    await height(page, detail(page));
-    const box = (await detail(page).boundingBox())!;
-    const touch = await finger(page);
-    await touch.down(150, box.y + 24);
-    await touch.move(150, box.y + 70);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(detail(page)).toHaveAttribute('data-docked', 'true');
-    await touch.up();
-    await page.getByTestId('place-info-close').click();
-    await expect(detail(page)).toHaveCount(0);
-  });
-
   test('"일정에서 보기"를 되풀이해도 목록이 뜨고 뒤로 한 번에 나간다', async ({ page }) => {
     await mockApi(page);
     await enter(page);
@@ -1191,5 +1175,29 @@ test.describe('여행 목록 시트와 지도', () => {
     await expectMapOnly(page);
     await back(page, 0);
     await expectLeft(page);
+  });
+});
+
+// 터치가 되는 노트북은 창이 넓어지면 상세가 옆 패널로 바뀐다(휴대폰·태블릿은 폭과 관계없이 시트다).
+test.describe('터치가 되는 노트북', () => {
+  test.use({ isMobile: false, hasTouch: true });
+  test('상세를 미는 도중 화면이 넓어져도 X로 닫힌다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await openPlace(page, 4);
+    await height(page, detail(page));
+    const box = (await detail(page).boundingBox())!;
+    // 터치 흉내는 기기를 손가락만 쓰는 것으로 고정한다. 마우스도 쓰는 노트북이 되게 풀고, 손가락 입력은 CDP로 보낸다.
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    const touch = await finger(page);
+    await touch.down(150, box.y + 24);
+    await touch.move(150, box.y + 70);
+    await expect(detail(page)).toHaveAttribute('data-dragging', '');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(detail(page)).toHaveAttribute('data-docked', 'true');
+    await touch.up();
+    await page.getByTestId('place-info-close').click();
+    await expect(detail(page)).toHaveCount(0);
   });
 });

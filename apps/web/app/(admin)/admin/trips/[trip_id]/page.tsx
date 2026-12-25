@@ -1,6 +1,6 @@
 'use client';
 
-import { useMapBasemap } from '@kor-travel/ui/map-engine';
+import { BasemapPicker, useMapBasemap, type BasemapLayer } from '@kor-travel/ui/map-engine';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -333,7 +333,8 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
 ];
 
 function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
-  const basemap = useMapBasemap();
+  const [layerType, setLayerType] = useState<BasemapLayer>('Base');
+  const basemap = useMapBasemap({ layerType, onLayerChange: setLayerType });
   if (poi.lon == null || poi.lat == null) {
     return (
       <div
@@ -353,57 +354,63 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
     snapshot: poi.feature_snapshot,
   });
   return (
-    <div
-      className="relative h-64 overflow-hidden rounded-sm border border-hairline"
-      data-testid="admin-trip-poi-map"
-    >
-      <VWorldMap
-        apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? ''}
-        center={center}
-        zoom={15}
-        {...basemap.mapProps}
-        navigation
-        scale={false}
-        geolocate={false}
-        animateCameraChanges={false}
-        loadingSkeleton={<MapLoadingSkeleton />}
-        className="h-full min-h-64"
-        unsupportedTileFallback={{ label: 'VWorld tile' }}
+    <div>
+      <div
+        className="relative h-64 overflow-hidden rounded-sm border border-hairline"
+        data-testid="admin-trip-poi-map"
       >
-        <MakiMarker
-          lngLat={center}
-          icon={marker.icon}
-          color={marker.hex}
-          title={title}
-          selected
-          ariaLabel={title}
-        />
-        <Popup lngLat={center} maxWidth="240px" closeButton={false}>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-ink">{title}</p>
-            <p className="text-xs text-muted">
-              {poi.lon.toFixed(5)}, {poi.lat.toFixed(5)}
-            </p>
-          </div>
-        </Popup>
-      </VWorldMap>
-      {process.env.NEXT_PUBLIC_VWORLD_API_KEY ? basemap.controls : null}
-      <div className="sr-only" aria-hidden="true" data-testid="admin-trip-poi-map-marker-legend">
-        <span
-          data-testid="admin-trip-poi-map-marker-style"
-          data-poi-id={poi.attachment_id}
-          data-marker-color={marker.color}
-          data-marker-hex={marker.hex}
-          data-marker-icon={marker.icon}
-          data-marker-source={marker.source}
-          data-marker-selected="true"
-          data-marker-broken={poi.feature_link_broken_at ? 'true' : 'false'}
-          data-marker-category={marker.category ?? ''}
-          data-marker-kind={marker.kind ?? ''}
+        <VWorldMap
+          apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? ''}
+          center={center}
+          zoom={15}
+          {...basemap.mapProps}
+          navigation
+          scale={false}
+          geolocate={false}
+          animateCameraChanges={false}
+          loadingSkeleton={<MapLoadingSkeleton />}
+          className="h-full min-h-64"
+          unsupportedTileFallback={{ label: 'VWorld tile' }}
         >
-          {title}
-        </span>
+          <MakiMarker
+            lngLat={center}
+            icon={marker.icon}
+            color={marker.hex}
+            title={title}
+            selected
+            ariaLabel={title}
+          />
+          <Popup lngLat={center} maxWidth="240px" closeButton={false}>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-ink">{title}</p>
+              <p className="text-xs text-muted">
+                {poi.lon.toFixed(5)}, {poi.lat.toFixed(5)}
+              </p>
+            </div>
+          </Popup>
+        </VWorldMap>
+        {process.env.NEXT_PUBLIC_VWORLD_API_KEY ? (
+          <BasemapPicker value={layerType} onChange={setLayerType} />
+        ) : null}
+        <div className="sr-only" aria-hidden="true" data-testid="admin-trip-poi-map-marker-legend">
+          <span
+            data-testid="admin-trip-poi-map-marker-style"
+            data-poi-id={poi.attachment_id}
+            data-marker-color={marker.color}
+            data-marker-hex={marker.hex}
+            data-marker-icon={marker.icon}
+            data-marker-source={marker.source}
+            data-marker-selected="true"
+            data-marker-broken={poi.feature_link_broken_at ? 'true' : 'false'}
+            data-marker-category={marker.category ?? ''}
+            data-marker-kind={marker.kind ?? ''}
+          >
+            {title}
+          </span>
+        </div>
       </div>
+      {/* 지도가 낮아 팝업과 겹치므로 중단 안내는 지도 아래에 둔다. */}
+      {basemap.notice && <div className="map-basemap-notice mt-2">{basemap.notice}</div>}
     </div>
   );
 }

@@ -69,7 +69,9 @@ function hiddenBehind(page: Page, scope: string) {
 
 /** 안내가 가려지지 않고 `scope` 안의 다른 글자와 단추도 덮지 않는다. */
 export async function expectNoticeClear(page: Page, scope: string, state: string) {
-  await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 30_000 });
+  const notice = page.locator('[data-slot="basemap-notice"]');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await notice.scrollIntoViewIfNeeded();
   await expect.poll(() => coveredBy(page), { message: `${state}: 안내를 덮은 것` }).toEqual([]);
   await expect
     .poll(() => hiddenBehind(page, scope), { message: `${state}: 안내가 덮은 것` })
