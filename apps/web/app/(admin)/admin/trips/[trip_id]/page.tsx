@@ -23,7 +23,7 @@ import type {
 import { Copy, Download, ExternalLink, MapPin, MoveRight, Search, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { redirect, useParams, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 // KTM `src/components/ui/dialog.tsx` 프리미티브로 수렴(T-356) — 이 페이지의 세 모달이 손으로
 // 들고 있던 scrim/`role="dialog"`/`aria-modal`을 공통 Radix가 대신한다.
 import {
@@ -332,6 +332,19 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   },
 ];
 
+/** 이름 창이 핀(높이 73px)을 덮지 않게 한다. 위에 자리가 모자라면 지도가 창을 핀 아래에 놓는다. */
+const POI_POPUP_OFFSET = {
+  bottom: [0, -72],
+  'bottom-left': [0, -72],
+  'bottom-right': [0, -72],
+  center: [0, 0],
+  left: [0, 0],
+  right: [0, 0],
+  top: [0, 0],
+  'top-left': [0, 0],
+  'top-right': [0, 0],
+} satisfies ComponentProps<typeof Popup>['offset'];
+
 function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
   const [layerType, setLayerType] = useState<BasemapLayer>('Base');
   const basemap = useMapBasemap({ layerType, onLayerChange: setLayerType });
@@ -356,7 +369,7 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
   return (
     <div>
       <div
-        className="relative h-64 overflow-hidden rounded-sm border border-hairline"
+        className="relative h-72 overflow-hidden rounded-sm border border-hairline sm:h-64"
         data-testid="admin-trip-poi-map"
       >
         <VWorldMap
@@ -380,9 +393,9 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
             selected
             ariaLabel={title}
           />
-          <Popup lngLat={center} maxWidth="240px" closeButton={false}>
+          <Popup lngLat={center} maxWidth="240px" closeButton={false} offset={POI_POPUP_OFFSET}>
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-ink">{title}</p>
+              <p className="truncate text-sm font-semibold text-ink">{title}</p>
               <p className="text-xs text-muted">
                 {poi.lon.toFixed(5)}, {poi.lat.toFixed(5)}
               </p>
