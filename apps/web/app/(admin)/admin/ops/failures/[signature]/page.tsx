@@ -8,6 +8,7 @@ import { OpsActionHistoryPanel } from '@/components/admin/OpsActionHistoryPanel'
 import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipeline';
 import { OPS_ROUTES } from '@/lib/admin-ops-menu';
 import { failureDetailSchema, runHref, signatureSchema } from '@/lib/admin-ops-pipeline';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 function parseSignature(value: string) {
   try {
@@ -52,7 +53,11 @@ function Detail({ signature }: { signature: string }) {
         meta={query.data?.meta}
         links={{ run: runHref }}
         loading={query.isPending}
-        error={query.isError ? '실패 알림 상세를 불러오지 못했습니다.' : undefined}
+        error={
+          query.isError
+            ? adminFixedErrorText(query.error, '실패 알림 상세를 불러오지 못했습니다.')
+            : undefined
+        }
         onRetry={() => void query.refetch()}
       />
       {item && (

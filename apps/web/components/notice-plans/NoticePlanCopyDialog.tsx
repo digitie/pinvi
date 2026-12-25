@@ -26,6 +26,66 @@ export interface NoticePlanCopyDialogProps {
   onCopyUncertain?: () => void;
 }
 
+function ExistingTripPicker({
+  trips,
+  loading,
+  error,
+  selectedId,
+  onSelect,
+}: {
+  trips: TripResponse[];
+  loading: boolean;
+  /** 받지 못한 것과 여행이 없는 것은 다르다. */
+  error: string | null;
+  selectedId: string | null;
+  onSelect: (tripId: string) => void;
+}) {
+  if (loading) {
+    return (
+      <div className="space-y-2" aria-busy="true" aria-live="polite">
+        <span className="sr-only">여행 목록을 불러오는 중…</span>
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="h-11 animate-pulse rounded-sm bg-surface-soft" />
+        ))}
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
+        <ErrorText>{error}</ErrorText> 창을 닫았다가 다시 열어 주세요.
+      </p>
+    );
+  }
+  if (trips.length === 0) {
+    return (
+      <p className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-muted">
+        추가할 여행이 없습니다. 새 여행으로 만들어 보세요.
+      </p>
+    );
+  }
+  return (
+    <ul className="max-h-48 space-y-1 overflow-auto">
+      {trips.map((trip) => (
+        <li key={trip.trip_id}>
+          <button
+            type="button"
+            onClick={() => onSelect(trip.trip_id)}
+            aria-pressed={selectedId === trip.trip_id}
+            className={
+              selectedId === trip.trip_id
+                ? 'focus-ring block min-h-11 w-full rounded-sm border border-ink bg-surface-soft px-3 py-2 text-left text-sm font-medium text-ink'
+                : 'focus-ring block min-h-11 w-full rounded-sm border border-hairline px-3 py-2 text-left text-sm text-ink hover:bg-surface-soft'
+            }
+          >
+            {trip.title}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function NoticePlanCopyDialog(...args: Parameters<typeof useNoticePlanCopyDialogModel>) {
   const viewModel = useNoticePlanCopyDialogModel(...args);
   if (viewModel.renderBranch === 'render0')
@@ -48,6 +108,7 @@ function useNoticePlanCopyDialogModel({
   });
   const [trips, setTrips] = useState<TripResponse[]>([]);
   const [loadingTrips, setLoadingTrips] = useState(true);
+  const [tripsError, setTripsError] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<NoticePlanCopyResponse | null>(null);
@@ -62,8 +123,9 @@ function useNoticePlanCopyDialogModel({
       .then((items) => {
         if (!cancelled) setTrips(items);
       })
-      .catch(() => {
-        /* 기존 여행 목록 실패는 새 여행 모드로 진행 가능. */
+      .catch((err) => {
+        // 새 여행으로는 계속 진행할 수 있다. 여행이 없는 것과 구별해 알린다.
+        if (!cancelled) setTripsError(publicErrorText(err, '여행 목록을 불러오지 못했습니다.'));
       })
       .finally(() => {
         if (!cancelled) setLoadingTrips(false);
@@ -144,6 +206,7 @@ function useNoticePlanCopyDialogModel({
     footer,
     form,
     loadingTrips,
+    tripsError,
     onClose,
     plan,
     result,
@@ -184,6 +247,7 @@ function NoticePlanCopyDialogSection0_0({
     footer,
     form,
     loadingTrips,
+    tripsError,
     onClose,
     plan,
     result,
@@ -265,36 +329,14 @@ function NoticePlanCopyDialogSection0_0({
                 />
               </div>
             </div>
-          ) : loadingTrips ? (
-            <div className="space-y-2" aria-busy="true" aria-live="polite">
-              <span className="sr-only">여행 목록을 불러오는 중…</span>
-              {[0, 1, 2].map((row) => (
-                <div key={row} className="h-11 animate-pulse rounded-sm bg-surface-soft" />
-              ))}
-            </div>
-          ) : trips.length === 0 ? (
-            <p className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-muted">
-              추가할 여행이 없습니다. 새 여행으로 만들어 보세요.
-            </p>
           ) : (
-            <ul className="max-h-48 space-y-1 overflow-auto">
-              {trips.map((trip) => (
-                <li key={trip.trip_id}>
-                  <button
-                    type="button"
-                    onClick={() => update({ targetTripId: trip.trip_id })}
-                    aria-pressed={form.targetTripId === trip.trip_id}
-                    className={
-                      form.targetTripId === trip.trip_id
-                        ? 'focus-ring block min-h-11 w-full rounded-sm border border-ink bg-surface-soft px-3 py-2 text-left text-sm font-medium text-ink'
-                        : 'focus-ring block min-h-11 w-full rounded-sm border border-hairline px-3 py-2 text-left text-sm text-ink hover:bg-surface-soft'
-                    }
-                  >
-                    {trip.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <ExistingTripPicker
+              trips={trips}
+              loading={loadingTrips}
+              error={tripsError}
+              selectedId={form.targetTripId}
+              onSelect={(targetTripId) => update({ targetTripId })}
+            />
           )}
 
           {error ? (

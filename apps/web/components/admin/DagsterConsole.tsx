@@ -8,6 +8,7 @@ import {
 } from '@kor-travel/ui/ops';
 import { PipelineAccess, usePipelineSnapshot } from './OpsPipeline';
 import { runHref, opsList } from '@/lib/admin-ops-pipeline';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { Button } from '@/components/admin/ui/button';
 
 const catalogSchema = opsList<OpsDagsterCatalog>('locations');
@@ -68,7 +69,11 @@ function Panels({ view }: { view: DagsterView }) {
           data={catalog.data?.data ?? null}
           meta={catalog.data?.meta}
           loading={catalog.isPending}
-          error={catalog.isError ? 'Dagster 카탈로그를 불러오지 못했습니다.' : undefined}
+          error={
+            catalog.isError
+              ? adminFixedErrorText(catalog.error, 'Dagster 카탈로그를 불러오지 못했습니다.')
+              : undefined
+          }
           onRetry={() => void catalog.refetch()}
           links={{ run: runHref }}
         />
@@ -86,7 +91,11 @@ function Panels({ view }: { view: DagsterView }) {
           snapshotVersion={schedules.data?.meta.request_id}
           meta={schedules.data?.meta}
           loading={schedules.isPending}
-          error={schedules.isError ? 'Dagster 스케줄을 불러오지 못했습니다.' : undefined}
+          error={
+            schedules.isError
+              ? adminFixedErrorText(schedules.error, 'Dagster 스케줄을 불러오지 못했습니다.')
+              : undefined
+          }
           onRetry={() => void schedules.refetch()}
           links={{ run: runHref }}
         />

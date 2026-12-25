@@ -1,7 +1,7 @@
 'use client';
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
+import { adminErrorText, adminFixedErrorText } from '@/lib/errorText';
 import {
   StorageObjectList,
   StorageObjectName,
@@ -129,7 +129,12 @@ function useAdminFilesPageModel() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError('파일 정보와 전역 용량 정책을 불러오지 못했습니다. 페이지를 새로고침하세요.');
+          setError(
+            adminFixedErrorText(
+              err,
+              '파일 정보와 전역 용량 정책을 불러오지 못했습니다. 페이지를 새로고침하세요.',
+            ),
+          );
           setListState(storageListState(false, err ?? true));
         }
       });

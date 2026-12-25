@@ -23,7 +23,15 @@ export function opsFailure(error: unknown, signal?: AbortSignal | null): never {
   if (error instanceof ApiError) {
     const concealed = error.status === 404 && error.code === 'RESOURCE_NOT_FOUND';
     if (concealed || error.status === 401 || error.status === 403) adminOpsSession.invalidate();
-    if (concealed) throw new ApiError('SCOPE_DENIED', '운영 콘솔 접근 권한을 확인하세요.', 403);
+    if (concealed)
+      throw new ApiError(
+        'SCOPE_DENIED',
+        '운영 콘솔 접근 권한을 확인하세요.',
+        403,
+        undefined,
+        undefined,
+        error.requestId,
+      );
   }
   throw error;
 }

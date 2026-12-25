@@ -16,7 +16,13 @@ import type {
   TripStatus,
   TripVisibility,
 } from '@pinvi/schemas';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -118,6 +124,48 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
     cell: (trip) => new Date(trip.updated_at).toLocaleString('ko-KR'),
   },
 ];
+
+function OwnerSearchResults({
+  result,
+  onSelect,
+}: {
+  result: Pick<
+    UseQueryResult<{ items: AdminUserSummary[] }>,
+    'data' | 'error' | 'isError' | 'isLoading'
+  >;
+  onSelect: (user: AdminUserSummary) => void;
+}) {
+  return (
+    <div className="mb-4 max-h-40 overflow-auto border-y border-hairline py-2">
+      {result.isLoading && <p className="text-sm text-muted">검색 중…</p>}
+      {result.isError && (
+        <p role="alert" className="text-sm text-error-text">
+          <ErrorText>{adminErrorText(result.error, '소유자를 검색하지 못했습니다.')}</ErrorText>
+        </p>
+      )}
+      {result.data?.items.length === 0 && <p className="text-sm text-muted">검색 결과 없음</p>}
+      <div className="grid grid-cols-1 gap-2" data-testid="admin-trip-owner-results">
+        {result.data?.items.map((user) => (
+          <button
+            key={user.user_id}
+            type="button"
+            onClick={() => onSelect(user)}
+            className="flex items-center justify-between gap-3 rounded-sm border border-hairline px-3 py-2 text-left text-sm"
+            data-testid={`admin-trip-owner-result-${user.user_id}`}
+          >
+            <span className="flex min-w-0 flex-wrap gap-x-2 wrap-anywhere">
+              <span className="min-w-0 font-medium text-ink">
+                {user.nickname ?? user.email_masked}
+              </span>
+              <span className="min-w-0 text-muted">{user.email_masked}</span>
+            </span>
+            <span className="shrink-0 text-xs text-muted">{statusLabel(user.status)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -256,31 +304,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
           </form>
 
           {ownerQuery.length > 0 && (
-            <div className="mb-4 max-h-40 overflow-auto border-y border-hairline py-2">
-              {ownerQueryResult.isLoading && <p className="text-sm text-muted">검색 중…</p>}
-              {ownerQueryResult.data?.items.length === 0 && (
-                <p className="text-sm text-muted">검색 결과 없음</p>
-              )}
-              <div className="grid grid-cols-1 gap-2" data-testid="admin-trip-owner-results">
-                {ownerQueryResult.data?.items.map((user) => (
-                  <button
-                    key={user.user_id}
-                    type="button"
-                    onClick={() => setSelectedOwner(user)}
-                    className="flex items-center justify-between gap-3 rounded-sm border border-hairline px-3 py-2 text-left text-sm"
-                    data-testid={`admin-trip-owner-result-${user.user_id}`}
-                  >
-                    <span className="flex min-w-0 flex-wrap gap-x-2 wrap-anywhere">
-                      <span className="min-w-0 font-medium text-ink">
-                        {user.nickname ?? user.email_masked}
-                      </span>
-                      <span className="min-w-0 text-muted">{user.email_masked}</span>
-                    </span>
-                    <span className="shrink-0 text-xs text-muted">{statusLabel(user.status)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <OwnerSearchResults result={ownerQueryResult} onSelect={setSelectedOwner} />
           )}
 
           {selectedOwner && (

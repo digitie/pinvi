@@ -1,4 +1,5 @@
 'use client';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import './fuel-detail.css';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
@@ -55,6 +56,7 @@ import type {
 } from '@pinvi/schemas';
 import { ChartColumn } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { publicFixedErrorText } from '@/lib/errorText';
 
 const HISTORY_DAYS = 30;
 const HISTORY_ROWS_PER_PRODUCT = 7;
@@ -117,7 +119,7 @@ function Freshness({
 
 function FuelHistory({ featureId }: { featureId: string }) {
   const [history, setHistory] = useState<FuelPriceHistoryResponse | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,13 +127,18 @@ function FuelHistory({ featureId }: { featureId: string }) {
       .fuelPriceHistory(featureId, { days: HISTORY_DAYS }, { signal: controller.signal })
       .then(setHistory)
       .catch((err: unknown) => {
-        if (!isAbortError(err)) setFailed(true);
+        if (!isAbortError(err))
+          setFailed(publicFixedErrorText(err, '가격 추이를 불러오지 못했습니다.'));
       });
     return () => controller.abort();
   }, [featureId]);
 
   if (failed) {
-    return <p className="text-sm text-muted">가격 추이를 불러오지 못했습니다.</p>;
+    return (
+      <p className="text-sm text-muted">
+        <ErrorText>{failed}</ErrorText>
+      </p>
+    );
   }
   if (!history) {
     return <p className="text-sm text-muted">가격 추이 불러오는 중…</p>;
@@ -772,7 +779,7 @@ function useTransportDetailDialogModel({ target, onClose }: TransportDetailDialo
         setError(
           err instanceof ApiError && err.status === 404
             ? '이 항목은 더 이상 제공되지 않습니다.'
-            : '교통 정보를 일시적으로 불러올 수 없습니다.',
+            : publicFixedErrorText(err, '교통 정보를 일시적으로 불러올 수 없습니다.'),
         );
       });
     return () => controller.abort();

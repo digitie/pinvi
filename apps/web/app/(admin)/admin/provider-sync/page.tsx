@@ -2,7 +2,7 @@
 
 import { withRequestId } from '@kor-travel/ui/request-id';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
+import { adminErrorText, adminFixedErrorText } from '@/lib/errorText';
 import { MapEtlSummary } from '@/components/admin/MapEtlSummary';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
@@ -727,7 +727,12 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         .filter((reconciliationJobId) => reconciliationByJobId.get(reconciliationJobId)?.isError)
         .map((reconciliationJobId) => (
           <div key={reconciliationJobId} data-reconciliation-job-id={reconciliationJobId}>
-            <ErrorBox message="취소 결과 상세 조회에 실패했습니다. 안전을 위해 재시도는 계속 잠겨 있습니다." />
+            <ErrorBox
+              message={adminFixedErrorText(
+                reconciliationByJobId.get(reconciliationJobId)?.error,
+                '취소 결과 상세 조회에 실패했습니다. 안전을 위해 재시도는 계속 잠겨 있습니다.',
+              )}
+            />
           </div>
         ))}
 

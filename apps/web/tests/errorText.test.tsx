@@ -2,7 +2,12 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { ApiError } from '@pinvi/api-client';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { adminErrorText, publicErrorText } from '@/lib/errorText';
+import {
+  adminErrorText,
+  adminFixedErrorText,
+  publicErrorText,
+  publicFixedErrorText,
+} from '@/lib/errorText';
 
 const error = (status: number, requestId?: string) =>
   new ApiError('ANY', '처리하지 못했습니다.', status, undefined, undefined, requestId);
@@ -20,6 +25,14 @@ describe('오류 문구의 요청 번호', () => {
       '처리하지 못했습니다. (요청 번호 req-1)',
     );
     expect(publicErrorText(error(422, 'req-1'), '실패')).toBe('처리하지 못했습니다.');
+  });
+
+  it('문구가 정해진 오류에는 서버 문장 대신 번호만 붙인다', () => {
+    expect(adminFixedErrorText(error(403, 'req-1'), '실패')).toBe('실패 (요청 번호 req-1)');
+    expect(adminFixedErrorText(new Error('boom'), '실패')).toBe('실패');
+    expect(publicFixedErrorText(error(502, 'req-1'), '실패')).toBe('실패 (요청 번호 req-1)');
+    expect(publicFixedErrorText(error(429, 'req-1'), '실패')).toBe('실패');
+    expect(publicFixedErrorText(new Error('boom'), '실패')).toBe('실패');
   });
 
   it('번호가 없거나 모양이 이상하면 문구만 주고, 서버 응답이 아니면 정한 문구를 준다', () => {

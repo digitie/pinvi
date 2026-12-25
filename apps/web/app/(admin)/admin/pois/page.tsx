@@ -357,6 +357,13 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
           {tripQuery.length > 0 && (
             <div className="mb-4 max-h-40 overflow-auto border-y border-hairline py-2">
               {tripQueryResult.isLoading && <p className="text-sm text-muted">검색 중…</p>}
+              {tripQueryResult.isError && (
+                <p role="alert" className="text-sm text-error-text">
+                  <ErrorText>
+                    {adminErrorText(tripQueryResult.error, '여행계획을 검색하지 못했습니다.')}
+                  </ErrorText>
+                </p>
+              )}
               {tripQueryResult.data?.items.length === 0 && (
                 <p className="text-sm text-muted">검색 결과 없음</p>
               )}

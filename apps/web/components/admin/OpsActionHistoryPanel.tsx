@@ -4,6 +4,7 @@ import { ActionHistory } from '@kor-travel/ui/ops';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { fetchActionHistory } from '@/lib/admin-ops';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { usePipelineAccess } from '@/components/admin/OpsPipeline';
 
 const PAGE_SIZE = 20;
@@ -37,7 +38,11 @@ export function OpsActionHistoryPanel({
         items={page?.items ?? null}
         meta={page?.meta}
         loading={query.isPending}
-        error={query.isError ? '동작 이력을 불러오지 못했습니다.' : undefined}
+        error={
+          query.isError
+            ? adminFixedErrorText(query.error, '동작 이력을 불러오지 못했습니다.')
+            : undefined
+        }
         onRetry={() => void query.refetch()}
         resolve={resolve}
         onResolved={() => void query.refetch()}

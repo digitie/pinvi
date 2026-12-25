@@ -21,7 +21,7 @@
 // (결론 헤더 · attempt 목록 · 모바일 카드 · 테이블 status 컬럼)과 그 순서·정렬 키.
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
+import { adminErrorText, adminFixedErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { useServerSort } from '@/lib/admin/use-server-sort';
@@ -179,10 +179,12 @@ function LoadingState({ label }: { label: string }) {
   );
 }
 
-function DetailError({ onRetry }: { onRetry: () => void }) {
+function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div role="alert" className="space-y-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      <p>증거 상세를 불러오지 못했습니다.</p>
+      <p>
+        <ErrorText>{adminFixedErrorText(error, '증거 상세를 불러오지 못했습니다.')}</ErrorText>
+      </p>
       <Button
         type="button"
         variant="secondary"
@@ -883,7 +885,7 @@ function AdminFeatureReferenceReconciliationsPageSection0_0({
           {detailQuery.isLoading ? (
             <LoadingState label="증거 상세를 불러오는 중입니다." />
           ) : detailQuery.isError ? (
-            <DetailError onRetry={() => void detailQuery.refetch()} />
+            <DetailError error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />
           ) : detailQuery.data ? (
             <EvidenceDetail detail={detailQuery.data} boundaryRef={detailInitialFocusRef} />
           ) : null}

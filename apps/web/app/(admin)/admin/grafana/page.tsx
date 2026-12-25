@@ -12,6 +12,7 @@ import { ApiError, adminApi } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 type GrafanaHealthStatus = 'checking' | 'ok' | 'degraded' | 'denied';
 
@@ -82,7 +83,7 @@ export default function AdminGrafanaPage() {
           setHealthStatus('denied');
           return;
         }
-        setHealthMessage('Grafana health 확인 필요');
+        setHealthMessage(adminFixedErrorText(error, 'Grafana health 확인 필요'));
         setHealthStatus('degraded');
       });
     return () => controller.abort();

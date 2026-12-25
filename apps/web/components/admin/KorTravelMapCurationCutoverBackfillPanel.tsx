@@ -9,6 +9,7 @@ import type { KorTravelMapCurationCutoverBackfillResponse } from '@pinvi/schemas
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -201,7 +202,12 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0({
 
       {preflightQuery.isError && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          사전 점검을 읽지 못했습니다. canonical backfill은 시작하지 않았습니다.
+          <ErrorText>
+            {adminFixedErrorText(
+              preflightQuery.error,
+              '사전 점검을 읽지 못했습니다. canonical backfill은 시작하지 않았습니다.',
+            )}
+          </ErrorText>
         </p>
       )}
       {preflight && (

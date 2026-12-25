@@ -31,6 +31,8 @@ export default function MyFilesPage() {
   const [items, setItems] = useState<AttachmentLibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  /** 한 번이라도 목록을 받았는가. 받기 전의 실패를 "파일 없음"으로 보이지 않는다. */
+  const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AttachmentLibraryItem | null>(null);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
@@ -41,6 +43,7 @@ export default function MyFilesPage() {
     const page = await authApi(apiClient).listFiles({ limit: 100 });
     setItems(page.items);
     setTotal(page.total);
+    setLoaded(true);
   };
 
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function MyFilesPage() {
       <div>
         <h1 className="text-2xl font-bold text-ink">파일</h1>
         <p className="mt-1 text-sm text-muted">
-          {total.toLocaleString('ko-KR')}개
+          {loaded || loading ? `${total.toLocaleString('ko-KR')}개` : '개수를 확인하지 못했습니다'}
           {!loading && total > items.length
             ? ` · 최근 ${items.length.toLocaleString('ko-KR')}개 표시`
             : ''}
@@ -159,7 +162,7 @@ export default function MyFilesPage() {
             ))}
           </ul>
         </div>
-      ) : items.length === 0 ? (
+      ) : !loaded ? null : items.length === 0 ? (
         <div className="rounded-sm border border-hairline bg-canvas p-6">
           <p className="text-sm font-semibold text-ink">업로드한 파일이 없습니다.</p>
           <p className="mt-1 text-sm text-muted">

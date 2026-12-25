@@ -1,6 +1,6 @@
 'use client';
 
-import { publicErrorText } from '@/lib/errorText';
+import { publicErrorText, publicFixedErrorText } from '@/lib/errorText';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
@@ -161,13 +161,13 @@ export default function LoginPage() {
           }
         }
         setOauthProviders(next);
-      } catch {
+      } catch (err) {
         if (active) {
           setOauthError(
             (current) =>
               current ??
               readOAuthErrorFromLocation(window.location.search) ??
-              '소셜 로그인 상태를 불러오지 못했습니다.',
+              publicFixedErrorText(err, '소셜 로그인 상태를 불러오지 못했습니다.'),
           );
         }
       } finally {
@@ -236,8 +236,10 @@ export default function LoginPage() {
     try {
       await authApi(apiClient).resendVerification({ email: unverifiedEmail });
       setResendNotice('인증 메일을 보냈어요. 메일함(스팸함)을 확인해 주세요.');
-    } catch {
-      setResendNotice('재발송에 실패했어요. 잠시 후 다시 시도해 주세요.');
+    } catch (err) {
+      setResendNotice(
+        publicFixedErrorText(err, '재발송에 실패했어요. 잠시 후 다시 시도해 주세요.'),
+      );
     } finally {
       setResendLoading(false);
     }
@@ -334,7 +336,7 @@ export default function LoginPage() {
                 role="status"
                 data-testid="resend-verification-notice"
               >
-                {resendNotice}
+                <ErrorText>{resendNotice}</ErrorText>
               </p>
             )}
           </div>
