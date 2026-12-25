@@ -563,7 +563,7 @@ async def features_in_bounds(
     _current_user: CurrentUserId,
     client: KorTravelMapHttpClientDep,
     forest: OptionalDirectPlacesDep,
-    bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
+    bbox: Annotated[str, Query(description="min_lon,min_lat,max_lon,max_lat")],
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     kinds: Annotated[list[FeatureKind] | None, Query()] = None,
     category_groups: Annotated[

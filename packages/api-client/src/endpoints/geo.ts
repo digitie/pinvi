@@ -40,7 +40,7 @@ export const geoApi = (client: ApiClient) => ({
       limit?: number;
       lat?: number;
       lon?: number;
-      /** 지역 편향 `lng_min,lat_min,lng_max,lat_max` — 범위 안을 먼저, 밖은 뒤에(필터 아님). */
+      /** 지역 편향 `min_lon,min_lat,max_lon,max_lat` — 범위 안을 먼저, 밖은 뒤에(필터 아님). */
       bbox?: string | null;
     },
     opts?: { signal?: AbortSignal },

@@ -36,6 +36,7 @@ from app.clients.naver_local import naver_local_client_lifespan
 from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
+from app.core.openapi import install_openapi
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
 from app.middleware.admin_proxy import AdminProxyMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
@@ -194,3 +195,4 @@ if settings.pinvi_prometheus_metrics_enabled:
     )
 
 app.include_router(api_router)
+install_openapi(app)

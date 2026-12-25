@@ -27,7 +27,7 @@
 
 | query    | 필수 | 설명                                                        |
 | -------- | ---- | ----------------------------------------------------------- |
-| `bbox`   | ✓    | `lng_min,lat_min,lng_max,lat_max` (`/features/in-bounds`와 같음) |
+| `bbox`   | ✓    | `min_lon,min_lat,max_lon,max_lat` (`/features/in-bounds`와 같음) |
 | `zoom`   | ✓    | 5~19                                                        |
 | `layers` |      | 쉼표 구분 또는 반복. 생략하면 전부. 모르는 값은 400          |
 | `limit`  |      | 레이어당 1~500, 기본 200                                    |

@@ -14,8 +14,9 @@ def test_openapi_snapshot(tmp_path: Path) -> None:
     schema = json.loads(snapshot.read_text(encoding="utf-8"))
     assert schema["paths"] and not schema.get("servers")
     models = schema["components"]["schemas"]
-    assert set(models["ValidationError"]["properties"]) == {"loc", "msg", "type"}
-    assert set(models["HTTPValidationError"]["properties"]) == {"error"}
+    # 자동으로 붙는 422 모양은 실제 응답과 다르다(공용 규약 N1).
+    assert not {"HTTPValidationError", "ValidationError"} & set(models)
+    assert "HTTPValidationError" not in snapshot.read_text(encoding="utf-8")
     subprocess.run(command, cwd=tmp_path, check=True)  # noqa: S603 - 고정 로컬 CLI
     changed = tmp_path / "changed.json"
     changed.write_text("{}", encoding="utf-8")

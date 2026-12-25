@@ -28,7 +28,7 @@ GET /weather/markers-in-bounds?bbox=126.9,37.4,127.1,37.6&zoom=10&limit=100
 Cookie: pinvi_access=...
 ```
 
-- `bbox`: `lng_min,lat_min,lng_max,lat_max` (EPSG:4326)
+- `bbox`: `min_lon,min_lat,max_lon,max_lat` (EPSG:4326)
 - zoom은 5~19다. 8 미만에서는 빈 목록을 반환한다.
 - limit은 기본 100, 최대 100이다.
 

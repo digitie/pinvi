@@ -20,7 +20,7 @@ MAX_ZOOM: int = 19
 
 
 def parse_bbox(bbox_str: str) -> BBox:
-    """`lng_min,lat_min,lng_max,lat_max` → `BBox`."""
+    """`min_lon,min_lat,max_lon,max_lat` → `BBox`."""
     nums = parse_bbox_numbers(bbox_str)
     if nums[0] > nums[2] or nums[1] > nums[3]:
         raise HTTPException(
@@ -37,14 +37,14 @@ def parse_bbox(bbox_str: str) -> BBox:
 
 
 def parse_bbox_numbers(bbox_str: str) -> tuple[float, float, float, float]:
-    """`lng_min,lat_min,lng_max,lat_max` → 유한한 float 4개(형식 오류는 400). 범위 검사는 호출부 몫."""
+    """`min_lon,min_lat,max_lon,max_lat` → 유한한 float 4개(형식 오류는 400). 범위 검사는 호출부 몫."""
     parts = bbox_str.split(",")
     if len(parts) != 4:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
                 "code": "VALIDATION_ERROR",
-                "message": "bbox 는 'lng_min,lat_min,lng_max,lat_max' 형식이어야 합니다.",
+                "message": "bbox 는 'min_lon,min_lat,max_lon,max_lat' 형식이어야 합니다.",
             },
         )
     try:

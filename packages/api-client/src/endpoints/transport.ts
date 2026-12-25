@@ -66,7 +66,7 @@ export const transportApi = (client: ApiClient) => ({
       signal: opts?.signal,
     }),
 
-  /** bbox format: `lng_min,lat_min,lng_max,lat_max` — `featureApi.inBounds`와 같다. */
+  /** bbox format: `min_lon,min_lat,max_lon,max_lat` — `featureApi.inBounds`와 같다. */
   markersInBounds: (
     params: { bbox: string; zoom: number; layers: TransportLayer[]; limit?: number },
     opts?: { signal?: AbortSignal },

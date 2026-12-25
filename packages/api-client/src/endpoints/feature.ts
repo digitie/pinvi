@@ -17,7 +17,7 @@ import type { FeatureKind, FeatureRequestCreate } from '@pinvi/schemas';
 export const featureApi = (client: ApiClient) => ({
   /**
    * viewport 내 feature + cluster 응답. zoom별 라이브러리 측 클러스터링.
-   * bbox format: `lng_min,lat_min,lng_max,lat_max`.
+   * bbox format: `min_lon,min_lat,max_lon,max_lat`.
    */
   inBounds: (
     params: {

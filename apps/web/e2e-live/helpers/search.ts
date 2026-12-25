@@ -73,7 +73,7 @@ export interface SearchOutcome {
   rows: SearchRow[];
   degraded: string[];
   elapsedMs: number;
-  /** `bbox` query param the web sent (`lng_min,lat_min,lng_max,lat_max`) or null. */
+  /** `bbox` query param the web sent (`min_lon,min_lat,max_lon,max_lat`) or null. */
   bbox: [number, number, number, number] | null;
   requestUrl: string;
 }

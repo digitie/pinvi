@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.api.login_attempts import authenticate_login
 from app.core.deps import CurrentUserId, DbSession
 from app.core.errors import build_error
+from app.core.openapi import USER_LOGOUT, USER_REFRESH, declares_security
 from app.core.session_cookies import clear_session_cookies, set_session_cookies
 from app.models.oauth_identity import UserOAuthIdentity
 from app.models.user import User
@@ -297,6 +298,7 @@ async def login(
 
 
 @router.post("/refresh", response_model=Envelope[AuthUser])
+@declares_security(USER_REFRESH)
 async def refresh_session(
     response: Response,
     request: Request,
@@ -335,6 +337,7 @@ async def refresh_session(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@declares_security(USER_LOGOUT)
 async def logout(
     response: Response,
     db: DbSession,

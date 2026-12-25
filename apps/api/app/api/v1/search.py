@@ -168,7 +168,7 @@ async def unified_search(
         Query(
             max_length=100,
             description=(
-                "지역 편향 `lng_min,lat_min,lng_max,lat_max` — 여행 장소 범위 또는 지금 지도 화면(웹은 "
+                "지역 편향 `min_lon,min_lat,max_lon,max_lat` — 여행 장소 범위 또는 지금 지도 화면(웹은 "
                 "소수 2자리로 거칠게 보낸다). Map `/v1/features/search`에 bbox로 넘겨 Map이 일치 단계 안에서만 "
                 "범위 안을 앞에 둔다(필터 아님 — 범위 밖 이름 일치는 범위 안 유사도만 결과보다 앞). 외부 provider(Kakao/Naver)에는 보내지 않는다. 탐색 지도 화면은 동의 후 "
                 "기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다."

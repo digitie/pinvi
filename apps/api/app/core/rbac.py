@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.deps import DbSession
+from app.core.openapi import ADMIN, ADMIN_WEB, declares_security
 from app.db import session as db_session
 from app.models.admin_account import AdminAccount
 
@@ -56,6 +57,7 @@ def _from_admin_web(request: Request) -> bool:
     return getattr(request.state, "admin_proxy", False) is True
 
 
+@declares_security(ADMIN_WEB)
 def require_admin_web(request: Request) -> None:
     """관리 화면의 웹 서버가 계정 없이 스스로 보낸 요청(목록 맞추기, 로그인 기록)만 받는다."""
     if not _from_admin_web(request) or request.state.admin_id is not None:
@@ -65,6 +67,7 @@ def require_admin_web(request: Request) -> None:
 def require_role(*allowed: AdminRole) -> Callable[[Request, DbSession], Awaitable[AdminActor]]:
     """`require_role("admin")` / `require_role("admin", "operator")` 등 사용."""
 
+    @declares_security(ADMIN)
     async def dependency(request: Request, db: DbSession) -> AdminActor:
         admin_id: uuid.UUID | None = getattr(request.state, "admin_id", None)
         if not _from_admin_web(request) or admin_id is None:

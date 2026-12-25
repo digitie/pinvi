@@ -107,7 +107,7 @@ GET /features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=12&kinds=event&category_
 Cookie: pinvi_access=...
 ```
 
-- `bbox`: `lng_min,lat_min,lng_max,lat_max` (EPSG:4326)
+- `bbox`: `min_lon,min_lat,max_lon,max_lat` (EPSG:4326)
 - `zoom`: 5~19 (`apps/api/app/api/v1/features.py`와
   `packages/schemas/src/feature.ts` 기준. Satellite/Hybrid는 z18까지)
 - `kinds`: `place,event,notice,price,weather,route,area` 중 반복 파라미터 (`kinds=a&kinds=b`)
@@ -373,7 +373,7 @@ Cookie: pinvi_access=...
 ```
 
 - `q`: 2자 이상
-- `bbox` (선택): bias용 bbox (`lng_min,lat_min,lng_max,lat_max`)
+- `bbox` (선택): bias용 bbox (`min_lon,min_lat,max_lon,max_lat`)
 - `kinds` (선택): `place,event,notice,price,weather,route,area`
 - `limit`: 기본 50, 최대 200
 

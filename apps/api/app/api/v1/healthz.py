@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -10,6 +12,7 @@ from kortravelcommon.health import ProbeFailure, bounded_probe, liveness, readin
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import __version__
 from app.core.config import settings
 from app.core.deps import get_db
 from app.models.cache_target_sync import (
@@ -24,6 +27,8 @@ from app.schemas.health import (
     FeatureReferenceReconciliationHealthResponse,
     HealthDbResponse,
     HealthResponse,
+    ReadinessResponse,
+    VersionResponse,
 )
 
 router = APIRouter(tags=["health"])
@@ -49,6 +54,36 @@ async def health_db(
             },
         )
     return HealthDbResponse(latency_ms=int(probe.latency_ms))
+
+
+@router.get(
+    "/readyz", response_model=ReadinessResponse, responses={503: {"model": ReadinessResponse}}
+)
+async def readyz(db: Annotated[AsyncSession, Depends(get_db)]) -> JSONResponse:
+    """요청을 받을 준비가 됐는지. DB에 닿지 않으면 503이다."""
+    probe = await bounded_probe(lambda: db.execute(text("SELECT 1")))
+    ready = not isinstance(probe, ProbeFailure)
+    if isinstance(probe, ProbeFailure):
+        state = "timeout" if probe.error_type == "TimeoutError" else "failed"
+    else:
+        state = "ok"
+    body = ReadinessResponse.model_validate(
+        {
+            "status": "ok" if ready else "degraded",
+            "ready": ready,
+            "components": [{"name": "db", "status": state, "latency_ms": probe.latency_ms}],
+        }
+    )
+    return JSONResponse(status_code=readiness_status_code(ready), content=body.model_dump())
+
+
+@router.get("/version", response_model=VersionResponse)
+async def version() -> VersionResponse:
+    """이미지에 적힌 커밋. 이미지 밖에서 돌면 `commit`은 비어 있다."""
+    revision = os.environ.get("PINVI_SOURCE_REVISION", "")
+    return VersionResponse(
+        version=__version__, commit=revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None
+    )
 
 
 @router.get(

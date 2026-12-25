@@ -1101,6 +1101,8 @@ class Settings(BaseSettings):
         default_factory=lambda: [
             "/health",
             "/health/db",
+            "/readyz",
+            "/version",
             "/metrics",
             "/docs",
             "/redoc",
@@ -1144,6 +1146,8 @@ class Settings(BaseSettings):
         default_factory=lambda: [
             "/health",
             "/health/db",
+            "/readyz",
+            "/version",
             "/metrics",
             "/docs",
             "/redoc",

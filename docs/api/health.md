@@ -74,6 +74,21 @@ GET /health/external
 - `kakao_map`: SDK 로드 가능 여부는 클라이언트 측 (서버는 X)
 - 각 의존이 down이어도 본 endpoint 자체는 `200`. 개별 status에 `error` 명시
 
+### 1.6 `GET /readyz`
+
+요청을 받을 준비가 됐는지. 지금은 DB만 본다. `/health/db`와 달리 성공과 실패의 본문 모양이 같다.
+
+- 정상 → `200` + `{"status": "ok", "ready": true, "components": [{"name": "db", "status": "ok", "latency_ms": 4.1}]}`
+- 아니면 → `503` + `status`는 `degraded`, `ready`는 `false`, 구성 요소의 `status`는 `failed`나 `timeout`
+
+### 1.7 `GET /version`
+
+앱의 버전과 이미지를 만든 커밋. 이미지 밖에서 돌면 `commit`은 `null`이다.
+
+```jsonc
+{ "service": "pinvi-api", "version": "1.0.0", "commit": "0123456789abcdef0123456789abcdef01234567" }
+```
+
 ## 2. Uptime 모니터링
 
 UptimeRobot 또는 Better Stack이 `/health`를 5분 주기로 외부에서 ping. 운영 환경
