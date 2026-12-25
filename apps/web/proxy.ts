@@ -28,11 +28,11 @@ export async function proxy(request: NextRequest) {
     case 'gate':
       return (await adminPageGate(request)) ?? NextResponse.next();
     case 'admin-home':
-      // 앞단 뒤에서는 요청 주소가 공개 주소와 다르다. 상대 경로로 보낸다.
+      // Next는 전체 주소만 받고, 같은 주소의 이동은 상대 경로로 바꿔 보낸다.
       return page
-        ? new NextResponse(null, {
+        ? NextResponse.redirect(new URL('/admin', request.url), {
             status: 307,
-            headers: { 'cache-control': 'no-store', location: '/admin' },
+            headers: { 'cache-control': 'no-store' },
           })
         : missing();
     case 'moved':

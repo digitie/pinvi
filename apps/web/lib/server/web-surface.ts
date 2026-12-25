@@ -20,7 +20,7 @@ function isOrigin(value: string): boolean {
 }
 
 /**
- * 설정을 읽는다. 잘못된 설정은 던진다. `instrumentation.ts`가 시작할 때 불러 서버를 띄우지 않는다.
+ * 설정을 읽는다. 잘못된 설정은 던진다. 시작할 때는 `require-web-surface.ts`가 서버를 끝낸다.
  * 계정 저장소는 한 서버만 연다. 그래서 공개 웹에 관리자 값이 남아 있으면 거절한다.
  */
 export function readWebSurface(env: Env = process.env): {

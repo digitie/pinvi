@@ -61,7 +61,7 @@ it('공개 웹은 옛 관리 화면 주소를 새 주소의 같은 화면으로 
 
 it('관리 웹은 관리 화면만 연다', async () => {
   const home = await open('admin', '/');
-  expect([home.status, home.headers.get('location')]).toEqual([307, '/admin']);
+  expect([home.status, home.headers.get('location')]).toEqual([307, `${PUBLIC}/admin`]);
   for (const path of ['/admin/login', '/api/auth/login', '/api/health']) {
     expect(passed(await open('admin', path)), path).toBe(true);
   }
