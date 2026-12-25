@@ -219,6 +219,9 @@ jobs:
           # Manager처럼 이미지 안에서 비밀번호 저장소를 만들고 그 저장소로 로그인한다.
           docker run --rm -i --network none --workdir /app --entrypoint node "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" \
             --input-type=module < apps/web/scripts/check-admin-image.mjs
+          # 같은 이미지가 공개 웹과 관리 웹으로 나뉘어 정해진 화면만 여는지 본다.
+          docker run --rm -i --network none --workdir /app --entrypoint node "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" \
+            --input-type=module < apps/web/scripts/check-web-surfaces.mjs
           # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx만 통과시킨다(3xx도 실패).
           answers() {
             for _ in $(seq 1 60); do
