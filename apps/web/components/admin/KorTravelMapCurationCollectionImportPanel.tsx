@@ -206,7 +206,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
               type="button"
               className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold"
               onClick={() => importMutation.mutate({ commandKey: idempotencyKey })}
-              disabled={importMutation.isPending}
+              {...pendingProps(importMutation.isPending)}
               data-testid="admin-notice-canonical-import-retry"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />

@@ -248,7 +248,7 @@ function CalculationStatus({
       )}
       {loading && (
         <p role="status" className="flex items-center gap-2 py-8 text-base text-ink">
-          <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden="true" />
+          <Loader2 className="size-5 animate-spin" aria-hidden="true" />
           짧은 순서를 찾는 중…
         </p>
       )}

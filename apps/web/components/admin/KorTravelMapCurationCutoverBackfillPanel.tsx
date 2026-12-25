@@ -321,7 +321,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0Part1({
             type="button"
             className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold"
             onClick={() => backfillMutation.mutate({ commandKey: idempotencyKey })}
-            disabled={backfillMutation.isPending}
+            {...pendingProps(backfillMutation.isPending)}
             data-testid="admin-notice-cutover-backfill-retry"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />

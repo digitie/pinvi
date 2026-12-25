@@ -1871,7 +1871,7 @@ function TripDetailView0() {
       role="status"
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas text-sm text-muted"
     >
-      <Loader2 className="size-6 text-primary motion-safe:animate-spin" aria-hidden="true" />
+      <Loader2 className="size-6 text-primary animate-spin" aria-hidden="true" />
       지도를 불러오는 중…
     </div>
   );
@@ -2845,7 +2845,7 @@ function TripDayHeading({
             onChange={() => toggleDayVisibility(day.day_index)}
             disabled={visible && visibleLayerCount <= 1}
             aria-label={`${dayLabel} 지도 표시`}
-            className="mt-3.5 h-5 w-5 shrink-0 rounded border-hairline text-primary focus:ring-primary"
+            className="mt-3.5 h-5 w-5 shrink-0 rounded border-muted text-primary focus:ring-primary"
           />
           <div className="min-w-0 flex-1">
             {/* 글자를 키워 날짜 옆에 자리가 없으면 버튼들이 아랫줄로 내려간다. */}

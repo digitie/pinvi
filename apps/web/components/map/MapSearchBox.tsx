@@ -57,7 +57,7 @@ const VARIANT_LOOK: Record<
     list: 'mt-1 max-h-64 overflow-auto rounded-sm border border-hairline bg-canvas shadow-card',
   },
   floating: {
-    form: 'flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-canvas pr-0.5 pl-4 shadow-card focus-within:border-ink',
+    form: 'flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-canvas pr-0.5 pl-4 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
     icon: 'size-5 shrink-0 text-ink',
     input:
       'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden placeholder:text-muted',
