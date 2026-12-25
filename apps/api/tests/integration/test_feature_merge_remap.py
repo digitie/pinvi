@@ -339,3 +339,41 @@ async def test_command_checks_reviewed_rows_before_commit(
     assert await _snapshot(session_factory, case) == moved
     result = await command._run(args(expect_rows=4), None)
     assert result["restored_rows"] == 4
+    assert command.nothing_to_roll_back(result) is None
+    again = await command._run(args(expect_rows=4), None)
+    assert "이미 앞 값" in (command.nothing_to_roll_back(again) or "")
+
+
+async def test_chained_moves_roll_back_from_the_last_one(
+    session_factory: Factory, case: Case
+) -> None:
+    before = await _snapshot(session_factory, case)
+    first = await _move(session_factory, case, apply=True)
+    pairs = parse_merge_pairs(case.raw())
+    chained = type(pairs)(
+        pairs={case.new: case.other},
+        ambiguous=frozenset(),
+        retired=frozenset({case.new}),
+        sha256=pairs.sha256,
+        generated_at=None,
+    )
+    async with session_factory() as db:
+        second = await run_rest_area_identity_remap(
+            db,
+            chained,
+            apply=True,
+            actor_user_id=case.admin,
+            access_reason="시험",
+            profile=MERGE_PROFILE,
+        )
+        await db.commit()
+    assert first.request_id is not None and second.request_id is not None
+
+    # 먼저 옮긴 것부터 되돌리면 모두 다른 장소를 가리켜 아무것도 바뀌지 않는다. 명령은 이를 알린다.
+    wrong = await _undo(session_factory, case, first.request_id, apply=False)
+    assert wrong.counts["moved_on"] == wrong.recorded_rows == 4
+    assert "나중 것부터" in (command.nothing_to_roll_back(wrong.as_dict()) or "")
+
+    await _undo(session_factory, case, second.request_id, apply=True)
+    await _undo(session_factory, case, first.request_id, apply=True)
+    assert await _snapshot(session_factory, case) == before

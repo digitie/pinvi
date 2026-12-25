@@ -9,6 +9,7 @@
         --expect-rows <recorded_rows> --actor-user-id <관리자 UUID> --access-reason "<사유>"
 
 모두 한 transaction이다. 출력은 JSON 한 개이고, 멈추면 종료 코드 2이며 아무것도 바꾸지 않는다.
+되돌릴 항목이 하나도 없으면 JSON을 낸 뒤 까닭을 알리고 종료 코드 3으로 끝난다.
 """
 
 from __future__ import annotations
@@ -37,6 +38,18 @@ from app.services.rest_area_identity_remap import (
 
 class ExpectationError(ValueError):
     """검토한 값과 다르다."""
+
+
+def nothing_to_roll_back(result: dict[str, Any]) -> str | None:
+    """되돌릴 항목이 하나도 없을 때의 안내. 있으면 ``None``."""
+    if result["restorable"] or result["edited"]:
+        return None
+    if result["already_restored"] == result["recorded_rows"]:
+        return "되돌릴 것이 없습니다: 모두 이미 앞 값입니다."
+    return (
+        "되돌릴 것이 없습니다: 다른 장소로 바뀌었거나 지운 항목뿐입니다. "
+        "이어서 옮긴 실행이 있으면 나중 것부터 되돌리세요."
+    )
 
 
 async def _run(args: argparse.Namespace, pairs: RestAreaPairs | None) -> dict[str, Any]:
@@ -111,6 +124,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"멈춤: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    if args.rollback and (notice := nothing_to_roll_back(result)):
+        print(notice, file=sys.stderr)
+        return 3
     return 0
 
 

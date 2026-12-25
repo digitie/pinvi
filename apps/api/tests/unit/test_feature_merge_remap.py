@@ -11,7 +11,12 @@ from typing import Any
 import pytest
 
 import app.commands.feature_merge_remap as command
-from app.services.feature_merge_remap import MERGE_PAIRS_FORMAT, parse_merge_pairs
+from app.services.feature_merge_remap import (
+    MERGE_PAIRS_FORMAT,
+    MergeRollbackReport,
+    RollbackOutcome,
+    parse_merge_pairs,
+)
 from app.services.rest_area_identity_remap import RestAreaPairsFileError
 
 A = "00000000-0000-4000-8000-000000000001"
@@ -111,3 +116,41 @@ def test_mismatch_stops_before_db(
     for key, value in values.items():
         argv += [key, value]
     assert command.main(argv) == 2
+
+
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize(
+    ("counts", "code", "notice"),
+    [
+        ({"restorable": 2}, 0, ""),
+        ({"edited": 1, "moved_on": 1}, 0, ""),
+        ({"restorable": 1, "deleted": 1}, 0, ""),
+        ({"already_restored": 2}, 3, "이미 앞 값"),
+        ({"moved_on": 2}, 3, "나중 것부터"),
+        ({"already_restored": 1, "deleted": 1}, 3, "나중 것부터"),
+    ],
+)
+def test_rollback_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    apply: bool,
+    counts: dict[RollbackOutcome, int],
+    code: int,
+    notice: str,
+) -> None:
+    report = MergeRollbackReport(
+        dry_run=not apply, source_request_id=uuid.UUID(A), recorded_rows=sum(counts.values())
+    )
+    report.counts.update(counts)
+
+    async def _run(*_args: Any) -> dict[str, Any]:
+        return report.as_dict()
+
+    monkeypatch.setattr(command, "_run", _run)
+    argv = ["--rollback", A]
+    if apply:
+        argv += ["--apply", *_ACTOR, "--expect-rows", "2"]
+    assert command.main(argv) == code
+    out = capsys.readouterr()
+    assert json.loads(out.out)["recorded_rows"] == report.recorded_rows
+    assert notice in out.err and bool(out.err) == (code == 3)

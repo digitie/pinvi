@@ -76,4 +76,10 @@ docker exec <pinvi-api-container> python -m app.commands.feature_merge_remap --r
 | `already_restored` | 이미 앞 값이다 | 할 일이 없다 |
 
 그대로 둔 항목은 `skipped`에 표 종류와 번호로 나온다. 되돌린 행도 감사 기록(`feature.merge_remap_rollback`)에 남는다.
-옮기기를 두 번 돌렸으면 `request_id`마다 되돌린다.
+옮기기를 두 번 돌렸으면 `request_id`마다 되돌린다. **나중에 옮긴 것부터** 되돌린다. A를 B로, 이어서 B를 C로 옮겼으면 먼저 것부터
+되돌릴 때 모두 `moved_on`으로 남고 아무것도 바뀌지 않는다.
+
+되돌릴 항목이 하나도 없으면 결과 뒤에 까닭을 알리고 종료 코드 3으로 끝난다. 일부만 되돌렸으면 0이므로 `skipped`가
+비었는지 꼭 본다. 순서는 명령이 막지 않는다. 순서가 틀렸으면 나중 것을 되돌린 뒤 먼저 것을 다시 실행한다.
+
+**PinVi 이미지도 되돌릴 때는 장소 참조를 먼저 되돌린다.** 이전 이미지에는 이 명령이 없다.
