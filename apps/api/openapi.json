@@ -5532,6 +5532,17 @@
             "title": "Log Id",
             "type": "integer"
           },
+          "lon_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon Masked"
+          },
           "occurred_at": {
             "format": "date-time",
             "title": "Occurred At",
@@ -5564,6 +5575,7 @@
           "purpose",
           "lat_masked",
           "lng_masked",
+          "lon_masked",
           "request_id",
           "ip_hash",
           "prev_hash",
@@ -12839,7 +12851,7 @@
         "type": "object"
       },
       "BBox": {
-        "description": "viewport bounding box.",
+        "description": "viewport bounding box. `min_lon`…`max_lat`가 규약의 이름이고 `lng_*`, `lat_*`는 옛 이름이다.",
         "properties": {
           "lat_max": {
             "maximum": 43.0,
@@ -12864,13 +12876,37 @@
             "minimum": 124.0,
             "title": "Lng Min",
             "type": "number"
+          },
+          "max_lat": {
+            "readOnly": true,
+            "title": "Max Lat",
+            "type": "number"
+          },
+          "max_lon": {
+            "readOnly": true,
+            "title": "Max Lon",
+            "type": "number"
+          },
+          "min_lat": {
+            "readOnly": true,
+            "title": "Min Lat",
+            "type": "number"
+          },
+          "min_lon": {
+            "readOnly": true,
+            "title": "Min Lon",
+            "type": "number"
           }
         },
         "required": [
           "lng_min",
           "lat_min",
           "lng_max",
-          "lat_max"
+          "lat_max",
+          "min_lon",
+          "min_lat",
+          "max_lon",
+          "max_lat"
         ],
         "title": "BBox",
         "type": "object"
@@ -39038,6 +39074,11 @@
         "name": "svix-signature",
         "type": "apiKey"
       },
+      "ServiceToken": {
+        "in": "header",
+        "name": "X-Pinvi-Service-Token",
+        "type": "apiKey"
+      },
       "TelegramPlannerKey": {
         "in": "header",
         "name": "X-Pinvi-Notification-Planner-Key",
@@ -41961,6 +42002,7 @@
             }
           },
           {
+            "description": "기준 시각. offset이 없으면 한국 시각(Asia/Seoul)으로 읽는다.",
             "in": "query",
             "name": "asof",
             "required": false,
@@ -41974,6 +42016,7 @@
                   "type": "null"
                 }
               ],
+              "description": "기준 시각. offset이 없으면 한국 시각(Asia/Seoul)으로 읽는다.",
               "title": "Asof"
             }
           }
@@ -52965,17 +53008,6 @@
         "operationId": "features_in_bounds_features_in_bounds_get",
         "parameters": [
           {
-            "description": "min_lon,min_lat,max_lon,max_lat",
-            "in": "query",
-            "name": "bbox",
-            "required": true,
-            "schema": {
-              "description": "min_lon,min_lat,max_lon,max_lat",
-              "title": "Bbox",
-              "type": "string"
-            }
-          },
-          {
             "in": "query",
             "name": "zoom",
             "required": true,
@@ -53165,6 +53197,97 @@
               "default": false,
               "title": "Include Geometry",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
+            "in": "query",
+            "name": "bbox",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
+              "title": "Bbox"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Min Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Min Lat"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Max Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Max Lat"
             }
           }
         ],
@@ -53668,6 +53791,7 @@
             }
           },
           {
+            "description": "기준 시각. offset이 없으면 한국 시각(Asia/Seoul)으로 읽는다.",
             "in": "query",
             "name": "asof",
             "required": false,
@@ -53681,6 +53805,7 @@
                   "type": "null"
                 }
               ],
+              "description": "기준 시각. offset이 없으면 한국 시각(Asia/Seoul)으로 읽는다.",
               "title": "Asof"
             }
           }
@@ -54170,6 +54295,9 @@
         },
         "security": [
           {
+            "ServiceToken": []
+          },
+          {
             "TelegramPlannerKey": []
           }
         ],
@@ -54196,6 +54324,9 @@
           }
         },
         "security": [
+          {
+            "ServiceToken": []
+          },
           {
             "TelegramPlannerKey": []
           }
@@ -55797,6 +55928,7 @@
     },
     "/search": {
       "get": {
+        "description": "장소 검색. 지도 범위(`min_lon`…`max_lat` 또는 `bbox`)는 거르지 않고 순서만 앞으로 당긴다.\n\n여행 장소 범위나 지금 지도 화면이다(웹은 소수 2자리로 거칠게 보낸다). Map이 일치 단계 안에서만 범위 안을\n앞에 두므로, 범위 밖 이름 일치가 범위 안 유사도 결과보다 앞이다. 외부 provider(Kakao, Naver)에는 보내지 않는다.",
         "operationId": "unified_search_search_get",
         "parameters": [
           {
@@ -55859,7 +55991,7 @@
             }
           },
           {
-            "description": "지역 편향 `min_lon,min_lat,max_lon,max_lat` — 여행 장소 범위 또는 지금 지도 화면(웹은 소수 2자리로 거칠게 보낸다). Map `/v1/features/search`에 bbox로 넘겨 Map이 일치 단계 안에서만 범위 안을 앞에 둔다(필터 아님 — 범위 밖 이름 일치는 범위 안 유사도만 결과보다 앞). 외부 provider(Kakao/Naver)에는 보내지 않는다. 탐색 지도 화면은 동의 후 기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다.",
+            "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
             "in": "query",
             "name": "bbox",
             "required": false,
@@ -55873,8 +56005,80 @@
                   "type": "null"
                 }
               ],
-              "description": "지역 편향 `min_lon,min_lat,max_lon,max_lat` — 여행 장소 범위 또는 지금 지도 화면(웹은 소수 2자리로 거칠게 보낸다). Map `/v1/features/search`에 bbox로 넘겨 Map이 일치 단계 안에서만 범위 안을 앞에 둔다(필터 아님 — 범위 밖 이름 일치는 범위 안 유사도만 결과보다 앞). 외부 provider(Kakao/Naver)에는 보내지 않는다. 탐색 지도 화면은 동의 후 기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다.",
+              "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
               "title": "Bbox"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Min Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Min Lat"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Max Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Max Lat"
             }
           }
         ],
@@ -56601,17 +56805,6 @@
         "operationId": "transport_markers_in_bounds_transport_markers_in_bounds_get",
         "parameters": [
           {
-            "description": "min_lon,min_lat,max_lon,max_lat",
-            "in": "query",
-            "name": "bbox",
-            "required": true,
-            "schema": {
-              "description": "min_lon,min_lat,max_lon,max_lat",
-              "title": "Bbox",
-              "type": "string"
-            }
-          },
-          {
             "in": "query",
             "name": "zoom",
             "required": true,
@@ -56652,6 +56845,97 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
+            "in": "query",
+            "name": "bbox",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
+              "title": "Bbox"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Min Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Min Lat"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Max Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Max Lat"
             }
           }
         ],
@@ -62142,17 +62426,6 @@
         "operationId": "weather_markers_in_bounds_weather_markers_in_bounds_get",
         "parameters": [
           {
-            "description": "min_lon,min_lat,max_lon,max_lat",
-            "in": "query",
-            "name": "bbox",
-            "required": true,
-            "schema": {
-              "description": "min_lon,min_lat,max_lon,max_lat",
-              "title": "Bbox",
-              "type": "string"
-            }
-          },
-          {
             "in": "query",
             "name": "zoom",
             "required": true,
@@ -62173,6 +62446,97 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
+            "in": "query",
+            "name": "bbox",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "min_lon,min_lat,max_lon,max_lat. 네 값을 따로 보내면 쓰지 않는다.",
+              "title": "Bbox"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Min Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "min_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Min Lat"
+            }
+          },
+          {
+            "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 경도. 네 값을 함께 보낸다.",
+              "title": "Max Lon"
+            }
+          },
+          {
+            "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+            "in": "query",
+            "name": "max_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 범위 위도. 네 값을 함께 보낸다.",
+              "title": "Max Lat"
             }
           }
         ],
