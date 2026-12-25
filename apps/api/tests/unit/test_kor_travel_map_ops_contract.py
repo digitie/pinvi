@@ -16,6 +16,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 import pytest
 from pydantic import BaseModel
 
+from app.services import admin_sorts
 from app.services import kor_travel_map_ops_projection as projection
 from tests.unit._kor_travel_map_snapshot_pin import SNAPSHOT, SNAPSHOT_SHA256
 
@@ -37,6 +38,8 @@ _CONSUMED_ENDPOINTS: dict[tuple[str, str], tuple[set[str], str]] = {
             "min_score",
             "max_score",
             "q",
+            "sort",
+            "order",
             "page_size",
             "cursor",
             "X-Kor-Travel-Map-Ops-Scope",
@@ -62,6 +65,8 @@ _CONSUMED_ENDPOINTS: dict[tuple[str, str], tuple[set[str], str]] = {
             "parent_job_id",
             "created_from",
             "created_to",
+            "sort",
+            "order",
             "page_size",
             "cursor",
             "X-Kor-Travel-Map-Ops-Scope",
@@ -294,6 +299,25 @@ def test_consumed_ops_endpoint_contract(spec: dict[str, Any], path: str, method:
     assert operation["responses"]["200"]["content"]["application/json"]["schema"] == {
         "$ref": f"#/components/schemas/{response_schema}"
     }
+
+
+@pytest.mark.parametrize(
+    ("path", "columns"),
+    [
+        ("/v1/ops/dedup-reviews", admin_sorts.AdminDedupSort),
+        ("/v1/ops/consistency/issues", admin_sorts.AdminIntegritySort),
+        ("/v1/ops/consistency/reports", admin_sorts.AdminConsistencyReportSort),
+        ("/v1/ops/pipeline/executions", admin_sorts.AdminImportJobSort),
+    ],
+)
+def test_sort_columns_match_map(spec: dict[str, Any], path: str, columns: object) -> None:
+    parameters = {
+        parameter["name"]: parameter["schema"]["anyOf"][0]["enum"]
+        for parameter in spec["paths"][path]["get"]["parameters"]
+        if parameter["name"] in {"sort", "order"}
+    }
+    assert set(parameters["sort"]) == set(get_args(columns))
+    assert set(parameters["order"]) == set(get_args(admin_sorts.SortOrder))
 
 
 def test_cancel_request_keeps_nullable_typed_body(spec: dict[str, Any]) -> None:

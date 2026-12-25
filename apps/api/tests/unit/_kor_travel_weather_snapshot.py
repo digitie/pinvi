@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-weather-openapi.json"
-_UPSTREAM_COMMIT = "0c2fd4c939d1b9fc45c11e1c31dbd4dcfe464bf2"
-_SNAPSHOT_SHA256 = "209fbec26725ded033af9b5e5f754836f0deee01436abfbe01d75ff80c2efc0d"
+_UPSTREAM_COMMIT = "3ae0d6dfe7139d58185a86a9d4907219c29769e5"
+_SNAPSHOT_SHA256 = "ec6f943618003f8454b5501c5074741e9c9a2ce93bc8a6e9aed5feae78848f7b"
 
 
 def load_snapshot() -> dict[str, Any]:

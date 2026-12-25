@@ -20,6 +20,8 @@ python3 scripts/generate_m05_pair_contract.py --write
 바이트가 같으면 M05 생성물은 변하지 않는다. 커밋 후 실제 양쪽 커밋으로 짝 검사를 다시 실행한다.
 이 검사는 기존 T-VN 인수 기록이나 승인 상태를 바꾸지 않는다.
 
+> 2026-12-26에 Map #1738(`83acb01db2588f0a6c3a7bd45255d5f14540002a`)로 커밋 핀과 세 명세 사본을 옮겼다. 관리자 목록 네 곳(중복 검토 두 경로, 정합성 문제, 실행)에 `sort`와 `order`가, 정합성 문제에 `provider`와 `dataset_key`가 늘었다. 참조 정리의 작업자 헤더는 `X-Kor-Travel-Map-Reconciliation-Worker-Id`가 새 이름이고, PinVi는 옛 이름과 함께 보낸다. `/readyz`도 명세에 들어왔다.
+>
 > 2026-12-25에 Map #1735(`6ae24061a78ba0a04c49f044986af25553e6e40e`)로 커밋 핀과 관리자 명세 사본을 옮겼다. 관리자 명세의 수집, 시간표, 동작 기록에 선택 칸이 늘고 오류 설명 문구 하나가 바뀌었다. 서비스·사용자 명세의 바이트는 같다. PinVi는 이 경로들을 부르지 않는다.
 >
 > 2026-12-25에 Map #1734(`2e69dbd66305ea72f3b1c444f235ab0e79d60003`)로 커밋 핀과 관리자 명세 사본을 옮겼다. 관리자 명세에 선택 칸 셋(`last_run_unmeasured`, `interval_seconds`, `none_reason`)이 늘었고, 서비스·사용자 명세의 바이트는 같다. PinVi는 이 경로를 부르지 않는다.

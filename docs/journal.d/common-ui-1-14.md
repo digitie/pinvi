@@ -23,4 +23,4 @@
 - **공용 묶음**: UI·tokens 1.14.0과 Python 1.16.0으로 옮겼다. 관리 화면의 탭 제목이 "영역 - 페이지"가 된다. 수집 목록은 겹침을 세는 동안에도 바로 보인다.
 - **준비 상태 점검**: `/readyz`를 요청 지표에서 뺀다. 점검이 받은 503이 서버 오류 비율에 섞이지 않는다.
 - **배포한 migration**: 운영에 배포한 파일이 바뀌거나 지워지면 CI가 막는다(`apps/api/alembic/deployed.sha256`). 새 migration을 배포한 뒤에는 common의 `tools/deployed_migrations.py record`로 줄을 더한다.
-- 다음: Map·forest·weather 명세 사본이 정해지면 한 번에 넣고 전체 시험을 다시 돌린다.
+- **명세 사본**: Map #1738, forest #61, weather #432의 명세로 옮겼다. weather와 forest에는 이번에도 지도 범위를 `bbox`로 보낸다. weather는 병합된 뒤 출처 커밋을 다시 맞춘다.

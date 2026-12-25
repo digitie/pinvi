@@ -16,8 +16,8 @@ from app.core.config import (
 _SNAPSHOT = (
     Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-service.json"
 )
-_MAP_SOURCE_REVISION = "6ae24061a78ba0a04c49f044986af25553e6e40e"
-_SNAPSHOT_SHA256 = "25ee217002164665dd16e8918b58663d6a3254420c2f7d20b29d641bb46c7f35"
+_MAP_SOURCE_REVISION = "83acb01db2588f0a6c3a7bd45255d5f14540002a"
+_SNAPSHOT_SHA256 = "b82322919a9fde40b9c7837926f3604e5ca2b909d125b103f3953115aea60874"
 _LEASE_PATH = "/v1/service/feature-reference-reconciliations"
 _ACK_PATH = f"{_LEASE_PATH}/{{event_id}}/acks"
 
@@ -39,13 +39,16 @@ def test_feature_reference_reconciliation_lease_and_ack_contracts_are_exact() ->
     spec = _spec()
     lease = spec["paths"][_LEASE_PATH]["get"]
     assert lease["security"] == [{"ServiceToken": []}]
-    assert lease["parameters"] == [
-        {
-            "in": "header",
-            "name": "X-Reconciliation-Worker-Id",
-            "required": True,
-            "schema": {"format": "uuid", "title": "X-Reconciliation-Worker-Id", "type": "string"},
-        }
+    # Map은 새 이름과 이전 이름을 모두 받는다. PinVi는 둘 다 같은 값으로 보낸다.
+    assert [
+        (parameter["name"], parameter["in"], parameter["required"], parameter["schema"]["anyOf"])
+        for parameter in lease["parameters"]
+    ] == [
+        (name, "header", False, [{"format": "uuid", "type": "string"}, {"type": "null"}])
+        for name in (
+            "X-Kor-Travel-Map-Reconciliation-Worker-Id",
+            "X-Reconciliation-Worker-Id",
+        )
     ]
     assert set(lease["responses"]) >= {"200", "204", "401", "403", "409", "422", "503"}
     assert lease["responses"]["200"]["content"]["application/json"]["schema"] == {
