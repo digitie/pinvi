@@ -12958,6 +12958,19 @@
       },
       "CacheTargetSyncHealthResponse": {
         "properties": {
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready"
+        ],
+        "title": "CacheTargetSyncHealthResponse",
+        "type": "object"
+      },
+      "CacheTargetSyncStatus": {
+        "properties": {
           "dead_letter_commands": {
             "title": "Dead Letter Commands",
             "type": "integer"
@@ -13087,7 +13100,7 @@
           "reconcile_status",
           "last_error"
         ],
-        "title": "CacheTargetSyncHealthResponse",
+        "title": "CacheTargetSyncStatus",
         "type": "object"
       },
       "Charger": {
@@ -15249,6 +15262,18 @@
           "data"
         ],
         "title": "Envelope[AvatarInfo]",
+        "type": "object"
+      },
+      "Envelope_CacheTargetSyncStatus_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CacheTargetSyncStatus"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[CacheTargetSyncStatus]",
         "type": "object"
       },
       "Envelope_ContentReportListResponse_": {
@@ -47890,6 +47915,34 @@
         ]
       }
     },
+    "/admin/ops/pinvi/cache-target-sync": {
+      "get": {
+        "description": "Map cache target 동기화의 저장된 상태(진행 위치, 밀린 수, 마지막 오류 코드).",
+        "operationId": "get_admin_cache_target_sync_admin_ops_pinvi_cache_target_sync_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_CacheTargetSyncStatus_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "AdminAccount": [],
+            "AdminProxySecret": []
+          }
+        ],
+        "summary": "Get Admin Cache Target Sync",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/ops/pinvi/etl-summary": {
       "get": {
         "description": "Admin ETL 화면의 Map 요약.\n\nfeature/provider ETL 상태는 kor-travel-map `/v1/ops/*`에서 읽는다. upstream 일부 장애는 화면을 막지 않고\n`kor_travel_map.status=degraded|down`으로 반환한다. PinVi Dagster 등록부 비교는 `{ops}/dagster/catalog`,\noutbox·보존 요약은 `{ops}/panels`다.",
@@ -54027,7 +54080,7 @@
     },
     "/health/cache-target-sync": {
       "get": {
-        "description": "credential/host를 제외한 paired worker durable 상태.",
+        "description": "동기화가 정상인지. 자세한 상태는 `GET /admin/ops/pinvi/cache-target-sync`가 준다.",
         "operationId": "cache_target_sync_health_health_cache_target_sync_get",
         "responses": {
           "200": {
