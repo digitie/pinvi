@@ -2349,17 +2349,14 @@ for (const viewport of [
     };
 
     if (viewport.width < 1024) {
-      const toggle = page.getByTestId('trip-view-switch');
+      // 목록 시트는 전체 높이로 시작해 지도를 덮는다. 줄이면 안내가 그대로 있다.
+      await expect(page.getByRole('button', { name: '패널 줄이기' })).toBeVisible();
+      expect(await covered()).not.toEqual([]);
+      await page.getByRole('button', { name: '패널 줄이기' }).click();
       await clear('절반');
-      await toggle.click();
+      await page.getByTestId('trip-view-switch').click();
       await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
       await clear('닫힘');
-      await toggle.click();
-      await page.getByRole('button', { name: '패널 펼치기' }).click();
-      // 전체 높이의 시트는 지도를 덮는다. 줄이면 안내가 그대로 있다.
-      await expect.poll(async () => (await covered()).length).toBeGreaterThan(0);
-      await page.getByRole('button', { name: '패널 줄이기' }).click();
-      await clear('다시절반');
     } else {
       await clear('패널');
       await page.getByTestId('trip-poi-list').getByText('해운대 해수욕장').first().click();
