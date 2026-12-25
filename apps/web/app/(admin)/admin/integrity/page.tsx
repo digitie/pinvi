@@ -27,7 +27,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/admin/ui/dialog';
-import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { codeLabel } from '@/lib/admin/code-label';
@@ -106,6 +105,32 @@ export default function AdminIntegrityPage(...args: Parameters<typeof useAdminIn
   return null;
 }
 
+/** Map은 제공처 이름이 똑같을 때만 찾으므로 적지 않고 Map이 아는 이름에서 고른다. */
+function ProviderSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const query = useQuery({
+    queryKey: queryKeys.admin.providerSync({}),
+    queryFn: () => adminApi(apiClient).listProviderSync(),
+  });
+  const names = [...new Set((query.data?.items ?? []).map((item) => item.provider))].sort();
+  return (
+    <NativeSelect
+      id="admin-integrity-provider-filter"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      data-testid="admin-integrity-provider"
+    >
+      <NativeSelectOption value="">
+        {query.isError ? '제공처 목록을 받지 못했습니다' : '제공처 전체'}
+      </NativeSelectOption>
+      {names.map((name) => (
+        <NativeSelectOption key={name} value={name}>
+          {name}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
+}
+
 function useAdminIntegrityPageModel() {
   const queryClient = useQueryClient();
   const [issueSource, setIssueSource] =
@@ -157,7 +182,7 @@ function useAdminIntegrityPageModel() {
       source: issueSource,
       status: issueStatus,
       severity: severity === 'all' ? undefined : severity,
-      provider: provider.trim() || undefined,
+      provider: provider || undefined,
       pageSize: 50,
       cursor: issueCursor ?? undefined,
       ...issueSort.params,
@@ -497,16 +522,13 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField className="w-40" htmlFor="admin-integrity-provider-filter" label="제공처">
-          <Input
-            id="admin-integrity-provider-filter"
+        <FilterField htmlFor="admin-integrity-provider-filter" label="제공처">
+          <ProviderSelect
             value={provider}
-            onChange={(event) => {
-              setProvider(event.target.value);
+            onChange={(next) => {
+              setProvider(next);
               resetIssueCursor();
             }}
-            placeholder="제공자"
-            data-testid="admin-integrity-provider"
           />
         </FilterField>
         {/* 이 컨트롤만 Issues가 아니라 아래 Reports 표를 거른다 — 라벨에 그 대상을 드러낸다. */}

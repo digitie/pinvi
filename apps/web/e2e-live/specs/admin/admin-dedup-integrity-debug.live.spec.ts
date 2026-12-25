@@ -91,8 +91,10 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     const sev = new URL((await sevRes).url());
     expect(sev.searchParams.get('status')).toBe('acknowledged');
     expect(sev.searchParams.get('severity')).toBe('critical');
-    const provRes = waitForGet(page, /\/admin\/integrity\/issues\?.*provider=visitkorea/);
-    await page.getByTestId('admin-integrity-provider').fill('visitkorea');
+    const providers = adminSelect(page, 'admin-integrity-provider');
+    await expect(providers.locator('option').nth(1)).toBeAttached();
+    const provRes = waitForGet(page, /\/admin\/integrity\/issues\?.*provider=/);
+    await providers.selectOption({ index: 1 });
     await provRes;
     const repRes = waitForGet(page, /\/admin\/integrity\/reports\?.*severity_max=ERROR/);
     await adminSelect(page, 'admin-integrity-report-severity').selectOption('ERROR');
