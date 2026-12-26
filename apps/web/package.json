@@ -31,8 +31,8 @@
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.25",
-    "@kor-travel/tokens": "file:vendor/kor-travel-tokens-1.15.0.tgz",
-    "@kor-travel/ui": "file:vendor/kor-travel-ui-1.15.0.tgz",
+    "@kor-travel/tokens": "file:vendor/kor-travel-tokens-1.15.1.tgz",
+    "@kor-travel/ui": "file:vendor/kor-travel-ui-1.15.1.tgz",
     "@pinvi/api-client": "*",
     "@pinvi/design-tokens": "*",
     "@pinvi/domain": "*",
