@@ -86,7 +86,7 @@ def test_app_api_delivers_every_pinvi_setting_the_harness_declares() -> None:
 
 
 def test_rate_limit_settings_are_deliverable_and_documented() -> None:
-    """rate limit 세 값이 모두 매핑돼 있어야 한다.
+    """운영에서 조정하는 rate limit 값이 모두 매핑돼 있어야 한다.
 
     `ENABLED`만 있고 `AUTH_PER_MINUTE`가 없으면, 한도를 조정하려는 시도가 같은
     방식으로 조용히 무시된다.
@@ -97,6 +97,8 @@ def test_rate_limit_settings_are_deliverable_and_documented() -> None:
         "PINVI_RATE_LIMIT_ENABLED",
         "PINVI_RATE_LIMIT_BACKEND",
         "PINVI_RATE_LIMIT_AUTH_PER_MINUTE",
+        "PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE",
+        "PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES",
         "PINVI_RATE_LIMIT_USER_LIMIT_OVERRIDES",
     }
 

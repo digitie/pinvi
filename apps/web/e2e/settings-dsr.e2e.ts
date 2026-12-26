@@ -102,6 +102,9 @@ test('사용자 DSR 설정 화면에서 접수와 철회를 수행한다', async
     .getByRole('button', { name: `${requestId} 요청 철회` })
     .first()
     .click();
+  await expect(page.getByTestId('settings-dsr-withdraw')).toContainText('최근 위치 접근 로그 열람');
+  expect(withdrawBody).toBeNull();
+  await page.getByTestId('settings-dsr-withdraw-confirm').click();
   await expect(page.getByText(`${requestId} 요청을 철회했습니다.`)).toBeVisible();
   expect(withdrawBody).toMatchObject({ reason: '사용자 self-service 철회' });
 });

@@ -4,7 +4,8 @@ import { LogoutButton } from '@/components/app/LogoutButton';
 const state = vi.hoisted(() => ({ logout: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => state }));
 vi.mock('@pinvi/api-client', async (original) => ({
-  ...await original<typeof import('@pinvi/api-client')>(), authApi: () => ({ logout: state.logout }),
+  ...(await original<typeof import('@pinvi/api-client')>()),
+  authApi: () => ({ logout: state.logout }),
 }));
 vi.mock('@/lib/api', () => ({ apiClient: {} }));
 beforeEach(() => vi.clearAllMocks());
@@ -12,11 +13,18 @@ beforeEach(() => vi.clearAllMocks());
 describe('로그아웃', () => {
   it('서버 세션 종료가 성공한 뒤 로그인 화면으로 이동한다', async () => {
     let finish!: () => void;
-    state.logout.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    state.logout.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
     render(<LogoutButton />);
     fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     expect(state.replace).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '로그아웃 중…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '로그아웃 중…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     finish();
     await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
     expect(state.refresh).toHaveBeenCalled();
@@ -29,5 +37,16 @@ describe('로그아웃', () => {
     expect(state.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
+  });
+  it('두 번 눌러도 한 번만 보내고, 끝난 뒤에도 화면이 넘어갈 때까지 진행 중이다', async () => {
+    state.logout.mockResolvedValue(undefined);
+    render(<LogoutButton />);
+    const button = screen.getByRole('button', { name: '로그아웃' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
+    expect(state.logout).toHaveBeenCalledTimes(1);
+    expect(button).toHaveTextContent('로그아웃 중…');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
   });
 });

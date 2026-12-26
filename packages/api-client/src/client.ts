@@ -46,6 +46,8 @@ export class ApiError extends Error {
     public status: number,
     public details?: Record<string, unknown>,
     public retryAfterSeconds?: number,
+    /** 서버가 이 응답에 붙인 요청 번호. 응답을 받지 못했으면 없다. */
+    public requestId?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -92,11 +94,38 @@ function retryAfterSeconds(res: Response): number | undefined {
   return Number.isSafeInteger(value) && value >= 1 && value <= 300 ? value : undefined;
 }
 
+const REQUEST_ID_PATTERN = /^[\w.:-]{1,128}$/;
+
+/**
+ * 오류의 요청 번호 — 문의와 로그를 잇는 값이다. 헤더(`X-Request-ID`)가 먼저이고, 브라우저가 헤더를
+ * 읽을 수 없는 응답(다른 출처)이면 본문(Problem의 `request_id`)을 쓴다.
+ */
+function responseRequestId(res: Response, json: unknown): string | undefined {
+  const body = isRecord(json) ? json : {};
+  const inner = isRecord(body.error) ? body.error : {};
+  return [res.headers.get('X-Request-ID'), body.request_id, inner.request_id].find(
+    (value): value is string => typeof value === 'string' && REQUEST_ID_PATTERN.test(value),
+  );
+}
+
+/** 실패 응답(`!res.ok`)을 `ApiError`로 바꾼다. */
+function responseApiError(res: Response, json: unknown, text: string): ApiError {
+  const parsed = ErrorEnvelopeSchema.safeParse(json);
+  const retryAfter = retryAfterSeconds(res);
+  const requestId = responseRequestId(res, json);
+  if (parsed.success) {
+    const { code, message, details } = parsed.data.error;
+    return new ApiError(code, message, res.status, details, retryAfter, requestId);
+  }
+  return fallbackApiError(json, text, res.status, retryAfter, requestId);
+}
+
 function fallbackApiError(
   json: unknown,
   text: string,
   status: number,
   retryAfter?: number,
+  requestId?: string,
 ): ApiError {
   if (
     isRecord(json) &&
@@ -105,20 +134,20 @@ function fallbackApiError(
     json.status === status
   ) {
     const message = typeof json.detail === 'string' && json.detail ? json.detail : json.title;
-    return new ApiError(json.code, message, status, json, retryAfter);
+    return new ApiError(json.code, message, status, json, retryAfter, requestId);
   }
 
   const detail = isRecord(json) ? json.detail : null;
 
   if (typeof detail === 'string' && detail.trim()) {
-    return new ApiError('HTTP_ERROR', detail.trim(), status, undefined, retryAfter);
+    return new ApiError('HTTP_ERROR', detail.trim(), status, undefined, retryAfter, requestId);
   }
 
   if (isRecord(detail)) {
     const code = typeof detail.code === 'string' && detail.code ? detail.code : 'HTTP_ERROR';
     const message = typeof detail.message === 'string' ? detail.message.trim() : '';
     if (message) {
-      return new ApiError(code, message, status, detail, retryAfter);
+      return new ApiError(code, message, status, detail, retryAfter, requestId);
     }
   }
 
@@ -128,6 +157,7 @@ function fallbackApiError(
     status,
     undefined,
     retryAfter,
+    requestId,
   );
 }
 
@@ -423,17 +453,7 @@ export class ApiClient {
     const json: unknown = text ? parseJson(text) : {};
 
     if (!res.ok) {
-      const parsed = ErrorEnvelopeSchema.safeParse(json);
-      if (parsed.success) {
-        throw new ApiError(
-          parsed.data.error.code,
-          parsed.data.error.message,
-          res.status,
-          parsed.data.error.details,
-          retryAfterSeconds(res),
-        );
-      }
-      throw fallbackApiError(json, text, res.status, retryAfterSeconds(res));
+      throw responseApiError(res, json, text);
     }
 
     const envelope = schema.safeParse(json);
@@ -442,6 +462,9 @@ export class ApiClient {
         'RESPONSE_SHAPE_INVALID',
         `Response shape mismatch: ${envelope.error.message}`,
         res.status,
+        undefined,
+        undefined,
+        responseRequestId(res, json),
       );
     }
     return envelope.data;
@@ -471,16 +494,6 @@ export class ApiClient {
     }
 
     const json: unknown = text ? parseJson(text) : {};
-    const parsed = ErrorEnvelopeSchema.safeParse(json);
-    if (parsed.success) {
-      throw new ApiError(
-        parsed.data.error.code,
-        parsed.data.error.message,
-        res.status,
-        parsed.data.error.details,
-        retryAfterSeconds(res),
-      );
-    }
-    throw fallbackApiError(json, text, res.status, retryAfterSeconds(res));
+    throw responseApiError(res, json, text);
   }
 }

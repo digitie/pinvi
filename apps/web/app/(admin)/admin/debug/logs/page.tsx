@@ -27,7 +27,7 @@ function LogConsole() {
           fetchLogs({ ...filters, cursor, page_size: pageSize }, signal),
       }}
       scopeNote="최소 수준을 적용한 뒤 시스템·감사·요청별 최신 100건에서 기간과 검색어를 확인합니다. 실행 탭은 실행 ID가 있는 시스템 로그만 보여줍니다."
-      requestNote="요청 기록은 서버에 저장된 표본입니다. 요청 ID를 입력하고 Enter를 누르면 목록 밖의 요청도 조회합니다."
+      requestNote="요청 기록은 서버에 저장된 표본입니다. 요청 번호를 입력하고 Enter를 누르면 목록 밖의 요청도 조회합니다."
     />
   );
 }

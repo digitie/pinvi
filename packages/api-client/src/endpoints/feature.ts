@@ -7,16 +7,18 @@ import {
   FeatureSummarySchema,
   FeatureWeatherCardSchema,
   FeaturesInBoundsResponseSchema,
+  LandslideNoticeResponseSchema,
 } from '@pinvi/schemas';
 import { z } from 'zod';
 import type { ApiClient } from '../client';
 import type { FeatureKind, FeatureRequestCreate } from '@pinvi/schemas';
+import { setViewport } from '../viewport';
 
 /** `docs/api/features.md` — Sprint 4 (v0.1.0 게이트). */
 export const featureApi = (client: ApiClient) => ({
   /**
    * viewport 내 feature + cluster 응답. zoom별 라이브러리 측 클러스터링.
-   * bbox format: `lng_min,lat_min,lng_max,lat_max`.
+   * bbox format: `min_lon,min_lat,max_lon,max_lat`.
    */
   inBounds: (
     params: {
@@ -28,6 +30,11 @@ export const featureApi = (client: ApiClient) => ({
        * `category_groups=a&category_groups=b`로 보낸다. 옛 단일 `category`는 서버가 422 `PARAMETER_REMOVED`로 막는다.
        */
       categoryGroups?: readonly string[];
+      /** 결과와 묶음 개수에서 뺄 장소 분류(`exclude_category_groups`). */
+      excludeCategoryGroups?: readonly string[];
+      /** 묶음으로 세지 않고 `items`로 하나씩 받을 장소 분류(`unclustered_category_groups`). */
+      unclusteredCategoryGroups?: readonly string[];
+      recommendations?: readonly string[];
       clusterUnit?: string;
       limit?: number;
       includeGeometry?: boolean;
@@ -37,12 +44,16 @@ export const featureApi = (client: ApiClient) => ({
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     if (params.includeGeometry) qs.set('include_geometry', 'true');
     if (params.kinds) for (const k of params.kinds) qs.append('kinds', k);
+    for (const id of params.recommendations ?? []) qs.append('recommendations', id);
     if (params.categoryGroups)
       for (const g of params.categoryGroups) qs.append('category_groups', g);
+    for (const g of params.excludeCategoryGroups ?? []) qs.append('exclude_category_groups', g);
+    for (const g of params.unclusteredCategoryGroups ?? [])
+      qs.append('unclustered_category_groups', g);
     if (params.clusterUnit) qs.set('cluster_unit', params.clusterUnit);
     if (params.limit) qs.set('limit', String(params.limit));
     return client.request(`/features/in-bounds?${qs.toString()}`, {
@@ -119,10 +130,14 @@ export const featureApi = (client: ApiClient) => ({
    */
   weather: (
     featureId: string,
-    params: { asof?: string | null } = {},
+    params: { asof?: string | null; coord?: { lat: number; lon: number } | null } = {},
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
+    if (params.coord) {
+      qs.set('lat', String(params.coord.lat));
+      qs.set('lon', String(params.coord.lon));
+    }
     if (params.asof) qs.set('asof', params.asof);
     return client.request(`/features/${featureId}/weather${qs.toString() ? `?${qs}` : ''}`, {
       method: 'GET',
@@ -130,6 +145,14 @@ export const featureApi = (client: ApiClient) => ({
       signal: opts?.signal,
     });
   },
+
+  /** 이 장소의 시군구에 발효 중인 산사태 예보. 상세 카드의 `landslide_notice_available`이 true일 때만 부른다. */
+  landslideNotice: (featureId: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/features/${featureId}/landslide-notice`, {
+      method: 'GET',
+      schema: LandslideNoticeResponseSchema,
+      signal: opts?.signal,
+    }),
 
   /** 카테고리 카탈로그 (마커 범례 / 필터 칩). 저빈도 → 긴 staleTime 권장. */
   categories: (params: { activeOnly?: boolean } = {}) => {

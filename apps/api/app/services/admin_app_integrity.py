@@ -16,9 +16,13 @@ from app.models.data_integrity import DataIntegrityViolation
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.schemas.admin import AdminIntegrityIssueRecord
+from app.services.admin_integrity_merge import integrity_sort_value
+from app.services.admin_sorts import AdminIntegritySort, SortOrder
 
 APP_INTEGRITY_SOURCE = "pinvi_app"
 MARKER_COLOR_RE = r"^P-(0[1-9]|1[0-6])$"
+#: 규칙마다 거는 LIMIT에 넣는 "전부".
+_ALL_ISSUES = 2**31 - 1
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,40 @@ async def list_pinvi_app_integrity_issue_page(
     next_offset = offset + page_size
     next_cursor = str(next_offset) if len(issues) > next_offset else None
     return PinviAppIntegrityIssuePage(items=page_items, next_cursor=next_cursor)
+
+
+async def sorted_pinvi_app_integrity_issues(
+    db: AsyncSession,
+    *,
+    status_filter: str | None,
+    severity: str | None,
+    violation_type: str | None,
+    provider: str | None,
+    dataset_key: str | None,
+    feature_id: str | None,
+    sort: AdminIntegritySort,
+    order: SortOrder,
+) -> list[AdminIntegrityIssueRecord]:
+    """고른 칸으로 정렬한 PinVi 이슈 전부.
+
+    저장한 이슈와 그때그때 찾는 이슈를 합친 목록이라 DB 한 곳에서 정렬할 수 없다. 앞부분만 읽어 정렬하면
+    전체 기준이 아니므로 모두 읽는다. 차례는 Map과 같다: 심각도는 정도 순, 글자는 코드 순, 같은 값은 ID다.
+    """
+    if provider or dataset_key:
+        return []
+    issues = await _collect_pinvi_app_integrity_issues(
+        db,
+        status_filter=status_filter,
+        severity=severity,
+        violation_type=violation_type,
+        feature_id=feature_id,
+        limit=_ALL_ISSUES,
+    )
+    issues.sort(
+        key=lambda issue: (integrity_sort_value(issue, sort), issue.issue_id),
+        reverse=order == "desc",
+    )
+    return issues
 
 
 async def produce_pinvi_app_integrity_violations(

@@ -70,13 +70,12 @@ describe('마커 층(z-index) — #710', () => {
 
   it('교통 마커는 층 zIndex를 받고, 선택이 바뀌면 그 값이 바뀐다', () => {
     seen.props = [];
-    const { rerender } = render(
-      <TransportMarkers points={[point('a'), point('b')]} selectedId="a" onSelect={() => {}} />,
-    );
+    const props = { points: [point('a'), point('b')], onZoomInto: vi.fn(), onSelect: vi.fn() };
+    const { rerender } = render(<TransportMarkers {...props} selectedId="a" />);
     const first = Object.fromEntries(seen.props.map((p) => [p.interactionId, p.zIndex]));
     expect(first).toEqual({ a: markerZIndex(true), b: markerZIndex(false) });
     seen.props = [];
-    rerender(<TransportMarkers points={[point('a'), point('b')]} selectedId={null} onSelect={() => {}} />);
+    rerender(<TransportMarkers {...props} selectedId={null} />);
     const after = Object.fromEntries(seen.props.map((p) => [p.interactionId, p.zIndex]));
     expect(after).toEqual({ a: markerZIndex(false), b: markerZIndex(false) });
   });

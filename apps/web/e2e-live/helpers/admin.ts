@@ -197,7 +197,7 @@ export async function openReviewDialog(admin: Page, requestId: string, statusFil
   // Register the list wait before navigating — the first list request fires during page load.
   const firstList = waitForGet(admin, /\/admin\/feature-requests/);
   await admin.goto('/admin/feature-requests');
-  await expect(admin.getByRole('heading', { name: 'Feature 제안 검토' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: 'Feature 제안' })).toBeVisible();
   await firstList;
   if (statusFilter !== 'pending') {
     const filtered = waitForGet(admin, new RegExp(`/admin/feature-requests\\?.*status=${statusFilter}`));

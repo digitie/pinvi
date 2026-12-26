@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.hash_chain import GENESIS_HASH, compute_content_hash
+from kortravelcommon.hash_chain import GENESIS_HASH, compute_content_hash
 
 
 def test_admin_audit_payload_canonical() -> None:

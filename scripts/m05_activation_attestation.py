@@ -1032,19 +1032,27 @@ def _pinvi_case_event_hash(data: dict[str, object]) -> str:
     return event_sha
 
 
-def _pinvi_admin_opener(*, pinvi_api_url: str, email: str, password: str) -> Any:
+def _pinvi_admin_url(pinvi_web_url: str, path: str) -> str:
+    """관리 API는 PinVi 웹의 관리자 세션으로만 열린다."""
+
+    return _url(pinvi_web_url, f"/api/admin-proxy{path}")
+
+
+def _pinvi_admin_opener(*, pinvi_web_url: str, email: str, password: str) -> Any:
+    """PinVi 관리 화면에 로그인한다. 처음 계정의 아이디는 이메일이다."""
+
     if not email or not password:
         raise AttestationError("Pinvi admin email and password are required")
-    cookie_jar = CookieJar()
-    opener = _direct_opener(HTTPCookieProcessor(cookie_jar))
-    login, _ = _http_json(
-        _url(pinvi_api_url, "/auth/login"),
+    opener = _direct_opener(HTTPCookieProcessor(CookieJar()))
+    _http_json(
+        _url(pinvi_web_url, "/api/auth/login"),
+        headers={"Origin": pinvi_web_url.rstrip("/")},
         opener=opener,
         method="POST",
-        body={"email": email, "password": password},
+        body={"username": email, "password": password},
     )
-    login_data = _data(login, name="Pinvi login")
-    roles = login_data.get("roles")
+    value, _ = _http_json(_url(pinvi_web_url, "/api/auth/session"), opener=opener)
+    roles = _object(value, name="Pinvi admin session").get("roles")
     if not isinstance(roles, list) or not any(
         role in {"admin", "operator", "cpo"} for role in roles
     ):
@@ -1054,7 +1062,7 @@ def _pinvi_admin_opener(*, pinvi_api_url: str, email: str, password: str) -> Any
 
 def _pinvi_m04_approval_snapshot(
     *,
-    pinvi_api_url: str,
+    pinvi_web_url: str,
     request_id: str,
     email: str,
     password: str,
@@ -1063,12 +1071,12 @@ def _pinvi_m04_approval_snapshot(
 
     request_id = _uuid(request_id, name="M04 feature request ID")
     opener = _pinvi_admin_opener(
-        pinvi_api_url=pinvi_api_url,
+        pinvi_web_url=pinvi_web_url,
         email=email,
         password=password,
     )
     value, _ = _http_json(
-        _url(pinvi_api_url, "/admin/feature-requests?status=approved&limit=100"),
+        _pinvi_admin_url(pinvi_web_url, "/admin/feature-requests?status=approved&limit=100"),
         opener=opener,
     )
     page = _data(value, name="Pinvi M04 approved feature requests")
@@ -1113,18 +1121,18 @@ def _pinvi_m04_approval_snapshot(
 
 def _pinvi_case_snapshot(
     *,
-    pinvi_api_url: str,
+    pinvi_web_url: str,
     event_id: str,
     email: str,
     password: str,
 ) -> tuple[dict[str, object], str, str]:
     opener = _pinvi_admin_opener(
-        pinvi_api_url=pinvi_api_url,
+        pinvi_web_url=pinvi_web_url,
         email=email,
         password=password,
     )
     value, _ = _http_json(
-        _url(pinvi_api_url, f"/admin/feature-reference-reconciliations/{event_id}"),
+        _pinvi_admin_url(pinvi_web_url, f"/admin/feature-reference-reconciliations/{event_id}"),
         opener=opener,
     )
     data = _data(value, name="Pinvi M05 detail")
@@ -2326,7 +2334,7 @@ def _m04(args: argparse.Namespace) -> int:
     )
     marker, marker_raw_hash = _read_json(marker_path)
     approval_snapshot = _pinvi_m04_approval_snapshot(
-        pinvi_api_url=args.pinvi_api_url,
+        pinvi_web_url=args.pinvi_web_url,
         request_id=feature_request_id,
         email=os.environ["PINVI_M04_LIVE_EMAIL"],
         password=os.environ["PINVI_M04_LIVE_PASSWORD"],
@@ -2738,7 +2746,7 @@ def _live(args: argparse.Namespace) -> int:
     if m04_created_at > now + 60 or now - m04_created_at > _M04_MAX_AGE_SECONDS:
         raise AttestationError("M04 evidence is outside the allowed activation window")
     m04_approval_before = _pinvi_m04_approval_snapshot(
-        pinvi_api_url=args.pinvi_api_url,
+        pinvi_web_url=args.pinvi_web_url,
         request_id=m04["feature_request_id"],
         email=email,
         password=password,
@@ -2763,7 +2771,7 @@ def _live(args: argparse.Namespace) -> int:
         map_case=before_map,
     )
     before_pinvi, before_pinvi_hash, before_receipt_sha = _pinvi_case_snapshot(
-        pinvi_api_url=args.pinvi_api_url,
+        pinvi_web_url=args.pinvi_web_url,
         event_id=event_id,
         email=email,
         password=password,
@@ -2882,7 +2890,7 @@ def _live(args: argparse.Namespace) -> int:
     if after_m04_chain != m04_chain:
         raise AttestationError("M04→M05 server-side chain drifted during the UI flow")
     m04_approval_after = _pinvi_m04_approval_snapshot(
-        pinvi_api_url=args.pinvi_api_url,
+        pinvi_web_url=args.pinvi_web_url,
         request_id=m04["feature_request_id"],
         email=email,
         password=password,
@@ -2890,7 +2898,7 @@ def _live(args: argparse.Namespace) -> int:
     if m04_approval_after != m04_approval_before:
         raise AttestationError("M04 approval receipt drifted during the UI flow")
     after_pinvi, after_pinvi_hash, after_receipt_sha = _pinvi_case_snapshot(
-        pinvi_api_url=args.pinvi_api_url,
+        pinvi_web_url=args.pinvi_web_url,
         event_id=event_id,
         email=email,
         password=password,

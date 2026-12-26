@@ -196,7 +196,7 @@ describe('useTripTransport — 여행 장소 반경 조회 규칙', () => {
 
   it('요청이 실패하면 켠 레이어를 모두 불러올 수 없음으로 보인다', async () => {
     api.near = () => {
-      throw new Error('boom');
+      throw new TypeError('Network request failed');
     };
     const { result } = setup();
     await waitFor(() => expect(result.current.visible).toBe(true));
@@ -205,6 +205,7 @@ describe('useTripTransport — 여행 장소 반경 조회 규칙', () => {
     expect(result.current.results[0]).toMatchObject({
       layer: 'highway_incident',
       status: 'unavailable',
+      reason: 'CONNECTION_LOST',
     });
     expect(result.current.markers).toEqual([]);
   });

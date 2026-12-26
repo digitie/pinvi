@@ -2,10 +2,13 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { FeatureWeatherCard, TripViewPoi } from '@pinvi/schemas';
-import { PoiWeatherBadge, WeatherBadge } from '@/components/weather/WeatherBadge';
-import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup';
+import { WeatherBadge } from '@/components/weather/WeatherBadge';
+import {
+  WeatherForecastBody,
+  WeatherForecastPopup,
+} from '@/components/weather/WeatherForecastPopup';
 import { TripPoiList } from '@/components/trips/TripPoiList';
-import { __resetPoiWeatherForTest, refreshPoiWeather } from '@/lib/usePoiWeather';
+import { __resetPoiWeatherForTest, refreshPoiWeather, usePoiWeather } from '@/lib/usePoiWeather';
 import { __resetPoiWeatherDetailForTest } from '@/lib/usePoiWeatherDetail';
 
 const NOW = Date.parse('2026-11-16T03:00:00Z'); // 12:00 KST
@@ -94,10 +97,24 @@ describe('WeatherBadge', () => {
     const badge = screen.getByTestId('weather-badge');
     expect(within(badge).getByTestId('weather-badge-temp')).toHaveTextContent('11°');
     expect(within(badge).getByTestId('weather-badge-range')).toHaveTextContent('13°/4°');
-    expect(badge).toHaveAccessibleName(/현재 맑음.*기상 특보 1건/);
+    // 칸 사이의 빈칸은 실제 브라우저가 넣는다.
+    expect(badge).toHaveAccessibleName(
+      /^현재 맑음\s*11°\s*최고\/최저\s*13°\/4°\s*기상 특보 1건\s*— 날씨 예보 열기$/,
+    );
     expect(badge.querySelector('[data-weather-condition="clear"]')).not.toBeNull();
     fireEvent.click(badge);
     expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it('상세 머리글의 날씨 버튼은 테두리·화살표를 두고 최고·최저를 뺀다', () => {
+    render(<WeatherBadge card={CARD} now={NOW} variant="pill" onOpen={() => {}} />);
+    const pill = screen.getByRole('button', { name: /날씨 예보 보기$/ });
+    expect(pill).toHaveAccessibleName(
+      /^현재 맑음\s*11°\s*최고 13° 최저 4°\s*기상 특보 1건\s*— 날씨 예보 보기$/,
+    );
+    expect(pill).toHaveClass('min-h-11', 'border', 'rounded-sm');
+    expect(pill).not.toHaveAttribute('aria-haspopup');
+    expect(within(pill).queryByTestId('weather-badge-range')).toBeNull();
   });
 
   it('renders nothing when there is no usable weather (quiet failure)', () => {
@@ -122,7 +139,11 @@ describe('WeatherForecastPopup', () => {
     );
     expect(screen.getByText('하회마을 날씨')).toBeInTheDocument();
     expect(screen.getByTestId('weather-current-temp')).toHaveTextContent('11°');
-    expect(screen.getByTestId('weather-today-range')).toHaveTextContent('최고 13° · 최저 4°');
+    expect(screen.getByTestId('weather-current-details')).toHaveTextContent('최고 13° · 최저 4°');
+    // 머리글 글자 없이 칸 이름만 남긴다.
+    expect(screen.queryByText('시간별 예보')).toBeNull();
+    expect(screen.getByRole('region', { name: '시간별 예보' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '일별 예보' })).toBeInTheDocument();
     expect(screen.getByTestId('weather-alerts')).toHaveTextContent('강풍주의보');
     const hours = screen.getAllByTestId('weather-hour');
     expect(hours[0]).toHaveTextContent('14시');
@@ -143,33 +164,40 @@ describe('WeatherForecastPopup', () => {
   });
 });
 
-describe('PoiWeatherBadge + shared cache', () => {
-  it('loads once per place, opens the popup and refreshes on demand', async () => {
+describe('WeatherForecastBody in a place detail', () => {
+  it('shows one line without a close button when the place has no weather', () => {
+    const empty = { ...CARD, metrics: [], latest_at: null };
+    const { rerender } = render(<WeatherForecastBody card={empty} onClose={() => {}} now={NOW} />);
+    expect(screen.getByTestId('weather-empty')).toHaveTextContent(
+      '이 장소의 날씨 정보가 없습니다.',
+    );
+    expect(screen.queryByTestId('weather-close')).toBeNull();
+    rerender(<WeatherForecastBody card={CARD} onClose={() => {}} now={NOW} />);
+    expect(screen.getByTestId('weather-close')).toBeInTheDocument();
+  });
+});
+
+/** 장소 상세·예보 창처럼 그 장소의 날씨를 읽는 자리. */
+function Reader({ poiId }: { poiId: string }) {
+  const weather = usePoiWeather('t1', poiId);
+  return <span data-testid="reader">{weather.status}</span>;
+}
+
+describe('장소 날씨 공유 캐시', () => {
+  it('같은 장소는 한 번만 받고, 새로 고치면 다시 받는다', async () => {
     const loader = vi.fn(async () => CARD);
     __resetPoiWeatherForTest(loader);
     render(
       <>
-        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
-        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+        <Reader poiId="p1" />
+        <Reader poiId="p1" />
       </>,
     );
-    await waitFor(() => expect(screen.getAllByTestId('weather-badge')).toHaveLength(2));
-    expect(loader).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getAllByTestId('weather-badge')[0]!);
-    expect(await screen.findByTestId('weather-forecast-popup')).toBeInTheDocument();
+    await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
     await act(async () => {
       refreshPoiWeather('t1');
     });
     await waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
-  });
-
-  it('stays empty when the request fails', async () => {
-    __resetPoiWeatherForTest(async () => {
-      throw new Error('503');
-    });
-    const { container } = render(<PoiWeatherBadge tripId="t1" poiId="p2" placeName="x" />);
-    await waitFor(() => expect(screen.queryByTestId('weather-badge-loading')).toBeNull());
-    expect(container.querySelector('[data-testid="weather-badge"]')).toBeNull();
   });
 
   it('limits concurrent requests', async () => {
@@ -190,7 +218,7 @@ describe('PoiWeatherBadge + shared cache', () => {
     render(
       <>
         {['a', 'b', 'c', 'd'].map((id) => (
-          <PoiWeatherBadge key={id} tripId="t1" poiId={id} placeName={id} />
+          <Reader key={id} poiId={id} />
         ))}
       </>,
     );
@@ -207,7 +235,7 @@ describe('PoiWeatherBadge + shared cache', () => {
   });
 });
 
-describe('TripPoiList current weather', () => {
+describe('장소 줄의 그 날짜 날씨', () => {
   const poi = {
     poi_id: 'p9',
     feature_id: 'f_9',
@@ -232,22 +260,43 @@ describe('TripPoiList current weather', () => {
     updated_at: '2026-11-16T00:00:00Z',
   } as unknown as TripViewPoi;
 
-  it('renders the badge next to the place name only when enabled', async () => {
+  const cards = { p9: { ...CARD, asof: CARD.latest_at!, latest_at: null, is_stale: false } };
+  const row = (date: string | null) => (
+    <TripPoiList pois={[poi]} tripId="t9" dayDate={date} dayWeatherCards={cards} />
+  );
+
+  it('오늘은 지금 기온, 앞날은 그날 예보, 지난 날과 날짜 없는 날은 빈 자리다', () => {
     const loader = vi.fn(async () => CARD);
     __resetPoiWeatherForTest(loader);
-    const { rerender } = render(<TripPoiList pois={[poi]} tripId="t9" />);
+    const { rerender } = render(row('2026-11-16'));
+    expect(screen.getByTestId('day-weather')).toHaveTextContent(/지금 .*11°$/);
+    rerender(row('2026-11-17'));
+    expect(screen.getByTestId('day-weather')).toHaveTextContent(/그날 예보 .*°\/-?\d+°$/);
+    for (const date of ['2026-11-15', null]) {
+      rerender(row(date));
+      expect(screen.queryByTestId('day-weather')).toBeNull();
+      expect(screen.getByTestId('day-weather-empty')).toBeInTheDocument();
+    }
+    // 여행과 함께 온 카드만 읽는다.
     expect(loader).not.toHaveBeenCalled();
-    rerender(<TripPoiList pois={[poi]} tripId="t9" showCurrentWeather />);
-    await waitFor(() => expect(screen.getByTestId('weather-badge')).toBeInTheDocument());
-    expect(loader).toHaveBeenCalledWith('t9', 'p9');
   });
 
-  it('opening the badge does not select the row', async () => {
-    __resetPoiWeatherForTest(async () => CARD);
+  it('날씨를 누르면 장소를 고르지 않고 예보를 연다', async () => {
+    const loader = vi.fn(async () => CARD);
+    __resetPoiWeatherForTest(loader);
     const onSelectPoi = vi.fn();
-    render(<TripPoiList pois={[poi]} tripId="t9" showCurrentWeather onSelectPoi={onSelectPoi} />);
-    fireEvent.click(await screen.findByTestId('weather-badge'));
+    render(
+      <TripPoiList
+        pois={[poi]}
+        tripId="t9"
+        dayDate="2026-11-16"
+        dayWeatherCards={cards}
+        onSelectPoi={onSelectPoi}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('day-weather'));
     expect(onSelectPoi).not.toHaveBeenCalled();
     expect(await screen.findByTestId('weather-forecast-popup')).toBeInTheDocument();
+    expect(loader).toHaveBeenCalledWith('t9', 'p9');
   });
 });

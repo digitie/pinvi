@@ -1,13 +1,21 @@
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
+import { useMemo, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { queryKeys } from '@pinvi/api-client';
-import type { TripStatus, TripVisibility, TripViewPoi, TripViewDay } from '@pinvi/schemas';
+import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
+import type {
+  TripStatus,
+  TripVisibility,
+  TripView,
+  TripViewPoi,
+  TripViewDay,
+} from '@pinvi/schemas';
 import {
   STATUS_LABEL,
   VISIBILITY_LABEL,
   applyPoiMove,
+  isNoopPoiMove,
   buildTripUpdate,
   friendlyErrorText,
   paletteHex,
@@ -18,7 +26,7 @@ import {
   type TripEditForm,
 } from '@pinvi/domain';
 import { api } from '../../../../lib/api';
-import { confirmDestructive } from '../../../../lib/confirm';
+import { confirmDestructive, confirmReload } from '../../../../lib/confirm';
 import {
   Body,
   Button,
@@ -47,20 +55,20 @@ const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TripStatus[]).map((s) => ({
  * 여행 편집 — 메타 수정(`tripApi.update`, If-Match version) + POI 한 칸 이동(`poiApi.move`, 일자 경계를
  * 넘으면 이전·다음 일자로) + POI 삭제. POI 필드(메모/비용) 편집은 후속.
  */
-export default function TripEditScreen() {
-  const { tripId } = useLocalSearchParams<{ tripId: string }>();
+// 브라우저에서만 드래그 손잡이가 스크롤 제스처를 선점한다.
+const webDragStyle: ViewStyle & { touchAction: 'none' } = { touchAction: 'none' };
+
+/** 기본 정보 폼의 값, 검증, 저장. */
+function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefined) {
   const router = useRouter();
   const queryClient = useQueryClient();
-
-  const tripQuery = useQuery({
-    queryKey: queryKeys.trips.detail(tripId),
-    queryFn: () => api.trips.get(tripId),
-    enabled: Boolean(tripId),
-  });
-
   // 폼 = 사용자 편집본(있으면) ?? 서버 값에서 파생(렌더 중 파생 — effect로 seed하지 않는다).
-  const [formEdits, setFormEdits] = useState<TripEditForm | null>(null);
-  const serverTrip = tripQuery.data?.trip;
+  // 처음 고칠 때의 값(`base`)과 version을 함께 붙잡는다. 새 version으로 옛 값을 보내면 동행의 수정을 조용히 덮는다.
+  const [edit, setEdit] = useState<{
+    form: TripEditForm;
+    base: TripEditForm;
+    version: number;
+  } | null>(null);
   const serverForm = useMemo<TripEditForm | null>(
     () =>
       serverTrip
@@ -75,10 +83,77 @@ export default function TripEditScreen() {
         : null,
     [serverTrip],
   );
-  const form = formEdits ?? serverForm;
-  const setForm = setFormEdits;
+  const form = edit?.form ?? serverForm;
+  const base = edit?.base ?? serverForm;
+  const setForm = (next: TripEditForm) => {
+    if (!serverForm || !serverTrip) return;
+    const opened = edit ?? { base: serverForm, version: serverTrip.version };
+    setEdit({ ...opened, form: next });
+  };
   const [formError, setFormError] = useState<string | null>(null);
   const [dateError, setDateError] = useState<TripDateRangeError | null>(null);
+
+  const saveMutation = useMutation({
+    mutationFn: ({ version, form }: { version: number; form: TripEditForm }) =>
+      api.trips.update(tripId, version, buildTripUpdate(form)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
+      router.back();
+    },
+    onError: async (err) => {
+      setFormError(friendlyErrorText(err));
+      if (!isVersionConflictError(err)) return;
+      // 새 값을 다 받은 뒤에 묻는다. 그동안 저장 단추는 기다리는 모양이라 다시 누르지 못한다.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      confirmReload(() => {
+        setEdit(null);
+        setFormError(null);
+        setDateError(null);
+      });
+    },
+  });
+
+  const onSave = () => {
+    if (!serverTrip || !form || !base) return;
+    if (!form.title.trim()) {
+      setFormError('제목을 입력해 주세요.');
+      return;
+    }
+    // 날짜 검증(웹 TripDashboard.validateDateRange 대응, issue #215/#205) — 날짜를 실제로 고친
+    // 경우에만. 서버는 한쪽 날짜만 있는 trip을 허용하고 PATCH null로는 날짜를 지우지 못하므로
+    // (services/trip.py update_trip), 제목/상태만 바꾸는 저장까지 막으면 벗어날 길이 없다.
+    const datesChanged =
+      form.startDate.trim() !== base.startDate || form.endDate.trim() !== base.endDate;
+    const nextDateError = datesChanged ? validateTripDateRange(form.startDate, form.endDate) : null;
+    setDateError(nextDateError);
+    if (nextDateError) {
+      setFormError(null);
+      return;
+    }
+    setFormError(null);
+    // 이 화면에서 일자나 장소를 바꿔도 여행의 version이 오른다. 기본 정보가 고치기 시작할 때와 같으면 덮을 것이 없어
+    // 새 version을 쓰고, 다르면 그때의 version을 보내 서버가 막게 한다.
+    const latest = serverTrip.version;
+    const untouched = JSON.stringify(serverForm) === JSON.stringify(base);
+    saveMutation.mutate({ version: untouched ? latest : (edit?.version ?? latest), form });
+  };
+
+  return { form, setForm, formError, dateError, setDateError, saveMutation, onSave };
+}
+
+export default function TripEditScreen() {
+  const { tripId } = useLocalSearchParams<{ tripId: string }>();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  const tripQuery = useQuery({
+    queryKey: queryKeys.trips.detail(tripId),
+    queryFn: () => api.trips.get(tripId),
+    enabled: Boolean(tripId),
+  });
+
+  const info = useTripInfoEdit(tripId, tripQuery.data?.trip);
   // 일자별 POI 순서 **낙관 override**(issue #215/#204). 표시 순서 = override ?? 서버 순서.
   // mutation 성공 시 서버 재조회가 끝난 뒤 override를 걷어 서버 정본으로 돌아가고,
   // 실패 시 즉시 걷어 rollback한다(웹은 서버 재조회 기반이라 낙관 상태가 없음).
@@ -91,19 +166,6 @@ export default function TripEditScreen() {
       return next;
     });
   const clearOrders = (dayIndexes: number[]) => dayIndexes.forEach(clearOrder);
-
-  const saveMutation = useMutation({
-    mutationFn: () => {
-      if (!form || !tripQuery.data) throw new Error('not ready');
-      return api.trips.update(tripId, tripQuery.data.trip.version, buildTripUpdate(form));
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
-      router.back();
-    },
-    onError: (err) => setFormError(friendlyErrorText(err)),
-  });
 
   const moveMutation = useMutation({
     mutationFn: ({
@@ -178,7 +240,7 @@ export default function TripEditScreen() {
       </Screen>
     );
   }
-  if (!tripQuery.data || !form || !serverForm) {
+  if (!tripQuery.data || !info.form) {
     return (
       <Screen scroll={false}>
         <Loading />
@@ -225,11 +287,20 @@ export default function TripEditScreen() {
     poiStepMoveTarget(dayOrders, poiId, direction);
 
   // ↑/↓ 한 칸 이동 — 첫 장소의 ↑는 이전 일자 맨 끝, 마지막 장소의 ↓는 다음 일자 맨 앞(웹 키보드 이동과 같다).
-  const move = (poiId: string, direction: 'up' | 'down') => {
-    const target = stepTarget(poiId, direction);
+  const move = (poiId: string, direction: 'up' | 'down' | PoiMoveTarget) => {
+    const target = typeof direction === 'string' ? stepTarget(poiId, direction) : direction;
     const poi = poiById.get(poiId);
     const from = dayOrders.find((d) => d.poiIds.includes(poiId));
-    if (!target || !poi || !from) return;
+    if (
+      !target ||
+      !poi ||
+      !from ||
+      isNoopPoiMove(poiId, from, target) ||
+      moveMutation.isPending ||
+      deleteMutation.isPending ||
+      deleteDayMutation.isPending
+    )
+      return;
     const next = applyPoiMove(dayOrders, poiId, target);
     const touched = new Set([from.dayIndex, target.dayIndex]);
     setOrder((prev) => {
@@ -257,39 +328,19 @@ export default function TripEditScreen() {
     });
   };
 
-  const onSave = () => {
-    if (!form.title.trim()) {
-      setFormError('제목을 입력해 주세요.');
-      return;
-    }
-    // 날짜 검증(웹 TripDashboard.validateDateRange 대응, issue #215/#205) — 날짜를 실제로 고친
-    // 경우에만. 서버는 한쪽 날짜만 있는 trip을 허용하고 PATCH null로는 날짜를 지우지 못하므로
-    // (services/trip.py update_trip), 제목/상태만 바꾸는 저장까지 막으면 벗어날 길이 없다.
-    const datesChanged =
-      form.startDate.trim() !== serverForm.startDate || form.endDate.trim() !== serverForm.endDate;
-    const nextDateError = datesChanged ? validateTripDateRange(form.startDate, form.endDate) : null;
-    setDateError(nextDateError);
-    if (nextDateError) {
-      setFormError(null);
-      return;
-    }
-    setFormError(null);
-    saveMutation.mutate();
-  };
-
   return (
     <Screen>
       <View className="gap-5 py-2">
         <Heading>여행 편집</Heading>
 
         <TripBasicsCard
-          form={form}
-          formError={formError}
-          dateError={dateError}
-          setForm={setForm}
-          setDateError={setDateError}
-          saveMutation={saveMutation}
-          onSave={onSave}
+          form={info.form}
+          formError={info.formError}
+          dateError={info.dateError}
+          setForm={info.setForm}
+          setDateError={info.setDateError}
+          saveMutation={info.saveMutation}
+          onSave={info.onSave}
         />
 
         <View className="gap-1">
@@ -355,11 +406,33 @@ function TripDayList({
   poiById: Map<string, TripViewPoi>;
   onDeleteDay: (day: number, version: number) => void;
   onDelete: (day: number, id: string, title: string) => void;
-  move: (poiId: string, direction: 'up' | 'down') => void;
+  move: (poiId: string, direction: 'up' | 'down' | PoiMoveTarget) => void;
   canMove: (poiId: string, direction: 'up' | 'down') => boolean;
   onEditPoi: (id: string) => void;
   pending: { day: boolean; dayIndex?: number; reorder: boolean; delete: boolean; poiId?: string };
 }) {
+  const nodes = useRef(new Map<string, HostInstance>());
+  const zones = useRef<DropZone[]>([]);
+  const [target, setTarget] = useState<PoiMoveTarget | null>(null);
+  const register = (key: string) => (node: HostInstance | null) => {
+    if (node) nodes.current.set(key, node);
+    else nodes.current.delete(key);
+  };
+  const measure = () => {
+    const current: DropZone[] = [];
+    zones.current = current;
+    for (const day of days) {
+      const dayIndex = day.day_index;
+      const ids = idsForDay(dayIndex);
+      const add = (key: string, beforePoiId: string | null, next: string | null) => {
+        nodes.current.get(key)?.measureInWindow((_x, top, _w, height) => {
+          if (height > 0) current.push({ dayIndex, beforePoiId, next, top, bottom: top + height });
+        });
+      };
+      add('day:' + dayIndex, ids[0] ?? null, ids[0] ?? null);
+      ids.forEach((id, i) => add(id, id, ids[i + 1] ?? null));
+    }
+  };
   return (
     <>
       {days.length === 0 ? (
@@ -369,27 +442,37 @@ function TripDayList({
           const ids = idsForDay(day.day_index);
           return (
             <Card key={day.day_index} className="gap-3">
-              <View className="flex-row items-center gap-2">
-                <Subheading className="flex-1">
-                  Day {day.day_index}
-                  {day.title ? ` · ${day.title}` : ''}
-                  {day.date ? ` (${day.date})` : ''}
-                </Subheading>
-                <Button
-                  label="일자 삭제"
-                  variant="secondary"
-                  loading={pending.day && pending.dayIndex === day.day_index}
-                  onPress={() => onDeleteDay(day.day_index, day.version)}
-                />
+              <View
+                collapsable={false}
+                ref={register('day:' + day.day_index)}
+                className={target?.dayIndex === day.day_index ? 'bg-surface-strong' : ''}
+              >
+                <View className="flex-row items-center gap-2">
+                  <Subheading className="flex-1">
+                    Day {day.day_index}
+                    {day.title ? ` · ${day.title}` : ''}
+                    {day.date ? ` (${day.date})` : ''}
+                  </Subheading>
+                  <Button
+                    label="일자 삭제"
+                    variant="secondary"
+                    loading={pending.day && pending.dayIndex === day.day_index}
+                    onPress={() => onDeleteDay(day.day_index, day.version)}
+                  />
+                </View>
+                {ids.length === 0 ? <Muted>이 날의 장소가 없습니다.</Muted> : null}
               </View>
-              {ids.length === 0 ? (
-                <Muted>이 날의 장소가 없습니다.</Muted>
-              ) : (
+              {ids.length > 0 &&
                 ids.map((poiId) => {
                   const poi = poiById.get(poiId);
                   if (!poi) return null;
                   return (
-                    <View key={poiId} className="gap-1.5 border-t border-hairline-soft pt-2">
+                    <View
+                      key={poiId}
+                      ref={register(poiId)}
+                      collapsable={false}
+                      className={`gap-1.5 border-t pt-2 ${target?.beforePoiId === poiId ? 'border-primary' : 'border-hairline-soft'} ${target?.dayIndex === day.day_index && !target.beforePoiId && ids.at(-1) === poiId ? 'border-b border-primary' : ''}`}
+                    >
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => onEditPoi(poiId)}
@@ -403,6 +486,27 @@ function TripDayList({
                         <Muted>편집 ›</Muted>
                       </Pressable>
                       <View className="flex-row gap-2">
+                        <View
+                          accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
+                          className="min-h-11 min-w-11 items-center justify-center rounded-md bg-surface-soft"
+                          style={Platform.OS === 'web' ? webDragStyle : undefined}
+                          onStartShouldSetResponder={() =>
+                            !pending.reorder && !pending.delete && !pending.day
+                          }
+                          onResponderGrant={measure}
+                          onResponderTerminationRequest={() => false}
+                          onResponderMove={(e) =>
+                            setTarget(scheduleDrop(zones.current, e.nativeEvent.pageY))
+                          }
+                          onResponderTerminate={() => setTarget(null)}
+                          onResponderRelease={(e) => {
+                            const drop = scheduleDrop(zones.current, e.nativeEvent.pageY);
+                            setTarget(null);
+                            if (drop) move(poiId, drop);
+                          }}
+                        >
+                          <Body>☰</Body>
+                        </View>
                         <Button
                           label="↑"
                           variant="secondary"
@@ -428,8 +532,7 @@ function TripDayList({
                       </View>
                     </View>
                   );
-                })
-              )}
+                })}
             </Card>
           );
         })

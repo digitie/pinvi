@@ -90,9 +90,10 @@ describe('placeWeatherCards', () => {
         weather_by_feature_id: {
           f1: { state: 'found', card_key: 'c1' },
           f2: { state: 'no_data' },
+          'poi:p3': { state: 'found', card_key: 'c1' },
         },
       },
     ] as unknown as TripViewDay[];
-    expect(placeWeatherCards(days)).toEqual({ p1: card });
+    expect(placeWeatherCards(days)).toEqual({ p1: card, p3: card });
   });
 });

@@ -2,39 +2,14 @@
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from datetime import datetime, timedelta
 
-import httpx
 import pytest
 
-from app.clients.kor_travel_map import KorTravelMapClient
-from app.clients.kor_travel_map_weather import KorTravelMapWeatherClient
-from app.clients.kor_travel_weather import KorTravelWeatherUnavailable, WeatherMarkerOut
 from app.core.time import KST
 from app.services import weather_map_state as st
 from app.services.weather_metrics import dedupe_by_provider_priority, to_weather_metric
 from tests import weather_map_fixtures as fx
-
-
-def _map_client(handler: Any) -> tuple[KorTravelMapWeatherClient, list[httpx.Request]]:
-    seen: list[httpx.Request] = []
-
-    def record(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        response: httpx.Response = handler(request)
-        return response
-
-    client = KorTravelMapClient(
-        httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(record)),
-        service_token="svc",
-        max_attempts=1,
-    )
-    return KorTravelMapWeatherClient(client), seen
-
-
-# ── 평탄화 ────────────────────────────────────────────────────────────────────────────
 
 
 def test_forecast_columns_flatten_to_rows_and_drop_null_slots() -> None:
@@ -239,92 +214,3 @@ def test_bundle_with_only_ok_or_no_data_sections_is_not_failed() -> None:
 
 
 # ── 배치 청크 ──────────────────────────────────────────────────────────────────────────
-
-
-async def test_batch_chunks_over_50_and_isolates_a_failed_chunk() -> None:
-    ids = [f"loc-{i:03d}" for i in range(120)]
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        body = json.loads(request.content)
-        chunk = body["location_ids"]
-        if "loc-060" in chunk:
-            return httpx.Response(503, json=fx.problem_body(503, "WEATHER_STATE_UNAVAILABLE"))
-        items = [fx.bundle(loc) for loc in chunk if loc != "loc-001"]
-        missing = [fx.missing("loc-001")] if "loc-001" in chunk else []
-        return httpx.Response(200, json=fx.batch_body(items, missing))
-
-    client, seen = _map_client(handler)
-    now = datetime.now(UTC)
-    result = await st.fetch_location_bundles(
-        client,
-        ids,
-        sections=("current", "forecasts"),
-        forecast_from=now,
-        forecast_to=now + timedelta(days=1),
-    )
-    sizes = sorted(len(json.loads(r.content)["location_ids"]) for r in seen)
-    assert sizes == [20, 50, 50]
-    assert result.failed == {f"loc-{i:03d}" for i in range(50, 100)}
-    assert result.missing == {"loc-001"}
-    assert len(result.bundles) == 120 - 50 - 1
-    assert all("forecast_to" in json.loads(r.content) for r in seen)
-
-
-async def test_batch_without_forecasts_sends_no_window() -> None:
-    client, seen = _map_client(lambda r: httpx.Response(200, json=fx.batch_body([fx.bundle()])))
-    now = datetime.now(UTC)
-    await st.fetch_location_bundles(
-        client, [fx.LOC_KMA], sections=("current",), forecast_from=now, forecast_to=now
-    )
-    body = json.loads(seen[0].content)
-    assert "forecast_from" not in body
-    assert "forecast_to" not in body
-
-
-async def test_contract_violation_marks_chunk_failed() -> None:
-    broken = fx.batch_body([fx.kma_bundle()])
-    del broken["data"]["items"][0]["location"]["location_id"]
-    client, _ = _map_client(lambda r: httpx.Response(200, json=broken))
-    result = await st.fetch_location_bundles(client, [fx.LOC_KMA], sections=("current",))
-    assert result.failed == {fx.LOC_KMA}
-    assert result.bundles == {}
-
-
-async def test_ids_outside_the_map_location_id_contract_are_not_sent() -> None:
-    client, seen = _map_client(lambda r: httpx.Response(200, json=fx.batch_body([fx.bundle()])))
-    bad = ["bad|id", "x" * 121, "ctl\x01"]
-    result = await st.fetch_location_bundles(client, [fx.LOC_KMA, *bad], sections=("current",))
-    assert [json.loads(r.content)["location_ids"] for r in seen] == [[fx.LOC_KMA]]
-    assert result.missing == set(bad)
-    assert result.failed == set()
-
-    only_bad, seen_bad = _map_client(lambda r: httpx.Response(500))
-    result = await st.fetch_location_bundles(only_bad, bad, sections=("current",))
-    assert seen_bad == []
-    assert result.missing == set(bad)
-
-
-async def test_empty_id_list_makes_no_call() -> None:
-    client, seen = _map_client(lambda r: httpx.Response(500))
-    result = await st.fetch_location_bundles(client, [], sections=("current",))
-    assert result.bundles == {} and result.failed == set()
-    assert seen == []
-
-
-class _AlertWeather:
-    def __init__(self, *, fail: bool = False) -> None:
-        self.fail = fail
-        self.calls: list[list[str]] = []
-
-    async def markers(self, location_ids: list[str]) -> tuple[WeatherMarkerOut, ...]:
-        self.calls.append(list(location_ids))
-        if self.fail:
-            raise KorTravelWeatherUnavailable("down")
-        return (WeatherMarkerOut(location_id=location_ids[0], alerts=()),)
-
-
-async def test_alerts_are_optional_and_failure_is_swallowed() -> None:
-    assert await st.fetch_alerts(None, [fx.LOC_KMA]) == {}
-    failing = _AlertWeather(fail=True)
-    assert await st.fetch_alerts(failing, [fx.LOC_KMA]) == {}  # type: ignore[arg-type]
-    assert failing.calls == [[fx.LOC_KMA]]

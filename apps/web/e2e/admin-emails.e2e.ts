@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const operatorUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -13,12 +14,7 @@ const operatorUser = {
 };
 
 async function mockOperatorAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: operatorUser }),
-    });
-  });
+  await mockAdminSession(page, operatorUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -31,7 +27,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }
@@ -110,8 +106,8 @@ test('Admin emails page가 deliverability와 suppression 상태를 렌더링한�
 
   await page.goto('/admin/emails');
 
-  await expect(page.getByRole('heading', { name: '이메일 큐' })).toBeVisible();
-  await expect(page.getByTestId('admin-email-deliverability-status')).toContainText('degraded');
+  await expect(page.getByRole('heading', { name: '이메일 발송' })).toBeVisible();
+  await expect(page.getByTestId('admin-email-deliverability-status')).toContainText('저하됨');
   await expect(page.getByTestId('admin-email-domain-status')).toContainText('-');
   await expect(page.getByTestId('admin-email-suppression-count')).toContainText('3');
   await expect(page.getByTestId('admin-email-checks')).toContainText('Resend API');

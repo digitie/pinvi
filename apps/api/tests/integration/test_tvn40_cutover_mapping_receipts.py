@@ -8,35 +8,22 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.curated_plan import (
     KtmCurationCutoverMappingReceipt,
     KtmCurationCutoverMappingReceiptItem,
 )
-from app.models.user import User
 from app.services.curation_cutover_mapping_receipt import (
     CurationCutoverMappingReceiptConflict,
     seal_curation_cutover_mapping_receipt,
 )
+from tests.integration._admin_web import add_admin_account
 
 pytestmark = pytest.mark.asyncio
 
 _MAP_RELEASE = "a" * 40
 _MAPPING_ROOT = "b" * 64
 _SOURCE_ROW_HASH = "c" * 64
-
-
-async def _create_admin(db: AsyncSession) -> User:
-    admin = User(
-        email=f"cutover-receipt-{uuid.uuid4().hex}@pinvi.test",
-        nickname="mapping receipt test",
-        status="active",
-        email_verified_at=datetime.now(UTC),
-    )
-    db.add(admin)
-    await db.flush()
-    return admin
 
 
 def _receipt(actor_admin_id: uuid.UUID, *, mapping_count: int) -> KtmCurationCutoverMappingReceipt:
@@ -93,8 +80,8 @@ async def test_cutover_mapping_receipt_seals_exact_members_and_rejects_late_inse
     session_factory,
 ) -> None:  # type: ignore[no-untyped-def]
     async with session_factory() as db:
-        admin = await _create_admin(db)
-        receipt = _receipt(admin.user_id, mapping_count=1)
+        admin_id = await add_admin_account(db)
+        receipt = _receipt(admin_id, mapping_count=1)
         db.add(receipt)
         await db.flush()
         db.add(_item(receipt.receipt_id))
@@ -128,8 +115,8 @@ async def test_cutover_mapping_receipt_rejects_incomplete_terminal_set(
     session_factory,
 ) -> None:  # type: ignore[no-untyped-def]
     async with session_factory() as db:
-        admin = await _create_admin(db)
-        receipt = _receipt(admin.user_id, mapping_count=2)
+        admin_id = await add_admin_account(db)
+        receipt = _receipt(admin_id, mapping_count=2)
         db.add(receipt)
         await db.flush()
         db.add(_item(receipt.receipt_id))
@@ -154,10 +141,10 @@ async def test_cutover_mapping_capture_is_release_singleton_and_exact_replay(
     session_factory,
 ) -> None:  # type: ignore[no-untyped-def]
     async with session_factory() as db:
-        admin = await _create_admin(db)
+        admin_id = await add_admin_account(db)
         captured = await seal_curation_cutover_mapping_receipt(
             db,
-            actor_admin_id=admin.user_id,
+            actor_admin_id=admin_id,
             mapping_set=_mapping_set(),
         )
         assert captured.replayed is False
@@ -167,7 +154,7 @@ async def test_cutover_mapping_capture_is_release_singleton_and_exact_replay(
     async with session_factory() as db:
         replay = await seal_curation_cutover_mapping_receipt(
             db,
-            actor_admin_id=admin.user_id,
+            actor_admin_id=admin_id,
             mapping_set=_mapping_set(),
         )
         assert replay.replayed is True
@@ -178,7 +165,7 @@ async def test_cutover_mapping_capture_is_release_singleton_and_exact_replay(
         with pytest.raises(CurationCutoverMappingReceiptConflict, match="sealed mapping root"):
             await seal_curation_cutover_mapping_receipt(
                 db,
-                actor_admin_id=admin.user_id,
+                actor_admin_id=admin_id,
                 mapping_set=_mapping_set(root="d" * 64),
             )
         await db.rollback()

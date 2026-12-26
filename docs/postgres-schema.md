@@ -400,6 +400,15 @@ PUT/DELETE command를 기록한다. unrelated update는 generation과 outbox를 
 좌표 POI는 migration에서 generation 1 + PUT으로 backfill하고, 기존 head와 충돌하면 중복 command를
 만들지 않는다. network relay/consumer는 여전히 default-off다.
 
+### 3.3.3 `app.poi_research_requests` (0115)
+
+여행에 저장된 Map 장소별 [조사 요청 원장](execplan/trip-place-research.md)이다.
+`feature_id varchar(200)`를 기본 키로 사용한다. `state`는 `pending`, `accepted`, `failed` 중 하나다.
+`attempts`는 선점 횟수, `claim_id`는 워커 선점용 임시 UUID다.
+`next_attempt_at`은 선점 만료, 다음 시도 또는 실패 후 재등록 가능 시각이며 접수되면 비운다.
+`pending` 행에만 `(next_attempt_at, feature_id)` 색인을 둔다.
+여행과 사용자에 대한 외래 키, 요청 본문, 조사 결과는 없다. 이관 시 기존 여행을 읽거나 일괄 등록하지 않는다.
+
 ### 3.4 `app.trip_companions`
 
 ```sql
@@ -496,8 +505,8 @@ CREATE TABLE app.curated_trip_plans (
   starts_on           date,
   ends_on             date,
   is_published        boolean NOT NULL DEFAULT false,
-  created_by_admin_id uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
-  updated_by_admin_id uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  created_by_admin_id uuid NOT NULL REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
+  updated_by_admin_id uuid NOT NULL REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   version             int NOT NULL DEFAULT 1,
   deleted_at          timestamptz,
   created_at          timestamptz NOT NULL DEFAULT now(),
@@ -580,7 +589,8 @@ CREATE TABLE app.curated_plan_attachments (
   role                 varchar(40) NOT NULL DEFAULT 'attachment',
   description          text,
   sort_order           int NOT NULL DEFAULT 0,
-  uploaded_by_user_id  uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  uploaded_by_user_id  uuid REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  uploaded_by_admin_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT, -- 둘 중 하나만
   deleted_at           timestamptz,
   created_at           timestamptz NOT NULL DEFAULT now(),
   updated_at           timestamptz NOT NULL DEFAULT now(),
@@ -725,7 +735,7 @@ CREATE TABLE app.feature_suggestions (
   categories           varchar(80)[] NOT NULL DEFAULT ARRAY[]::varchar[],
   note                 text,
   status               varchar(16) NOT NULL DEFAULT 'pending',
-  reviewed_by_admin_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  reviewed_by_admin_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   kor_travel_map_ref           jsonb,
   resolved_at          timestamptz,
   created_at           timestamptz NOT NULL DEFAULT now(),
@@ -769,8 +779,8 @@ CREATE TABLE app.category_mappings (
   display_name_ko    text,
   marker_color       text,
   marker_icon        text,
-  created_by_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
-  updated_by_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  created_by_user_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
+  updated_by_user_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ck_category_mappings_display_name
@@ -794,12 +804,44 @@ Admin mutation은 `admin_audit_log`에 `category_mapping.update` /
 
 ## 6. 운영 / 로그
 
+### 6.0 `app.admin_accounts`, `app.admin_auth_events`
+
+관리자 계정의 사본과 로그인 기록이다(revision `20261223_0118`, ADR-089). 정본은 관리 화면 웹의 계정 저장소이고 비밀번호와 해시는
+여기에 없다. `legacy`는 분리 전의 관리자다. 기록이 가리키는 ID를 남기려고 두며, 이 줄로는 로그인할 수 없다. 이전 이미지로 되돌린 동안
+일반 계정에 준 관리자 역할도 `app.users`의 트리거 `trg_users_legacy_admin`이 `legacy` 줄로 남긴다.
+
+```sql
+CREATE TABLE app.admin_accounts (
+  admin_id   uuid PRIMARY KEY,
+  username   text,                          -- legacy는 NULL. 유일하지 않다
+  roles      text[] NOT NULL DEFAULT '{}',  -- admin / operator / cpo
+  active     boolean NOT NULL,
+  legacy     boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  synced_at  timestamptz
+);
+
+CREATE TABLE app.admin_auth_events (
+  event_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  event_type  text NOT NULL,                -- login / logout
+  outcome     text NOT NULL,                -- succeeded / failed / denied
+  reason      text,
+  username    text,
+  admin_id    uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
+  ip_hash     text,
+  user_agent  text
+);
+```
+
+관리자가 채우는 열의 외래 키는 이름이 `*_user_id`여도 `app.admin_accounts`를 가리킨다.
+
 ### 6.1 `app.admin_audit_log`
 
 ```sql
 CREATE TABLE app.admin_audit_log (
   log_id            bigserial PRIMARY KEY,
-  actor_user_id     uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  actor_user_id     uuid NOT NULL REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   action            varchar(64) NOT NULL,
   resource_type     varchar(64) NOT NULL,
   resource_id       varchar(128),
@@ -892,7 +934,7 @@ CREATE TABLE app.email_suppressions (
   first_seen_at       timestamptz NOT NULL DEFAULT now(),
   last_seen_at        timestamptz NOT NULL DEFAULT now(),
   released_at         timestamptz,
-  released_by_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  released_by_user_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   release_reason      text,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
@@ -931,6 +973,21 @@ Resend webhook은 `resend_webhook_events`로 중복을 제거하고 terminal sup
 
 `20261212_0112`에서 지웠다. 외부 호출 기록은 `ops_console.ops_call_log`(kor-travel-common 공용 운영 콘솔 DDL 생성기,
 `ops_console` 스키마 — `--schema=app` 백업 범위 밖의 관측 데이터)다. Resend 발송도 `target='resend'`로 거기 남는다.
+
+### 6.4.1 `ops_console.ops_action` — 운영자 확정 열(0116)
+
+`20261218_0116`은 common py 1.7.0 `store_patch_sql`을 동결해 `ops_console.ops_action`에 운영자 확정 열
+(`resolution_actor`·`resolution_reason`, `resolved_by`에 `operator` 허용), 모양 제약 `ops_action_operator_resolution`,
+대상 이력 색인 `ops_action_target_idx`를 더하고 감사 보호 함수를 바꾼다. runtime 역할은 새 두 열의 UPDATE만 더 받는다.
+common `ActionStore`가 이 열을 읽고, PinVi `POST {ops}/actions/{id}/resolve`·대상별 이력 경로가 쓴다.
+
+### 6.4.2 `app.telegram_system_notification_outbox` — 이관 원천(0117)
+
+`20261218_0117`부터 시스템 Telegram 알림은 `ops_console.ops_outbox`(kor-travel-common `outbox_upgrade_sql`, channel
+`telegram`, 수신자 `user:<id>`·`admin`)에 적재·전송한다. 0117이 옛 대기 행을 옮기고 `skipped`(경로 없는 행은 `failed`)로
+닫았고, 배포 중 옛 코드가 넣은 행은 API worker가 같은 규칙으로 옮긴다. 옛 표는 cleanup migration 전까지 남는다.
+`ops_console`은 `--schema=app` 백업 범위 밖이라 복원 때 아직 보내지 않은 알림은 되살아나지 않는다. runtime 역할은
+SELECT·INSERT·상태 열 UPDATE와 기간 고정 보존 함수 `purge_outbox_expired`(본문 30일·행 90일) EXECUTE만 받는다.
 
 ### 6.5 `app.kasi_special_days`
 
@@ -978,7 +1035,7 @@ CREATE TABLE app.security_incidents (
   details                jsonb NOT NULL DEFAULT '{}'::jsonb,
   affected_user_count    int NOT NULL DEFAULT 0,
   notification_required  boolean NOT NULL DEFAULT false,
-  assigned_cpo_user_id   uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  assigned_cpo_user_id   uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   request_id             uuid,
   detected_at            timestamptz NOT NULL DEFAULT now(),
   cpo_review_due_at      timestamptz NOT NULL DEFAULT now() + interval '30 minutes',
@@ -1033,7 +1090,7 @@ CREATE TABLE app.dsr_requests (
   identity_proof_metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   requester_email_hash    varchar(64) NOT NULL,
   requester_email_masked  varchar(320) NOT NULL,
-  assigned_cpo_user_id    uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  assigned_cpo_user_id    uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   result_notice_email_id  uuid REFERENCES app.email_queue(email_id) ON DELETE SET NULL,
   evidence_attachment_id  uuid,
   received_at             timestamptz NOT NULL DEFAULT now(),
@@ -1096,7 +1153,7 @@ CREATE TABLE app.content_reports (
   status               varchar(32) NOT NULL DEFAULT 'received',
   target_snapshot      jsonb NOT NULL DEFAULT '{}'::jsonb,
   evidence             jsonb NOT NULL DEFAULT '{}'::jsonb,
-  reviewer_user_id     uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  reviewer_user_id     uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   resolution_summary   text,
   appeal_summary       text,
   reviewed_at          timestamptz,
@@ -1141,6 +1198,7 @@ CREATE TABLE app.content_moderation_actions (
   action_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   report_id     uuid NOT NULL REFERENCES app.content_reports(report_id) ON DELETE CASCADE,
   actor_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  actor_admin_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT, -- 둘을 함께 채우지 않는다
   action        varchar(32) NOT NULL,
   action_reason text NOT NULL,
   before_state  jsonb NOT NULL DEFAULT '{}'::jsonb,

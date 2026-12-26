@@ -1,15 +1,15 @@
+import { TransportCard } from './TransportCard';
+import { PlaceChips, type ExploreState } from './ExplorePlaces';
+import { AirportInsights } from './TransportInsights';
+import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { Text } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
-import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
+import type { TransportItem, TransportLayer } from '@pinvi/schemas';
 import {
   TRANSPORT_LAYER_META,
-  formatFuelPrice,
-  fuelBrand,
-  fuelStationFacilities,
-  fuelStationPriceRows,
   paletteHex,
   parseTransportMarkerId,
   requestableTransportLayers,
@@ -18,11 +18,11 @@ import {
   transportItemTitle,
   transportLayerLabel,
   transportMarkerId,
-  restAreaFuelPriceRows,
-  type FuelPriceRow,
+  type TransportLayerOutcome,
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
-import { Body, Card, Muted, Subheading } from './ui';
+import { FuelInfo, TransportMenus } from './RecommendedMenus';
+import { Button, Body, Muted } from './ui';
 
 const DEBOUNCE_MS = 400;
 /** 클러스터링이 없는 네이티브 마커라 레이어당 상한을 낮게 둔다. */
@@ -58,13 +58,11 @@ export function useMobileTransport(camera: MapCamera | null) {
         { signal },
       ),
     enabled: visible && bbox != null && zoom != null && layers.length > 0,
-    // 지도를 옮기는 동안 지난 마커를 유지한다(응답 전 깜빡임 방지).
-    placeholderData: keepPreviousData,
     retry: false,
     staleTime: 60_000,
   });
 
-  const results: TransportLayerResult[] = useMemo(
+  const results: TransportLayerOutcome[] = useMemo(
     () =>
       layers.length === 0
         ? []
@@ -111,10 +109,12 @@ export function useMobileTransport(camera: MapCamera | null) {
   };
 
   return {
+    bbox,
     visible,
     enabled,
     zoom,
     results,
+    loadingMarkers: markersQuery.isFetching,
     receivedAt: markersQuery.dataUpdatedAt || null,
     markers,
     itemForMarker,
@@ -125,50 +125,66 @@ export function useMobileTransport(camera: MapCamera | null) {
 export type MobileTransportState = ReturnType<typeof useMobileTransport>;
 
 type LayerMeta = (typeof TRANSPORT_LAYER_META)[number];
-const layerKey = (meta: LayerMeta) => meta.layer;
-export function TransportChips({ state }: { state: MobileTransportState }) {
-  const renderItem = useCallback(
-    ({ item }: { item: LayerMeta }) => <TransportChip meta={item} state={state} />,
-    [state],
-  );
-  if (!state.visible) return null;
+type ChipState = Pick<MobileTransportState, 'visible' | 'enabled' | 'toggle' | 'results'> & {
+  zoom?: number | null;
+};
+export function TransportChips({
+  state,
+  places,
+  shelters,
+  onReset,
+  onMobilitySearch,
+}: {
+  onReset?: () => void;
+  onMobilitySearch?: () => void;
+  shelters?: import('../lib/mobility').Shelters;
+  state: ChipState;
+  places?: ExploreState;
+}) {
+  if (!state.visible && !places) return null;
+  // 장소 칩이 없는 화면에서는 켠 교통 레이어가 없는 것이 '전체'다.
+  const all = places ? places.all : !shelters?.active && state.enabled.size === 0;
   return (
-    <FlatList
-      data={TRANSPORT_LAYER_META}
-      keyExtractor={layerKey}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 8 }}
-      renderItem={renderItem}
-    />
+    <>
+      <ChipStrip>
+        <ChipButton
+          accessibilityRole="button"
+          aria-selected={all}
+          onPress={() => {
+            onReset?.();
+            if (places?.all) {
+              places.setSelected([]);
+              return;
+            }
+            if (shelters?.active) shelters.toggle();
+            places?.selectAll();
+            state.enabled.forEach((layer) => state.toggle(layer));
+          }}
+          className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+        >
+          <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
+        </ChipButton>
+        {places ? <PlaceChips state={places} /> : null}
+        {state.visible && shelters ? <ShelterChip shelters={shelters} places={places} /> : null}
+        {state.visible && shelters && onMobilitySearch ? (
+          <ChipButton
+            accessibilityRole="button"
+            className="min-h-11 justify-center rounded-full border border-hairline bg-canvas px-4"
+            onPress={onMobilitySearch}
+          >
+            <Text className="text-sm text-body">주차·충전 검색</Text>
+          </ChipButton>
+        ) : null}
+        {state.visible &&
+          TRANSPORT_LAYER_META.map((meta) => (
+            <TransportChip key={meta.layer} meta={meta} state={state} places={places} />
+          ))}
+      </ChipStrip>
+      {places?.failed ? (
+        <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
+      ) : null}
+    </>
   );
-}
-
-/**
- * 카드의 주유소 정보 — 웹 교통 상세와 같은 규칙(`@pinvi/domain` fuelStation): 판매 중인 유종만, `1,689원/L`,
- * 7일 넘은 값은 "오래됨", 상표 이름, 편의시설.
- */
-function fuelInfoOf(
-  item: TransportItem,
-  nowMs: number,
-): { brand: string | null; rows: FuelPriceRow[]; facilities: string[] } {
-  if (item.layer === 'fuel_station') {
-    return {
-      brand: fuelBrand(item.brand_code, item.brand_name)?.name ?? null,
-      rows: fuelStationPriceRows(item.prices, nowMs),
-      facilities: fuelStationFacilities(item),
-    };
-  }
-  // 휴게소 레이어는 지도에서 빠져(#749) 닿지 않는다. fuel_prices가 목록이 되어(Map ADR-136) 컴파일만 맞춘다.
-  const restAreaStation = item.layer === 'rest_area' ? item.fuel_prices[0] : undefined;
-  if (restAreaStation) {
-    return {
-      brand: fuelBrand(null, restAreaStation.oil_company)?.name ?? null,
-      rows: restAreaFuelPriceRows(restAreaStation, nowMs),
-      facilities: [],
-    };
-  }
-  return { brand: null, rows: [], facilities: [] };
 }
 
 function subtitleOf(item: TransportItem): string | null {
@@ -184,66 +200,31 @@ function subtitleOf(item: TransportItem): string | null {
   }
 }
 
-/** 마커를 누르면 하단에 뜨는 카드 — 현재가·신선도만(가격 추이는 웹에서). 탐색 지도·여행 지도 공용. */
+/** 마커를 누르면 하단에 뜨는 카드 — 현재가·신선도와 휴게소 추천 메뉴. 탐색 지도·여행 지도 공용. */
 export function TransportItemCard({
   item,
   state,
   onClose,
 }: {
   item: TransportItem;
-  state: { results: readonly TransportLayerResult[]; receivedAt: number | null };
+  state: { results: readonly TransportLayerOutcome[]; receivedAt: number | null };
   onClose: () => void;
 }) {
   const result = state.results.find((r) => r.layer === item.layer);
   const freshness = result?.freshness;
   // 카드를 연 시각 — react-query 캐시에서 꺼낸 결과도 받은 뒤 흐른 시간을 더해 센다.
   const [openedAt] = useState(() => Date.now());
-  const fuel = fuelInfoOf(item, openedAt);
   const subtitle = subtitleOf(item);
   return (
-    <Card className="gap-1">
-      <View className="flex-row items-start justify-between gap-2">
-        <View className="flex-1">
-          <Subheading>{transportItemTitle(item)}</Subheading>
-          <Muted>{transportLayerLabel(item.layer)}</Muted>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onClose}
-          className="min-h-11 justify-center px-2"
-        >
-          <Text className="text-sm text-muted">닫기</Text>
-        </Pressable>
-      </View>
-      {subtitle ? <Body>{subtitle}</Body> : null}
-      {/* 굵기는 weight가 아니라 정적 글꼴 family로(Body의 font-pinvi-regular 위에 weight만 얹으면 기기에서 굵지 않다). */}
-      {fuel.brand ? (
-        <Text className="text-sm font-pinvi-semibold text-ink">{fuel.brand}</Text>
-      ) : null}
-      {fuel.rows.map((row) => (
-        <View
-          key={row.key}
-          className="flex-row items-center justify-between gap-2 border-b border-hairline py-1"
-          testID={`transport-fuel-price-${row.key}`}
-          accessible
-          accessibilityLabel={`${row.label} ${formatFuelPrice(row.price)}${row.old ? ', 오래됨' : ''}`}
-        >
-          <Body>{row.label}</Body>
-          <View className="flex-row items-center gap-2">
-            {row.old ? (
-              // iOS Text는 배경을 둥글게 자르지 않는다 — View가 모양을 갖는다.
-              <View className="overflow-hidden rounded-full bg-warning-bg px-2 py-0.5">
-                <Text className="text-xs font-pinvi-semibold text-warning-text">오래됨</Text>
-              </View>
-            ) : null}
-            <Text className="text-sm font-pinvi-bold text-ink">{formatFuelPrice(row.price)}</Text>
-          </View>
-        </View>
-      ))}
-      {item.layer === 'fuel_station' && fuel.rows.length === 0 ? (
-        <Muted>등록된 유효 유가가 없습니다.</Muted>
-      ) : null}
-      {fuel.facilities.length > 0 ? <Muted>편의시설 · {fuel.facilities.join(' · ')}</Muted> : null}
+    <TransportCard
+      title={transportItemTitle(item)}
+      category={item.layer === 'airport' ? '공항' : transportLayerLabel(item.layer)}
+      coord={item.coord}
+      onClose={onClose}
+    >
+      {subtitle && subtitle !== transportItemTitle(item) ? <Body>{subtitle}</Body> : null}
+      {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
+      <FuelInfo item={item} nowMs={openedAt} />
       {freshness && state.receivedAt ? (
         <Muted>
           {transportFreshnessLabel(
@@ -252,11 +233,22 @@ export function TransportItemCard({
           {freshness.stale ? ' · 오래된 정보' : ''}
         </Muted>
       ) : null}
-    </Card>
+      {item.layer === 'fuel_station' || item.layer === 'rest_area' ? (
+        <TransportMenus layer={item.layer} featureId={item.feature_id} />
+      ) : null}
+    </TransportCard>
   );
 }
 
-function TransportChip({ meta, state }: { meta: LayerMeta; state: MobileTransportState }) {
+function TransportChip({
+  meta,
+  state,
+  places,
+}: {
+  meta: LayerMeta;
+  state: ChipState;
+  places: ExploreState | undefined;
+}) {
   const on = state.enabled.has(meta.layer);
   const result = state.results.find((r) => r.layer === meta.layer);
   const hint =
@@ -266,16 +258,41 @@ function TransportChip({ meta, state }: { meta: LayerMeta; state: MobileTranspor
         ? ' · 불가'
         : '';
   return (
-    <Pressable
+    <ChipButton
       accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      onPress={() => state.toggle(meta.layer)}
+      aria-selected={on}
+      onPress={() => {
+        if (places?.all) places.setSelected([]);
+        state.toggle(meta.layer);
+      }}
       className={`min-h-11 justify-center rounded-full border px-4 ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
     >
       <Text className={`text-sm font-medium ${on ? 'text-white' : 'text-body'}`}>
         {meta.label}
         {hint}
       </Text>
-    </Pressable>
+    </ChipButton>
+  );
+}
+
+function ShelterChip({
+  shelters,
+  places,
+}: {
+  shelters: import('../lib/mobility').Shelters;
+  places: ExploreState | undefined;
+}) {
+  return (
+    <ChipButton
+      accessibilityRole="button"
+      aria-selected={shelters.active}
+      onPress={() => {
+        places?.setSelected([]);
+        shelters.toggle();
+      }}
+      className={`min-h-11 justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+    >
+      <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>졸음쉼터</Text>
+    </ChipButton>
   );
 }

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { queryKeys } from '@pinvi/api-client';
+import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
 import type { PoiUpdate, TripView, TripViewPoi } from '@pinvi/schemas';
 import { friendlyErrorText, validateAmountInput } from '@pinvi/domain';
 import { api } from '../../../../../lib/api';
+import { confirmReload } from '../../../../../lib/confirm';
 import {
   Body,
   Button,
@@ -26,6 +27,11 @@ function selectPoi(view: TripView, poiId: string): TripViewPoi | null {
     if (found) return found;
   }
   return null;
+}
+
+interface PoiForm {
+  note: string;
+  budget: string;
 }
 
 /**
@@ -49,23 +55,36 @@ export default function PoiEditScreen() {
 
   // 입력값 = 사용자 편집본(있으면) ?? 서버 값(렌더 중 파생, effect seed 없음).
   // poi.budget_amount는 decimal string이라 그대로 초기값으로 쓴다.
-  const [noteEdit, setNoteEdit] = useState<string | null>(null);
-  const [budgetEdit, setBudgetEdit] = useState<string | null>(null);
-  const note = noteEdit ?? poi?.user_note ?? '';
-  const budget = budgetEdit ?? poi?.budget_amount ?? '';
+  // 처음 고칠 때의 값(`base`)과 version을 함께 붙잡는다. 그 뒤 들어온 동행의 수정은 409로 드러난다.
+  const [edit, setEdit] = useState<{ form: PoiForm; base: PoiForm; version: number } | null>(null);
+  const serverForm: PoiForm = { note: poi?.user_note ?? '', budget: poi?.budget_amount ?? '' };
+  const { note, budget } = edit?.form ?? serverForm;
+  const change = (part: Partial<PoiForm>) => {
+    if (!poi) return;
+    const opened = edit ?? { form: serverForm, base: serverForm, version: poi.version };
+    setEdit({ ...opened, form: { ...opened.form, ...part } });
+  };
   const [error, setError] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
 
   const saveMutation = useMutation({
-    mutationFn: (body: PoiUpdate) => {
-      if (!poi) throw new Error('not ready');
-      return api.pois.update(tripId, poi.poi_id, poi.version, body);
-    },
+    mutationFn: ({ version, body }: { version: number; body: PoiUpdate }) =>
+      api.pois.update(tripId, poiId, version, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
       router.back();
     },
-    onError: (err) => setError(friendlyErrorText(err)),
+    onError: async (err) => {
+      setError(friendlyErrorText(err));
+      if (!isVersionConflictError(err)) return;
+      // 새 값을 다 받은 뒤에 묻는다. 그동안 저장 단추는 기다리는 모양이라 다시 누르지 못한다.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      confirmReload(() => {
+        setEdit(null);
+        setError(null);
+        setBudgetError(null);
+      });
+    },
   });
 
   if (poiQuery.isLoading) {
@@ -99,7 +118,13 @@ export default function PoiEditScreen() {
     }
     setBudgetError(null);
     setError(null);
-    saveMutation.mutate({ user_note: note.trim() || null, budget_amount: amount.value });
+    // 순서나 날짜만 옮겨도 장소의 version이 오른다. 메모와 예산이 고치기 시작할 때와 같으면 덮을 것이 없어 새 version을 쓴다.
+    const untouched =
+      !edit || (edit.base.note === serverForm.note && edit.base.budget === serverForm.budget);
+    saveMutation.mutate({
+      version: untouched ? poi.version : edit.version,
+      body: { user_note: note.trim() || null, budget_amount: amount.value },
+    });
   };
 
   return (
@@ -115,7 +140,7 @@ export default function PoiEditScreen() {
           <Field
             label="메모"
             value={note}
-            onChangeText={setNoteEdit}
+            onChangeText={(v) => change({ note: v })}
             multiline
             numberOfLines={4}
             className="min-h-24"
@@ -125,7 +150,7 @@ export default function PoiEditScreen() {
             label={`예산 (${poi.currency})`}
             value={budget}
             onChangeText={(v) => {
-              setBudgetEdit(v);
+              change({ budget: v });
               setBudgetError(null);
             }}
             error={budgetError ?? undefined}

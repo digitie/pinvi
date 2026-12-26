@@ -36,12 +36,12 @@ export function TripDayHeader({ day }: { day: TripDayHeaderDay }) {
         <Text className="text-sm text-muted">{dateLabel}</Text>
         {day.out_of_range ? (
           <View className="self-start rounded-sm bg-error-bg px-1.5 py-0.5">
-            <Text className="text-[11px] font-semibold text-error-text">기간 벗어남</Text>
+            <Text className="text-xs font-semibold text-error-text">기간 벗어남</Text>
           </View>
         ) : null}
         {holidayNames.map((name) => (
           <View key={name} className="self-start rounded-sm bg-error-bg px-1.5 py-0.5">
-            <Text className="text-[11px] font-semibold text-error-text">{name}</Text>
+            <Text className="text-xs font-semibold text-error-text">{name}</Text>
           </View>
         ))}
       </View>

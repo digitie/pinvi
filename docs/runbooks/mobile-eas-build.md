@@ -55,8 +55,8 @@ npx eas-cli@27.11.0 build:view <build-id> --json   # status FINISHED → artifac
 
 ## 4. EAS가 저장소 고정 npm을 쓰게 하는 훅
 
-root `.npmrc`가 `engine-strict=true`이고 `package.json` `engines`가 node 26.13.1 / npm 12.0.1을 고정한다.
-EAS 이미지의 node 26.13.1에는 npm 11.20.0이 딸려 와서 그대로면 `npm ci`가 `EBADENGINE`으로 실패한다.
+root `.npmrc`가 `engine-strict=true`이고 `package.json` `engines`가 node 26.15.1 / npm 12.2.3을 고정한다.
+EAS 이미지의 node 26.15.1에는 npm 11.21.3이 딸려 와서 그대로면 `npm ci`가 `EBADENGINE`으로 실패한다.
 `apps/mobile/package.json`의 `eas-build-pre-install`이 `scripts/mobile-eas-pre-install.sh`를 불러 `engines.npm` 버전을
 먼저 설치한다. node 버전은 `eas.json` 각 profile의 `node`가 정한다. 두 고정값을 올릴 때 이 훅은 따로 고칠 필요가 없다.
 훅은 EAS에서만 돌므로 CI(`mobile.yml` mobile-typecheck)는 `bash -n`으로 문법만 본다.

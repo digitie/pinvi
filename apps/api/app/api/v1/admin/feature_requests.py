@@ -40,7 +40,7 @@ from app.clients.kor_travel_map_feature_request import (
     get_feature_request_service_client,
 )
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.models.feature_suggestion import FeatureSuggestion
 from app.models.user import User
@@ -63,6 +63,7 @@ from app.schemas.feature import (
     FeatureSuggestionKind,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminFeatureRequestSort, SortOrder, admin_feature_request_order
 from app.services.admin_users import mask_email
 from app.services.feature_request import reconcile_pois_for_external_ref
 
@@ -259,11 +260,13 @@ async def _load_pending(db: AsyncSession, request_id: uuid.UUID) -> FeatureSugge
 
 @router.get("", response_model=Envelope[AdminFeatureRequestPagedResponse])
 async def list_feature_requests_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     status_filter: Annotated[FeatureRequestStatus | None, Query(alias="status")] = "pending",
     page: int = 1,
     limit: int = 50,
+    sort: Annotated[AdminFeatureRequestSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminFeatureRequestPagedResponse]:
     """검토 큐 목록 — 기본 pending. 오래된 순(검토 FIFO). 요청자 이메일은 마스킹."""
     page = max(1, page)
@@ -276,7 +279,9 @@ async def list_feature_requests_endpoint(
         rows_q = rows_q.where(FeatureSuggestion.status == status_filter)
         count_q = count_q.where(FeatureSuggestion.status == status_filter)
     rows_q = (
-        rows_q.order_by(FeatureSuggestion.created_at.asc()).offset((page - 1) * limit).limit(limit)
+        rows_q.order_by(*admin_feature_request_order(sort, order))
+        .offset((page - 1) * limit)
+        .limit(limit)
     )
     total = int(await db.scalar(count_q) or 0)
     rows = (await db.execute(rows_q)).all()
@@ -402,7 +407,7 @@ async def _direct_submission(
     suggestion: FeatureSuggestion,
     body: AdminFeatureRequestApprove,
     request: Request,
-    admin: User,
+    admin: AdminActor,
     correlation_id: uuid.UUID,
 ) -> dict[str, Any]:
     """명령 payload·If-Match를 선저장하여 응답 유실 뒤에도 동일 command를 재생한다."""
@@ -468,7 +473,7 @@ async def _direct_submission(
         prepared_dispatch = suggestion.kor_travel_map_ref["dispatch"]
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action="feature_request.dispatch",
             resource_type="feature_request",
             resource_id=str(suggestion.request_id),
@@ -542,7 +547,7 @@ async def _finalize_feature_request(
     suggestion: FeatureSuggestion,
     record: dict[str, Any],
     request: Request,
-    admin: User,
+    admin: AdminActor,
     audit_request_id: uuid.UUID,
     *,
     access_reason: str,
@@ -605,12 +610,12 @@ async def _finalize_feature_request(
         }
     suggestion.status = new_status
     suggestion.kor_travel_map_ref = kor_travel_map_ref
-    suggestion.reviewed_by_admin_id = admin.user_id
+    suggestion.reviewed_by_admin_id = admin.admin_id
     suggestion.resolved_at = datetime.now(UTC)
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action=audit_action,
         resource_type="feature_request",
         resource_id=str(request_id),
@@ -632,7 +637,7 @@ async def approve_feature_request_endpoint(
     request_id: uuid.UUID,
     body: AdminFeatureRequestApprove,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
     dry_run: Annotated[bool, Query()] = False,
@@ -719,7 +724,7 @@ def _known_resolution(
             old_key = str(uuid.UUID(saved["command_key"]))
             if next_key != old_key and isinstance(saved.get("actor"), str):
                 return "abandoned"
-        except (ValueError, TypeError, KeyError, AttributeError):
+        except ValueError, TypeError, KeyError, AttributeError:
             pass
     return None
 
@@ -745,7 +750,7 @@ async def reconcile_feature_request_command_endpoint(
     body: AdminFeatureRequestReconcile,
     request: Request,
     db: DbSession,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminFeatureRequestReconcileResult]:
     audit_request_id = _request_correlation_id(request, x_request_id)
@@ -772,7 +777,7 @@ async def reconcile_feature_request_command_endpoint(
     )
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="feature_request.command_reconcile_requested",
         resource_type="feature_request",
         resource_id=str(request_id),
@@ -871,7 +876,7 @@ async def reconcile_feature_request_command_endpoint(
         suggestion.kor_travel_map_ref = ref
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action=f"feature_request.command_reconcile_{state}",
         resource_type="feature_request",
         resource_id=str(request_id),
@@ -892,7 +897,7 @@ async def reject_feature_request_endpoint(
     request_id: uuid.UUID,
     body: AdminFeatureRequestReject,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminFeatureRequestResult]:
@@ -909,11 +914,11 @@ async def reject_feature_request_endpoint(
         )
     before = {"status": suggestion.status}
     suggestion.status = "rejected"
-    suggestion.reviewed_by_admin_id = admin.user_id
+    suggestion.reviewed_by_admin_id = admin.admin_id
     suggestion.resolved_at = datetime.now(UTC)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="feature_request.reject",
         resource_type="feature_request",
         resource_id=str(request_id),
@@ -935,7 +940,7 @@ async def delete_feature_request_endpoint(
     request_id: uuid.UUID,
     body: AdminFeatureRequestReject,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Response:
@@ -963,7 +968,7 @@ async def delete_feature_request_endpoint(
         )
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="feature_request.delete",
         resource_type="feature_request",
         resource_id=str(request_id),

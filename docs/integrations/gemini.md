@@ -170,7 +170,7 @@ YouTube/Gemini 결과의 장소 이름/주소/좌표는 **즉시 confirmed featu
   `status='pending'`으로 저장
 - Admin이 검수 후 라이브러리에 `feature_request`로 promote
 
-자세히는 [`youtube-intelligence.md`](./youtube-intelligence.md).
+자세히는 [`youtube-travel-intelligence.md`](../architecture/youtube-travel-intelligence.md).
 
 ## 7. Rate limit / Quota
 

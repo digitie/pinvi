@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.models.mcp_token import McpToken
 from app.models.user import User
+from app.services.admin_sorts import AdminMcpTokenSort, SortOrder, admin_mcp_token_order
 
 _ALGORITHM = "HS256"
 _TOKEN_PREFIX = "mcp_"  # noqa: S105 - 토큰 접두어 문자열이며 secret이 아니다.
@@ -63,7 +64,7 @@ def create_mcp_jwt(
     if expires_at is not None:
         payload["exp"] = expires_at
     encoded = jwt.encode(payload, settings.pinvi_mcp_jwt_secret, algorithm=_ALGORITHM)
-    return _TOKEN_PREFIX + str(encoded)
+    return _TOKEN_PREFIX + encoded
 
 
 def mask_mcp_token(row: McpToken) -> str:
@@ -123,6 +124,8 @@ async def list_admin_mcp_tokens(
     status_filter: str | None = None,
     q: str | None = None,
     limit: int = 100,
+    sort: AdminMcpTokenSort | None = None,
+    order: SortOrder = "asc",
 ) -> list[McpToken]:
     now = datetime.now(UTC)
     query = select(McpToken)
@@ -149,7 +152,7 @@ async def list_admin_mcp_tokens(
     if filters:
         query = query.where(*filters)
     result = await db.execute(
-        query.order_by(McpToken.created_at.desc(), McpToken.token_id.desc()).limit(limit)
+        query.order_by(*admin_mcp_token_order(sort, order, now=now)).limit(limit)
     )
     return list(result.scalars())
 
@@ -186,8 +189,10 @@ async def authenticate_mcp_token(db: AsyncSession, *, raw_token: str) -> McpPrin
             raw_token.removeprefix(_TOKEN_PREFIX),
             settings.pinvi_mcp_jwt_secret,
             algorithms=[_ALGORITHM],
+            # 발급 시각은 기록용이다. 만료와 회수 여부는 아래에서 DB와 함께 확인한다.
+            options={"verify_iat": False},
         )
-    except JWTError as exc:
+    except jwt.InvalidTokenError as exc:
         raise McpTokenError(str(exc)) from exc
     if payload.get("typ") != "mcp":
         raise McpTokenError("MCP 토큰 typ 클레임이 잘못되었습니다.")

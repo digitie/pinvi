@@ -8,8 +8,8 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | area | total | scripted | manual | blocked |
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
-| search | 58 | 47 | 6 | 5 |
-| nearby | 51 | 44 | 2 | 5 |
+| search | 59 | 48 | 6 | 5 |
+| nearby | 53 | 45 | 3 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
 | poi | 40 | 32 | 6 | 2 |
@@ -18,7 +18,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **599** | **543** | **29** | **27** |
+| **all** | **602** | **545** | **30** | **27** |
 
 Spec files: 72.
 
@@ -62,9 +62,9 @@ Spec files: 72.
 | TRIP-034 | trip | 여행 복사(복사) — '<제목> copy' 새 초안, 일자·장소·메모가 그대로 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-034` |
 | TRIP-035 | trip | 여행 이름 변경 — 헤더와 목록 카드에 반영, 지역도 함께 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-035` |
 | TRIP-036 | trip | 제목만 비우면 저장 버튼이 비활성 — 빈 제목으로 PATCH 불가 | P3 | desktop, mobile | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-036` |
-| TRIP-037 | trip | 동선 최적화 미리보기 — 거리·순서 변경 수를 보여주고 닫으면 순서가 바뀌지 않는다 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-037` |
-| TRIP-038 | trip | 동선 최적화 적용 — persist=true 저장, 순서 변경, 두 번째 미리보기는 0곳(적용 비활성) | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-038` |
-| TRIP-039 | trip | 동선 최적화는 일자 단위 — 장소 2개 미만 일자엔 버튼 없음, 선택한 일자에만 적용 | P2 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-039` |
+| TRIP-037 | trip | 동선 최적화 미리보기 — 거리와 새 순서를 보여주고 닫으면 순서가 바뀌지 않는다 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-037` |
+| TRIP-038 | trip | 동선 최적화 적용 — persist=true 저장, 순서 변경, 다시 열면 더 짧은 순서가 없다 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-038` |
+| TRIP-039 | trip | 동선 최적화는 일자 단위 — 장소가 3곳보다 적은 일자에서는 쓸 수 없고, 연 일자에만 적용 | P2 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-039` |
 | TRIP-040 | trip | 동선 최적화 미리보기 문구 관찰 — 거리 표기와 경고 라인 형태 기록 | P3 | desktop, mutating, search | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-040` |
 | TRIP-041 | trip | 목록 정렬 — 시작일 오름차순, 같은 날짜는 제목(한글 collator) 순, 날짜 없는 여행은 맨 뒤 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-041` |
 | TRIP-042 | trip | 초안 배지 — 생성 직후 '초안', 상태를 예정으로 바꾸면 배지와 헤더 카운트가 바뀐다 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-042` |
@@ -76,11 +76,11 @@ Spec files: 72.
 | TRIP-048 | trip | 모바일 상세 — 패널이 열린 채 시작, 목록 끝 줄에서 일자 추가, 장소 추가/삭제, 헤더 '… · M곳' | P1 | mobile, mutating, search, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-048` |
 | TRIP-049 | trip | 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 '1일차 추가'가 구멍을 가리킨다 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-049` |
 | TRIP-050 | trip | 모바일 복사·삭제 — 시트 ⋯ 메뉴로 복사본 생성 후 삭제 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-050` |
-| TRIP-051 | trip | 모바일 순서 변경 — 드래그 핸들은 노출되지만 터치 DnD는 수동 확인 | P3 | mobile, mutating, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-051` |
+| TRIP-051 | trip | 모바일 순서 변경 — 손잡이 노출, 실제 휴대폰의 끌기는 수동 확인 | P3 | mobile, mutating, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-051` |
 | TRIP-052 | trip | 축제(festival) 장소 추가 — 개최 기간 중인 축제를 검색해 일자에 담기 | P3 | desktop, mutating, search, poi | manual |  |
 | TRIP-053 | trip | 장소를 다른 일자로 이동 | P2 | desktop, mobile, mutating, poi | blocked |  |
 | TRIP-054 | trip | 일자별 메모(note) 입력 | P3 | desktop, mobile, mutating | blocked |  |
-| TRIP-055 | trip | 동선 최적화 시작/끝 고정 여부 — 첫 장소(숙소)가 출발점으로 유지되는가 | P3 | desktop, mutating, poi | manual |  |
+| TRIP-055 | trip | 동선 최적화 — 첫 장소(숙소)가 출발점으로 유지된다 | P3 | desktop, mutating, poi | manual |  |
 | TRIP-056 | trip | 빈 상태 — 여행이 없는 계정(user2)에서 '아직 여행이 없습니다.' + '새 여행 만들기' CTA가 폼에 포커스 | P3 | desktop, mobile, a11y, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-056` |
 | TRIP-057 | trip | 두 번째 사용자 격리 — user1의 비공개 여행은 user2 목록에 없고 URL 직접 접근도 거부 | P2 | desktop, mutating, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-057` |
 | TRIP-058 | trip | 휴지통 30일 보존 — 만료 시각 = 삭제 시각 + 30일, 복원 가능, 복원 응답은 기한 해제 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-058` |
@@ -135,7 +135,7 @@ Spec files: 72.
 | SRCH-044 | search | 마커 클릭 → 팝업 카드(이름·카테고리·주소·상세보기) | P1 | desktop, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-044` |
 | SRCH-045 | search | 모바일 마커 탭 → 미리보기 팝업 → 상세보기 → 상세 시트(탭한 장소) | P2 | mobile, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-045` |
 | SRCH-046 | search | 지도 높이가 컨테이너를 채운다(#619) — 데스크톱/모바일 | P2 | desktop, mobile | scripted | `specs/search/explore-map.live.spec.ts#SRCH-046` |
-| SRCH-047 | search | 빈 범위 — 바다로 이동 시 '이 범위에 표시할 장소가 없습니다' | P3 | desktop, nearby | manual |  |
+| SRCH-047 | search | 빈 범위 — 바다로 이동해도 지도 위에 빈 결과 안내가 뜨지 않는다 | P3 | desktop, nearby | manual |  |
 | SRCH-048 | search | 범위 안 이벤트/공지 마커 → 상세 카드 kind별 필드 | P2 | desktop, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-048` |
 | SRCH-049 | search | '하회마을' → 안동하회마을이 첫 feature 행 | P1 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-049` |
 | SRCH-050 | search | 별칭 '고씨동굴' → 영월 고씨굴이 첫 feature 행 | P1 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-050` |
@@ -146,10 +146,11 @@ Spec files: 72.
 | SRCH-056 | search | 역·공항 분류 칩 — 역은 기차역(06030300)·지하철역(06030200) 두 코드, 공항은 06050000을 보내고 Map이 200으로 그 분류만 준다 | P2 | desktop, mobile, nearby | scripted | `specs/search/explore-map.live.spec.ts#SRCH-056` |
 | SRCH-057 | search | 공항 장소 상세(ADR-086) — 김포국제공항 오늘 운항(출발·도착 전환, 10편 + 더 보기)·주차장 현황(여유/전체 면)·평소 대비·요일·시간대 패턴 | P1 | desktop, search | scripted | `specs/search/place-transport-detail.live.spec.ts#SRCH-057` |
 | SRCH-058 | search | 지하철역 장소 상세(ADR-086) — 서울역 일반철도·KTX 노선은 부르지 않고 도시철도 노선별 다음 열차·첫차·막차 | P2 | desktop, search | scripted | `specs/search/place-transport-detail.live.spec.ts#SRCH-058` |
+| SRCH-059 | search | 여객선터미널 장소 상세(ADR-086) — 목적지별 다음 배와 전체 시간표(오늘부터 7일) | P2 | desktop, search | scripted | `specs/search/place-transport-detail.live.spec.ts#SRCH-059` |
 | SRCH-055 | search | 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft) | P2 | desktop, search, perf | scripted | `specs/search/search-perf.live.spec.ts#SRCH-055` |
 | NEAR-001 | nearby | 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-001` |
 | NEAR-002 | nearby | 공항·휴게소 제거 — 체크박스·라벨 없음, 두 레이어를 다 켜도 rest_area·airport 요청·마커·상태 줄 없음 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-002` |
-| NEAR-003 | nearby | 주유소 줌 문턱 — zoom 10에서 '확대하면 보여요'·요청 없음, zoom 12에서 요청·마커 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-003` |
+| NEAR-003 | nearby | 주유소 줌 문턱 — zoom 10에서 칩을 켤 때만 확대 안내가 잠깐·요청 없음, zoom 12에서 요청·마커 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-003` |
 | NEAR-004 | nearby | 주유소 마커 → 상세 대화상자(유종별 가격·상표·편의·신선도·출처) | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-004` |
 | NEAR-005 | nearby | 주유소 상세 '최근 30일 유가' 그래프(ADR-086) — 꺼진 배포는 예전 '가격 추이 보기' 표 또는 비오류 unavailable 안내 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-005` |
 | NEAR-006 | nearby | 휴게소 상세 — 노선·방향, 편의(주유소/LPG 충전/전기차 충전 있음·없음), 휴게소 유가 블록·'유가' 신선도 | P1 | desktop, nearby | blocked |  |
@@ -189,6 +190,7 @@ Spec files: 72.
 | NEAR-040 | nearby | legend 마커 수 = 응답 items 중 coord 있는 수(레이어별), 마커 속성 형식(feature_id·icon·color) | P2 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-040` |
 | NEAR-041 | nearby | 여행 지도 반경 — 모든 항목이 여행 장소에서 주유소 10 km·교통 돌발 20 km 안, distance_m=가장 가까운 장소까지, 가까운 순, 상태 줄 반경 문구 | P2 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-041` |
 | NEAR-042 | nearby | desktop 여행 지도는 창 안에 있고 맞춤 뒤 모든 핀이 화면에 보인다(#704) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-042` |
+| NEAR-052 | nearby | desktop 여행 패널은 지도 위에 뜨고, 접고 펴도 지도 크기와 위치가 그대로다 | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-052` |
 | NEAR-043 | nearby | 낮은 desktop 창(1280x600)에서도 여행 지도 핀이 fold 위에 있고 문서가 스크롤되지 않는다(#704, NEAR-042b) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-043` |
 | NEAR-044 | nearby | 서로 2 km 넘게 떨어진 네 장소의 여행 지도에서 주유소·교통 돌발 두 레이어가 모두 ok — 한 요청의 팬아웃이 자기 상한에 막히지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-044` |
 | NEAR-045 | nearby | 주유소 가격 비교(ADR-086) — 유종별 등급 배지, 가격·시군구·시도·전국 링 넷, 시군구 가격 분포 대화상자 | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-045` |
@@ -196,12 +198,13 @@ Spec files: 72.
 | NEAR-047 | nearby | 탐색 지도 '휴게소' 칩 → 기흥휴게소 장소 → 상세에 방향별 원 단위 유가 | P1 | desktop, nearby | scripted | `specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047` |
 | NEAR-048 | nearby | 줄인 여행 지도(z8, 수도권~충청)에서 '휴게소' 칩 → 서버 묶음이 그려지고 '고른 분류의 장소가 없습니다'가 뜨지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map-rest-area.live.spec.ts#NEAR-048` |
 | NEAR-049 | nearby | 줄인 탐색 지도(z8, 수도권~충청) '전체' → 서버 묶음 거품 라벨 합이 화면 안팎 응답 묶음 장소 수 합 범위 안(장소와 섞어 묶지 않음) | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-049` |
-| NEAR-050 | nearby | 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 두 단계 이상 확대해 다시 조회 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050` |
+| NEAR-050 | nearby | 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 세 단계 이상 확대해 다시 조회 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050` |
 | NEAR-051 | nearby | 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, Enter로 표식 층 뒤 도착점으로 가며 다음 Tab은 표식이 아니다 | P2 | desktop, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051` |
+| NEAR-053 | nearby | 90일 넘게 유가 자료에 없는 주유소 — 지도·검색에서 빠지고 저장한 곳과 상세에는 '운영 여부 확인 필요' | P2 | desktop, nearby | manual |  |
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |
-| WX-004 | weather | 지난 날짜 여행은 Map 세 구간 요약('시간대별')으로 표시 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
+| WX-004 | weather | 지난 날짜 여행은 Weather 세 구간 요약('시간대별')으로 표시 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
 | WX-005 | weather | 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) '날짜 날씨'는 첫 장소와 일치 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-005` |
 | WX-006 | weather | 바다 지역(제주 성산일출봉) 기온·습도·강수확률 값 범위 타당성 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-006` |
 | WX-007 | weather | 산악(설악산) 장소 날씨 — found/no_data 만 허용, 기온 범위 타당 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-007` |
@@ -220,15 +223,15 @@ Spec files: 72.
 | WX-020 | weather | 4일·4장소 여행 상세 로드(날씨 포함) < 6초 (soft) | P2 | desktop, perf, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-020` |
 | WX-021 | weather | 신선도(stale) — Map이 stale로 표시해도 PinVi는 렌더하고 unavailable이 아니다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-021` |
 | WX-022 | weather | 강등 관찰 — unavailable 이 있으면 문구만 바뀌고 페이지는 깨지지 않는다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-022` |
-| WX-023 | weather | Map 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음 | P3 | desktop, weather | blocked |  |
-| WX-024 | weather | Map freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더 | P3 | desktop, weather | blocked |  |
+| WX-023 | weather | Weather 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음 | P3 | desktop, weather | blocked |  |
+| WX-024 | weather | Weather freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더 | P3 | desktop, weather | blocked |  |
 | WX-025 | weather | 특보(advisory)가 있으면 날짜 날씨에 등급/이름이 보인다 (조건부) | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-025` |
 | WX-026 | weather | 일자 날짜 override 변경 후 날씨·일출이 새 날짜 기준으로 재계산 | P3 | desktop, mutating, weather | manual |  |
 | WX-027 | weather | 장소 전부 삭제 시 '날짜 날씨' 섹션이 사라지고 일출·일몰이 pending_coord 로 돌아간다 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-027` |
 | WX-028 | weather | 7일(상한) 여행 D+7~D+13 — 1일차(D+7) found, 5·7일차(D+11·D+13) no_data, unavailable 없음 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-028` |
 | WX-029 | weather | 접근성 — 날씨 섹션 aria-label, 아이콘 aria-hidden, 일출·일몰 아이콘 aria-hidden | P3 | desktop, a11y, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-029` |
 | WX-040 | weather | 일출·일몰 즉시 계산(astral) — 장소 추가 뒤 새로고침 한 번에 일자 일출·일몰 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-sun-astral.live.spec.ts#WX-040` |
-| WX-041 | weather | 장소 목록 이름 옆 현재 날씨 배지(아이콘·현재 기온·오늘 최고/최저) → 예보 팝업(시간별·일별·출처) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-041` |
+| WX-041 | weather | 장소 목록 이름 옆 그날 날씨(아이콘·오늘은 지금 기온) → 예보 팝업(시간별·일별·출처) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-041` |
 | WX-042 | weather | 모바일 — 장소 날씨 배지 탭 → 하단 시트 예보, 행 선택 없음 | P2 | mobile, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-042` |
 | WX-045 | weather | 예보 범위 밖 날짜는 새로고침 없이 '예보는 N일 앞까지만' 안내, refresh API는 200·같은 장소 60초 쿨다운 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-refresh.live.spec.ts#WX-045` |
 | SHR-001 | share | 공유 링크 생성 — 1회성 URL 배너와 목록 상태(활성·무기한) | P1 | desktop, mutating, share | scripted | `specs/share/share-links.live.spec.ts#SHR-001` |
@@ -299,8 +302,8 @@ Spec files: 72.
 | POI-031 | poi | POI 생성 다이얼로그 접근성 — 초기 포커스·Esc 닫기 | P3 | desktop, poi, a11y | scripted | `specs/poi/poi-create.live.spec.ts#POI-031` |
 | POI-032 | poi | 기존 POI 마커 우클릭은 생성이 아니라 편집기를 연다 | P3 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-032` |
 | POI-040 | poi | 장소 편집기 — 마커 색·아이콘·도착·출발·예산 항목 기본 접힘, 예산은 링크 아래 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-040` |
-| POI-041 | poi | 장소 파일 버튼은 '마커 편집' 옆, 업로드하면 개수 표시 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-041` |
-| POI-045 | poi | 장소 정보 패널 — 요약(제목·날씨 배지) + 접힌 항목(날씨·영업 정보·메모·링크·지도 앱), 지도 앱 링크 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-045` |
+| POI-041 | poi | 장소 파일은 ⋯에서 열고, 업로드하면 ⋯에 개수 표시 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-041` |
+| POI-045 | poi | 장소 정보 패널 — 머리글(제목·날씨 버튼)·동작 줄(저장·길찾기), 영업 정보·지도 앱 펼침 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-045` |
 | POI-046 | poi | 장소 정보 '다시 읽어오기' — 성공 시 덮어쓰기 안내, 60초 안 재요청은 429 안내 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-046` |
 | POI-047 | poi | 장소 삭제 후 다시 추가하면 영업 정보를 새로 받는다(장소별 저장, 삭제 시 함께 삭제) | P2 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-047` |
 | POI-048 | poi | 모바일 — 마커 탭 → 지도 아래쪽 장소 정보 패널, 지도 앱 링크(앱 딥링크는 웹 href로 표시) | P2 | mobile, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-048` |
@@ -327,8 +330,8 @@ Spec files: 72.
 | NTF-019 | notify | 일간·주간 브리프 설정 — 일간·시각·요일 저장 보존, 주간은 대상 필수(브라우저 required·API 422) | P2 | desktop, mobile, telegram, mutating | scripted | `specs/notify/notify-schedule.live.spec.ts#NTF-019` |
 | NTF-020 | notify | 일정 정보 알람으로 보내기 — 여행 전체·2일차 전송 완료, 같은 요청 ID 멱등·다른 범위 재사용 422 | P2 | desktop, mobile, telegram, mutating | scripted | `specs/notify/notify-schedule.live.spec.ts#NTF-020` |
 | NTF-021 | notify | 이메일 알림 수신 — 동반자 초대 메일(Resend email_queue) 실제 수신·본문 | P3 | share, mutating | blocked |  |
-| NTF-022 | notify | admin /admin/emails 이메일 큐 smoke — 제목·deliverability·상태 필터·새로고침 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-022` |
-| NTF-023 | notify | admin /admin/etl Telegram outbox 카드 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값·카테고리 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-023` |
+| NTF-022 | notify | admin /admin/emails 이메일 발송 smoke — 제목·deliverability·상태 필터·새로고침 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-022` |
+| NTF-023 | notify | admin /admin/ops Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-023` |
 | NTF-024 | notify | admin /admin/api-calls provider=telegram — 모든 행의 endpoint가 /bot<id>:***/(getChat\|sendMessage)로 마스킹 | P1 | desktop, admin, telegram | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-024` |
 | NTF-025 | notify | 보안 incident Admin 채널 알림(category security_incident → PINVI_TELEGRAM_ADMIN_CHAT_ID) | P3 | admin, telegram | blocked |  |
 | NTF-026 | notify | Telegram 설정 모바일 390 — 설정 탭 nav 노출, 폼 세로 스택, 연결 버튼 ≥44px, 가로 스크롤 없음 | P2 | mobile, telegram, a11y | scripted | `specs/notify/notify-settings.live.spec.ts#NTF-026` |
@@ -338,16 +341,16 @@ Spec files: 72.
 | NTF-030 | notify | 공식 기상특보 실제 발송 — 여행 기간·대표 지역의 발표·해제·취소, 중복 없음 | P3 | telegram, weather, mutating | manual |  |
 | NTF-031 | notify | 다른 사용자 대기열이 많아도 내 특보·브리프가 첫 바퀴에 발송, 전송 중에도 여행 편집 가능 | P3 | telegram, mutating | manual |  |
 | NTF-032 | notify | 30일 지난 발송 내역 — 상태·진행률은 남고 본문은 정리됨 | P3 | telegram | manual |  |
-| ADM-001 | admin | 관리자 계정으로 /admin/login 로그인 후 대시보드 진입과 사이드바 사용자 표시 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-001` |
-| ADM-002 | admin | 일반 사용자 계정으로 /admin/login 시도 시 '관리자 권한이 없는 계정입니다' 와 세션 미생성 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-002` |
-| ADM-003 | admin | 사용자 세션으로 /admin 직접 진입 시 forbidden 사유로 로그인 페이지 리다이렉트 | P1 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-003` |
-| ADM-004 | admin | 사용자 세션으로 admin API 직접 호출 시 403 이 아니라 404 RESOURCE_NOT_FOUND | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-004` |
+| ADM-001 | admin | 관리자 계정으로 /admin/login 로그인 후 홈 진입과 사이드바 사용자 표시 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-001` |
+| ADM-002 | admin | 일반 사용자 계정으로 /admin/login 시도 시 거절되고 세션이 생기지 않음 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-002` |
+| ADM-003 | admin | 사용자 세션으로 /admin 직접 진입 시 관리자 로그인으로 이동 | P1 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-003` |
+| ADM-004 | admin | 사용자 세션으로 admin API 호출 시 웹 서버는 401, API 는 404 RESOURCE_NOT_FOUND | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-004` |
 | ADM-005 | admin | 비로그인 상태로 /admin 진입 시 /admin/login 으로 이동 | P2 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-005` |
-| ADM-006 | admin | 관리자 세션 refresh(POST /auth/refresh) 후 관리자 화면이 계속 동작 | P2 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-006` |
-| ADM-007 | admin | 관리자 대시보드 통계 strip 9칸과 시스템 상태 보드 렌더 | P1 | desktop, mobile, admin | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-007` |
+| ADM-006 | admin | 관리자 세션은 일반 API 를 열지 못하고 새로 고침 뒤에도 유지 | P2 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-006` |
+| ADM-007 | admin | 관리자 홈 통계 strip 9칸과 시스템 상태 보드 렌더 | P1 | desktop, mobile, admin | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-007` |
 | ADM-008 | admin | 관리자 네비게이션 경로 일괄 렌더(19개 경로, 데스크톱+모바일) 오류 화면 없음 | P2 | desktop, mobile, admin, perf | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-008` |
 | ADM-009 | admin | 사용자 목록에서 test@test.com 검색 → 마스킹 이메일·역할·상태 확인(읽기 전용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-009` |
-| ADM-010 | admin | 고정 사용자 상세 페이지 읽기 전용 확인(역할·생명주기·세션 액션 미사용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-010` |
+| ADM-010 | admin | 고정 사용자 상세 페이지 읽기 전용 확인(생명주기·세션 액션 미사용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-010` |
 | ADM-011 | admin | 사용자 목록 상태 필터(비활성/활성) 가 행 상태와 일치 | P2 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-011` |
 | ADM-012 | admin | RBAC 페이지 역할 목록·권한 매트릭스 읽기 전용 렌더 | P2 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-012` |
 | ADM-013 | admin | 감사 로그 목록 렌더와 chain 검증 버튼 동작(권한 없으면 오류 문구) | P2 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-013` |
@@ -401,7 +404,7 @@ Spec files: 72.
 | CORE-016 | core | 타일 로드 — VWorld WMTS 200, 디코드/worker/WebGL 오류·tile-error 이벤트 없음(Firefox 데스크톱 포함) | P1 | desktop, mobile, firefox | scripted | `specs/core/core-map.live.spec.ts#CORE-016` |
 | CORE-017 | core | maplibre worker — /maplibre/maplibre-gl-worker.mjs JS 서빙 + module worker 실기동(#613) | P1 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-017` |
 | CORE-018 | core | VWorld attribution '공간정보 오픈플랫폼 브이월드' 노출 | P2 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-018` |
-| CORE-019 | core | 모바일 상세 바텀시트 — 본문 스크롤, 배경 스크롤 잠금, Escape/닫기/배경 탭 닫힘 | P1 | mobile, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-019` |
+| CORE-019 | core | 모바일 상세 바텀시트 — 요약과 전체 높이, 본문 스크롤, Escape/닫기/뒤로 가기 | P1 | mobile, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-019` |
 | CORE-020 | core | 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로) | P2 | mobile, mutating | scripted | `specs/core/core-mobile.live.spec.ts#CORE-020` |
 | CORE-021 | core | 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정) | P2 | mobile, mutating, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-021` |
 | CORE-022 | core | 오버레이 키보드 Tab 순서 — 검색창이 캔버스/마커보다 먼저 포커스 | P2 | mobile, a11y | scripted | `specs/core/core-mobile.live.spec.ts#CORE-022` |

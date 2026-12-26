@@ -53,9 +53,15 @@ CREATE TABLE app.trip_telegram_targets (
 
 trip별 target 수 제한 (`<= 3`) — 응용 레이어 CHECK 또는 trigger.
 
-### 2.3 `app.telegram_system_notification_outbox`
+### 2.3 시스템 알림 outbox — `ops_console.ops_outbox`(0117부터)
 
-Admin / system 알림 (ETL retry 소진 등).
+Admin / system 알림(ETL retry 소진·보존 알림·보안 사고)과 사용자 단건 알림(`trip_created`·`companion_invited`)은
+migration `20261218_0117`부터 kor-travel-common `ops.outbox` 표 `ops_console.ops_outbox`(channel `telegram`)에 적재한다
+(공용화 2단계 B18, 정본 common `docs/architecture/ops-outbox.md`). 수신자 키는 `user:<user_id>`·`admin`이고 payload는
+`text`(+ 사용자 알림 `user_id`, Admin 알림 `audience="admin"`·식별자)만 담는다 — 토큰·chat id는 전송 시점에 해석한다.
+ETL 적재(실패 sensor·보존 알림)는 `dedupe_key`(`<분류>:<run id>`)로 한 번만 들어간다.
+
+아래 옛 표는 0117 이관 원천으로만 남는다(옛 대기 행은 옮긴 뒤 `skipped`로 닫는다). 퇴역은 별도 cleanup migration이 한다.
 
 ```sql
 CREATE TABLE app.telegram_system_notification_outbox (
@@ -92,7 +98,7 @@ CREATE TABLE app.telegram_system_notification_outbox (
 
 사용자 봇 토큰은 vault 또는 사용자별 env 변수에 (`telegram_bot_token_ref`).
 
-예약 planner는 API와 Dagster에 같은 PINVI_TELEGRAM_PLANNER_KEY를 별도 주입하고 PINVI_NOTIFICATION_PLANNER_API_URL로 API를 찾는다. 키는 32바이트 이상의 무작위 값을 사용한다. 미설정은 no-op이며 사용자 JWT로 내부 planner를 호출할 수 없다. PINVI_TELEGRAM_API_BASE는 운영에서 Telegram을 사용하고 WSL 검증에서는 소유 HTTP fixture로 지정한다.
+예약 planner는 API와 Dagster에 같은 PINVI_TELEGRAM_PLANNER_KEY를 별도 주입하고 PINVI_NOTIFICATION_PLANNER_API_URL로 API를 찾는다. 키는 32자 이상의 무작위 값을 사용한다. API는 이 키를 공용 서버 사이 키([api-callers](https://github.com/digitie/kor-travel-common/blob/main/docs/runbooks/api-callers.md))로 확인한다. 없거나 쓸 수 없는 값이면 API는 뜨고 이 경로만 404이며, 이유는 시작 로그 `pinvi.telegram_planner.key_unusable`에 남는다. 키는 API에 `PINVI_TELEGRAM_PLANNER_KEY_NEXT`를 넣고 → Dagster의 `PINVI_TELEGRAM_PLANNER_KEY`를 바꾸고 → API의 `PINVI_TELEGRAM_PLANNER_KEY`를 새 값으로 바꾸며 `_NEXT`를 비우는 순서로 바꾼다. 미설정은 no-op이며 사용자 JWT로 내부 planner를 호출할 수 없다. PINVI_TELEGRAM_API_BASE는 운영에서 Telegram을 사용하고 WSL 검증에서는 소유 HTTP fixture로 지정한다.
 
 ## 4. Verification
 
@@ -173,7 +179,7 @@ soft delete. trip 연결도 함께 끊음.
 - POST /trips/{trip_id}/telegram/send: 소유자만 사용한다. request_id(UUID), scope(trip/day), day 범위의 day_index를 받아202와 발송 식별자를 반환한다. 같은 요청 ID는 최초 snapshot을 유지하며 다른 의미로 재사용하면422다. 사용자당 대기 중인 수동 전송이 3건이면 새 요청은 429 `TELEGRAM_SEND_BACKLOG`다(같은 요청 ID 재시도는 상한과 무관).
 - GET/PUT /users/me/telegram-notification-preferences: 기본 off 일간·주간 설정과 KST 시각·요일·본인 주간 대상을 조회·저장한다. 무효화된 대상이 수신 해제를 막지 않는다.
 - GET /users/me/telegram-notifications: 최근 발송의 대상별 진행·실패/skip 원인·다음 시도를 조회한다. trip_id로 현재 소유 여행만 좁힐 수 있다.
-- POST /internal/telegram/plan: 전용 X-Pinvi-Notification-Planner-Key만 받는다. Dagster의 pinvi_telegram_notification_planner_job이 호출한다.
+- POST /internal/telegram/plan: 전용 토큰을 X-Pinvi-Service-Token으로 받는다. 옛 이름 X-Pinvi-Notification-Planner-Key도 받고, 둘이 다르면 거절한다. Dagster의 pinvi_telegram_notification_planner_job이 호출한다.
 - GET /internal/telegram/plan/pending: 같은 키만 받는 읽기 전용 점검이다. `pinvi_telegram_notification_planner_schedule`은 매분 tick마다 이 경로로 이번 분에 적재할 가능성(특보: 오늘이 기간 안인 여행, 일간: `send_time`이 지났고 발생키 없는 오늘·내일 일자, 주간: 오늘 회차 미적재)을 묻고, `due`일 때만 run을 띄운다. 외부 HTTP·잠금 없음. 점검 실패·옛 API(404)는 run을 띄우는 쪽으로 닫는다(2026-11-24, 수집 실패 감사 §4 #12).
 
 ## 7. 메시지 생성
@@ -207,9 +213,17 @@ raw_log_excerpt 같은 민감 정보는 별도 endpoint (`/admin/debug/request/{
 
 ## 8. 발송 / Outbox 패턴
 
-기존 telegram_system_notification_outbox는 기존 batch transaction을 유지한다. 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
+시스템 알림 outbox(§2.3)는 API lifespan worker 하나가 common `process_outbox`로 보낸다 — 예약 잠금(`ops_console`
+namespace, lock key 3) 아래 수신자별 순번·전송 한도(수신자 초당 1·분당 18건, 봇 초당 25건) 안에서 lease를 걸고,
+transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 재시도는 30초·5분·30분·1시간·4시간(최대 5회,
+`max(정책 간격, retry_after)`)이고 400·401·403·404는 영구 실패다. 대상 해석(default → 최신 enabled)·봇/Admin chat 미설정
+건너뜀은 `resolve`, 대상 `last_send_status`와 `bot_forbidden`(403) 비활성화·세대 변경은 `on_result`가 한다. 운영 경보
+(`KT_OPS_TELEGRAM_BOT_TOKEN`)는 다른 봇이라 전송 예산을 나누지 않는다. 끝난 행은 본문 30일·행 90일 뒤 기간 고정 함수
+`ops_console.purge_outbox_expired`로 정리한다. `PINVI_TELEGRAM_API_BASE`는 common 1.8.0 `TelegramOutboxSender(api_base=…)`로
+이 경로에도 쓰인다 — common이 주소를 검사해 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 받는다(점 있는 공인 host의
+http는 그 바퀴가 실패로 남는다). 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
 
-성공 ACK는 literal ok=true와 양의 message_id가 필요하다. HTTP 요청·response hook 전체에 timeout을 적용하고 오류를 받은 시각부터 양의 retry_after와 backoff를 존중한다. 확인한 chunk는 재발송하지 않지만 Telegram 수락 후 DB ACK가 유실되면 해당 chunk가 중복될 수 있다.
+성공 ACK는 literal ok=true와 양의 message_id가 필요하다. HTTP 요청·response hook 전체에 timeout을 적용하고 오류를 받은 시각부터 양의 retry_after와 backoff를 존중한다. 확인한 chunk는 재발송하지 않지만 Telegram 수락 후 DB ACK가 유실되면 해당 chunk가 중복될 수 있다. API를 정상으로 멈출 때는 새 chunk를 집지 않고 보내던 chunk의 결과까지 적은 뒤 끝낸다(전송 시한 + 2초까지 기다린다). 강제 종료나 DB 장애에서는 여전히 한 chunk가 다시 갈 수 있다.
 
 너무 긴 일정은 사용자별 실패로 기록하고 뒤 사용자를 계속 처리한다. 부모 오류도 UI·운영 SQL·Prometheus에 표시한다. 자세한 설정과 검증 범위는 [운영 안내](../runbooks/telegram-notifications.md)를 따른다.
 

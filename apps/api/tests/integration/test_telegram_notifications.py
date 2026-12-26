@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 
 from app.clients.telegram import TelegramError
@@ -264,6 +265,44 @@ async def test_cancelled_worker_releases_claim(
     assert len(provider.sent) == 1
 
 
+async def test_stopping_worker_records_the_message_being_sent(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    provider: Provider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """API가 멈출 때 보내던 메시지는 결과까지 적고, 다음 메시지는 집지 않는다. 다시 켜도 두 번 가지 않는다."""
+    from app.core.config import settings
+    from app.services.telegram_outbox import telegram_outbox_worker_lifespan
+
+    monkeypatch.setattr(settings, "pinvi_telegram_outbox_worker_enabled", True)
+    monkeypatch.setattr(settings, "pinvi_telegram_outbox_drain_interval_seconds", 0.05)
+    trip_id, _, cookies = await setup_trip(client, verified_user, auth_cookies, session_factory)
+    for _ in range(2):
+        assert (await send(client, trip_id, cookies)).status_code < 300
+
+    async def statuses() -> list[str]:
+        async with session_factory() as db:
+            return sorted((await db.scalars(select(TelegramDelivery.status))).all())
+
+    provider.block = asyncio.Event()
+    async with telegram_outbox_worker_lifespan(FastAPI()):
+        await asyncio.wait_for(provider.started.wait(), timeout=10)
+        asyncio.get_running_loop().call_later(0.3, provider.block.set)
+    assert len(provider.sent) == 1
+    assert await statuses() == ["pending", "sent"]
+
+    async with telegram_outbox_worker_lifespan(FastAPI()):
+        for _ in range(200):
+            if await statuses() == ["sent", "sent"]:
+                break
+            await asyncio.sleep(0.05)
+    assert await statuses() == ["sent", "sent"]
+    assert len(provider.sent) == 2
+
+
 async def test_owner_only_and_preferences_validation(
     client: Any, verified_user: Any, other_user: Any, auth_cookies: Any, session_factory: Any
 ) -> None:
@@ -355,8 +394,8 @@ async def test_kst_daily_weekly_dedup_and_consent_revocation(
     now = datetime(2026, 11, 4, 23, 0, tzinfo=UTC)  # 한국 11/5 목요일08:00
     # 단일 실행 잠금 아래가 아니라도(잠금 연결이 끊긴 경우) 발생키가 중복 적재를 막는다.
     first, second = await asyncio.gather(
-        _plan_users(now=now, map_client=None, weather_client=None),
-        _plan_users(now=now, map_client=None, weather_client=None),
+        _plan_users(now=now, detail_client=None, weather_client=None),
+        _plan_users(now=now, detail_client=None, weather_client=None),
     )
     assert first["enqueued"] + second["enqueued"] == 3
     async with session_factory() as db:
@@ -392,7 +431,9 @@ async def test_planner_principal_is_separate_from_user_login(
 ) -> None:
     from app.core.config import settings
 
-    monkeypatch.setattr(settings, "pinvi_telegram_planner_key", "owned-planner-test-key")
+    monkeypatch.setattr(
+        settings, "pinvi_telegram_planner_key", "owned-planner-key-0123456789abcdef"
+    )
     cookies = auth_cookies(verified_user[0])
     assert (await client.post("/internal/telegram/plan", cookies=cookies)).status_code == 404
     assert (
@@ -400,12 +441,15 @@ async def test_planner_principal_is_separate_from_user_login(
             "/internal/telegram/plan", headers={"X-Pinvi-Notification-Planner-Key": "wrong"}
         )
     ).status_code == 404
-    good = await client.post(
-        "/internal/telegram/plan",
-        headers={"X-Pinvi-Notification-Planner-Key": "owned-planner-test-key"},
-    )
-    assert good.status_code == 200
-    assert good.json()["data"]["enqueued"] == 0
+    key = "owned-planner-key-0123456789abcdef"
+    new, old = "X-Pinvi-Service-Token", "X-Pinvi-Notification-Planner-Key"
+    for headers in ({new: key, old: "wrong"}, {new: "wrong", old: key}, {new: ""}):
+        refused = await client.post("/internal/telegram/plan", headers=headers)
+        assert refused.status_code == 404
+    for headers in ({old: key}, {new: key}, {new: key, old: key}):
+        good = await client.post("/internal/telegram/plan", headers=headers)
+        assert good.status_code == 200
+        assert good.json()["data"]["enqueued"] == 0
 
 
 async def test_restore_boundary_counts_new_pending_delivery(
@@ -580,7 +624,6 @@ async def test_cached_daily_weather_works_with_one_database_connection(
 ) -> None:
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    from app.clients.kor_travel_weather import WeatherMarkerOut, WeatherValueOut
     from app.core.config import settings
     from app.db import session as db_session
     from app.models.poi import TripDayPoi
@@ -623,50 +666,45 @@ async def test_cached_daily_weather_works_with_one_database_connection(
         )
         await db.commit()
 
-    class CachedWeather:
-        forecasts = 0
+    from tests import weather_detail_fixtures as fx
+    from tests.integration.test_weather_detail_direct_api import _detail_client
 
-        async def resolve(self, *args: Any, **kwargs: Any) -> Any:
-            raise AssertionError("공식 해석 캐시 적중이면 resolve 호출이 없어야 함")
+    def handle(request: Any) -> Any:
+        import httpx
 
-        async def markers(self, *args: Any, **kwargs: Any) -> Any:
-            return (WeatherMarkerOut(location_id="owned-weather"),)
-
-        async def forecast(self, *args: Any, **kwargs: Any) -> Any:
-            self.forecasts += 1
-            return (
-                WeatherValueOut(
-                    value_id="owned-v1",
-                    location_id="owned-weather",
-                    provider="python-kma-api",
-                    dataset_key="kma_short_forecast",
-                    weather_domain="kma_short_forecast",
-                    forecast_style="short",
-                    metric_key="TMP",
-                    metric_name="기온",
-                    value_number=18,
-                    unit="℃",
-                    target_at=datetime(2026, 11, 5, 0, tzinfo=UTC),
-                    normalization_version="v1",
-                    collected_at=datetime.now(UTC),
-                    source_record_key="owned-weather-source",
-                ),
+        if request.url.path.endswith("/resolve/batch"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "items": [fx.resolve_body([fx.LOC_KMA], lat=35.153, lon=129.118)["data"]]
+                    }
+                },
             )
+        bundle = fx.bundle(
+            fx.LOC_KMA,
+            forecasts={
+                "short": fx.forecast_section(
+                    "short",
+                    groups=[fx.forecast_group({"TMP": [18.0]}, target_at=["2026-11-05T01:00:00Z"])],
+                )
+            },
+        )
+        return httpx.Response(200, json=fx.batch_body([bundle]))
 
-    weather = CachedWeather()
+    weather, seen = _detail_client(handle)
     engine = create_async_engine(
         settings.pinvi_database_url, pool_size=1, max_overflow=0, pool_timeout=0.2
     )
     monkeypatch.setattr(
         db_session, "async_session_factory", async_sessionmaker(engine, expire_on_commit=False)
     )
-    monkeypatch.setattr(settings, "pinvi_kor_travel_map_weather_enabled", False)
     try:
-        result = await plan_due(now=datetime(2026, 11, 5, 0, tzinfo=UTC), weather_client=weather)
+        result = await plan_due(now=datetime(2026, 11, 5, 0, tzinfo=UTC), detail_client=weather)
         assert result["enqueued"] == 2
         async with session_factory() as db:
             messages = list((await db.scalars(select(TelegramNotification.chunks))).all())
-        assert weather.forecasts == 1
+        assert len(seen) == 2
         assert any("기온" in "".join(chunks) and "18" in "".join(chunks) for chunks in messages)
     finally:
         await engine.dispose()

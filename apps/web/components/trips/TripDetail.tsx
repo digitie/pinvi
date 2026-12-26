@@ -1,5 +1,10 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
+import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
+import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
 import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
@@ -9,7 +14,8 @@ import { TripComments } from '@/components/trips/TripComments';
 import { TripCompanions } from '@/components/trips/TripCompanions';
 import { TripDayControls } from '@/components/trips/TripDayControls';
 import { TripDayDateLabel } from '@/components/trips/TripDayHeader';
-import { TripDayOptimize } from '@/components/trips/TripDayOptimize';
+import { PoiDragLayer } from '@/components/trips/PoiDragLayer';
+import { TripDayOptimizeDialog } from '@/components/trips/TripDayOptimizeDialog';
 import { TripEditDialog } from '@/components/trips/TripEditDialog';
 import { TripExportButton } from '@/components/trips/TripExportButton';
 import {
@@ -17,6 +23,7 @@ import {
   type ManualPoiCreateInput,
 } from '@/components/trips/TripManualPoiDialog';
 import { TripMapView } from '@/components/trips/TripMapView';
+import { TripPanelHandle } from '@/components/trips/TripPanelHandle';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { TripShareLinks } from '@/components/trips/TripShareLinks';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
@@ -26,6 +33,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { pickSearchBias, tripSearchBias } from '@/lib/searchBias';
 import {
   buildPoiConflictFields,
@@ -33,19 +41,29 @@ import {
   type PoiConflictFieldKey,
   type TripConflictFieldKey,
 } from '@/lib/tripConflictFields';
-import {
-  formatTripDate,
-  holidaysByDate,
-  tripWeekday,
-} from '@/lib/tripDateLabels';
-import { tripDayHeadingText } from '@/lib/tripDayHeading';
+import { formatTripDate, holidaysByDate, tripWeekday } from '@/lib/tripDateLabels';
+import { tripDayHeadingText, tripDayMonthDay } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
-import { MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE, placeWeatherCards } from '@pinvi/domain';
+import { useStationTrail } from '@/lib/useStationTrail';
+import { useTripPanelCollapsed } from '@/lib/useTripPanelCollapsed';
+import { usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
+import { ListShownContext } from '@/lib/listShown';
+import { TripListLink } from '@/components/trips/TripListLink';
+import { useStaleReload } from '@/lib/useStaleReload';
+import { tripDayDates } from '@/lib/weatherDay';
+import { type PoiLift, usePoiTouchDrag } from '@/lib/usePoiTouchDrag';
+import {
+  MAX_TRIP_DAYS,
+  MAX_TRIP_DAYS_MESSAGE,
+  canEditTrip,
+  dayWeatherForPoi,
+  placeWeatherCards,
+} from '@pinvi/domain';
 import {
   ApiError,
   TripRealtimeClient,
+  authApi,
   isVersionConflictError,
   poiApi,
   refreshCookieSession,
@@ -60,10 +78,11 @@ import {
   extractCoord,
   isNoopPoiMove,
   paletteHex,
-  poiInsertTarget,
+  paletteLabelColor,
+  plannedFeatureIds as plannedIds,
   poiPositionAfterMove,
   poiStepMoveTarget,
-  tripDaysToMapPoints,
+  tripPoiToMapPoint,
   type PoiDayOrder,
   type PoiMoveTarget,
 } from '@pinvi/domain';
@@ -88,16 +107,16 @@ import {
   Layers,
   Loader2,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
+  List,
+  Map as MapIcon,
   Paperclip,
   Plus,
   Share2,
   Users,
   Wifi,
+  X,
 } from 'lucide-react';
-import Link from 'next/link';
-import { type DragEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 /** 장소 옮기기 결과 — 옮김 / 요청 없음(제자리·장소 없음) / 요청 실패. */
 type PoiMoveOutcome = 'moved' | 'noop' | 'failed';
@@ -400,12 +419,28 @@ function realtimeStatusDetail(
   return null;
 }
 
-function findPoi(view: TripView | null, poiId: string): TripViewPoi | null {
+function findPoi(view: TripView | null, poiId: string | null): TripViewPoi | null {
   return view?.days.flatMap((day) => day.pois).find((poi) => poi.poi_id === poiId) ?? null;
 }
 
 export interface TripDetailProps {
   tripId: string;
+}
+
+/** 이 여행을 고칠 수 있는가. 누구인지 알기 전에는 고칠 수 있다고 본다 — 실제 권한은 서버가 지킨다. */
+function useCanEditTrip(view: TripView | null): boolean {
+  const [userId, setUserId] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void authApi(apiClient)
+      .me()
+      .then((me) => live && setUserId(me.user_id))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  return view == null || userId == null || canEditTrip(view, userId);
 }
 
 export function TripDetail(...args: Parameters<typeof useTripDetailModel>) {
@@ -527,7 +562,48 @@ function usePanelScrollAccess(mobileWebLayout: boolean) {
 function mobileSheetClassName(open: boolean, expanded: boolean): string {
   const visibility = open ? 'flex' : 'hidden';
   const height = expanded ? 'top-16' : 'h-[44svh]';
-  return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col rounded-t-md border-t border-hairline bg-canvas shadow-overlay`;
+  // overflow로 자르면 Chromium이 반 높이 시트 위의 지도에 흰 띠를 남긴다. contain은 둥근 모서리까지 함께 자른다.
+  return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col contain-paint rounded-t-md border border-b-0 border-hairline bg-canvas shadow-overlay`;
+}
+
+/**
+ * 데스크톱 지도 위 자리 규칙. 지도는 늘 전체 너비이고 그 위 왼쪽에 여행 패널, 장소 상세 순서로 놓인다.
+ *
+ * - `--trip-panel-end`: 여행 패널의 오른쪽 끝(왼쪽 여백 12px + 폭). 접으면 0이다.
+ * - 장소 상세는 그 오른쪽 24px(손잡이 자리)에서 시작하고 폭은 360px이다.
+ * - 상세가 붙었는지는 상세 틀의 `data-docked`로 안다. 여행 장소, 다른 장소, 교통 상세가 같은 자리를 쓴다.
+ * - `--trip-map-inset`: 왼쪽에서 가려진 폭. 검색창·칩·통계·출처 표시와 지도 맞춤이 이 값만큼 비켜 선다.
+ */
+function desktopMapAreaClassName(collapsed: boolean): string {
+  const panelEnd = collapsed
+    ? '[--trip-panel-end:0px]'
+    : '[--trip-panel-end:432px] xl:[--trip-panel-end:472px]';
+  const inset =
+    '[--map-detail-left:calc(var(--trip-panel-end)+24px)] [--trip-map-inset:calc(var(--trip-panel-end)+24px)] has-data-[docked=true]:[--trip-map-inset:calc(var(--trip-panel-end)+392px)]';
+  // 여행 패널과 상세가 함께 열린 좁은 창에서는 검색 줄이 남은 폭을 다 쓰고 확대 버튼이 그 아래로 내려간다.
+  const chrome = collapsed
+    ? ''
+    : 'max-xl:has-data-[docked=true]:[--trip-chrome-gap:0.75rem] max-xl:has-data-[docked=true]:[--trip-controls-top:7rem]';
+  // 접힌 패널을 자르되 스크롤 상자가 되지는 않게 `clip`을 쓴다.
+  return `relative flex min-h-0 flex-1 flex-col overflow-clip ${panelEnd} ${inset} ${chrome}`;
+}
+
+/** 데스크톱 여행 패널 — 접으면 왼쪽으로 사라지고 초점과 낭독 순서에서도 빠진다(`inert`는 호출부). */
+function desktopPanelClassName(collapsed: boolean): string {
+  return `absolute inset-y-3 left-3 z-30 flex w-[420px] flex-col overflow-hidden rounded-md border border-hairline bg-canvas shadow-overlay transition-[translate,visibility] duration-normal ease-pinvi xl:w-[460px] ${
+    collapsed ? 'invisible -translate-x-[calc(100%+1rem)]' : ''
+  }`;
+}
+
+/**
+ * 창을 휴대전화 폭으로 줄이면 나란히 있던 일정과 여행 장소 상세가 겹친다. 그 순간 한쪽을 `leaveOne`으로 닫는다. 편집 중이면
+ * 일정을, 아니면 보던 상세를 남긴다. 지도 장소와 교통의 상세는 일정이 열려 있으면 지도가 닫는다.
+ */
+function useSinglePanelWhenNarrowed(mobile: boolean, detailOpen: boolean, leaveOne: () => void) {
+  const [wasMobile, setWasMobile] = useState(mobile);
+  if (wasMobile === mobile) return;
+  setWasMobile(mobile);
+  if (mobile && detailOpen) leaveOne();
 }
 
 function useTripDetailModel({ tripId }: TripDetailProps) {
@@ -552,13 +628,29 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [realtimeCloseInfo, setRealtimeCloseInfo] = useState<TripRealtimeCloseInfo | null>(null);
   const [presence, setPresence] = useState<Map<string, PresenceEntry>>(() => new Map());
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const [previewPoiId, setPreviewPoiId] = useState<string | null>(null);
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 장소를 고를 때마다 늘린다 — 같은 장소를 다시 골라도 지도가 그 장소를 다시 가운데로 가져온다.
   const [poiFocusRequest, setPoiFocusRequest] = useState(0);
+  const trail = useStationTrail(selectedPoiId);
+  const stationTrail = {
+    ...trail,
+    back: () => {
+      trail.back();
+      // 여행 장소로 돌아오면 지도도 그 자리로 돌아온다.
+      if (trail.stations.length === 1) setPoiFocusRequest((value) => value + 1);
+    },
+  };
   // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
+  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<{ poiId: string; name: string } | null>(
+    null,
+  );
+  const poiDeleteReturnRef = useRef<HTMLElement | null>(null);
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
     poiCount: number;
+    /** 확인 창을 연 때의 version. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
+    version: number;
   } | null>(null);
   const [activePanel, setActivePanel] = useState<TripDetailPanelTab>('plan');
   const { panelScrollFocusable, setPanelScrollElement, setPanelScrollFocused } =
@@ -566,13 +658,59 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 첫 화면은 지도가 아니라 일정 목록이다(2026-12-12 소유자 요청) — 시트를 연 채, 헤더 아래까지 펼쳐 시작한다.
   // 줄이기(⌄)를 누르면 화면 절반 남짓으로 내려가 지도가 위에 보인다.
   const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  // 사용자가 직접 연 일정 패널만 뒤로 가기로 접는다. 처음부터 열린 패널에서는 바로 이전 화면으로 간다.
+  const [mobilePanelByUser, setMobilePanelByUser] = useState(false);
+  // 목록에서 연 상세 — 뒤로 가기와 닫기가 모두 이 자리로 돌아온다.
+  const [listOrigin, setListOrigin] = useState<{ dayIndex: number | null; scroll: number } | null>(
+    null,
+  );
+  // 목록을 닫을 때의 스크롤 자리 — 다시 열면 그 자리다.
+  const [listScroll, setListScroll] = useState(0);
+  // 방금 본 장소. 목록에서 테두리로, 지도에서 고른 핀으로 보인다.
+  const [recentPoiId, setRecentPoiId] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<{ poiId: string | null; scroll: number | null } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!reveal) return;
+    const frame = requestAnimationFrame(() => {
+      const scroller = document.querySelector('[data-testid="trip-detail-panel-scroll"]');
+      if (scroller && reveal.scroll != null) scroller.scrollTop = reveal.scroll;
+      if (reveal.poiId)
+        document
+          .querySelector(`#trip-panel-plan [data-poi-row="${CSS.escape(reveal.poiId)}"]`)
+          ?.scrollIntoView({ block: reveal.scroll == null ? 'center' : 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reveal]);
+  /** 보이는 목록을 가리기 전에 부른다. 이미 가려진 목록은 그대로 둔다. */
+  const keepListScroll = () => {
+    if (!mobilePanelOpen) return;
+    const scroller = document.querySelector('[data-testid="trip-detail-panel-scroll"]');
+    setListScroll(scroller?.scrollTop ?? 0);
+  };
+  useBackDismiss({
+    // 목록에서 연 상세가 위에 있는 동안에도 목록의 단계는 아래에 남겨 둔다.
+    open:
+      mobileWebLayout &&
+      mobilePanelByUser &&
+      (mobilePanelOpen || (listOrigin != null && findPoi(view, selectedPoiId) != null)),
+    onDismiss: () => {
+      keepListScroll();
+      setMobilePanelOpen(false);
+    },
+  });
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
-  const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useState(false);
+  const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useTripPanelCollapsed();
   const [mutationError, setMutationError] = useState<string | null>(null);
   // 외부(kakao/naver) pick 추가 후 best-effort auto-request 안내(F4). 다음 변경 시 자동 소거.
   const [addNotice, setAddNotice] = useState<string | null>(null);
   const [savingPoiId, setSavingPoiId] = useState<string | null>(null);
   const [editingPoiId, setEditingPoiId] = useState<string | null>(null);
+  useSinglePanelWhenNarrowed(mobileWebLayout, selectedPoiId != null, () => {
+    if (editingPoiId == null) setMobilePanelOpen(false);
+    else setSelectedPoiId(null);
+  });
   const [manualPoiCoord, setManualPoiCoord] = useState<{ lon: number; lat: number } | null>(null);
   const [tripEditOpen, setTripEditOpen] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
@@ -609,20 +747,30 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 조회마다 출발 순번을 매긴다(#733) — 새 POI가 어느 조회보다 늦게 만들어졌는지 가린다.
   const reloader = useMemo(
     () =>
-      createSequencedReload(async (seq): Promise<TripView | null> => {
+      createSequencedReload(async (seq, quiet): Promise<TripView | null> => {
         try {
           const res = await tripApi(apiClient).get(tripId);
           setLoaded({ view: res, seq });
           setError(null);
           return res;
         } catch (err) {
-          setError(err instanceof ApiError ? err.message : '여행을 불러오지 못했습니다.');
+          // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
+          const denied = err instanceof ApiError && err.status >= 401 && err.status <= 404;
+          if (quiet && !denied) return null;
+          setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
           return null;
         }
       }),
     [tripId],
   );
-  const reload = reloader.reload;
+  // 장소를 끌거나 동선 비교 창을 연 동안에는 뒤에서 다시 받지 않는다(일정 목록이 알린다).
+  const planBusyRef = useRef(false);
+  useStaleReload(
+    loaded,
+    reloader.reloadQuietly,
+    () => busy || editingPoiId != null || planBusyRef.current,
+  );
+  const { reload, reloadQuietly } = reloader;
 
   useEffect(() => {
     let cancelled = false;
@@ -715,7 +863,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const dayIndexes = useMemo(() => view?.days.map((day) => day.day_index) ?? [], [view]);
   const { visibleDayIndexes, setVisibleDayIndexes } = useDayVisibility(dayIndexes);
 
-  const allMapPoints = useMemo(() => (view ? tripDaysToMapPoints(view.days) : []), [view]);
+  const allMapPoints = useMemo(
+    () =>
+      view
+        ? view.days.flatMap((day) =>
+            day.pois.flatMap((poi, index) => {
+              const point = tripPoiToMapPoint(poi, day.day_index);
+              // 좌표가 없는 장소도 일정 목록에서 한 자리를 차지한다.
+              return point ? [{ ...point, stopNumber: index + 1 }] : [];
+            }),
+          )
+        : [],
+    [view],
+  );
   // 마커 이름 옆 현재 날씨 아이콘 — 이미 받은 일자별 날씨 카드에서 뽑는다(새 조회 없음).
   const weatherCardsByPoiId = useMemo(() => placeWeatherCards(view?.days ?? []), [view]);
   // 장소 검색 지역 편향 — 이 여행의 장소 범위가 먼저, 장소가 없으면 지금 지도 화면(2026-11-02 결정).
@@ -732,20 +892,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (visibleDayIndexes.size === 0) return allMapPoints;
     return allMapPoints.filter((point) => visibleDayIndexes.has(point.dayIndex));
   }, [allMapPoints, visibleDayIndexes]);
-  const plannedFeatureIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const day of view?.days ?? []) {
-      for (const poi of day.pois) {
-        if (poi.feature_id) ids.add(poi.feature_id);
-      }
-    }
-    return ids;
-  }, [view]);
+  const plannedFeatureIds = useMemo(() => plannedIds(view?.days ?? []), [view]);
   const poiDay = useMemo(() => {
     const map = new Map<string, number>();
     for (const point of allMapPoints) map.set(point.poiId, point.dayIndex);
     return map;
   }, [allMapPoints]);
+
+  const dayDates = useMemo(() => tripDayDates(view?.days ?? []), [view]);
+  const canEdit = useCanEditTrip(view);
 
   const { selectedDay, selectedPoi } = selectedTripItems(view, selectedDayIndex, selectedPoiId);
   const onlinePresence = Array.from(presence.values()).filter((entry) => entry.isOnline);
@@ -802,13 +957,23 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleSelectPoi = (poiId: string | null) => {
+  /** 장소 편집기를 닫아야 하는 동작. 쓰던 내용이 있으면 버릴지 먼저 묻는다. */
+  const leaveEditor = (proceed: () => void) =>
+    leaveUnsaved(() => {
+      setEditingPoiId(null);
+      proceed();
+    });
+
+  const selectPoi = (poiId: string | null, preview = false) => {
+    setRecentPoiId(null);
+    setPreviewPoiId(preview ? poiId : null);
     if (poiId == null) {
       setSelectedPoiId(null);
       return;
     }
     setActivePanel('plan');
     setSelectedPoiId(poiId);
+    trail.reset();
     setPoiFocusRequest((value) => value + 1);
     const dayIndex = poiDay.get(poiId);
     if (dayIndex != null) {
@@ -822,12 +987,80 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     }
     if (mobileWebLayout) {
       // 장소를 고르면 지도를 보인다. 다시 열 때는 지도가 위에 보이는 반 높이 시트로(적대 리뷰 2026-12-12).
+      keepListScroll();
       setMobilePanelOpen(false);
-      setMobilePanelExpanded(false);
     }
   };
 
-  const handleSelectDay = (dayIndex: number) => {
+  const openFromList = (poiId: string) => {
+    const scroller = document.querySelector('[data-testid="trip-detail-panel-scroll"]');
+    openPoi(
+      poiId,
+      false,
+      mobileWebLayout ? { dayIndex: selectedDayIndex, scroll: scroller?.scrollTop ?? 0 } : null,
+    );
+  };
+
+  /** 상세를 닫는다. 목록에서 열었으면 보던 목록으로, 지도에서 열었으면 지도로 돌아간다. */
+  const closePoiDetail = () => {
+    const seen = selectedPoiId;
+    selectPoi(null);
+    setRecentPoiId(seen);
+    if (!listOrigin) return;
+    setSelectedDayIndex(listOrigin.dayIndex);
+    setMobilePanelOpen(true);
+    setReveal({ poiId: seen, scroll: listOrigin.scroll });
+    setListOrigin(null);
+  };
+
+  /** 일정 목록에서 그 장소 줄을 보인다. 상세는 끝난 것으로 보고 닫는다(모바일). */
+  const showInPlan = (poiId: string, dayIndex: number) => {
+    if (mobileWebLayout) {
+      selectPoi(null);
+      if (!listOrigin) setMobilePanelByUser(true);
+      setListOrigin(null);
+      setMobilePanelOpen(true);
+    } else setDesktopPanelCollapsed(false);
+    showDay(dayIndex);
+    setRecentPoiId(poiId);
+    setReveal({ poiId, scroll: null });
+  };
+
+  /** 모바일 일정 패널 뒤로 숨거나 다른 일자로 옮기면 열린 편집기가 사라진다. */
+  const openPoi = (poiId: string | null, preview: boolean, origin: typeof listOrigin) => {
+    const hidesEditor =
+      poiId != null &&
+      editingPoiId != null &&
+      (mobileWebLayout || poiDay.get(poiId) !== selectedDayIndex);
+    const open = () => {
+      setListOrigin(origin);
+      selectPoi(poiId, preview);
+    };
+    if (hidesEditor) leaveEditor(open);
+    else open();
+  };
+  /** 지도에서 고르거나 놓는다. 그 상세를 닫으면 지도로 돌아온다. */
+  const handleSelectPoi = (poiId: string | null, preview = false) => openPoi(poiId, preview, null);
+
+  /** 모바일 일정 패널을 연다. 상세가 패널을 덮지 않게 여행 장소를 놓는다. 지도 장소와 교통은 지도가 닫는다. */
+  const openMobilePanel = () => {
+    if (listOrigin) return closePoiDetail();
+    const seen = selectedPoiId;
+    selectPoi(null);
+    setRecentPoiId(seen);
+    setReveal({ poiId: null, scroll: listScroll });
+    setMobilePanelByUser(true);
+    setMobilePanelOpen(true);
+  };
+
+  /** 목록을 닫고 지도를 보인다. X, '지도' 단추, 아래로 밀기가 모두 이것을 부른다. */
+  const closeMobilePanel = () =>
+    leaveEditor(() => {
+      keepListScroll();
+      setMobilePanelOpen(false);
+    });
+
+  const showDay = (dayIndex: number) => {
     setActivePanel('plan');
     setSelectedDayIndex(dayIndex);
     setVisibleDayIndexes((current) => {
@@ -838,7 +1071,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const toggleDayVisibility = (dayIndex: number) => {
+  /** 편집기가 화면에서 사라지는 동작이면 편집기부터 닫는다. */
+  const leaveDay = (staying: boolean, proceed: () => void) => {
+    if (staying || editingPoiId == null) proceed();
+    else leaveEditor(proceed);
+  };
+
+  const showDays = (dayIndex: number | null) => {
+    selectPoi(null);
+    if (dayIndex != null) setSelectedDayIndex(dayIndex);
+    setVisibleDayIndexes(new Set(dayIndex == null ? [] : [dayIndex]));
+  };
+
+  const switchDayVisibility = (dayIndex: number) => {
     const allVisible = visibleDayIndexes.size === 0;
     const currentVisible = allVisible
       ? dayIndexes
@@ -849,6 +1094,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     const next = new Set(currentVisible);
     if (isVisible) {
       next.delete(dayIndex);
+      if (selectedPoiId && poiDay.get(selectedPoiId) === dayIndex) selectPoi(null);
       if (selectedDayIndex === dayIndex) setSelectedDayIndex(next.values().next().value ?? null);
     } else {
       next.add(dayIndex);
@@ -858,8 +1104,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   // 지도 마커 우클릭 → 해당 POI 선택 + 편집기 열기.
   const handleMarkerContextMenu = (poiId: string) => {
-    handleSelectPoi(poiId);
-    setEditingPoiId(poiId);
+    leaveDay(editingPoiId === poiId, () => {
+      const dayIndex = poiDay.get(poiId);
+      if (mobileWebLayout && dayIndex != null) showInPlan(poiId, dayIndex);
+      else {
+        selectPoi(poiId);
+        setDesktopPanelCollapsed(false);
+      }
+      setEditingPoiId(poiId);
+    });
   };
 
   const runMutation = useCallback(
@@ -877,7 +1130,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           options.onConflict(latest);
           return false;
         }
-        const message = err instanceof ApiError ? err.message : '변경에 실패했습니다.';
+        const message = publicErrorText(err, '변경에 실패했습니다.');
         // captureError를 준 호출부(다이얼로그)는 오류를 **자기 모달 안에서** 보여준다 —
         // 전역 배너는 scrim 뒤라 보이지도, aria-modal 안에서 읽히지도 않는다(T-315 4·5차 리뷰).
         if (options.captureError) options.captureError(message);
@@ -936,12 +1189,13 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     // 경로(등산 코스 등) 요약 — 일정 항목의 "등산 코스 · 4.2 km · 약 2시간 30분" 줄(Map ADR-128).
     // coord는 Map이 준 feature 좌표 = 코스 출발점이다(날씨·일출몰도 그 좌표를 쓴다).
     route?: RouteSummary | null;
-  }): Promise<boolean> => {
-    if (selectedDay == null) return Promise.resolve(false);
+  }): Promise<string | null> => {
+    if (selectedDay == null) return Promise.resolve(null);
     setAddNotice(null);
     const last = selectedDay.pois[selectedDay.pois.length - 1]?.sort_order ?? null;
-    return runMutationShowingCreatedPoi(() =>
-      poiApi(apiClient).create(tripId, {
+    let createdId: string | null = null;
+    return runMutationShowingCreatedPoi(async () => {
+      const created = await poiApi(apiClient).create(tripId, {
         day_index: selectedDay.day_index,
         sort_order: appendRank(last),
         feature_id: input.feature_id,
@@ -959,21 +1213,24 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           ...(input.route != null ? { route: input.route } : {}),
         },
         currency: 'KRW',
-      }),
-    );
+      });
+      createdId = created.attachment_id;
+      return created;
+    }).then((ok) => (ok ? createdId : null));
   };
 
   const guardDaySelected = (): boolean => {
     if (selectedDay != null) return true;
     setActivePanel('plan');
     setMutationError('일자를 먼저 선택해주세요.');
-    if (mobileWebLayout) setMobilePanelOpen(true);
+    if (mobileWebLayout) openMobilePanel();
     return false;
   };
 
   // 지도 feature marker "추가" — feature_id 연결.
   const handleAddFeature = (feature: FeatureSummary) => {
     if (!guardDaySelected() || !feature.coord) return;
+    const dayIndex = selectedDay!.day_index;
     void addPoiToSelectedDay({
       feature_id: feature.feature_id,
       source: 'feature',
@@ -985,6 +1242,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       marker_icon: feature.marker_icon,
       kind: feature.kind,
       route: feature.route ?? null,
+    }).then((created) => {
+      if (created) showInPlan(created, dayIndex);
     });
   };
 
@@ -992,6 +1251,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // best-effort auto-fire. feature는 feature_id 연결, address/my_poi는 manual snapshot.
   const handleAddPlace = (result: PlaceSearchResult) => {
     if (!guardDaySelected()) return;
+    const dayIndex = selectedDay!.day_index;
     if (!result.coord) {
       setMutationError('좌표가 없는 항목은 지도에 추가할 수 없습니다.');
       return;
@@ -1023,9 +1283,11 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       marker_icon: providerSourced ? null : (result.marker_icon ?? null),
       kind: providerSourced ? null : result.kind,
       route: providerSourced ? null : result.route,
-    }).then((ok) => {
+    }).then((created) => {
+      // 지도에서 찾아 넣었으면 일정에 들어간 자리를 보인다. 목록에서 넣을 때는 이어서 찾을 수 있게 그대로 둔다.
+      if (created && mobileWebLayout && !mobilePanelOpen) showInPlan(created, dayIndex);
       // external_ref로 저장된 경우에만 서버가 상세 정보를 best-effort로 요청한다.
-      if (ok && externalRef) {
+      if (created && externalRef) {
         const label = externalRef.provider === 'kakao' ? '카카오' : '네이버';
         setAddNotice(`${label} 장소를 추가했어요. 상세 정보는 준비되는 대로 표시됩니다.`);
       }
@@ -1036,7 +1298,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (selectedDay == null) {
       setActivePanel('plan');
       setMutationError('일자를 먼저 선택해주세요.');
-      if (mobileWebLayout) setMobilePanelOpen(true);
+      if (mobileWebLayout) openMobilePanel();
       return;
     }
     if (!isKoreaCoord(coord)) {
@@ -1056,6 +1318,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       return Promise.resolve(false);
     }
     setManualPoiError(null);
+    let createdId: string | null = null;
     const last = selectedDay.pois[selectedDay.pois.length - 1]?.sort_order ?? null;
     return runMutationShowingCreatedPoi(
       async () => {
@@ -1070,13 +1333,18 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           currency: 'KRW',
         });
         setSelectedDayIndex(selectedDay.day_index);
-        setSelectedPoiId(created.attachment_id);
+        setPreviewPoiId(null);
+        createdId = created.attachment_id;
+        if (!mobileWebLayout) setSelectedPoiId(createdId);
         return created;
       },
       // 이 다이얼로그가 자기 오류를 소유한다(전역 배너는 scrim 뒤라 읽히지 않는다).
       { captureError: setManualPoiError },
     ).then((ok) => {
-      if (ok) setManualPoiCoord(null);
+      if (ok) {
+        setManualPoiCoord(null);
+        if (mobileWebLayout && createdId) showInPlan(createdId, selectedDay.day_index);
+      }
       return ok;
     });
   };
@@ -1112,7 +1380,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     return runMutation(
       async () => {
         await poiApi(apiClient).update(tripId, poi.poi_id, poi.version, patch);
-        if (patch.day_index != null) handleSelectDay(patch.day_index);
+        if (patch.day_index != null) showDay(patch.day_index);
       },
       { onConflict: (latest) => openPoiConflict(poi.poi_id, patch, latest) },
     )
@@ -1126,7 +1394,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   };
 
   const handleDelete = (poiId: string) => {
-    void runMutation(() => poiApi(apiClient).delete(tripId, poiId));
+    const poi = view?.days.flatMap((day) => day.pois).find((item) => item.poi_id === poiId);
+    poiDeleteReturnRef.current = null;
+    setPoiDeleteConfirm({ poiId, name: poi?.title ?? poi?.feature_id ?? '장소' });
+  };
+
+  const confirmDeletePoi = () => {
+    const target = poiDeleteConfirm;
+    if (!target) return;
+    void runMutation(() => poiApi(apiClient).delete(tripId, target.poiId)).then((ok) => {
+      // 지운 장소의 메뉴 단추는 사라진다 — 포커스를 일자 목록으로 넘긴다.
+      if (ok) poiDeleteReturnRef.current = dayListRef.current;
+      setPoiDeleteConfirm(null);
+    });
   };
 
   const handleAddDay = () => {
@@ -1225,10 +1505,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const dayVersion = (dayIndex: number) =>
     view?.days.find((d) => d.day_index === dayIndex)?.version ?? 0;
 
-  const deleteDayRequest = (dayIndex: number, force: boolean) =>
+  const deleteDayRequest = (dayIndex: number, version: number, force: boolean) =>
     runMutation(
       async () => {
-        await tripApi(apiClient).deleteDay(tripId, dayIndex, dayVersion(dayIndex), { force });
+        await tripApi(apiClient).deleteDay(tripId, dayIndex, version, { force });
         setSelectedDayIndex(null);
       },
       { onConflict: dayConflictNotice },
@@ -1243,14 +1523,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     void (async () => {
       setMutationError(null);
       setBusy(true);
+      const version = dayVersion(dayIndex);
       try {
-        await tripApi(apiClient).deleteDay(tripId, dayIndex, dayVersion(dayIndex));
+        await tripApi(apiClient).deleteDay(tripId, dayIndex, version);
         setSelectedDayIndex(null);
         await reload();
       } catch (err) {
         if (err instanceof ApiError && err.status === 409 && err.code === 'DAY_HAS_POIS') {
           const poiCount = typeof err.details?.poi_count === 'number' ? err.details.poi_count : 0;
-          setDayDeleteConfirm({ dayIndex, poiCount });
+          setDayDeleteConfirm({ dayIndex, poiCount, version });
           return;
         }
         if (isVersionConflictError(err)) {
@@ -1258,7 +1539,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           dayConflictNotice();
           return;
         }
-        setMutationError(err instanceof ApiError ? err.message : '변경에 실패했습니다.');
+        setMutationError(publicErrorText(err, '변경에 실패했습니다.'));
         await reload();
       } finally {
         setBusy(false);
@@ -1271,7 +1552,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (!target) return;
     // 요청이 끝난 **뒤에** 닫는다 — 먼저 닫으면 `busy` prop이 관측되지 않아 진행 표시가 죽고,
     // 언마운트 시점에 트리거가 아직 disabled라 포커스 복원 폴백도 건너뛰어진다(T-315 4차 리뷰).
-    void deleteDayRequest(target.dayIndex, true).then((ok) => {
+    void deleteDayRequest(target.dayIndex, target.version, true).then((ok) => {
       // 성공하면 트리거 버튼이 일자와 함께 사라진다 — 남는 일자 목록으로 포커스를 넘긴다.
       // `isConnected` 검사는 쓰지 않는다: 이 콜백은 reload의 setState가 커밋되기 전에 돌아
       // 항상 true라 폴백이 no-op이 된다(T-315 6차 리뷰 P2). 실패 시에는 트리거가 남아 있으므로
@@ -1281,8 +1562,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleEditTrip = (patch: TripUpdate) => {
-    const version = view?.trip.version ?? 1;
+  const handleEditTrip = (patch: TripUpdate, version: number) => {
     const controller = new AbortController();
     tripEditAbortRef.current = controller;
     setTripEditError(null);
@@ -1390,7 +1670,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           return;
         }
         await poiApi(apiClient).update(tripId, current.poiId, current.version, patch);
-        if (patch.day_index != null) handleSelectDay(patch.day_index);
+        if (patch.day_index != null) showDay(patch.day_index);
         clearConflict();
         setEditingPoiId(null);
         await reload();
@@ -1405,7 +1685,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           return;
         }
         // 충돌 다이얼로그는 실패해도 열린 채 남는다 — 원인을 모달 안에서 알린다(5차 리뷰).
-        setConflictError(err instanceof ApiError ? err.message : '충돌 해결에 실패했습니다.');
+        setConflictError(publicErrorText(err, '충돌 해결에 실패했습니다.'));
       } finally {
         setBusy(false);
       }
@@ -1451,7 +1731,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           role="tab"
           aria-selected={active}
           aria-controls={`trip-panel-${tab.id}`}
-          onClick={() => setActivePanel(tab.id)}
+          onClick={() => leaveDay(tab.id === activePanel, () => setActivePanel(tab.id))}
           className={
             'inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-1.5 text-base ' +
             (active
@@ -1470,16 +1750,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   const detailGridClassName = mobileWebLayout
     ? 'relative flex min-h-0 flex-1 flex-col'
-    : desktopPanelCollapsed
-      ? 'relative flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]'
-      : 'relative flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[420px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[460px_minmax(0,1fr)]';
+    : desktopMapAreaClassName(desktopPanelCollapsed);
   const detailPanelClassName = mobileWebLayout
     ? mobileSheetClassName(mobilePanelOpen, mobilePanelExpanded)
-    : `${
-        mobilePanelOpen ? 'flex' : 'hidden'
-      } absolute inset-y-0 left-0 z-30 w-[min(82vw,360px)] max-w-[calc(100%-3rem)] min-h-0 flex-col border-r border-hairline bg-canvas shadow-card lg:static lg:h-full lg:w-auto lg:max-w-none lg:shadow-none ${
-        desktopPanelCollapsed ? 'lg:hidden' : 'lg:flex'
-      }`;
+    : desktopPanelClassName(desktopPanelCollapsed);
 
   return {
     renderBranch: 'render2' as const,
@@ -1490,6 +1764,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     addNotice,
     busy,
     canAddDay,
+    canEdit,
+    planBusyRef,
+    reloadQuietly,
+    dayDates,
     cancelDayUpdate,
     cancelTripEditAndClose,
     closeTripEdit,
@@ -1498,6 +1776,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     confirmForceDeleteDay,
     conflict,
     conflictError,
+    poiDeleteConfirm,
+    poiDeleteReturnRef,
+    confirmDeletePoi,
+    setPoiDeleteConfirm,
     dayDeleteConfirm,
     dayDeleteTriggerRef,
     dayListRef,
@@ -1506,7 +1788,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     detailPanelClassName,
     editingPoiId,
     getSearchBias,
-    handleAddDay,
+    handleAddDay: () => leaveDay(false, handleAddDay),
     handleAddFeature,
     handleAddPlace,
     handleApplyConflict,
@@ -1519,8 +1801,14 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     handleKeepEditingConflict,
     handleMarkerContextMenu,
     handleMovePoi,
-    handleSelectDay,
+    handleSelectDay: (dayIndex: number) =>
+      leaveDay(dayIndex === selectedDayIndex, () => showDay(dayIndex)),
     handleSelectPoi,
+    openFromList,
+    closePoiDetail,
+    showInPlan,
+    recentPoiId,
+    listOrigin,
     handleUpdateDay,
     handleUseServerConflict,
     handleViewportBboxChange,
@@ -1533,6 +1821,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     mutationError,
     weatherCardsByPoiId,
     poiFocusRequest,
+    stationTrail,
+    previewPoiId,
     mobilePanelExpanded,
     setMobilePanelExpanded,
     onlinePresence,
@@ -1551,15 +1841,20 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedPoi,
     selectedPoiId,
     setDayDeleteConfirm,
-    setDesktopPanelCollapsed,
-    setEditingPoiId,
+    setDesktopPanelCollapsed: (collapsed: boolean) =>
+      leaveDay(!collapsed, () => setDesktopPanelCollapsed(collapsed)),
+    toggleEditor: (poiId: string | null) => leaveEditor(() => setEditingPoiId(poiId)),
     setManualPoiCoord,
     setManualPoiError,
-    setMobilePanelOpen,
+    toggleMobilePanel: () => (mobilePanelOpen ? closeMobilePanel() : openMobilePanel()),
+    closeMobilePanel,
     setPanelScrollElement,
     setPanelScrollFocused,
     showRealtimeBackoffNotice,
-    toggleDayVisibility,
+    focusDays: (dayIndex: number | null) =>
+      leaveDay(dayIndex == null || dayIndex === selectedDayIndex, () => showDays(dayIndex)),
+    toggleDayVisibility: (dayIndex: number) =>
+      leaveDay(dayIndex !== selectedDayIndex, () => switchDayVisibility(dayIndex)),
     totalPoiCount,
     trip,
     tripEditError,
@@ -1572,9 +1867,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 }
 function TripDetailView0() {
   return (
-    <div className="flex min-h-64 items-center justify-center rounded-sm border border-hairline bg-canvas text-sm text-muted">
-      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-      불러오는 중…
+    <div
+      role="status"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas text-sm text-muted"
+    >
+      <Loader2 className="size-6 text-primary animate-spin" aria-hidden="true" />
+      지도를 불러오는 중…
     </div>
   );
 }
@@ -1587,19 +1885,16 @@ function TripDetailView1({ viewModel }: { viewModel: TripDetailView1Model }) {
   const { error } = viewModel;
   return (
     <div className="space-y-4">
-      <Link
-        href="/trips"
-        className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"
-      >
+      <TripListLink className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         여행 목록
-      </Link>
+      </TripListLink>
       <p
         role="alert"
         className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
         data-testid="trip-detail-error"
       >
-        {error ?? '여행을 찾을 수 없습니다.'}
+        <ErrorText>{error ?? '여행을 찾을 수 없습니다.'}</ErrorText>
       </p>
     </div>
   );
@@ -1612,10 +1907,12 @@ type TripDetailView2Model = Extract<
 function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     conflict,
+    desktopPanelCollapsed,
     detailGridClassName,
     manualPoiCoord,
     mobileWebLayout,
     selectedDay,
+    setDesktopPanelCollapsed,
     tripEditOpen,
   } = viewModel;
   return (
@@ -1623,20 +1920,23 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
       className={
         mobileWebLayout
           ? 'relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden bg-canvas'
-          : // lg에서는 창 높이에 고정된 AppShell의 남은 높이를 채운다(#704) — 지도 열이 패널 내용으로 자라지 않는다.
+          : // lg에서는 창 높이에 고정된 AppShell의 남은 높이를 채운다(#704) — 지도가 패널 내용으로 자라지 않는다.
             // min-h-[calc(100svh-4rem)]는 lg 미만(SSR 첫 페인트)에만 의미가 있다.
             '-mx-4 -my-6 flex min-h-[calc(100svh-4rem)] flex-col bg-surface-soft md:-mx-6 md:-my-8 lg:min-h-0 lg:flex-1'
       }
+      data-map-popup-boundary=""
       data-testid="trip-detail-shell"
     >
-      {mobileWebLayout ? (
-        <TripDetailView2Part0 viewModel={viewModel} />
-      ) : (
-        <TripDesktopHeader viewModel={viewModel} />
-      )}
+      {mobileWebLayout && <TripDetailView2Part0 viewModel={viewModel} />}
 
-      <div className={detailGridClassName}>
+      <div className={detailGridClassName} data-map-fit-boundary="">
         <TripSidePanel viewModel={viewModel} />
+        {!mobileWebLayout && (
+          <TripPanelHandle
+            collapsed={desktopPanelCollapsed}
+            onToggle={() => setDesktopPanelCollapsed(!desktopPanelCollapsed)}
+          />
+        )}
 
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
@@ -1648,6 +1948,7 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
       {conflict && <TripConflictDialog viewModel={viewModel} />}
 
       {/* ADR-055 F2: POI가 있는 일자 삭제 경고 — 확인 시 force로 함께 삭제. */}
+      <DeletePoiDialog viewModel={viewModel} />
       <DeleteTripDayDialog viewModel={viewModel} />
     </div>
   );
@@ -1668,7 +1969,7 @@ function TripMapPlaceSearch({
   getBias: () => string | null;
 }) {
   return (
-    <div className="flex min-h-0 flex-col" data-testid="trip-map-place-search">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="trip-map-place-search">
       {enabled ? (
         <MapSearchBox
           variant="floating"
@@ -1680,7 +1981,7 @@ function TripMapPlaceSearch({
         // 검색창과 같은 자리·높이지만 입력란이 아님을 보인다(점선·그림자 없음·흐린 글자). 맞춤이 피할 줄
         // (`data-map-fit-anchor`)은 그대로다.
         <p
-          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas/90 px-4 text-sm text-muted"
+          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas-veil-soft px-4 text-sm text-muted"
           data-map-fit-anchor=""
           data-testid="trip-map-place-search-disabled"
         >
@@ -1693,28 +1994,29 @@ function TripMapPlaceSearch({
 
 /**
  * 여행 지도 오버레이 스택 위치·폭·높이. 모바일은 위 작업 헤더(top-2 + h-12 = 56px) 바로 아래(옛 top-20은 16px을 비워
- * 두었다) — 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 탐색 지도와 같은 왼쪽
- * 위 열(검색 33rem, 칩 줄은 46rem까지 한 줄 가로 스크롤, 오른쪽 확대/축소 버튼 자리는 비운다). 둘 다 높이를 지도 안으로 묶는다
- * — 짧은 지도(가로 휴대폰)에서 검색 결과·상태 카드가 줄어들어 지도 밖으로 잘리지 않는다.
+ * 두었다) — 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 왼쪽 패널들
+ * 오른쪽(`--trip-map-inset`)에서 시작하고 오른쪽 확대/축소 버튼 자리는 비운다. 둘 다 높이를 지도 안으로 묶는다 — 짧은
+ * 지도(가로 휴대폰)에서 검색 결과·상태 카드가 줄어들어 지도 밖으로 잘리지 않는다.
+ *
+ * 좁은 데스크톱(<1280)에서 여행 패널과 상세를 함께 열면 남는 폭이 약 200px이다(`narrow`). 그때는 확대/축소 버튼을 칩 줄 아래로 내리고
+ * (`tripMapSectionClassName`) 검색창이 남은 폭을 다 쓴다.
  */
 function tripMapOverlayStackClassName(mobile: boolean): string {
-  return mobile
-    ? 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]'
-    : 'pointer-events-none absolute left-3 top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] max-w-[calc(100%-4.5rem)]';
+  if (mobile)
+    return 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]';
+  return 'pointer-events-none absolute left-(--trip-map-inset) top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] max-w-[calc(100%-var(--trip-map-inset)-var(--trip-chrome-gap,3.75rem))]';
 }
 
-/**
- * 데스크톱 장소 정보 패널(오른쪽, 360px + 여백)이 떠 있으면 교통 상태 카드가 그 열까지 오지 않게 폭을 묶는다 — 좁은 데스크톱
- * (lg 1024, 지도 ~600px)에서 둘이 겹쳤다. 패널은 지도 오른쪽 23.5rem(md:right-4 + 360px)을 쓰고 스택 폭은 지도 − 4.5rem이므로,
- * 카드 폭 ≤ 스택 폭 − 21rem이면 카드 왼쪽 여백(0.75rem)을 더해도 1rem 넘게 떨어진다.
- */
-function tripMapStatusCardMaxWidthClassName(mobile: boolean, infoPanelShown: boolean): string {
-  return !mobile && infoPanelShown ? 'max-w-[calc(100%-21rem)]' : 'max-w-full';
+function tripMapSectionClassName(mobile: boolean): string {
+  if (mobile) return 'relative min-h-0 flex-1 bg-canvas';
+  // 출처 표시는 왼쪽 패널 밑으로 들어가지 않게 남은 폭 안에서 줄을 바꾼다. 지도를 띄우지 못한 안내도 그 폭의 가운데에 둔다.
+  return 'relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:min-h-0 [&_.maplibregl-ctrl-bottom-right]:max-w-[calc(100%-var(--trip-map-inset))] [&_[data-testid=vworld-map-fallback]]:pl-(--trip-map-inset) [&_[data-testid=vworld-map-loading]]:pl-(--trip-map-inset) [&_.maplibregl-ctrl-top-right]:top-(--trip-controls-top,0px)!';
 }
 
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     busy,
+    desktopPanelCollapsed,
     getSearchBias,
     handleAddFeature,
     handleAddPlace,
@@ -1722,31 +2024,27 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     handleMarkerContextMenu,
     handleSelectPoi,
     handleViewportBboxChange,
+    mobilePanelOpen,
+    closeMobilePanel,
     mapPoints,
     mobileWebLayout,
     plannedFeatureIds,
     selectedDay,
     selectedPoi,
     selectedPoiId,
-    tripId,
+    trip,
     visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
+    stationTrail,
+    previewPoiId,
   } = viewModel;
-  const selectedPoint = selectedPoi
-    ? (mapPoints.find((point) => point.poiId === selectedPoi.poi_id) ?? null)
-    : null;
+  const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
+  const panelHidden = !mobileWebLayout && desktopPanelCollapsed;
   return (
     <section
       id="trip-map-canvas"
-      data-map-fit-boundary=""
-      className={
-        mobileWebLayout
-          ? 'relative min-h-0 flex-1 bg-canvas'
-          : // lg는 남은 높이를 그대로 쓴다 — 바닥을 두면 상단 패널이 높은 창(1024x560 긴 제목)에서 문서가
-            // 다시 스크롤된다. 낮은 지도는 맞춤 여백(mapFitPadding의 낮은 지도 경로)이 처리한다.
-            'relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:h-full lg:min-h-0'
-      }
+      className={tripMapSectionClassName(mobileWebLayout)}
       aria-label="여행 지도"
       data-testid="trip-detail-map"
     >
@@ -1754,23 +2052,32 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         // 장소 검색과 분류·교통 칩 줄을 한 세로 스택에 둔다 — 탐색 지도와 같은 둥근 검색창 + 칩 줄(소유자 요청
         // 2026-12-01). 따로 띄우면 교통 패널이 검색창을 덮는다(2026-11-02 prod e2e).
         overlayTopLeft={
-          <TripMapPlaceSearch
-            enabled={selectedDay != null}
-            onSelect={handleAddPlace}
-            getBias={getSearchBias}
-          />
+          <>
+            <div className="flex min-h-0 gap-2">
+              {panelHidden && (
+                <>
+                  <h1 className="sr-only">{trip.title}</h1>
+                  <TripListButton className="size-12 self-start rounded-full shadow-card" />
+                </>
+              )}
+              <TripMapPlaceSearch
+                enabled={selectedDay != null}
+                onSelect={handleAddPlace}
+                getBias={getSearchBias}
+              />
+            </div>
+            {/* 접힌 동안의 오류와 결과 안내는 지도 위에 보인다 — 펼치면 패널 안 제자리로 돌아간다. */}
+            {panelHidden && <CollapsedPanelNotices viewModel={viewModel} />}
+          </>
         }
         overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout)}
-        overlayStatusCardMaxWidthClassName={tripMapStatusCardMaxWidthClassName(
-          mobileWebLayout,
-          selectedPoi != null,
-        )}
         apiKey={VWORLD_API_KEY}
         points={mapPoints}
         weatherCardsByPoiId={weatherCardsByPoiId}
-        tripId={tripId}
-        selectedPoiId={selectedPoiId}
+        dayDates={viewModel.dayDates}
+        selectedPoiId={selectedPoiId ?? viewModel.recentPoiId}
         focusRequest={poiFocusRequest}
+        visitedStation={stationTrail.current}
         showMyLocation
         showFeatures
         hiddenFeatureIds={plannedFeatureIds}
@@ -1782,67 +2089,96 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         onAddFeature={handleAddFeature}
         onCreatePoiAtCoordinate={handleCreatePoiAtCoordinate}
         showNavigationControls={!mobileWebLayout}
+        onPreviewPoi={(id) => handleSelectPoi(id, true)}
+        mobilePanelOpen={mobileWebLayout && mobilePanelOpen}
+        onPreviewFeature={mobileWebLayout ? closeMobilePanel : undefined}
+        poiPreview={preview}
         showSelectedPoiPopup={false}
         className="h-full"
         chrome="flush"
       />
-      {selectedPoi && (
-        // 마커(또는 목록 행)를 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
-        // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
-        // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
-        <div
-          className={
-            mobileWebLayout
-              ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
-              : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
-                // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
-                'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
-          }
-          data-map-fit-bottom={mobileWebLayout ? '' : undefined}
-          // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
-          data-map-location-avoid={mobileWebLayout ? '' : undefined}
-        >
-          <PlaceInfoPanel
-            key={selectedPoi.poi_id}
-            tripId={tripId}
-            poi={selectedPoi}
-            coord={
-              selectedPoint
-                ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
-                : extractCoord(selectedPoi.feature)
-            }
-            onClose={() => handleSelectPoi(null)}
-            className="min-h-0 overflow-y-auto"
-          />
-        </div>
-      )}
+      {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
+      <TripMapStats
+        mobile={mobileWebLayout}
+        hidden={mobileWebLayout && selectedPoi != null && !preview}
+        placeCount={mapPoints.length}
+        dayCount={visibleLayerCount}
+      />
+    </section>
+  );
+}
+
+/** 지도 왼쪽 아래 통계 칩. */
+function TripMapStats({
+  mobile,
+  hidden,
+  placeCount,
+  dayCount,
+}: {
+  mobile: boolean;
+  hidden: boolean;
+  placeCount: number;
+  dayCount: number;
+}) {
+  if (mobile)
+    return (
+      <div
+        data-testid="trip-map-stats"
+        style={hidden ? { display: 'none' } : undefined}
+        data-map-fit-bottom=""
+        // 축척 막대·출처 표기(아래 ~40px) 위 — 맞춤의 아래 기준이라 더 내리면 아래쪽 핀이 축척 막대에 가린다.
+        className="pointer-events-none absolute bottom-16 left-3 z-10 flex flex-wrap gap-2"
+      >
+        {/* 모바일은 칩 하나로 줄인다 — 지도 아래쪽을 덜 가린다(소유자 2026-11-16 지도 비율). */}
+        <span className="rounded-full border border-hairline bg-canvas px-3 py-1 text-xs font-semibold text-ink shadow-card">
+          장소 {placeCount}곳 · {dayCount}일 표시
+        </span>
+      </div>
+    );
+  const chip = 'rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card';
+  return (
+    // 왼쪽 패널들에 가려지지 않은 지도 영역. 지도 맞춤도 이 상자의 왼쪽 끝을 읽는다(`fitLeftInset`).
+    <div
+      className="pointer-events-none absolute inset-y-0 left-(--trip-map-inset) right-0 z-10 @container"
+      data-map-fit-area=""
+    >
       <div
         data-testid="trip-map-stats"
         data-map-fit-bottom=""
-        className={
-          mobileWebLayout
-            ? // 축척 막대·출처 표기(아래 ~40px) 위 — 맞춤의 아래 기준이라 더 내리면 아래쪽 핀이 축척 막대에 가린다.
-              'pointer-events-none absolute bottom-16 left-3 z-10 flex flex-wrap gap-2'
-            : 'pointer-events-none absolute bottom-3 left-3 z-10 flex flex-wrap gap-2 md:bottom-4 md:left-4'
-        }
+        // 남은 폭이 좁으면 축척 막대·출처 표시 위로 올리고 세로로 쌓는다.
+        className="absolute bottom-4 left-0 flex gap-2 @max-md:bottom-24 @max-md:flex-col @max-md:items-start"
       >
-        {mobileWebLayout ? (
-          // 모바일은 칩 하나로 줄인다 — 지도 아래쪽을 덜 가린다(소유자 2026-11-16 지도 비율).
-          <span className="rounded-sm bg-canvas/95 px-2 py-1 text-xs font-semibold text-ink shadow-card">
-            장소 {mapPoints.length}곳 · {visibleLayerCount}일 표시
-          </span>
-        ) : (
-          <>
-            <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-              {visibleLayerCount}일 표시
-            </span>
-            <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-              장소 {mapPoints.length}곳
-            </span>
-          </>
-        )}
+        <span className={chip}>{dayCount}일 표시</span>
+        <span className={chip}>장소 {placeCount}곳</span>
       </div>
-    </section>
+    </div>
+  );
+}
+
+function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { selectedPoi, mapPoints, tripId, stationTrail } = viewModel;
+  if (!selectedPoi) return null;
+  const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
+  return (
+    <PlaceInfoPanel
+      tripId={tripId}
+      poi={selectedPoi}
+      coord={
+        selectedPoint
+          ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
+          : extractCoord(selectedPoi.feature)
+      }
+      visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
+      trail={stationTrail}
+      onClose={viewModel.closePoiDetail}
+      closeDirect={viewModel.listOrigin != null}
+      onShowInPlan={() => {
+        const day = viewModel.view.days.find((item) =>
+          item.pois.some((poi) => poi.poi_id === selectedPoi.poi_id),
+        );
+        if (day) viewModel.showInPlan(selectedPoi.poi_id, day.day_index);
+      }}
+    />
   );
 }
 
@@ -1853,7 +2189,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     totalPoiCount,
     tripId,
     realtimeStatus,
-    setMobilePanelOpen,
+    toggleMobilePanel,
     mobilePanelOpen,
     showRealtimeBackoffNotice,
     addDayDisabledReason,
@@ -1862,27 +2198,38 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     <header
       className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2"
       aria-label="여행 작업 패널"
+      data-map-popup-header=""
       data-testid="trip-top-panel"
     >
-      <div className="pointer-events-auto flex h-12 items-center gap-1.5 rounded-sm border border-hairline bg-canvas/95 p-1.5 shadow-card backdrop-blur">
-        <Link
-          href="/trips"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+      {/* 버튼과 여백은 px로 두어, 글자를 키워도 제목이 버튼에 밀려 사라지지 않는다. */}
+      <div className="@container pointer-events-auto flex h-12 items-center gap-[4px] rounded-full border border-hairline bg-canvas p-[6px] shadow-card">
+        <TripListLink
+          className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink"
           aria-label="여행 목록"
           title="여행 목록"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </Link>
-        <div className="min-w-0 flex-1 px-1">
+        </TripListLink>
+        <div className="min-w-0 flex-1 px-[4px]">
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
             <h1 className="truncate text-sm font-bold text-ink">{trip.title}</h1>
-            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted min-[390px]:inline">
+            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted @min-[22.5rem]:inline">
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
           {/* 기간이 가장 필요한 정보 — 지역·상태 등은 여행 ⓘ 안으로(2026-12-12 소유자 요청). */}
-          <p className="mt-0.5 truncate text-sm text-muted" data-testid="trip-header-summary">
-            {shortTripDateRange(trip.start_date, trip.end_date)} · {totalPoiCount}곳
+          {/* 좁은 화면(360px)에서는 요일을 빼서 장소 수가 잘리지 않게 한다. */}
+          <p
+            className="mt-0.5 flex min-w-0 whitespace-nowrap text-sm text-muted"
+            data-testid="trip-header-summary"
+          >
+            <span className="hidden truncate @min-[22.5rem]:block">
+              {shortTripDateRange(trip.start_date, trip.end_date)}
+            </span>
+            <span className="truncate @min-[22.5rem]:hidden">
+              {shortTripDateRange(trip.start_date, trip.end_date).replace(/ \([^)]\)/g, '')}
+            </span>
+            <span className="shrink-0 whitespace-pre"> · {totalPoiCount}곳</span>
           </p>
         </div>
         {view.trip.trip_id === tripId && realtimeStatus !== 'permission-denied' && (
@@ -1890,18 +2237,19 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
         )}
         <button
           type="button"
-          onClick={() => setMobilePanelOpen((open) => !open)}
+          onClick={toggleMobilePanel}
           aria-controls="trip-detail-panel"
           aria-expanded={mobilePanelOpen}
-          aria-label={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
-          title={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+          aria-label={mobilePanelOpen ? '지도 보기' : '일정 목록 보기'}
+          data-testid="trip-view-switch"
+          className="relative inline-flex h-[36px] shrink-0 items-center justify-center gap-1 rounded-full bg-ink px-[12px] text-sm font-bold text-on-primary before:absolute before:inset-x-0 before:-inset-y-1"
         >
           {mobilePanelOpen ? (
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            <MapIcon className="hidden h-4 w-4 @min-[22rem]:block" aria-hidden="true" />
           ) : (
-            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            <List className="hidden h-4 w-4 @min-[22rem]:block" aria-hidden="true" />
           )}
+          {mobilePanelOpen ? '지도' : '목록'}
         </button>
       </div>
 
@@ -1912,15 +2260,13 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
           data-testid="trip-realtime-permission-lost"
         >
           여행 접근 권한이 사라져 실시간 연결을 종료했습니다.
-          <Link href="/trips" className="font-semibold underline">
-            여행 목록으로 이동
-          </Link>
+          <TripListLink className="font-semibold underline">여행 목록으로 이동</TripListLink>
         </p>
       )}
       {showRealtimeBackoffNotice && (
         <p
           role="status"
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-sm bg-canvas/95 px-3 py-2 text-xs text-muted shadow-card"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-sm bg-canvas-veil px-3 py-2 text-xs text-muted shadow-card"
           data-testid="trip-realtime-backoff-notice"
         >
           실시간 연결을 잠시 늦춰 다시 시도합니다.
@@ -1935,84 +2281,152 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
   );
 }
 
-function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const {
-    trip,
-    view,
-    totalPoiCount,
-    setDesktopPanelCollapsed,
-    desktopPanelCollapsed,
-    openTripEdit,
-    tripId,
-    realtimeStatus,
-  } = viewModel;
+/** 여행 목록으로 — 데스크톱 패널의 제목 줄, 패널을 접었을 때는 지도 검색창 앞에 둔다. */
+function TripListButton({ className = '' }: { className?: string }) {
   return (
-    <div className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
-      <div className="flex min-w-0 items-start gap-3">
-        <Link
-          href="/trips"
-          className="mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-sm border border-hairline text-muted hover:bg-surface-soft hover:text-ink"
-          aria-label="여행 목록"
+    <TripListLink
+      className={`focus-ring inline-flex shrink-0 items-center justify-center border border-hairline bg-canvas text-ink hover:bg-surface-soft ${className}`}
+      aria-label="여행 목록"
+      title="여행 목록"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+    </TripListLink>
+  );
+}
+
+function BrokenFeatureNotice({ count, className }: { count: number; className: string }) {
+  if (count === 0) return null;
+  return (
+    <p
+      className={`inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text ${className}`}
+    >
+      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+      정보 사용 불가 {count}곳
+    </p>
+  );
+}
+
+/** 실시간 연결의 권한 상실·재시도 안내(데스크톱 — 모바일은 작업 헤더가 따로 띄운다). */
+function RealtimeNotices({
+  viewModel,
+  className,
+}: {
+  viewModel: TripDetailView2Model;
+  className: string;
+}) {
+  const { realtimeStatus, showRealtimeBackoffNotice } = viewModel;
+  return (
+    <>
+      {realtimeStatus === 'permission-denied' && (
+        <p
+          role="alert"
+          className={`flex flex-wrap items-center gap-2 rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text ${className}`}
+          data-testid="trip-realtime-permission-lost"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </Link>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-lg font-bold text-ink md:text-xl">{trip.title}</h1>
-            <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-1 text-xs font-semibold text-muted">
+          여행 접근 권한이 사라져 실시간 연결을 종료했습니다.
+          <TripListLink className="font-semibold underline">여행 목록으로 이동</TripListLink>
+        </p>
+      )}
+      {showRealtimeBackoffNotice && (
+        <p
+          role="status"
+          className={`rounded-sm bg-surface-soft px-3 py-2 text-xs text-muted ${className}`}
+          data-testid="trip-realtime-backoff-notice"
+        >
+          실시간 연결을 잠시 늦춰 다시 시도합니다. 화면 데이터는 저장된 변경 기준으로 계속
+          불러옵니다.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** 장소 저장 오류와 추가 결과 안내. 일정 목록과, 패널을 접었을 때의 지도 위가 같이 쓴다. */
+function MutationNotice({
+  viewModel,
+  className = '',
+}: {
+  viewModel: TripDetailView2Model;
+  className?: string;
+}) {
+  const { mutationError, addNotice } = viewModel;
+  if (mutationError)
+    return (
+      <p
+        role="alert"
+        className={`rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text ${className}`}
+        data-testid="poi-mutation-error"
+      >
+        <ErrorText>{mutationError}</ErrorText>
+      </p>
+    );
+  if (!addNotice) return null;
+  return (
+    <p
+      role="status"
+      className={`rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink ${className}`}
+      data-testid="poi-add-notice"
+    >
+      {addNotice}
+    </p>
+  );
+}
+
+function CollapsedPanelNotices({ viewModel }: { viewModel: TripDetailView2Model }) {
+  return (
+    <>
+      <RealtimeNotices viewModel={viewModel} className="mt-2 shadow-card" />
+      <MutationNotice viewModel={viewModel} className="mt-2 shadow-card" />
+    </>
+  );
+}
+
+/** 데스크톱 패널의 고정 머리 — 제목 줄과 탭 줄. 아래 내용만 스크롤한다. */
+function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { trip, view, totalPoiCount, openTripEdit, renderPanelTabs, tripId, realtimeStatus } =
+    viewModel;
+  return (
+    <header
+      className="shrink-0 border-b border-hairline"
+      aria-label="여행 작업 패널"
+      data-testid="trip-top-panel"
+    >
+      {/* 글자를 키우면 내보내기가 다음 줄로 내려가 제목 자리를 남긴다. */}
+      <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+        <TripListButton className="size-11 rounded-sm" />
+        <div className="min-w-0 flex-[1_1_7rem]">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-lg font-bold text-ink" title={trip.title}>
+              {trip.title}
+            </h1>
+            <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-0.5 text-xs font-semibold text-muted">
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
           {/* 모바일과 같은 한 줄 — 지역·일수·업데이트는 여행 ⓘ에 있다(2026-12-12 후속). */}
-          <p className="mt-1 truncate text-sm text-muted" data-testid="trip-header-summary">
+          <p className="truncate text-sm text-muted" data-testid="trip-header-summary">
             {shortTripDateRange(trip.start_date, trip.end_date)} · {totalPoiCount}곳
           </p>
         </div>
-      </div>
-
-      <div className="flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0 [&>*]:shrink-0">
-        <button
-          type="button"
-          onClick={() => setDesktopPanelCollapsed((collapsed) => !collapsed)}
-          aria-controls="trip-detail-panel"
-          aria-expanded={!desktopPanelCollapsed}
-          className="hidden min-h-11 items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft lg:inline-flex"
-        >
-          {desktopPanelCollapsed ? (
-            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          )}
-          {desktopPanelCollapsed ? '패널 열기' : '패널 접기'}
-        </button>
         {view.trip.trip_id === tripId && realtimeStatus !== 'permission-denied' && (
           <TripExportButton key={tripId} view={view} />
         )}
-        {/* 일자 추가는 일자 목록 끝 줄, 편집·복사·삭제는 ⋯ 메뉴(2026-12-12 소유자 요청). */}
-        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
       </div>
-    </div>
-  );
-}
-
-function TripDetailView2Part2({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { renderPanelTabs, view } = viewModel;
-  return (
-    <div className="flex flex-col gap-2 border-t border-hairline px-4 py-2 md:flex-row md:items-center md:justify-between md:px-5">
-      <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="여행 작업 탭">
-        {renderPanelTabs()}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {view.broken_feature_count > 0 && (
-          <p className="inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            정보 사용 불가 {view.broken_feature_count}곳
-          </p>
-        )}
+      {/* 자주 쓰지 않는 편집·복사·삭제는 ⋯, 연결·지역 등은 ⓘ 안에 있다(모바일 시트와 같은 줄). */}
+      <div className="mt-1 flex items-center pl-1.5 pr-1">
+        <div
+          className="flex min-w-0 flex-1 overflow-x-auto"
+          role="tablist"
+          aria-label="여행 작업 탭"
+        >
+          {renderPanelTabs()}
+        </div>
         <TripInfoButton viewModel={viewModel} />
+        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
       </div>
-    </div>
+      <BrokenFeatureNotice count={view.broken_feature_count} className="mx-3 my-2" />
+      <RealtimeNotices viewModel={viewModel} className="mx-3 my-2" />
+    </header>
   );
 }
 
@@ -2027,31 +2441,37 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
     view,
   } = viewModel;
   return (
-    <div className="relative shrink-0 border-b border-hairline bg-canvas pl-1.5 pr-0.5 pt-1.5">
+    <div
+      data-sheet-grab=""
+      className="relative shrink-0 touch-none border-b border-hairline bg-canvas pl-1.5 pr-0.5 pt-2"
+    >
       <span
         aria-hidden="true"
-        className="absolute left-1/2 top-1 h-1 w-9 -translate-x-1/2 rounded-full bg-hairline"
+        className="absolute left-1/2 top-1.5 h-1 w-9 -translate-x-1/2 rounded-full bg-border-strong"
       />
       {/* 탭과 여행 동작을 한 줄에 — 기간은 위 작업 헤더가, 연결·지역 등은 ⓘ가, 편집·복사·삭제는 ⋯가,
           일자 추가는 일자 목록 끝 줄이 맡는다(2026-12-12 소유자 요청: 버튼·탭 두 줄 중복 제거).
           패널 닫기는 위 작업 헤더의 패널 버튼과 같은 동작이라 여기서 뺐다. */}
-      <div className="flex items-center" data-testid="trip-panel-sheet-header">
+      <div
+        className="flex items-center [&_[aria-haspopup=dialog]]:w-[38px]"
+        data-testid="trip-panel-sheet-header"
+      >
         <span className="sr-only">{trip.title}</span>
         <div
-          className="flex min-w-0 flex-1 overflow-x-auto"
+          className="flex min-w-0 flex-1 touch-pan-x overflow-x-auto max-[375px]:[&>button]:px-1"
           role="tablist"
           aria-label="여행 작업 탭"
         >
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
         <button
           type="button"
           onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
           aria-label={mobilePanelExpanded ? '패널 줄이기' : '패널 펼치기'}
           data-testid="trip-panel-expand"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+          className="inline-flex h-11 w-[38px] shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
         >
           {mobilePanelExpanded ? (
             <ChevronDown className="h-5 w-5" aria-hidden="true" />
@@ -2059,13 +2479,17 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
             <ChevronUp className="h-5 w-5" aria-hidden="true" />
           )}
         </button>
+        <button
+          type="button"
+          onClick={viewModel.closeMobilePanel}
+          aria-label="목록 닫기"
+          data-testid="trip-panel-close"
+          className="inline-flex h-11 w-[38px] shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
       </div>
-      {view.broken_feature_count > 0 && (
-        <p className="mb-2 inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
-          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          정보 사용 불가 {view.broken_feature_count}곳
-        </p>
-      )}
+      <BrokenFeatureNotice count={view.broken_feature_count} className="mb-2" />
     </div>
   );
 }
@@ -2164,11 +2588,11 @@ function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
       <button
         type="button"
         onClick={() => (blocked ? setHint(addDayDisabledReason) : handleAddDay())}
-        disabled={busy}
         aria-disabled={blocked || undefined}
+        {...pendingProps(busy)}
         aria-describedby={hint ? 'trip-add-day-hint' : undefined}
         className={
-          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium disabled:opacity-50 ' +
+          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium aria-busy:cursor-wait ' +
           (blocked ? 'cursor-not-allowed text-muted opacity-60' : 'text-ink hover:bg-surface-soft')
         }
         data-testid="trip-add-day"
@@ -2217,44 +2641,6 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
       )}
       <TripAttachments tripId={tripId} />
     </div>
-  );
-}
-
-function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { realtimeStatus, showRealtimeBackoffNotice } = viewModel;
-  return (
-    <header
-      className="z-20 border-b border-hairline bg-canvas"
-      aria-label="여행 작업 패널"
-      data-testid="trip-top-panel"
-    >
-      <TripDetailView2Part1 viewModel={viewModel} />
-
-      <TripDetailView2Part2 viewModel={viewModel} />
-
-      {realtimeStatus === 'permission-denied' && (
-        <p
-          role="alert"
-          className="mx-4 mb-2 inline-flex flex-wrap items-center gap-2 rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text md:mx-5"
-          data-testid="trip-realtime-permission-lost"
-        >
-          여행 접근 권한이 사라져 실시간 연결을 종료했습니다.
-          <Link href="/trips" className="font-semibold underline">
-            여행 목록으로 이동
-          </Link>
-        </p>
-      )}
-      {showRealtimeBackoffNotice && (
-        <p
-          role="status"
-          className="mx-4 mb-2 inline-flex items-center gap-1.5 rounded-sm bg-surface-soft px-3 py-2 text-xs text-muted md:mx-5"
-          data-testid="trip-realtime-backoff-notice"
-        >
-          실시간 연결을 잠시 늦춰 다시 시도합니다. 화면 데이터는 저장된 변경 기준으로 계속
-          불러옵니다.
-        </p>
-      )}
-    </header>
   );
 }
 
@@ -2308,7 +2694,19 @@ function useTripPlanPoiMoves(viewModel: TripDetailView2Model) {
       return outcome;
     });
   const drag = usePoiDrag((source, target) => void moveAndAnnounce(source, target));
-  const dndEnabled = !busy;
+  const dndEnabled = !busy && viewModel.canEdit;
+  const lift = usePoiTouchDrag({
+    enabled: dndEnabled,
+    containerRef: viewModel.dayListRef,
+    drag,
+    dayOrders,
+    onMove: (source, target) => void moveAndAnnounce(source, target),
+  });
+  const handleMoveDay = (poiId: string, dayIndex: number) => {
+    const from = dayOrders.find((day) => day.poiIds.includes(poiId));
+    if (from)
+      void moveAndAnnounce({ poiId, dayIndex: from.dayIndex }, { dayIndex, beforePoiId: null });
+  };
   const gripHintId = useId();
   // 키보드 한 칸 이동 뒤 초점을 그 장소 줄로 돌려준다 — 다른 일자로 가면 줄이 다른 목록에 새로 그려져
   // 초점이 body로 떨어지기 때문이다. 사용자가 그 사이 다른 곳(검색창 등)에 초점을 두었으면 빼앗지 않고,
@@ -2341,128 +2739,247 @@ function useTripPlanPoiMoves(viewModel: TripDetailView2Model) {
       setGripFocusRequest((value) => value + 1);
     });
   };
-  return { drag, dndEnabled, dayOrders, gripHintId, handleStepMove, moveAnnouncement };
+  return {
+    drag,
+    lift,
+    dndEnabled,
+    dayOrders,
+    gripHintId,
+    handleStepMove,
+    handleMoveDay,
+    moveAnnouncement,
+  };
 }
 
-/**
- * 접힌 일자의 미리보기(앞 4곳 + "외 N곳"). 줄마다 끌어서 다른 일자로 옮기고, 그 줄 앞뒤에 놓을 수 있다.
- * 끌어 온 장소가 이 일자를 가리키면 어디에 놓이는지 적는다.
- */
-function CollapsedDayPreview({
-  day,
-  dayLabel,
-  dayOrder,
+/** 끄는 중의 떠 있는 줄과 안내 문구. */
+function LiftedPoi({
+  lift,
   drag,
-  dndEnabled,
-  dropHere,
-  onSelectPoi,
+  dayOrders,
+  days,
 }: {
-  day: TripViewDay;
-  dayLabel: string;
-  dayOrder: PoiDayOrder;
+  lift: PoiLift;
   drag: PoiDrag;
-  dndEnabled: boolean;
-  dropHere: boolean;
-  onSelectPoi: (poiId: string) => void;
+  dayOrders: PoiDayOrder[];
+  days: TripViewDay[];
 }) {
-  const dropBefore = dropHere
-    ? day.pois.find((p) => p.poi_id === drag.target?.beforePoiId)
-    : undefined;
-  // 미리보기 줄 사이 여백도 가까운 틈으로 읽는다. 마지막 미리보기 줄보다 아래("외 N곳" 등)는 맨 끝.
-  const previewTarget = (event: DragEvent<HTMLDivElement>) => {
-    const rows = event.currentTarget.querySelectorAll('[data-testid="trip-day-preview-poi"]');
-    const index = rowInsertIndex(rows, event.clientY);
-    return index < rows.length
-      ? poiInsertTarget(dayOrder, index)
-      : poiInsertTarget(dayOrder, dayOrder.poiIds.length);
-  };
+  const from = days.find((day) => day.day_index === lift.dayIndex);
+  const poi = from?.pois.find((item) => item.poi_id === lift.poiId);
+  if (!from || !poi) return null;
+  const color = poi.display_marker_color ?? poi.marker_color;
+  const target = drag.target;
+  const to = days.find((day) => day.day_index === target?.dayIndex);
+  const otherDay = to != null && to.day_index !== lift.dayIndex;
+  const place = target && poiPositionAfterMove(dayOrders, lift.poiId, target);
+  const order = dayOrders.find((day) => day.dayIndex === lift.dayIndex)!;
+  let message = '여기서 놓으면 옮기지 않아요';
+  if (target && place) {
+    const date = to && tripDayMonthDay(to.effective_date ?? to.date);
+    if (otherDay) message = `${date ?? `${target.dayIndex}일차`} ${place.position}번째로 옮기기`;
+    else if (isNoopPoiMove(lift.poiId, order, target)) message = '지금 자리예요';
+    else message = `${place.position}번째로 옮기기`;
+  }
   return (
-    <div
-      className="space-y-1 px-3 pb-2"
-      onDragOver={dndEnabled ? (event) => drag.over(previewTarget(event), event) : undefined}
-      onDrop={dndEnabled ? (event) => drag.drop(previewTarget(event), event) : undefined}
+    <PoiDragLayer
+      lift={lift}
+      title={poi.title ?? '장소'}
+      number={from.pois.indexOf(poi) + 1}
+      color={paletteHex(color)}
+      labelColor={paletteLabelColor(color)}
+      message={message}
+      otherDay={otherDay}
+    />
+  );
+}
+
+/** 날짜 한 줄 — 지도 표시, 날짜, 날씨 ⓘ, 파일, ⋯. */
+function TripDayHeading({
+  viewModel,
+  day,
+  active,
+  visible,
+  onOptimize,
+}: {
+  viewModel: TripDetailView2Model;
+  day: TripViewDay;
+  active: boolean;
+  visible: boolean;
+  onOptimize: () => void;
+}) {
+  const {
+    busy,
+    cancelDayUpdate,
+    focusDays,
+    handleAddDay,
+    handleDeleteDay,
+    handleUpdateDay,
+    reload,
+    toggleDayVisibility,
+    tripId,
+    visibleLayerCount,
+  } = viewModel;
+  const dayLabel = day.title ?? `${day.day_index}일차`;
+  // 날짜가 이미 빨강이라 "공휴일 ·" 접두 없이 이름만(예: 기독탄신일).
+  const dayHolidayNames = Array.from(
+    new Set(day.holidays.map((holiday) => holiday.name).filter(Boolean)),
+  ).join(', ');
+  // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
+  const firstPoi = day.pois[0];
+  const dayWeather = firstPoi ? dayWeatherForPoi(day.weather_by_feature_id, firstPoi) : null;
+  const refreshDayWeather = firstPoi
+    ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
+    : undefined;
+  // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
+  const dayWeatherDetailTarget = firstPoi ? { tripId, poiId: firstPoi.poi_id } : null;
+  return (
+    <TripAttachmentsDisclosure
+      tripId={tripId}
+      dayIndex={day.day_index}
+      title={`${day.day_index}일차 파일`}
     >
-      {day.pois.slice(0, 4).map((poi, index) => (
-        <button
-          key={poi.poi_id}
-          type="button"
-          onClick={() => onSelectPoi(poi.poi_id)}
-          draggable={dndEnabled}
-          data-testid="trip-day-preview-poi"
-          onDragStart={
-            dndEnabled
-              ? (event) => drag.start({ poiId: poi.poi_id, dayIndex: day.day_index }, event)
-              : undefined
-          }
-          onDragEnd={dndEnabled ? () => drag.end() : undefined}
-          className={
-            'flex min-h-10 w-full items-center gap-2.5 rounded-sm px-1 py-1 text-left hover:bg-surface-soft' +
-            (dropBefore?.poi_id === poi.poi_id
-              ? ' relative before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary'
-              : '') +
-            (drag.source?.poiId === poi.poi_id ? ' opacity-50' : '')
-          }
-        >
-          <span
-            // 마커 팔레트 인라인 색 위 숫자라 순백이 맞다(T-313 예외).
-            // eslint-disable-next-line no-restricted-syntax
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
-            style={{ backgroundColor: paletteHex(poi.marker_color) }}
-            aria-hidden="true"
-          >
-            {index + 1}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-base font-medium text-ink">
-            {poi.title ?? poi.feature_id ?? '장소'}
-          </span>
-        </button>
-      ))}
-      {day.pois.length > 4 && <p className="pl-9 text-sm text-muted">외 {day.pois.length - 4}곳</p>}
-      {dropHere && (
-        <p
-          className="rounded-sm border border-dashed border-primary px-2 py-1 text-xs text-ink"
-          data-testid="trip-day-drop-hint"
-        >
-          {dropBefore
-            ? `${dayLabel} '${dropBefore.title ?? '장소'}' 앞에 놓기`
-            : `${dayLabel} 맨 끝에 놓기`}
-        </p>
+      {({ trigger: dayFilesTrigger, panel: dayFilesPanel }) => (
+        <div className="flex items-start gap-2 py-1.5 pl-3 pr-0.5">
+          <input
+            type="checkbox"
+            checked={visible}
+            onChange={() => toggleDayVisibility(day.day_index)}
+            disabled={visible && visibleLayerCount <= 1}
+            aria-label={`${dayLabel} 지도 표시`}
+            className="mt-3.5 h-5 w-5 shrink-0 rounded border-muted text-primary focus:ring-primary"
+          />
+          <div className="min-w-0 flex-1">
+            {/* 글자를 키워 날짜 옆에 자리가 없으면 버튼들이 아랫줄로 내려간다. */}
+            <div className="flex flex-wrap items-center">
+              {/* 날짜(요일)를 크게, 그 아래 n일차 — 장소 수·표시 상태 글자는 뺐다
+                  (2026-12-12 소유자 요청 1·2: 공휴일·주말 날짜는 빨강). */}
+              <button
+                type="button"
+                role="tab"
+                // 보이는 날짜를 이름에 포함한다(WCAG 2.5.3) — '12월 25일 (금) 3일차'.
+                aria-label={[tripDayHeadingText(day.effective_date ?? day.date), dayLabel]
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-selected={active}
+                onClick={() => focusDays(day.day_index)}
+                className="min-w-0 flex-auto py-1 text-left"
+              >
+                {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
+                {(day.effective_date ?? day.date) ? (
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span className="shrink-0 text-lg font-bold leading-snug text-ink">
+                      {/* ADR-055: date는 override-only → effective_date 표시. */}
+                      <TripDayDateLabel
+                        value={day.effective_date ?? day.date}
+                        holidays={day.holidays}
+                        heading
+                      />
+                    </span>
+                    {/* 'n일차'가 들어갈 폭에서 늘려, 긴 제목이 버튼들을 아랫줄로 밀지 않게 한다. */}
+                    <span className="w-0 min-w-11 flex-1 truncate text-base text-muted">
+                      {dayLabel}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="block w-0 min-w-full truncate text-lg font-bold leading-snug text-ink">
+                    {dayLabel}
+                  </span>
+                )}
+                {day.out_of_range && (
+                  <span
+                    className="mt-1 inline-flex w-fit items-center gap-1 rounded-sm bg-error-bg px-1.5 py-0.5 text-xs font-semibold text-error-text"
+                    data-testid="trip-day-out-of-range"
+                    title="이 일자의 날짜가 여행 기간을 벗어났습니다."
+                  >
+                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                    기간 벗어남
+                  </span>
+                )}
+              </button>
+              {/* 날짜 예보·일출일몰은 ⓘ 팝업으로 — 예보가 없으면 주황(소유자 요청 6). */}
+              <div className="ml-auto flex flex-wrap items-center">
+                <TripDayInfoButton
+                  dayLabel={dayLabel}
+                  holidayNames={dayHolidayNames}
+                  day={day}
+                  weather={dayWeather}
+                  weatherCards={day.weather_cards}
+                  date={day.effective_date}
+                  onRefresh={refreshDayWeather}
+                  detailTarget={dayWeatherDetailTarget}
+                />
+                {!viewModel.canEdit && dayFilesTrigger}
+                {viewModel.canEdit && (
+                  <TripDayControls
+                    selectedDay={day}
+                    onAdd={handleAddDay}
+                    onUpdate={handleUpdateDay}
+                    onDelete={handleDeleteDay}
+                    showAdd={false}
+                    busy={busy}
+                    onCancelBusy={cancelDayUpdate}
+                    leading={dayFilesTrigger}
+                    menu
+                    optimize={{
+                      onOpen: onOptimize,
+                      reason: day.pois.length < 3 ? '장소가 3곳부터 쓸 수 있어요' : null,
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+            {/* 일자 파일은 날짜 편집 아이콘 옆 버튼으로 열고, 날짜 바로 아래에 펼친다(소유자 요청 12). */}
+            {dayFilesPanel && (
+              <div className="mt-2" data-testid="trip-day-files">
+                {dayFilesPanel}
+              </div>
+            )}
+          </div>
+        </div>
       )}
-    </div>
+    </TripAttachmentsDisclosure>
   );
 }
 
 function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
-    addNotice,
-    busy,
-    cancelDayUpdate,
     dayListRef,
     editingPoiId,
     getSearchBias,
-    handleAddDay,
     handleAddPlace,
     handleDelete,
-    handleDeleteDay,
     handleEditPoi,
-    handleSelectDay,
-    handleSelectPoi,
-    handleUpdateDay,
     mobileWebLayout,
-    mutationError,
     reload,
     savingPoiId,
     selectedDayIndex,
     selectedPoiId,
-    setEditingPoiId,
-    toggleDayVisibility,
+    toggleEditor,
+    focusDays,
     tripId,
     view,
     visibleDayIndexes,
     visibleLayerCount,
   } = viewModel;
-  const { drag, dndEnabled, dayOrders, gripHintId, handleStepMove, moveAnnouncement } =
-    useTripPlanPoiMoves(viewModel);
+  const {
+    drag,
+    lift,
+    dndEnabled,
+    dayOrders,
+    gripHintId,
+    handleStepMove,
+    handleMoveDay,
+    moveAnnouncement,
+  } = useTripPlanPoiMoves(viewModel);
+  const [optimizeDayIndex, setOptimizeDayIndex] = useState<number | null>(null);
+  const optimizeDay = view.days.find((day) => day.day_index === optimizeDayIndex);
+  const { planBusyRef, reloadQuietly } = viewModel;
+  const planBusy = drag.source != null || optimizeDay != null;
+  useEffect(() => {
+    planBusyRef.current = planBusy;
+    return () => {
+      planBusyRef.current = false;
+    };
+  }, [planBusy, planBusyRef]);
   return (
     <div
       id="trip-panel-plan"
@@ -2487,6 +3004,15 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
         <p role="status" aria-live="polite" className="sr-only" data-testid="trip-poi-move-status">
           {moveAnnouncement}
         </p>
+        {view.days.length > 1 && visibleLayerCount < view.days.length && (
+          <button
+            type="button"
+            onClick={() => focusDays(null)}
+            className="focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-3.5 text-sm font-semibold text-ink hover:bg-surface-soft"
+          >
+            전체 일정 보기
+          </button>
+        )}
         {view.days.length > 0 && (
           <div
             className="divide-y divide-hairline border-y border-hairline"
@@ -2496,23 +3022,6 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
             {view.days.map((day) => {
               const active = day.day_index === selectedDayIndex;
               const visible = visibleDayIndexes.size === 0 || visibleDayIndexes.has(day.day_index);
-              const dayLabel = day.title ?? `${day.day_index}일차`;
-              // 날짜가 이미 빨강이라 "공휴일 ·" 접두 없이 이름만(예: 기독탄신일).
-              const dayHolidayNames = Array.from(
-                new Set(day.holidays.map((holiday) => holiday.name).filter(Boolean)),
-              ).join(', ');
-              // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
-              const firstPoi = day.pois[0];
-              const dayWeather = firstPoi?.feature_id
-                ? (day.weather_by_feature_id[firstPoi.feature_id] ?? null)
-                : null;
-              const refreshDayWeather = firstPoi?.feature_id
-                ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
-                : undefined;
-              // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
-              const dayWeatherDetailTarget = firstPoi?.feature_id
-                ? { tripId, poiId: firstPoi.poi_id }
-                : null;
               const dayOrder = dayOrders.find((order) => order.dayIndex === day.day_index)!;
               // 일자 전체가 놓을 자리다(접힌 일자 줄·빈 일자 포함) — 행 위가 아니면 그 일자 맨 끝.
               const appendTarget = { dayIndex: day.day_index, beforePoiId: null };
@@ -2522,6 +3031,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                 !isNoopPoiMove(drag.source.poiId, dayOrder, drag.target);
               // 펼친 일자 안 순서 변경은 행 사이 선만으로 충분하다 — 일자 테두리는 다른 일자에서 올 때·접힌 일자만.
               const outlineDay = dropHere && (!active || drag.source?.dayIndex !== day.day_index);
+              // 고른 날짜와 고르지 않은 날짜의 줄은 같다 — 고른 날짜는 바탕과 검색창으로 구분한다.
               return (
                 <article
                   key={day.day_index}
@@ -2542,184 +3052,58 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         : 'border-l-2 border-transparent'
                   }
                 >
-                  <TripAttachmentsDisclosure
-                    tripId={tripId}
-                    dayIndex={day.day_index}
-                    title={`${day.day_index}일차 파일`}
-                  >
-                    {({ trigger: dayFilesTrigger, panel: dayFilesPanel }) => (
-                      <div className="flex items-start gap-2 py-1.5 pl-3 pr-0.5">
-                        <input
-                          type="checkbox"
-                          checked={visible}
-                          onChange={() => toggleDayVisibility(day.day_index)}
-                          disabled={visible && visibleLayerCount <= 1}
-                          aria-label={`${dayLabel} 지도 표시`}
-                          className="mt-3.5 h-5 w-5 shrink-0 rounded border-hairline text-primary focus:ring-primary"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center">
-                            {/* 날짜(요일)를 크게, 그 아래 n일차 — 장소 수·표시 상태 글자는 뺐다
-                                (2026-12-12 소유자 요청 1·2: 공휴일·주말 날짜는 빨강). */}
-                            <button
-                              type="button"
-                              role="tab"
-                              // 보이는 날짜를 이름에 포함한다(WCAG 2.5.3) — '12월 25일 (금) 3일차'.
-                              aria-label={[
-                                tripDayHeadingText(day.effective_date ?? day.date),
-                                dayLabel,
-                              ]
-                                .filter(Boolean)
-                                .join(' ')}
-                              aria-selected={active}
-                              onClick={() => handleSelectDay(day.day_index)}
-                              className="min-w-0 flex-1 py-1 text-left"
-                            >
-                              {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
-                              {(day.effective_date ?? day.date) ? (
-                                <span className="flex min-w-0 items-baseline gap-2">
-                                  <span className="shrink-0 text-lg font-bold leading-snug text-ink">
-                                    {/* ADR-055: date는 override-only → effective_date 표시. */}
-                                    <TripDayDateLabel
-                                      value={day.effective_date ?? day.date}
-                                      holidays={day.holidays}
-                                      heading
-                                    />
-                                  </span>
-                                  <span className="truncate text-base text-muted">{dayLabel}</span>
-                                </span>
-                              ) : (
-                                <span className="block truncate text-lg font-bold leading-snug text-ink">
-                                  {dayLabel}
-                                </span>
-                              )}
-                              {day.out_of_range && (
-                                <span
-                                  className="mt-1 inline-flex w-fit items-center gap-1 rounded-sm bg-error-bg px-1.5 py-0.5 text-xs font-semibold text-error-text"
-                                  data-testid="trip-day-out-of-range"
-                                  title="이 일자의 날짜가 여행 기간을 벗어났습니다."
-                                >
-                                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                  기간 벗어남
-                                </span>
-                              )}
-                            </button>
-                            {/* 날짜 예보·일출일몰은 ⓘ 팝업으로 — 예보가 없으면 주황(소유자 요청 6). */}
-                            <TripDayInfoButton
-                              dayLabel={dayLabel}
-                              holidayNames={dayHolidayNames}
-                              day={day}
-                              weather={dayWeather}
-                              weatherCards={day.weather_cards}
-                              date={day.effective_date}
-                              onRefresh={refreshDayWeather}
-                              detailTarget={dayWeatherDetailTarget}
-                            />
-                            <TripDayControls
-                              selectedDay={day}
-                              onAdd={handleAddDay}
-                              onUpdate={handleUpdateDay}
-                              onDelete={handleDeleteDay}
-                              showAdd={false}
-                              busy={busy}
-                              onCancelBusy={cancelDayUpdate}
-                              leading={dayFilesTrigger}
-                              menu
-                            />
-                          </div>
-                          {/* 일자 파일은 날짜 편집 아이콘 옆 버튼으로 열고, 날짜 바로 아래에 펼친다(소유자 요청 12). */}
-                          {dayFilesPanel && (
-                            <div className="mt-2" data-testid="trip-day-files">
-                              {dayFilesPanel}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </TripAttachmentsDisclosure>
+                  <TripDayHeading
+                    viewModel={viewModel}
+                    day={day}
+                    active={active}
+                    visible={visible}
+                    onOptimize={() => setOptimizeDayIndex(day.day_index)}
+                  />
 
-                  {active ? (
-                    <div className="space-y-3 px-3 pb-3">
-                      {/* 날짜 날씨·일출일몰은 일자 ⓘ 팝업이 보인다(2026-12-12). 메모는 그대로 펼친다. */}
-                      {day.note && (
-                        <p
-                          className="whitespace-pre-wrap break-words text-sm text-body"
-                          data-testid="trip-day-note"
-                        >
-                          {day.note}
-                        </p>
-                      )}
-                      <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
-                      <TripDayOptimize
-                        tripId={tripId}
-                        dayIndex={day.day_index}
-                        poiCount={day.pois.length}
-                        onApplied={reload}
-                      />
-                      {mutationError && (
-                        <p
-                          role="alert"
-                          className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text"
-                          data-testid="poi-mutation-error"
-                        >
-                          {mutationError}
-                        </p>
-                      )}
-                      {addNotice && !mutationError && (
-                        <p
-                          role="status"
-                          className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink"
-                          data-testid="poi-add-notice"
-                        >
-                          {addNotice}
-                        </p>
-                      )}
-                      <TripPoiList
-                        pois={day.pois}
-                        dayIndex={day.day_index}
-                        selectedPoiId={selectedPoiId}
-                        onSelectPoi={handleSelectPoi}
-                        tripId={tripId}
-                        dayDate={day.effective_date}
-                        weatherCards={day.weather_cards}
-                        weatherByFeatureId={day.weather_by_feature_id}
-                        showInlineAttachments
-                        // 장소마다 날씨 요약은 보이고, 일출·일몰과 '예보는 N일 앞…' 안내는 일자 ⓘ 한 곳에(2026-12-12 소유자 요청).
-                        showWeather
-                        showRiseSet={false}
-                        showBeyondForecastNotice={false}
-                        showWeatherLabel={false}
-                        showCurrentWeather
-                        compact={mobileWebLayout}
-                        editable={!busy}
-                        drag={drag}
-                        onStepMove={handleStepMove}
-                        gripHintId={gripHintId}
-                        onEditPoi={handleEditPoi}
-                        dayOptions={view.days.map((day) => ({
-                          day_index: day.day_index,
-                          title: day.title,
-                        }))}
-                        onDelete={handleDelete}
-                        savingPoiId={savingPoiId}
-                        editingPoiId={editingPoiId}
-                        onEditToggle={setEditingPoiId}
-                        onRefreshWeather={(poiId) =>
-                          refreshTripWeather(tripId, day.day_index, poiId, reload)
-                        }
-                      />
-                    </div>
-                  ) : (
-                    <CollapsedDayPreview
-                      day={day}
-                      dayLabel={dayLabel}
-                      dayOrder={dayOrder}
+                  <div className={active ? 'space-y-3 px-3 pb-3' : 'px-3 pb-2'}>
+                    {/* 날짜 날씨·일출일몰은 일자 ⓘ 팝업이 보인다(2026-12-12). 메모는 그대로 펼친다. */}
+                    {active && day.note && (
+                      <p
+                        className="whitespace-pre-wrap break-words text-sm text-body"
+                        data-testid="trip-day-note"
+                      >
+                        {day.note}
+                      </p>
+                    )}
+                    {active && <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />}
+                    {active && <MutationNotice viewModel={viewModel} />}
+                    {/* 고른 날짜와 고르지 않은 날짜의 줄은 같다 — 고른 날짜는 바탕과 검색창으로 구분한다. */}
+                    <TripPoiList
+                      pois={day.pois}
+                      dayIndex={day.day_index}
+                      selectedPoiId={selectedPoiId ?? viewModel.recentPoiId}
+                      onSelectPoi={viewModel.openFromList}
+                      tripId={tripId}
+                      dayDate={day.effective_date ?? day.date}
+                      showInlineAttachments
+                      loadMissingAttachments={active}
+                      onAttachmentsChanged={() => void reload()}
+                      showVisitInfo={active}
+                      isHoliday={day.holidays.length > 0}
+                      dayWeatherCards={viewModel.weatherCardsByPoiId}
+                      compact={mobileWebLayout}
+                      editable={dndEnabled}
                       drag={drag}
-                      dndEnabled={dndEnabled}
-                      dropHere={dropHere}
-                      onSelectPoi={handleSelectPoi}
+                      nativeDrag={!mobileWebLayout}
+                      onMoveDay={handleMoveDay}
+                      onStepMove={handleStepMove}
+                      gripHintId={gripHintId}
+                      onEditPoi={handleEditPoi}
+                      dayOptions={view.days.map((day) => ({
+                        day_index: day.day_index,
+                        title: day.title,
+                      }))}
+                      onDelete={handleDelete}
+                      savingPoiId={savingPoiId}
+                      editingPoiId={editingPoiId}
+                      onEditToggle={toggleEditor}
                     />
-                  )}
+                  </div>
                 </article>
               );
             })}
@@ -2727,6 +3111,22 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
         )}
         <TripAddDayRow viewModel={viewModel} />
       </section>
+      {lift && <LiftedPoi lift={lift} drag={drag} dayOrders={dayOrders} days={view.days} />}
+      {optimizeDay && (
+        <TripDayOptimizeDialog
+          tripId={tripId}
+          dayIndex={optimizeDay.day_index}
+          dayLabel={[
+            tripDayHeadingText(optimizeDay.effective_date ?? optimizeDay.date),
+            optimizeDay.title ?? `${optimizeDay.day_index}일차`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          pois={optimizeDay.pois}
+          onClose={() => setOptimizeDayIndex(null)}
+          onRefresh={reloadQuietly}
+        />
+      )}
     </div>
   );
 }
@@ -2798,6 +3198,25 @@ function TripConflictDialog({ viewModel }: { viewModel: TripDetailView2Model }) 
   );
 }
 
+function DeletePoiDialog({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { busy, confirmDeletePoi, poiDeleteConfirm, poiDeleteReturnRef, setPoiDeleteConfirm } =
+    viewModel;
+  return (
+    <ConfirmDialog
+      open={poiDeleteConfirm != null}
+      tone="danger"
+      title="이 장소를 여행에서 삭제할까요?"
+      description={`${poiDeleteConfirm?.name ?? ''} · 적어 둔 메모와 올린 파일도 함께 지워지며 되돌릴 수 없습니다.`}
+      confirmLabel="장소 삭제"
+      busy={busy}
+      onConfirm={confirmDeletePoi}
+      onCancel={() => setPoiDeleteConfirm(null)}
+      returnFocusRef={poiDeleteReturnRef}
+      testId="poi-delete-confirm"
+    />
+  );
+}
+
 function DeleteTripDayDialog({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     busy,
@@ -2830,98 +3249,138 @@ function DeleteTripDayDialog({ viewModel }: { viewModel: TripDetailView2Model })
   );
 }
 
+/** 여행 목록 시트를 손가락으로 밀어 펼치고 닫는다. 돌려주는 함수를 시트의 ref로 쓴다. */
+function usePlanSheetSwipe(viewModel: TripDetailView2Model) {
+  const {
+    closeMobilePanel,
+    mobilePanelOpen,
+    mobilePanelExpanded,
+    setMobilePanelExpanded,
+    mobileWebLayout,
+  } = viewModel;
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
+  useSheetSwipe({
+    sheet,
+    scrollSelector: '[data-testid="trip-detail-panel-scroll"]',
+    enabled: mobileWebLayout && mobilePanelOpen,
+    expanded: mobilePanelExpanded,
+    fullHeight: () => (sheet?.parentElement?.clientHeight ?? window.innerHeight) - 64,
+    onExpand: () => setMobilePanelExpanded(true),
+    onClose: closeMobilePanel,
+    // 장소를 끄는 손잡이는 시트를 밀지 않는다.
+    ignore: '[data-poi-drag-handle]',
+  });
+  return setSheet;
+}
+
+/** 고른 탭의 내용. */
+function TripPanelContent({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { activePanel, commentsRevision, companions, reload, tripId, view } = viewModel;
+  return (
+    <>
+      {activePanel === 'plan' && <TripPlanPanel viewModel={viewModel} />}
+
+      {activePanel === 'files' && <TripDetailView2Part4 viewModel={viewModel} />}
+
+      {activePanel === 'share' && (
+        <div
+          id="trip-panel-share"
+          role="tabpanel"
+          aria-label="공유"
+          className="space-y-4 p-4 md:p-5"
+        >
+          <div id="trip-share-section">
+            <TripShareLinks tripId={tripId} shareLinks={view.share_links} onChanged={reload} />
+          </div>
+          <TripTelegramTargets tripId={tripId} dayIndexes={view.days.map((day) => day.day_index)} />
+        </div>
+      )}
+
+      {activePanel === 'people' && (
+        <div
+          id="trip-panel-people"
+          role="tabpanel"
+          aria-label="동행"
+          className="space-y-4 p-4 md:p-5"
+        >
+          <TripCompanions tripId={tripId} companions={companions} onChanged={reload} />
+        </div>
+      )}
+
+      {activePanel === 'comments' && (
+        <div
+          id="trip-panel-comments"
+          role="tabpanel"
+          aria-label="댓글"
+          className="space-y-4 p-4 md:p-5"
+        >
+          <TripComments
+            tripId={tripId}
+            ownerUserId={view.trip.owner_user_id}
+            refreshKey={commentsRevision}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 function TripSidePanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
-    activePanel,
-    commentsRevision,
-    companions,
     detailPanelClassName,
     mobileWebLayout,
     panelScrollFocusable,
-    reload,
     setPanelScrollElement,
     setPanelScrollFocused,
-    tripId,
-    view,
   } = viewModel;
+  const { mobilePanelOpen } = viewModel;
+  const setSheet = usePlanSheetSwipe(viewModel);
   return (
-    <aside
-      id="trip-detail-panel"
-      className={detailPanelClassName}
-      aria-label="여행 상세"
-      data-testid="trip-detail-panel"
-    >
-      {mobileWebLayout && <TripDetailView2Part3 viewModel={viewModel} />}
-      {/* 데스크톱은 이 영역의 containing block이 되어야 한다 — 아니면 목록 안 absolute(sr-only 등)
-              요소가 스크롤 상자의 잘라내기를 벗어나 창 높이로 고정한 문서를 다시 늘린다(#704). */}
-      <div
-        ref={setPanelScrollElement}
-        className={
-          mobileWebLayout
-            ? 'min-h-0 flex-1 overflow-y-auto'
-            : // 초점 링은 안쪽에 — 바깥 outline은 이웃 지도 열·헤더·창 끝에 잘린다.
-              'relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
+    <ListShownContext.Provider value={!mobileWebLayout || mobilePanelOpen}>
+      <aside
+        ref={setSheet}
+        id="trip-detail-panel"
+        data-map-fit-bottom={
+          mobileWebLayout && viewModel.mobilePanelOpen && !viewModel.mobilePanelExpanded
+            ? ''
+            : undefined
         }
-        // 데스크톱은 이 영역만 스크롤한다 — 넘칠 때만 키보드 스크롤용 초점을 받는다. group은
-        // landmark가 아니라 상세 패널(aside)과 겹치는 landmark를 만들지 않으면서 초점 때 이름을 읽힌다.
-        tabIndex={panelScrollFocusable ? 0 : undefined}
-        onFocus={(event) => {
-          if (event.target === event.currentTarget) setPanelScrollFocused(true);
-        }}
-        onBlur={(event) => {
-          if (event.target === event.currentTarget) setPanelScrollFocused(false);
-        }}
-        role={panelScrollFocusable ? 'group' : undefined}
-        aria-label={panelScrollFocusable ? '여행 상세 내용' : undefined}
-        data-testid="trip-detail-panel-scroll"
+        className={detailPanelClassName}
+        inert={!mobileWebLayout && viewModel.desktopPanelCollapsed}
+        aria-label="여행 상세"
+        data-testid="trip-detail-panel"
       >
-        {activePanel === 'plan' && <TripPlanPanel viewModel={viewModel} />}
-
-        {activePanel === 'files' && <TripDetailView2Part4 viewModel={viewModel} />}
-
-        {activePanel === 'share' && (
-          <div
-            id="trip-panel-share"
-            role="tabpanel"
-            aria-label="공유"
-            className="space-y-4 p-4 md:p-5"
-          >
-            <div id="trip-share-section">
-              <TripShareLinks tripId={tripId} shareLinks={view.share_links} onChanged={reload} />
-            </div>
-            <TripTelegramTargets
-              tripId={tripId}
-              dayIndexes={view.days.map((day) => day.day_index)}
-            />
-          </div>
+        {mobileWebLayout ? (
+          <TripDetailView2Part3 viewModel={viewModel} />
+        ) : (
+          <TripDesktopHeader viewModel={viewModel} />
         )}
-
-        {activePanel === 'people' && (
-          <div
-            id="trip-panel-people"
-            role="tabpanel"
-            aria-label="동행"
-            className="space-y-4 p-4 md:p-5"
-          >
-            <TripCompanions tripId={tripId} companions={companions} onChanged={reload} />
-          </div>
-        )}
-
-        {activePanel === 'comments' && (
-          <div
-            id="trip-panel-comments"
-            role="tabpanel"
-            aria-label="댓글"
-            className="space-y-4 p-4 md:p-5"
-          >
-            <TripComments
-              tripId={tripId}
-              ownerUserId={view.trip.owner_user_id}
-              refreshKey={commentsRevision}
-            />
-          </div>
-        )}
-      </div>
-    </aside>
+        {/* 데스크톱은 이 영역의 containing block이 되어야 한다 — 아니면 목록 안 absolute(sr-only 등)
+              요소가 스크롤 상자의 잘라내기를 벗어나 창 높이로 고정한 문서를 다시 늘린다(#704). */}
+        <div
+          ref={setPanelScrollElement}
+          className={
+            mobileWebLayout
+              ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
+              : // 초점 링은 안쪽에 — 바깥 outline은 이웃 지도 열·헤더·창 끝에 잘린다.
+                'relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
+          }
+          // 데스크톱은 이 영역만 스크롤한다 — 넘칠 때만 키보드 스크롤용 초점을 받는다. group은
+          // landmark가 아니라 상세 패널(aside)과 겹치는 landmark를 만들지 않으면서 초점 때 이름을 읽힌다.
+          tabIndex={panelScrollFocusable ? 0 : undefined}
+          onFocus={(event) => {
+            if (event.target === event.currentTarget) setPanelScrollFocused(true);
+          }}
+          onBlur={(event) => {
+            if (event.target === event.currentTarget) setPanelScrollFocused(false);
+          }}
+          role={panelScrollFocusable ? 'group' : undefined}
+          aria-label={panelScrollFocusable ? '여행 상세 내용' : undefined}
+          data-testid="trip-detail-panel-scroll"
+        >
+          <TripPanelContent viewModel={viewModel} />
+        </div>
+      </aside>
+    </ListShownContext.Provider>
   );
 }

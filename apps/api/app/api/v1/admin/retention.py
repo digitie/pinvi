@@ -10,9 +10,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
-from app.models.user import User
 from app.schemas.admin import (
     AdminRetentionApproveRequest,
     AdminRetentionDryRunRequest,
@@ -35,10 +34,12 @@ from app.services.admin_retention import (
     create_retention_dry_run,
     execute_retention,
     finalize_avatar_purge,
+    finalize_location_outbox_purge,
     list_retention_runs,
     record_retention_run_failure,
     revoke_scheduled_approval,
 )
+from app.services.admin_sorts import AdminRetentionRunSort, SortOrder
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ def _mask_error_message(run: AdminRetentionRun) -> AdminRetentionRun:
 
 @router.get("/summary", response_model=Envelope[AdminRetentionSummary])
 async def get_retention_summary(
-    _admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     db: DbSession,
 ) -> Envelope[AdminRetentionSummary]:
     summary = await build_retention_summary(db)
@@ -108,11 +109,13 @@ async def get_retention_summary(
 
 @router.get("/runs", response_model=Envelope[AdminRetentionRunListResponse])
 async def list_retention_runs_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     db: DbSession,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    sort: Annotated[AdminRetentionRunSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminRetentionRunListResponse]:
-    items = await list_retention_runs(db, page_size=page_size)
+    items = await list_retention_runs(db, page_size=page_size, sort=sort, order=order)
     return Envelope.of(
         AdminRetentionRunListResponse(
             items=[_mask_error_message(run) for run in items],
@@ -125,20 +128,20 @@ async def list_retention_runs_endpoint(
 async def create_retention_dry_run_endpoint(
     body: AdminRetentionDryRunRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminRetentionRun]:
     request_id = _request_uuid(x_request_id)
     run = await create_retention_dry_run(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         scope=body.scope,
         access_reason=body.access_reason,
     )
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="retention.dry_run",
         resource_type="retention_run",
         resource_id=str(run.run_id),
@@ -159,7 +162,7 @@ async def approve_scheduled_retention_endpoint(
     run_id: uuid.UUID,
     body: AdminRetentionApproveRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminRetentionRun]:
@@ -168,7 +171,7 @@ async def approve_scheduled_retention_endpoint(
     승인한 관리자가 이후 예약 실행의 감사 행위자가 된다(이전된 여행마다 `retention.trip_owner_transferred`).
     """
     request_id = _request_uuid(x_request_id)
-    actor_id = admin.user_id
+    actor_id = admin.admin_id
     try:
         run = await approve_scheduled_dry_run(db, run_id=run_id, approver_user_id=actor_id)
     except RetentionApprovalError as exc:
@@ -200,13 +203,13 @@ async def revoke_scheduled_retention_endpoint(
     run_id: uuid.UUID,
     body: AdminRetentionRevokeRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[dict[str, int]]:
     """예약 파기 승인을 해제한다(ADR-083). 이후 예약 실행은 dry-run 영수증만 남기고 재승인을 기다린다."""
     request_id = _request_uuid(x_request_id)
-    actor_id = admin.user_id
+    actor_id = admin.admin_id
     revoked = await revoke_scheduled_approval(
         db, run_id=run_id, reason="manual", actor_user_id=actor_id, now=datetime.now(UTC)
     )
@@ -238,16 +241,16 @@ async def revoke_scheduled_retention_endpoint(
 async def execute_retention_endpoint(
     body: AdminRetentionExecuteRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminRetentionRun]:
     request_id = _request_uuid(x_request_id)
     # `db.rollback()`은 이 세션의 **모든 ORM 인스턴스를 만료시킨다**(T-339이 `record_retention_run_
-    # failure`에서 이미 겪은 것과 같은 성질). 그 뒤에 `admin.user_id`를 읽으면 만료된 인스턴스를
+    # failure`에서 이미 겪은 것과 같은 성질). 그 뒤에 `admin.admin_id`를 읽으면 만료된 인스턴스를
     # 새로고침하려는 지연 쿼리가 async 세션 바깥에서 실행돼 `MissingGreenlet`으로 죽는다. rollback이
     # 일어나기 전, 아직 멀쩡할 때 값을 미리 뽑아 둔다.
-    actor_id = admin.user_id
+    actor_id = admin.admin_id
     try:
         run, avatar_storage_keys = await execute_retention(
             db,
@@ -302,6 +305,7 @@ async def execute_retention_endpoint(
     # 파괴 트랜잭션은 위 커밋으로 이미 확정됐다 — avatar RustFS 삭제는 이제부터 열린 DB
     # 트랜잭션 없이 진행한다(T-346 수정, idle-in-transaction 중 PII 롤백 위험 제거).
     run = await finalize_avatar_purge(db, run=run, storage_keys=avatar_storage_keys)
+    run = await finalize_location_outbox_purge(db, run=run)
 
     return Envelope.of(run)
 
@@ -353,7 +357,7 @@ async def _finalize_execute(
     db: DbSession,
     *,
     run: AdminRetentionRun,
-    admin: User,
+    admin: AdminActor,
     request: Request,
     access_reason: str,
     request_id: uuid.UUID,
@@ -365,7 +369,7 @@ async def _finalize_execute(
     """
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="retention.execute",
         resource_type="retention_run",
         resource_id=str(run.run_id),

@@ -88,6 +88,7 @@ def _map_client() -> KorTravelMapClient:
                         "festival_name": "강릉 겨울바다 축제",
                         "event_status": "scheduled",
                         "address": {},
+                        "sido_code": "51",
                         "source_providers": ["tourapi"],
                         "updated_at": "2026-11-01T00:00:00Z",
                         "event_start_date": None,

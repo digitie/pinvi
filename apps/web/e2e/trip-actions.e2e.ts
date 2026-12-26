@@ -99,7 +99,7 @@ test('여행 삭제(확인) → 목록으로 이동', async ({ page }) => {
   await page.goto(`/trips/${tripId}`);
   const menu = await openTripMenu(page); // ⋯ 여행 메뉴
   await menu.getByRole('button', { name: '여행 삭제' }).click();
-  await menu.getByTestId('trip-delete-confirm').click();
+  await page.getByTestId('trip-delete-confirm').click();
 
   await expect(page).toHaveURL(/\/trips$/);
   await expect(page.getByRole('heading', { name: '여행' })).toBeVisible();

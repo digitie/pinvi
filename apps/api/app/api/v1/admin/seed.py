@@ -14,8 +14,7 @@ from app.api.v1.admin.dev_safety import (
 from app.api.v1.admin.ops_proxy import parse_request_id
 from app.core.config import settings
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminDevSafetyActionResult,
     AdminSeedScenario,
@@ -93,7 +92,7 @@ def _scenario_by_key(scenario_key: str) -> AdminSeedScenario | None:
 
 @router.get("/scenarios", response_model=Envelope[AdminSeedScenarioListResponse])
 async def list_seed_scenarios(
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin"))],
 ) -> Envelope[AdminSeedScenarioListResponse]:
     ensure_dev_safety_route_enabled()
     return Envelope.of(
@@ -114,7 +113,7 @@ async def run_seed_scenario(
     scenario_key: str,
     body: AdminSeedScenarioRunRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminDevSafetyActionResult]:
@@ -132,7 +131,7 @@ async def run_seed_scenario(
 
     audit = await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="dev_seed.dry_run",
         resource_type="seed_scenario",
         resource_id=scenario.key,

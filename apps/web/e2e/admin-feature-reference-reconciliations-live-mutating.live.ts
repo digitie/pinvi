@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 const enabled = process.env.PINVI_M05_LIVE_E2E === '1';
 const adminEmail = process.env.PINVI_M05_LIVE_EMAIL;
@@ -16,9 +17,10 @@ const verificationId = process.env.PINVI_M05_UI_VERIFICATION_ID;
 const playwrightRunnerImageId = process.env.PINVI_M05_PLAYWRIGHT_RUNNER_IMAGE_ID;
 const playwrightRunnerImageRef = process.env.PINVI_M05_PLAYWRIGHT_RUNNER_IMAGE_REF;
 const webBaseUrl = process.env.PINVI_LIVE_WEB_URL?.replace(/\/$/, '');
-const apiBaseUrl = (
-  process.env.PINVI_M05_UI_API_URL ?? process.env.PINVI_LIVE_API_URL
-)?.replace(/\/$/, '');
+const apiBaseUrl = (process.env.PINVI_M05_UI_API_URL ?? process.env.PINVI_LIVE_API_URL)?.replace(
+  /\/$/,
+  '',
+);
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -78,7 +80,9 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
   if (adminStorageState) test.use({ storageState: adminStorageState });
   test.describe.configure({ mode: 'serial' });
 
-  test('관리자 UI가 실제 M05 applied receipt와 영향 행을 읽기 전용으로 보인다', async ({ page }) => {
+  test('관리자 UI가 실제 M05 applied receipt와 영향 행을 읽기 전용으로 보인다', async ({
+    page,
+  }) => {
     if (!eventId || !oldFeatureId || !replacementFeatureId || !impactCount) {
       throw new Error('M05 live fixture 환경변수가 준비되지 않았습니다.');
     }
@@ -88,15 +92,21 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     const apiOrigin = new URL(apiBaseUrl).origin;
     const detailPath = `/admin/feature-reference-reconciliations/${eventId}`;
     let observedApiRequests = 0;
+    const directApiRequests: string[] = [];
     const unexpectedApiMutations: string[] = [];
     let foreignDocumentOrigin: string | null = null;
     page.on('request', (request) => {
       const requestUrl = new URL(request.url());
-      if (requestUrl.origin !== apiOrigin) return;
-      observedApiRequests += 1;
       const method = request.method();
+      // 관리 화면은 같은 출처의 웹 서버만 부른다. API를 직접 부르면 실패다.
+      if (requestUrl.origin === apiOrigin) {
+        directApiRequests.push(`${method} ${requestUrl.pathname}`);
+        return;
+      }
+      if (requestUrl.origin !== webOrigin || !requestUrl.pathname.startsWith('/api/')) return;
+      if (adminPath(requestUrl)) observedApiRequests += 1;
       const isAuthenticationRequest =
-        requestUrl.pathname === '/auth/login' && (method === 'POST' || method === 'OPTIONS');
+        requestUrl.pathname === '/api/auth/login' && method === 'POST';
       const isReadOnlyRequest = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
       if (!isReadOnlyRequest && !isAuthenticationRequest) {
         unexpectedApiMutations.push(`${method} ${requestUrl.pathname}`);
@@ -119,13 +129,13 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
       const responseUrl = new URL(response.url());
       return (
         response.request().method() === 'GET' &&
-        responseUrl.pathname === detailPath
+        responseUrl.origin === webOrigin &&
+        adminPath(responseUrl) === detailPath
       );
     });
     await page.getByTestId(`admin-frr-detail-${eventId}`).click();
     const detailResponse = await detailResponsePromise;
     expect(detailResponse.status()).toBe(200);
-    expect(new URL(detailResponse.url()).origin).toBe(apiOrigin);
     expect(detailResponse.request().redirectedFrom()).toBeNull();
     const detailResponseBody = (await detailResponse.json()) as { data?: unknown };
     if (
@@ -137,11 +147,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     }
     const responseData = detailResponseBody.data as Record<string, unknown>;
     const responseReceipt = responseData.receipt;
-    if (
-      !responseReceipt ||
-      typeof responseReceipt !== 'object' ||
-      Array.isArray(responseReceipt)
-    ) {
+    if (!responseReceipt || typeof responseReceipt !== 'object' || Array.isArray(responseReceipt)) {
       throw new Error('M05 detail response receipt가 object가 아닙니다.');
     }
     const responseReceiptRecord = responseReceipt as Record<string, unknown>;
@@ -173,10 +179,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     const detail = page.getByTestId('admin-frr-detail');
     const receipt = detail.getByRole('region', { name: '로컬 final receipt' });
     const receiptValue = (label: string) =>
-      receipt
-        .locator('dt')
-        .filter({ hasText: label })
-        .locator('xpath=following-sibling::dd[1]');
+      receipt.locator('dt').filter({ hasText: label }).locator('xpath=following-sibling::dd[1]');
     await expect(
       detail
         .getByRole('region', { name: '결론' })
@@ -186,7 +189,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     await expect(receiptValue('이전 Feature ID')).toHaveText(oldFeatureId);
     await expect(receiptValue('대체 Feature ID')).toHaveText(replacementFeatureId);
     await expect(receiptValue('영향 행 수')).toHaveText(`${responseReceiptRecord.impact_count}건`);
-    const impactRegion = detail.getByRole('region', { name: 'Row-level impact' });
+    const impactRegion = detail.getByRole('region', { name: '바뀐 여행 장소' });
     await expect(impactRegion).toBeVisible();
     await expect(impactRegion.locator('[data-testid^="admin-frr-impact-"]')).toHaveCount(
       responseImpacts.length,
@@ -204,6 +207,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     expect(foreignDocumentOrigin).toBeNull();
     await expect(detail).not.toContainText('승인');
     await expect(detail).not.toContainText('거절');
+    expect(directApiRequests).toEqual([]);
     expect(unexpectedApiMutations).toEqual([]);
     await expect.poll(() => observedApiRequests).toBeGreaterThan(0);
 
@@ -236,11 +240,11 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
         source_revision: sourceRevision,
         status: 'passed',
       };
-      writeFileSync(
-        path.join(evidenceDir, 'ui-run.json'),
-        `${JSON.stringify(marker)}\n`,
-        { encoding: 'utf8', mode: 0o600, flag: 'wx' },
-      );
+      writeFileSync(path.join(evidenceDir, 'ui-run.json'), `${JSON.stringify(marker)}\n`, {
+        encoding: 'utf8',
+        mode: 0o600,
+        flag: 'wx',
+      });
     }
   });
 });

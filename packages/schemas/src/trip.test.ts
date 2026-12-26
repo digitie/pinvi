@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TripViewDaySchema } from './trip';
+import { TripViewDaySchema, type TripWeatherResolution } from './trip';
 
 const weatherCard = {
   asof: '2026-07-30T00:00:00+09:00',
@@ -11,7 +11,7 @@ const weatherCard = {
 
 function dayWeather(
   weatherCards: Record<string, typeof weatherCard>,
-  weatherByFeatureId: Record<string, { state: 'found'; card_key: string }>,
+  weatherByFeatureId: Record<string, TripWeatherResolution>,
 ) {
   return {
     day_index: 1,
@@ -25,6 +25,11 @@ function dayWeather(
 }
 
 describe('TripViewDaySchema weather partition', () => {
+  it('날씨 인증 실패 시 카드가 없는 여행 일자와 장소별 unavailable을 유지한다', () => {
+    const day = dayWeather({}, { 'poi:local': { state: 'unavailable' } });
+    expect(TripViewDaySchema.parse(day)).toMatchObject(day);
+  });
+
   it('여러 feature가 같은 일자 card를 공유한다', () => {
     const parsed = TripViewDaySchema.parse(
       dayWeather(

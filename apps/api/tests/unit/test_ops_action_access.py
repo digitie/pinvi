@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -12,12 +13,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from kortravelcommon.ops.action_store import ActionBegin, ActionRecord, ActionStore
-from kortravelcommon.ops.live import Principal
+from kortravelcommon.ops.live import DEFAULT_TOPICS, Principal
 
 from app.api.v1.admin import ops
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
-from app.services import ops_failures
+from app.services import ops_dagster, ops_failures
 from app.services.ops_console_live import ops_principal, ops_user
 
 KEY = "f9cb61d6-bb70-4b55-9773-4bc51b453119"
@@ -63,7 +64,7 @@ def console(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     app = FastAPI()
     app.include_router(ops.router)
     store = create_autospec(ActionStore, instance=True)
-    user = SimpleNamespace(user_id="owner", roles=["admin"])
+    user = SimpleNamespace(admin_id="owner", username="관리자", roles=frozenset({"admin"}))
     ctx = SimpleNamespace(
         app=app,
         user=user,
@@ -94,7 +95,7 @@ def test_revoked_force_permission_blocks_replay_lookup_and_recovery(
         assert client.get(caps).json()["data"]["actions"] == sorted(actions.ACTIONS)
         replay = client.post(BASE, headers=headers, json=BODY)
         assert replay.headers["Idempotency-Replayed"] == "true"
-        console.user.roles = ["operator"]
+        console.user.roles = frozenset({"operator"})
         assert client.get(caps).json()["data"]["actions"] == sorted(
             set(actions.ACTIONS) - {"run.force_terminate"}
         )
@@ -119,7 +120,12 @@ def test_no_read_permission_hides_all_actions_before_storage(console: SimpleName
     assert not pipe.instigator_allowed_actions("sensor", "RUNNING", caller=caller)
     assert not ops_failures.failure_allowed_actions("open", caller=caller)
     with TestClient(console.app) as client:
-        assert client.get("/admin/ops/capabilities").json()["data"]["actions"] == []
+        assert client.get("/admin/ops/capabilities").json()["data"] == {
+            "ops_contract": 1,
+            "capabilities": [],
+            "topics": [],
+            "actions": [],
+        }
         denied = client.post(BASE, headers={"Idempotency-Key": KEY}, json=BODY)
         assert denied.status_code == 403
         assert client.get(f"{BASE}/{KEY}").status_code == 404
@@ -180,7 +186,7 @@ async def test_revoked_permission_cannot_finalize_expired_lease(
 
 
 def test_operator_can_recover_only_after_authorized_observation(console: SimpleNamespace) -> None:
-    console.user.roles = ["operator"]
+    console.user.roles = frozenset({"operator"})
     console.record = replace(_record(), action="run.cancel", tier=2)
     console.probe.return_value = {"status": "STARTED"}
     console.store.resolve_unknown.return_value = None
@@ -230,7 +236,7 @@ def test_authorized_lookup_observes_without_resending(console: SimpleNamespace) 
 def test_failure_submission_preserves_signature_and_original_fingerprint_body(
     console: SimpleNamespace,
 ) -> None:
-    console.user.roles = ["operator"]
+    console.user.roles = frozenset({"operator"})
     console.store.begin.return_value = ActionBegin("new", None, "lease")
     console.execute.return_value = actions.Outcome("accepted", 200)
     console.store.complete.return_value = replace(
@@ -240,12 +246,149 @@ def test_failure_submission_preserves_signature_and_original_fingerprint_body(
         target_kind="signature",
         result="accepted",
         http_status=200,
+        effect={"actor_name": "관리자"},
     )
     target = {"kind": "signature", "id": RUN}
     body = {"action": "failure.mute", "target": target, "reason": "공급자 점검 중"}
     with TestClient(console.app) as client:
         result = client.post(BASE, json=body, headers={"Idempotency-Key": KEY})
         assert result.status_code == 200 and result.json()["data"]["target"] == target
+        assert "effect" not in result.json()["data"]  # 이름만 있으면 결과가 없는 것과 같다.
+    assert console.store.begin.await_args.kwargs["actor_name"] == "관리자"
     stored = console.store.begin.await_args.kwargs["body"]
     assert stored["target"] == target and stored["params"] == {}
     assert console.execute.await_args.args[0].params == {"hours": 24}
+
+
+def test_capabilities_follow_current_subject_and_registration(console: SimpleNamespace) -> None:
+    console.scopes = frozenset({"ops:read", "ops:logs", "ops:metrics"})
+    with TestClient(console.app) as client:
+        url = "/admin/ops/capabilities"
+        data = client.get(url).json()["data"]
+        assert data["capabilities"] == [
+            "overview",
+            "dagster",
+            "failures",
+            "logs",
+            "calls",
+            "live",
+            "resources",
+            "panels",
+            "dependencies",
+            "collections",
+        ]
+        # `action`은 `ops:audit`가 있어야 온다. PinVi 화면은 쓰지 않아 아무에게도 주지 않는다.
+        assert data["topics"] == sorted({spec.name for spec in DEFAULT_TOPICS} - {"action"})
+        assert data["actions"] == sorted(actions.ACTIONS)
+        console.user.admin_id = "other"
+        assert client.get(url).json()["data"]["actions"] == []
+        assert client.post(BASE, headers={"Idempotency-Key": KEY}, json=BODY).status_code == 403
+        console.user.admin_id = "owner"
+        console.user.roles = frozenset({"user"})
+        assert client.get(url).json()["data"]["actions"] == []
+    console.store.begin.assert_not_awaited()
+    console.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"hasMore": "false"},
+        {"hasMore": True},
+        {"hasMore": True, "cursor": 1},
+        {"hasMore": True, "cursor": " "},
+        {"hasMore": False, "events": None},
+        {"hasMore": False, "events": [None]},
+    ],
+)
+def test_malformed_event_page_fails_closed(
+    console: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, fields: dict[str, object]
+) -> None:
+    detail = AsyncMock()
+    page = AsyncMock(
+        return_value={
+            "logsForRun": {
+                "__typename": "EventConnection",
+                "events": [],
+                **fields,
+            }
+        }
+    )
+    monkeypatch.setattr(pipe, "fetch_scoped_run", detail)
+    monkeypatch.setattr(pipe, "dagster", page)
+    with TestClient(console.app) as client:
+        url = f"/admin/ops/dagster/runs/{RUN}/events"
+        assert client.get(url).status_code == 404
+        detail.assert_not_awaited()
+        console.scopes = frozenset({"ops:read", "ops:logs"})
+        result = client.get(url)
+        assert result.status_code == 503
+        assert result.json()["code"] == "DAGSTER_UNAVAILABLE"
+    detail.assert_awaited_once_with(RUN)
+    page.assert_awaited_once()
+
+
+async def test_recovery_ignores_swapped_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    read = AsyncMock(
+        return_value={
+            "runOrError": {
+                "__typename": "Run",
+                "runId": "other",
+                "status": "CANCELED",
+                "repositoryOrigin": ops_dagster.repository_selector(),
+            }
+        }
+    )
+    monkeypatch.setattr(pipe, "dagster", read)
+    assert await actions.probe(_record()) is None
+    read.assert_awaited_once_with("KtOpsRunDetail", {"runId": RUN})
+
+
+@pytest.mark.parametrize(
+    ("expired", "shown"), [(True, ("done", "unknown")), (False, ("in_progress", None))]
+)
+def test_history_shows_who_acted_and_ends_a_lost_action(
+    console: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    expired: bool,
+    shown: tuple[str, str | None],
+) -> None:
+    record = replace(
+        console.record,
+        state="in_progress",
+        result=None,
+        effect={"actor_name": "관리자"},
+        lease_expired=expired,
+    )
+    monkeypatch.setattr(actions, "history", AsyncMock(return_value=([record], None)))
+    with TestClient(console.app) as client:
+        found = client.get(BASE, params={"target_kind": "run", "target_id": RUN}).json()
+    (item,) = found["data"]["items"]
+    assert (item["state"], item.get("result"), item["actor_name"]) == (*shown, "관리자")
+    assert "effect" not in item
+
+
+async def test_collections_are_read_ahead_without_holding_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def warm() -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(ops, "_collection_console", lambda _app: SimpleNamespace(warm=warm))
+    monkeypatch.setattr(ops_dagster.state, "bridge_executor", object())
+    async with ops.collections_warm_lifespan(FastAPI()):
+        await asyncio.wait_for(started.wait(), 1)
+    assert stopped.is_set()
+
+    started.clear()
+    monkeypatch.setattr(ops_dagster.state, "bridge_executor", None)
+    async with ops.collections_warm_lifespan(FastAPI()):
+        await asyncio.sleep(0)
+    assert not started.is_set()

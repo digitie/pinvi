@@ -202,8 +202,36 @@ def test_strict_backup_listing_reads_only_root_metadata_catalog(
     assert len(snapshots) == 1
     assert snapshots[0].path == "backup://pinvi-app-20260824.dump"
     assert snapshots[0].checksum_sha256 == "a" * 64
+    # Python 3.14는 24시를 다음 날 0시로 읽는다. 적힌 것과 다른 날짜로 보이지 않는다.
+    catalog["snapshots"][0]["created_at"] = "2026-08-24T24:00:00Z"  # type: ignore[index]
+    current.write_text(json.dumps(catalog), encoding="utf-8")
+    assert list_backup_snapshots() == []
+    catalog["snapshots"][0]["created_at"] = "2026-08-24T00:00:00Z"  # type: ignore[index]
+    current.write_text(json.dumps(catalog), encoding="utf-8")
+    assert len(list_backup_snapshots()) == 1
     current.chmod(0o644)
     assert list_backup_snapshots() == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root는 권한 오류를 만나지 않는다")
+@pytest.mark.parametrize("mode", [0o000, 0o600])
+def test_unreadable_backup_directory_is_not_an_empty_list(mode: int) -> None:
+    """폴더를 볼 권한이 없으면 "백업 없음"이 아니라 오류다. 0o600은 이름만 읽히고 안의 파일은 볼 수 없다."""
+    assert list_backup_snapshots() == []
+    directory = Path(settings.pinvi_backup_dir)
+    directory.mkdir(parents=True)
+    (directory / "pinvi-app-20260601.dump").write_text("dump", encoding="utf-8")
+    directory.chmod(mode)
+    try:
+        with pytest.raises(PermissionError):
+            list_backup_snapshots()
+        with pytest.raises(PermissionError):
+            backup_service.get_backup_snapshot(snapshot_id="pinvi-app-20260601")
+    finally:
+        directory.chmod(0o700)
+    assert len(list_backup_snapshots()) == 1
+    with pytest.raises(BackupSnapshotNotFoundError):
+        backup_service.get_backup_snapshot(snapshot_id="pinvi-app-20260602")
 
 
 @pytest.mark.asyncio
@@ -474,4 +502,44 @@ async def test_restore_backup_hotswap_rejects_unknown_snapshot() -> None:
         await restore_backup_hotswap(
             snapshot_id="../missing",
             access_reason="잘못된 복구",
+        )
+
+
+@pytest.mark.asyncio
+async def test_restore_backup_hotswap_uses_plan_restore_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backup_dir = anyio.Path(settings.pinvi_backup_dir)
+    await backup_dir.mkdir(parents=True)
+    await (backup_dir / "pinvi-app-plan.dump").write_text("dump", encoding="utf-8")
+    await (backup_dir / "pinvi-app-plan.dump.sha256").write_text(
+        f"{hashlib.sha256(b'dump').hexdigest()}\n", encoding="utf-8"
+    )
+    script = tmp_path / "restore-hotswap.sh"
+    _write_script(
+        script,
+        """#!/usr/bin/env bash
+set -euo pipefail
+test "$3" = app_restore_20260606003000_abcdef12
+test "$4" = app_previous_20260606003000_abcdef12
+printf 'RESTORE_PHASE=preparing:success:checked\n'
+""",
+    )
+    monkeypatch.setattr(settings, "pinvi_restore_hotswap_script_path", str(script))
+
+    run = await restore_backup_hotswap(
+        snapshot_id="pinvi-app-plan",
+        access_reason="계획 id 결속",
+        restore_id="20260606003000_abcdef12",
+    )
+
+    assert run.restore_id == "20260606003000_abcdef12"
+    assert run.restore_schema == "app_restore_20260606003000_abcdef12"
+
+    with pytest.raises(BackupServiceError, match="restore id"):
+        await restore_backup_hotswap(
+            snapshot_id="pinvi-app-plan",
+            access_reason="계획 id 결속",
+            restore_id="app; DROP SCHEMA app",
         )

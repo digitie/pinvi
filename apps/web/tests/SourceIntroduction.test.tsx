@@ -289,10 +289,10 @@ describe('SourceIntroduction', () => {
     expect(screen.queryByTestId(`${T}-attribution`)).not.toBeInTheDocument();
   });
 
-  it('이미지 틀은 고정 높이이고 모서리를 깎지 않는다(변경금지 — 원본 그대로)', () => {
+  it('사진은 가로폭을 채우고 모서리를 깎지 않는다(변경금지 — 원본 그대로)', () => {
     render(<SourceIntroduction introduction={intro()} testId={T} />);
     const link = screen.getByTestId(`${T}-image-link`);
-    expect(link.className).toContain('h-56');
+    expect(screen.getByTestId(`${T}-image`).className).toContain('w-full');
     expect(link.className).not.toMatch(/rounded|overflow-hidden/);
   });
 

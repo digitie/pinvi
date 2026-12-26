@@ -131,6 +131,10 @@ Cloudflare WAF가 KR 외 요청을 block하면 요청은 FastAPI까지 오지 �
 우회는 WAF allowlist/monitor mode/내부 직접 경로처럼 요청이 API까지 도달한 경우의
 fallback이다.
 
+### 1.4 관리 화면
+
+관리 화면과 관리자 로그인은 웹이 답한다. 1.3은 API로 오는 요청만 보므로, 관리 화면의 국가 제한은 앞단(1.1 또는 1.2)에서 건다.
+
 ## 2. GeoIP DB 갱신 (월 1회)
 
 MaxMind GeoLite2 무료 라이선스 — 매월 첫 화요일에 갱신.

@@ -9,25 +9,26 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import httpx
 import pytest
 
 from app.clients.kor_travel_map import (
     KEEPALIVE_EXPIRY_SECONDS,
+    LISTS_CIRCUIT_OPEN_SECONDS,
+    LISTS_MAX_CONCURRENT_REQUESTS,
+    RAIL_STATIONS_CACHE_TTL_SECONDS,
+    RAIL_STATIONS_CIRCUIT_OPEN_SECONDS,
+    RAIL_STATIONS_MISSING_TTL_SECONDS,
     KorTravelMapClient,
+    KorTravelMapContractError,
+    KorTravelMapError,
     KorTravelMapUnavailable,
     create_kor_travel_map_client,
 )
-from app.clients.kor_travel_map_transport import (
-    KorTravelMapTransportClient,
-    KorTravelMapTransportUnavailable,
-)
-from app.clients.kor_travel_map_weather import (
-    KorTravelMapWeatherClient,
-    KorTravelMapWeatherUnavailable,
-)
+from app.clients.kor_travel_transport import KorTravelTransportClient, KorTravelTransportUnavailable
+from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.config import Settings
 
 # in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134). 다른 경로에는 무해하다.
@@ -95,6 +96,74 @@ async def test_connection_failures_still_retry_with_backoff() -> None:
     await client.aclose()
 
 
+async def test_rail_station_places_fail_once_and_alone() -> None:
+    sent = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        if request.url.path == "/v1/features/rail-stations":
+            sent += 1
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
+
+    client = _client(handler)
+    for _ in range(3):
+        with pytest.raises(KorTravelMapUnavailable):
+            await client.rail_station_places(["k"])
+    with pytest.raises(KorTravelMapUnavailable) as info:
+        await client.rail_station_places(["k"])
+    # 다시 보내지 않아 세 번 불러 세 번만 나갔고, 자기 회로만 열렸다.
+    assert (sent, info.value.code) == (3, "CIRCUIT_OPEN")
+    assert await client.get_feature_containing_areas("f_x") == []
+    await client.aclose()
+
+
+@pytest.mark.parametrize("slow", [False, True])
+async def test_rail_station_circuit_counts_server_errors_and_total_timeout(slow: bool) -> None:
+    now, sent, broken = 0.0, 0, True
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
+        if broken and slow:
+            await asyncio.sleep(5)
+        item = {"identity_key": "k", "feature_id": "f_x"}
+        status = 503 if broken else 200
+        return httpx.Response(status, json={"data": {"items": [item]}, "meta": {}})
+
+    client = _client(handler, clock=lambda: now)
+    for _ in range(4):
+        with pytest.raises(KorTravelMapError):
+            await client.rail_station_places(["k"])
+    assert sent == 3
+    # 회로가 열린 시간은 짧고, 그 뒤 한 번 성공하면 닫힌다.
+    now, broken = RAIL_STATIONS_CIRCUIT_OPEN_SECONDS, False
+    assert "k" in await client.rail_station_places(["k"])
+    assert sent == 4
+    await client.aclose()
+
+
+async def test_missing_rail_station_route_is_asked_again_soon() -> None:
+    now, status = 0.0, 404
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        item = {"identity_key": "k", "feature_id": "f_x"}
+        return httpx.Response(status, json={"data": {"items": [item]}, "meta": {}})
+
+    client = _client(handler, clock=lambda: now)
+    assert await client.rail_station_places(["k"]) == {}
+    # 옛 Map이 새 Map으로 바뀌었다.
+    now, status = RAIL_STATIONS_MISSING_TTL_SECONDS - 1, 200
+    assert await client.rail_station_places(["k"]) == {}
+    now += 1
+    assert (await client.rail_station_places(["k"]))["k"]["feature_id"] == "f_x"
+    # 찾은 것은 오래 보관한다.
+    status = 500
+    now += RAIL_STATIONS_CACHE_TTL_SECONDS - 1
+    assert "k" in await client.rail_station_places(["k"])
+    await client.aclose()
+
+
 async def test_viewport_timeouts_do_not_cut_search_detail_or_batch() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/features/in-bounds":
@@ -116,6 +185,63 @@ async def test_viewport_timeouts_do_not_cut_search_detail_or_batch() -> None:
     await client.aclose()
 
 
+_SURFACES: dict[str, tuple[str, Callable[[KorTravelMapClient], Awaitable[object]]]] = {
+    "features": ("/v1/features/f_x", lambda client: client.get_feature("f_x")),
+    "search": ("/v1/features/search", lambda client: client.search_features(q="경포")),
+    "trips": ("/v1/features/batch", lambda client: client.get_features(["f_x"])),
+}
+
+
+@pytest.mark.parametrize("slow", _SURFACES)
+async def test_detail_search_and_trip_batch_do_not_block_each_other(slow: str) -> None:
+    """셋 중 하나가 자리를 다 쓰거나 회로를 열어도 나머지 둘은 Map에 닿는다."""
+    slow_path, call_slow = _SURFACES[slow]
+    release, failing = asyncio.Event(), False
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == slow_path:
+            if failing:
+                raise httpx.ReadTimeout("slow", request=request)
+            await release.wait()
+        if request.url.path == "/v1/features/batch":
+            item = {"feature_id": "f_x", "state": "unchanged", "row_revision": 1}
+            return httpx.Response(200, json={"data": {"items": [item]}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+
+    async def others_reach_map() -> None:
+        for name, (_path, call) in _SURFACES.items():
+            if name != slow:
+                try:
+                    await asyncio.wait_for(call(client), 1)
+                except KorTravelMapContractError:
+                    # batch의 대역 응답은 계약 검사에 걸린다. 여기서는 Map에 닿았는지만 본다.
+                    assert name == "trips"
+
+    http = httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(handler))
+    client = KorTravelMapClient(http, service_token="t", max_concurrent_requests=1)
+    held = asyncio.create_task(call_slow(client))  # type: ignore[arg-type]
+    try:
+        await asyncio.sleep(0.01)
+        with pytest.raises(KorTravelMapUnavailable) as full:
+            await call_slow(client)
+        assert full.value.code == "BULKHEAD_FULL"
+        await others_reach_map()
+        release.set()
+        await asyncio.gather(held, return_exceptions=True)
+        failing = True
+        for _ in range(3):
+            with pytest.raises(KorTravelMapUnavailable):
+                await call_slow(client)
+        with pytest.raises(KorTravelMapUnavailable) as opened:
+            await call_slow(client)
+        assert opened.value.code == "CIRCUIT_OPEN"
+        await others_reach_map()
+    finally:
+        release.set()
+        await asyncio.gather(held, return_exceptions=True)
+        await client.aclose()
+
+
 async def test_feature_failures_do_not_cut_the_viewport() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/features/in-bounds":
@@ -132,32 +258,6 @@ async def test_feature_failures_do_not_cut_the_viewport() -> None:
     await client.aclose()
 
 
-async def test_weather_timeouts_never_open_the_map_feature_circuits() -> None:
-    sent: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        sent.append(request.url.path)
-        if request.url.path.startswith("/v1/service/weather/"):
-            raise httpx.ReadTimeout("slow weather", request=request)
-        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
-
-    client = _client(handler)
-    weather = KorTravelMapWeatherClient(client)
-    for _ in range(3):
-        with pytest.raises(KorTravelMapWeatherUnavailable):
-            await weather.nearest(lon=126.9, lat=37.5)
-    # weather 자체 회로는 열린다 — Map을 더 부르지 않는다.
-    with pytest.raises(KorTravelMapWeatherUnavailable) as info:
-        await weather.nearest(lon=126.9, lat=37.5)
-    assert info.value.code == "CIRCUIT_OPEN"
-    assert sent.count("/v1/service/weather/nearest") == 3
-    # 지도·검색·상세는 영향 없다.
-    assert (await _in_bounds(client))["items"] == []
-    await client.get_feature("f_x")
-    await client.search_features(q="경복궁")
-    await client.aclose()
-
-
 async def test_transport_failures_never_open_the_map_feature_circuits() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.startswith("/v1/service/transport/"):
@@ -165,11 +265,18 @@ async def test_transport_failures_never_open_the_map_feature_circuits() -> None:
         return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
 
     client = _client(handler)
-    transport = KorTravelMapTransportClient(client)
+    transport = TransportStateClient(
+        KorTravelTransportClient(
+            httpx.AsyncClient(
+                base_url="http://transport.test", transport=httpx.MockTransport(handler)
+            ),
+            service_token="fixture",
+        )
+    )
     for _ in range(3):
-        with pytest.raises(KorTravelMapTransportUnavailable):
+        with pytest.raises(KorTravelTransportUnavailable):
             await transport.list_items("rest-areas", bbox=(126.0, 37.0, 127.0, 38.0))
-    with pytest.raises(KorTravelMapTransportUnavailable, match="회로 열림"):
+    with pytest.raises(KorTravelTransportUnavailable, match="회로 열림"):
         await transport.list_items("rest-areas", bbox=(126.0, 37.0, 127.0, 38.0))
     assert (await _in_bounds(client))["items"] == []
     await client.get_feature("f_x")
@@ -189,8 +296,9 @@ async def test_stale_disconnect_on_get_is_resent_once_even_without_retry() -> No
         return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
 
     client = _client(handler)
-    transport = KorTravelMapTransportClient(client)
-    assert (await transport.list_items("rest-areas"))["items"] == []
+    assert (await client._send("GET", "/v1/features", retry=False, circuit="features")).json()[
+        "data"
+    ]["items"] == []
     assert sent == 2
     await client.aclose()
 
@@ -204,17 +312,16 @@ async def test_stale_resend_is_once_and_counts_as_one_failure() -> None:
         raise httpx.RemoteProtocolError("disconnected", request=request)
 
     client = _client(handler)
-    transport = KorTravelMapTransportClient(client)
     for calls in (1, 2):
-        with pytest.raises(KorTravelMapTransportUnavailable):
-            await transport.list_items("rest-areas")
+        with pytest.raises(KorTravelMapUnavailable):
+            await client._send("GET", "/v1/features", retry=False, circuit="features")
         assert sent == 2 * calls
     # 논리 호출 하나가 실패 하나다 — 세 번째에서야 회로가 열린다.
-    with pytest.raises(KorTravelMapTransportUnavailable):
-        await transport.list_items("rest-areas")
+    with pytest.raises(KorTravelMapUnavailable):
+        await client._send("GET", "/v1/features", retry=False, circuit="features")
     assert sent == 6
-    with pytest.raises(KorTravelMapTransportUnavailable, match="회로 열림"):
-        await transport.list_items("rest-areas")
+    with pytest.raises(KorTravelMapUnavailable, match="회로 열림"):
+        await client._send("GET", "/v1/features", retry=False, circuit="features")
     assert sent == 6
     await client.aclose()
 
@@ -276,22 +383,113 @@ async def test_viewport_5xx_still_retries_within_attempts() -> None:
     await client.aclose()
 
 
-async def test_public_marker_layers_use_the_viewport_circuit() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/map-markers"):
-            raise httpx.ReadTimeout("slow nationwide markers", request=request)
-        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
+def _slow_list_handler(request: httpx.Request) -> httpx.Response:
+    slow = ("/v1/public/beaches", "/v1/public/festivals/map-markers")
+    counting = request.url.params.get("include_counts") == "true"
+    if request.url.path.startswith(slow) or counting:
+        return httpx.Response(503, json={"code": "READ_TIMEOUT"})
+    if request.url.path == "/v1/features/f_x":
+        return httpx.Response(200, json={"data": {"feature_id": "f_x"}})
+    return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
 
-    client = _client(handler)
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda client: client.public_beaches(),
+        lambda client: client.public_beach_markers(),
+        lambda client: client.public_festival_markers(),
+        lambda client: client.categories(include_counts=True),
+    ],
+    ids=["beaches", "beach_markers", "festival_markers", "category_counts"],
+)
+async def test_slow_list_does_not_cut_search_detail_or_viewport(
+    read: Callable[[KorTravelMapClient], Awaitable[object]],
+) -> None:
+    client = _client(_slow_list_handler)
+    for _ in range(3):
+        with pytest.raises(KorTravelMapUnavailable) as info:
+            await read(client)
+        assert info.value.code == "READ_TIMEOUT"
+    with pytest.raises(KorTravelMapUnavailable) as opened:
+        await read(client)
+    assert opened.value.code == "CIRCUIT_OPEN"
+    assert (await client.search_features(q="경포"))["items"] == []
+    assert await client.get_feature("f_x") == {"feature_id": "f_x"}
+    assert (await _in_bounds(client))["items"] == []
+    assert (await client.categories())["items"] == []
+    await client.aclose()
+
+
+async def test_public_list_circuit_reopens_for_a_trial_after_a_short_wait() -> None:
+    now = [0.0]
+    slow = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return (
+            _slow_list_handler(request)
+            if slow
+            else httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+        )
+
+    client = _client(handler, clock=lambda: now[0])
     for _ in range(3):
         with pytest.raises(KorTravelMapUnavailable):
-            await client.public_festival_markers(
-                min_lon=124.8, min_lat=33.0, max_lon=130.2, max_lat=38.6
-            )
-    with pytest.raises(KorTravelMapUnavailable) as info:
-        await _in_bounds(client)
-    assert info.value.code == "CIRCUIT_OPEN"
-    assert (await client.search_features(q="축제"))["items"] == []
+            await client.public_beaches()
+    now[0] = 9.5
+    with pytest.raises(KorTravelMapUnavailable) as opened:
+        await client.public_beaches()
+    # 다시 시험할 때까지 남은 시간을 올림해 알려 준다.
+    assert opened.value.retry_after_seconds == 21
+    slow = False
+    now[0] = LISTS_CIRCUIT_OPEN_SECONDS
+    assert (await client.public_beaches())["items"] == []
+    await client.aclose()
+
+
+async def test_public_list_uses_its_own_concurrency_slots() -> None:
+    release = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/public/beaches":
+            await release.wait()
+        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+
+    http = httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(handler))
+    client = KorTravelMapClient(http, surface_concurrency={"features": 1})
+    waiting = [
+        asyncio.create_task(client.public_beaches()) for _ in range(LISTS_MAX_CONCURRENT_REQUESTS)
+    ]
+    try:
+        await asyncio.sleep(0)
+        with pytest.raises(KorTravelMapUnavailable) as full:
+            await client.public_beaches()
+        assert full.value.code == "BULKHEAD_FULL"
+        assert (await client.search_features(q="경포"))["items"] == []
+    finally:
+        release.set()
+        await asyncio.gather(*waiting)
+        await client.aclose()
+
+
+async def test_dead_map_still_opens_the_feature_circuit() -> None:
+    """Map이 정말 죽으면 상세 회로는 종전대로 빠르게 끊는다."""
+    sent = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
+        raise httpx.ConnectError("refused", request=request)
+
+    client = _client(handler, max_attempts=1, clock=lambda: 0.0)
+    for _ in range(3):
+        with pytest.raises(KorTravelMapUnavailable):
+            await client.get_feature("f_x")
+    with pytest.raises(KorTravelMapUnavailable) as opened:
+        await client.get_feature("f_x")
+    assert opened.value.code == "CIRCUIT_OPEN"
+    assert opened.value.retry_after_seconds == 120
+    assert sent == 3
     await client.aclose()
 
 
@@ -347,7 +545,7 @@ async def test_real_server_closing_a_kept_alive_connection_is_survived() -> None
             while True:
                 try:
                     await reader.readuntil(b"\r\n\r\n")
-                except (asyncio.IncompleteReadError, ConnectionError):
+                except asyncio.IncompleteReadError, ConnectionError:
                     return
                 requests += 1
                 if served_on_this_connection >= 1:
@@ -366,10 +564,11 @@ async def test_real_server_closing_a_kept_alive_connection_is_survived() -> None
     port = server.sockets[0].getsockname()[1]
     http = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=2.0)
     client = KorTravelMapClient(http, service_token="svc", max_attempts=1)
-    transport = KorTravelMapTransportClient(client)
     try:
         for _ in range(4):
-            assert (await transport.list_items("rest-areas"))["items"] == []
+            assert (
+                await client._send("GET", "/v1/features", retry=False, circuit="features")
+            ).json()["data"]["items"] == []
         # 2·3·4번째 논리 호출은 각각 끊긴 재사용 연결 1번 + 새 연결 1번이다.
         assert requests == 7
     finally:
@@ -487,10 +686,10 @@ async def test_map_budget_exhausted_503_counts_once_per_call_toward_the_circuit(
 
 
 async def test_map_budget_exhausted_503_without_retry_is_still_returned_as_response() -> None:
-    # retry=False 호출자(transport·weather 상태 표면)는 5xx 응답을 그대로 받아 code를 직접 읽는다.
+    # retry=False 호출자(단발 조회)는 5xx 응답을 그대로 받아 code를 직접 읽는다.
     handler, counter = _counting_503("READ_TIMEOUT")
     client = _client(handler)
-    resp = await client._send("GET", "/v1/service/transport/status", retry=False, circuit=None)
+    resp = await client._send("GET", "/v1/features", retry=False, circuit=None)
     assert resp.status_code == 503
     assert counter["sent"] == 1
     await client.aclose()

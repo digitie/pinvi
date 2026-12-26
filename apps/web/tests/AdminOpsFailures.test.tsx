@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { stubAdminSession } from './fixtures/adminSession';
 import OverviewPage from '../app/(admin)/admin/ops/page';
 import SchedulesPage from '../app/(admin)/admin/ops/schedules/page';
 import AdminLayout from '../app/(admin)/admin/layout';
@@ -17,14 +18,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
   redirect: vi.fn(),
 }));
-vi.mock('@pinvi/api-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@pinvi/api-client')>()),
-  authApi: () => ({ me: route.me }),
-}));
 
 const signature = 'v1:abc';
 const target = { kind: 'signature', id: signature };
-const operator = { user_id: 'alice', roles: ['operator'], email: 'a@example.com' };
+const operator = { user_id: 'alice', roles: ['operator'], username: 'alice' };
 const ack = { action: 'failure.ack', tier: 0 };
 const mute = { action: 'failure.mute', tier: 2 };
 const unmute = { action: 'failure.unmute', tier: 0 };
@@ -93,12 +90,16 @@ beforeEach(() => {
   Socket.sockets = [];
   vi.stubGlobal('WebSocket', Socket);
   vi.stubGlobal('fetch', fetcher);
+  stubAdminSession(route);
   snapshots
     .mockReset()
     .mockImplementation((detail: boolean) => response(detail ? item : { items: [item] }));
   command.mockReset().mockImplementation(() => response({ result: 'accepted' }));
   fetcher.mockReset().mockImplementation(async (url, init) => {
-    const { pathname, search } = new URL(String(url));
+    const { pathname, search } = new URL(
+      String(url).replace('/api/admin-proxy', ''),
+      'http://localhost',
+    );
     switch (pathname) {
       case '/admin/ops/capabilities':
         return response(grants);
@@ -143,6 +144,28 @@ function open(detail = false) {
   if (detail) route.pathname += '/' + route.signature;
   return render(<AdminLayout>{detail ? <FailurePage /> : <FailuresPage />}</AdminLayout>);
 }
+
+test('실패 목록은 50건씩 이동하고 취소 필터를 바꾸면 첫 쪽을 조회한다', async () => {
+  const previous = fetcher.getMockImplementation()!;
+  const searches: string[] = [];
+  fetcher.mockImplementation(async (url, init) => {
+    const { pathname, search } = new URL(
+      String(url).replace('/api/admin-proxy', ''),
+      'http://localhost',
+    );
+    if (pathname !== '/admin/ops/failures') return previous(url, init);
+    searches.push(search);
+    const body = await response({ items: [item] }).json();
+    body.meta.page = { page_size: 50, next_cursor: 'a+b' };
+    return Response.json(body);
+  });
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+  await waitFor(() => expect(searches.at(-1)).toBe('?page_size=50&cursor=a%2Bb'));
+  fireEvent.click(await screen.findByLabelText('사람이 한 취소 포함'));
+  await waitFor(() => expect(searches.at(-1)).toBe('?page_size=50&include_canceled=true'));
+  expect(await screen.findByRole('button', { name: '처음' })).toBeDisabled();
+});
 
 test('목록에서 서명 상세로 연결하고 메모와 함께 확인한 뒤 새로 조회한다', async () => {
   open();
@@ -301,7 +324,7 @@ test('웹소켓 연결 실패가 누적되면 실패함의 원장 위치로 폴�
     });
   }
   const poll = fetcher.mock.calls.find(([url]) => String(url).includes('/live/events?'));
-  const subs = new URL(String(poll?.[0])).searchParams.get('subs')!;
+  const subs = new URL(String(poll?.[0]), 'http://localhost').searchParams.get('subs')!;
   expect(JSON.parse(Buffer.from(subs, 'base64url').toString())).toMatchObject([
     { topic: 'failure.signature', since: '10' },
   ]);
@@ -387,4 +410,19 @@ test.each([
       '/admin/ops/failures/v1%3Aabc',
     );
   }
+});
+
+test.each([
+  [false, '실패 알림을 불러오지 못했습니다.'],
+  [true, '실패 알림 상세를 불러오지 못했습니다.'],
+])('조회가 실패하면 요청 번호를 함께 보인다 (상세 %s)', async (detail, message) => {
+  snapshots.mockImplementation(() =>
+    Response.json(
+      { error: { code: 'INTERNAL_ERROR', message: '서버 문장', request_id: 'req-failed' } },
+      { status: 500 },
+    ),
+  );
+  open(detail);
+  expect((await screen.findAllByText(new RegExp(message)))[0]).toBeInTheDocument();
+  expect(screen.getAllByText(/req-failed/)[0]).toBeInTheDocument();
 });

@@ -104,6 +104,7 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
         if constraint.name is not None
     } == {
         "ck_ktm_curation_import_receipts_fingerprint",
+        "ck_ktm_curation_import_receipts_forest_items",
         "ck_ktm_curation_import_receipts_request",
         "ck_ktm_curation_import_receipts_source",
         "ck_ktm_curation_import_receipts_terminal",
@@ -190,6 +191,8 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
             True,
         ),
         "ktm_curation_import_receipts.source_curation_item_count": ("bigint", True),
+        "ktm_curation_import_receipts.source_forest_items_hash": ("character varying(64)", False),
+        "ktm_curation_import_receipts.source_forest_item_count": ("bigint", True),
         "ktm_curation_import_receipts.mode": ("character varying(16)", True),
         "ktm_curation_import_receipts.requested_is_published": ("boolean", False),
         "ktm_curation_import_receipts.status": ("character varying(16)", True),
@@ -232,7 +235,9 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
                         "fk_curated_plan_pois_curation_parent",
                         "fk_curated_plan_pois_curation_receipt_item",
                         "uq_curated_trip_plans_curation_identity",
+                        "ck_curated_trip_plans_forest_items",
                         "ck_ktm_curation_import_receipts_fingerprint",
+                        "ck_ktm_curation_import_receipts_forest_items",
                         "ck_ktm_curation_import_receipts_request",
                         "ck_ktm_curation_import_receipts_source",
                         "ck_ktm_curation_import_receipts_terminal",
@@ -252,6 +257,8 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
     )
     assert set(constraints) == {
         "ck_curated_trip_plans_curation_source",
+        "ck_curated_trip_plans_forest_items",
+        "ck_ktm_curation_import_receipts_forest_items",
         "ck_curated_plan_pois_curation_source",
         "uq_curated_plan_pois_curation_item",
         "fk_curated_plan_pois_curation_parent",
@@ -291,7 +298,7 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
         in constraints["ck_ktm_curation_import_receipts_terminal"]
     )
     assert constraints["fk_ktm_curation_import_receipts_actor"].startswith(
-        "FOREIGN KEY (actor_admin_id) REFERENCES app.users(user_id)"
+        "FOREIGN KEY (actor_admin_id) REFERENCES app.admin_accounts(admin_id)"
     )
     assert constraints["fk_ktm_curation_import_receipts_result_source"].startswith(
         "FOREIGN KEY (result_plan_id, source_curation_collection_id) "
@@ -365,6 +372,10 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
         "NEW.result_plan_id AND poi.source_curation_item_id IS NOT NULL "
         "ORDER BY poi.curated_poi_id FOR UPDATE"
     ) in normalized_guard
+    assert (
+        "v_item_count <> NEW.source_curation_item_count + NEW.source_forest_item_count"
+        in normalized_guard
+    )
 
 
 async def _assert_0059_cutover_backfill_catalog_contract(db: AsyncSession) -> None:

@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.schemas.feature import ExternalRef
 
@@ -28,8 +28,8 @@ class PoiCreate(BaseModel):
     external_ref: ExternalRef | None = None
     custom_marker_color: str | None = Field(default=None, pattern=r"^P-(0[1-9]|1[0-6])$")
     custom_marker_icon: str | None = Field(default=None, max_length=64)
-    planned_arrival_at: datetime | None = None
-    planned_departure_at: datetime | None = None
+    planned_arrival_at: AwareDatetime | None = None
+    planned_departure_at: AwareDatetime | None = None
     user_note: str | None = None
     budget_amount: Decimal | None = Field(default=None, ge=0)
     actual_amount: Decimal | None = Field(default=None, ge=0)
@@ -43,8 +43,8 @@ class PoiUpdate(BaseModel):
     feature_snapshot: dict[str, Any] | None = None
     custom_marker_color: str | None = Field(default=None, pattern=r"^P-(0[1-9]|1[0-6])$")
     custom_marker_icon: str | None = Field(default=None, max_length=64)
-    planned_arrival_at: datetime | None = None
-    planned_departure_at: datetime | None = None
+    planned_arrival_at: AwareDatetime | None = None
+    planned_departure_at: AwareDatetime | None = None
     user_note: str | None = None
     budget_amount: Decimal | None = Field(default=None, ge=0)
     actual_amount: Decimal | None = Field(default=None, ge=0)

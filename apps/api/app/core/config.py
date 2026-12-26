@@ -24,6 +24,7 @@ from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from kortravelcommon.origins import normalize_origin
 from pydantic import (
     Field,
     PrivateAttr,
@@ -41,6 +42,7 @@ from app.core.m05_runtime_lease import (
     M05RuntimeLeaseVerifier,
 )
 
+AdminProxyProblem = Literal["missing", "invalid", "reused"]
 PinviEnvironment = Literal["development", "test", "smoke", "isolated", "staging", "production"]
 _STRICT_RESTORE_EXECUTOR_ENVIRONMENTS = frozenset({"staging", "production"})
 # 개발용 자리표시자 — `.local`은 Resend가 검증할 수 없어 실제 발송은 403이다(#720).
@@ -88,7 +90,7 @@ def _decode_canonical_reviewer_public_key(value: object) -> bytes | None:
         return None
     try:
         decoded = base64.urlsafe_b64decode(value + "=")
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if (
         len(decoded) != 32
@@ -108,7 +110,7 @@ def _runtime_container_id() -> str | None:
     for path in (Path("/proc/self/cgroup"), Path("/proc/1/cpuset")):
         try:
             matches = _CONTAINER_ID_RE.findall(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             continue
         if matches:
             return cast(str, matches[-1])
@@ -701,7 +703,9 @@ class Settings(BaseSettings):
     # 세션은 `pinvi_refresh_token_days` 미끄럼 만료가 먼저 걸리고, 어느 쪽도 이 상한을 넘지 못한다.
     # 0110의 `user_sessions.absolute_expires_at` 기본값(365일)이 이 상한의 최댓값이다.
     pinvi_remember_me_days: int = Field(default=365, ge=1, le=365)
-    pinvi_admin_session_ttl: int = 3600
+    # 관리 화면의 웹 서버가 관리 API를 부를 때 붙이는 내부 비밀. 없거나 잘못되면 API는 뜨고
+    # 관리 API만 503으로 닫힌다(`admin_proxy_problem`). 웹의 세션 서명 키와 다른 값을 쓴다.
+    pinvi_admin_proxy_secret: SecretStr = SecretStr("")
     pinvi_mcp_jwt_secret: str = Field(default="pinvi-local-mcp-secret-change-me", min_length=32)
     pinvi_mcp_token_default_days: int = 30
     pinvi_mcp_rate_limit_per_minute: int = 60
@@ -720,6 +724,8 @@ class Settings(BaseSettings):
     pinvi_email_verification_resend_cooldown_seconds: int = 60
     pinvi_web_base_url: str = "http://localhost:12805"
     pinvi_dagster_base_url: str = "http://localhost:12802"
+    # 관리자 Grafana 화면의 상태 확인 주소(서버에서만 사용). 화면의 iframe 주소와 다를 수 있다.
+    pinvi_grafana_health_url: str = "http://localhost:12205"
     # Admin Dagster 조회(`app/services/admin_etl.py`)를 좁히는 PinVi code location 이름.
     # 공유 Dagster webserver는 여러 테넌트의 location을 함께 싣는다. 기본값의 정본은
     # `apps/etl/workspace.yaml`의 `location_name`(= code-server가 싣는 모듈
@@ -807,6 +813,8 @@ class Settings(BaseSettings):
     pinvi_kor_travel_map_admin_actor: str = "pinvi-admin"
     # 관리자 Feature 목록·상세 GET만 허용하는 별도 서비스 자격. 다른 token fallback 금지.
     pinvi_kor_travel_map_admin_features_read_token: SecretStr | None = None
+    # Map 장소 조사 전용 서비스 자격. 미설정 시 원장만 유지하고 전송을 중단한다.
+    pinvi_kor_travel_map_ai_research_token: SecretStr | None = None
     # 범용 Feature 요청 큐 write 전용 principal. admin/public/general service token fallback 금지.
     kor_travel_map_feature_request_token: SecretStr | None = None
     # canonical /v1/ops/datasets*·/v1/ops/pipeline* 전용 server principal.
@@ -840,31 +848,23 @@ class Settings(BaseSettings):
         le=200,
     )  # /v1/features/batch cap
     # Map 표면별 worker 내 동시 호출 상한(#621). 꽉 차면 기다리지 않고 `BULKHEAD_FULL`(공개 503)이다.
-    # 회로 범위(#702)와 같은 단위라 느린 viewport·transport·weather가 상세·검색·trip view의 자리를
-    # 가져가지 못한다. 축제 월별 조회는 별도 상수(4)를 그대로 쓴다. PostgreSQL을 읽는 표면(features·
-    # viewport·축제)의 합 10+4+4=18은 예전 공용 16과 비슷하게 둔다 — worker당 Map DB 부하가 크게 늘지 않게.
-    # transport·weather는 Map에서 Valkey 읽기라(명령당 µs) 자리를 오래 쥐지 않는다. 대신 한 요청의 내부
-    # 팬아웃(교통 레이어당 근처 조회 6 x 레이어 2 = 12, 날씨 해석 4 + 값 묶음 4 = 8)이 상한 2를 넘어 대기열
-    # 없는 상한에 바로 거부됐다(T-READ-PIN-01) — 팬아웃보다 큰 16을 기본으로 둔다. 회로는 그대로다.
-    # 16은 worker 하나에 무거운 교통 요청 하나 분량이다 — 같은 worker에서 둘이 겹치면 여전히 거부될 수
-    # 있다. 근본 수정은 레이어당 Map 호출 한 번(`near-batch`, T-READ-PIN-01 ③) 또는 상한 대기(②의 다)다.
-    pinvi_kor_travel_map_features_max_concurrency: int = Field(default=10, ge=1, le=64)
+    # 회로 범위(#702)와 같은 단위라 상세(features)·검색(search)·여행 묶음(trips)·viewport가
+    # 서로의 자리를 가져가지 못한다. 축제 월별 조회(4)와 공개 목록(2)은 별도 상수를 쓴다. PostgreSQL을 읽는 표면(상세·검색·
+    # 여행 묶음·viewport·축제·목록)의 합은 6+4+4+4+4+2=24다 — worker당 Map DB 부하가 크게 늘지 않게. 상세 카드의 선택
+    # 정보(areas)는 기본이 꺼짐이라 뺐다. 켜면 features와 같은 수(6)가 더해진다.
+    pinvi_kor_travel_map_features_max_concurrency: int = Field(default=6, ge=1, le=64)
+    pinvi_kor_travel_map_search_max_concurrency: int = Field(default=4, ge=1, le=64)
+    pinvi_kor_travel_map_trips_max_concurrency: int = Field(default=4, ge=1, le=64)
     pinvi_kor_travel_map_viewport_max_concurrency: int = Field(default=4, ge=1, le=64)
+    # 이전 환경 이름을 보존한다. Transport 전용 상태 조회 회로에만 적용한다.
     pinvi_kor_travel_map_transport_max_concurrency: int = Field(default=16, ge=1, le=64)
-    pinvi_kor_travel_map_weather_max_concurrency: int = Field(default=16, ge=1, le=64)
     # 장소 상세 출처 이미지 중 공공누리 유형 **미확인** 국가유산 이미지(Map `visitor_info.unverified_images`,
     # Map ADR-126 개정)를 보일지. 기본 true는 소유자 결정(2026-11-29 "테스트용이니 이미지까지 담아")이고
     # **내부 테스트 단계 한정**이다. 정식 공개 전 국가유산청 회신(imageNuri 코드표·원본 URL 직접 표시 허용)이 없으면
     # false로 내린다 — 코드 수정 없이 그 이미지가 상세 카드에서 빠진다(소개문·확인된 공공누리 이미지는 그대로).
     pinvi_unverified_heritage_images_enabled: bool = True
-    # ADR-076 — 지도 transport 레이어(주유소·휴게소·고속도로 돌발·공항)를 Map
-    # `/v1/service/transport/*`(service token 필요)로 읽는다. off(기본)면 `/transport/status`가
-    # `enabled=false`를 주고 Map을 부르지 않는다 — 클라이언트는 레이어 컨트롤을 숨긴다.
+    # 기존 배포 플래그의 이름과 기본값을 유지한다. 조회에는 Transport 전용 인증만 사용한다.
     pinvi_kor_travel_map_transport_enabled: bool = False
-    # ADR-077 — weather 카드·trip weather·지도 weather marker의 관측·예보를 Map
-    # `/v1/service/weather/*`(service token 필요, Map ADR-114 W7)로 읽는다. off(기본)면 지금처럼
-    # kor-travel-weather를 직접 부르고 Map weather 표면은 부르지 않는다. 특보는 켜도 weather 직접 경로다.
-    pinvi_kor_travel_map_weather_enabled: bool = False
     # 장소 상세 카드의 "○○국립공원 안 / ○○ 보호지역 안" — Map `GET /v1/features/{id}/containing-areas`.
     # off(기본)면 Map을 부르지 않고 빈 목록이다. Map이 국립공원 경계를 재적재(3 km 버퍼 → 실제 경계,
     # 2026-11-27)한 **뒤에** 켠다 — 그 전엔 버퍼 면이 은평·도봉 시가지까지 "북한산 안"으로 답한다.
@@ -878,18 +878,6 @@ class Settings(BaseSettings):
     # 오매칭·라이선스 표시 문제가 보이면 코드 수정 없이 env만 내린다). 운영은 Manager compose pinvi-api
     # `environment`에 배선해야 env가 닿는다(kor-travel-docker-manager 짝 PR — ADR-082 결정 6).
     pinvi_wikipedia_enabled: bool = True
-    # Map weather 호출 한 번의 read·connect 상한과 카드·marker 요청 하나의 전체 예산(초). Map이 죽었을 때 빨리
-    # 실패하도록 Map 공용 timeout(5초)보다 짧다. trip view는 기존 view 예산(10초)을 그대로 쓴다.
-    pinvi_kor_travel_map_weather_timeout_seconds: float = Field(
-        default=3.0, gt=0, allow_inf_nan=False
-    )
-    pinvi_kor_travel_map_weather_connect_timeout_seconds: float = Field(
-        default=1.0, gt=0, allow_inf_nan=False
-    )
-    pinvi_kor_travel_map_weather_request_budget_seconds: float = Field(
-        default=5.0, gt=0, allow_inf_nan=False
-    )
-
     # cache target generation/outbox paired worker (ADR-058). false여도 DB projection은 계속된다.
     pinvi_kor_travel_map_cache_target_sync_enabled: bool = False
     pinvi_kor_travel_map_cache_target_command_token: SecretStr | None = None
@@ -987,6 +975,14 @@ class Settings(BaseSettings):
     pinvi_kor_travel_transport_base_url: str = ""
     pinvi_kor_travel_transport_service_token: SecretStr | None = None
 
+    # kor-travel-forest 장소 조회(ADR-088). 숲·산 장소(휴양림, 수목원, 국립공원 시설과 탐방로, 등산로)를 서버가 직접 읽는다.
+    # 둘 중 하나라도 비면 꺼지고 지금까지처럼 Map만 쓴다. 토큰은 서버에만 둔다.
+    pinvi_kor_travel_forest_base_url: str = ""
+    pinvi_kor_travel_forest_service_token: SecretStr | None = None
+    # 등산로·휴양림·야영장·대피소·수목원 상세의 산사태 예보. 끄면 forest와 geo를 부르지 않고 화면에도 나오지 않는다.
+    # forest의 산사태 첫 수집이 성공한 뒤 켠다(`docs/integrations/kor-travel-forest.md` 6절).
+    pinvi_landslide_notice_enabled: bool = False
+
     # kor-travel-weather 공개 REST (날씨, ADR-068) —
     # `docs/integrations/kor-travel-weather.md`. 공개 read는 인증 헤더가 없다.
     # T-362/T-363/T-364의 flag는 T-365(2026-09-18)에서 기본값 on 검증 후 구
@@ -995,10 +991,7 @@ class Settings(BaseSettings):
     # 기본값 `localhost:14101`은 개발용(weather standalone compose)이다. 운영 값은 Manager
     # compose가 pinvi-api 블록에 주입한다(ADR-074; 2026-10-15 odroid `192.168.1.13:12201`).
     pinvi_kor_travel_weather_base_url: str = "http://localhost:14101"
-    # ADR-086 — 사용자가 열어서 보는 장소 날씨 상세(예보 팝업·"+N" 펼침·지난 날의 아침/점심/저녁·관리자
-    # weather-values)를 위 base URL의 token 보호 표면 `/v1/service/weather/*`(weather ADR-107)에서 직접 읽는다.
-    # 비면(기본) 기능이 꺼지고 상세는 지금처럼 Map·공개 weather 경로를 읽는다. 늘 보이는 기본 화면은 켜도 Map이다.
-    # 토큰은 서버에만 둔다(브라우저·앱에 싣지 않는다). 운영 값은 Manager compose가 pinvi-api 블록에 넣는다.
+    # 좌표 해석과 모든 화면의 날씨는 Weather 서비스 인증을 사용한다.
     pinvi_kor_travel_weather_service_token: SecretStr | None = None
     pinvi_kor_travel_weather_timeout_seconds: float = 10.0
     # connect만 따로 짧게 둔다(ADR-074 결정 4(a), `kor-travel-weather.md` §8.3 "대응") — 피호출자가
@@ -1011,31 +1004,13 @@ class Settings(BaseSettings):
     # 직접 경로의 사용자 카드와 관리자 진단 예산을 분리한다(#621).
     pinvi_kor_travel_weather_request_budget_seconds: float = Field(default=4.0, gt=0, le=60)
     pinvi_kor_travel_weather_admin_request_budget_seconds: float = Field(default=10.0, gt=0, le=60)
-    # #621 weather `/markers`(현재값+특보) 결과의 프로세스 캐시. 키는 정규화한 location 집합이다(PinVi는
-    # `kind`를 보내지 않는다). 성공만 담고 TTL 0이면 끈다. 항목 수와 담긴 location 수 합으로 메모리를 묶는다
-    # (지점당 ~2 KB). 공유 조회는 요청 예산과 별개인 자기 예산으로 끝까지 가서 캐시를 채운다.
-    pinvi_kor_travel_weather_markers_cache_ttl_seconds: float = Field(
-        default=90.0, ge=0, le=600, allow_inf_nan=False
-    )
-    pinvi_kor_travel_weather_markers_cache_max_entries: int = Field(default=512, ge=1, le=100_000)
-    pinvi_kor_travel_weather_markers_cache_max_locations: int = Field(
-        default=20_000, ge=1, le=1_000_000
-    )
-    pinvi_kor_travel_weather_markers_fetch_budget_seconds: float = Field(
-        default=8.0, gt=0, le=60, allow_inf_nan=False
-    )
     # #621 trip view(소유자·공유 view)가 weather를 기다리는 전체 예산. 넘기면 weather만 `unavailable`이고
     # view의 나머지는 그대로 응답한다. Map 경로에서 특보(`/markers`)만 늦으면 특보 없이 Map 값으로 응답한다
     # (특보 실패와 같은 규칙) — 늦은 특보 조회는 뒤에서 끝나 markers 캐시를 채운다.
     pinvi_trip_view_weather_budget_seconds: float = Field(
         default=1.5, gt=0, le=60, allow_inf_nan=False
     )
-    # T-368. 기본값 off. on이면 `GET /weather/markers-in-bounds`가 지도 weather
-    # marker를 `kor-travel-weather`의 `/nearby`로 직접 조회해 노출한다 — `kor-travel-map`을
-    # 전혀 거치지 않는다(위 세 flag의 "완전 분리"를 지도 marker 표면까지 확장, T-363과
-    # 같은 원칙). 이 flag가 off거나 `weather_client`가 없으면 항상 빈 목록을 돌려준다
-    # (지금 운영 중인 in-bounds 기본 kind(`services/feature_selection.py` `DEFAULT_IN_BOUNDS_KINDS`)가 `weather`를 제외해 마커가 애초에 하나도
-    # 안 보이는 것과 관측상 동일 — 새 기능이 켜지기 전까지 사용자 경험 변화가 없다).
+    # 지도 마커를 켜면 서비스 인증으로 영역 관측을 읽는다.
     pinvi_kor_travel_weather_map_markers_enabled: bool = False
 
     # VWorld 지도 키 (ADR-043/048) — 웹은 빌드타임 NEXT_PUBLIC_VWORLD_API_KEY를 쓰지만,
@@ -1048,6 +1023,8 @@ class Settings(BaseSettings):
     # Telegram Bot 알림 (T-106) — `docs/integrations/telegram.md`.
     # bot token 원본은 DB 저장 X(§1), 로그는 mask_token으로만(§9).
     pinvi_telegram_planner_key: str = ""
+    # 키를 바꾸는 동안 함께 받을 다음 키. 순서는 docs/integrations/telegram.md에 있다.
+    pinvi_telegram_planner_key_next: str = ""
     # 한 planner 호출의 사용자 처리 시간 예산. Dagster 호출 timeout(300초)보다 충분히 짧게 둔다.
     # 예산을 넘기면 남은 사용자는 다음 tick으로 넘기고, 오래 기다린 사용자부터 다시 시작한다.
     # planner tick은 5분마다라(2026-12-12, 예전 매분 60초) 같은 순환 속도를 위해 240초다.
@@ -1096,6 +1073,8 @@ class Settings(BaseSettings):
     # 동의·철회 기록과 정보주체 권리 요청(DSR) 기록은 3년(36개월).
     pinvi_consent_record_retention_months: int = Field(default=36, ge=1, le=240)
     pinvi_dsr_record_retention_months: int = Field(default=36, ge=1, le=240)
+    # 관리자 로그인 기록은 1년(소유자 결정 2026-12-24). 처리방침이 접근 기록을 "1년 이상" 둔다고 했으므로 12 미만은 거부한다.
+    pinvi_admin_auth_event_retention_months: int = Field(default=12, ge=12, le=240)
     # 위치정보 이용·제공사실 확인자료. 위치정보법 제16조 제2항이 "6개월 이상"을 요구하므로 6 미만은 거부한다.
     pinvi_location_log_purge_months: int = Field(default=6, ge=6, le=120)
 
@@ -1108,6 +1087,9 @@ class Settings(BaseSettings):
     pinvi_cors_allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:12805", "http://127.0.0.1:12805"]
     )
+    # 따로 연 관리 화면의 주소(docs/architecture/admin-login.md §8). 이 출처에는 파일 올리기만 허용한다.
+    # `pinvi_cors_allowed_origins`에는 넣지 않는다. 비우면 관리 화면은 일반 웹의 주소에서 열린다.
+    pinvi_admin_web_origin: str = ""
 
     # Geofencing (ADR-018) — 기본은 비활성, 운영에서 3차 fallback으로 활성.
     pinvi_geofence_enabled: bool = False
@@ -1123,6 +1105,8 @@ class Settings(BaseSettings):
         default_factory=lambda: [
             "/health",
             "/health/db",
+            "/readyz",
+            "/version",
             "/metrics",
             "/docs",
             "/redoc",
@@ -1152,6 +1136,9 @@ class Settings(BaseSettings):
         return value
 
     pinvi_rate_limit_auth_per_minute: int = 5
+    # 비밀번호 로그인(웹·앱) — IP별 시도 수와, 이메일별로 10분 동안 틀린 횟수. 계정은 잠그지 않는다.
+    pinvi_rate_limit_login_ip_per_minute: int = Field(default=30, ge=1)
+    pinvi_rate_limit_login_email_failures: int = Field(default=60, ge=1)
     pinvi_rate_limit_oauth_per_minute: int = 10
     pinvi_rate_limit_storage_upload_per_minute: int = 30
     pinvi_rate_limit_feature_search_per_minute: int = 60
@@ -1163,6 +1150,8 @@ class Settings(BaseSettings):
         default_factory=lambda: [
             "/health",
             "/health/db",
+            "/readyz",
+            "/version",
             "/metrics",
             "/docs",
             "/redoc",
@@ -1196,8 +1185,10 @@ class Settings(BaseSettings):
     # Prometheus metrics (Sprint 5 observability)
     pinvi_prometheus_metrics_enabled: bool = True
     pinvi_prometheus_metrics_path: str = "/metrics"
+    # 지표를 읽는 쪽이 보내는 Bearer 토큰(공백 없는 ASCII 32자 이상). 다른 비밀과 같은 값을 쓰지 않는다.
+    pinvi_metrics_token: SecretStr = SecretStr("")
     pinvi_prometheus_exclude_paths: list[str] = Field(
-        default_factory=lambda: ["/health", "/health/db", "/metrics"]
+        default_factory=lambda: ["/health", "/health/db", "/readyz", "/metrics"]
     )
 
     # 공용 운영 콘솔 관측 기록(common ops console §9, T-OPS-CONSOLE) — `ops_console` 스키마.
@@ -1253,17 +1244,6 @@ class Settings(BaseSettings):
 
     # Feature flag
     pinvi_enable_seed: bool = False
-
-    @model_validator(mode="after")
-    def _validate_map_weather_requires_service_token(self) -> Self:
-        """weather Map 경유(ADR-077)는 service token 없이는 동작할 수 없다 — 켜 놓고 조용히 빈 카드가 되지 않게."""
-        if self.pinvi_kor_travel_map_weather_enabled and not (
-            self.pinvi_kor_travel_map_service_token.strip()
-        ):
-            raise ValueError(
-                "PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED=true requires PINVI_KOR_TRAVEL_MAP_SERVICE_TOKEN"
-            )
-        return self
 
     @model_validator(mode="after")
     def _validate_kor_travel_geo_api_key(self) -> Self:
@@ -1358,6 +1338,41 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_kor_travel_forest_service_token(self) -> Self:
+        """forest 장소 조회 설정 검증(ADR-088). transport token과 같은 규칙이다."""
+        base_url = self.pinvi_kor_travel_forest_base_url.strip()
+        if base_url and not base_url.lower().startswith(("http://", "https://")):
+            raise ValueError("PINVI_KOR_TRAVEL_FOREST_BASE_URL must start with http:// or https://")
+        if self.pinvi_kor_travel_forest_service_token is None:
+            return self
+        token = self.pinvi_kor_travel_forest_service_token.get_secret_value().strip()
+        if not token:
+            return self
+        if not re.fullmatch(r"[!-~]{32,512}", token):
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN must be 32-512 printable characters"
+            )
+        others = {
+            self.pinvi_kor_travel_map_service_token.strip(),
+            self.pinvi_kor_travel_map_admin_service_token.strip(),
+            self.pinvi_vworld_api_key.strip(),
+            *(
+                secret.get_secret_value().strip()
+                for secret in (
+                    self.pinvi_kor_travel_geo_api_key,
+                    self.pinvi_kor_travel_transport_service_token,
+                    self.pinvi_kor_travel_weather_service_token,
+                )
+                if secret is not None
+            ),
+        }
+        if token in others:
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN must differ from other service credentials"
+            )
+        return self
+
+    @model_validator(mode="after")
     def validate_restore_executor_boundary(self) -> Self:
         """운영 API에는 schema-swap 실행 권한을 주지 않는다."""
 
@@ -1387,17 +1402,12 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def validate_admin_features_read_token(self) -> Self:
-        """관리자 Feature 읽기 자격은 선택 설정이지만 설정하면 독립된 강한 값이어야 한다."""
+    def validate_map_feature_credentials(self) -> Self:
+        """관리자 Feature 읽기와 장소 조사 쓰기 자격은 다른 자격과 분리한다."""
         secret = self.pinvi_kor_travel_map_admin_features_read_token
-        if secret is None:
+        research = self.pinvi_kor_travel_map_ai_research_token
+        if secret is None and research is None:
             return self
-        token = secret.get_secret_value()
-        if len(token) < 32 or any(character.isspace() for character in token):
-            raise ValueError(
-                "PINVI_KOR_TRAVEL_MAP_ADMIN_FEATURES_READ_TOKEN must contain "
-                "at least 32 characters without whitespace"
-            )
         credentials = (
             self.pinvi_kor_travel_map_service_token,
             self.pinvi_kor_travel_map_admin_service_token,
@@ -1418,14 +1428,41 @@ class Settings(BaseSettings):
             self.pinvi_kor_travel_map_cache_target_restore_fence_token,
             self.pinvi_kor_travel_map_cache_target_recovery_token,
         )
-        if any(
-            token == (value.get_secret_value() if isinstance(value, SecretStr) else value.strip())
+        other = {
+            value.get_secret_value() if isinstance(value, SecretStr) else value.strip()
             for value in credentials
             if value is not None
-        ):
-            raise ValueError(
-                "admin features read token must not reuse another trust-boundary credential"
+        }
+        if secret is not None:
+            token = secret.get_secret_value()
+            if len(token) < 32 or any(character.isspace() for character in token):
+                raise ValueError(
+                    "PINVI_KOR_TRAVEL_MAP_ADMIN_FEATURES_READ_TOKEN must contain "
+                    "at least 32 characters without whitespace"
+                )
+            if token in other:
+                raise ValueError(
+                    "admin features read token must not reuse another trust-boundary credential"
+                )
+            other.add(token)
+        if research is not None:
+            other.update(
+                service.get_secret_value().strip()
+                for service in (
+                    self.pinvi_kor_travel_transport_service_token,
+                    self.pinvi_kor_travel_weather_service_token,
+                    self.pinvi_kor_travel_forest_service_token,
+                )
+                if service is not None
             )
+            token = research.get_secret_value()
+            if not re.fullmatch(r"[!-~]{32,512}", token) or token in other:
+                raise ValueError("Map 장소 조사에는 별도 서비스 자격이 필요합니다.")
+            if self.pinvi_environment == "production":
+                _validate_production_map_root_url(
+                    self.pinvi_kor_travel_map_api_base_url,
+                    env_name="PINVI_KOR_TRAVEL_MAP_API_BASE_URL",
+                )
         return self
 
     @model_validator(mode="after")
@@ -1611,6 +1648,7 @@ class Settings(BaseSettings):
         return self
 
     @field_validator(
+        "pinvi_kor_travel_map_ai_research_token",
         "pinvi_kor_travel_map_admin_features_read_token",
         "pinvi_kor_travel_map_curation_snapshot_token",
         "pinvi_kor_travel_map_curation_cutover_mapping_token",
@@ -1639,6 +1677,23 @@ class Settings(BaseSettings):
             return None
         return value
 
+    def admin_proxy_problem(self) -> AdminProxyProblem | None:
+        """관리 API를 열 수 없는 이유. 값은 담지 않는다. 관리자 설정 때문에 일반 사용자까지 막지 않게 시작은 막지 않는다."""
+        secret = self.pinvi_admin_proxy_secret.get_secret_value()
+        if not secret.strip():
+            return "missing"
+        if not re.fullmatch(r"[!-~]{32,512}", secret):
+            return "invalid"
+        for name in type(self).model_fields:
+            if name == "pinvi_admin_proxy_secret":
+                continue
+            value = getattr(self, name)
+            if isinstance(value, SecretStr):
+                value = value.get_secret_value()
+            if isinstance(value, str) and value.strip() == secret:
+                return "reused"
+        return None
+
     @field_validator("pinvi_resend_from_email", mode="before")
     @classmethod
     def _empty_resend_from_email_is_default(cls, value: object) -> object:
@@ -1656,6 +1711,16 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().rstrip("/")
         return value
+
+    @field_validator("pinvi_admin_web_origin")
+    @classmethod
+    def _admin_web_origin_is_an_origin(cls, value: str) -> str:
+        """브라우저의 `Origin`과 글자 그대로 비교한다. 경로나 끝의 `/`가 있으면 맞지 않으므로 거절한다."""
+
+        origin = value.strip()
+        if origin and normalize_origin(origin, http="allow") != origin:
+            raise ValueError("PINVI_ADMIN_WEB_ORIGIN must be an http(s) origin without a path")
+        return origin
 
     @field_validator("pinvi_dagster_location_name")
     @classmethod
@@ -1829,7 +1894,7 @@ class Settings(BaseSettings):
                 ):
                     raise OSError("activation receipt path permissions are invalid")
                 receipt_secret = SecretStr(receipt_path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 _raise_redacted_settings_error(
                     "M05 activation receipt mounted path is not a secure regular file"
                 )
@@ -1973,7 +2038,7 @@ class Settings(BaseSettings):
                     sort_keys=True,
                 ).encode("utf-8"),
             )
-        except (InvalidSignature, ValueError, TypeError):
+        except InvalidSignature, ValueError, TypeError:
             _raise_redacted_settings_error("M05 activation receipt signature is invalid")
 
         if type(payload["version"]) is not int or payload["version"] != 2:
@@ -2400,7 +2465,7 @@ class Settings(BaseSettings):
                 raise OSError("runtime attestation permissions are invalid")
             raw = path.read_bytes()
             envelope = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, _DuplicateJsonKeyError):
+        except OSError, UnicodeDecodeError, json.JSONDecodeError, _DuplicateJsonKeyError:
             _raise_redacted_settings_error(
                 "PINVI_M05_RUNTIME_ATTESTATION_PATH is not a secure valid JSON file"
             )
@@ -2418,7 +2483,7 @@ class Settings(BaseSettings):
                 runtime_signature,
                 _canonical_json(runtime_payload),
             )
-        except (InvalidSignature, ValueError, TypeError):
+        except InvalidSignature, ValueError, TypeError:
             _raise_redacted_settings_error("M05 runtime attestation signature is invalid")
         expected_fields = {
             "activation_generation",
@@ -2598,7 +2663,7 @@ class Settings(BaseSettings):
                 max_lifetime_seconds=self.pinvi_m05_runtime_lease_max_lifetime_seconds,
             )
             verifier.validate()
-        except (M05RuntimeLeaseError, OSError, TypeError, ValueError):
+        except M05RuntimeLeaseError, OSError, TypeError, ValueError:
             _raise_redacted_settings_error(
                 "M05 runtime lease is absent, expired, or not bound to the active pair"
             )
@@ -2695,9 +2760,9 @@ class Settings(BaseSettings):
             durable_history_lines = durable_history_path.read_text(encoding="utf-8").splitlines()
             durable_anchor_stat = durable_anchor_path.stat()
             durable_anchor_lines = durable_anchor_path.read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             _raise_redacted_settings_error("M05 activation ledger files are unreadable")
-        except (json.JSONDecodeError, _DuplicateJsonKeyError):
+        except json.JSONDecodeError, _DuplicateJsonKeyError:
             _raise_redacted_settings_error("M05 activation high-watermark is invalid JSON")
         if (
             stat.S_IMODE(ledger_stat.st_mode) != 0o600
@@ -2771,7 +2836,7 @@ class Settings(BaseSettings):
         for line in durable_history_lines:
             try:
                 history_value = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
-            except (json.JSONDecodeError, _DuplicateJsonKeyError):
+            except json.JSONDecodeError, _DuplicateJsonKeyError:
                 _raise_redacted_settings_error(
                     "M05 activation durable history contains invalid JSON"
                 )
@@ -2815,7 +2880,7 @@ class Settings(BaseSettings):
         for line in durable_anchor_lines:
             try:
                 anchor_value = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
-            except (json.JSONDecodeError, _DuplicateJsonKeyError):
+            except json.JSONDecodeError, _DuplicateJsonKeyError:
                 _raise_redacted_settings_error(
                     "M05 activation durable anchor contains invalid JSON"
                 )
@@ -2860,7 +2925,7 @@ class Settings(BaseSettings):
         for line in ledger_lines:
             try:
                 record = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
-            except (json.JSONDecodeError, _DuplicateJsonKeyError):
+            except json.JSONDecodeError, _DuplicateJsonKeyError:
                 _raise_redacted_settings_error(
                     "M05 activation receipt ledger contains invalid JSON"
                 )
@@ -2979,7 +3044,7 @@ def _decode_base64url(value: object, *, expected_length: int) -> bytes | None:
         return None
     try:
         decoded = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if len(decoded) != expected_length or _base64url(decoded) != value:
         return None

@@ -10,8 +10,10 @@ type MarkerProps = ComponentProps<typeof Marker>;
 const LABEL_HALO =
   '-1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff, 0 0 3px #fff, 0 0 3px #fff';
 
-export interface CirclePlaceMarkerProps
-  extends Omit<MarkerProps, 'children' | 'anchor' | 'offset' | 'color'> {
+export interface CirclePlaceMarkerProps extends Omit<
+  MarkerProps,
+  'children' | 'anchor' | 'offset' | 'color'
+> {
   /** 원 채움색(hex). */
   color: string;
   /** 원 지름(px). 원의 중심이 좌표다. */
@@ -22,6 +24,29 @@ export interface CirclePlaceMarkerProps
   label?: string;
   /** 라벨 옆 현재 날씨 아이콘의 출처(이미 받은 카드). 날씨를 모르면 아이콘은 그리지 않는다. */
   weather?: PlaceWeatherSource | null;
+}
+
+/** 장소 마커의 흰 테두리 원. 휴게소 묶음도 같은 그림을 쓴다. */
+export function PlaceMarkerDot({
+  color,
+  size,
+  icon,
+}: Pick<CirclePlaceMarkerProps, 'color' | 'size' | 'icon'>) {
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center rounded-full"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: color,
+        border: `${Math.max(1.5, Math.round(size / 11))}px solid #fff`,
+        boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
+      }}
+      data-testid="circle-place-marker-dot"
+    >
+      {icon}
+    </span>
+  );
 }
 
 /**
@@ -39,7 +64,6 @@ export function CirclePlaceMarker({
   weather,
   ...markerProps
 }: CirclePlaceMarkerProps) {
-  const border = Math.max(1.5, Math.round(size / 11));
   return (
     <Marker {...markerProps} anchor="left" offset={[-size / 2, 0]}>
       <div
@@ -47,19 +71,7 @@ export function CirclePlaceMarker({
         style={{ height: size, gap: 4 }}
         data-testid="circle-place-marker"
       >
-        <span
-          className="flex shrink-0 items-center justify-center rounded-full"
-          style={{
-            width: size,
-            height: size,
-            backgroundColor: color,
-            border: `${border}px solid #fff`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
-          }}
-          data-testid="circle-place-marker-dot"
-        >
-          {icon}
-        </span>
+        <PlaceMarkerDot color={color} size={size} icon={icon} />
         {(label || weather) && (
           <span
             className="flex max-w-[10.5rem] items-center gap-0.5"

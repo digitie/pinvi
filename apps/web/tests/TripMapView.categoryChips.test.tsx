@@ -14,6 +14,8 @@ type InBoundsParams = {
 };
 
 const h = vi.hoisted(() => ({
+  /** 상세 부품이 마지막으로 받은 `labeledClose`. */
+  labeledClose: {} as Record<string, boolean | undefined>,
   map: null as unknown,
   onMoveEnd: null as ((event: unknown) => void) | null,
   requests: [] as InBoundsParams[],
@@ -29,6 +31,8 @@ const h = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   /** 있으면 in-bounds가 이 오류로 실패한다. */
   fail: null as Error | null,
+  /** 응답에 더할 값(`degraded_sources`·`truncated`). */
+  extra: {} as Record<string, unknown>,
   transport: {
     visible: true,
     enabled: new Set<string>(),
@@ -70,7 +74,11 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
         properties: { cluster: true, cluster_id: 5, point_count: points.length },
         geometry: { type: 'Point', coordinates: [127.0, 37.5] },
       };
-      return <>{renderCluster(merged, points.length, { getClusterExpansionZoom: () => 15 })}</>;
+      const index = {
+        getClusterExpansionZoom: () => 15,
+        getLeaves: () => points.map((point) => ({ properties: point })),
+      };
+      return <>{renderCluster(merged, points.length, index)}</>;
     }
     return (
       <>
@@ -110,7 +118,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     zIndex?: number;
     onClick?: () => void;
   }) => (
-    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`${count}개 위치 묶음 펼치기`}
+      data-z={zIndex}
+      onClick={onClick}
+    />
   ),
   MakiMarker: ({
     ariaLabel,
@@ -135,19 +148,48 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   UserLocationMarker: () => null,
 }));
 vi.mock('@/components/map/CirclePlaceMarker', () => ({
-  CirclePlaceMarker: ({ ariaLabel, onClick }: { ariaLabel: string; onClick?: () => void }) => (
-    <button type="button" aria-label={`마커 ${ariaLabel}`} onClick={onClick} />
+  CirclePlaceMarker: ({
+    ariaLabel,
+    label,
+    selected,
+    onClick,
+  }: {
+    ariaLabel: string;
+    label?: string;
+    selected?: boolean;
+    onClick?: () => void;
+  }) => (
+    <button
+      type="button"
+      aria-label={`마커 ${ariaLabel}`}
+      data-label={label}
+      data-selected={selected}
+      onClick={onClick}
+    />
   ),
+  PlaceMarkerDot: () => <span data-testid="mock-place-dot" />,
 }));
 vi.mock('@/components/map/MakiIcon', () => ({ MakiIcon: () => null }));
 vi.mock('@/components/map/PlaceWeatherGlyph', () => ({ usePlaceWeather: () => null }));
 vi.mock('@/components/map/TransportMarkers', () => ({
-  TransportMarkers: () => null,
+  TransportMarkers: ({ onSelect }: { onSelect: (target: unknown) => void }) => (
+    <button type="button" data-testid="transport-probe" onClick={() => onSelect({})}>
+      교통 상세
+    </button>
+  ),
   TransportMarkerLegend: () => null,
 }));
-vi.mock('@/components/map/TransportDetailDialog', () => ({ TransportDetailDialog: () => null }));
+vi.mock('@/components/map/TransportDetailDialog', () => ({
+  TransportDetailDialog: (props: { labeledClose?: boolean }) => {
+    h.labeledClose.TransportDetailDialog = props.labeledClose;
+    return null;
+  },
+}));
 vi.mock('@/components/map/FeatureDetailModalController', () => ({
-  FeatureDetailModalController: () => null,
+  FeatureDetailModalController: (props: { labeledClose?: boolean }) => {
+    h.labeledClose.FeatureDetailModalController = props.labeledClose;
+    return null;
+  },
 }));
 vi.mock('@/components/map/MyLocationControl', () => ({
   useMyLocationControl: () => ({
@@ -184,7 +226,6 @@ vi.mock('@/lib/useFeatureDetailCard', () => ({
   useFeatureDetailCard: () => ({ card: null, loading: false, error: null }),
 }));
 vi.mock('@/lib/useFeatureWeather', () => ({ useFeatureWeather: () => null }));
-vi.mock('@/lib/useCloseOnMapDrag', () => ({ useCloseOnMapDrag: () => {} }));
 vi.mock('@/lib/popupClearance', () => ({ usePopupClearOfOverlays: () => {} }));
 vi.mock('@pinvi/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@pinvi/api-client')>();
@@ -195,7 +236,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
         h.requests.push({
           limit: params.limit,
           ...(params.kinds ? { kinds: [...params.kinds] } : {}),
-          ...(params.categoryGroups ? { categoryGroups: [...params.categoryGroups] } : {}),
+          ...(params.categoryGroups?.length ? { categoryGroups: [...params.categoryGroups] } : {}),
         });
         if (h.gate) await h.gate;
         if (h.fail) throw h.fail;
@@ -205,6 +246,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
           cluster_unit: 'individual',
           zoom: 12,
           bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
+          ...h.extra,
         };
       },
     }),
@@ -226,12 +268,14 @@ function fakeMap() {
       contains: ([lon, lat]: [number, number]) =>
         lon >= 126.9 && lon <= 127.1 && lat >= 37.4 && lat <= 37.6,
     }),
+    stop: vi.fn(),
     once: vi.fn(),
     getContainer: () => container,
     getCanvas: () => document.createElement('canvas'),
     resize: vi.fn(),
     fitBounds: vi.fn(),
     flyTo: vi.fn(),
+    easeTo: vi.fn(),
     project: () => ({ x: 0, y: 0 }),
     on: vi.fn(),
     off: vi.fn(),
@@ -240,6 +284,7 @@ function fakeMap() {
 
 const POI = {
   poiId: 'poi-1',
+  featureId: 'f-poi',
   dayIndex: 1,
   title: '여행 장소',
   lon: 127,
@@ -300,7 +345,7 @@ async function renderSettled(props: Partial<Parameters<typeof TripMapView>[0]> =
     <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} {...props} />,
   );
   await waitFor(() => expect(h.requests).toHaveLength(1));
-  expect(h.requests[0]).toEqual({ limit: 300 });
+  expect(h.requests[0]).toEqual({ limit: 2000 });
   return view;
 }
 
@@ -322,6 +367,7 @@ beforeEach(() => {
   h.serverLayer = [];
   h.gate = null;
   h.fail = null;
+  h.extra = {};
   h.transport.visible = true;
   h.transport.enabled = new Set();
   h.transport.toggle = vi.fn();
@@ -366,6 +412,8 @@ describe('TripMapView 칩 줄 — 배치', () => {
     expect(screen.queryByTestId('map-layer-status')).toBeNull();
     fireEvent.click(screen.getByTestId('transport-layer-toggle-fuel_station'));
     expect(h.transport.toggle).toHaveBeenCalledWith('fuel_station');
+    // '전체'에서 켜면 교통만 남는다.
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
 
     h.transport.enabled = new Set(['fuel_station']);
     view.rerender(
@@ -378,25 +426,78 @@ describe('TripMapView 칩 줄 — 배치', () => {
     const card = screen.getByTestId('map-layer-status');
     expect(card).toHaveAttribute('data-map-fit-panel', '');
     expect(card).toHaveAttribute('data-map-overlay', '');
+
+    h.transport.enabled = new Set();
+    view.rerender(
+      <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} />,
+    );
+    // 교통 칩을 꺼도 빈 상태다 — 장소를 다시 부르지 않는다.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.requests).toHaveLength(1);
+    expect(await tap(kind('all'))).toEqual([{ limit: 2000 }]);
+  });
+
+  it("마지막 칩을 끄거나 눌린 '전체'를 누르면 장소만 비우고 여행 장소는 남긴다", async () => {
+    h.items = [RESTAURANT_FEATURE];
+    await renderSettled();
+    await waitFor(() => expect(legendIds()).toEqual(['f-restaurant']));
+    expect(await tap(kind('all'))).toEqual([]);
+    expect(screen.queryAllByTestId('trip-map-feature-style')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: '마커 여행 장소' })).toBeInTheDocument();
+    act(() => h.onMoveEnd?.({ target: h.map, originalEvent: new MouseEvent('mouseup') }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.requests).toHaveLength(1);
+
+    expect(await tap(group(RESTAURANT))).toEqual([{ limit: 2000, categoryGroups: [RESTAURANT] }]);
+    await waitFor(() => expect(legendIds()).toEqual(['f-restaurant']));
+    expect(await tap(group(RESTAURANT))).toEqual([]);
+    expect(screen.queryAllByTestId('trip-map-feature-style')).toHaveLength(0);
+    expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
+  });
+
+  it('줌 12에서 역만 고르면 조회하지 않고 확대하라고 알린다', async () => {
+    await renderSettled();
+    expect(await tap(group('06030300'))).toEqual([]);
+    expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
+      '지도를 확대하면 역이 보입니다',
+    );
+    expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
+  });
+
+  it('칩을 모두 꺼 둔 동안 바뀐 확대로 안내한다', async () => {
+    await renderSettled();
+    await tap(kind('all'));
+    const zoomTo = (zoom: number) => {
+      h.map = { ...fakeMap(), getZoom: () => zoom };
+      act(() => h.onMoveEnd?.({ target: h.map, originalEvent: new MouseEvent('mouseup') }));
+    };
+    const hint = () => screen.queryByText(/확대하면 역이 보입니다/);
+    zoomTo(15);
+    await tap(group('06030300'));
+    expect(hint()).toBeNull();
+    await tap(group('06030300'));
+    zoomTo(8);
+    await tap(group('06030300'));
+    expect(hint()).not.toBeNull();
   });
 });
 
 describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
   it('칩을 누르면 디바운스 없이 고른 kind·분류로 다시 부르고, 여행 장소 마커는 그대로다', async () => {
     await renderSettled();
-    expect(await tap(kind('event'))).toEqual([{ limit: 300, kinds: ['event'] }]);
+    expect(await tap(kind('event'))).toEqual([{ limit: 2000, kinds: ['event'] }]);
     expect(kind('event')).toHaveAttribute('aria-pressed', 'true');
     expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
     expect(await tap(group(RESTAURANT))).toEqual([
-      { limit: 300, kinds: ['event'], categoryGroups: [RESTAURANT] },
+      { limit: 2000, kinds: ['event'], categoryGroups: [RESTAURANT] },
     ]);
     // 여행 장소는 칩과 상관없다.
     expect(screen.getByRole('button', { name: '마커 여행 장소' })).toBeInTheDocument();
-    expect(
-      screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId),
-    ).toEqual(['poi-1']);
+    expect(screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId)).toEqual([
+      'poi-1',
+    ]);
 
-    expect(await tap(kind('all'))).toEqual([{ limit: 300 }]);
+    expect(await tap(kind('all'))).toEqual([{ limit: 2000 }]);
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -436,8 +537,10 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(screen.getByTestId('trip-map-features-loading')).toHaveTextContent('장소를 불러오는 중');
     h.items = [];
     await release();
-    await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
-    expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-loading')).toBeNull());
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 
   it('칩으로 거른 조회가 실패하면 오류 줄과 다시 불러오기를 보이고, 다시 누르면 같은 범위라도 다시 부른다', async () => {
@@ -454,22 +557,60 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     });
-    expect(h.requests.slice(before)).toEqual([{ limit: 300, kinds: ['event'] }]);
+    expect(h.requests.slice(before)).toEqual([{ limit: 2000, kinds: ['event'] }]);
     await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
   });
 
-  it('빈 결과는 지도에 그릴 장소로 센다 — 일정에 넣어 숨긴 장소만 왔으면 비었다고 알린다', async () => {
+  it('한 출처만 답하지 않으면 받은 장소를 남기고 알리며, 다시 시도하면 같은 범위도 다시 부른다', async () => {
+    h.items = [EVENT_FEATURE];
+    await renderSettled();
+    h.extra = { degraded_sources: ['features'] };
+    await tap(kind('event'));
+    await waitFor(() =>
+      expect(screen.getByTestId('trip-map-features-error')).toHaveTextContent(
+        '일부 장소를 불러오지 못했습니다.',
+      ),
+    );
+    expect(legendIds()).toEqual(['f-event']);
+    h.extra = { truncated: true, degraded_sources: [] };
+    expect(await tap(screen.getByRole('button', { name: '다시 시도' }))).toHaveLength(1);
+    // 개수만 줄인 응답은 알리지 않는다.
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
+    expect(legendIds()).toEqual(['f-event']);
+  });
+
+  it('한 출처가 빠진 응답은 기억하지 않아 같은 범위라도 다음 이동에서 다시 묻는다', async () => {
+    h.extra = { degraded_sources: ['features'] };
+    await renderSettled();
+    h.extra = {};
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await waitFor(() => expect(h.requests).toHaveLength(2));
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.requests).toHaveLength(2);
+  });
+
+  it('다른 번호로 담은 곳이면 그 번호를 대신하는 표시도 그리지 않는다', async () => {
+    h.items = [EVENT_FEATURE, { ...RESTAURANT_FEATURE, same_feature_ids: ['f-other', 'f-saved'] }];
+    await renderSettled({ hiddenFeatureIds: new Set(['f-saved']) });
+    await tap(kind('event'));
+    await waitFor(() => expect(legendIds()).toEqual(['f-event']));
+  });
+
+  it('일정에 넣어 숨긴 장소만 와도 빈 결과 안내를 띄우지 않는다', async () => {
     h.items = [EVENT_FEATURE];
     await renderSettled({ hiddenFeatureIds: new Set(['f-event']) });
     await tap(kind('event'));
-    await waitFor(() =>
-      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent('고른 분류(축제·행사)'),
-    );
+    expect(screen.queryAllByTestId('trip-map-feature-style')).toHaveLength(0);
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 
   it('잠깐 뜨는 줄(칩 안내·조회 상태)은 맞춤 패널(상태 카드)보다 아래에 있다 — 떠도 카드를 밀지 않는다', async () => {
     h.transport.enabled = new Set(['fuel_station']);
-    await renderSettled();
+    render(<TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} />);
+    expect(h.requests).toHaveLength(0);
     await tap(kind('place'));
     await tap(group(RESTAURANT));
     const card = screen.getByTestId('map-layer-status');
@@ -477,6 +618,19 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(card.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // 짧은 지도에서는 카드가 줄어들어 안에서 스크롤한다.
     expect(card).toHaveClass('min-h-0', 'shrink', 'overflow-y-auto');
+  });
+
+  it('교통 상세를 열면 저장 장소 미리보기도 해제한다', async () => {
+    const onSelectPoi = vi.fn();
+    await renderSettled({
+      selectedPoiId: POI.poiId,
+      poiPreview: { poi_id: POI.poiId, feature_id: 'saved' },
+      showSelectedPoiPopup: false,
+      onSelectPoi,
+    });
+    expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('transport-probe'));
+    expect(onSelectPoi).toHaveBeenCalledWith(null);
   });
 
   it('고른 장소 popup은 새 선택에 맞지 않으면 닫고, 맞으면 남긴다', async () => {
@@ -495,17 +649,18 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(screen.queryByTestId('mock-popup')).toBeNull();
   });
 
-  it('고른 분류에 결과가 없으면 그 이름과 회복 행동을 알린다 — 전체일 때는 조용하다', async () => {
+  it('빈 결과여도 분류 선택을 유지하고 전체로 돌아올 수 있다', async () => {
     await renderSettled();
-    expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
     await tap(kind('notice'));
-    await waitFor(() =>
-      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent(
-        "고른 분류(공지)의 장소가 없습니다 — '전체'를 누르거나",
-      ),
-    );
+    expect(kind('notice')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
     await tap(kind('all'));
-    expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 });
 
@@ -521,21 +676,26 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
   it('묶음만 온 범위는 비었다고 하지 않고 묶음 거품을 그린다', async () => {
     await renderSettled();
     h.clusters = CLUSTERS;
-    expect(await tap(group(REST_AREA))).toEqual([{ limit: 300, categoryGroups: [REST_AREA] }]);
+    expect(await tap(group(REST_AREA))).toEqual([{ limit: 2000, categoryGroups: [REST_AREA] }]);
     await waitFor(() =>
       expect(
         screen.getAllByTestId('trip-map-feature-cluster').map((el) => el.dataset.featureCount),
       ).toEqual(['4', '3']),
     );
     expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
-    // 개수는 hover 없이도 보이는 라벨로 준다(휴대폰).
-    expect(screen.getByRole('button', { name: '묶음 4곳 묶음 — 눌러 확대' })).toHaveTextContent(
-      '4곳',
+    // 휴게소만 센 묶음은 개수 대신 휴게소 아이콘이고, 개수는 접근 이름에 있다.
+    expect(
+      screen.getAllByTestId('mock-cluster-bubble').map((el) => el.getAttribute('aria-label')),
+    ).toEqual(['묶음 휴게소 4곳 — 눌러 확대', '묶음 휴게소 3곳 — 눌러 확대']);
+    expect(screen.getAllByTestId('rest-area-cluster')).toHaveLength(2);
+    // 다른 분류가 섞이면 개수를 보이는 라벨로 준다(휴대폰에는 hover가 없다).
+    await tap(group(RESTAURANT));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('mock-cluster-bubble').map((el) => el.textContent)).toEqual([
+        '4곳',
+        '3곳',
+      ]),
     );
-    expect(screen.getAllByTestId('mock-cluster-bubble').map((el) => el.textContent)).toEqual([
-      '4곳',
-      '3곳',
-    ]);
     // 서버 묶음은 장소 마커와 섞어 묶지 않고 공용 서버 묶음 층(반경 44)으로 간다.
     expect(h.clientClustered.filter((id) => id.startsWith('cluster:'))).toEqual([]);
     expect(h.serverLayer).toEqual(expect.arrayContaining(['cluster:41463', 'cluster:43150']));
@@ -555,14 +715,16 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     await waitFor(() => expect(screen.getAllByTestId('trip-map-feature-cluster')).toHaveLength(2));
   });
 
-  it('묶음 거품을 누르면 그 자리로 두 단계 확대한다', async () => {
+  it('묶음 거품을 누르면 그 자리로 세 단계 확대한다', async () => {
     await renderSettled();
     h.clusters = CLUSTERS;
     await tap(group(REST_AREA));
-    const bubble = await screen.findByRole('button', { name: '묶음 3곳 묶음 — 눌러 확대' });
-    fireEvent.click(bubble);
+    const bubble = await screen.findByRole('button', { name: '묶음 휴게소 3곳 — 눌러 확대' });
     const map = h.map as ReturnType<typeof fakeMap>;
-    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 14 });
+    map.flyTo.mockClear();
+    fireEvent.click(bubble);
+    expect(map.stop).toHaveBeenCalledBefore(map.flyTo);
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 15 });
   });
 
   it('칩을 바꾸면 낡은 묶음을 바로 내리고, 새 응답에도 장소·묶음이 없을 때만 비었다고 알린다', async () => {
@@ -575,7 +737,56 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     expect(screen.queryAllByTestId('trip-map-feature-cluster')).toHaveLength(0);
     h.clusters = [];
     await release();
-    await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-loading')).toBeNull());
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
+  });
+});
+
+describe('TripMapView — 상세에서 옮겨 간 역', () => {
+  const STATION = {
+    featureId: 'f-cityhall',
+    lineKey: null,
+    name: '시청',
+    lngLat: [127.01, 37.51] as [number, number],
+  };
+  const marker = (name: string) => screen.getAllByRole('button', { name: `마커 ${name}` });
+
+  it('칩을 모두 꺼도 이름과 함께 강조하고, 처음 고른 여행 장소의 강조는 푼다', async () => {
+    await renderSettled({ selectedPoiId: POI.poiId, visitedStation: STATION });
+    await tap(kind('all'));
+    const [station, ...rest] = marker('시청역');
+    expect(rest).toEqual([]);
+    expect(station).toHaveAttribute('data-label', '시청역');
+    expect(station).toHaveAttribute('data-selected', 'true');
+    expect(marker('여행 장소')[0]).toHaveAttribute('data-selected', 'false');
+  });
+
+  it('표식을 눌러 상세가 닫혀도 팝업이 열린 동안 표식이 남는다', async () => {
+    const view = await renderSettled({ visitedStation: STATION });
+    await tap(marker('시청역')[0]!);
+    view.rerender(
+      <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} />,
+    );
+    expect(marker('시청역')).toHaveLength(1);
+  });
+
+  it('목록에 있는 역은 두 번 그리지 않는다', async () => {
+    h.items = [
+      { ...RESTAURANT_FEATURE, feature_id: 'f-cityhall', name: '시청역', category: '06030200' },
+    ];
+    await renderSettled({ visitedStation: STATION });
+    await waitFor(() => expect(legendIds()).toEqual(['f-cityhall']));
+    expect(marker('시청역')).toHaveLength(1);
+    expect(marker('시청역')[0]).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('여행에 넣은 역이면 그 여행 장소를 강조한다', async () => {
+    await renderSettled({ visitedStation: { ...STATION, featureId: POI.featureId! } });
+    expect(screen.queryByRole('button', { name: '마커 시청역' })).toBeNull();
+    expect(marker('여행 장소')).toHaveLength(1);
+    expect(marker('여행 장소')[0]).toHaveAttribute('data-selected', 'true');
   });
 });
 
@@ -586,8 +797,10 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     await renderSettled();
     const bubble = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
     expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
-    fireEvent.click(bubble);
     const map = h.map as ReturnType<typeof fakeMap>;
+    map.flyTo.mockClear();
+    fireEvent.click(bubble);
+    expect(map.stop).toHaveBeenCalledBefore(map.flyTo);
     // 지금 줌 12 → +2는 14, 묶음이 풀리는 줌 15가 더 크다.
     expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.0, 37.5], zoom: 15 });
   });
@@ -596,11 +809,23 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     h.mergeClient = true;
     await renderSettled();
     const link = screen.getByRole('link', { name: '지도 표식 건너뛰기' });
-    const target = screen.getByTestId('map-marker-skip-target');
+    expect(link).toHaveAttribute('data-slot', 'map-marker-skip-link');
+    const target = screen.getByText('지도 표식 끝');
+    expect(target).toHaveAttribute('data-slot', 'map-marker-skip-target');
+    expect(target).toHaveAttribute('tabindex', '-1');
+    expect(link).toHaveAttribute('href', `#${encodeURIComponent(target.id)}`);
     const marker = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
     expect(link.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(link);
     expect(document.activeElement).toBe(target);
+  });
+
+  it('여행 지도는 장소와 교통 상세의 닫기를 글자 없이 둔다', async () => {
+    await renderSettled();
+    expect(h.labeledClose).toEqual({
+      FeatureDetailModalController: undefined,
+      TransportDetailDialog: undefined,
+    });
   });
 });

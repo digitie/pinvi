@@ -19,14 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.attachment import CuratedPlanAttachment
 from app.models.curated_plan import CuratedPlanPoi, CuratedTripPlan
-from app.models.user import User
 from app.services.rustfs_storage import InvalidStorageRefError, validate_attachment_storage_ref
-from app.services.storage_lifecycle import claim_attachment_upload
-from app.services.storage_policy import (
-    attachment_bytes_for_user,
-    effective_attachment_quota,
-    get_storage_settings,
-)
+from app.services.storage_lifecycle import claim_admin_attachment_upload
 
 
 class CuratedAttachmentError(Exception):
@@ -119,7 +113,7 @@ async def _count(
 async def create_curated_attachment(
     db: AsyncSession,
     *,
-    uploaded_by_user_id: uuid.UUID,
+    admin_id: uuid.UUID,
     curated_plan_id: uuid.UUID | None = None,
     curated_poi_id: uuid.UUID | None = None,
     payload: dict[str, Any],
@@ -129,35 +123,25 @@ async def create_curated_attachment(
     if await _count(db, curated_plan_id=curated_plan_id, curated_poi_id=curated_poi_id) >= limit:
         raise CuratedAttachmentLimitError(f"첨부는 대상당 최대 {limit}개까지 등록할 수 있습니다.")
     _validate_curated_attachment_storage_ref(
-        uploaded_by_user_id=uploaded_by_user_id,
+        admin_id=admin_id,
         curated_plan_id=curated_plan_id,
         curated_poi_id=curated_poi_id,
         payload=payload,
     )
     try:
-        await claim_attachment_upload(
+        await claim_admin_attachment_upload(
             db,
-            user_id=uploaded_by_user_id,
+            admin_id=admin_id,
             bucket=str(payload["bucket"]),
             key=str(payload["storage_key"]),
             byte_size=int(payload["byte_size"]),
         )
-        user = await db.get(User, uploaded_by_user_id)
-        if user is None:
-            raise InvalidStorageRefError("업로드 사용자를 찾을 수 없습니다.")
-        quota = effective_attachment_quota(await get_storage_settings(db), user)
-        if (
-            await attachment_bytes_for_user(db, user_id=uploaded_by_user_id)
-            + int(payload["byte_size"])
-            > quota.user_quota_bytes
-        ):
-            raise InvalidStorageRefError("사용자 첨부 저장 용량을 초과했습니다.")
     except InvalidStorageRefError as exc:
         raise CuratedAttachmentStorageRefError(str(exc)) from exc
     attachment = CuratedPlanAttachment(
         curated_plan_id=curated_plan_id,
         curated_poi_id=curated_poi_id,
-        uploaded_by_user_id=uploaded_by_user_id,
+        uploaded_by_admin_id=admin_id,
         **payload,
     )
     db.add(attachment)
@@ -168,7 +152,7 @@ async def create_curated_attachment(
 
 def _validate_curated_attachment_storage_ref(
     *,
-    uploaded_by_user_id: uuid.UUID,
+    admin_id: uuid.UUID,
     curated_plan_id: uuid.UUID | None,
     curated_poi_id: uuid.UUID | None,
     payload: dict[str, Any],
@@ -181,7 +165,7 @@ def _validate_curated_attachment_storage_ref(
             bucket=payload.get("bucket"),
             storage_key=payload.get("storage_key"),
             purpose=purpose,
-            user_id=uploaded_by_user_id,
+            user_id=admin_id,
         )
     except InvalidStorageRefError as exc:
         raise CuratedAttachmentStorageRefError(str(exc)) from exc

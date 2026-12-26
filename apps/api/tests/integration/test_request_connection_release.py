@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
@@ -134,157 +135,25 @@ async def test_flushed_writes_flag_clears_when_the_transaction_ends(session_fact
         assert db.in_transaction() is False
 
 
-async def test_weather_card_does_not_wait_or_multiply_hanging_background_resolves(
-    session_factory,
-) -> None:  # type: ignore[no-untyped-def]
-    """냉미스 카드는 배경 resolve를 기다리지 않고 같은 feature를 한 번만 예약한다."""
-    import asyncio
-
-    import httpx
-
-    from app.clients.kor_travel_weather import KorTravelWeatherClient
-    from app.services.weather_card import resolve_and_collect_deduped_values
-    from app.services.weather_resolve_worker import close_weather_resolve_worker
-
-    calls = 0
-    entered = asyncio.Event()
-    cleaned = asyncio.Event()
-
-    async def hang(request: httpx.Request) -> httpx.Response:
-        nonlocal calls
-        if request.url.path != "/v1/weather/resolve":
-            return httpx.Response(200, json={"data": [], "meta": {}}, request=request)
-        calls += 1
-        entered.set()
-        try:
-            await asyncio.Event().wait()
-        finally:
-            cleaned.set()
-        return httpx.Response(200, request=request)
-
-    client = KorTravelWeatherClient(
-        httpx.AsyncClient(
-            base_url="http://kor-travel-weather.test",
-            transport=httpx.MockTransport(hang),
-            timeout=httpx.Timeout(4.0, connect=0.2),
-        ),
-        max_attempts=3,
-        backoff_base_seconds=0.0,
-        max_concurrent_requests=1,
-    )
-    try:
-        for _ in range(4):
-            async with session_factory() as db:
-                values, _known = await resolve_and_collect_deduped_values(
-                    db,
-                    feature_id="place:hang@raw",
-                    lat=36.728,
-                    lon=128.84,
-                    asof=None,
-                    weather_client=client,
-                    budget_seconds=1.0,
-                )
-                assert db.in_transaction() is False
-            assert values == []
-            assert not cleaned.is_set(), "card deadline cancelled the background resolve"
-        await asyncio.wait_for(entered.wait(), 1)
-        assert calls == 1
-        await close_weather_resolve_worker(client)
-        assert cleaned.is_set()
-        # 배경 취소가 provider 자리나 회로를 누수시키지 않는다.
-        assert await client.latest("loc-release") == ()
-    finally:
-        await close_weather_resolve_worker(client)
-        await client.aclose()
-
-
-class _ProbeWeatherClient:
-    """resolve·latest가 불리는 순간 세션이 트랜잭션 안인지 기록한다."""
-
-    def __init__(self, db: AsyncSession) -> None:
-        self._db = db
-        self.in_transaction: dict[str, bool] = {}
-
-    async def resolve(
-        self,
-        *,
-        lat: float,
-        lon: float,
-        radius_km: float | None = None,
-        read_timeout_seconds: float | None = None,
-    ) -> Any:
-        from app.clients.kor_travel_weather import (
-            CoordinateRequestOut,
-            LocationOut,
-            ResolvedWeatherOut,
-        )
-
-        assert read_timeout_seconds == 45.0
-        self.in_transaction["resolve"] = self._db.in_transaction()
-        location = LocationOut(
-            location_id="loc-release", name="안동", latitude=lat, longitude=lon, enabled=True
-        )
-        return ResolvedWeatherOut(
-            requested=CoordinateRequestOut(latitude=lat, longitude=lon),
-            location=location,
-            distance_km=0.1,
-            measurement_point=None,
-            source_locations=(location,),
-        )
-
-    async def latest(self, location_id: str, *, limit: int | None = None) -> tuple[Any, ...]:
-        self.in_transaction["latest"] = self._db.in_transaction()
-        return ()
-
-    async def forecast(self, location_id: str, **_: Any) -> tuple[Any, ...]:
-        self.in_transaction["forecast"] = self._db.in_transaction()
-        return ()
-
-
 async def test_weather_card_ends_read_transaction_before_weather_calls(
-    session_factory,
-) -> None:  # type: ignore[no-untyped-def]
-    """냉미스 배경 해석과 적중 후 latest/forecast 모두 요청의 읽기 커넥션을 반환한다."""
-    from app.services.weather_card import resolve_and_collect_deduped_values
-    from app.services.weather_resolve_worker import (
-        close_weather_resolve_worker,
-        get_weather_resolve_worker,
-    )
+    session_factory: Any,
+) -> None:
+    from app.services.weather_card import build_feature_weather_card
+    from tests.integration.test_weather_detail_direct_api import _default_handler, _detail_client
 
-    feature_id = f"place:wx{uuid.uuid4().hex[:8]}@raw"
     async with session_factory() as db:
-        client = _ProbeWeatherClient(db)
-        try:
-            values, _known = await resolve_and_collect_deduped_values(
-                db,
-                feature_id=feature_id,
-                lat=36.728,
-                lon=128.84,
-                asof=None,
-                weather_client=client,  # type: ignore[arg-type]
-            )
-            assert values == []
-            assert db.in_transaction() is False
-            await get_weather_resolve_worker(client).drain()  # type: ignore[arg-type]
-            assert client.in_transaction == {"resolve": False}
-        except BaseException:
-            await close_weather_resolve_worker(client)  # type: ignore[arg-type]
-            raise
-    try:
-        async with session_factory() as db:
-            client._db = db
-            await resolve_and_collect_deduped_values(
-                db,
-                feature_id=feature_id,
-                lat=36.728,
-                lon=128.84,
-                asof=None,
-                weather_client=client,  # type: ignore[arg-type]
-            )
-            assert db.in_transaction() is False
-        assert client.in_transaction == {"resolve": False, "latest": False, "forecast": False}
-    finally:
-        await close_weather_resolve_worker(client)  # type: ignore[arg-type]
+
+        def handle(request: Any) -> Any:
+            assert not db.in_transaction()
+            return _default_handler(request)
+
+        client, seen = _detail_client(handle)
+        await db.execute(text("SELECT 1"))
+        await build_feature_weather_card(
+            db, feature_id="f", lat=37.5, lon=127.0, asof=None, weather_client=client
+        )
+        assert len(seen) == 2
+        await client.aclose()
 
 
 async def test_trip_view_ends_read_transaction_before_map_call(session_factory) -> None:  # type: ignore[no-untyped-def]

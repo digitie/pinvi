@@ -36,7 +36,7 @@
     - env: 390x844 + hasTouch 프로젝트
   data_sources: [geo]
   steps:
-    - 여행 생성 → 상세(모바일 시트는 열리고 펼친 채 시작) → 1일차 선택 → 헤더 '패널 닫기'
+    - 여행 생성 → 상세(모바일 시트는 열리고 펼친 채 시작) → 1일차 선택 → 헤더 '지도'
     - 지도 중앙에 touchstart 650ms 이상 유지 후 touchend
     - 'POI 생성' 다이얼로그에서 이름 '[e2e] 롱프레스 <ts>' → 생성
   expected:
@@ -188,7 +188,7 @@
   steps:
     - 여행 생성 → 1일차 → 우클릭 생성 '[e2e] 팝업' → 목록 행 클릭(선택)
   expected:
-    - 지도 위 제목 Popup 대신 place-info-panel(제목), 'trip-map-detail-open'(상세보기) 없음, 접힌 상태에서 링크 없음
+    - 지도 위 제목 Popup 대신 place-info-panel(제목), 'trip-map-detail-open'(상세보기) 없음
     - 영업 정보 항목을 펼쳐도 웹사이트 없음(my-POI 는 저장 출처가 없다)
     - 목록 행에 전화/홈페이지 링크 없음(my-POI 는 feature 카드가 없다)
   cleanup:
@@ -204,7 +204,7 @@
     - account: test@test.com (user)
   data_sources: [geo]
   steps:
-    - 여행 생성 → 1일차 → 우클릭 생성 '[e2e] 편집' → 행의 '마커 편집'
+    - 여행 생성 → 1일차 → 우클릭 생성 '[e2e] 편집' → 행의 ⋯ → '장소 편집'
     - 메모 '[e2e] memo', '예산·실제 비용' 펼침 → 예산 12000, 링크 https://example.com/e2e → '저장'
   expected:
     - 편집기(poi-editor) 닫힘, 행에 '[e2e] memo' 와 '예산 12000 KRW'
@@ -239,7 +239,7 @@
     - account: test@test.com (user)
   data_sources: [geo]
   steps:
-    - 여행 생성 → 1일차 → 우클릭 생성 → '마커 편집' → '마커 색' 펼침 → 색 '노랑'(P-03) 선택 → 저장
+    - 여행 생성 → 1일차 → 우클릭 생성 → ⋯ → '장소 편집' → '마커 색' 펼침 → 색 '노랑'(P-03) 선택 → 저장
   expected:
     - 마커 범례 data-marker-color="P-03", data-marker-hex="#FDD835"
   cleanup:
@@ -404,7 +404,7 @@
     - account: test@test.com (user)
   data_sources: [geo, storage]
   steps:
-    - 여행 생성 → 1일차 → 우클릭 생성 '[e2e] 파일장소' → 행의 '장소 파일 목록 열기'('마커 편집' 옆) → 펼친 '장소 파일' 입력에 '[e2e]-poi-<ts>.png'
+    - 여행 생성 → 1일차 → 우클릭 생성 '[e2e] 파일장소' → 행의 ⋯ → '파일 추가' → 펼친 '장소 파일' 입력에 '[e2e]-poi-<ts>.png'
     - /files 이동
   expected:
     - '장소 파일' 목록에 행
@@ -476,7 +476,7 @@
     - account: test@test.com (user)
   data_sources: [storage]
   steps:
-    - 여행 생성 → 상세(시트가 열린 채 시작) → 헤더 '패널 닫기' → '패널 열기' → '파일' 탭 → 마지막 첨부 입력에 jpg
+    - 여행 생성 → 상세(시트가 열린 채 시작) → 헤더 '지도' → '목록' → '파일' 탭 → 마지막 첨부 입력에 jpg
   expected:
     - 진입 직후 trip-detail-panel 보임; 닫으면 hidden, 지도 높이 > 520px
     - 행 노출 후 삭제 → 0개
@@ -596,7 +596,7 @@
     - account: test@test.com (user)
   data_sources: [geo]
   steps:
-    - 여행 생성 → 1일차 → 우클릭 생성 → '마커 편집'
+    - 여행 생성 → 1일차 → 우클릭 생성 → ⋯ → '장소 편집'
     - '예산·실제 비용' 펼치기
   expected:
     - 네 항목 버튼 aria-expanded=false, 예산·도착 입력과 색 버튼('노랑') 없음
@@ -608,17 +608,17 @@
   notes: 2026-11-16 소유자 요청 11. 배포 뒤에만 통과한다.
 
 - id: POI-041
-  title: 장소 파일 버튼은 '마커 편집' 옆, 업로드하면 개수 표시
+  title: 장소 파일은 ⋯에서 열고, 업로드하면 ⋯에 개수 표시
   priority: P2
   tags: [desktop, mutating, poi]
   preconditions:
     - account: test@test.com (user)
   data_sources: [geo, storage]
   steps:
-    - 여행 생성 → 1일차 → 우클릭 생성 → 행의 '장소 파일 목록 열기' 위치 확인 → 클릭 → JPEG 업로드 → 삭제
+    - 여행 생성 → 1일차 → 우클릭 생성 → 행의 ⋯ → '파일 추가' → JPEG 업로드 → 삭제
   expected:
-    - 파일 버튼이 '마커 편집' 바로 왼쪽 같은 줄, 펼치기 전 첨부 영역 없음
-    - data-attachment-count 0 → 1 → 0
+    - 펼치기 전 첨부 영역 없음
+    - ⋯ 이름 '… 메뉴' → '… 메뉴, 파일 1개' → '… 메뉴'
   cleanup:
     - 파일 삭제 → 장소 삭제 → 여행 삭제 → [e2e] 파일 정리
   automation: scripted
@@ -626,20 +626,21 @@
   notes: 2026-11-16 소유자 요청 12. 배포 뒤에만 통과한다.
 
 - id: POI-045
-  title: 장소 정보 패널 — 요약(제목·날씨 배지) + 접힌 항목(날씨·영업 정보·메모·링크·지도 앱), 지도 앱 링크
+  title: 장소 정보 패널 — 머리글(제목·날씨 버튼)·동작 줄(저장·길찾기), 영업 정보·지도 앱 펼침
   priority: P1
   tags: [desktop, mutating, poi, search]
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
     - deploy: GET /trips/{id}/pois/{poi}/place-details 배포 필요(장소 정보 PR)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 생성 → 1일차 '안동하회마을' 추가 → 패널 닫기 → 목록 행으로 다시 선택
     - 영업 정보 항목 펼치기 → 지도 앱 항목 펼치기 → 닫기
   expected:
-    - GET place-details 200, place-info-panel 제목 일치, 날씨 배지 [soft]
-    - 다섯 항목 버튼 모두 aria-expanded=false, 내용 미렌더(기본 접힘), 한 번에 한 항목만 펼침
+    - GET place-details 200, place-info-panel 제목 일치, 머리글 날씨 버튼 [soft]
+    - 동작 줄에 '저장'(일정에 저장됨 상태)과 '길찾기', 날씨는 접지 않고 표시
+    - 영업 정보와 지도 앱만 기본 접힘(aria-expanded=false, 내용 미렌더)
     - 영업 정보는 본문(출처 '공공데이터') 또는 '확인된 영업 정보가 없습니다.'
     - 네이버(map.naver.com/p/search …?c=lon,lat,15)·카카오(map.kakao.com/link/map/이름,lat,lon)·구글(maps/search/?api=1&query=lat,lon) 링크
     - 지도 위 제목 Popup 없음, 닫기로 패널 사라짐

@@ -1,44 +1,41 @@
 'use client';
 
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { McpToken } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, Trash2 } from 'lucide-react';
+import {
+  IssuedMcpToken,
+  SettingsSection,
+  MCP_EXPIRY_OPTIONS as EXPIRY_OPTIONS,
+  mcpExpiresAt,
+  mcpTokenStatus as tokenStatus,
+} from '@kor-travel/ui/settings';
+import { KeyRound, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 
 type IssueFieldErrors = { userId?: string; reason?: string };
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
-
-const EXPIRY_OPTIONS = [
-  { value: '30', label: '30일' },
-  { value: '7', label: '7일' },
-  { value: '90', label: '90일' },
-  { value: 'never', label: '무기한' },
-] as const;
-
-function addDays(days: number): string {
-  const expires = new Date();
-  expires.setDate(expires.getDate() + days);
-  return expires.toISOString();
-}
-
-function tokenStatus(token: McpToken): string {
-  if (token.revoked_at) return 'revoked';
-  if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) return 'expired';
-  return 'active';
-}
 
 export default function AdminMcpTokensPage(...args: Parameters<typeof useAdminMcpTokensPageModel>) {
   const viewModel = useAdminMcpTokensPageModel(...args);
@@ -62,56 +59,63 @@ function useAdminMcpTokensPageModel() {
   const [actionError, setActionError] = useState<string | null>(null);
   const userIdRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<McpToken | null>(null);
+  const revokeReturnRef = useRef<HTMLElement | null>(null);
+  const revokeReasonRef = useRef<HTMLInputElement>(null);
+
+  const sort = useServerSort('mcpTokens', { key: 'created_at', order: 'desc' });
 
   const tokensQuery = useQuery({
     queryKey: queryKeys.admin.mcpTokens({
       status: statusFilter,
       q: submittedQuery,
       limit: 100,
+      ...sort.params,
     }),
     queryFn: () =>
       adminApi(apiClient).listMcpTokens({
         status: statusFilter || undefined,
         q: submittedQuery.trim() || undefined,
         limit: 100,
+        ...sort.params,
       }),
   });
 
   const issueMutation = useMutation({
-    mutationFn: (body: {
+    gcTime: 0,
+    mutationFn: async (body: {
       user_id: string;
       name: string;
       expires_at: string | null;
       access_reason: string;
-    }) => adminApi(apiClient).issueMcpToken(body),
-    onSuccess: (created) => {
-      setIssued(created.token);
+    }) => {
+      const { token } = await adminApi(apiClient).issueMcpToken(body);
+      setIssued(token);
+    },
+    onSuccess: () => {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
     onError: (err) => {
-      setActionError(err instanceof ApiError ? err.message : '발급 실패');
+      setActionError(adminErrorText(err, '발급 실패'));
     },
   });
 
   const revokeMutation = useMutation({
     mutationFn: ({ tokenId, access_reason }: { tokenId: string; access_reason: string }) =>
       adminApi(apiClient).revokeMcpToken(tokenId, { access_reason }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      setIssued(null);
       setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
+      // 회수한 줄은 사라지거나 단추가 꺼지므로 초점은 사유 칸으로 돌려준다.
+      revokeReturnRef.current = revokeReasonRef.current;
+      await queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
     onError: (err) => {
-      setActionError(err instanceof ApiError ? err.message : '회수 실패');
+      setActionError(adminErrorText(err, '회수 실패'));
     },
+    onSettled: () => setPendingRevoke(null),
   });
-
-  const listError = tokensQuery.isError
-    ? tokensQuery.error instanceof ApiError
-      ? tokensQuery.error.message
-      : '조회 실패'
-    : null;
-  const error = actionError ?? listError;
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -121,7 +125,7 @@ function useAdminMcpTokensPageModel() {
   const onIssue = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextErrors: IssueFieldErrors = {};
-    if (!userId.trim()) nextErrors.userId = '대상 user_id를 입력하세요.';
+    if (!userId.trim()) nextErrors.userId = '대상 사용자 ID를 입력하세요.';
     if (!reason.trim()) nextErrors.reason = '발급 사유를 입력하세요.';
     setIssueErrors(nextErrors);
     if (nextErrors.userId) {
@@ -133,7 +137,8 @@ function useAdminMcpTokensPageModel() {
       return;
     }
     setActionError(null);
-    const expires_at = expiry === 'never' ? null : addDays(Number(expiry));
+    const expires_at = mcpExpiresAt(expiry);
+    setIssued(null);
     issueMutation.mutate({
       user_id: userId,
       name,
@@ -143,29 +148,30 @@ function useAdminMcpTokensPageModel() {
   };
 
   const onRevoke = useCallback(
-    (tokenId: string) => {
+    (token: McpToken, trigger: HTMLElement) => {
       if (!revokeReason.trim()) {
         setActionError('회수 사유를 입력하세요.');
+        revokeReasonRef.current?.focus();
         return;
       }
       setActionError(null);
-      revokeMutation.mutate({ tokenId, access_reason: revokeReason });
+      revokeReturnRef.current = trigger;
+      setPendingRevoke(token);
     },
-    [revokeMutation, revokeReason],
+    [revokeReason],
   );
 
   const columns = useMemo<AdminTableColumn<McpToken>[]>(
     () => [
       {
         key: 'user_id',
-        header: 'User',
+        header: '사용자',
         cell: (t) => <span className="font-mono text-xs">{t.user_id ?? '—'}</span>,
       },
       {
         key: 'name',
         header: '이름',
         sortable: true,
-        sortValue: (t) => t.name,
         cell: (t) => t.name,
       },
       {
@@ -177,21 +183,25 @@ function useAdminMcpTokensPageModel() {
         key: 'status',
         header: '상태',
         sortable: true,
-        sortValue: (t) => tokenStatus(t),
         cell: (t) => tokenStatus(t),
+      },
+      {
+        key: 'scopes',
+        header: '권한 범위',
+        cell: (t) => t.scopes.join(', ') || '—',
       },
       {
         key: 'expires',
         header: '만료',
         sortable: true,
-        sortValue: (t) => (t.expires_at ? new Date(t.expires_at).getTime() : Infinity),
+        sortKey: 'expires_at',
         cell: (t) => (t.expires_at ? new Date(t.expires_at).toLocaleString('ko-KR') : '무기한'),
       },
       {
         key: 'last_used',
         header: '마지막 사용',
         sortable: true,
-        sortValue: (t) => (t.last_used_at ? new Date(t.last_used_at).getTime() : 0),
+        sortKey: 'last_used_at',
         cell: (t) => (t.last_used_at ? new Date(t.last_used_at).toLocaleString('ko-KR') : '—'),
       },
       {
@@ -204,7 +214,7 @@ function useAdminMcpTokensPageModel() {
             title="회수"
             aria-label={`${t.name} 토큰 회수`}
             disabled={Boolean(t.revoked_at)}
-            onClick={() => onRevoke(t.token_id)}
+            onClick={(event) => onRevoke(t, event.currentTarget)}
             className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-hairline text-error-text disabled:opacity-40"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -215,27 +225,30 @@ function useAdminMcpTokensPageModel() {
     [onRevoke],
   );
 
-  const onCopy = async () => {
-    if (!issued || !navigator.clipboard) return;
-    await navigator.clipboard.writeText(issued);
-  };
+  const dismissIssued = () => setIssued(null);
 
   return {
     renderBranch: 'render0' as const,
     columns,
-    error,
+    sort,
+    actionError,
     expiry,
     issueErrors,
     issueMutation,
     issued,
     name,
-    onCopy,
+    dismissIssued,
     onIssue,
     onSearch,
     query,
     reason,
     reasonRef,
     revokeReason,
+    revokeReasonRef,
+    revokeReturnRef,
+    revokeMutation,
+    pendingRevoke,
+    setPendingRevoke,
     setExpiry,
     setName,
     setQuery,
@@ -257,12 +270,14 @@ type AdminMcpTokensPageView0Model = Extract<
 function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageView0Model }) {
   const {
     columns,
-    error,
+    sort,
+    actionError,
     issued,
-    onCopy,
+    dismissIssued,
     onSearch,
     query,
     revokeReason,
+    revokeReasonRef,
     setQuery,
     setRevokeReason,
     setStatusFilter,
@@ -270,7 +285,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
     tokensQuery,
   } = viewModel;
   return (
-    <AdminPage title="MCP 토큰" description="외부 agent read-only 토큰 관리">
+    <AdminSettingsPage section="mcp" title="MCP 토큰" description="외부 도구가 쓰는 읽기 전용 토큰">
       {/*
         T-356 필터 툴바 전환 — `FormField`/`FormSelect`/수제 제출 버튼을
         `FilterField` + `Input`/`NativeSelect` + `FilterActions`로 바꿨다. 라벨 문구(`검색`/`상태`),
@@ -305,47 +320,30 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
             data-testid="admin-mcp-status"
           >
             <NativeSelectOption value="">전체</NativeSelectOption>
-            <NativeSelectOption value="active">active</NativeSelectOption>
-            <NativeSelectOption value="expired">expired</NativeSelectOption>
-            <NativeSelectOption value="revoked">revoked</NativeSelectOption>
+            <NativeSelectOption value="active">활성</NativeSelectOption>
+            <NativeSelectOption value="expired">만료됨</NativeSelectOption>
+            <NativeSelectOption value="revoked">폐기됨</NativeSelectOption>
           </NativeSelect>
         </FilterField>
       </FilterBar>
 
-      {error && (
+      {actionError && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{actionError}</ErrorText>
         </p>
       )}
 
       <AdminMcpTokensPageSection0_0 viewModel={viewModel} />
 
       {issued && (
-        <Section title="발급 원문">
-          <div className="flex min-w-0 items-end gap-2">
-            <FormField
-              id="admin-mcp-issued"
-              label="발급된 MCP 토큰"
-              readOnly
-              value={issued}
-              className="min-w-0 flex-1 font-mono text-xs"
-              data-testid="admin-mcp-issued"
-            />
-            <button
-              type="button"
-              onClick={onCopy}
-              title="복사"
-              aria-label="토큰 복사"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-hairline"
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </Section>
+        <SettingsSection title="발급 원문">
+          <IssuedMcpToken value={issued} onDismiss={dismissIssued} testId="admin-mcp-issued" />
+        </SettingsSection>
       )}
 
-      <Section title="회수 사유">
+      <SettingsSection title="회수 사유">
         <FormField
+          ref={revokeReasonRef}
           id="admin-mcp-revoke-reason"
           label="회수 사유"
           type="text"
@@ -354,16 +352,72 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
           placeholder="토큰 유출 의심"
           data-testid="admin-mcp-revoke-reason"
         />
-      </Section>
+      </SettingsSection>
 
-      <AdminTable
-        columns={columns}
-        rows={tokensQuery.data ?? []}
-        loading={tokensQuery.isLoading}
-        rowKey={(t) => t.token_id}
-        rowTestId={(t) => `admin-mcp-row-${t.token_id ?? t.user_id}`}
-      />
-    </AdminPage>
+      <SettingsSection title="토큰 목록">
+        <AdminTable
+          columns={columns}
+          serverSort={sort.serverSort}
+          rows={tokensQuery.data ?? []}
+          {...tableLoad(tokensQuery, '토큰 목록을 불러오지 못했습니다')}
+          rowKey={(t) => t.token_id}
+          rowTestId={(t) => `admin-mcp-row-${t.token_id ?? t.user_id}`}
+        />
+      </SettingsSection>
+
+      <RevokeConfirm viewModel={viewModel} />
+    </AdminSettingsPage>
+  );
+}
+
+function RevokeConfirm({ viewModel }: { viewModel: AdminMcpTokensPageView0Model }) {
+  const { pendingRevoke, revokeMutation, revokeReason, revokeReturnRef, setPendingRevoke } =
+    viewModel;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  if (pendingRevoke == null) return null;
+  const busy = revokeMutation.isPending;
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && !busy && setPendingRevoke(null)}>
+      <AlertDialogContent
+        data-testid="admin-mcp-revoke-confirm"
+        initialFocus={cancelRef}
+        finalFocus={revokeReturnRef}
+      >
+        <AlertDialogTitle>이 토큰을 회수할까요?</AlertDialogTitle>
+        <AlertDialogDescription>
+          이 토큰을 쓰는 도구는 바로 연결이 끊깁니다. 되돌릴 수 없으며, 다시 쓰려면 새 토큰을
+          발급해야 합니다.
+        </AlertDialogDescription>
+        <p className="mt-4 rounded-sm bg-surface-soft px-3 py-2 text-sm text-body wrap-anywhere">
+          {pendingRevoke.name} · 사유: {revokeReason.trim()}
+        </p>
+        <AlertDialogFooter>
+          <Button
+            ref={cancelRef}
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setPendingRevoke(null)}
+          >
+            취소
+          </Button>
+          <Button
+            type="button"
+            variant="destructive-solid"
+            loading={busy}
+            onClick={() =>
+              revokeMutation.mutate({
+                tokenId: pendingRevoke.token_id,
+                access_reason: revokeReason,
+              })
+            }
+            data-testid="admin-mcp-revoke-confirm-confirm"
+          >
+            토큰 회수
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -384,7 +438,7 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
     userIdRef,
   } = viewModel;
   return (
-    <Section title="대리 발급">
+    <SettingsSection title="대리 발급">
       <form
         onSubmit={onIssue}
         className="grid items-start gap-3 lg:grid-cols-[1.2fr_1fr_120px_1.2fr_auto]"
@@ -392,7 +446,7 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
         <FormField
           ref={userIdRef}
           id="admin-mcp-user"
-          label="대상 user_id"
+          label="대상 사용자 ID"
           type="text"
           value={userId}
           onChange={(event) => setUserId(event.target.value)}
@@ -437,13 +491,13 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
         />
         <button
           type="submit"
-          disabled={issueMutation.isPending}
-          className="mt-7 inline-flex h-9 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+          {...pendingProps(issueMutation.isPending)}
+          className="mt-7 inline-flex h-9 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
         >
           <KeyRound className="h-4 w-4" aria-hidden="true" />
           {issueMutation.isPending ? '발급 중…' : '발급'}
         </button>
       </form>
-    </Section>
+    </SettingsSection>
   );
 }

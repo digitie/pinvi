@@ -158,6 +158,13 @@ async def _seed_everything(session_factory: Any) -> None:
             ),
             {"h": uuid.uuid4().hex},
         )
+        await db.execute(
+            text(
+                "INSERT INTO app.admin_auth_events (event_type, outcome, occurred_at) "
+                "SELECT 'login', 'succeeded', now() - make_interval(days => d) "
+                "FROM unnest(ARRAY[500, 400, 5]) AS d"
+            )
+        )
         for days in (300, 250, 5):
             await append_location_log(
                 db,
@@ -186,6 +193,7 @@ _RECORD_TO_RESULT = {
     "expired_consent_events": ("records", "consent_events_deleted"),
     "expired_user_consents": ("records", "user_consents_deleted"),
     "expired_dsr_requests": ("records", "dsr_requests_deleted"),
+    "expired_admin_auth_events": ("records", "admin_auth_events_deleted"),
 }
 
 
@@ -201,6 +209,7 @@ async def test_dry_run_counts_equal_what_execution_destroys(
     record = snap["record_retention"]
     assert record["expired_location_archive"] == 2  # 원본 2건(아카이브 이동 전)도 센다
     assert record["email_token_payloads"] == 1  # 같은 실행에서 지울 행은 링크 제거에 세지 않는다
+    assert record["expired_admin_auth_events"] == 2
     assert snap["trash_purge"]["expired_trips"] == 1
 
     pii_dry = await _dry_run(session_factory, admin, "pii")
@@ -299,6 +308,30 @@ async def test_manual_execute_refuses_when_scope_grew_since_dry_run(
         assert await db.scalar(text("SELECT count(*) FROM app.email_queue")) == 101
 
 
+async def test_admin_auth_event_growth_does_not_stop_the_run(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """관리자 로그인 기록은 건수가 아니라 나이로 막는다. 늘어도 다른 범주의 파기는 그대로 한다."""
+    _switches(monkeypatch, auto=False)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    await _seed_everything(session_factory)
+    dry = await _dry_run(session_factory, admin, "pii")
+    async with session_factory() as db:
+        await db.execute(
+            text(
+                "INSERT INTO app.admin_auth_events (event_type, outcome, occurred_at) "
+                "SELECT 'login', 'failed', now() - interval '400 days' FROM generate_series(1, 300)"
+            )
+        )
+        await db.commit()
+    run = await _manual_execute(session_factory, admin, dry, "pii")
+    assert run.result["records"]["admin_auth_events_deleted"] == 302
+    assert run.result["records"]["email_queue_deleted"] == 1
+    assert "record_retention.expired_admin_auth_events: 2→302" in caplog.text
+    async with session_factory() as db:
+        assert await db.scalar(text("SELECT count(*) FROM app.admin_auth_events")) == 1
+
+
 async def _approved_schedule(
     session_factory: Any, approver: uuid.UUID, *, hours_ago: int = 30
 ) -> Any:
@@ -377,7 +410,10 @@ async def test_switch_off_restart_and_receipt_gap_and_role_loss_revoke_the_appro
     second = await _approved_schedule(session_factory, admin)
     async with session_factory() as db:
         await db.execute(
-            text("UPDATE app.users SET roles = ARRAY['user']::varchar[] WHERE user_id = :u"),
+            text(
+                "UPDATE app.admin_accounts SET roles = ARRAY['operator']::varchar[] "
+                "WHERE admin_id = :u"
+            ),
             {"u": admin},
         )
         await db.commit()
@@ -392,7 +428,7 @@ async def test_switch_off_restart_and_receipt_gap_and_role_loss_revoke_the_appro
     async with session_factory() as db:
         await db.execute(
             text(
-                "UPDATE app.users SET roles = ARRAY['user','admin']::varchar[] WHERE user_id = :u"
+                "UPDATE app.admin_accounts SET roles = ARRAY['admin']::varchar[] WHERE admin_id = :u"
             ),
             {"u": admin},
         )

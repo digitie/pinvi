@@ -36,7 +36,7 @@ async function familyCase(
   }
   const { card, picked } = await searchPickOpenDetail(page, q, (r) => r === feats[0] || (r.source === 'feature' && r.name === feats[0]!.name));
   expect(picked.source).toBe('feature');
-  const category = modal.field(page, 'category');
+  const category = modal.subtitle(page);
   if (await category.count()) {
     const label = (await category.innerText()).trim();
     expect(label).not.toMatch(CATEGORY_CODE_RE);

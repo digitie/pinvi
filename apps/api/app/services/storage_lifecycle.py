@@ -87,15 +87,50 @@ async def reserve_attachment_upload(
     await db.flush()
 
 
+async def reserve_admin_attachment_upload(
+    db: AsyncSession,
+    *,
+    admin_id: uuid.UUID,
+    bucket: str,
+    key: str,
+    byte_size: int,
+    expires_at: datetime,
+) -> None:
+    """관리자의 업로드 예약. 총량 한도는 사용자별 설정이라 관리자에게는 없다."""
+    await assert_objects_writable(db, [(bucket, key)])
+    db.add(
+        AttachmentUploadIntent(
+            bucket=bucket,
+            storage_key=key,
+            admin_id=admin_id,
+            byte_size=byte_size,
+            expires_at=expires_at,
+        )
+    )
+    await db.flush()
+
+
 async def claim_attachment_upload(
     db: AsyncSession, *, user_id: uuid.UUID, bucket: str, key: str, byte_size: int
 ) -> None:
     # 모든 참조 생성자는 사용자 잠금 뒤 객체 잠금을 잡는다.
     await db.scalar(select(User).where(User.user_id == user_id).with_for_update(key_share=True))
+    await _claim_upload(db, owner_id=user_id, bucket=bucket, key=key, byte_size=byte_size)
+
+
+async def claim_admin_attachment_upload(
+    db: AsyncSession, *, admin_id: uuid.UUID, bucket: str, key: str, byte_size: int
+) -> None:
+    await _claim_upload(db, owner_id=admin_id, bucket=bucket, key=key, byte_size=byte_size)
+
+
+async def _claim_upload(
+    db: AsyncSession, *, owner_id: uuid.UUID, bucket: str, key: str, byte_size: int
+) -> None:
     await assert_objects_writable(db, [(bucket, key)])
     intent = await db.get(AttachmentUploadIntent, (bucket, key), populate_existing=True)
     if intent is not None:
-        if intent.user_id != user_id or intent.uploaded_bytes != byte_size:
+        if (intent.user_id or intent.admin_id) != owner_id or intent.uploaded_bytes != byte_size:
             raise InvalidStorageRefError("완료된 업로드의 크기와 첨부 정보가 일치하지 않습니다.")
         if intent.purged_at is not None:
             raise InvalidStorageRefError("이미 정리된 파일입니다.")

@@ -67,10 +67,12 @@ Cookie: pinvi_access=...
   "content_type": "image/jpeg",
   "content_length": 524288,
   "purpose": "media_asset" | "avatar" | "trip_attachment" | "trip_day_attachment" |
-             "poi_attachment" |
-             "curated_plan_attachment" | "curated_poi_attachment"
+             "poi_attachment"
 }
 ```
+
+추천 여행 첨부(`curated_plan_attachment`, `curated_poi_attachment`)는 같은 본문을 관리 API
+`POST /admin/storage/upload-urls`로 보낸다.
 
 응답 200:
 

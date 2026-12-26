@@ -81,16 +81,15 @@ export function useRemote<T>(
   return [current, () => setAttempt((value) => value + 1)];
 }
 
-export function useFuelStationInsights(stationId: string | null, productCode: FuelProductCode | null) {
+export function useFuelStationInsights(
+  stationId: string | null,
+  productCode: FuelProductCode | null,
+) {
   const api = transportApi(apiClient);
   const [distribution, retryDistribution] = useRemote<FuelStationPriceDistributionResponse>(
     stationId === null ? null : `${stationId}:${productCode ?? ''}`,
     (signal) =>
-      api.fuelPriceDistribution(
-        stationId ?? '',
-        productCode ? { productCode } : {},
-        { signal },
-      ),
+      api.fuelPriceDistribution(stationId ?? '', productCode ? { productCode } : {}, { signal }),
   );
   const [trend, retryTrend] = useRemote<FuelStationPriceTrendResponse>(stationId, (signal) =>
     api.fuelStationPriceTrend(stationId ?? '', { signal }),

@@ -18,6 +18,7 @@ from app.models.user import User
 from app.models.user_email_verification import UserEmailVerification
 from app.services import admin_retention as admin_retention_service
 from app.services.location_audit import append_location_log
+from tests.integration._admin_web import add_admin_account
 from tests.integration._retention_helpers import retention_execute
 
 pytestmark = pytest.mark.asyncio
@@ -95,6 +96,7 @@ async def _seed_retention_candidates(session_factory: Any) -> tuple[uuid.UUID, u
             occurred_at=now - timedelta(days=1),
             commit=False,
         )
+        auditor_id = await add_admin_account(db)
         db.add_all(
             [
                 UserOAuthIdentity(
@@ -160,7 +162,7 @@ async def _seed_retention_candidates(session_factory: Any) -> tuple[uuid.UUID, u
                     processed_at=None,
                 ),
                 AdminAuditLog(
-                    actor_user_id=active_user.user_id,
+                    actor_user_id=auditor_id,
                     action="reveal_email",
                     resource_type="user",
                     resource_id=str(deleted_user.user_id),

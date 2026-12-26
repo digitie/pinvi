@@ -5,7 +5,8 @@
 - 축제: `GET /v1/public/festivals/monthly` — plan POI 주소의 시도 코드(최대 2개)로 거르고,
   기간 창과 겹치는 행사만 남긴다. 시도를 알 수 없거나 3개 이상이면 전국에서 고른다.
   POI 좌표가 있으면 그 bbox(약 30km 여유)를 함께 보내 바쁜 달에도 근처 축제가 첫 페이지 밖으로
-  밀리지 않게 하고, `next_cursor`를 최대 3페이지까지 따라간다. bbox query를 모르는 옛 Map은
+  밀리지 않게 하고, `next_cursor`를 최대 3페이지까지 따라간다. 코드가 바뀐 시도(전남광주, 강원, 전북, 대구)는
+  옛 코드와 새 코드로 저장된 축제가 섞여 있다. Map은 코드를 하나만 받으므로 bbox로만 묻고 시도는 여기서 고른다. bbox query를 모르는 옛 Map은
   그 query를 조용히 버리므로 응답 좌표로 한 번 더 거른다(배포 순서와 무관하게 결과가 같은 범위다).
 - 큐레이션: `GET /v1/curations` — plan POI 좌표 bbox(약 5km 여유) 안의 공개 큐레이션
   Feature. plan에 이미 있는 Feature는 뺀다.
@@ -39,6 +40,9 @@ from app.schemas.notice import (
 )
 from app.schemas.public import PublicFestivalView
 from app.services.admin_pois import extract_feature_coord
+from app.services.direct_places import DirectPlaces
+from app.services.forest_places import SEARCH_DATASETS, TWINS
+from app.services.korea_regions import MIXED_CODE_SIDOS, sido_from_snapshot
 from app.services.notice_plan import get_published_plan, list_plan_pois
 
 logger = logging.getLogger(__name__)
@@ -292,6 +296,45 @@ def select_curated(
 Bbox = tuple[float, float, float, float]
 
 
+async def _forest_groups(forest: DirectPlaces | None, box: Bbox) -> list[dict[str, Any]]:
+    """둘레의 추천 명단에 든 숲·산 장소. 읽지 못하면 Map의 명단만 보인다."""
+    if forest is None:
+        return []
+    found = await forest.in_bounds(box, datasets=SEARCH_DATASETS, listed=True)
+    return found.items if found else []
+
+
+def with_forest_groups(groups: Sequence[object], listed: Sequence[dict[str, Any]]) -> list[object]:
+    """Map의 묶음에 숲·산 장소를 더한다. 같은 번호와 같은 곳은 숲·산 장소 하나만 남기고 명단은 합친다."""
+    lists = {item["feature_id"]: list(item["curations"]) for item in listed}
+    owner = {key: item["feature_id"] for item in listed for key in item[TWINS]}
+    kept: list[object] = []
+    for group in groups:
+        feature = group.get("feature") if isinstance(group, Mapping) else None
+        number = feature.get("feature_id") if isinstance(feature, Mapping) else None
+        number = owner.get(number, number)
+        if not isinstance(group, Mapping) or number not in lists:
+            kept.append(group)
+            continue
+        # 설명과 링크가 있는 Map의 명단을 앞에 둔다.
+        theirs = [item for item in group.get("curations") or [] if isinstance(item, Mapping)]
+        titles = {item.get("title") for item in theirs if item.get("status") == "included"}
+        lists[number] = [*theirs, *(x for x in lists[number] if x["title"] not in titles)]
+    return [
+        *kept,
+        *(
+            {
+                "feature": {
+                    **item,
+                    "address": {"road": item["address"]} if item["address"] else {},
+                },
+                "curations": lists[item["feature_id"]],
+            }
+            for item in listed
+        ),
+    ]
+
+
 def _bbox(anchors: Sequence[tuple[float, float]], pad: float = BBOX_PAD_DEGREES) -> Bbox:
     lons = [lon for lon, _ in anchors]
     lats = [lat for _, lat in anchors]
@@ -332,6 +375,17 @@ def _plan_sido_codes(pois: Sequence[CuratedPlanPoi]) -> list[str]:
         if code is not None and code not in codes:
             codes.append(code)
     return codes
+
+
+def _plan_sidos(pois: Sequence[CuratedPlanPoi]) -> set[str]:
+    """plan의 시도. 옛 코드와 새 코드는 한 시도로 센다."""
+    sidos: set[str] = set()
+    for poi in pois:
+        snapshot = poi.feature_snapshot if isinstance(poi.feature_snapshot, dict) else {}
+        code = snapshot_sido_code(snapshot)
+        if code is not None:
+            sidos.add(sido_from_snapshot(snapshot) or code)
+    return sidos
 
 
 async def _fetch_festival_items(
@@ -391,6 +445,7 @@ async def build_plan_highlights(
     *,
     notice_plan_id: uuid.UUID,
     client: KorTravelMapClient | None,
+    forest: DirectPlaces | None = None,
     today: date | None = None,
 ) -> NoticePlanHighlightsResponse:
     """추천 여행 1건의 주변 축제·큐레이션. plan이 없거나 비공개면 NoticePlanNotFoundError."""
@@ -401,7 +456,12 @@ async def build_plan_highlights(
     months = window_months(window, current)
     anchors = _plan_anchors(pois)
     sido_codes = _plan_sido_codes(pois)
-    scoped = 1 <= len(sido_codes) <= MAX_EVENT_SIDO
+    sidos = _plan_sidos(pois)
+    # 좌표가 없으면 전국을 받아 고르다 뒤쪽이 잘린다. 그때는 저장된 코드로만 묻는다.
+    by_area = (
+        bool(anchors) and len(sidos) <= MAX_EVENT_SIDO and not sidos.isdisjoint(MIXED_CODE_SIDOS)
+    )
+    scoped = by_area or 1 <= len(sido_codes) <= MAX_EVENT_SIDO
     region_scope: Literal["sido", "nationwide"] = "sido" if scoped else "nationwide"
     exclude = {poi.feature_id for poi in pois if poi.feature_id}
 
@@ -417,17 +477,22 @@ async def build_plan_highlights(
                 return []
             min_lon, min_lat, max_lon, max_lat = _bbox(anchors)
             async with asyncio.timeout(HIGHLIGHTS_BUDGET_SECONDS):
-                page = await client.public_curation_groups(
-                    min_lon=min_lon,
-                    min_lat=min_lat,
-                    max_lon=max_lon,
-                    max_lat=max_lat,
-                    page_size=CURATED_PAGE_SIZE,
+                page, listed = await asyncio.gather(
+                    client.public_curation_groups(
+                        min_lon=min_lon,
+                        min_lat=min_lat,
+                        max_lon=max_lon,
+                        max_lat=max_lat,
+                        page_size=CURATED_PAGE_SIZE,
+                    ),
+                    _forest_groups(forest, (min_lon, min_lat, max_lon, max_lat)),
                 )
             raw = page.get("items")
+            # 이미 담은 곳이면 다른 번호로도 다시 추천하지 않는다.
+            planned = {item["feature_id"] for item in listed if not exclude.isdisjoint(item[TWINS])}
             return select_curated(
-                raw if isinstance(raw, list) else [],
-                exclude_feature_ids=exclude,
+                with_forest_groups(raw if isinstance(raw, list) else [], listed),
+                exclude_feature_ids=exclude | planned,
                 anchors=anchors,
             )
 
@@ -438,9 +503,11 @@ async def build_plan_highlights(
                 raw = await _fetch_festival_items(
                     client,
                     months=months,
-                    sido_codes=list(sido_codes) if scoped else [None],
+                    sido_codes=list(sido_codes) if scoped and not by_area else [None],
                     bbox=_bbox(anchors, EVENT_BBOX_PAD_DEGREES) if anchors else None,
                 )
+            if by_area:
+                raw = [item for item in raw if sido_from_snapshot(item) in sidos]
             return select_events(raw, window=window, today=current, anchors=anchors)
 
         curated_result, events_result = await asyncio.gather(

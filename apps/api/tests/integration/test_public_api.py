@@ -225,3 +225,28 @@ async def test_public_maps_kor_travel_map_unavailable_to_503(client: Any) -> Non
 
     assert resp.status_code == 503
     assert resp.json()["error"]["code"] == "FEATURE_SERVICE_UNAVAILABLE"
+    assert (
+        resp.json()["error"]["message"]
+        == "해수욕장 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+    )
+    assert resp.headers["Retry-After"] == "5"
+    assert "Cache-Control" not in resp.headers
+
+
+@pytest.mark.parametrize(("wait", "header"), [(27, "27"), (1, "5")])
+async def test_public_unavailable_passes_the_circuit_wait_as_retry_after(
+    client: Any, wait: int, header: str
+) -> None:
+    class _OpenCircuitClient(_FakeKorTravelMapPublicClient):
+        async def public_beaches(self, **kwargs: Any) -> dict[str, Any]:
+            raise KorTravelMapUnavailable("열림", code="CIRCUIT_OPEN", retry_after_seconds=wait)
+
+    _override(_OpenCircuitClient())
+    try:
+        resp = await client.get("/public/beaches")
+    finally:
+        _clear()
+
+    assert resp.status_code == 503
+    assert resp.headers["Retry-After"] == header
+    assert "CIRCUIT_OPEN" not in resp.text

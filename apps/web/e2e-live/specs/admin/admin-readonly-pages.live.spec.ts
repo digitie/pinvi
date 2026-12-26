@@ -71,7 +71,7 @@ test.describe('ADM read-only pages', () => {
     const stats = waitForGet(page, /\/admin\/stats/);
     await page.goto('/admin');
     await stats;
-    await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '홈' })).toBeVisible();
     const cards = page.locator('[data-testid^="admin-stat-"]');
     await expect(cards.first()).toBeVisible();
     expect(await cards.count()).toBeGreaterThanOrEqual(9);
@@ -128,7 +128,7 @@ test.describe('ADM read-only pages', () => {
       await expect(page.locator(ADMIN_SHELL.rail)).toHaveAttribute('data-collapsed', 'true');
       await page.keyboard.press('Tab');
       const focusedHref = await page.evaluate(() => (document.activeElement as HTMLAnchorElement | null)?.getAttribute('href') ?? '');
-      // The shell skip link targets #<ADMIN_MAIN_CONTENT_ID> (admin-main-content).
+      // The common AdminShell skip link targets #admin-main-content (layout ADMIN_MAIN_CONTENT_ID).
       expect(focusedHref.startsWith('#'), 'first Tab should land on the skip link').toBe(true);
     } finally {
       await page.evaluate(() => window.localStorage.setItem('pinvi.admin.sidebar.collapsed', '0'));
@@ -141,7 +141,7 @@ test.describe('ADM read-only pages', () => {
     test.skip(!isMobileProject(), 'drawer is below lg only');
     await page.goto('/admin/users');
     await expect(page.locator(ADMIN_SHELL.rail)).toBeHidden();
-    await expect(page.locator(ADMIN_SHELL.title)).toHaveText('Pinvi 운영 - 사용자');
+    await expect(page.locator(ADMIN_SHELL.title)).toHaveText('사용자·권한 - 사용자');
     expect((await page.locator(ADMIN_SHELL.header).boundingBox())?.height ?? 0).toBeLessThanOrEqual(56);
     await page.locator(ADMIN_SHELL.menuButton).click();
     const drawer = page.getByRole('dialog');

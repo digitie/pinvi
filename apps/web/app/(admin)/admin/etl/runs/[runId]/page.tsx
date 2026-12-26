@@ -14,10 +14,12 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { z } from 'zod';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { OpsActionHistoryPanel } from '@/components/admin/OpsActionHistoryPanel';
 import { readOps } from '@/lib/admin-ops';
 import { PipelineAccess, PipelineLive, usePipelineAccess } from '@/components/admin/OpsPipeline';
 import { failureHref } from '@/lib/admin-ops-pipeline';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 const detail = z.custom<OpsRunDetail>(
   (value) =>
@@ -105,7 +107,10 @@ function Run({ runId }: { runId: string }) {
   }, [client, runId, scopeKey, isFetching, denied]);
 
   return (
-    <AdminPage title="Dagster 실행" actions={<Link href="/admin/etl">ETL로 돌아가기</Link>}>
+    <AdminPage
+      title="Dagster 실행"
+      actions={<Link href="/admin/ops/dagster">Dagster 카탈로그로 돌아가기</Link>}
+    >
       {run && response && (
         <PipelineLive
           topics={['dagster.run']}
@@ -122,7 +127,9 @@ function Run({ runId }: { runId: string }) {
         meta={run ? query.data?.meta : undefined}
         loading={query.isPending}
         error={
-          query.isError || query.data === null ? '실행 상세를 불러오지 못했습니다.' : undefined
+          query.isError || query.data === null
+            ? adminFixedErrorText(query.error, '실행 상세를 불러오지 못했습니다.')
+            : undefined
         }
         onRetry={() => void query.refetch()}
         actions={{
@@ -133,6 +140,11 @@ function Run({ runId }: { runId: string }) {
           },
         }}
       />
+      {run && (
+        <Section title="동작 이력">
+          <OpsActionHistoryPanel targetKind="run" targetId={runId} />
+        </Section>
+      )}
     </AdminPage>
   );
 }

@@ -1,0 +1,10 @@
+version = 1
+
+[ids]
+task = 'T-[A-Z0-9][A-Z0-9-]*'
+
+[ledger]
+active = "docs/tasks.md"
+done = "docs/tasks-done.md"
+# tasks-rule § legacy 혼합 절의 완료 ID를 보존한다.
+active_markers = [" ", "/", "x"]

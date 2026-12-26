@@ -44,6 +44,7 @@ from app.services.feature_reference_reconciliation import (
 from app.services.feature_reference_reconciliation_worker import (
     consume_feature_reference_reconciliation_once,
 )
+from tests.integration._admin_web import add_admin_account
 
 
 def _lease(
@@ -128,11 +129,12 @@ async def _seed_rows(
         feature_snapshot={"name": "old"},
         added_by_user_id=user.user_id,
     )
+    admin_id = await add_admin_account(db)
     plan = CuratedTripPlan(
         slug=f"m05-{uuid.uuid4().hex}",
         title="M05 추천",
-        created_by_admin_id=user.user_id,
-        updated_by_admin_id=user.user_id,
+        created_by_admin_id=admin_id,
+        updated_by_admin_id=admin_id,
     )
     db.add_all((trip_poi, plan))
     await db.flush()
@@ -810,7 +812,7 @@ async def test_non_owner_runtime_login_cannot_disable_or_bypass_m05_evidence_gua
 
 
 @pytest.mark.asyncio
-async def test_m05_fault_health_is_not_ready_and_does_not_reflect_map_error(
+async def test_m05_health_returns_only_readiness(
     client: Any,
 ) -> None:
     from app.core.config import settings
@@ -826,11 +828,7 @@ async def test_m05_fault_health_is_not_ready_and_does_not_reflect_map_error(
         settings.pinvi_kor_travel_map_feature_reference_reconciliation_enabled = enabled_before
 
     assert response.status_code == 503
-    assert response.json() == {
-        "enabled": True,
-        "ready": False,
-        "fault": "map_pairing_fault",
-    }
+    assert response.json() == {"ready": False}
 
 
 @pytest.mark.asyncio
@@ -843,15 +841,7 @@ async def test_receipt_bound_curation_poi_blocks_without_feature_rebind(
     item_id = uuid.uuid4()
     etag = f'"sha256:{"a" * 64}"'
     async with session_factory() as db:
-        user = User(
-            email=f"m05-curation-{uuid.uuid4().hex}@pinvi.test",
-            password_hash=None,
-            nickname="M05 curation",
-            status="active",
-            email_verified_at=datetime.now(UTC),
-        )
-        db.add(user)
-        await db.flush()
+        admin_id = await add_admin_account(db)
         plan = CuratedTripPlan(
             slug=f"m05-curation-{uuid.uuid4().hex}",
             title="M05 curation receipt",
@@ -862,13 +852,13 @@ async def test_receipt_bound_curation_poi_blocks_without_feature_rebind(
             source_curation_item_set_hash_version="ktm-db-item-set-v1",
             source_curation_item_set_hash="b" * 64,
             source_curation_item_count=1,
-            created_by_admin_id=user.user_id,
-            updated_by_admin_id=user.user_id,
+            created_by_admin_id=admin_id,
+            updated_by_admin_id=admin_id,
         )
         db.add(plan)
         await db.flush()
         receipt = KtmCurationImportReceipt(
-            actor_admin_id=user.user_id,
+            actor_admin_id=admin_id,
             idempotency_key=uuid.uuid4(),
             request_fingerprint="c" * 64,
             source_curation_collection_id=collection_id,

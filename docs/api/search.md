@@ -19,7 +19,7 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
 | `q`           | string(2–120) | 필수   | 검색어(최소 2자). 클라이언트는 디바운스·in-flight 취소 유지                     |
 | `limit`       | int(1–50)     | 아니오 | 소스별 상한(기본 10). Naver는 자체 상한 5로 clamp                               |
 | `lat` / `lon` | float         | 아니오 | **"내 주변 검색"일 때만**. 함께 와야 하며 좌표를 **Kakao에만** 전달(§위치 감사) |
-| `bbox`        | string        | 아니오 | 지역 **편향** `lng_min,lat_min,lng_max,lat_max` — 여행 장소 범위(웹은 여백 0.25°) 또는 지금 지도 화면(웹은 소수 2자리). Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로 넘겨 Map이 일치 단계 안에서만 범위 안을 앞에 둔다(필터 아님). 한국 범위로 좁히고 겹치지 않으면 무시, 형식 오류는 400. Kakao/Naver에는 보내지 않는다. 탐색 지도 화면은 동의 후 기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다 |
+| 지도 범위     | float 네 개   | 아니오 | 지역 **편향** `min_lon`, `min_lat`, `max_lon`, `max_lat` (또는 옛 `bbox` 한 문자열) — 여행 장소 범위(웹은 여백 0.25°) 또는 지금 지도 화면(웹은 소수 2자리). Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로 넘겨 Map이 일치 단계 안에서만 범위 안을 앞에 둔다(필터 아님). 한국 범위로 좁히고 겹치지 않으면 무시, 형식 오류는 400. Kakao/Naver에는 보내지 않는다. 탐색 지도 화면은 동의 후 기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다 |
 
 인증 필요(로그인 쿠키). 좌표가 오면 위치정보 제3자 제공으로 감사된다(아래).
 
@@ -51,11 +51,15 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
 | `category_label`                | string\|null                             | feature                        | 사람이 읽는 이름(코드의 잎 단계, 예 `사적·기념물`). 화면은 이것만 |
 | `marker_color`·`marker_icon`    | string\|null                             | feature                        | 팔레트/maki                                                      |
 | `provider_url`                  | string\|null                             | kakao, naver                   | 카카오맵/네이버 지도 back-link(attribution 필수)                 |
+| `operation_unconfirmed`         | boolean                                  | feature-linked my_poi          | 90일 넘게 유가 자료에 없는 주유소. 화면은 "운영 여부 확인 필요" |
 | `phone`                         | string\|null                             | kakao, naver                   | **표시 전용, 절대 저장 금지**(ADR-054 §7)                        |
 
 ## 동작
 
 - **정렬**: internal(feature → address → my_poi) → **kakao** → **naver**. 부분 degrade에도 안정적.
+- **오래 관측되지 않은 주유소**: 90일 넘게 유가 자료에 나오지 않은 주유소는 feature 결과에서 뺀다. 내 POI는 빼지 않고
+  `operation_unconfirmed`를 싣는다. Kakao·Naver 결과는 이을 키가 없어 그대로다. [`docs/api/transport.md`](transport.md)
+  "오래 관측되지 않은 주유소".
 - **지역 편향(`bbox`)**: `bbox`가 오면 한국 범위로 좁혀 Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로
   그대로 넘기고(`page_size=limit`), **Map이 준 순서를 바꾸지 않는다**. Map은 bbox를 필터가 아니라 **일치 단계 안의
   가중**으로 쓴다 — 범위 밖 이름 일치는 범위 안의 trigram 유사도만 행보다 늘 앞이고, 같은 단계 안에서만 범위 안이
@@ -66,6 +70,8 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
 - **feature·address 동시 조회**: 두 소스는 독립 HTTP라 동시에 보낸다. address(kor-travel-geo
   `/v2/search`)는 **1회·3초**만 기다린다 — 짧은 검색어에서 geo가 504(DB statement timeout)를 내면
   재시도해도 같으므로 `addresses`를 degrade로 둔다(2026-11-02 prod e2e: "하회"가 5초×3회로 16초).
+  geo가 429(동시 조회 제한)로 거절해도 degrade다. 결과가 하나도 없고 `degraded_sources`에 `features`나 `addresses`가 있으면 웹은 "검색 결과가 없습니다" 대신
+  결과를 확인하지 못했다고 안내한다. geo 키가 없을 때도 실리므로 다시 하면 된다고 하지는 않는다.
 - **address 후보 매핑**: geo v2 후보 `{match_kind, address: {full}, point: {lon, lat}}`에서
   `name`=`address.full`, `match_kind=road`면 `road_address`, 그 밖이면 `address`, 좌표는 `point`.
   `address.full`이 없는 후보(`sppn` 등)는 버린다.

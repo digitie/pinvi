@@ -28,14 +28,25 @@ from app.services.admin_etl import (
     build_location_log_archive_summary,
     build_pii_retention_summary,
 )
+from app.services.admin_sorts import (
+    AdminRetentionRunSort,
+    SortOrder,
+    admin_retention_run_order_sql,
+)
 from app.services.attachment_retention import retention_status
 from app.services.record_retention import (
     build_record_retention_summary,
     execute_location_archive_purge,
     execute_record_retention,
     execute_withdrawn_content,
+    purge_processed_location_outbox,
 )
-from app.services.retention_guard import app_fingerprint, retention_params, scope_growth
+from app.services.retention_guard import (
+    age_guarded_growth,
+    app_fingerprint,
+    retention_params,
+    scope_growth,
+)
 
 RetentionScope = Literal["all", "pii", "location"]
 RetentionTrigger = Literal["admin", "schedule"]
@@ -135,12 +146,14 @@ async def list_retention_runs(
     db: AsyncSession,
     *,
     page_size: int = 20,
+    sort: AdminRetentionRunSort | None = None,
+    order: SortOrder = "asc",
 ) -> list[AdminRetentionRun]:
     rows = (
         await db.execute(
             text(
                 f"SELECT {_RUN_COLUMNS} FROM app.retention_runs "  # noqa: S608 - 고정 컬럼
-                "ORDER BY created_at DESC LIMIT :page_size"
+                f"ORDER BY {admin_retention_run_order_sql(sort, order)} LIMIT :page_size"
             ),
             {"page_size": page_size},
         )
@@ -237,6 +250,9 @@ async def execute_retention(
                 "retention candidates grew beyond the approved snapshot: " + ", ".join(grew),
                 grew=grew,
             )
+        noted = age_guarded_growth(baseline_snapshot, snapshot, scope=scope)
+        if noted:
+            logger.warning("retention.age_guarded_scope_grew items=%s", ", ".join(noted))
     await _assert_no_concurrent_execution(db)
     # 영수증 행은 **파괴적 작업과 같은 트랜잭션에 두지 않는다**(T-338). 같이 두면 실패 시 라우트의
     # `rollback()`이 작업과 함께 영수증까지 지워, "무엇을 시도했고 어디서 멈췄는가"가 남지 않는다.
@@ -619,6 +635,44 @@ async def finalize_avatar_purge(
     return _run_from_row(row)
 
 
+async def finalize_location_outbox_purge(
+    db: AsyncSession, *, run: AdminRetentionRun
+) -> AdminRetentionRun:
+    """위치 기록 파기가 커밋된 뒤, 같은 기한의 처리 끝난 대기열 사본을 나눠 지우고 결과를 영수증에 더한다.
+
+    기준 시각은 그 실행의 `started_at`이다 — 원본과 사본의 기한이 어긋나지 않는다. 지운 수는 묶음마다 삭제와 한
+    트랜잭션으로 적어, 도중에 종료돼도 실제로 지운 수와 같다. 실패해도 원본 파기는 그대로이고 오류 종류를 남긴다. 남은 행은
+    다음 실행이 지운다.
+    """
+    if run.scope == "pii" or run.started_at is None:
+        return run
+    base = {**_dict(run.result.get("location")), "outbox_rows_deleted": 0}
+
+    def _updates(**location: Any) -> dict[str, Any]:
+        merged = {**run.result, "location": {**base, **location}}
+        return {"location": merged["location"], "destroyed_total": destroyed_total(merged)}
+
+    recorded: dict[str, Any] = {}
+    try:
+        total = 0
+        async for deleted in purge_processed_location_outbox(db, now=run.started_at):
+            total += deleted
+            result = _json({**run.result, **_updates(outbox_rows_deleted=total)})
+            patched = await db.execute(
+                _PATCH_RUN_RESULT_SQL, {"run_id": run.run_id, "result": result}
+            )
+            row = patched.mappings().one()
+            await db.commit()
+            recorded["outbox_rows_deleted"] = total
+            # 뒤의 기록이 실패해도 호출자가 이 수를 옛 값으로 덮어쓰지 않는다.
+            run = _run_from_row(row)
+    except Exception as exc:
+        await db.rollback()
+        recorded["outbox_error"] = type(exc).__name__
+        logger.error("retention run %s: 대기열 사본 정리 실패 (%s)", run.run_id, type(exc).__name__)
+    return await patch_retention_run_result(db, run=run, updates=_updates(**recorded))
+
+
 class RetentionApprovalError(RetentionExecutionError):
     code = "RETENTION_APPROVAL_INVALID"
 
@@ -720,7 +774,7 @@ async def approval_invalid_reason(
 ) -> str | None:
     """살아 있는 승인이 더는 유효하지 않은 이유. 유효하면 None.
 
-    - `approver_lost_role`: 승인자가 admin·cpo가 아니거나 비활성·탈퇴 중이다.
+    - `approver_lost_role`: 승인자가 admin·cpo가 아니거나 꺼진 관리자 계정이다.
     - `params_changed`: 기간 파라미터(`retention_params`)가 승인 때와 다르다.
     - `app_changed`: 승인 지문(`app_fingerprint` — 파기 코드 해시·수동 버전·schema head·파기 범주)이 승인 때와 다르다.
     - `receipt_gap`: 승인 뒤 예약 영수증이 하루 넘게 빠졌다(스위치를 내렸다 올렸거나 worker가 멈췄다). 첫 실행 대기
@@ -730,24 +784,15 @@ async def approval_invalid_reason(
     approver = (
         (
             await db.execute(
-                text(
-                    "SELECT roles, status, deleted_at, is_active FROM app.users "
-                    "WHERE user_id = :user_id"
-                ),
-                {"user_id": approval["approved_by_user_id"]},
+                text("SELECT roles, active FROM app.admin_accounts WHERE admin_id = :admin_id"),
+                {"admin_id": approval["approved_by_user_id"]},
             )
         )
         .mappings()
         .first()
     )
     roles = set(approver["roles"] or []) if approver is not None else set()
-    if (
-        approver is None
-        or not roles & {"admin", "cpo"}
-        or approver["status"] != "active"
-        or approver["deleted_at"] is not None
-        or not approver["is_active"]
-    ):
+    if approver is None or not approver["active"] or not roles & {"admin", "cpo"}:
         return "approver_lost_role"
     snapshot = _dict(approval["candidate_snapshot"])
     if snapshot.get("params") != retention_params(settings):
@@ -973,9 +1018,11 @@ _DESTROYED_KEYS = frozenset(
         "consent_events_deleted",
         "user_consents_deleted",
         "dsr_requests_deleted",
+        "admin_auth_events_deleted",
         "archived_rows",
         "deleted_active_rows",
         "archive_rows_purged",
+        "outbox_rows_deleted",
         "trips_deleted",
         "objects_deleted",
     }
@@ -1108,6 +1155,7 @@ _EXECUTE_PII_SQL = text(
           gender = NULL,
           birth_year_month = NULL,
           residence_sigungu_code = NULL,
+          map_recommendations = NULL,
           email_verified_at = NULL,
           email_status = 'suppressed',
           status = 'deleted',

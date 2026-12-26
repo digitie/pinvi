@@ -619,7 +619,7 @@ def test_runtime_writer_recovery_is_fail_closed_and_database_ready() -> None:
         'RUSTFS_CONSOLE_PORT="$(compose_env_value PINVI_RUSTFS_CONSOLE_PORT 12105)"' in deploy_node
     )
     assert 'CADVISOR_PORT="$(compose_env_value PINVI_CADVISOR_PORT 12301)"' in deploy_node
-    assert 'PROMETHEUS_PORT="$(compose_env_value PINVI_PROMETHEUS_PORT 12401)"' in deploy_node
+    assert 'PROMETHEUS_PORT="$(compose_env_value PINVI_PROMETHEUS_PORT 12806)"' in deploy_node
     assert 'GRAFANA_PORT="$(compose_env_value PINVI_GRAFANA_PORT 12205)"' in deploy_node
     assert "host-port preflight failed at the migration boundary" in deploy_node
     assert "host-port preflight failed immediately before migration" in deploy_node
@@ -1150,7 +1150,8 @@ def test_live_ui_gates_pin_the_exact_checkout_revision() -> None:
         ROOT / "apps/web/e2e/admin-feature-reference-reconciliations-live-mutating.live.ts"
     ).read_text(encoding="utf-8")
     assert "unexpectedApiMutations" in live_e2e
-    assert "requestUrl.pathname === '/auth/login'" in live_e2e
+    assert "requestUrl.pathname === '/api/auth/login'" in live_e2e
+    assert "expect(directApiRequests).toEqual([])" in live_e2e
     assert "isReadOnlyRequest" in live_e2e
     assert "method === 'OPTIONS'" in live_e2e
 

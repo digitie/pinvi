@@ -18,7 +18,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from app.clients.kor_travel_map import _error_code, _note_additive_fields
 
 _SERVICE_TOKEN_HEADER = "X-Kor-Travel-Map-Service-Token"  # noqa: S105 - header name
-_WORKER_ID_HEADER = "X-Reconciliation-Worker-Id"
+_WORKER_ID_HEADERS = (
+    "X-Kor-Travel-Map-Reconciliation-Worker-Id",
+    # 새 이름을 모르는 Map으로 되돌려도 움직이게 같은 값을 함께 보낸다.
+    "X-Reconciliation-Worker-Id",
+)
 _IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 _LEASE_PATH = "/v1/service/feature-reference-reconciliations"
 
@@ -125,7 +129,7 @@ class FeatureReferenceReconciliationServiceClient:
         response = await self._send(
             "GET",
             _LEASE_PATH,
-            headers={_WORKER_ID_HEADER: str(worker_id)},
+            headers=dict.fromkeys(_WORKER_ID_HEADERS, str(worker_id)),
             accepted_statuses=frozenset(
                 {httpx.codes.OK, httpx.codes.NO_CONTENT, httpx.codes.CONFLICT}
             ),

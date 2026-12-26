@@ -7,7 +7,7 @@ Prometheus + cAdvisor + Grafana 기반 성능 측정/모니터링 절차. 포트
 
 | 서비스            | Host 포트 | Container 포트 | URL                      |
 | ----------------- | --------: | -------------: | ------------------------ |
-| Prometheus        |   `12401` |         `9090` | `http://127.0.0.1:12401` |
+| Prometheus        |   `12806` |         `9090` | `http://127.0.0.1:12806` |
 | cAdvisor Exporter |   `12301` |         `8080` | `http://127.0.0.1:12301` |
 | Blackbox Exporter |         - |         `9115` | compose 내부 전용        |
 | Grafana           |   `12205` |         `3000` | `http://127.0.0.1:12205` |
@@ -90,15 +90,16 @@ Admin 콘솔 `/admin/grafana` 기본 embed URL은
 `http://localhost:12205/d/pinvi/overview?orgId=1&kiosk=tv`다. 운영에서는
 `infra/.env.prod`의 `NEXT_PUBLIC_GRAFANA_URL=https://grafana.example.com` 및
 `NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH` placeholder를 실제 값으로 바꾼 뒤 Web 이미지를
-다시 빌드한다. `GET /admin/grafana/health`는 서버사이드 probe이므로 app compose에서는
+다시 빌드한다. `GET /admin/grafana/health`는 관리자 로그인이 필요한 PinVi API의 서버사이드 probe이므로 app compose의 API 컨테이너에
 `PINVI_GRAFANA_HEALTH_URL=http://grafana:3000`을 사용한다.
 
 ## 5. 검증
 
 ```bash
-curl -fsS http://127.0.0.1:12801/metrics | grep pinvi_api_http_requests_total
-curl -fsS http://127.0.0.1:12801/metrics | grep pinvi_api_db_pool_connections
-curl -fsS http://127.0.0.1:12401/-/ready
+# 토큰은 명령 인자로 남기지 않는다.
+printf 'header = "Authorization: Bearer %s"\n' "$PINVI_METRICS_TOKEN" | curl -fsS -K - http://127.0.0.1:12801/metrics | grep pinvi_api_http_requests_total
+printf 'header = "Authorization: Bearer %s"\n' "$PINVI_METRICS_TOKEN" | curl -fsS -K - http://127.0.0.1:12801/metrics | grep pinvi_api_db_pool_connections
+curl -fsS http://127.0.0.1:12806/-/ready
 curl -fsS http://127.0.0.1:12205/api/health
 ```
 
@@ -109,8 +110,35 @@ Prometheus UI의 **Status → Targets**에서 `pinvi-api-dev` 또는 `pinvi-api`
 
 ## 6. 운영 주의
 
-- `/metrics`는 인증 없는 endpoint지만 PII를 노출하지 않는다. 운영에서는 reverse
-  proxy/IP allowlist 또는 내부 네트워크에서만 접근시킨다.
+- `/metrics`는 `Authorization: Bearer <PINVI_METRICS_TOKEN>`으로 읽는다. 토큰은 공백 없는 ASCII 32자 이상이다.
+  API에 토큰이 없거나 형식이 틀리면 404, 요청의 토큰이 없거나 다르면 401이다. 지표에 PII를 싣지 않는다.
+- 토큰을 처음 켜거나 바꿀 때는 Prometheus가 새 토큰을 보내게 한 뒤 API를 바꾼다. API와 Prometheus의 값이 다른 동안 수집이 끊긴다.
 - geofence strict 모드에서도 내부 Prometheus scrape가 막히지 않도록 `/metrics`는
   `PINVI_GEOFENCE_BYPASS_PATHS` 기본값에 포함한다.
 - Grafana 기본 admin password는 운영 `.env`에서 반드시 교체한다.
+
+## 7. 경보 규칙 (n150 중앙 Prometheus)
+
+정본은 `infra/prometheus/alerts.yml`이다(이 저장소의 dev Prometheus는 읽지 않는다). 동작 시험은
+`tests/prometheus/alerts_test.yml`이고, CI `prometheus-rules` job이 운영과 같은 `prom/prometheus:v2.53.1` promtool로
+`check rules`·`test rules`를 돌린다. 지표 이름은 `apps/api/tests/unit/test_prometheus_alert_rules.py`가 API 코드와 대조한다.
+
+| 경보 | 식 | for | severity |
+|---|---|---|---|
+| `PinviWebAdminRolesIssue` | `sum by (issue) (increase(pinvi_web_admin_roles_issues_total{job="pinvi-api"}[1h])) > 0` | 없음 | warning |
+| `PinviApiScrapeDown` | `up{job="pinvi-api"} == 0` | 5m | warning |
+
+`pinvi-api`는 Manager `config/prometheus/prometheus.yml`의 registry 파생 job(n150 `127.0.0.1:12801` `/metrics`)이다.
+
+평가·발송은 Manager가 한다(Manager ADR-70). 반영 절차:
+
+1. PinVi를 n150에 배포한다(규칙이 고르는 지표가 운영에 먼저 있어야 한다).
+2. Manager 저장소 PR로 `config/prometheus/rules/pinvi.yml`을 이 파일로 **통째로** 바꾸고 머리에
+   `# source: pinvi@<n150에 배포된 PinVi sha> infra/prometheus/alerts.yml`을 적는다. 사본은 손으로 고치지 않는다.
+3. Manager release 반영 뒤 n150에서 `prometheus`를 `up -d --no-deps --force-recreate`로 다시 만든다
+   (lifecycle API가 없어 `/-/reload`는 쓰지 않는다).
+4. 확인: 중앙 Prometheus `/api/v1/rules`에 두 규칙이 보이고, `pinvi_web_admin_roles_issues_total{job="pinvi-api"}`가
+   issue 다섯 개 0으로 보인다. 발화한 경보는 Alertmanager 없이 Manager 수집 경보(`prometheus_alerts`)가 Telegram으로 보낸다
+   (`warning`은 매일 요약, description은 600자 안).
+
+규칙을 바꾸면 여기서 고치고 promtool 시험을 함께 고친 뒤, 배포 → 2~3을 다시 한다.

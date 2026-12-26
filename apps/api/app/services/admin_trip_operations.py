@@ -19,6 +19,7 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.admin import AdminOperationImpact, AdminOperationPolicyOption, AdminOperationResult
 from app.services import lexorank
+from app.services.poi_research import enqueue_research, research_reference
 from app.services.rustfs_storage import InvalidStorageRefError
 from app.services.storage_lifecycle import assert_copy_sources_writable
 from app.services.storage_policy import (
@@ -69,17 +70,17 @@ async def trip_impact(db: AsyncSession, *, trip_id: uuid.UUID) -> AdminOperation
                     "move",
                     "다른 여행으로 이동",
                     False,
-                    "여행계획 전체 이동은 owner 이전으로 처리합니다.",
+                    "여행 전체는 소유자를 바꿔서 옮깁니다.",
                 ),
                 _option(
                     "orphan",
-                    "orphan으로 유지",
+                    "연결 없이 남기기",
                     False,
-                    "trip_id FK 때문에 orphan 여행 하위 항목은 허용하지 않습니다.",
+                    "날짜, 장소, 파일, 댓글은 여행에 속해야 합니다.",
                 ),
             ]
         },
-        warnings=["여행계획 삭제는 soft delete이며, RustFS object는 즉시 삭제하지 않습니다."],
+        warnings=["저장소에 올린 파일은 바로 지워지지 않습니다."],
     )
 
 
@@ -91,7 +92,7 @@ async def day_impact(
     policy = [
         _option("move", "대상 여행/날짜로 이동", True),
         _option("delete", "함께 삭제", True),
-        _option("orphan", "orphan으로 유지", False, "POI와 날짜 첨부는 day FK가 필수입니다."),
+        _option("orphan", "연결 없이 남기기", False, "장소와 파일은 날짜에 속해야 합니다."),
     ]
     return AdminOperationImpact(
         target_type="day",
@@ -106,9 +107,9 @@ async def day_impact(
                 _option("delete", "함께 삭제", True),
                 _option(
                     "orphan",
-                    "orphan으로 유지",
+                    "연결 없이 남기기",
                     False,
-                    "day comment는 화면/조회 정합성을 위해 orphan을 허용하지 않습니다.",
+                    "댓글은 날짜에 속해야 합니다.",
                 ),
             ],
         },
@@ -121,7 +122,7 @@ async def poi_impact(db: AsyncSession, *, poi_id: uuid.UUID) -> AdminOperationIm
     policy = [
         _option("move", "대상 날짜로 이동", True),
         _option("delete", "함께 삭제", True),
-        _option("orphan", "orphan으로 유지", False, "POI 첨부와 댓글은 POI 문맥이 필요합니다."),
+        _option("orphan", "연결 없이 남기기", False, "파일과 댓글은 장소에 속해야 합니다."),
     ]
     return AdminOperationImpact(
         target_type="poi",
@@ -137,7 +138,6 @@ async def copy_admin_trip(
     db: AsyncSession,
     *,
     source_trip_id: uuid.UUID,
-    admin_user_id: uuid.UUID,
     owner_user_id: uuid.UUID | None,
     title: str | None,
     scope: Literal["all", "day", "range"],
@@ -251,7 +251,6 @@ async def copy_admin_day(
     day_index: int,
     target_trip_id: uuid.UUID,
     target_day_index: int,
-    admin_user_id: uuid.UUID,
     include_pois: bool,
     include_attachments: bool,
 ) -> OperationState:
@@ -281,12 +280,13 @@ async def copy_admin_day(
                 trip_id=target_trip_id,
                 day_index=target_day_index,
                 sort_order=last_sort,
-                added_by_user_id=admin_user_id,
+                added_by_user_id=target_trip.owner_user_id,
             )
             db.add(copied)
             await db.flush()
             poi_id_map[poi.attachment_id] = copied.attachment_id
             affected["pois"] += 1
+        await enqueue_research(db, (research_reference(src) for src in pois))
     if include_attachments:
         affected["attachments"] = await _copy_day_and_poi_attachments(
             db,
@@ -295,7 +295,7 @@ async def copy_admin_day(
             target_trip_id=target_trip_id,
             target_day_index=target_day_index,
             poi_id_map=poi_id_map,
-            uploaded_by_user_id=admin_user_id,
+            uploaded_by_user_id=target_trip.owner_user_id,
         )
     target_trip.version += 1
     result = AdminOperationResult(
@@ -470,7 +470,6 @@ async def copy_admin_poi(
     poi_id: uuid.UUID,
     target_trip_id: uuid.UUID,
     target_day_index: int,
-    admin_user_id: uuid.UUID,
     include_attachments: bool,
 ) -> OperationState:
     await db.execute(select(Trip).where(Trip.trip_id == target_trip_id).with_for_update())
@@ -485,18 +484,19 @@ async def copy_admin_poi(
         trip_id=target_trip_id,
         day_index=target_day_index,
         sort_order=sort_order,
-        added_by_user_id=admin_user_id,
+        added_by_user_id=target_trip.owner_user_id,
     )
     db.add(copied)
     await db.flush()
     attachment_count = 0
+    await enqueue_research(db, [research_reference(poi)])
     if include_attachments:
         attachment_count = await _copy_poi_attachments(
             db,
             source_poi_id=poi.attachment_id,
             target_poi_id=copied.attachment_id,
             target_trip_id=target_trip_id,
-            uploaded_by_user_id=admin_user_id,
+            uploaded_by_user_id=target_trip.owner_user_id,
         )
     target_trip.version += 1
     result = AdminOperationResult(

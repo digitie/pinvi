@@ -71,9 +71,7 @@ async def test_api_call_event_hooks_tag_provider_and_redact_url(session_factory)
     rows = await fetch_call_rows(session_factory, target="kor_travel_geo")
     assert len(rows) == 1
     # common 가림 규칙: 비밀 query 값만 `[REDACTED]`, 나머지는 원래 인코딩 그대로
-    assert (
-        rows[0]["url"] == "https://geo.example.test/v2/geocode?key=[REDACTED]&q=%EC%84%9C%EC%9A%B8"
-    )
+    assert rows[0]["url"] == "https://geo.example.test/v2/geocode?key=[REDACTED]&q=[REDACTED]"
     assert "secret-key" not in rows[0]["url"]
 
 
@@ -193,7 +191,7 @@ async def test_real_loopback_http_failures_are_batched_in_owned_postgres(session
     request_id = str(uuid.uuid4())
     async with fixture_server() as base:
         async with ApiCallLoggingClient(
-            timeout=0.05,
+            timeout=30,
             event_hooks=api_call_event_hooks(provider="owned_http"),
         ) as client:
             response = await client.get(
@@ -202,10 +200,10 @@ async def test_real_loopback_http_failures_are_batched_in_owned_postgres(session
             )
             assert response.status_code == 503
             with pytest.raises(httpx.ReadTimeout):
-                await client.get(f"{base}/hang")
+                await client.get(f"{base}/hang", timeout=httpx.Timeout(30, read=0.05))
     # 명시적으로 닫힌 같은 소유 loopback listener에 연결한다. 실제 provider가 아니다.
     async with ApiCallLoggingClient(
-        timeout=0.2,
+        timeout=30,
         event_hooks=api_call_event_hooks(provider="owned_http"),
     ) as client:
         with pytest.raises(httpx.ConnectError):

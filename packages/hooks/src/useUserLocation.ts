@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 /** 사용자 위치 — `docs/architecture/user-location.md` 참고. */
 export interface UserLocation {
@@ -16,11 +16,7 @@ export interface LocationOptions {
 }
 
 export type LocationErrorCode =
-  | 'PERMISSION_DENIED'
-  | 'POSITION_UNAVAILABLE'
-  | 'TIMEOUT'
-  | 'UNSUPPORTED'
-  | 'UNKNOWN';
+  'PERMISSION_DENIED' | 'POSITION_UNAVAILABLE' | 'TIMEOUT' | 'UNSUPPORTED' | 'UNKNOWN';
 
 export class LocationError extends Error {
   constructor(
@@ -72,7 +68,10 @@ export function useUserLocation(adapter: LocationAdapter, opts: UseUserLocationO
   // 호출부는 opts를 객체 리터럴로 넘긴다. deps에 그대로 두면 `refresh`가 매 렌더 새 identity가 되고,
   // effect에서 자동으로 부르는 순간 무한 루프가 된다(T-325). 최신 값만 ref로 읽는다.
   const optsRef = useRef(opts);
-  optsRef.current = opts;
+  // 중단된 렌더의 동의 상태가 기존 refresh에 노출되지 않도록 커밋 후 반영한다.
+  useLayoutEffect(() => {
+    optsRef.current = opts;
+  }, [opts]);
 
   const fetchLocation = useCallback(async () => {
     const current = optsRef.current;

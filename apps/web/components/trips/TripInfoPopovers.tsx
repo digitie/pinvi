@@ -8,7 +8,8 @@ import {
 import type { PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
 import { kstToday } from '@/lib/forecastHorizon';
 import { dayForecastFor } from '@/lib/weatherDay';
-import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { BackPopover } from '@/components/ui/BackPopover';
+import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
 import { Info } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
@@ -34,7 +35,7 @@ export function InfoPopoverButton({
   contentTestId,
 }: InfoPopoverButtonProps) {
   return (
-    <Popover>
+    <BackPopover>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -47,7 +48,7 @@ export function InfoPopoverButton({
           {dotClassName && (
             <span
               aria-hidden="true"
-              className={`absolute right-2.5 top-2.5 size-2.5 rounded-full border-2 border-canvas ${dotClassName}`}
+              className={`absolute right-[calc(50%-14px)] top-2.5 size-2.5 rounded-full border-2 border-canvas ${dotClassName}`}
             />
           )}
         </button>
@@ -57,12 +58,12 @@ export function InfoPopoverButton({
         sideOffset={4}
         collisionPadding={12}
         aria-label={label}
-        className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-sm border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
+        className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-md border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
         data-testid={contentTestId}
       >
         {children}
       </PopoverContent>
-    </Popover>
+    </BackPopover>
   );
 }
 

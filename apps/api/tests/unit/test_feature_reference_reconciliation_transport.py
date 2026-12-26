@@ -69,6 +69,7 @@ async def test_read_lease_uses_exact_path_header_and_strict_event_shape() -> Non
         assert request.method == "GET"
         assert request.url.path == "/v1/service/feature-reference-reconciliations"
         assert request.headers["X-Kor-Travel-Map-Service-Token"] == READ_TOKEN
+        assert request.headers["X-Kor-Travel-Map-Reconciliation-Worker-Id"] == str(worker_id)
         assert request.headers["X-Reconciliation-Worker-Id"] == str(worker_id)
         assert "Idempotency-Key" not in request.headers
         return httpx.Response(

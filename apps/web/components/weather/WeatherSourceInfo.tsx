@@ -1,7 +1,8 @@
 'use client';
 
 import { formatKstStamp } from '@/lib/weatherDay';
-import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { BackPopover } from '@/components/ui/BackPopover';
+import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { AlertTriangle, Info } from 'lucide-react';
 import { useId } from 'react';
 
@@ -34,7 +35,7 @@ export function WeatherSourceInfo({
   const sourceText = providers.length > 0 ? providers.join(', ') : '알 수 없음';
   const name = `${subject} 출처·갱신 정보${stale ? ' (오래된 정보 포함)' : ''}`;
   return (
-    <Popover>
+    <BackPopover>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -95,6 +96,6 @@ export function WeatherSourceInfo({
           )}
         </div>
       </PopoverContent>
-    </Popover>
+    </BackPopover>
   );
 }

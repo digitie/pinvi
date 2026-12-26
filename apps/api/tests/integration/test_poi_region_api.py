@@ -158,6 +158,68 @@ async def test_not_found_is_recorded_once(  # type: ignore[no-untyped-def]
     assert geo.calls == calls
 
 
+async def test_backfill_can_ask_again_what_was_not_found(  # type: ignore[no-untyped-def]
+    client, verified_user, auth_cookies, session_factory, geo_state
+) -> None:
+    geo_state(FakeGeo({"candidates": []}))
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    trip_id = await _past_trip(client, cookies)
+    poi = await _add(client, cookies, trip_id, {"lon": 127.74, "lat": 34.74})
+
+    geo = FakeGeo(_found("12770", "전남광주통합특별시"))
+    await backfill_poi_regions(session_factory, geo, dry_run=False, rate_per_second=0)
+    region = (await _snapshot(session_factory, poi["attachment_id"]))["geo_region"]
+    assert region["status"] == "not_found"
+
+    await backfill_poi_regions(
+        session_factory, geo, dry_run=False, rate_per_second=0, retry_not_found=True
+    )
+    region = (await _snapshot(session_factory, poi["attachment_id"]))["geo_region"]
+    assert (region["status"], region["sido_code"]) == ("found", "12")
+    home = (await client.get("/users/me/home", cookies=cookies)).json()["data"]
+    assert [r["name"] for r in home["regions"]] == ["전남광주"]
+
+
+@pytest.mark.parametrize("retry_not_found", [False, True])
+async def test_backfill_skips_trashed_trips_until_they_are_restored(  # type: ignore[no-untyped-def]
+    client, verified_user, auth_cookies, session_factory, geo_state, retry_not_found
+) -> None:
+    geo_state(FakeGeo({"candidates": []} if retry_not_found else KorTravelGeoUnavailable("down")))
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    trip_id = await _past_trip(client, cookies)
+    poi = await _add(client, cookies, trip_id, BUSAN)
+    before = await _snapshot(session_factory, poi["attachment_id"])
+
+    async def backfill(geo: FakeGeo | None) -> int:
+        report = await backfill_poi_regions(
+            session_factory,
+            geo,
+            dry_run=geo is None,
+            rate_per_second=0,
+            retry_not_found=retry_not_found,
+        )
+        return report.candidates
+
+    listed = await backfill(None)
+    trashed = await client.request(
+        "DELETE", f"/trips/{trip_id}", json={"mode": "soft_delete"}, cookies=cookies
+    )
+    assert trashed.status_code == 204, trashed.text
+    # 다른 시험이 남긴 장소가 있을 수 있어 하나 줄었는지를 본다.
+    assert await backfill(None) == listed - 1
+    geo = FakeGeo(_found("26350", "부산광역시"))
+    await backfill(geo)
+    assert await _snapshot(session_factory, poi["attachment_id"]) == before
+
+    restored = await client.post(f"/trips/{trip_id}/restore", cookies=cookies)
+    assert restored.status_code == 200, restored.text
+    assert await backfill(geo) == 1
+    region = (await _snapshot(session_factory, poi["attachment_id"]))["geo_region"]
+    assert (region["status"], region["sido_code"]) == ("found", "26")
+
+
 async def test_moving_a_place_drops_the_old_sido_and_looks_up_again(  # type: ignore[no-untyped-def]
     client, verified_user, auth_cookies, session_factory, geo_state
 ) -> None:

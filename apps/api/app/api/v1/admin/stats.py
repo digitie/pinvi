@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.attachment import CuratedPlanAttachment
 from app.models.email_queue import EmailQueue
 from app.models.ops_console import ops_call_log
@@ -42,7 +42,7 @@ router = APIRouter(prefix="/admin/stats", tags=["admin"])
 
 @router.get("/overview", response_model=Envelope[AdminStatsOverview])
 async def get_admin_stats_overview(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminStatsOverview]:
     generated_at = datetime.now(UTC)
@@ -308,7 +308,14 @@ def _disk_usage_snapshot() -> tuple[int | None, int | None, int | None]:
 def _nearest_existing_path(path: Path) -> Path | None:
     current: Path | None = path
     while current is not None:
-        if current.exists():
+        # 들어갈 권한이 없는 폴더를 없는 것으로 보고 상위 폴더(다른 디스크일 수 있다)의 값을 보이지 않는다.
+        try:
+            current.stat()
+        except FileNotFoundError, NotADirectoryError:
+            pass
+        except OSError:
+            return None
+        else:
             return current
         parent = current.parent
         if parent == current:

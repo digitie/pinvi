@@ -124,7 +124,9 @@ test.describe('CORE map — explore map (/map)', () => {
       await shot(page, 'CORE-013', 'mobile-popup');
       await openFeatureDetailFromPopup(page);
       const modal = page.getByTestId('feature-detail-modal');
-      await expect(modal).toHaveAttribute('aria-modal', 'true');
+      // 상세는 지도를 막지 않는 아래 시트이고 요약 높이로 열린다.
+      await expect(modal).toHaveAttribute('data-docked', 'false');
+      await expect(modal).toHaveAttribute('data-expanded', 'false');
       await shot(page, 'CORE-013', 'mobile-sheet');
       await page.getByTestId('feature-detail-modal-close').click();
       await expect(modal).toHaveCount(0);

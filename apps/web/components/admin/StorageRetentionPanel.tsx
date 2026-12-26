@@ -1,6 +1,9 @@
 'use client';
 
-import { Section } from '@/components/admin/AdminPage';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
+import { RetentionSummary } from '@kor-travel/ui/storage';
+import { SettingsSection } from '@kor-travel/ui/settings';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -9,8 +12,9 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
-import { apiClient } from '@/lib/api';
-import { adminApi, ApiError } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { adminApi } from '@pinvi/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
@@ -77,9 +81,9 @@ type StorageRetentionPanelView0Model = Extract<
 >;
 function StorageRetentionPanelView0({ viewModel }: { viewModel: StorageRetentionPanelView0Model }) {
   return (
-    <Section title="여행 휴지통·첨부 정리">
+    <SettingsSection title="여행 휴지통·첨부 정리">
       <StorageRetentionPanelView0Part0 viewModel={viewModel} />
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -101,19 +105,14 @@ function StorageRetentionPanelView0Part0({
       ) : (
         data && (
           <>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ['기한 지난 여행', data.expired_trips],
-                ['정리 대상 첨부', data.eligible_attachments],
-                ['만료된 미등록 업로드', data.expired_uploads],
-                ['정리 대기 파일', data.pending_objects],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="font-semibold">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <RetentionSummary
+              items={[
+                { label: '기한 지난 여행', value: data.expired_trips },
+                { label: '정리 대상 첨부', value: data.eligible_attachments },
+                { label: '만료된 미등록 업로드', value: data.expired_uploads },
+                { label: '정리 대기 파일', value: data.pending_objects },
+              ]}
+            />
             {data.held_attachments > 0 && (
               <p className="text-sm text-muted">
                 신고 복원을 위해 보존 중인 첨부 {data.held_attachments}개는 정리하지 않습니다. 보존
@@ -150,7 +149,7 @@ function StorageRetentionPanelView0Part0({
       )}
       {error && (
         <p role="alert" className="text-sm text-error-text">
-          {error instanceof ApiError ? error.message : '정리 작업을 확인하지 못했습니다.'} 상태를
+          <ErrorText>{adminErrorText(error, '정리 작업을 확인하지 못했습니다.')}</ErrorText> 상태를
           다시 확인한 뒤 재시도해 주세요.
         </p>
       )}
@@ -174,7 +173,8 @@ function StorageRetentionPanelView0Part0({
       <button
         type="button"
         className={buttonClassName({ variant: 'ghost' })}
-        disabled={summary.isFetching || run.isPending}
+        disabled={!summary.isFetching && run.isPending}
+        {...pendingProps(summary.isFetching)}
         onClick={() => void summary.refetch()}
       >
         상태 새로고침
@@ -209,7 +209,7 @@ function StorageRetentionPanelView0Part0({
             <button
               type="button"
               className={buttonClassName({ variant: 'danger' })}
-              disabled={run.isPending}
+              {...pendingProps(run.isPending)}
               onClick={() => run.mutate()}
               data-testid="storage-retention-confirm-confirm"
             >
@@ -233,7 +233,7 @@ function StorageRetentionPanelView0Part0Part0({
       <label className="block text-sm">
         첨부 정리 사유
         <textarea
-          className="mt-1 block min-h-20 w-full rounded-sm border border-hairline p-3"
+          className="mt-1 block min-h-20 w-full rounded-sm border border-admin-control-line p-3"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={1000}
@@ -243,7 +243,7 @@ function StorageRetentionPanelView0Part0Part0({
       <label className="block text-sm">
         첨부 정리 확인 문구: DELETE EXPIRED FILES
         <input
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-admin-control-line px-3"
           value={phrase}
           onChange={(e) => setPhrase(e.target.value)}
           disabled={run.isPending}

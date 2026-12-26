@@ -1,17 +1,20 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SharedTripEditor } from '@/components/trips/SharedTripEditor';
 import { TripComments } from '@/components/trips/TripComments';
 import { TripDayHeader } from '@/components/trips/TripDayHeader';
 import { TripExportButton } from '@/components/trips/TripExportButton';
 import { TripMapView } from '@/components/trips/TripMapView';
+import { tripDayDates } from '@/lib/weatherDay';
 import { placeWeatherCards } from '@pinvi/domain';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { ButtonLink } from '@/components/ui/Button';
 import { apiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { formatTripDateRange, holidayLabel, holidaysByDate } from '@/lib/tripDateLabels';
-import { ApiError, tripApi } from '@pinvi/api-client';
+import { tripApi } from '@pinvi/api-client';
 import { tripDaysToMapPoints } from '@pinvi/domain';
 import type { TripSharedView } from '@pinvi/schemas';
 import { CalendarDays, Loader2, MapPin } from 'lucide-react';
@@ -65,7 +68,7 @@ function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err.message : '공유 여행을 불러오지 못했습니다.');
+        setError(publicErrorText(err, '공유 여행을 불러오지 못했습니다.'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -77,6 +80,7 @@ function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
 
   const mapPoints = useMemo(() => (view ? tripDaysToMapPoints(view.days) : []), [view]);
   const weatherCardsByPoiId = useMemo(() => placeWeatherCards(view?.days ?? []), [view]);
+  const dayDates = useMemo(() => tripDayDates(view?.days ?? []), [view]);
   const poiDay = useMemo(() => {
     const map = new Map<string, number>();
     for (const point of mapPoints) map.set(point.poiId, point.dayIndex);
@@ -110,6 +114,7 @@ function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
     holidayMap,
     mapPoints,
     weatherCardsByPoiId,
+    dayDates,
     selectedDay,
     selectedDayIndex,
     selectedPoiId,
@@ -151,8 +156,8 @@ function SharedTripContentView1({ viewModel }: { viewModel: SharedTripContentVie
           공유 링크를 열 수 없어요
         </h1>
         <p className="text-base text-body" role="alert">
-          {error ?? '공유 링크가 만료되었거나 유효하지 않습니다.'} 링크를 보낸 사람에게 새 링크를
-          요청하거나, 내 여행에서 직접 확인해 주세요.
+          <ErrorText>{error ?? '공유 링크가 만료되었거나 유효하지 않습니다.'}</ErrorText> 링크를
+          보낸 사람에게 새 링크를 요청하거나, 내 여행에서 직접 확인해 주세요.
         </p>
       </div>
       <div className="flex flex-wrap gap-3">
@@ -177,6 +182,7 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
     holidayMap,
     mapPoints,
     weatherCardsByPoiId,
+    dayDates,
     selectedDay,
     selectedDayIndex,
     selectedPoiId,
@@ -267,11 +273,16 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <section className="min-h-[460px]" aria-label="여행 지도">
+        {/* 좁은 지도에서는 바탕지도 중단 안내가 오른쪽 아래 축척 막대를 덮지 않게 그 위로 올린다. */}
+        <section
+          className="min-h-[460px] max-sm:[--kt-basemap-bottom:5.25rem]"
+          aria-label="여행 지도"
+        >
           <TripMapView
             apiKey={VWORLD_API_KEY}
             points={mapPoints}
             weatherCardsByPoiId={weatherCardsByPoiId}
+            dayDates={dayDates}
             selectedPoiId={selectedPoiId}
             onSelectPoi={handleSelectPoi}
             className="h-full"

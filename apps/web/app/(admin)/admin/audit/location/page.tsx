@@ -3,14 +3,17 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminLocationAuditEntry } from '@pinvi/schemas';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { SettingsSection } from '@kor-travel/ui/settings';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString('ko-KR');
 
@@ -18,14 +21,13 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   {
     key: 'log_id',
     header: '#',
-    width: '80px',
     sortable: true,
-    sortValue: (row) => row.log_id,
+    width: '80px',
     cell: (row) => row.log_id,
   },
   {
     key: 'user',
-    header: 'User',
+    header: '사용자',
     cell: (row) => (
       <span className="font-mono text-xs" title={row.user_id}>
         {row.user_id.slice(0, 8)}
@@ -34,27 +36,27 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   },
   {
     key: 'purpose',
-    header: 'Purpose',
+    header: '목적',
     sortable: true,
-    sortValue: (row) => row.purpose,
     cell: (row) => row.purpose,
   },
   {
     key: 'endpoint',
-    header: 'Endpoint',
+    header: 'API 경로',
     sortable: true,
-    sortValue: (row) => row.endpoint,
     cell: (row) => <span className="font-mono text-xs">{row.endpoint}</span>,
   },
   {
     key: 'coord',
     header: '좌표',
     cell: (row) =>
-      row.lat_masked && row.lng_masked ? `${row.lng_masked}, ${row.lat_masked}` : '—',
+      row.lat_masked && row.lng_masked
+        ? `${row.lon_masked ?? row.lng_masked}, ${row.lat_masked}`
+        : '—',
   },
   {
     key: 'request',
-    header: 'Request',
+    header: '요청',
     cell: (row) => (
       <span className="font-mono text-xs" title={row.request_id}>
         {row.request_id.slice(0, 8)}
@@ -63,7 +65,7 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   },
   {
     key: 'hash',
-    header: 'hash[:8]',
+    header: '해시 앞 8자',
     cell: (row) => (
       <span className="font-mono text-xs" title={row.content_hash}>
         {row.content_hash.slice(0, 8)}
@@ -74,7 +76,7 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
     key: 'occurred',
     header: '발생',
     sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
+    sortKey: 'occurred_at',
     cell: (row) => formatDateTime(row.occurred_at),
   },
 ];
@@ -84,6 +86,7 @@ export default function AdminLocationAuditPage() {
   const [fromInput, setFromInput] = useState('');
   const [toInput, setToInput] = useState('');
   const [filters, setFilters] = useState({ userId: '', from: '', to: '' });
+  const sort = useServerSort('locationAudit', { key: 'log_id', order: 'desc' });
 
   const locationAuditQuery = useQuery({
     queryKey: queryKeys.admin.locationAudit({
@@ -91,6 +94,7 @@ export default function AdminLocationAuditPage() {
       from: filters.from || undefined,
       to: filters.to || undefined,
       limit: 100,
+      ...sort.params,
     }),
     queryFn: () =>
       adminApi(apiClient).listLocationAudit({
@@ -98,15 +102,11 @@ export default function AdminLocationAuditPage() {
         from: filters.from || undefined,
         to: filters.to || undefined,
         limit: 100,
+        ...sort.params,
       }),
   });
 
   const rows = locationAuditQuery.data ?? [];
-  const error = locationAuditQuery.isError
-    ? locationAuditQuery.error instanceof ApiError
-      ? locationAuditQuery.error.message
-      : '위치 감사 로그를 불러오지 못했습니다.'
-    : null;
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -118,9 +118,10 @@ export default function AdminLocationAuditPage() {
   };
 
   return (
-    <AdminPage
+    <AdminSettingsPage
+      section="audit"
       title="위치 감사 로그"
-      description="location_access_log CPO 전용 조회. 좌표는 4자리로 마스킹됩니다."
+      description="개인정보 보호책임자만 보는 위치 기록. 좌표는 4자리로 마스킹됩니다."
       actions={
         <Link
           href="/admin/audit"
@@ -132,57 +133,58 @@ export default function AdminLocationAuditPage() {
     >
       {/* 세 필터 모두 제출로만 적용된다(전환 전과 동일) — form이 툴바 전체를 감싼다.
           User ID 폭은 input이 아니라 FilterField가 갖는다(Input이 `w-full`). */}
-      <form onSubmit={onSubmit}>
-        <FilterBar>
-          <FilterField className="w-64" htmlFor="admin-location-user" label="User ID">
-            <Input
-              id="admin-location-user"
-              value={userIdInput}
-              onChange={(event) => setUserIdInput(event.target.value)}
-              data-testid="admin-location-user"
-            />
-          </FilterField>
-          <FilterField htmlFor="admin-location-from" label="From">
-            <Input
-              id="admin-location-from"
-              type="datetime-local"
-              value={fromInput}
-              onChange={(event) => setFromInput(event.target.value)}
-              data-testid="admin-location-from"
-            />
-          </FilterField>
-          <FilterField htmlFor="admin-location-to" label="To">
-            <Input
-              id="admin-location-to"
-              type="datetime-local"
-              value={toInput}
-              onChange={(event) => setToInput(event.target.value)}
-              data-testid="admin-location-to"
-            />
-          </FilterField>
-          <FilterActions>
-            <Button type="submit" variant="outline" data-testid="admin-location-submit">
-              조회
-            </Button>
-          </FilterActions>
-        </FilterBar>
-      </form>
+      <SettingsSection title="위치 접근 기록">
+        <form onSubmit={onSubmit}>
+          <FilterBar>
+            <FilterField
+              className="w-64 max-w-full"
+              htmlFor="admin-location-user"
+              label="사용자 ID"
+            >
+              <Input
+                id="admin-location-user"
+                value={userIdInput}
+                onChange={(event) => setUserIdInput(event.target.value)}
+                data-testid="admin-location-user"
+              />
+            </FilterField>
+            <FilterField htmlFor="admin-location-from" label="시작">
+              <Input
+                id="admin-location-from"
+                type="datetime-local"
+                value={fromInput}
+                onChange={(event) => setFromInput(event.target.value)}
+                data-testid="admin-location-from"
+              />
+            </FilterField>
+            <FilterField htmlFor="admin-location-to" label="끝">
+              <Input
+                id="admin-location-to"
+                type="datetime-local"
+                value={toInput}
+                onChange={(event) => setToInput(event.target.value)}
+                data-testid="admin-location-to"
+              />
+            </FilterField>
+            <FilterActions>
+              <Button type="submit" variant="outline" data-testid="admin-location-submit">
+                조회
+              </Button>
+            </FilterActions>
+          </FilterBar>
+        </form>
 
-      {error && (
-        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
-        </p>
-      )}
-
-      <AdminTable
-        columns={columns}
-        rows={rows}
-        loading={locationAuditQuery.isLoading}
-        rowKey={(row) => String(row.log_id)}
-        rowTestId={(row) => `admin-location-row-${row.log_id}`}
-        virtualized
-        maxHeight="70dvh"
-      />
-    </AdminPage>
+        <AdminTable
+          columns={columns}
+          serverSort={sort.serverSort}
+          rows={rows}
+          {...tableLoad(locationAuditQuery, '위치 접근 기록을 불러오지 못했습니다')}
+          rowKey={(row) => String(row.log_id)}
+          rowTestId={(row) => `admin-location-row-${row.log_id}`}
+          virtualized
+          maxHeight="70dvh"
+        />
+      </SettingsSection>
+    </AdminSettingsPage>
   );
 }

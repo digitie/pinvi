@@ -1,6 +1,7 @@
 import { Pressable, Text, View, type HostInstance } from 'react-native';
 import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
+import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
 import { PoiWeatherBadge } from './PoiWeatherBadge';
 import { Body, Muted } from './ui';
 
@@ -12,6 +13,7 @@ import { Body, Muted } from './ui';
  * 로그인이 필요해 공유 화면은 넘기지 않는다.
  */
 export function TripPoiRow({
+  ordinal,
   poi,
   point,
   selected,
@@ -21,6 +23,7 @@ export function TripPoiRow({
   showNote = true,
   onInfo,
 }: {
+  ordinal?: number;
   poi: Pick<
     TripViewPoi,
     | 'poi_id'
@@ -28,6 +31,7 @@ export function TripPoiRow({
     | 'feature_resolution_state'
     | 'display_marker_color'
     | 'marker_color'
+    | 'operation_unconfirmed'
     | 'user_note'
   >;
   point: TripMapPoint | undefined;
@@ -42,44 +46,56 @@ export function TripPoiRow({
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   const title = poi.title ?? '제목 없는 장소';
   return (
-    <Pressable
+    <View
       ref={(node) => registerRow(poi.poi_id, node)}
-      accessibilityRole="button"
-      aria-selected={selected}
-      accessibilityHint={point ? '지도에서 이 장소로 이동합니다' : undefined}
-      onPress={() => onPress(poi.poi_id)}
-      testID={`trip-poi-row-${poi.poi_id}`}
-      className={`-mx-2 flex-row items-start gap-3 rounded-md px-2 py-1.5 ${selected ? 'bg-surface-strong' : ''}`}
+      collapsable={false}
+      className={`-mx-2 flex-row rounded-md ${selected ? 'bg-surface-strong' : ''}`}
     >
-      <View
-        className="mt-1 h-3 w-3 rounded-full"
-        style={{
-          backgroundColor: point?.color ?? paletteHex(poi.display_marker_color ?? poi.marker_color),
-        }}
-      />
-      <View className="flex-1">
-        <Body className="font-medium text-ink">
-          {title}
-          {resolutionNotice ? ` · (${resolutionNotice})` : ''}
-        </Body>
-        {point && weatherTripId ? (
-          // 좌표를 아는 장소만 현재 날씨를 묻는다(공유 캐시·동시 2건, 모르면 아무것도 그리지 않는다).
-          <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} />
-        ) : null}
-        {showNote && poi.user_note ? <Muted>{poi.user_note}</Muted> : null}
-        {point ? null : <Muted>좌표가 없어 지도에 표시하지 않습니다.</Muted>}
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        aria-selected={selected}
+        accessibilityHint={point ? '지도에서 이 장소로 이동합니다' : undefined}
+        onPress={() => onPress(poi.poi_id)}
+        testID={`trip-poi-row-${poi.poi_id}`}
+        className="flex-1 flex-row items-start gap-3 px-2 py-1.5"
+      >
+        <View
+          className="mt-1 h-3 w-3 rounded-full"
+          style={{
+            backgroundColor:
+              point?.color ?? paletteHex(poi.display_marker_color ?? poi.marker_color),
+          }}
+        />
+        <View className="flex-1">
+          <Body className="font-medium text-ink">
+            {ordinal ? ordinal + '. ' : ''}
+            {title}
+            {resolutionNotice ? ` · (${resolutionNotice})` : ''}
+          </Body>
+          {poi.operation_unconfirmed ? (
+            <View className="my-0.5 flex-row">
+              <OperationUnconfirmedBadge testID={`trip-poi-unconfirmed-${poi.poi_id}`} />
+            </View>
+          ) : null}
+          {point && weatherTripId ? (
+            // 좌표를 아는 장소만 현재 날씨를 묻는다(공유 캐시·동시 2건, 모르면 아무것도 그리지 않는다).
+            <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} />
+          ) : null}
+          {showNote && poi.user_note ? <Muted>{poi.user_note}</Muted> : null}
+          {point ? null : <Muted>좌표가 없어 지도에 표시하지 않습니다.</Muted>}
+        </View>
+      </Pressable>
       {onInfo ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${title} 장소 정보`}
           onPress={() => onInfo(poi.poi_id)}
           testID={`trip-poi-info-${poi.poi_id}`}
-          className="min-h-11 justify-center rounded-sm px-2"
+          className="my-1.5 ml-1 mr-2 min-h-11 self-start justify-center rounded-sm px-2"
         >
           <Text className="text-xs font-semibold text-primary">정보</Text>
         </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   );
 }

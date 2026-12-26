@@ -1,9 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
+import { BasemapPicker, useMapBasemap, type BasemapLayer } from '@kor-travel/ui/map-engine';
+import {
+  OperationDialogFooter,
+  OperationImpactPanel,
+} from '@/components/admin/OperationImpactPanel';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
-import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
+import { ApiError, adminApi } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import { resolveMarkerStyle } from '@pinvi/domain';
 import type {
   AdminAuditEntry,
@@ -21,7 +29,7 @@ import type {
 import { Copy, Download, ExternalLink, MapPin, MoveRight, Search, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { redirect, useParams, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 // KTM `src/components/ui/dialog.tsx` 프리미티브로 수렴(T-356) — 이 페이지의 세 모달이 손으로
 // 들고 있던 scrim/`role="dialog"`/`aria-modal`을 공통 Radix가 대신한다.
 import {
@@ -34,15 +42,11 @@ import {
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import {
   MakiMarker,
-  MapFallback,
   MapLoadingSkeleton,
   Popup,
   VWorldMap,
 } from '@/components/map/vworldPrimitives';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES: { value: TripStatus; label: string }[] = [
   { value: 'draft', label: '초안' },
@@ -95,11 +99,6 @@ const formatBytes = (bytes: number) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
-
-const formatAffected = (affected: Record<string, number>) =>
-  Object.entries(affected)
-    .map(([key, value]) => `${key} ${value}`)
-    .join(' / ');
 
 const attachmentScopeLabel: Record<AttachmentLibraryItem['target_scope'], string> = {
   trip: '여행',
@@ -237,13 +236,13 @@ const poiColumns: AdminTableColumn<AdminTripPoiSummary>[] = [
 const shareLinkColumns: AdminTableColumn<AdminTripShareLinkSummary>[] = [
   {
     key: 'share_id',
-    header: 'share_id',
+    header: '공유 ID',
     cell: (row) => <span className="font-mono text-xs">{row.share_id}</span>,
   },
   {
     key: 'visibility',
     header: '권한',
-    cell: (row) => row.visibility,
+    cell: (row) => codeLabel(row.visibility),
   },
   {
     key: 'expires_at',
@@ -329,13 +328,26 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'occurred_at',
     header: '시각',
-    sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
     cell: (row) => formatDateTime(row.occurred_at),
   },
 ];
 
+/** 이름 창이 핀(높이 73px)을 덮지 않게 한다. 위에 자리가 모자라면 지도가 창을 핀 아래에 놓는다. */
+const POI_POPUP_OFFSET = {
+  bottom: [0, -72],
+  'bottom-left': [0, -72],
+  'bottom-right': [0, -72],
+  center: [0, 0],
+  left: [0, 0],
+  right: [0, 0],
+  top: [0, 0],
+  'top-left': [0, 0],
+  'top-right': [0, 0],
+} satisfies ComponentProps<typeof Popup>['offset'];
+
 function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
+  const [layerType, setLayerType] = useState<BasemapLayer>('Base');
+  const basemap = useMapBasemap({ layerType, onLayerChange: setLayerType });
   if (poi.lon == null || poi.lat == null) {
     return (
       <div
@@ -355,57 +367,63 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
     snapshot: poi.feature_snapshot,
   });
   return (
-    <div
-      className="h-64 overflow-hidden rounded-sm border border-hairline"
-      data-testid="admin-trip-poi-map"
-    >
-      <VWorldMap
-        apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? ''}
-        center={center}
-        zoom={15}
-        layerType="Base"
-        navigation
-        scale={false}
-        geolocate={false}
-        animateCameraChanges={false}
-        fallback={(info) => <MapFallback info={info} />}
-        loadingSkeleton={<MapLoadingSkeleton />}
-        className="h-full min-h-64"
-        unsupportedTileFallback={{ label: 'VWorld tile' }}
+    <div>
+      <div
+        className="relative h-72 overflow-hidden rounded-sm border border-hairline sm:h-64"
+        data-testid="admin-trip-poi-map"
       >
-        <MakiMarker
-          lngLat={center}
-          icon={marker.icon}
-          color={marker.hex}
-          title={title}
-          selected
-          ariaLabel={title}
-        />
-        <Popup lngLat={center} maxWidth="240px" closeButton={false}>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-ink">{title}</p>
-            <p className="text-xs text-muted">
-              {poi.lon.toFixed(5)}, {poi.lat.toFixed(5)}
-            </p>
-          </div>
-        </Popup>
-      </VWorldMap>
-      <div className="sr-only" aria-hidden="true" data-testid="admin-trip-poi-map-marker-legend">
-        <span
-          data-testid="admin-trip-poi-map-marker-style"
-          data-poi-id={poi.attachment_id}
-          data-marker-color={marker.color}
-          data-marker-hex={marker.hex}
-          data-marker-icon={marker.icon}
-          data-marker-source={marker.source}
-          data-marker-selected="true"
-          data-marker-broken={poi.feature_link_broken_at ? 'true' : 'false'}
-          data-marker-category={marker.category ?? ''}
-          data-marker-kind={marker.kind ?? ''}
+        <VWorldMap
+          apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? ''}
+          center={center}
+          zoom={15}
+          {...basemap.mapProps}
+          navigation
+          scale={false}
+          geolocate={false}
+          animateCameraChanges={false}
+          loadingSkeleton={<MapLoadingSkeleton />}
+          className="h-full min-h-64"
+          unsupportedTileFallback={{ label: 'VWorld tile' }}
         >
-          {title}
-        </span>
+          <MakiMarker
+            lngLat={center}
+            icon={marker.icon}
+            color={marker.hex}
+            title={title}
+            selected
+            ariaLabel={title}
+          />
+          <Popup lngLat={center} maxWidth="240px" closeButton={false} offset={POI_POPUP_OFFSET}>
+            <div className="space-y-1">
+              <p className="truncate text-sm font-semibold text-ink">{title}</p>
+              <p className="text-xs text-muted">
+                {poi.lon.toFixed(5)}, {poi.lat.toFixed(5)}
+              </p>
+            </div>
+          </Popup>
+        </VWorldMap>
+        {process.env.NEXT_PUBLIC_VWORLD_API_KEY ? (
+          <BasemapPicker value={layerType} onChange={setLayerType} />
+        ) : null}
+        <div className="sr-only" aria-hidden="true" data-testid="admin-trip-poi-map-marker-legend">
+          <span
+            data-testid="admin-trip-poi-map-marker-style"
+            data-poi-id={poi.attachment_id}
+            data-marker-color={marker.color}
+            data-marker-hex={marker.hex}
+            data-marker-icon={marker.icon}
+            data-marker-source={marker.source}
+            data-marker-selected="true"
+            data-marker-broken={poi.feature_link_broken_at ? 'true' : 'false'}
+            data-marker-category={marker.category ?? ''}
+            data-marker-kind={marker.kind ?? ''}
+          >
+            {title}
+          </span>
+        </div>
       </div>
+      {/* 지도가 낮아 팝업과 겹치므로 중단 안내는 지도 아래에 둔다. */}
+      {basemap.notice && <div className="map-basemap-notice mt-2">{basemap.notice}</div>}
     </div>
   );
 }
@@ -426,7 +444,7 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
       }}
     >
       <DialogContent className="max-w-5xl" data-testid="admin-trip-poi-dialog">
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>{title}</DialogTitle>
             <p className="mt-1 font-mono text-xs text-muted">{poi.attachment_id}</p>
@@ -454,7 +472,7 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
           </div>
         </DialogHeader>
 
-        <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid grid-cols-1 gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-4">
             <AdminPoiMapPreview poi={poi} />
             <pre
@@ -466,19 +484,19 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
           </div>
           <dl className="grid content-start gap-3 text-sm">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">날짜</dt>
+              <dt className="text-xs text-muted">날짜</dt>
               <dd>{formatDayLabel(poi.day_index, poi.day_date, poi.day_title)}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">주소</dt>
+              <dt className="text-xs text-muted">주소</dt>
               <dd>{poi.address_label ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">feature_id</dt>
+              <dt className="text-xs text-muted">장소 ID</dt>
               <dd className="break-all font-mono text-xs">{poi.feature_id ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">추가자</dt>
+              <dt className="text-xs text-muted">추가자</dt>
               <dd>
                 <Link
                   href={`/admin/users/${poi.added_by_user_id}`}
@@ -489,21 +507,21 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">도착 / 출발</dt>
+              <dt className="text-xs text-muted">도착 / 출발</dt>
               <dd>
                 {formatDateTime(poi.planned_arrival_at)} /{' '}
                 {formatDateTime(poi.planned_departure_at)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">예산 / 실사용</dt>
+              <dt className="text-xs text-muted">예산 / 실사용</dt>
               <dd>
                 {formatAmount(poi.budget_amount, poi.currency)} /{' '}
                 {formatAmount(poi.actual_amount, poi.currency)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">마커</dt>
+              <dt className="text-xs text-muted">마커</dt>
               <dd>
                 {poi.custom_marker_color ?? '—'} / {poi.custom_marker_icon ?? '—'}
               </dd>
@@ -512,11 +530,11 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
               </dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">URL</dt>
+              <dt className="text-xs text-muted">URL</dt>
               <dd className="break-all">{poi.user_url ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">메모</dt>
+              <dt className="text-xs text-muted">메모</dt>
               <dd>{poi.user_note ?? '—'}</dd>
             </div>
           </dl>
@@ -526,45 +544,64 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
   );
 }
 
-function OperationImpactPanel({ impact }: { impact: AdminOperationImpact | null }) {
-  if (!impact) {
-    return <p className="text-sm text-muted">영향도를 불러오는 중…</p>;
-  }
-
+/** 삭제를 고른 때 되돌릴 수 있는지 알린다. */
+function DeleteNotice({
+  mode,
+  childPolicy,
+}: {
+  mode: TripOperationMode;
+  childPolicy: 'keep' | 'delete';
+}) {
+  if (mode !== 'trip_delete' && mode !== 'day_delete') return null;
   return (
-    <div className="space-y-3 rounded-sm border border-hairline bg-surface-soft p-3 text-sm">
-      <div>
-        <p className="text-xs uppercase tracking-wide text-muted">영향도</p>
-        <p className="mt-1 text-ink">
-          {Object.entries(impact.counts)
-            .map(([key, value]) => `${key} ${value}`)
-            .join(' / ') || '하위 항목 없음'}
-        </p>
-      </div>
-      {Object.entries(impact.policy_options).map(([key, options]) => (
-        <div key={key}>
-          <p className="font-mono text-xs text-muted">{key}</p>
-          <div className="mt-1 grid gap-1">
-            {options.map((option) => (
-              <p
-                key={`${key}-${option.value}`}
-                className={option.allowed ? 'text-ink' : 'text-muted'}
-              >
-                {option.allowed ? '허용' : '불가'} · {option.label}
-                {option.reason ? ` · ${option.reason}` : ''}
-              </p>
-            ))}
-          </div>
-        </div>
-      ))}
-      {impact.warnings.length > 0 && (
-        <div className="text-xs text-muted">
-          {impact.warnings.map((warning) => (
-            <p key={warning}>{warning}</p>
-          ))}
-        </div>
+    <div
+      className="mt-4 space-y-1 rounded-sm bg-error-bg p-3 text-sm text-error-text"
+      data-testid="admin-trip-delete-notice"
+    >
+      {mode === 'day_delete' ? (
+        <p>되돌릴 수 없습니다. 이 날짜의 장소·파일·댓글도 함께 삭제됩니다.</p>
+      ) : (
+        <>
+          <p>
+            여행은 소유자의 휴지통으로 옮겨집니다. 소유자가 30일 안에 되살릴 수 있고, 관리
+            화면에서는 되살릴 수 없습니다.
+          </p>
+          {childPolicy === 'delete' && (
+            <p>
+              함께 삭제하는 장소·파일·댓글과 공유 링크는 되돌릴 수 없습니다. 여행을 되살려도
+              돌아오지 않습니다.
+            </p>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+/** 창의 실행 단추. 삭제는 위험 색과 "삭제"로 보인다. */
+function OperationConfirmButton({
+  mode,
+  disabled,
+  acting,
+  onConfirm,
+}: {
+  mode: TripOperationMode;
+  disabled: boolean;
+  acting: boolean;
+  onConfirm: () => void;
+}) {
+  const deleting = mode === 'trip_delete' || mode === 'day_delete';
+  return (
+    <Button
+      type="button"
+      variant={deleting ? 'destructive-solid' : 'default'}
+      disabled={disabled}
+      loading={acting}
+      onClick={onConfirm}
+      data-testid="admin-trip-operation-confirm"
+    >
+      {acting ? (deleting ? '삭제 중…' : '처리 중…') : deleting ? '삭제' : '실행'}
+    </Button>
   );
 }
 
@@ -625,7 +662,7 @@ function useAdminTripDetailPageModel() {
           setMissing(true);
           return;
         }
-        setError(err instanceof ApiError ? err.message : '조회 실패');
+        setError(adminErrorText(err, '조회 실패'));
       });
     return () => {
       cancelled = true;
@@ -678,7 +715,7 @@ function useAdminTripDetailPageModel() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setOperationError(err instanceof ApiError ? err.message : '대상 여행 검색 실패');
+        setOperationError(adminErrorText(err, '대상 여행 검색 실패'));
       });
     return () => {
       cancelled = true;
@@ -701,7 +738,7 @@ function useAdminTripDetailPageModel() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setOperationError(err instanceof ApiError ? err.message : '영향도 조회 실패');
+        setOperationError(adminErrorText(err, '영향도 조회 실패'));
       });
     return () => {
       cancelled = true;
@@ -722,7 +759,7 @@ function useAdminTripDetailPageModel() {
       setReason('');
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '상태 변경 실패');
+      setError(adminErrorText(err, '상태 변경 실패'));
     } finally {
       setActing(false);
     }
@@ -787,7 +824,7 @@ function useAdminTripDetailPageModel() {
       await refreshTrip();
       setOperationReason('');
     } catch (err) {
-      setOperationError(err instanceof ApiError ? err.message : '운영 작업 실패');
+      setOperationError(adminErrorText(err, '운영 작업 실패'));
     } finally {
       setActing(false);
     }
@@ -878,7 +915,9 @@ function AdminTripDetailPageView0({ viewModel }: { viewModel: AdminTripDetailPag
   const { error } = viewModel;
   return (
     <AdminPage title="여행 상세">
-      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>
+      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+        <ErrorText>{error}</ErrorText>
+      </p>
     </AdminPage>
   );
 }
@@ -899,6 +938,8 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
     acting,
     onOperationSave,
     operationConfirmDisabled,
+    operationError,
+    operationResult,
     operationMode,
     selectedPoi,
     setSelectedPoi,
@@ -924,7 +965,9 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="동반자">
         <div data-testid="admin-trip-companions">
           <AdminTable
+            received
             columns={companionColumns}
+            allRows
             rows={trip.companions}
             rowKey={(row) => row.companion_id}
             empty="항목이 없습니다."
@@ -936,7 +979,9 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         <div className="space-y-4">
           <div data-testid="admin-trip-days">
             <AdminTable
+              received
               columns={dayColumns}
+              allRows
               rows={trip.days}
               rowKey={(row) => String(row.day_index)}
               empty="날짜가 없습니다."
@@ -945,7 +990,9 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
           </div>
           <div data-testid="admin-trip-pois">
             <AdminTable
+              received
               columns={poiColumns}
+              allRows
               rows={trip.pois}
               rowKey={(row) => row.attachment_id}
               empty="등록된 POI가 없습니다."
@@ -960,7 +1007,9 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="공유 링크">
         <div data-testid="admin-trip-share-links">
           <AdminTable
+            received
             columns={shareLinkColumns}
+            allRows
             rows={trip.share_links}
             rowKey={(row) => row.share_id}
             empty="항목이 없습니다."
@@ -971,7 +1020,9 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
       <Section title="파일">
         <div data-testid="admin-trip-files">
           <AdminTable
+            received
             columns={attachmentColumns}
+            allRows
             rows={trip.attachments}
             rowKey={(row) => row.attachment_id}
             empty="파일이 없습니다."
@@ -979,9 +1030,10 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         </div>
       </Section>
 
-      <Section title="최근 Audit">
+      <Section title="최근 감사 기록">
         <div data-testid="admin-trip-audit-list">
           <AdminTable
+            received
             columns={auditColumns}
             rows={trip.recent_audit}
             rowKey={(row) => String(row.log_id)}
@@ -1001,8 +1053,11 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
             if (!open) setShowOperationDialog(false);
           }}
         >
-          <DialogContent className="max-w-3xl" data-testid="admin-trip-operation-dialog">
-            <DialogHeader>
+          <DialogContent
+            className="max-w-3xl sm:scroll-pb-44"
+            data-testid="admin-trip-operation-dialog"
+          >
+            <DialogHeader className="flex-row items-start justify-between gap-3">
               <div className="min-w-0">
                 <DialogTitle>{TRIP_OPERATION_LABELS[operationMode]}</DialogTitle>
                 <p className="mt-1 font-mono text-xs text-muted">{trip.trip_id}</p>
@@ -1020,19 +1075,21 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
 
             <TripOperationPanel viewModel={viewModel} />
 
-            <DialogFooter>
+            <OperationDialogFooter
+              error={operationError}
+              result={operationResult}
+              testId="admin-trip-operation"
+            >
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>
-              <Button
-                type="button"
+              <OperationConfirmButton
+                mode={operationMode}
                 disabled={operationConfirmDisabled}
-                onClick={onOperationSave}
-                data-testid="admin-trip-operation-confirm"
-              >
-                {acting ? '처리 중…' : '실행'}
-              </Button>
-            </DialogFooter>
+                acting={acting}
+                onConfirm={onOperationSave}
+              />
+            </OperationDialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -1051,7 +1108,7 @@ function AdminTripDetailPageSection2_0({
     <Section title="기본 정보">
       <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2" data-testid="admin-trip-info">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">소유자</dt>
+          <dt className="text-xs text-muted">소유자</dt>
           <dd>
             <Link href={`/admin/users/${trip.owner_user_id}`} className="text-primary underline">
               {trip.owner_email_masked}
@@ -1059,16 +1116,16 @@ function AdminTripDetailPageSection2_0({
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">owner_user_id</dt>
+          <dt className="text-xs text-muted">소유자 ID</dt>
           <dd className="font-mono text-xs">{trip.owner_user_id}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">상태</dt>
+          <dt className="text-xs text-muted">상태</dt>
           <dd className="mt-1 flex flex-wrap items-center gap-2">
             <select
               value={statusDraft}
               onChange={(e) => setStatusDraft(e.target.value as TripStatus)}
-              className="rounded-sm border border-hairline px-2 py-1 text-sm"
+              className="rounded-sm border border-admin-control-line px-2 py-1 text-sm"
               aria-label="여행 상태"
               data-testid="admin-trip-status-select"
             >
@@ -1090,26 +1147,26 @@ function AdminTripDetailPageSection2_0({
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">공개</dt>
+          <dt className="text-xs text-muted">공개</dt>
           <dd>{trip.visibility}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">지역</dt>
+          <dt className="text-xs text-muted">지역</dt>
           <dd>{trip.region_hint ?? trip.primary_region_code ?? '—'}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">기간</dt>
+          <dt className="text-xs text-muted">기간</dt>
           <dd>{period}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">구성</dt>
+          <dt className="text-xs text-muted">구성</dt>
           <dd>
             days {trip.day_count} / POI {trip.poi_count} / companions {trip.companion_count} /
             shares {trip.share_link_count}
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">version</dt>
+          <dt className="text-xs text-muted">버전</dt>
           <dd>{trip.version}</dd>
         </div>
       </dl>
@@ -1206,7 +1263,7 @@ function AdminTripDetailPageSection2_2({
     >
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>여행 상태 변경</DialogTitle>
+          <DialogTitle>이 여행의 상태를 바꿀까요?</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4 p-4">
           <p className="text-xs text-muted">
@@ -1235,11 +1292,12 @@ function AdminTripDetailPageSection2_2({
           </Button>
           <Button
             type="button"
-            disabled={acting || reason.trim().length < 1}
+            disabled={reason.trim().length < 1}
+            loading={acting}
             onClick={onStatusSave}
             data-testid="admin-trip-action-confirm"
           >
-            {acting ? '처리 중…' : '확인'}
+            {acting ? '바꾸는 중…' : '상태 바꾸기'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1262,25 +1320,25 @@ function TripOperationTarget({ viewModel }: { viewModel: AdminTripDetailPageView
   return (
     <div className="space-y-2 md:col-span-2">
       <label className="space-y-1 text-sm">
-        <span className="block text-xs uppercase tracking-wide text-muted">대상 여행 검색</span>
+        <span className="block text-xs text-muted">대상 여행 검색</span>
         <span className="flex items-center gap-2 rounded-sm border border-hairline px-3 py-2">
           <Search className="h-4 w-4 text-muted" aria-hidden="true" />
           <input
             value={targetTripQuery}
             onChange={(e) => setTargetTripQuery(e.target.value)}
             className="min-w-0 flex-1 bg-transparent text-sm"
-            placeholder="여행 제목 또는 owner 검색"
+            placeholder="여행 제목 또는 소유자 검색"
             data-testid="admin-operation-target-search"
           />
         </span>
       </label>
-      <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_8rem]">
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_8rem]">
         <label className="space-y-1 text-sm">
-          <span className="block text-xs uppercase tracking-wide text-muted">대상 여행</span>
+          <span className="block text-xs text-muted">대상 여행</span>
           <select
             value={targetTripId}
             onChange={(e) => setTargetTripId(e.target.value)}
-            className="w-full rounded-sm border border-hairline px-3 py-2"
+            className="w-full rounded-sm border border-admin-control-line px-3 py-2"
             data-testid="admin-operation-target-trip"
           >
             {operationMode === 'trip_copy' && <option value="">새 여행 생성</option>}
@@ -1293,7 +1351,7 @@ function TripOperationTarget({ viewModel }: { viewModel: AdminTripDetailPageView
         </label>
         {operationNeedsTargetDay && (
           <label className="space-y-1 text-sm">
-            <span className="block text-xs uppercase tracking-wide text-muted">대상 일차</span>
+            <span className="block text-xs text-muted">대상 일차</span>
             <input
               type="number"
               min={1}
@@ -1302,7 +1360,7 @@ function TripOperationTarget({ viewModel }: { viewModel: AdminTripDetailPageView
                 const day = e.currentTarget.valueAsNumber;
                 if (Number.isSafeInteger(day) && day >= 1) setTargetDayIndex(day);
               }}
-              className="w-full rounded-sm border border-hairline px-3 py-2"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2"
               data-testid="admin-operation-target-day"
             />
           </label>
@@ -1336,14 +1394,12 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
     operationReason,
     setOperationReason,
     operationImpact,
-    operationError,
-    operationResult,
   } = viewModel;
   return (
     <div className="p-4">
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="space-y-1 text-sm">
-          <span className="block text-xs uppercase tracking-wide text-muted">작업</span>
+          <span className="block text-xs text-muted">작업</span>
           <select
             value={operationMode}
             onChange={(e) => {
@@ -1352,7 +1408,7 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
               setOperationError(null);
               setOperationImpact(null);
             }}
-            className="w-full rounded-sm border border-hairline px-3 py-2"
+            className="w-full rounded-sm border border-admin-control-line px-3 py-2"
             data-testid="admin-trip-operation-mode"
           >
             {OPERATION_MODES.map((mode) => (
@@ -1365,7 +1421,7 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
 
         {operationMode.startsWith('day_') && (
           <label className="space-y-1 text-sm">
-            <span className="block text-xs uppercase tracking-wide text-muted">원본 날짜</span>
+            <span className="block text-xs text-muted">원본 날짜</span>
             <select
               value={operationDayIndex}
               onChange={(e) => {
@@ -1373,7 +1429,7 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
                 setOperationResult(null);
                 setOperationImpact(null);
               }}
-              className="w-full rounded-sm border border-hairline px-3 py-2"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2"
               data-testid="admin-trip-operation-source-day"
             >
               {trip.days.map((day) => (
@@ -1391,13 +1447,11 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
 
         {operationMode === 'trip_move' && (
           <label className="space-y-1 text-sm md:col-span-2">
-            <span className="block text-xs uppercase tracking-wide text-muted">
-              새 owner_user_id
-            </span>
+            <span className="block text-xs text-muted">새 소유자 ID</span>
             <input
               value={targetOwnerUserId}
               onChange={(e) => setTargetOwnerUserId(e.target.value)}
-              className="w-full rounded-sm border border-hairline px-3 py-2 font-mono text-sm"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2 font-mono text-sm"
               placeholder="UUID"
               data-testid="admin-operation-owner-id"
             />
@@ -1406,11 +1460,11 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
 
         {operationMode === 'trip_delete' && (
           <label className="space-y-1 text-sm">
-            <span className="block text-xs uppercase tracking-wide text-muted">하위 항목</span>
+            <span className="block text-xs text-muted">하위 항목</span>
             <select
               value={tripDeleteChildPolicy}
               onChange={(e) => setTripDeleteChildPolicy(e.target.value as 'keep' | 'delete')}
-              className="w-full rounded-sm border border-hairline px-3 py-2"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2"
               data-testid="admin-operation-child-policy"
             >
               <option value="keep">유지</option>
@@ -1421,13 +1475,11 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
 
         {operationMode === 'day_move' && (
           <label className="space-y-1 text-sm">
-            <span className="block text-xs uppercase tracking-wide text-muted">
-              하위 POI/파일/댓글
-            </span>
+            <span className="block text-xs text-muted">하위 POI/파일/댓글</span>
             <select
               value={childMovePolicy}
               onChange={(e) => setChildMovePolicy(e.target.value as 'move' | 'delete')}
-              className="w-full rounded-sm border border-hairline px-3 py-2"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2"
               data-testid="admin-operation-move-policy"
             >
               <option value="move">대상으로 이동</option>
@@ -1472,26 +1524,11 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
         </div>
       </div>
 
+      <DeleteNotice mode={operationMode} childPolicy={tripDeleteChildPolicy} />
+
       <div className="mt-4">
         <OperationImpactPanel impact={operationImpact} />
       </div>
-
-      {operationError && (
-        <p
-          className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-trip-operation-error"
-        >
-          {operationError}
-        </p>
-      )}
-      {operationResult && (
-        <p
-          className="mt-4 rounded-sm bg-success-bg p-3 text-sm text-success-text"
-          data-testid="admin-trip-operation-result"
-        >
-          {operationResult.action} 완료 · {formatAffected(operationResult.affected)}
-        </p>
-      )}
     </div>
   );
 }

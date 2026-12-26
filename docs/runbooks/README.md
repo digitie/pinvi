@@ -11,6 +11,7 @@ Pinvi 로컬 개발 / Docker / ETL / Admin / N150 배포 / 백업 / 파일 저�
 | [docker-app.md](./docker-app.md)                               | App 컨테이너 smoke test (`docker-compose.app.yml`)               | 1        |
 | [etl.md](./etl.md)                                             | Dagster `apps/etl` 운영 + soak                                   | 5        |
 | [admin.md](./admin.md)                                         | Admin 콘솔 운영 (RBAC / seed / 시나리오)                         | 3        |
+| [admin-login.md](./admin-login.md)                             | 관리자 로그인 준비, 배포, 권한 전환, 되돌리기                    | 6        |
 | [v100-live-gate.md](./v100-live-gate.md)                       | v1.0.0 E2E / live gate 오케스트레이션                            | 6        |
 | [admin-live-e2e.md](./admin-live-e2e.md)                       | N150/live Admin UI e2e 매트릭스 실행                             | 4~6      |
 | [live-mutating-e2e.md](./live-mutating-e2e.md)                 | N150/live 상태 변경 e2e 실행                                     | 5~6      |
@@ -31,6 +32,7 @@ Pinvi 로컬 개발 / Docker / ETL / Admin / N150 배포 / 백업 / 파일 저�
 | [secrets.md](./secrets.md)                                     | GitHub Actions secrets 카탈로그 (ADR-021)                        | 4 (상시) |
 | [cache-target-causal-canary.md](./cache-target-causal-canary.md) | Map paired PUT/event/ACK/DELETE causal production canary       | 6        |
 | [rest-area-identity-remap.md](./rest-area-identity-remap.md)   | Map 휴게소 정체 변화(ADR-136) 뒤 PinVi POI 옛→새 UUID 재매핑      | ops      |
+| [feature-merge-remap.md](./feature-merge-remap.md)             | Map이 중복 장소를 합친 뒤 PinVi 장소 참조 옮기기와 되돌리기        | ops      |
 | [mobile-eas-build.md](./mobile-eas-build.md)                   | 모바일 설치용 APK EAS 빌드(preview profile·API 주소·npm 고정 훅)  | M-1      |
 
 아래는 2026-12-01 ADR 범위 재정리 때 `docs/decisions.md`에서 옮긴 작업 규칙의 결정 원문이다(번호는
@@ -72,7 +74,7 @@ N150 x86_64 Docker runner에서만 실행하며, runner 또는 host browser가 �
 | 12101 | RustFS S3 endpoint                              |
 | 12105 | RustFS console                                  |
 | 5432  | PostgreSQL host/container port                  |
-| 12401 | Prometheus (옵션, observability profile)        |
+| 12806 | Prometheus (옵션, observability profile)        |
 | 12301 | cAdvisor Exporter (옵션, observability profile) |
 | 12205 | Grafana (옵션, observability profile)           |
 

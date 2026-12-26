@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const cpoUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -15,12 +16,7 @@ const cpoUser = {
 const requestId = '11111111-1111-4111-8111-111111111111';
 
 type DsrStatus =
-  | 'received'
-  | 'identity_check'
-  | 'processing'
-  | 'completed'
-  | 'rejected'
-  | 'withdrawn';
+  'received' | 'identity_check' | 'processing' | 'completed' | 'rejected' | 'withdrawn';
 
 function dsrRecord(overrides: Record<string, unknown> = {}) {
   const status = (overrides.status as DsrStatus | undefined) ?? 'received';
@@ -57,12 +53,7 @@ function dsrRecord(overrides: Record<string, unknown> = {}) {
 }
 
 async function mockCpoAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: cpoUser }),
-    });
-  });
+  await mockAdminSession(page, cpoUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -75,7 +66,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }
@@ -154,7 +145,7 @@ test('Admin DSR page가 목록, 필터, CPO 처리 흐름을 렌더링한다', a
 
   await page.goto('/admin/dsr');
 
-  await expect(page.getByRole('heading', { name: 'DSR' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '정보주체 요청' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-dsr')).toBeVisible();
   await expect(page.getByTestId(`admin-dsr-row-${requestId}`)).toContainText(
     '최근 1년 위치/계정 정보 열람 요청',
@@ -193,7 +184,7 @@ test('Admin DSR page가 목록, 필터, CPO 처리 흐름을 렌더링한다', a
   await page.getByTestId(`admin-dsr-action-complete-${requestId}`).click();
   await page.getByLabel('결과 요약').fill('프로필과 위치 접근 로그 export를 제공했습니다.');
   await page
-    .getByLabel('Export manifest')
+    .getByLabel('내보내기 목록')
     .fill('{"files":["profile.json"],"masked_fields":["email"]}');
   await page.getByLabel('부분 제공').check();
   await page.getByRole('textbox', { name: '사유' }).fill('결과 통지 완료');

@@ -12,13 +12,25 @@ function openSection(name: '아이콘' | '마커 색') {
 }
 
 const basePoi = {
-  poi_id: '00000000-0000-4000-8000-000000000001', feature_id: null,
-  sort_order: 'a0', title: '장소', feature: {}, marker_color: 'P-03',
-  feature_resolution_state: 'not_linked', user_note: null,
-  planned_arrival_at: null, planned_departure_at: null, budget_amount: null,
-  actual_amount: null, currency: 'KRW', user_url: null, rise_set: null,
-  feature_link_broken_at: null, version: 1,
-  created_at: '2026-11-03T09:00:00+09:00', updated_at: '2026-11-03T09:00:00+09:00',
+  poi_id: '00000000-0000-4000-8000-000000000001',
+  feature_id: null,
+  sort_order: 'a0',
+  title: '장소',
+  feature: {},
+  marker_color: 'P-03',
+  feature_resolution_state: 'not_linked',
+  user_note: null,
+  planned_arrival_at: null,
+  planned_departure_at: null,
+  budget_amount: null,
+  actual_amount: null,
+  currency: 'KRW',
+  user_url: null,
+  rise_set: null,
+  feature_link_broken_at: null,
+  version: 1,
+  created_at: '2026-11-03T09:00:00+09:00',
+  updated_at: '2026-11-03T09:00:00+09:00',
 };
 
 function hexToRgb(hex: string): string {
@@ -45,10 +57,14 @@ describe('POI 마커 아이콘 고르기(텍스트 입력 대신 아이콘 칩)'
     fireEvent.click(screen.getByRole('button', { name: '카페' }));
     expect(screen.getByRole('button', { name: '카페' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('poi-edit-section-icon-summary')).toHaveTextContent('카페');
-    expect(screen.getByRole('button', { name: '기본 핀' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '기본 핀' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ custom_marker_icon: 'cafe', custom_marker_color: 'P-03' }),
+      expect.any(Number),
     );
   });
 
@@ -63,6 +79,7 @@ describe('POI 마커 아이콘 고르기(텍스트 입력 대신 아이콘 칩)'
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ custom_marker_icon: 'religious-christian' }),
+      expect.any(Number),
     );
   });
 

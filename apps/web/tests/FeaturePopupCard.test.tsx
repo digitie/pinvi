@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
+import { VisitGuideSchema, type FeatureDetailCard, type FeatureWeatherCard } from '@pinvi/schemas';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 
 // 2026-11-30(월) 10:00 KST
@@ -121,8 +121,10 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(thumb).toHaveAttribute('alt', '늘푸른약국 외관');
     expect(thumb).toHaveStyle({ objectFit: 'contain' });
     expect(thumb).toHaveAttribute('data-no-derivatives', 'true');
-    // 소개는 한 줄 말줄임(전문은 상세 시트) — 출처·공공누리 줄은 말줄임 금지.
-    expect(screen.getByTestId('feature-popup-overview')).toHaveClass('truncate');
+    expect(screen.queryByTestId('feature-popup-attribution')).toBeNull();
+    expect(screen.queryByTestId('feature-popup-overview')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '소개 및 출처' }));
+    expect(screen.getByTestId('feature-popup-overview')).not.toHaveClass('truncate');
     // 사진 곁 출처 줄 + 공공누리 유형 링크(ADR-080 결정 3) — 말줄임 없이 줄바꿈.
     const caption = screen.getByTestId('feature-popup-attribution');
     // 출처 기관 + 출처 누리집 링크(원본 파일이 아니다 — ADR-085) + 공공누리 유형. 좁은 팝업은 기관명이 곧 누리집
@@ -183,6 +185,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     // 사진 곁은 사진의 출처표시, 기준일은 소개문 출처 줄에(같은 기관이어도 기준일이 있으면 따로 보인다).
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent('출처: 한국관광공사');
     expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
       'href',
@@ -211,9 +214,9 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     fireEvent.click(screen.getByTestId('trip-map-detail-open'));
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
     const add = screen.getByRole('button', { name: '일정에 추가' });
-    expect(add).toHaveTextContent('추가');
-    // 데스크톱은 작게, 손가락(coarse pointer)에서는 44px.
-    expect(add).toHaveClass('min-h-9', 'pointer-coarse:min-h-11');
+    expect(add).toHaveTextContent('');
+    // 아이콘 주위에 44px 터치 영역을 둔다.
+    expect(add).toHaveClass('size-11');
     fireEvent.click(add);
     expect(onAdd).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
@@ -261,6 +264,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     );
     fireEvent.error(screen.getByTestId('feature-popup-thumbnail'));
     expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent('출처: 한국관광공사');
     expect(screen.getByTestId('feature-popup-attribution')).not.toHaveTextContent('공공누리');
   });
@@ -300,7 +304,9 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
         now={NOW}
       />,
     );
-    const img = screen.getByTestId('feature-popup-thumbnail');
+    expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
+    const img = screen.getByTestId('feature-popup-info-photo');
     expect(img).toHaveAttribute('src', khs);
     expect(img).toHaveStyle({ objectFit: 'contain' });
     expect(img).toHaveAttribute('data-unverified', 'true');
@@ -348,6 +354,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     expect(screen.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', gallery);
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
       "'근정전'(작성자: 김지호) · 출처: 한국관광공사",
     );
@@ -369,7 +376,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
   });
 
   it('사진 출처가 소개 출처와 같으면(TourAPI) 출처 줄은 하나다', () => {
-    const { container } = render(
+    render(
       <FeaturePopupCard
         name="늘푸른약국"
         card={CARD}
@@ -378,8 +385,11 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
         now={NOW}
       />,
     );
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     // 팝업의 기관명은 누리집 링크 안이라 글자 노드가 나뉜다 — 보이는 글 전체에서 센다.
-    expect(container.textContent?.match(/출처: 한국관광공사/g)).toHaveLength(1);
+    expect(
+      screen.getByTestId('feature-popup-info-dialog').textContent?.match(/출처: 한국관광공사/g),
+    ).toHaveLength(1);
     expect(screen.queryByTestId('feature-popup-overview-attribution')).toBeNull();
   });
 
@@ -408,6 +418,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
       '출처: 국가유산청, www.khs.go.kr',
     );
@@ -448,6 +459,26 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     }
   });
 
+  it('유가 자료에 오래 없는 주유소는 팝업에서도 운영 여부 확인 필요를 보인다', () => {
+    const popup = (card: FeatureDetailCard) => (
+      <FeaturePopupCard
+        name="주유소"
+        card={card}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />
+    );
+    const { rerender } = render(
+      popup({ ...CARD, operation_unconfirmed: true } as FeatureDetailCard),
+    );
+    expect(screen.getByTestId('feature-popup-unconfirmed')).toHaveTextContent(
+      '운영 여부 확인 필요',
+    );
+    rerender(popup(CARD));
+    expect(screen.queryByTestId('feature-popup-unconfirmed')).toBeNull();
+  });
+
   it('행사는 영업시간 대신 기간을 보인다', () => {
     const event = {
       ...CARD,
@@ -469,4 +500,142 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       '2026-12-01 ~ 2026-12-25',
     );
   });
+});
+
+it('팝업은 주간 휴무보다 조회 시점의 야간 영업을 먼저 보인다', () => {
+  if (CARD.kind !== 'place') throw Error();
+  render(
+    <FeaturePopupCard
+      name="약국"
+      card={{
+        ...CARD,
+        hours_summary: {
+          as_of: '2026-11-30 01:00',
+          status: 'open',
+          text: '휴무',
+          carry_until: '02:00',
+          week: ['월요일: 휴무'],
+          exceptions: [],
+          source_text: [],
+        },
+      }}
+      onClose={vi.fn()}
+      onOpenDetail={vi.fn()}
+      testId="feature-map"
+      now={NOW}
+    />,
+  );
+  expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
+    '조회 당시 영업 중 · 02:00까지',
+  );
+});
+
+describe('지도 마커 이용 안내', () => {
+  function show(guide: Record<string, unknown>, kind: 'event' | 'place' = 'place') {
+    const card = {
+      ...CARD,
+      business_hours: null,
+      kind,
+      start_date: '2026-12-18',
+      end_date: '2026-12-27',
+      visit_guide: VisitGuideSchema.parse({
+        provider: 'tourapi',
+        attribution: '한국관광공사',
+        ...guide,
+      }),
+    } as FeatureDetailCard;
+    render(
+      <FeaturePopupCard name="관광지" card={card} onClose={vi.fn()} testId="trip-map" now={NOW} />,
+    );
+  }
+
+  it('두 줄 소개를 누르면 전문이 열리고 연령별 요금과 휴무일은 바로 보인다', () => {
+    show({
+      usage_hours: '09:00~18:00',
+      fees: [
+        { audience: 'child', amount_krw: 0 },
+        { audience: 'adult', amount_krw: 3000 },
+      ],
+      rest_days: '매주 월요일 휴관',
+    });
+    expect(screen.getByTestId('feature-popup-usage')).toHaveTextContent('09:00~18:00');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent(
+      '성인 3,000원 · 어린이 무료',
+    );
+    expect(screen.getByTestId('feature-popup-rest')).toHaveTextContent('매주 월요일 휴관');
+    const summary = screen.getByRole('button', { name: '소개 전문 보기' });
+    expect(summary).toHaveClass('line-clamp-2');
+    fireEvent.click(summary);
+    expect(screen.getByTestId('feature-popup-overview').textContent).toEqual(summary.textContent);
+  });
+  it('휴무일 안내가 있어도 무료 관람과 유료 주차를 구분해 함께 보인다', () => {
+    show({ rest_days: '연중무휴', fee_text: '무료', parking_fee: '소형 3,000원' });
+    expect(screen.getByTestId('feature-popup-rest')).toHaveTextContent('연중무휴');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent('무료');
+    expect(screen.getByTestId('feature-popup-parking')).toHaveTextContent('주차 소형 3,000원');
+  });
+  it('주차비를 입장료와 구분하며 조건이 있는 0원은 무료로 단정하지 않는다', () => {
+    show({
+      fees: [{ audience: 'adult', amount_krw: 0 }],
+      fee_text: '사전 예약자 한정',
+      parking_fee: '2,000원',
+    });
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent(
+      '성인 0원 · 사전 예약자 한정',
+    );
+    expect(screen.getByTestId('feature-popup-parking')).toHaveTextContent('주차 2,000원');
+  });
+  it('숲·산 장소에 없는 이용시간은 같은 곳의 다른 자료에서 보이고 출처를 모두 적는다', () => {
+    const blank = { reference_date: null, usage_hours: null, fees: [], accessibility: [] };
+    const card = {
+      ...CARD,
+      business_hours: null,
+      visit_guide: {
+        ...blank,
+        provider: 'krforest_recreation_forest',
+        attribution: '산림청',
+        fee_text: '무료',
+      },
+      more_visit_guides: [
+        { ...blank, provider: 'tourapi', attribution: '한국관광공사', usage_hours: '09:00~18:00' },
+      ],
+    } as unknown as FeatureDetailCard;
+    render(
+      <FeaturePopupCard name="휴양림" card={card} onClose={vi.fn()} testId="trip-map" now={NOW} />,
+    );
+    expect(screen.getByTestId('feature-popup-usage')).toHaveTextContent('09:00~18:00');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent('무료');
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
+    const dialog = screen.getByTestId('feature-popup-info-dialog');
+    expect(dialog).toHaveTextContent('이용 안내 출처 · 산림청');
+    expect(dialog).toHaveTextContent('이용 안내 출처 · 한국관광공사');
+  });
+  it('휴양림 안 야영장의 이용시간과 휴장은 휴양림의 것처럼 보이지 않는다', () => {
+    show({ hours_apply: false, usage_hours: '14:00~11:00', rest_days: '현재 휴장' });
+    expect(screen.queryByTestId('feature-popup-usage')).toBeNull();
+    expect(screen.queryByTestId('feature-popup-rest')).toBeNull();
+  });
+  it('행사 기간, 시간, 요금 원문을 따로 보인다', () => {
+    show({ usage_hours: '17:00~21:00', fee_text: '관람 무료 · 체험 별도' }, 'event');
+    expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
+      '2026-12-18 ~ 2026-12-27',
+    );
+    expect(screen.getByTestId('feature-popup-usage')).toHaveTextContent('17:00~21:00');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent('관람 무료 · 체험 별도');
+  });
+  it('미확인 원천은 시간이나 요금으로 쓰지 않는다', () => {
+    show({ provider: 'unknown', usage_hours: '상시', fee_text: '무료' });
+    expect(screen.queryByTestId('feature-popup-usage')).toBeNull();
+    expect(screen.queryByTestId('feature-popup-fees')).toBeNull();
+  });
+});
+
+it('상세 카드가 없어도 일정 이름과 메모를 보이고 빈 메모는 생략한다', () => {
+  const props = { name: '원래 이름', savedTitle: '산책로', onClose: vi.fn(), testId: 'trip-map' };
+  const { rerender } = render(<FeaturePopupCard {...props} savedNote="  해질 때 방문  " />);
+  expect(screen.getByText('일정에 저장됨')).toBeVisible();
+  expect(screen.getByText('메모 · 해질 때 방문')).toBeVisible();
+  rerender(<FeaturePopupCard {...props} card={CARD} savedNote=" " />);
+  expect(screen.getByText('산책로')).toBeVisible();
+  expect(screen.queryByText(/메모 ·/)).toBeNull();
 });

@@ -8,6 +8,7 @@
  * (`ServerClusterBubbleLayer.test.tsx`)이 본다.
  *
  * UI reference: apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대", 늘 보이는 라벨 "N곳").
+ * 휴게소만 센 묶음은 개수 대신 휴게소 아이콘이고 aria-label이 "휴게소 N곳 — 눌러 확대"다.
  */
 import { expect, type Locator } from '@playwright/test';
 import type { InBoundsClusterPoint } from './search';
@@ -28,31 +29,34 @@ async function drawnBubbles(scope: Locator): Promise<{ n: number; sum: number }>
   const names = await serverClusterBubbles(scope).evaluateAll((els) =>
     els.map((el) => el.getAttribute('aria-label') ?? ''),
   );
-  const sum = names.reduce((acc, t) => acc + Number(/^(\d+)곳 묶음/.exec(t)?.[1] ?? Number.NaN), 0);
+  const sum = names.reduce((acc, t) => acc + Number(/^(?:휴게소 )?(\d+)곳(?: 묶음)? — 눌러 확대$/.exec(t)?.[1] ?? Number.NaN), 0);
   return { n: names.length, sum };
 }
 
-/** 원 안에 늘 보이는 개수 글자("79곳"·"9999곳"·"1.2만곳"·"23만곳"). */
-export const BUBBLE_TEXT_RE = /^\d+(\.\d)?만?곳$/;
-
-/** 묶음 거품 확대 뒤 알림(`map-zoom-announcement`, polite) 문구. */
-export const ZOOM_ANNOUNCEMENT_RE = /^확대됨( — \d+곳 표시)?$/;
-
-/**
- * 확대 뒤 알림의 기대 문구 — 확대 뒤 첫 조회 응답에서 그리는 장소 수(좌표 있는 항목 + 서버 묶음 `feature_count` 합)로 만든다
- * (apps/web/lib/useClusterZoomAnnouncement.ts `clusterZoomAnnouncement`과 같은 규칙: 0이면 "확대됨"만). 여행 지도는 여기에
- * 화면 안 일정 장소 수를 더한다(`extra`, 빈 여행이면 0).
- */
-export function expectedZoomAnnouncement(
-  items: readonly { coord: unknown }[],
-  clusters: readonly InBoundsClusterPoint[],
-  extra = 0,
-): string {
-  const n =
-    items.filter((i) => i.coord != null).length +
-    clusters.reduce((acc, c) => acc + c.count, 0) +
-    extra;
-  return n > 0 ? `확대됨 — ${n}곳 표시` : '확대됨';
+/** 실제로 보이는 표식만 독립적으로 세어 확대 뒤 안내와 비교한다. */
+export async function expectZoomAnnouncement(scope: Locator) {
+  const region = scope.getByTestId('map-zoom-announcement').getByRole('status');
+  await expect.poll(async () => {
+    const counts = await scope.evaluate((root) => {
+      const view = root.querySelector('.maplibregl-canvas')!.getBoundingClientRect();
+      let points = 0;
+      let clusters = 0;
+      for (const el of root.querySelectorAll('.maplibregl-marker[role="button"]')) {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.right <= view.left || rect.left >= view.right ||
+            rect.bottom <= view.top || rect.top >= view.bottom ||
+            !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        if (el.matches('.pinvi-server-cluster-bubble, [data-is-cluster="true"]')) clusters++;
+        else points++;
+      }
+      return { points, clusters };
+    });
+    const items = [counts.points && '지점 ' + counts.points + '개', counts.clusters && '묶음 ' + counts.clusters + '개'];
+    const expected = items.some(Boolean)
+      ? '확대했습니다. ' + items.filter(Boolean).join('와 ') + '가 보입니다.'
+      : '확대했습니다. 보이는 지점과 묶음이 없습니다.';
+    return (await region.textContent()) === expected;
+  }, { timeout: 15_000 }).toBe(true);
 }
 
 /** 합치기 반경(`SERVER_CLUSTER_MERGE_RADIUS`, apps/web/lib/exploreMapPoints.ts). 합친 거품의 잎은 중심에서 그 두 배까지 떨어진다. */

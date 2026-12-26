@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type { Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -36,13 +37,9 @@ const user = {
 };
 
 async function setup(page: Page) {
+  await mockAdminSession(page, user);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: user }) }),
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/users',
+    (url) => adminPath(url) === '/admin/users',
     (route) =>
       route.fulfill({
         contentType: 'application/json',
@@ -50,7 +47,7 @@ async function setup(page: Page) {
       }),
   );
   await page.goto('/admin/users');
-  await expect(page.locator('[data-slot="admin-shell-title"]')).toHaveText('Pinvi 운영 - 사용자');
+  await expect(page.locator('[data-slot="admin-shell-title"]')).toHaveText('사용자·권한 - 사용자');
 }
 
 type Rgb = [number, number, number];
@@ -177,9 +174,10 @@ test('관리자 공통 Button outline·ghost 눌림(aria-pressed)은 글자 4.5:
 
     await page.locator(`#pressed-${variant}-on`).hover();
     const hovered = await probe(page, `#pressed-${variant}-on`);
-    expect(contrast(hovered.text, hovered.bg), `${variant} 눌림 hover 글자/배경`).toBeGreaterThanOrEqual(
-      4.5,
-    );
+    expect(
+      contrast(hovered.text, hovered.bg),
+      `${variant} 눌림 hover 글자/배경`,
+    ).toBeGreaterThanOrEqual(4.5);
     expect(hovered.bg, `${variant} hover에도 켜짐 배경 유지`).toEqual(on.bg);
     expect(hovered.inset, `${variant} hover 굵기 단서 = 테두리 색`).toEqual(hovered.border);
     expect(

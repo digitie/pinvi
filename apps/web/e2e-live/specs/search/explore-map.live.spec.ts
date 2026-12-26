@@ -5,6 +5,7 @@
  * feature-map-detail-open), apps/web/app/(app)/map/page.tsx (heading '탐색 지도').
  */
 import { expect, test } from '@playwright/test';
+import { renderedMap, waitForCamera } from '../../helpers/mapCamera';
 import { clickableFeatureMarkers, ensureFeatureMarkers, loginAsUser, openFeatureDetailFromPopup, shot } from '../../helpers/live';
 import {
   clickFeatureMarker,
@@ -153,6 +154,10 @@ test.describe('SRCH explore map (/map)', () => {
       items.filter((i) => i.kind !== 'place' || !prefixes.some((p) => (i.category ?? '').startsWith(p)));
 
     await expect(chip('06030300')).toHaveText('역');
+    // 역은 확대 13(STATION_MIN_ZOOM)부터 조회한다.
+    const map = await renderedMap(page);
+    await map.evaluate((m) => m.jumpTo({ zoom: 13 }));
+    await waitForCamera(map);
     const stationRes = page.waitForResponse(
       (r) => isInBoundsResponse(r) && groupsOf(r).length > 0,
       { timeout: 45_000 },
@@ -173,7 +178,7 @@ test.describe('SRCH explore map (/map)', () => {
         ? '역: items=0 clusters=0 (soft) — 서울시청 주변 역이 없다(Map 데이터·필터 확인)'
         : `역: items=${st.items.length} clusters=${st.clusters}`,
     });
-    // 기본 화면(서울시청, zoom 12)에는 서울역·시청역이 있다 — 데이터가 비면 soft 실패로 남긴다.
+    // 서울시청 주변(zoom 13)에는 서울역·시청역이 있다 — 데이터가 비면 soft 실패로 남긴다.
     expect.soft(st.items.length + st.clusters, '서울시청 주변 역 ≥1').toBeGreaterThan(0);
     await expect(chip('06030300')).toHaveAttribute('aria-pressed', 'true');
 

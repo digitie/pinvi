@@ -12,6 +12,7 @@ import math
 import re
 from typing import Any, Protocol
 
+from kortravelcommon.feature.category import PlaceCategoryCode
 from pydantic import TypeAdapter, ValidationError
 
 from app.clients.kor_travel_transport import is_general_rail_key
@@ -22,19 +23,25 @@ from app.schemas.feature import (
     ExternalEnrichment,
     ExternalRefProvider,
     FeatureDetailCard,
+    FerryPortTransportRef,
     FuelStationTransportRef,
     GenericDetailCard,
     NoticeDetailCard,
+    ParkingInfo,
     PlaceDetailCard,
+    PlaceHoursSummary,
+    PlaceVideo,
     PriceDetailCard,
     PriceItem,
     RailStationTransportRef,
     RestAreaTransportRef,
     TransportRef,
 )
+from app.schemas.mobility import ShelterInfo
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.feature_selection import FUEL_STATION_CATEGORY
-from app.services.opening_hours import opening_hours_text
+from app.services.map_recommendations import collection_sources, official_collections
+from app.services.opening_hours import hours_summary, opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
     introduction_supplements,
@@ -128,16 +135,18 @@ def _phone(detail: Any) -> str | None:
     return _pick(facility, "tel", "phone") or _pick(detail, "phone", "tel", "telephone")
 
 
-def _business_hours(detail: Any) -> str | None:
+def _business_hours(detail: Any, *, fuel: bool) -> tuple[str | None, PlaceHoursSummary | None]:
     """Map place detail 영업시간 — 구조화 `business_hours`(`FeatureOpeningHours`)를 요일별 줄로 펴고,
     없으면 예전 평면 문자열 키를 쓴다. 예전에는 문자열만 읽어 구조화 값이 카드에서 빠졌다."""
     if not isinstance(detail, dict):
-        return None
+        return None, None
     for key in ("business_hours", "opening_hours"):
-        text = opening_hours_text(detail.get(key))
-        if text:
-            return text
-    return _pick(detail, "hours", "open_hours")
+        value = detail.get(key)
+        text = opening_hours_text(value, fuel=fuel)
+        summary = None if fuel else hours_summary(value)
+        if text or summary:
+            return text, summary
+    return _pick(detail, "hours", "open_hours"), None
 
 
 def _http_url(value: str | None) -> str | None:
@@ -174,7 +183,7 @@ def _coord(dto: dict[str, Any]) -> Coord | None:
         return None
     try:
         return Coord(lon=float(lon), lat=float(lat))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -224,35 +233,34 @@ _IATA_RE = re.compile(r"^[A-Za-z]{3}$")
 
 
 #: Map 카탈로그 고속도로 휴게소(한국도로공사) — Map `krex.REST_AREA_CATEGORY`. transport 휴게소 상태가 있는 분류는 이것뿐이다.
-REST_AREA_CATEGORY = "06040101"
+REST_AREA_CATEGORY = PlaceCategoryCode.TRANSPORT_REST_AREA_HIGHWAY_EX.value
 
 
 def apply_transport_availability(
     card: FeatureDetailCard,
     *,
     exports_enabled: bool,
-    map_transport_enabled: bool = False,
+    state_enabled: bool = False,
 ) -> None:
     """원천 직결 상세(ADR-086)를 부를 수 있는지 카드에 적는다 — 웹은 false면 그 칸을 그리지도 부르지도 않는다.
 
     공항: transport 설정 + 영문 3자 IATA. 역: transport 설정 + 시간표를 부를 수 있는 노선(일반철도·KTX 아님)이 하나 이상.
-    휴게소: Map transport를 부를 수 있고(`map_transport_enabled` — 플래그 **와** service token 있는 Map client) 고속도로
-    휴게소 분류이며, `transport_ref.kind="rest_area"`(Map 상태 id)가 있음 — 없으면 칸이 없다(이름 매칭 폴백은
-    T-REST-AREA-REF ②로 걷었다). 유가·편의시설은 ADR-086의 "기본 화면 값"이라 Map에서 읽는다(transport 직결 설정과 무관).
-    주유소: 휴게소와 같은 조건 — Map transport를 부를 수 있고 주유소 분류이며 `transport_ref.kind="fuel_station"`(Map
-    주유소 상태 id, Map #1639)이 있음. 가격 비교·추이(transport 직결)는 그 칸이 부르는 상세 응답의 `fuel_insights_available`이
-    따로 정한다.
+    여객선터미널: transport 상태 조회 설정 + 항구 키.
+    휴게소와 주유소는 일반 장소에 연결된 기존 상태 식별자를 Transport에 그대로 전달한다.
+    이름이나 좌표를 보고 다른 시설로 추정하지 않는다.
     """
     if not isinstance(card, PlaceDetailCard):
         return
+    state_enabled = state_enabled and exports_enabled
     ref = card.transport_ref
     card.rest_area_insights_available = (
-        map_transport_enabled
+        state_enabled
         and card.category == REST_AREA_CATEGORY
+        and card.facility_type != "rest_area"
         and isinstance(ref, RestAreaTransportRef)
     )
     card.fuel_station_insights_available = (
-        map_transport_enabled
+        state_enabled
         and card.category == FUEL_STATION_CATEGORY
         and isinstance(ref, FuelStationTransportRef)
     )
@@ -266,6 +274,37 @@ def apply_transport_availability(
         and isinstance(ref, RailStationTransportRef)
         and any(line.timetable_supported for line in ref.lines)
     )
+    card.ferry_timetable_available = state_enabled and isinstance(ref, FerryPortTransportRef)
+
+
+def _videos(detail: dict[str, Any]) -> list[PlaceVideo]:
+    values = detail.get("videos")
+    if not isinstance(values, list):
+        return []
+    videos = []
+    for item in values:
+        if not isinstance(item, dict):
+            continue
+        key = _clean(item.get("video_id"))
+        if not key or not re.fullmatch(r"[A-Za-z0-9_-]{11}", key):
+            continue
+        starts: set[int] = set()
+        times = item.get("starts")
+        for stamp in times if isinstance(times, list) else []:
+            if isinstance(stamp, str) and re.fullmatch(
+                r"(?:[0-9]{1,3}:)?[0-5]?[0-9]:[0-5][0-9]", stamp
+            ):
+                parts = [int(p) for p in stamp.split(":")]
+                starts.add(sum(value * 60**i for i, value in enumerate(reversed(parts))))
+        videos.append(
+            PlaceVideo(
+                video_id=key,
+                title=_clean(item.get("title")),
+                channel=_clean(item.get("channel")),
+                starts=sorted(starts),
+            )
+        )
+    return videos
 
 
 def build_detail_card(
@@ -279,6 +318,8 @@ def build_detail_card(
     """
     kind = str(dto.get("kind") or "")
     detail = dto.get("detail")
+    if not isinstance(detail, dict):
+        detail = {}
     urls = dto.get("urls")
     common: dict[str, Any] = {
         "feature_id": str(dto["feature_id"]),
@@ -290,20 +331,59 @@ def build_detail_card(
         "marker_color": dto.get("marker_color") or "P-13",
         "marker_icon": dto.get("marker_icon") or "marker",
         "homepage_url": _homepage(urls, detail),
+        "closed_on": dto.get("closed_on"),
+        "official_collections": [
+            title
+            for titles in official_collections(dto.get("curations")).values()
+            for title in titles
+        ],
+        "collection_sources": collection_sources(dto.get("curations")),
     }
 
     if kind == "place":
         operating_status = place_operating_status(dto)
+        hours_text, summary = _business_hours(
+            detail, fuel=common["category"] == FUEL_STATION_CATEGORY
+        )
+        info = detail.get("facility_info")
+        info = info if isinstance(info, dict) else {}
+        ref = transport_ref_of(dto)
+        if detail.get("place_kind") == "parking":
+            capacity = info.get("prkcmprt")
+            common["parking_lot"] = ParkingInfo(
+                capacity=capacity if type(capacity) is int and capacity >= 0 else None,
+                classification=_clean(info.get("prkplce_se")),
+                fee=_clean(info.get("parkingchrge_info")),
+            )
+        shelter = None
+        if detail.get("place_kind") == "drowsy_shelter" or info.get("facility_type") == "rest_area":
+            common["facility_type"] = "rest_area"
+            ref = None
+            try:
+                shelter = ShelterInfo.model_validate(info)
+            except ValidationError:
+                logger.info("feature_detail.invalid_shelter")
+        elif (
+            info.get("facility_type") == "service_area"
+            or detail.get("place_kind") == "rest_area"
+            or isinstance(ref, RestAreaTransportRef)
+        ):
+            common["facility_type"] = "service_area"
         return PlaceDetailCard(
             **common,
+            shelter=shelter,
+            videos=_videos(detail),
+            heritage_record=detail.get("place_kind")
+            in ("heritage_site", "natural_heritage", "intangible_heritage_venue"),
             phone=_phone(detail),
-            business_hours=_business_hours(detail),
+            business_hours=hours_text,
+            hours_summary=summary,
             operating_status=operating_status,
             operating_status_as_of=map_recorded_on(dto) if operating_status else None,
             introduction=source_introduction(dto, name=common["name"]),
             visit_guide=source_visit_guide(dto),
             introduction_supplements=introduction_supplements(dto),
-            transport_ref=transport_ref_of(dto),
+            transport_ref=ref,
         )
     if kind == "event":
         return EventDetailCard(

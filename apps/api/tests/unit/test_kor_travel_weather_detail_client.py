@@ -344,7 +344,12 @@ async def test_bulkhead_full_waits_then_rejects_without_calling() -> None:
 
 async def test_resolve_success_is_cached_by_coord_and_radius_until_ttl() -> None:
     clock = _Clock()
-    client, seen = _client(_ok(fx.resolve_body()), clock=clock)
+    client, seen = _client(
+        lambda r: httpx.Response(
+            200, json=fx.resolve_body(radius_m=float(r.url.params["radius_m"]))
+        ),
+        clock=clock,
+    )
     first = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
     second = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
     assert second == first
@@ -415,3 +420,145 @@ def test_token_must_differ_from_other_service_credentials() -> None:
         )
     with pytest.raises(ValidationError):
         _settings(pinvi_kor_travel_weather_service_token=SecretStr("has space"))
+
+
+async def test_resolve_batch_order_duplicates_and_shared_cache() -> None:
+    a, b = (37.5, 127.0), (35.0, 128.0)
+    client, seen = _client(
+        _ok({"data": {"items": [fx.resolve_body(lat=a[0], lon=a[1])["data"], None]}})
+    )
+    results = await client.resolve_batch([a, b, a], radius_m=20000)
+    assert results[0] == results[2] and results[1] is None
+    assert await client.resolve(lat=a[0], lon=a[1], radius_m=20000) == results[0]
+    with pytest.raises(KorTravelWeatherDetailNotFound):
+        await client.resolve(lat=b[0], lon=b[1], radius_m=20000)
+    assert len(seen) == 1 and seen[0].url.path == _RESOLVE + "/batch"
+    assert seen[0].headers[SERVICE_TOKEN_HEADER] == fx.TOKEN
+    assert json.loads(seen[0].content) == {
+        "coordinates": [{"lat": lat, "lon": lon} for lat, lon in (a, b)],
+        "radius_m": 20000,
+    }
+
+
+async def test_short_response_is_not_absence() -> None:
+    client, _ = _client(_ok({"data": {"items": []}}))
+    with pytest.raises(KorTravelWeatherDetailUnavailable, match="길이"):
+        await client.resolve_batch([(37.0, 127.0)], radius_m=20000)
+
+
+async def test_parallel_reads_survive_first_caller_cancellation() -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return httpx.Response(200, json=fx.batch_body([]))
+
+    http = httpx.AsyncClient(base_url="http://weather.test", transport=httpx.MockTransport(handle))
+    client = KorTravelWeatherDetailClient(http, service_token=fx.TOKEN)
+    a = asyncio.create_task(client.batch(["a"]))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    b = asyncio.create_task(client.batch(["a"]))
+    await asyncio.sleep(0)
+    a.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await a
+    release.set()
+    assert await b == fx.batch_body([])["data"]
+    assert calls == 1
+    await client.aclose()
+
+
+async def test_resolve_batch_swapped_order_cannot_poison_cache() -> None:
+    a, b = (37.5, 127.0), (35.0, 128.0)
+    items = [fx.resolve_body(lat=y, lon=x)["data"] for y, x in (b, a)]
+    client, _ = _client(_ok({"data": {"items": items}}))
+    with pytest.raises(KorTravelWeatherDetailUnavailable, match="좌표"):
+        await client.resolve_batch([a, b], radius_m=20000)
+    assert not client._resolve_cache
+
+
+@pytest.mark.parametrize("lat,lon", [(33.0, 124.0), (43.0, 132.0)])
+async def test_batch_accepts_weather_bounds_and_shares_single_lookup(
+    lat: float, lon: float
+) -> None:
+    client, seen = _client(_ok({"data": {"items": [None]}}))
+    assert await client.resolve_batch([(lat, lon)], radius_m=20000) == [None]
+    with pytest.raises(KorTravelWeatherDetailNotFound):
+        await client.resolve(lat=lat, lon=lon, radius_m=20000)
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "lat,lon", [(43.001, 127), (37, 123.999), (float("nan"), 127), (37, float("inf"))]
+)
+async def test_invalid_coordinate_stops_entire_batch_before_io(lat: float, lon: float) -> None:
+    client, seen = _client(_ok({"data": {}}))
+    with pytest.raises(ValueError):
+        await client.resolve_batch([(37, 127), (lat, lon)], radius_m=20000)
+    with pytest.raises(ValueError):
+        await client.resolve(lat=lat, lon=lon)
+    assert not seen
+
+
+@pytest.mark.parametrize("problem", ["lat", "lon", "radius", "missing", "empty", "foreign"])
+@pytest.mark.parametrize("radius", [None, 20000.0])
+async def test_bad_single_resolution_cannot_poison_batch_cache(
+    problem: str, radius: float | None
+) -> None:
+    good = fx.resolve_body(["A"], lat=37, lon=127)["data"]
+    bad = fx.resolve_body(["B"], lat=37, lon=127)
+    data = bad["data"]
+    if problem == "lat":
+        data["requested"]["latitude"] = 36
+    elif problem == "lon":
+        data["requested"]["longitude"] = 128
+    elif problem == "radius":
+        data["requested"]["radius_m"] = 50000
+    elif problem == "missing":
+        del data["requested"]
+    elif problem == "empty":
+        data["source_location_ids"] = []
+    else:
+        data["source_location_ids"] = ["C"]
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=bad if request.method == "GET" else {"data": {"items": [good]}}
+        )
+
+    client, seen = _client(serve)
+    try:
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as exc:
+            await client.resolve(lat=37, lon=127, radius_m=radius)
+        assert exc.value.code == "UPSTREAM_CONTRACT"
+        result = await client.resolve_batch([(37, 127)], radius_m=20000)
+        assert result[0] and result[0].source_location_ids == ("A",)
+        assert await client.resolve(lat=37, lon=127) == result[0]
+        assert [r.method for r in seen] == ["GET", "POST"]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize("invalid", ["가", "\x00", "\x7f", "\x01", " "])
+async def test_bad_header_rejected_before_request_slot(
+    invalid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    async with httpx.AsyncClient(base_url="http://weather.test") as http:
+        client = KorTravelWeatherDetailClient(
+            http, service_token=f"synthetic-prefix{invalid}suffix"
+        )
+        acquire = AsyncMock(side_effect=AssertionError("unexpected slot"))
+        monkeypatch.setattr(client._slots, "acquire", acquire)
+        assert client._headers is None
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as caught:
+            await client.resolve_batch([(37.5, 127.0)], radius_m=20000)
+        assert caught.value.code == "UPSTREAM_AUTH"
+        assert "synthetic-prefix" not in str(caught.value)
+        assert not client._pending
+        acquire.assert_not_called()

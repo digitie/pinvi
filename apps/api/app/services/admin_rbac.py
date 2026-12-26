@@ -27,15 +27,6 @@ PERMISSION_MATRIX: tuple[AdminPermissionMatrixEntry, ...] = (
     ),
     AdminPermissionMatrixEntry(
         resource="admin.users",
-        action="role_grant_revoke",
-        route="/admin/users/{user_id}/roles/{grant|revoke}",
-        roles=["admin"],
-        access_reason_required=True,
-        audit_required=True,
-        notes="user role 회수, 자기 admin 회수, 마지막 admin 회수를 차단한다.",
-    ),
-    AdminPermissionMatrixEntry(
-        resource="admin.users",
         action="force_verify_disable",
         route="/admin/users/{user_id}/{force-verify|disable}",
         roles=["admin"],
@@ -51,6 +42,15 @@ PERMISSION_MATRIX: tuple[AdminPermissionMatrixEntry, ...] = (
         access_reason_required=True,
         audit_required=True,
         notes="email 원문 조회만 허용하며 audit target_pii_fields에 email을 남긴다.",
+    ),
+    AdminPermissionMatrixEntry(
+        resource="admin.auth_events",
+        action="read",
+        route="/admin/auth-events",
+        roles=["admin", "cpo"],
+        access_reason_required=False,
+        audit_required=False,
+        notes="관리자 로그인과 로그아웃 기록.",
     ),
     AdminPermissionMatrixEntry(
         resource="admin.audit",

@@ -13,7 +13,16 @@ outbox 점검 asset 둘은 재시도 대기를 op 안에서 하므로(`pinvi.etl
 
 from __future__ import annotations
 
-from dagster import DefaultScheduleStatus
+from typing import Any
+
+from dagster import DefaultScheduleStatus, ScheduleDefinition
+from kortravelcommon.dagster_schedule_settings import (
+    CADENCE_KEY,
+    DEFAULT,
+    DEFAULT_CRON_KEY,
+    LABEL_KEY,
+    SOURCE_KEY,
+)
 from kortravelcommon.dagster_schedules import schedule_factory
 
 from pinvi.etl.assets import (
@@ -71,40 +80,62 @@ pinvi_telegram_notification_planner_job = jobs.asset_job(
 #   이 호출 timeout을 120 → 300초로 올렸다(`PinviNotificationPlannerResource`). 사용자 순환 속도는 그대로다.
 PLANNER_CRON = "2-59/5,59 * * * *"
 
-pinvi_schedule = schedule_factory(
+_schedule = schedule_factory(
     PINVI_PROJECT, PINVI_LOCATION_NAME, default_status=DefaultScheduleStatus.RUNNING,
 )
+
+
+def pinvi_schedule(
+    *, label: str, cron_schedule: str, cadence: str | None = None, **options: Any
+) -> ScheduleDefinition:
+    """수집 화면에 보일 이름과 기본 주기를 metadata로 싣는다.
+
+    공유 Dagster를 쓰는 다른 앱의 화면도 이 값을 읽는다. PinVi는 화면에서 주기를 바꾸지 않으므로 저장한 주기를 DB에서 읽지
+    않는다. 값은 API의 수집 설명(`apps/api/app/services/ops_collections_catalog.py`)과 같아야 한다(시험이 견준다).
+    """
+    metadata = {LABEL_KEY: label, DEFAULT_CRON_KEY: cron_schedule, SOURCE_KEY: DEFAULT}
+    if cadence is not None:
+        metadata[CADENCE_KEY] = cadence
+    return _schedule(cron_schedule=cron_schedule, metadata=metadata, **options)
+
 
 schedules = [
     # tick은 5분마다 + 매시 59분(`PLANNER_CRON`), run은 할 일이 있을 때만 띄운다.
     pinvi_schedule(
         name="pinvi_telegram_notification_planner_schedule",
+        label="여행 알림 예약",
+        cadence="check",
         job=pinvi_telegram_notification_planner_job,
         cron_schedule=PLANNER_CRON,
         should_execute=planner_has_pending_work,
         required_resource_keys={"notification_planner"},
     ),
     pinvi_schedule(
+        label="공휴일과 절기",
         job=kasi_special_days_job,
         cron_schedule="30 3 * * *",
     ),
     pinvi_schedule(
         name="pinvi_outbox_watch_schedule",
+        label="발송 대기열 점검",
         job=pinvi_outbox_watch_job,
         cron_schedule="*/15 * * * *",
     ),
     pinvi_schedule(
         name="pinvi_pii_retention_schedule",
+        label="개인정보 보존 기한 점검",
         job=pinvi_pii_retention_job,
         cron_schedule="30 5 * * *",
     ),
     pinvi_schedule(
         name="pinvi_location_log_archive_schedule",
+        label="위치 기록 보관 점검",
         job=pinvi_location_log_archive_job,
         cron_schedule="30 4 * * *",
     ),
     pinvi_schedule(
         name="pinvi_weather_retention_horizon_schedule",
+        label="날씨 보존 기간 점검",
         job=pinvi_weather_retention_horizon_job,
         cron_schedule="0 5 * * *",
     ),

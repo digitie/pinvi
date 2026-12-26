@@ -44,7 +44,14 @@ def _router(
 ) -> Callable[[httpx.Request], httpx.Response]:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == _RESOLVE:
-            return httpx.Response(200, json=resolve or fx.resolve_body())
+            body = resolve or fx.resolve_body()
+            params = request.url.params
+            body["data"]["requested"] = {
+                "latitude": float(params["lat"]),
+                "longitude": float(params["lon"]),
+                "radius_m": float(params.get("radius_m", 20000)),
+            }
+            return httpx.Response(200, json=body)
         assert request.url.path == _BATCH
         ids = json.loads(request.content)["location_ids"]
         if batch is not None:
@@ -333,3 +340,20 @@ async def test_coordinates_outside_the_weather_range_make_no_call() -> None:
         client, key="poi:overseas", lat=35.68, lon=139.69, target=None
     )
     assert card.metrics == [] and seen == []
+
+
+async def test_basic_card_keeps_observations_when_one_forecast_is_not_loaded() -> None:
+    resolve = fx.resolve_body(picks={"forecasts.short": ("not_loaded", None)})
+
+    def batch(_chunk: list[str]) -> httpx.Response:
+        kma = fx.kma_bundle()
+        kma["forecasts"]["short"] = fx.forecast_section("short", "not_loaded")
+        return httpx.Response(200, json=fx.batch_body([kma, fx.air_bundle()]))
+
+    client, _ = _client(_router(resolve=resolve, batch=batch))
+    card = await wd.build_weather_detail_card(
+        client, key="f", lat=37.5, lon=127.0, target=None, allow_partial=True
+    )
+    assert "observed" in card.source_styles and "short" not in card.source_styles
+    with pytest.raises(KorTravelWeatherDetailUnavailable):
+        await wd.build_weather_detail_card(client, key="f", lat=37.5, lon=127.0, target=None)

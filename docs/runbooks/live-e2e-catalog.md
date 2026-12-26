@@ -101,7 +101,7 @@ scripts/n150-live-catalog.sh --head --project desktop-firefox --area core   # @f
 | `PLAYWRIGHT_BASE_URL` | 예 | 운영 웹 origin (`https://…`). localhost/127.0.0.1 은 거부 |
 | `PINVI_E2E_USER_EMAIL` / `PINVI_E2E_USER_PASSWORD` | 예 | 기본 사용자(test@test.com) — 모든 영역 |
 | `PINVI_E2E_USER2_EMAIL` / `PINVI_E2E_USER2_PASSWORD` | 권장 | 제2 사용자(test2@test.com, DECISIONS D2) — share 동행/격리, trip 056/057, core 009, admin 002~004 |
-| `PINVI_E2E_ADMIN_EMAIL` / `PINVI_E2E_ADMIN_PASSWORD` | admin·notify·weather-admin | 고정 admin 계정(role `admin`) |
+| `PINVI_E2E_ADMIN_USERNAME` / `PINVI_E2E_ADMIN_PASSWORD` | admin·notify·weather-admin | 고정 admin 계정(role `admin`) |
 | `PINVI_E2E_API_URL` | 선택 | API base 를 고정. 없으면 페이지의 첫 API 요청에서 유도한다 |
 | `PINVI_E2E_TELEGRAM_CHAT_ID` | 선택 | 전용 테스트 chat(DECISIONS D4). 없으면 NTF-004~012·016·020·028 이 skip(NTF-018·019·027 은 chat 없이 실행) |
 | `PINVI_E2E_TELEGRAM_FORBIDDEN_CHAT_ID` | 선택 | 봇이 추방된 chat — NTF-016 |
@@ -184,7 +184,7 @@ SPEC 계약 그대로: `baseURL`, `e2ePrefix`, `loginAsUser`, `loginAsAdmin`, `c
 
 - **패널**: `/trips/{id}` 는 trip view 가 올 때까지 아무것도 렌더하지 않는다. `openPanel` 은
   `trip-detail-shell` 을 기다린 뒤 `button[aria-controls="trip-detail-panel"][aria-expanded="false"]`
-  로 연다 — 데스크톱은 기본 열림(토글 문구 '패널 접기'), 모바일은 닫힘(aria-label '패널 열기').
+  로 연다 — 데스크톱은 기본 열림(가장자리 손잡이 '패널 접기', 접은 상태는 브라우저에 저장), 모바일은 닫힘(aria-label '패널 열기').
 - **rate limit**: auth 5회/분, authenticated 60회/분(`apps/api/app/core/config.py`). helper 는
   worker 메모리에 신원별 세션 쿠키를 두고 재사용하며(디스크·리포트에 남기지 않음), 폼 로그인·
   `createTrip`·trip/telegram API 의 429 는 `Retry-After`(기본 61초)만큼 기다려 최대 3회 재시도하고

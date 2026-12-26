@@ -126,14 +126,29 @@ describe('TransportDetailDialog', () => {
       'src',
       '/fuel-brands/sk.gif',
     );
-    expect(screen.getByTestId('fuel-facilities')).toHaveTextContent('편의시설 · 셀프 · 세차');
+    expect(screen.getByTestId('fuel-facilities')).toHaveTextContent(/편의시설\s*셀프\s*세차/);
     const source = screen.getByTestId('fuel-data-source');
     expect(source).toHaveTextContent('전국 주유소·유가 정보');
     expect(source).toHaveTextContent('기준정보 반영');
     expect(source).toHaveTextContent('휘발유 제공기관 공시');
     expect(screen.getByTestId('transport-detail-freshness')).toHaveTextContent('10분 전 갱신');
     expect(screen.getByTestId('transport-detail-freshness')).toHaveTextContent('오래된 정보');
+    expect(screen.getByText(/한국공항공사.*kor-travel-transport 경유/)).toBeInTheDocument();
     expect(detail).toHaveBeenCalledWith('fuel_station', 'f_fuel', expect.anything());
+  });
+
+  it('유가 자료에 오래 없는 주유소는 운영 여부 확인 필요를 보인다', async () => {
+    detail.mockResolvedValue({ ...FUEL, operation_unconfirmed: true });
+    render(
+      <TransportDetailDialog
+        target={{ layer: 'fuel_station', featureId: 'f_fuel', title: '주유소' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText('운영 여부 확인 필요')).toBeInTheDocument();
+    expect(screen.getByTestId('transport-detail-unconfirmed-reason')).toHaveTextContent(
+      '가기 전에 전화로 확인하세요.',
+    );
   });
 
   it('짝지은 휴게소의 먹거리를 주유소 상세에 보인다', async () => {

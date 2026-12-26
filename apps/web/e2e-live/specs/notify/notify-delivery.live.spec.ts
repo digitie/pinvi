@@ -6,7 +6,7 @@
  *   1. target row status on /settings/telegram ('정상' = last_send_status ok, or 'failed:<code>')
  *   2. admin /admin/api-calls provider=telegram → `…/bot<id>:*** /sendMessage` HTTP 200 row
  *      whose occurred_at ≥ trip creation time (apps/api/app/middleware/api_call_logging.py)
- *   3. admin /admin/etl Telegram outbox card category `trip_created` present (shape only)
+ *   3. admin /admin/ops Telegram outbox card category `trip_created` present (shape only)
  * Message BODY assertions need a chat reader → NTF-013 (blocked, see README).
  *
  * Flow facts: apps/api/app/api/v1/trips.py:399-411 enqueues category trip_created on POST /trips;
@@ -137,22 +137,27 @@ test.describe('NTF delivery — trip_created 알림', () => {
         /not found/,
       );
       // Outbox summary still reports the category (shape, not count — other users create trips too).
+      // 운영 요약은 공용 `{ops}/panels`의 telegram_outbox 패널 details다.
       const [summary] = await Promise.all([
-        admin.waitForResponse((r) => r.url().includes('/admin/ops/pinvi/etl-summary')),
-        admin.goto('/admin/etl'),
+        admin.waitForResponse((r) => new URL(r.url()).pathname === '/admin/ops/panels'),
+        admin.goto('/admin/ops'),
       ]);
       const body = (await summary.json()) as {
         data: {
-          pinvi: {
-            telegram_outbox: { category_stats: { category: string; skipped: number }[] } | null;
-          };
+          items: {
+            key: string;
+            details: { category_stats?: { category: string; skipped: number }[] } | null;
+          }[];
         };
       };
-      const stats = body.data.pinvi.telegram_outbox?.category_stats ?? [];
+      const panel = body.data.items.find((item) => item.key === 'telegram_outbox');
+      const stats = panel?.details?.category_stats ?? [];
       const tc = stats.find((s) => s.category === 'trip_created');
       expect(tc, 'trip_created category must exist in the 24h window').toBeTruthy();
       expect(tc!.skipped).toBeGreaterThanOrEqual(1);
-      await expect(admin.getByTestId('admin-etl-telegram-category-trip_created')).toBeVisible();
+      await expect(
+        admin.locator('[data-slot=ops-status-panel][data-key=telegram_outbox]'),
+      ).toBeVisible();
       await shot(admin, 'NTF-014', 'admin-etl-outbox');
     } finally {
       await admin.context().close();

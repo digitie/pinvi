@@ -43,9 +43,9 @@ def test_retry_after_is_the_longest_remaining_wait_rounded_up() -> None:
 async def test_rejects_more_than_one_day_of_targets() -> None:
     coords = {f"f{i}": (37.5, 127.0) for i in range(MAX_REFRESH_FEATURES + 1)}
     with pytest.raises(ValueError, match="까지"):
-        await refresh_weather_locations(cast(Any, object()), coords, map_client=None)
+        await refresh_weather_locations(cast(Any, object()), coords, client=cast(Any, object()))
 
 
 async def test_no_targets_is_a_noop() -> None:
-    result = await refresh_weather_locations(cast(Any, object()), {}, map_client=None)
+    result = await refresh_weather_locations(cast(Any, object()), {}, client=cast(Any, object()))
     assert (result.refreshed, result.cooldown, result.retry_after_seconds) == ([], [], None)

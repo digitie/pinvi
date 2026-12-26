@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const cpoUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -53,12 +54,7 @@ function incidentRecord(overrides: Record<string, unknown> = {}) {
 }
 
 async function mockCpoAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: cpoUser }),
-    });
-  });
+  await mockAdminSession(page, cpoUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -71,7 +67,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }
@@ -89,7 +85,7 @@ test('Admin incidents page가 목록, 필터, 등록, triage 조치를 렌더링
 
   await page.route(/.*\/admin\/incidents\/[^/]+\/triage$/, async (route) => {
     const url = new URL(route.request().url());
-    const triagedIncidentId = decodeURIComponent(url.pathname.split('/').at(-2) ?? incidentId);
+    const triagedIncidentId = decodeURIComponent(adminPath(url).split('/').at(-2) ?? incidentId);
     triageBody = route.request().postDataJSON() as Record<string, unknown>;
     rows = [
       incidentRecord({
@@ -128,7 +124,9 @@ test('Admin incidents page가 목록, 필터, 등록, triage 조치를 렌더링
 
   await page.goto('/admin/incidents');
 
-  await expect(page.getByRole('heading', { name: 'Security incidents' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '신뢰·안전 - 보안 사고' }),
+  ).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-incidents')).toBeVisible();
   await expect(page.getByTestId(`admin-incidents-row-${incidentId}`)).toContainText(
     'Admin bulk export anomaly',
@@ -141,11 +139,11 @@ test('Admin incidents page가 목록, 필터, 등록, triage 조치를 렌더링
     )
     .toBe(true);
 
-  await page.getByLabel('Summary').fill('New PIPA incident');
+  await page.getByLabel('요약').fill('New PIPA incident');
   await page.getByRole('textbox', { name: '사유' }).first().fill('CPO 초기 검토 등록');
   await page.getByTestId('admin-incidents-create').click();
 
-  await expect(page.getByText(`${createdIncidentId} incident를 등록했습니다.`)).toBeVisible();
+  await expect(page.getByText(`${createdIncidentId} 사고를 등록했습니다.`)).toBeVisible();
   expect(createBody).toMatchObject({
     incident_type: 'admin_export_anomaly',
     severity: 'high',
@@ -158,8 +156,6 @@ test('Admin incidents page가 목록, 필터, 등록, triage 조치를 렌더링
   await page.getByRole('textbox', { name: '사유' }).last().fill('CPO 검토 시작');
   await page.getByTestId('admin-incidents-action-submit').click();
 
-  await expect(
-    page.getByText(`${createdIncidentId} incident를 Triage 처리했습니다.`),
-  ).toBeVisible();
+  await expect(page.getByText(`${createdIncidentId} 사고를 분류 처리했습니다.`)).toBeVisible();
   expect(triageBody).toMatchObject({ access_reason: 'CPO 검토 시작' });
 });

@@ -1,11 +1,14 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
 
 /* eslint-disable @next/next/no-img-element */
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
-import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
+import { ApiError, adminApi } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import {
   IMAGE_UPLOAD_CONTENT_TYPES,
   allowedUploadMessage,
@@ -18,7 +21,6 @@ import type {
   AdminAvatarSettings,
   AdminUserDetail,
   AdminUserSessionRecord,
-  MutableAdminRole,
 } from '@pinvi/schemas';
 import {
   Eraser,
@@ -28,7 +30,6 @@ import {
   LogOut,
   Mail,
   RotateCcw,
-  ShieldCheck,
   Trash2,
   Upload,
   UserX,
@@ -58,20 +59,48 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { FormTextArea } from '@/components/forms/FormTextArea';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
+import { pendingProps } from '@kor-travel/ui/pending';
+import { codeLabel } from '@/lib/admin/code-label';
 
 type ActionKind = 'force-verify' | 'disable' | 'reveal-email';
 type LifecycleActionKind =
   'resend-verify' | 'force-password-reset' | 'revoke-all' | 'reactivate' | 'delete' | 'anonymize';
 
-const ROLE_OPTIONS: { value: MutableAdminRole; label: string }[] = [
-  { value: 'admin', label: 'admin' },
-  { value: 'operator', label: 'operator' },
-  { value: 'cpo', label: 'cpo' },
-];
+const LIFECYCLE_REASON_ID = 'admin-user-lifecycle-reason';
+
+type DestructiveKind = 'avatar' | 'session' | 'revoke-all' | 'delete' | 'anonymize';
+
+const DESTRUCTIVE_COPY: Record<
+  DestructiveKind,
+  { title: string; description: string; confirm: string }
+> = {
+  avatar: {
+    title: '이 사용자의 아바타 이미지를 삭제할까요?',
+    description: '삭제하면 되돌릴 수 없습니다.',
+    confirm: '아바타 삭제',
+  },
+  session: {
+    title: '이 기기를 강제로 로그아웃할까요?',
+    description: '그 기기에서 바로 로그아웃됩니다. 되돌릴 수 없고 사용자가 다시 로그인해야 합니다.',
+    confirm: '강제 로그아웃',
+  },
+  'revoke-all': {
+    title: '이 사용자를 모든 기기에서 로그아웃할까요?',
+    description:
+      '모든 기기에서 바로 로그아웃됩니다. 되돌릴 수 없고 사용자가 다시 로그인해야 합니다.',
+    confirm: '전체 로그아웃',
+  },
+  delete: {
+    title: '이 사용자를 삭제 대기 상태로 전환할까요?',
+    description: '삭제 대기로 전환되며 보존 정책에 따라 처리됩니다.',
+    confirm: '삭제 대기로 전환',
+  },
+  anonymize: {
+    title: '이 사용자의 계정을 즉시 익명화할까요?',
+    description: '즉시 실행되며 되돌릴 수 없습니다.',
+    confirm: '즉시 익명화',
+  },
+};
 
 function formatBytes(value: number | null | undefined) {
   if (!value) {
@@ -96,14 +125,12 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   },
   {
     key: 'target_pii_fields',
-    header: 'PII',
+    header: '개인정보',
     cell: (row) => row.target_pii_fields?.join(', ') ?? '—',
   },
   {
     key: 'occurred_at',
     header: '시각',
-    sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
     cell: (row) => (
       <span className="text-muted">{new Date(row.occurred_at).toLocaleString('ko-KR')}</span>
     ),
@@ -146,15 +173,13 @@ function useAdminUserDetailPageModel() {
   });
   const [quotaReason, setQuotaReason] = useState('');
   const [quotaBusy, setQuotaBusy] = useState(false);
-  const [roleDraft, setRoleDraft] = useState<MutableAdminRole>('operator');
-  const [roleReason, setRoleReason] = useState('');
-  const [roleBusy, setRoleBusy] = useState<'grant' | 'revoke' | null>(null);
   const [sessions, setSessions] = useState<AdminUserSessionRecord[]>([]);
   const [lifecycleReason, setLifecycleReason] = useState('');
   const [lifecycleBusy, setLifecycleBusy] = useState<LifecycleActionKind | null>(null);
   const [pendingDestructive, setPendingDestructive] = useState<{
-    kind: 'avatar' | 'delete' | 'anonymize';
+    kind: DestructiveKind;
     reason: string;
+    sessionId?: string;
   } | null>(null);
   const destructiveTriggerRef = useRef<HTMLElement | null>(null);
   // 파괴적 확인의 기본 포커스는 '취소'(안전한 쪽) — 전환 전 ConfirmDialog와 같은 계약.
@@ -206,7 +231,7 @@ function useAdminUserDetailPageModel() {
           setMissing(true);
           return;
         }
-        setError(err instanceof ApiError ? err.message : '조회 실패');
+        setError(adminErrorText(err, '조회 실패'));
       }
     };
     void load();
@@ -231,7 +256,7 @@ function useAdminUserDetailPageModel() {
       setActionDialog(null);
       setReason('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '액션 실패');
+      setError(adminErrorText(err, '액션 실패'));
     } finally {
       setActing(false);
     }
@@ -288,7 +313,7 @@ function useAdminUserDetailPageModel() {
       setMessage('아바타를 저장했습니다.');
       await refreshAvatarUrl(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 저장하지 못했습니다.');
+      setError(adminErrorText(err, '아바타를 저장하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
     }
@@ -321,7 +346,7 @@ function useAdminUserDetailPageModel() {
       setMessage('아바타를 삭제했습니다.');
       await refreshAvatarUrl(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 삭제하지 못했습니다.');
+      setError(adminErrorText(err, '아바타를 삭제하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
       setPendingDestructive(null);
@@ -352,7 +377,7 @@ function useAdminUserDetailPageModel() {
       setSettingsReason('');
       setMessage('아바타 설정을 저장했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타 설정을 저장하지 못했습니다.');
+      setError(adminErrorText(err, '아바타 설정을 저장하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
     }
@@ -363,7 +388,7 @@ function useAdminUserDetailPageModel() {
     if (!trimmed) return null;
     const parsed = Number(trimmed);
     if (!Number.isInteger(parsed) || parsed < 1) {
-      throw new Error('용량 override는 비워두거나 1 이상의 정수여야 합니다.');
+      throw new Error('용량 예외는 비워두거나 1 이상의 정수여야 합니다.');
     }
     return parsed;
   };
@@ -371,7 +396,7 @@ function useAdminUserDetailPageModel() {
   const onSaveQuota = async () => {
     const accessReason = quotaReason.trim();
     if (accessReason.length < 1) {
-      setError('파일 용량 override 변경 사유가 필요합니다.');
+      setError('파일 용량 예외를 바꾸는 사유가 필요합니다.');
       return;
     }
     setQuotaBusy(true);
@@ -392,38 +417,11 @@ function useAdminUserDetailPageModel() {
       });
       setUser(updated);
       setQuotaReason('');
-      setMessage('파일 용량 override를 저장했습니다.');
+      setMessage('파일 용량 예외를 저장했습니다.');
     } catch (err) {
-      setError(
-        err instanceof ApiError || err instanceof Error ? err.message : '저장하지 못했습니다.',
-      );
+      setError(adminErrorText(err, err instanceof Error ? err.message : '저장하지 못했습니다.'));
     } finally {
       setQuotaBusy(false);
-    }
-  };
-
-  const onRoleMutation = async (kind: 'grant' | 'revoke') => {
-    const accessReason = roleReason.trim();
-    if (accessReason.length < 1) {
-      setError('역할 변경 사유가 필요합니다.');
-      return;
-    }
-    setRoleBusy(kind);
-    setError(null);
-    setMessage(null);
-    try {
-      const api = adminApi(apiClient);
-      const updated =
-        kind === 'grant'
-          ? await api.grantUserRole(userId, { role: roleDraft, access_reason: accessReason })
-          : await api.revokeUserRole(userId, { role: roleDraft, access_reason: accessReason });
-      setUser(updated);
-      setRoleReason('');
-      setMessage(kind === 'grant' ? '역할을 부여했습니다.' : '역할을 회수했습니다.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '역할을 변경하지 못했습니다.');
-    } finally {
-      setRoleBusy(null);
     }
   };
 
@@ -432,14 +430,14 @@ function useAdminUserDetailPageModel() {
     setSessions(nextSessions.items);
   };
 
-  // delete/anonymize는 비가역이므로 확인 다이얼로그를 거친 뒤에만 실행된다.
+  // 전체 로그아웃·삭제·익명화는 되돌릴 수 없으므로 확인 다이얼로그를 거친 뒤에만 실행된다.
   const requestLifecycleAction = (kind: LifecycleActionKind, trigger: HTMLElement | null) => {
     const accessReason = lifecycleReason.trim();
     if (accessReason.length < 1) {
-      setError('lifecycle 액션 사유가 필요합니다.');
+      setError('계정 조치 사유가 필요합니다.');
       return;
     }
-    if (kind !== 'delete' && kind !== 'anonymize') {
+    if (kind !== 'revoke-all' && kind !== 'delete' && kind !== 'anonymize') {
       void onLifecycleAction(kind);
       return;
     }
@@ -451,7 +449,7 @@ function useAdminUserDetailPageModel() {
   const onLifecycleAction = async (kind: LifecycleActionKind) => {
     const accessReason = lifecycleReason.trim();
     if (accessReason.length < 1) {
-      setError('lifecycle 액션 사유가 필요합니다.');
+      setError('계정 조치 사유가 필요합니다.');
       return;
     }
     setLifecycleBusy(kind);
@@ -480,14 +478,25 @@ function useAdminUserDetailPageModel() {
       setUser(updated);
       setLifecycleReason('');
       await refreshSessions();
-      setMessage('lifecycle 액션을 처리했습니다.');
+      destructiveTriggerRef.current = document.getElementById(LIFECYCLE_REASON_ID);
+      setMessage('계정 조치를 처리했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'lifecycle 액션을 처리하지 못했습니다.');
+      setError(adminErrorText(err, '계정 조치를 처리하지 못했습니다.'));
     } finally {
       setLifecycleBusy(null);
       // 요청이 끝난 뒤 닫는다(busy 표시·포커스 복원 유지).
       setPendingDestructive(null);
     }
+  };
+
+  const requestRevokeSession = (sessionId: string, trigger: HTMLElement | null) => {
+    destructiveTriggerRef.current = trigger;
+    setError(null);
+    setPendingDestructive({
+      kind: 'session',
+      reason: lifecycleReason.trim(),
+      sessionId,
+    });
   };
 
   const onRevokeSession = async (sessionId: string) => {
@@ -505,11 +514,14 @@ function useAdminUserDetailPageModel() {
       });
       setUser(updated);
       await refreshSessions();
+      // 끝난 줄의 단추는 꺼지므로 초점은 사유 칸으로 돌려준다.
+      destructiveTriggerRef.current = document.getElementById(LIFECYCLE_REASON_ID);
       setMessage('세션을 강제 로그아웃했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '세션을 강제 로그아웃하지 못했습니다.');
+      setError(adminErrorText(err, '세션을 강제 로그아웃하지 못했습니다.'));
     } finally {
       setSessionBusy(null);
+      setPendingDestructive(null);
     }
   };
 
@@ -548,7 +560,7 @@ function useAdminUserDetailPageModel() {
     onDeleteAvatar,
     onLifecycleAction,
     onRevokeSession,
-    onRoleMutation,
+    requestRevokeSession,
     onSaveAvatarSettings,
     onSaveQuota,
     pendingDestructive,
@@ -558,9 +570,6 @@ function useAdminUserDetailPageModel() {
     reason,
     requestDeleteAvatar,
     requestLifecycleAction,
-    roleBusy,
-    roleDraft,
-    roleReason,
     sessionBusy,
     sessions,
     setActionDialog,
@@ -571,8 +580,6 @@ function useAdminUserDetailPageModel() {
     setQuotaDraft,
     setQuotaReason,
     setReason,
-    setRoleDraft,
-    setRoleReason,
     setSettingsReason,
     settingsReason,
     user,
@@ -587,7 +594,9 @@ function AdminUserDetailPageView0({ viewModel }: { viewModel: AdminUserDetailPag
   const { error } = viewModel;
   return (
     <AdminPage title="사용자 상세">
-      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>
+      <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+        <ErrorText>{error}</ErrorText>
+      </p>
     </AdminPage>
   );
 }
@@ -623,13 +632,11 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="admin-user-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
       <AdminUserDetailPageSection2_0 viewModel={viewModel} />
-
-      <AdminUserDetailPageSection2_1 viewModel={viewModel} />
 
       <AdminUserDetailPageSection2_2 viewModel={viewModel} />
 
@@ -637,7 +644,7 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
 
       <AdminUserDetailPageSection2_4 viewModel={viewModel} />
 
-      <Section title="액션 (admin role만)">
+      <Section title="조치(관리자 역할만)">
         <div className="flex gap-2">
           <button
             type="button"
@@ -646,7 +653,7 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
             className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50"
             data-testid="admin-user-force-verify"
           >
-            force-verify
+            인증 처리
           </button>
           <button
             type="button"
@@ -655,14 +662,15 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
             className="rounded-sm border border-error-text px-3 py-2 text-sm text-error-text disabled:opacity-50"
             data-testid="admin-user-disable"
           >
-            disable
+            사용 중지
           </button>
         </div>
       </Section>
 
-      <Section title="최근 Audit">
+      <Section title="최근 감사 기록">
         <div data-testid="admin-user-audit-list">
           <AdminTable
+            received
             columns={auditColumns}
             rows={user.recent_audit}
             rowKey={(row) => String(row.log_id)}
@@ -689,7 +697,7 @@ function AdminUserDetailPageSection2_0({
     <Section title="기본 정보">
       <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2" data-testid="admin-user-info">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">이메일</dt>
+          <dt className="text-xs text-muted">이메일</dt>
           <dd className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-ink" data-testid="admin-user-email">
               {user.email}
@@ -709,100 +717,26 @@ function AdminUserDetailPageSection2_0({
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">이메일 상태</dt>
-          <dd>{user.email_status}</dd>
+          <dt className="text-xs text-muted">이메일 상태</dt>
+          <dd>{codeLabel(user.email_status)}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">상태</dt>
-          <dd>{user.status}</dd>
+          <dt className="text-xs text-muted">상태</dt>
+          <dd>{codeLabel(user.status)}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">역할</dt>
-          <dd>{user.roles.join(', ')}</dd>
+          <dt className="text-xs text-muted">역할</dt>
+          <dd>{user.roles.map(codeLabel).join(', ')}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">활성 여부</dt>
+          <dt className="text-xs text-muted">활성 여부</dt>
           <dd>{user.is_active ? 'Y' : 'N'}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">이메일 인증</dt>
+          <dt className="text-xs text-muted">이메일 인증</dt>
           <dd>{user.email_verified_at ?? '미인증'}</dd>
         </div>
       </dl>
-    </Section>
-  );
-}
-
-function AdminUserDetailPageSection2_1({
-  viewModel,
-}: {
-  viewModel: AdminUserDetailPageView2Model;
-}) {
-  const { onRoleMutation, roleBusy, roleDraft, roleReason, setRoleDraft, setRoleReason, user } =
-    viewModel;
-  return (
-    <Section title="역할 관리">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto] lg:items-end">
-        <div className="space-y-2" data-testid="admin-user-role-manager">
-          <div className="flex flex-wrap gap-2">
-            {user.roles.map((role) => (
-              <span
-                key={role}
-                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-canvas px-2 py-1 text-xs font-semibold text-ink"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                {role}
-              </span>
-            ))}
-          </div>
-          <FormTextArea
-            id="admin-user-role-reason"
-            label="역할 변경 사유"
-            value={roleReason}
-            onChange={(e) => setRoleReason(e.target.value)}
-            rows={2}
-            maxLength={500}
-            data-testid="admin-user-role-reason"
-          />
-        </div>
-        <label className="text-sm">
-          <span className="mb-1 block text-xs font-semibold text-muted">역할</span>
-          <select
-            value={roleDraft}
-            onChange={(e) => setRoleDraft(e.target.value as MutableAdminRole)}
-            className="h-10 w-full rounded-sm border border-hairline px-3"
-            data-testid="admin-user-role-select"
-          >
-            {ROLE_OPTIONS.map((role) => (
-              <option key={role.value} value={role.value}>
-                {role.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={roleBusy !== null || user.roles.includes(roleDraft)}
-            onClick={() => void onRoleMutation('grant')}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
-            data-testid="admin-user-role-grant"
-          >
-            {roleBusy === 'grant' && <Loader2 className="h-4 w-4 animate-spin" />}
-            부여
-          </button>
-          <button
-            type="button"
-            disabled={roleBusy !== null || !user.roles.includes(roleDraft)}
-            onClick={() => void onRoleMutation('revoke')}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-error-text px-3 text-sm font-semibold text-error-text disabled:opacity-50"
-            data-testid="admin-user-role-revoke"
-          >
-            {roleBusy === 'revoke' && <Loader2 className="h-4 w-4 animate-spin" />}
-            회수
-          </button>
-        </div>
-      </div>
     </Section>
   );
 }
@@ -813,7 +747,7 @@ function AdminUserDetailPageSection2_2({
   viewModel: AdminUserDetailPageView2Model;
 }) {
   return (
-    <Section title="Lifecycle">
+    <Section title="계정 관리">
       <div className="space-y-4" data-testid="admin-user-lifecycle-section">
         <AdminUserDetailPageSection2_2Part0 viewModel={viewModel} />
 
@@ -907,9 +841,12 @@ function AdminUserDetailPageSection2_3({
               </label>
               <button
                 type="button"
-                disabled={!user.has_avatar || avatarAction !== null}
+                disabled={
+                  !(avatarAction === 'delete') && (!user.has_avatar || avatarAction !== null)
+                }
+                {...pendingProps(avatarAction === 'delete')}
                 onClick={(event) => requestDeleteAvatar(event.currentTarget)}
-                className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
                 data-testid="admin-user-avatar-delete"
               >
                 {avatarAction === 'delete' ? (
@@ -925,14 +862,14 @@ function AdminUserDetailPageSection2_3({
 
         <div className="grid grid-cols-1 gap-3 border-t border-hairline pt-4 md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] md:items-end">
           <label className="space-y-1 text-sm">
-            <span className="text-xs uppercase tracking-wide text-muted">최대 크기(bytes)</span>
+            <span className="text-xs text-muted">최대 크기(bytes)</span>
             <input
               type="number"
               min={1}
               max={104857600}
               value={avatarMaxBytes}
               onChange={(e) => setAvatarMaxBytes(e.target.value)}
-              className="w-full rounded-sm border border-hairline px-3 py-2"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2"
               data-testid="admin-avatar-settings-max-bytes"
             />
           </label>
@@ -947,9 +884,10 @@ function AdminUserDetailPageSection2_3({
           />
           <button
             type="button"
-            disabled={avatarAction !== null}
+            disabled={!(avatarAction === 'settings') && avatarAction !== null}
+            {...pendingProps(avatarAction === 'settings')}
             onClick={onSaveAvatarSettings}
-            className="inline-flex items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-on-primary disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-avatar-settings-save"
           >
             {avatarAction === 'settings' && (
@@ -971,7 +909,7 @@ function AdminUserDetailPageSection2_4({
   const { onSaveQuota, quotaBusy, quotaDraft, quotaReason, setQuotaDraft, setQuotaReason, user } =
     viewModel;
   return (
-    <Section title="파일 용량 override">
+    <Section title="파일 용량 예외">
       <div className="grid gap-3 lg:grid-cols-4" data-testid="admin-user-file-quota">
         {(
           [
@@ -999,7 +937,7 @@ function AdminUserDetailPageSection2_4({
               onChange={(e) => setQuotaDraft((prev) => ({ ...prev, [key]: e.target.value }))}
               inputMode="numeric"
               placeholder="전역값 사용"
-              className="h-10 w-full rounded-sm border border-hairline px-3"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3"
               data-testid={`admin-user-file-quota-${key}`}
             />
             <span className="mt-1 block text-xs text-muted">
@@ -1020,9 +958,10 @@ function AdminUserDetailPageSection2_4({
           />
           <button
             type="button"
-            disabled={quotaBusy || quotaReason.trim().length < 1}
+            disabled={!quotaBusy && quotaReason.trim().length < 1}
+            {...pendingProps(quotaBusy)}
             onClick={onSaveQuota}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-user-file-quota-save"
           >
             {quotaBusy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -1055,10 +994,10 @@ function AdminUserDetailPageSection2_5({
         <DialogHeader>
           <DialogTitle>
             {actionDialog === 'reveal-email'
-              ? '이메일 원본 보기'
+              ? '이메일 원본을 볼까요?'
               : actionDialog === 'force-verify'
-                ? '강제 이메일 인증'
-                : '사용자 비활성화'}
+                ? '이 이메일을 인증된 것으로 바꿀까요?'
+                : '이 사용자를 비활성화할까요?'}
           </DialogTitle>
         </DialogHeader>
         <div className="p-4">
@@ -1086,11 +1025,18 @@ function AdminUserDetailPageSection2_5({
           </Button>
           <Button
             type="button"
-            disabled={acting || reason.trim().length < 1}
+            disabled={reason.trim().length < 1}
+            loading={acting}
             onClick={onAction}
             data-testid="admin-user-action-confirm"
           >
-            {acting ? '처리 중…' : '확인'}
+            {acting
+              ? '처리 중…'
+              : actionDialog === 'reveal-email'
+                ? '원본 보기'
+                : actionDialog === 'force-verify'
+                  ? '인증 처리'
+                  : '비활성화'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1112,15 +1058,17 @@ function AdminUserDetailPageSection2_6({
     onLifecycleAction,
     pendingDestructive,
     setPendingDestructive,
+    onRevokeSession,
+    sessionBusy,
   } = viewModel;
   if (pendingDestructive == null) return null;
+  const copy = DESTRUCTIVE_COPY[pendingDestructive.kind];
+  const busy = lifecycleBusy !== null || avatarAction !== null || sessionBusy !== null;
   return (
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open && lifecycleBusy === null && avatarAction === null) {
-          setPendingDestructive(null);
-        }
+        if (!open && !busy) setPendingDestructive(null);
       }}
     >
       <AlertDialogContent
@@ -1128,20 +1076,8 @@ function AdminUserDetailPageSection2_6({
         initialFocus={destructiveCancelRef}
         finalFocus={destructiveTriggerRef}
       >
-        <AlertDialogTitle>
-          {pendingDestructive.kind === 'avatar'
-            ? '이 사용자의 아바타 이미지를 삭제할까요?'
-            : pendingDestructive.kind === 'delete'
-              ? '이 사용자를 삭제 대기 상태로 전환할까요?'
-              : '이 사용자의 계정을 즉시 익명화할까요?'}
-        </AlertDialogTitle>
-        <AlertDialogDescription>
-          {pendingDestructive.kind === 'anonymize'
-            ? '즉시 실행되며 되돌릴 수 없습니다.'
-            : pendingDestructive.kind === 'delete'
-              ? '삭제 대기로 전환되며 보존 정책에 따라 처리됩니다.'
-              : '삭제하면 되돌릴 수 없습니다.'}
-        </AlertDialogDescription>
+        <AlertDialogTitle>{copy.title}</AlertDialogTitle>
+        <AlertDialogDescription>{copy.description}</AlertDialogDescription>
         {/* 사유를 재수집하지 않는다 — 폼에서 이미 받은 값을 그대로 보여 준다(이중 입력 방지). */}
         <p className="mt-4 rounded-sm bg-surface-soft px-3 py-2 text-sm text-body">
           사유: {pendingDestructive.reason}
@@ -1151,7 +1087,7 @@ function AdminUserDetailPageSection2_6({
             ref={destructiveCancelRef}
             type="button"
             variant="outline"
-            disabled={lifecycleBusy !== null || avatarAction !== null}
+            disabled={busy}
             onClick={() => setPendingDestructive(null)}
             data-testid="admin-user-destructive-confirm-cancel"
           >
@@ -1161,19 +1097,16 @@ function AdminUserDetailPageSection2_6({
           <Button
             type="button"
             variant="destructive-solid"
-            disabled={lifecycleBusy !== null || avatarAction !== null}
+            loading={busy}
             onClick={() => {
               const target = pendingDestructive;
               if (target.kind === 'avatar') void onDeleteAvatar();
+              else if (target.kind === 'session') void onRevokeSession(target.sessionId ?? '');
               else void onLifecycleAction(target.kind);
             }}
             data-testid="admin-user-destructive-confirm-confirm"
           >
-            {pendingDestructive.kind === 'avatar'
-              ? '아바타 삭제'
-              : pendingDestructive.kind === 'delete'
-                ? '삭제 대기로 전환'
-                : '즉시 익명화'}
+            {copy.confirm}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -1188,10 +1121,10 @@ function AdminUserDetailPageSection2_2Part0({
 }) {
   const { lifecycleReason, setLifecycleReason, lifecycleBusy, requestLifecycleAction } = viewModel;
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
       <FormTextArea
-        id="admin-user-lifecycle-reason"
-        label="lifecycle 액션 사유"
+        id={LIFECYCLE_REASON_ID}
+        label="계정 조치 사유"
         value={lifecycleReason}
         onChange={(e) => setLifecycleReason(e.target.value)}
         rows={2}
@@ -1201,9 +1134,13 @@ function AdminUserDetailPageSection2_2Part0({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={lifecycleActionDisabled('resend-verify', viewModel)}
+          disabled={
+            !(lifecycleBusy === 'resend-verify') &&
+            lifecycleActionDisabled('resend-verify', viewModel)
+          }
+          {...pendingProps(lifecycleBusy === 'resend-verify')}
           onClick={(event) => requestLifecycleAction('resend-verify', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-resend-verify"
         >
           {lifecycleBusy === 'resend-verify' ? (
@@ -1215,9 +1152,13 @@ function AdminUserDetailPageSection2_2Part0({
         </button>
         <button
           type="button"
-          disabled={lifecycleActionDisabled('force-password-reset', viewModel)}
+          disabled={
+            !(lifecycleBusy === 'force-password-reset') &&
+            lifecycleActionDisabled('force-password-reset', viewModel)
+          }
+          {...pendingProps(lifecycleBusy === 'force-password-reset')}
           onClick={(event) => requestLifecycleAction('force-password-reset', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-force-password-reset"
         >
           {lifecycleBusy === 'force-password-reset' ? (
@@ -1229,9 +1170,12 @@ function AdminUserDetailPageSection2_2Part0({
         </button>
         <button
           type="button"
-          disabled={lifecycleActionDisabled('revoke-all', viewModel)}
+          disabled={
+            !(lifecycleBusy === 'revoke-all') && lifecycleActionDisabled('revoke-all', viewModel)
+          }
+          {...pendingProps(lifecycleBusy === 'revoke-all')}
           onClick={(event) => requestLifecycleAction('revoke-all', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-revoke-all-sessions"
         >
           {lifecycleBusy === 'revoke-all' ? (
@@ -1243,9 +1187,12 @@ function AdminUserDetailPageSection2_2Part0({
         </button>
         <button
           type="button"
-          disabled={lifecycleActionDisabled('reactivate', viewModel)}
+          disabled={
+            !(lifecycleBusy === 'reactivate') && lifecycleActionDisabled('reactivate', viewModel)
+          }
+          {...pendingProps(lifecycleBusy === 'reactivate')}
           onClick={(event) => requestLifecycleAction('reactivate', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-success-text px-3 text-sm font-semibold text-success-text disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-success-text px-3 text-sm font-semibold text-success-text disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-reactivate"
         >
           {lifecycleBusy === 'reactivate' ? (
@@ -1257,9 +1204,10 @@ function AdminUserDetailPageSection2_2Part0({
         </button>
         <button
           type="button"
-          disabled={lifecycleActionDisabled('delete', viewModel)}
+          disabled={!(lifecycleBusy === 'delete') && lifecycleActionDisabled('delete', viewModel)}
+          {...pendingProps(lifecycleBusy === 'delete')}
           onClick={(event) => requestLifecycleAction('delete', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-error-text px-3 text-sm font-semibold text-error-text disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-error-text px-3 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-schedule-delete"
         >
           {lifecycleBusy === 'delete' ? (
@@ -1271,9 +1219,12 @@ function AdminUserDetailPageSection2_2Part0({
         </button>
         <button
           type="button"
-          disabled={lifecycleActionDisabled('anonymize', viewModel)}
+          disabled={
+            !(lifecycleBusy === 'anonymize') && lifecycleActionDisabled('anonymize', viewModel)
+          }
+          {...pendingProps(lifecycleBusy === 'anonymize')}
           onClick={(event) => requestLifecycleAction('anonymize', event.currentTarget)}
-          className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
           data-testid="admin-user-anonymize"
         >
           {lifecycleBusy === 'anonymize' ? (
@@ -1293,9 +1244,15 @@ function AdminUserDetailPageSection2_2Part1({
 }: {
   viewModel: AdminUserDetailPageView2Model;
 }) {
-  const { sessions, sessionBusy, lifecycleReason, onRevokeSession } = viewModel;
+  const { sessions, sessionBusy, lifecycleReason, requestRevokeSession } = viewModel;
   return (
-    <div className="overflow-x-auto" data-testid="admin-user-sessions">
+    <div
+      className="focus-ring overflow-x-auto"
+      tabIndex={0}
+      role="region"
+      aria-label="로그인 세션"
+      data-testid="admin-user-sessions"
+    >
       {sessions.length === 0 ? (
         <p className="text-sm text-muted">세션 기록이 없습니다.</p>
       ) : (
@@ -1310,7 +1267,7 @@ function AdminUserDetailPageSection2_2Part1({
               meta: { cellClassName: 'py-2 pr-3', headerClassName: 'py-2 pr-3 font-semibold' },
               cell: ({ row: { original: session } }) => (
                 <>
-                  {session.is_active ? 'active' : 'revoked'}
+                  {session.is_active ? '활성' : '폐기됨'}
                   {session.remember_me ? ' · 로그인 유지' : ''}
                 </>
               ),
@@ -1371,12 +1328,16 @@ function AdminUserDetailPageSection2_2Part1({
                   <button
                     type="button"
                     disabled={
-                      !session.is_active ||
-                      sessionBusy !== null ||
-                      lifecycleReason.trim().length < 1
+                      !(sessionBusy === session.session_id) &&
+                      (!session.is_active ||
+                        sessionBusy !== null ||
+                        lifecycleReason.trim().length < 1)
                     }
-                    onClick={() => void onRevokeSession(session.session_id)}
-                    className="rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50"
+                    {...pendingProps(sessionBusy === session.session_id)}
+                    onClick={(event) =>
+                      requestRevokeSession(session.session_id, event.currentTarget)
+                    }
+                    className="rounded-sm border border-hairline px-2 py-1 text-xs disabled:opacity-50 aria-disabled:cursor-wait"
                     data-testid={`admin-user-session-revoke-${session.session_id}`}
                   >
                     {sessionBusy === session.session_id ? '처리 중…' : '강제 로그아웃'}

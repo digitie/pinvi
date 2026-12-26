@@ -1,6 +1,6 @@
 """kor-travel-weather service 상세 표면(`/v1/service/weather/*`, weather ADR-107) 응답 fixture (PinVi ADR-086).
 
-모든 대표 본문은 vendored `contract/kor-travel-weather-detail-openapi.json`의 응답 schema에 맞는다 —
+모든 대표 본문은 vendored `contract/kor-travel-weather-openapi.json`의 응답 schema에 맞는다 —
 `tests/unit/test_kor_travel_weather_detail_contract.py`가 `all_fixtures()` 전부를 매번 대조한다(낡은 대역이 계약
 파손을 가리지 않게). 모양은 Map weather 묶음(`weather_map_fixtures.py`)과 같고 Map 전용 `feature_id`(와 Map 마커
 필드)가 없다 — 위치에는 `station`이 더 있다.
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+
+from kortravelcommon.feature.markers import WEATHER_LOCATION
 
 from app.core.time import KST
 
@@ -43,6 +45,25 @@ def freshness(dataset: str, *, stale: bool = False, served_from: str = "valkey")
         "max_age_seconds": 10800,
         "stale": stale,
         "item_count": 3 if valkey else None,
+    }
+
+
+def delay(dataset: str | None = None) -> dict[str, Any]:
+    """위치별 지연(weather #435). 값이 없으면 받은 시각을 몰라 `unknown`이다."""
+    if dataset is None:
+        return {"status": "unknown", "sources": []}
+    return {
+        "status": "ok",
+        "sources": [
+            {
+                "provider": "python-kma-api",
+                "dataset_key": dataset,
+                "collected_at": "2026-12-02T09:00:00+09:00",
+                "data_revision_at": "2026-12-02T09:00:00+09:00",
+                "max_age_seconds": 10800,
+                "status": "ok",
+            }
+        ],
     }
 
 
@@ -93,7 +114,8 @@ def observation(
     forecast_style: str = "observed",
     target_at: str | None = None,
 ) -> dict[str, Any]:
-    at = target_at or hours_from_now(-1)
+    # 이번 정각. 한 시간 전으로 하면 자정 뒤 한 시간 동안 어제 관측이 되어 어제 카드에 섞인다.
+    at = target_at or hours_from_now(0)
     return {
         "provider": provider,
         "metric_key": metric_key,
@@ -102,6 +124,35 @@ def observation(
         "target_at": at,
         "known_at": at,
         "forecast_style": forecast_style,
+    }
+
+
+def service_marker(
+    location_id: str = LOC_KMA,
+    *,
+    lon: float | None = 126.978,
+    lat: float | None = 37.5665,
+    observations: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        **WEATHER_LOCATION.fields(location_id),
+        "location_id": location_id,
+        "name": "서울 중구",
+        "coord": None if lon is None or lat is None else {"lon": lon, "lat": lat},
+        "observations": observations or [],
+        "delay": delay("current" if observations else None),
+    }
+
+
+def marker_body(items: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "data": {
+            "items": items,
+            "truncated": False,
+            "freshness": freshness("locations", served_from="database"),
+            "current_freshness": freshness("weather.current"),
+        },
+        "meta": meta(),
     }
 
 
@@ -117,6 +168,7 @@ def current_section(
         "source": source(location_id) if ok else None,
         "freshness": freshness("current") if status != "not_loaded" else None,
         "observations": (observations or []) if ok else [],
+        "delay": delay("current" if ok and observations else None),
     }
 
 
@@ -151,6 +203,7 @@ def forecast_section(
         "source": source(location_id) if ok else None,
         "freshness": freshness(f"forecast_{style}") if status != "not_loaded" else None,
         "groups": (groups or []) if ok else [],
+        "delay": delay("forecasts" if ok and groups else None),
     }
 
 
@@ -193,6 +246,7 @@ def daily_section(
         "source": source(location_id) if ok else None,
         "freshness": freshness("daily_summaries") if status != "not_loaded" else None,
         "slots": (slots or []) if ok else [],
+        "delay": delay("daily_summaries" if ok and slots else None),
     }
 
 
@@ -400,6 +454,7 @@ def all_fixtures() -> dict[str, Any]:
     """대조 대상 대표 본문 — 이름은 `RESPONSE_SCHEMAS` 키와 같다."""
     today = datetime.now(KST).date()
     return {
+        "markers": marker_body([service_marker(observations=[observation("T1H", 12.5)])]),
         "batch_full": batch_body([kma_bundle(), air_bundle()], ["gone-location"]),
         "batch_db_path": {
             "data": {
@@ -425,6 +480,7 @@ def all_fixtures() -> dict[str, Any]:
 
 
 RESPONSE_SCHEMAS: dict[str, str] = {
+    "markers": "MarkerResponse",
     "batch_full": "DetailBatchResponse",
     "batch_db_path": "DetailBatchResponse",
     "resolve": "DetailResolveResponse",

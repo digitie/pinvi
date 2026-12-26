@@ -103,7 +103,7 @@ describe('개인 홈', () => {
     expect(screen.getByTestId('home-stat-trips')).toHaveTextContent('다녀온 여행2번');
     expect(screen.getByTestId('home-stat-days')).toHaveTextContent('여행한 날5일');
     expect(screen.getByTestId('home-stat-places')).toHaveTextContent('다녀온 장소7곳');
-    expect(screen.getByTestId('home-stat-regions')).toHaveTextContent('다녀온 지역2/17');
+    expect(screen.getByTestId('home-stat-regions')).toHaveTextContent('다녀온 지역2/16');
     expect(screen.getByTestId('home-stat-summary')).toHaveTextContent(
       '전체 여행 4개 · 예정 1개 · 날짜 미정 1개',
     );

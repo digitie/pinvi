@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type { AdminCategoryMappingsResponse } from '@pinvi/schemas';
 
 const adminUser = {
@@ -98,15 +99,7 @@ const baseCategoryMappings: AdminCategoryMappingsResponse = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Category mapping 페이지가 upstream catalog와 Pinvi marker preview를 표시한다', async ({
@@ -115,7 +108,7 @@ test('Category mapping 페이지가 upstream catalog와 Pinvi marker preview를 
   const seenUrls: string[] = [];
   const categoryMappings = structuredClone(baseCategoryMappings);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/category-mappings',
+    (url) => adminPath(url) === '/admin/category-mappings',
     async (route) => {
       seenUrls.push(route.request().url());
       await route.fulfill({
@@ -129,13 +122,13 @@ test('Category mapping 페이지가 upstream catalog와 Pinvi marker preview를 
   await expect(page.getByRole('heading', { name: '카테고리 매핑' })).toBeVisible();
   await expect(page.getByTestId('admin-category-row-01070100')).toBeVisible();
   await expect(page.getByTestId('admin-category-row-01070100')).toContainText('부산 해수욕장');
-  await expect(page.getByTestId('admin-category-row-01070100')).toContainText('override');
-  await expect(page.getByTestId('admin-category-row-99990000')).toContainText('fallback');
+  await expect(page.getByTestId('admin-category-row-01070100')).toContainText('직접 고침');
+  await expect(page.getByTestId('admin-category-row-99990000')).toContainText('기본값 사용');
   await expect(page.getByTestId('admin-category-summary')).toContainText(
     'kor-travel-map:/v1/categories',
   );
-  await expect(page.getByTestId('admin-category-summary')).toContainText('override');
-  await expect(page.getByTestId('admin-category-summary')).toContainText('fallback');
+  await expect(page.getByTestId('admin-category-summary')).toContainText('직접 고침');
+  await expect(page.getByTestId('admin-category-summary')).toContainText('기본값 사용');
 
   await page.getByTestId('admin-category-search').fill('해수');
   await page.getByTestId('admin-category-counts').uncheck();
@@ -155,7 +148,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   let deleteBody: { access_reason: string } | null = null;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/category-mappings',
+    (url) => adminPath(url) === '/admin/category-mappings',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -164,7 +157,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/category-mappings/01070100',
+    (url) => adminPath(url) === '/admin/category-mappings/01070100',
     async (route) => {
       const request = route.request();
       if (request.method() === 'PATCH') {
@@ -213,7 +206,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   await page.getByTestId('admin-category-access-reason').fill('운영 팔레트 정정');
   await page.getByTestId('admin-category-save').click();
   await expect(page.getByTestId('admin-category-mutation-status')).toContainText(
-    'override 저장 완료',
+    '마커를 저장했습니다.',
   );
   expect(patchBody).toEqual({
     display_name_ko: '테스트 해변',
@@ -225,7 +218,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   await page.getByTestId('admin-category-access-reason').fill('override 원복');
   await page.getByTestId('admin-category-rollback').click();
   await expect(page.getByTestId('admin-category-mutation-status')).toContainText(
-    'override rollback 완료',
+    '마커를 되돌렸습니다.',
   );
   expect(deleteBody).toEqual({ access_reason: 'override 원복' });
 });

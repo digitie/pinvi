@@ -1,5 +1,15 @@
 # kor-travel-weather 연동 (날씨 소스 이관 설계)
 
+## 현재 계약(ADR-087, #946)
+
+장소·관리자 카드는 화면이 넘긴 lat/lon, 여행·공유·일일 안내는 저장 좌표를 사용한다. 서버에 PINVI_KOR_TRAVEL_WEATHER_BASE_URL과 PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN을 설정한다. 브라우저에는 서비스 자격을 전달하지 않는다.
+Weather #416의 /v1/service/weather 아래 resolve, resolve/batch, locations/batch, markers를 사용한다. 일괄 해석은 50개씩 순서와 좌표를 확인하고, 미해석만 20→50→100 km로 확장한다. 지도는 별도 표시 설정을 따른다. 지역 특보 발송은 공개 Weather 경로를 유지한다.
+Map 날씨 플래그와 해석 작업은 폐기했다. 아래는 이관 이력이며 현재 호출 방법은 docs/api의 features·trips·admin·weather를 따른다.
+
+## 이관 이력
+
+> Weather #394부터 공개·서비스 상세 테스트는 전체 명세 한 벌과 `tests/unit/_kor_travel_weather_snapshot.py`의 핀을 공유한다. 지역명과 특보 범위 확인 여부는 선택 필드로 인식한다.
+
 Pinvi 날씨 데이터 소스를 `kor-travel-map`에서 **`kor-travel-weather`**로 옮기는 설계
 정본이다. 결정 근거는 ADR-068, 실행 순서는
 [`docs/execplan/t-359-weather-source-cutover.md`](../execplan/t-359-weather-source-cutover.md)에
@@ -1122,7 +1132,7 @@ Map client는 재시도 0회다(503 `WEATHER_STATE_NOT_LOADED`는 결정적). �
 사용자가 **열어서 보는** 장소 날씨 상세는 PinVi 서버가 kor-travel-weather의 token 보호 표면 `/v1/service/weather/*`에서 직접
 읽는다(ADR-086 — 원천이 계산·저장한 값을 Map 중계 없이). **늘 보이는 기본 화면은 그대로**다(Map 경유 또는 공개 weather — §9 플래그).
 계약 정본은 weather `docs/architecture/weather-api.md` "소비자 상세 읽기 (ADR-107)"(배포 커밋 `46e67fcd`), vendored 스냅샷은
-`apps/api/tests/contract/kor-travel-weather-detail-openapi.json`(SHA 핀 — `test_kor_travel_weather_detail_contract.py`).
+`apps/api/tests/contract/kor-travel-weather-openapi.json`(SHA 핀 — `test_kor_travel_weather_detail_contract.py`).
 
 ### 10.1 어느 화면이 어디를 읽는가
 
@@ -1132,7 +1142,7 @@ Map client는 재시도 0회다(503 `WEATHER_STATE_NOT_LOADED`는 결정적). �
 | 날짜 옆 날씨 칩(얼굴)·날짜 날씨 요약의 보이는 줄(지난 날 제외) | **기본(그대로)** | trip view `weather_cards` |
 | 지도 팝업 한 줄 날씨·지도 weather 마커 | **기본(그대로)** | `GET /features/{id}/weather`·`/weather/markers-in-bounds` |
 | 배지를 눌러 여는 예보 팝업 | **weather 직접** | `GET /trips/{t}/pois/{p}/weather/detail` |
-| 장소 정보 패널 "날씨·예보" 항목(펼쳤을 때) | **weather 직접** | 같음 |
+| 장소 정보 패널 날씨 칸(접지 않음, 장소 카드가 온 뒤 화면에 들어왔을 때 한 번) | **weather 직접** — 그 전과 실패 때는 기본 카드 | 같음 |
 | 날짜 칩을 눌러 여는 그 날짜 예보 팝업 | **weather 직접** | 같음 + `?date=` |
 | 날짜 날씨의 "+N" 펼침(누른 뒤) | **weather 직접** | 같음 + `?date=` |
 | 지난 날의 아침/점심/저녁(시간대별) | **weather 직접 — 지난 날을 고르면 바로 읽는다** | 같음 + `?date=`(지난 날) |
@@ -1186,6 +1196,7 @@ resolve가 `no_data`로 답한 부분(어느 위치에도 값이 없다)은 확�
 
 | weather 응답 | client | PinVi 상세 라우트 |
 | --- | --- | --- |
+| 앞뒤 공백 제거 후 전송 불가한 헤더 문자(출력 가능한 ASCII `!`부터 `~`까지 외) | 전송·슬롯·회로 진입 전 `UPSTREAM_AUTH` | 여행 조회는 유지하고 해당 날씨만 `unavailable`, 활성 마커 조회는 503 |
 | 401·403 | `UPSTREAM_AUTH`, **60초 기억**(그동안 부르지 않고 같은 오류) | 503, `Retry-After` = 남은 초 |
 | 404 `Not Found`(운영 weather token 미설정·옛 weather)·problem 본문 없는 404 | `UPSTREAM_DISABLED`, 60초 기억 | 503, `Retry-After` = 남은 초 |
 | `/resolve` 404(반경 안 위치 없음) | 다음 반경, 끝까지 없으면 확인된 없음 | 빈 카드(200) |
@@ -1258,7 +1269,7 @@ kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weat
 - **Map 묶음 해석은 `daily_summaries`·`current` 키가 없어도 된다**(`MapWeatherBundle`의 두 필드 `= None`). 2단계가 Map 묶음에서
   `daily_summaries` 키를 지워도 PinVi 해석이 깨지지 않는다 — 계약 시험이 키 없는 묶음을 해석하고, 재vendor 때 그 필드가 Map 계약에서
   빠져도 통과하게(`_MAP_OPTIONAL_FIELDS`) 핀했다. 같은 모델을 쓰는 weather 상세 묶음은 계속 요약을 준다.
-- vendored weather service OpenAPI(`kor-travel-weather-detail-openapi.json`)는 그대로다 — 상세가 이미 `daily_summaries`·`daily_days`를 쓴다.
+- vendored weather service OpenAPI(`kor-travel-weather-openapi.json`)는 그대로다 — 상세가 이미 `daily_summaries`·`daily_days`를 쓴다.
 
 **배포 뒤 확인**(PinVi 배포 절차는 [runbooks/deploy.md](../runbooks/deploy.md)):
 

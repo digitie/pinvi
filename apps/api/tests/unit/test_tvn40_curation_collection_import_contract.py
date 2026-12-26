@@ -68,7 +68,8 @@ def test_cutover_legacy_preflight_openapi_contract() -> None:
     operation = app.openapi()["paths"]["/admin/notice-plans/curation-cutover/legacy-preflight"][
         "get"
     ]
-    assert set(operation["responses"]) >= {"200", "422"}
+    # 입력이 없는 읽기 전용 조회다(관리자 확인은 헤더 매개변수로 드러나지 않는다).
+    assert "parameters" not in operation and "200" in operation["responses"]
     schemas = app.openapi()["components"]["schemas"]
     response = schemas["KorTravelMapCurationCutoverLegacyPreflightResponse"]
     assert response["properties"]["map_release_revision"]["pattern"] == "^[0-9a-f]{40}$"

@@ -1,7 +1,7 @@
 /* Hallmark · genre: modern-minimal · design-system: DESIGN.md("Hallmark 잠금 시스템") + docs/design/styleseed-rules.md · designed-as-app
  * theme: pinvi-locked (paper oklch(100% 0 0) · ink oklch(25.2% 0 0) · accent Rausch oklch(65.8% 0.231 17) · cta oklch(57.7% 0.228 18.5))
- * type: "Pretendard Variable" display 700 / body 400 · macrostructure: Narrative Workflow(/) · Workbench(app) · Long Document(legal·shared)
- * nav: N1(공개 masthead) · footer: Ft2(colophon 1줄) · enrichment: Tier-B 손그림 SVG(랜딩 한정) · motion: fade ≤200ms, reduced-motion 전역
+ * type: "Pretendard Variable" display 700 / body 400 · macrostructure: Map / Diagram(/) · Workbench(app) · Long Document(legal·shared)
+ * nav: N1(공개 masthead) · footer: Ft2(colophon 1줄) · enrichment: Tier-B SVG 전국 지도 + 출처를 적은 사진(랜딩 한정) · motion: fade ≤200ms, reduced-motion 전역
  * pre-emit critique: P4 H4 E4 S4 R5 V4 */
 
 /* Pretendard Variable — npm `pretendard` dynamic subset(한글 서브셋 분할, font-display: swap). 외부 CDN·render-blocking @import 없음. */
@@ -12,8 +12,10 @@
 @import '@kor-travel/tokens/radix.css';
 @import '@pinvi/design-tokens/theme.css';
 @import '@kor-travel/ui/dagster.css';
+@import '@kor-travel/ui/map-presentation.css';
 @import '@kor-travel/ui/ops-log-console.css';
 @import '@kor-travel/ui/ops-call-explorer.css';
+@import '@kor-travel/ui/detail-sheet.css';
 @source '../node_modules/@kor-travel/ui/dist';
 @source '../../../node_modules/@kor-travel/ui/dist';
 
@@ -198,7 +200,7 @@ body {
 @layer components {
   /* 20px 커스텀 체크박스 — 네이티브 13px는 44px 터치 타깃·시스템 톤에 못 미친다. 체크 마크는 인라인 SVG. */
   .checkbox {
-    @apply size-5 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-border-strong bg-canvas transition-colors duration-normal ease-pinvi checked:border-ink checked:bg-ink disabled:cursor-not-allowed disabled:bg-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
+    @apply size-5 shrink-0 cursor-pointer appearance-none rounded-checkbox border border-muted bg-canvas transition-[background-color,border-color,outline-color] duration-normal ease-pinvi checked:border-ink checked:bg-ink disabled:cursor-not-allowed disabled:bg-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
     background-position: center;
     background-repeat: no-repeat;
     background-size: 14px 14px;
@@ -237,7 +239,7 @@ body {
     border: 1px solid var(--color-hairline);
     border-radius: 4px;
     background: var(--color-canvas);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+    box-shadow: var(--shadow-marker-chip);
   }
   .transport-map-marker[data-selected='true'] .fuel-marker-chip {
     outline: 2px solid var(--color-primary);
@@ -262,7 +264,7 @@ body {
     text-align: left;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.24);
+    box-shadow: var(--shadow-marker-label);
   }
 }
 
@@ -340,17 +342,33 @@ body {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+  /* 진행 표시는 멈추면 끝난 것처럼 보인다. 느리게 계속 돈다. */
+  .animate-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
-/* 공통 로그인·메뉴·관리자 셸의 색상 역할을 PinVi 팔레트에 매핑한다. 사용자 표면에는 전파하지 않는다.
-   관리자 셸의 모바일 drawer는 Radix Portal로 body에 붙어 `[data-pv-surface='admin']` 밖에 놓이므로
-   같은 값을 drawer 자신에도 건다(drawer 안 메뉴·로그아웃이 다른 색으로 그려지지 않게). */
+/* 공통 화면의 색상 역할을 PinVi 팔레트에 매핑한다. 관리 화면과 사용자 화면(지도 안내 등)이 같은 값을 쓴다.
+   메뉴의 밝기와 위험 색은 공용 서비스 프로필이 담당한다.
+   공용 화면이 스스로 여는 창(`.bg-popover`)은 body 아래에 그려지므로 따로 적는다. 사용자 화면의 창은 이 class가 없다. */
+:root,
 [data-pv-surface='admin'],
-[data-slot='admin-shell-drawer'] {
+[data-slot='admin-shell-drawer'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --kt-font-sans: var(--font-sans);
   --kt-brand: var(--color-cta);
   --kt-brand-hover: var(--color-cta-hover);
   --kt-brand-foreground: var(--color-on-primary);
+  /* 공통 shadcn alias `--primary`는 tokens가 `:root`에서 `var(--kt-brand)`로 정하므로 root의 기본
+     brand(녹색)로 풀린 값이 상속된다 — 위의 `--kt-brand` 재정의가 닿지 않는다. 눌림 버튼의 굵기 단서
+     (`inset 0 0 0 1px var(--primary)`)가 테두리(`border-primary` = PinVi primary)와 같은 색이 되도록
+     관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
+  --primary: var(--color-primary);
+}
+:root,
+[data-pv-surface='admin'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --kt-brand-tint: var(--color-admin-brand-tint);
   --kt-focus: var(--color-cta);
   --kt-text-primary: var(--color-ink);
@@ -364,20 +382,79 @@ body {
   --kt-destructive: var(--color-admin-danger);
   --kt-destructive-tint: var(--color-admin-danger-tint);
   --kt-control-line: var(--color-admin-control-line);
-  /* 공통 shadcn alias `--primary`는 tokens가 `:root`에서 `var(--kt-brand)`로 정하므로 root의 기본
-     brand(녹색)로 풀린 값이 상속된다 — 위의 `--kt-brand` 재정의가 닿지 않는다. 눌림 버튼의 굵기 단서
-     (`inset 0 0 0 1px var(--primary)`)가 테두리(`border-primary` = PinVi primary)와 같은 색이 되도록
-     관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
-  --primary: var(--color-primary);
 }
 /* 라이브러리의 첫 popup inline z-index(2)보다 앱 지도 패널(z10)이 높다.
    선택 popup의 닫기를 막지 않도록 앱 전용 class만 올린다. dialog/sheet(z50)는 그대로 위다. */
 .pinvi-map-popup {
   z-index: 20 !important;
 }
-/* 지도 마커 미리보기 팝업(FeaturePopupCard) — 라이브러리 기본 안쪽 여백(15px 10px)을 줄여 옛 팝업보다 작게 둔다. */
+/* 마커 사진이 카드 윗면까지 닿도록 안쪽 여백은 본문에서만 준다. */
 .pinvi-compact-popup .maplibregl-popup-content {
-  padding: 8px 10px;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--color-canvas);
+}
+
+/* 모바일은 지도 좌표가 화면 밖으로 나가도 카드만 보이는 영역에 둔다.
+   MapLibre가 매 프레임 쓰는 inline transform 대신 계산한 위치를 적용한다. */
+.pinvi-mobile-preview {
+  transform: var(--preview-position) !important;
+}
+.pinvi-mobile-preview .maplibregl-popup-tip {
+  display: none;
+}
+.pinvi-mobile-preview .pinvi-preview-card {
+  display: flex;
+  flex-direction: column;
+  width: var(--preview-width);
+  max-height: min(27rem, var(--preview-height));
+  border-radius: 14px;
+}
+.pinvi-mobile-preview .pinvi-preview-content {
+  display: contents;
+}
+.pinvi-mobile-preview .pinvi-preview-card > span,
+.pinvi-mobile-preview .pinvi-preview-body,
+.pinvi-mobile-preview .pinvi-preview-header,
+.pinvi-mobile-preview .pinvi-preview-actions {
+  flex: none;
+}
+.pinvi-mobile-preview .pinvi-preview-body,
+.pinvi-mobile-preview .pinvi-preview-actions {
+  padding-inline: 0.875rem;
+}
+.pinvi-mobile-preview .pinvi-preview-header {
+  position: sticky;
+  top: 0;
+  order: -1;
+  z-index: 1;
+  margin: 0;
+  padding-inline: 0.875rem 0.125rem;
+  background: var(--color-canvas);
+}
+.pinvi-mobile-preview .pinvi-preview-header > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pinvi-mobile-preview .pinvi-preview-actions {
+  padding-bottom: 0.375rem;
+}
+/* 작은 지도에서는 두 동작 줄을 각각 44px로 유지한다. */
+.pinvi-short-preview .pinvi-preview-header > p {
+  -webkit-line-clamp: 1;
+}
+.pinvi-short-preview .pinvi-preview-actions {
+  margin-top: 0;
+  padding-bottom: 0;
+}
+.pinvi-mobile-preview .pinvi-preview-actions > :first-child {
+  flex-wrap: nowrap;
+}
+.pinvi-mobile-preview .pinvi-preview-actions [role='img'] {
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 /* #700: vworld-map-web Marker는 클릭한 마커에 전역 카운터 z-index(1001부터 계속 증가)를 inline으로 준다.
@@ -386,6 +463,12 @@ body {
    마커끼리 순서는 그대로이고, popup(z20)·앱 패널(z10)·dialog는 항상 모든 마커 위다. */
 .maplibregl-canvas-container {
   isolation: isolate;
+}
+
+/* 브라우저의 강제 어두운 모드가 글자색만 뒤집고 흰 글자 그림자는 남겨, 마커 이름이 흰색 위 흰색이 된다(Chrome에서
+   확인). 순번·이름·묶음·가격 표시는 원래 색을 지킨다. SVG 배지는 바탕까지 밝게 바뀌어 더 나빠졌다. */
+.maplibregl-marker {
+  color-scheme: only light;
 }
 
 /* 축척 막대는 보기 전용이다 — 원형 마커의 이름 라벨이 그 밑으로 지나가도 탭을 가로채지 않게 한다
@@ -420,15 +503,34 @@ body {
   --color-surface-subtle: var(--color-admin-subtle);
 }
 [data-pv-surface='admin'] .bg-muted,
-[data-slot='admin-shell-drawer'] .bg-muted {
+[data-slot='admin-shell-drawer'] .bg-muted,
+:is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
+  background-color: var(--color-admin-subtle);
+}
+/* 공통 버튼의 hover·펼침 바탕도 위와 같은 색이다. PinVi의 `muted`는 글자색이라 그대로 두면 글자가 묻힌다. */
+:is(
+    [data-pv-surface='admin'],
+    [data-slot='admin-shell-drawer'],
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content']
+  )
+  .hover\:bg-muted:is(:hover, [aria-expanded='true']):not([aria-pressed='true']) {
   background-color: var(--color-admin-subtle);
 }
 
 /* 관리자만 공통 부품의 radius를 밀도 프로필에 맞춘다. */
 [data-pv-surface='admin'],
-[data-slot='admin-shell-drawer'] {
+[data-slot='admin-shell-drawer'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --radius-sm: var(--radius-control);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-panel);
   --radius-xl: var(--radius-panel);
+}
+
+/* 바탕지도 중단 안내를 지도 구석 대신 지도 위쪽 줄 아래에 놓는 화면이 쓴다. */
+.map-basemap-notice > [data-slot='basemap-notice'] {
+  position: relative;
+  inset: auto;
+  inline-size: 100%;
 }

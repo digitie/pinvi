@@ -2,25 +2,16 @@
 
 from __future__ import annotations
 
-import inspect
 import ipaddress
-import uuid
-from collections.abc import Awaitable, Callable, Iterable
-from typing import cast
+from collections.abc import Iterable
 
 from kortravelcommon.auth import constant_time_equal, peer_in_networks
-from sqlalchemy import select
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from app.core.config import settings
-from app.core.security import InvalidTokenError, decode_access_token
-from app.db.session import async_session_factory
-from app.models.user import User
 
-ADMIN_ROLES = {"admin", "operator", "cpo"}
-RoleResolver = Callable[[str], Awaitable[Iterable[str]] | Iterable[str]]
 IpNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
@@ -30,44 +21,6 @@ class GeofenceConfigError(RuntimeError):
 
 def _normalized_set(values: Iterable[str]) -> set[str]:
     return {value.strip().upper() for value in values if value.strip()}
-
-
-def _roles_set(values: Iterable[str] | None) -> set[str]:
-    if values is None:
-        return set()
-    return {role for role in values if isinstance(role, str)}
-
-
-async def _current_user_roles(request: Request) -> set[str]:
-    token = request.cookies.get("pinvi_access")
-    if not token:
-        return set()
-    try:
-        payload = decode_access_token(token)
-    except InvalidTokenError:
-        return set()
-    subject = payload.get("sub")
-    if not isinstance(subject, str):
-        return set()
-
-    resolver = cast(
-        RoleResolver | None,
-        getattr(request.app.state, "geofence_role_resolver", None),
-    )
-    if resolver is not None:
-        resolved = resolver(subject)
-        if inspect.isawaitable(resolved):
-            resolved = await resolved
-        return _roles_set(resolved)
-
-    try:
-        user_id = uuid.UUID(subject)
-    except ValueError:
-        return set()
-
-    async with async_session_factory() as session:
-        roles = await session.scalar(select(User.roles).where(User.user_id == user_id))
-    return _roles_set(roles)
 
 
 def _is_bypass_path(path: str) -> bool:
@@ -232,7 +185,8 @@ class GeofenceMiddleware(BaseHTTPMiddleware):
         if country in allowed_countries:
             return await call_next(request)
 
-        if (await _current_user_roles(request)).intersection(ADMIN_ROLES):
+        # 관리 화면의 웹 서버가 관리자의 세션을 확인하고 보낸 요청이다.
+        if getattr(request.state, "admin_proxy", False) is True:
             return await call_next(request)
 
         return _blocked_response(country)

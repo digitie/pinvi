@@ -152,7 +152,7 @@
 | `details`                     | `jsonb`                | 원인/근거 payload                                                       |
 | `affected_user_count`         | `int`                  | 추정 영향 사용자 수                                                     |
 | `notification_required`       | `boolean`              | 정보주체 통지 필요 판정                                                 |
-| `assigned_cpo_user_id`        | `uuid` → `app.users`   | 담당 CPO, nullable                                                      |
+| `assigned_cpo_user_id`        | `uuid` → `app.admin_accounts` | 담당 CPO, nullable                                                      |
 | `request_id`                  | `uuid`                 | 관련 API request id, nullable                                           |
 | `detected_at`                 | `timestamptz` NOT NULL | 감지 시각                                                               |
 | `cpo_review_due_at`           | `timestamptz` NOT NULL | 내부 CPO review due (`detected_at + 30m`)                               |
@@ -182,7 +182,7 @@
 | `identity_proof_metadata` | `jsonb`                | authenticated session, CPO 확인 결과, 증적 metadata                                   |
 | `requester_email_hash`    | `varchar(64)`          | 원문 이메일 미저장, normalized hash                                                   |
 | `requester_email_masked`  | `varchar(320)`         | 목록 표시용 마스킹 이메일                                                             |
-| `assigned_cpo_user_id`    | `uuid` → `app.users`   | 담당 CPO, nullable                                                                    |
+| `assigned_cpo_user_id`    | `uuid` → `app.admin_accounts` | 담당 CPO, nullable                                                                    |
 | `received_at`             | `timestamptz` NOT NULL | 접수 시각                                                                             |
 | `due_at`                  | `timestamptz` NOT NULL | 접수 + 10일 처리 due                                                                  |
 | `identity_verified_at`    | `timestamptz`          | 본인 확인 완료 시각                                                                   |
@@ -215,7 +215,7 @@
 | `status`               | `varchar(32)`          | `received` / `reviewing` / `hidden` / `taken_down` / `rejected` / `appealed` / `restored` |
 | `target_snapshot`      | `jsonb`                | 접수 시점 대상 bounded metadata                                                           |
 | `evidence`             | `jsonb`                | 사용자 제공 증빙 metadata                                                                 |
-| `reviewer_user_id`     | `uuid` → `app.users`   | 마지막 admin/operator 조치자                                                              |
+| `reviewer_user_id`     | `uuid` → `app.admin_accounts` | 마지막 admin/operator 조치자                                                              |
 | `resolution_summary`   | `text`                 | admin 처리 요약                                                                           |
 | `appeal_summary`       | `text`                 | 사용자 이의제기 사유                                                                      |
 | `reviewed_at`          | `timestamptz`          | 검토 시작 시각                                                                            |
@@ -231,7 +231,8 @@
 | --------------- | ------------------------------ | ---------------------------------------------------------------- |
 | `action_id`     | `uuid` (PK)                    | moderation action id                                             |
 | `report_id`     | `uuid` → `app.content_reports` | 신고 id                                                          |
-| `actor_user_id` | `uuid` → `app.users`           | admin/operator 또는 appeal 사용자, nullable                      |
+| `actor_user_id` | `uuid` → `app.users`           | appeal 사용자(0118 전에는 관리자도), nullable                    |
+| `actor_admin_id` | `uuid` → `app.admin_accounts` | 조치한 관리자, nullable. `actor_user_id`와 함께 채우지 않는다    |
 | `action`        | `varchar(32)`                  | `review` / `hide` / `takedown` / `restore` / `reject` / `appeal` |
 | `action_reason` | `text`                         | admin 처리 요약 또는 사용자 appeal 사유                          |
 | `before_state`  | `jsonb`                        | 조치 전 target/report state                                      |
@@ -472,7 +473,7 @@ REST로 조회해 1:1 복사한 큐레이션을 모두 포함한다.
 | `destination`                                | `varchar(120)`          |                                       |
 | `starts_on`, `ends_on`                       | `date`                  | 둘 다 null이거나 둘 다 채움           |
 | `is_published`                               | `boolean`               | published만 일반 사용자 노출          |
-| `created_by_admin_id`, `updated_by_admin_id` | `uuid` → `app.users`    |                                       |
+| `created_by_admin_id`, `updated_by_admin_id` | `uuid` → `app.admin_accounts` |                                       |
 | `version`                                    | `int`                   | optimistic lock                       |
 | `deleted_at`, `created_at`, `updated_at`     | `timestamptz`           |                                       |
 
@@ -559,19 +560,25 @@ RustFS 메타 테이블이다. curated → trip copy 시 새 row의 `source_atta
 
 ### 2.5 운영 / 로그
 
+#### `app.admin_accounts`, `app.admin_auth_events`
+
+관리자 계정의 사본(ID, 아이디, 권한, 사용 여부)과 관리자 로그인 기록이다. 비밀번호는 없다.
+로그인 기록은 1년 보관하고 보존기한 파기(ADR-083)가 지운다. 계정 사본은 지우지 않는다.
+[postgres-schema.md](postgres-schema.md) §6.0, [admin-login.md](architecture/admin-login.md).
+
 #### `app.admin_audit_log`
 
 | 컬럼                          | 타입                          | 비고                                             |
 | ----------------------------- | ----------------------------- | ------------------------------------------------ |
 | `log_id`                      | `bigserial` (PK)              |                                                  |
-| `actor_user_id`               | `uuid` → `app.users`          |                                                  |
+| `actor_user_id`               | `uuid` → `app.admin_accounts` |                                                  |
 | `action`                      | `varchar(64)` NOT NULL        | `user.force_verify` / `trip.update_status` / ... |
 | `resource_type`               | `varchar(64)` NOT NULL        | `user` / `trip` / `poi` / `backup` / ...         |
 | `resource_id`                 | `varchar(128)`                | uuid 또는 자연키                                 |
 | `before_state`, `after_state` | `jsonb`                       | nullable                                         |
 | `access_reason`               | `text`                        | 위험 액션 사유                                   |
 | `target_pii_fields`           | `varchar(64)[]`               | 접근한 PII 필드                                  |
-| `ip_hash`                     | `varchar(64)` NOT NULL        | SHA-256(IP)                                      |
+| `ip_hash`                     | `varchar(64)` NOT NULL        | HMAC-SHA256(IP), 키는 JWT 비밀에서 파생. 2026-12-23 전 기록은 SHA-256(IP) |
 | `user_agent`                  | `text`                        |                                                  |
 | `request_id`                  | `uuid` NOT NULL               |                                                  |
 | `prev_hash`                   | `varchar(64)` NOT NULL UNIQUE | chain fork 차단                                  |
@@ -725,7 +732,7 @@ SPEC V8 #4 M-6, M-14 + #0 O장에서 도입한 추가 테이블. 자세한 DDL�
 | `endpoint`, `purpose`       | 호출 컨텍스트                                           |
 | `lat`, `lng`                | 호출 시 사용자 좌표 (있을 때만)                         |
 | `request_id`                | X-Request-Id 매칭                                       |
-| `ip_hash`                   | SHA-256(IP) — 원본 IP 직접 저장 X                       |
+| `ip_hash`                   | HMAC-SHA256(IP), 키는 JWT 비밀에서 파생 — 원본 IP 직접 저장 X. 2026-12-23 전 기록은 SHA-256(IP) |
 | `prev_hash`, `content_hash` | 직전 row content_hash + 현재 row 표현 → SHA-256 → chain |
 
 - 6개월 retention (Dagster dry-run + `/admin/retention` kill-switch execute)
@@ -883,7 +890,11 @@ SPEC V8 O-6 / M-14에 따라 컬럼 추가:
 실행이 지운다(무효화되면 `revoked` + `approval_revoked_*`). 예약 행 unique는 `(schedule_date, scope)` — 실행은 `pii`·`location`
 두 행. `app.location_access_log_purge_anchor`(log_id PK, append-only)는 파기한 아카이브 행 가운데 남는 행의 직전 행과 마지막 행의
 `log_id`·`content_hash`만 담아 hash chain 앵커로 쓴다(개인정보 없음). 보존기간: `email_queue` 종결 + 30일,
-`user_consent_events` 다음 이벤트 + 3년(탈퇴자는 탈퇴 + 3년), `dsr_requests` 종결 + 3년, 위치 확인자료 6개월.
+`user_consent_events` 다음 이벤트 + 3년(탈퇴자는 탈퇴 + 3년), `dsr_requests` 종결 + 3년, `admin_auth_events` 1년, 위치 확인자료 6개월.
+
+`app.location_audit_outbox`에서 처리가 끝난 행(`processed_at`이 있음)은 `location_access_log`에 옮긴 사본이라 원본과 같은 기한에
+지운다. 원본 파기가 커밋된 뒤 PK 순서로 나눠 지우고, 지운 수를 그 run의 `result.location.outbox_rows_deleted`에 남긴다. 처리하지
+못한 행은 유일한 원본이라 나이와 상관없이 남긴다. 대기열은 hash chain 밖에 있어 검증값이 바뀌지 않는다.
 
 ## 9. 향후 확장 후보 (ADR 후보)
 

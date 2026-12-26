@@ -55,7 +55,7 @@ ktdctl logs storage --follow
 - 공용 인프라 없이 Pinvi app 컨테이너만 빠르게 smoke 해야 할 때
   (`scripts/docker-app.sh`가 자체 Postgres+RustFS를 `docker-compose.app.yml`로 함께 올린다)
 
-폴백 시에도 포트 정책(ADR-042: `5432`/`12101`/`12105`/`12205`/`12301`/`12401`/
+폴백 시에도 포트 정책(ADR-042: `5432`/`12101`/`12806`/`12105`/`12205`/`12301`/
 `12501`/`12505`/`12601`/`12602`/`12605`/`12701`/`12801`/`12802`/`12805`)은
 동일하게 유지한다.
 
@@ -76,7 +76,7 @@ ktdctl logs storage --follow
 | `PINVI_API_PORT`             | `12801`                                                                                                                   |
 | `PINVI_RUSTFS_PORT`          | `12101`                                                                                                                   |
 | `PINVI_RUSTFS_CONSOLE_PORT`  | `12105`                                                                                                                   |
-| `PINVI_PROMETHEUS_PORT`      | `12401`                                                                                                                   |
+| `PINVI_PROMETHEUS_PORT`      | `12806`                                                                                                                   |
 | `PINVI_CADVISOR_PORT`        | `12301`                                                                                                                   |
 | `PINVI_GRAFANA_PORT`         | `12205`                                                                                                                   |
 | `NEXT_PUBLIC_PINVI_API_URL`  | `http://127.0.0.1:12801`                                                                                                  |
@@ -204,12 +204,24 @@ PINVI_SOURCE_REVISION="$(git rev-parse --verify HEAD^{commit})" scripts/docker-a
 | Web            | `http://127.0.0.1:12805` |
 | RustFS API     | `http://127.0.0.1:12101` |
 | RustFS console | `http://127.0.0.1:12105` |
-| Prometheus     | `http://127.0.0.1:12401` |
+| Prometheus     | `http://127.0.0.1:12806` |
 | Blackbox       | compose 내부 전용        |
 | Grafana        | `http://127.0.0.1:12205` |
 
 기존 `scripts/docker-app-smoke-test.sh`는 호환 wrapper이며 내부적으로
 `scripts/docker-app.sh smoke`를 호출한다.
+
+### 3.1 베이스 변경 후 이미지 반출(T-510)
+
+깨끗한 릴리스 커밋에서 `python3 -m unittest scripts.tests.test_container_base_images`로
+API·ETL의 Python 및 uv, 웹의 Node와 Dockerfile frontend 핀을 확인한다.
+각 참조를 `docker buildx imagetools inspect`로 조회해 index digest와 linux/amd64·linux/arm64
+목록을 기록한다. 로컬 WSL ext4에서 해당 커밋의 불변 아카이브로 linux/amd64 이미지를
+다시 빌드한다. 기존 API·웹 provenance 검사에서 revision과 환경이 일치한 새 이미지의
+ID만 반출 목록에 넣는다. 이전 이미지에 태그만 다시 붙이지 않는다.
+
+선택 edge는 GeoIP2 ABI 때문에 Debian stable의 nginx와 모듈을 함께 쓴다.
+실제 DB와 설정을 마운트한 뒤 `nginx -t`를 확인한다([edge 절차](../../infra/nginx/README.md)).
 
 ## 4. Smoke test 시퀀스
 

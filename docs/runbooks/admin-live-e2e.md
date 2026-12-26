@@ -39,7 +39,7 @@ live 검증은 별도 설정 `apps/web/playwright.admin-live.config.ts`로만 �
 ```bash
 export PINVI_ADMIN_LIVE_E2E=1
 export PINVI_ADMIN_LIVE_WEB_URL="https://pinvi.example.com"
-export PINVI_ADMIN_LIVE_EMAIL="<admin email>"
+export PINVI_ADMIN_LIVE_USERNAME="<관리자 아이디>"
 export PINVI_ADMIN_LIVE_PASSWORD="<admin password>"
 # paired release candidate/attestation에서 받은 40자리 lowercase commit으로 고정한다.
 export PINVI_LIVE_EXPECTED_REVISION="<trusted release candidate SHA>"
@@ -53,7 +53,7 @@ attestation에서 얻은 exact SHA를 전달하며, 현재 checkout에서 SHA를
 UI credential 대신 짧은 수명의 Playwright storage state를 `PINVI_ADMIN_LIVE_STORAGE_STATE`로
 전달할 수 있다. 이 경우 test는 저장된 인증 상태로 시작하고 `/admin/login` 입력은 수행하지 않는다.
 단, full matrix 장시간 실행 중 storage state 세션이 만료되면 자동 갱신할 수 없으므로
-`PINVI_ADMIN_LIVE_EMAIL` / `PINVI_ADMIN_LIVE_PASSWORD`를 함께 제공하는 credential 방식이 더 안정적이다.
+`PINVI_ADMIN_LIVE_USERNAME` / `PINVI_ADMIN_LIVE_PASSWORD`를 함께 제공하는 credential 방식이 더 안정적이다.
 
 선택:
 

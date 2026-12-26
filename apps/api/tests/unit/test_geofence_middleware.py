@@ -5,9 +5,11 @@ from __future__ import annotations
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.core.config import settings
 from app.core.security import create_access_token
+from app.middleware.admin_proxy import SECRET_HEADER, AdminProxyMiddleware
 from app.middleware.geofence import (
     GeofenceConfigError,
     GeofenceMiddleware,
@@ -15,7 +17,7 @@ from app.middleware.geofence import (
 )
 
 ADMIN_USER_ID = "00000000-0000-0000-0000-000000000001"
-PLAIN_USER_ID = "00000000-0000-0000-0000-000000000002"
+ADMIN_PROXY_SECRET = "test-admin-proxy-secret-0123456789abcdef"
 TRUSTED_PROXY_SECRET = "test-geofence-proxy-secret"
 
 
@@ -249,33 +251,33 @@ def test_geofence_rejects_unverified_mtls_proxy(
     assert response.json()["error"]["details"]["detected_country"] == "UNKNOWN"
 
 
-def test_geofence_allows_admin_role_from_db_resolver(
+def test_geofence_allows_request_from_admin_web(monkeypatch: pytest.MonkeyPatch) -> None:
+    _enable_strict_geofence(monkeypatch)
+    monkeypatch.setattr(settings, "pinvi_admin_proxy_secret", SecretStr(ADMIN_PROXY_SECRET))
+    app = FastAPI()
+    app.add_middleware(GeofenceMiddleware)
+    app.add_middleware(AdminProxyMiddleware)
+
+    @app.get("/admin/x")
+    @app.get("/private")
+    async def ok() -> dict[str, bool]:
+        return {"ok": True}
+
+    client = TestClient(app)
+    admin_web = {**_trusted_country_headers("US"), SECRET_HEADER: ADMIN_PROXY_SECRET}
+    assert client.get("/admin/x", headers=admin_web).status_code == 200
+    assert client.get("/admin/x", headers=_trusted_country_headers("US")).status_code == 451
+    # 비밀이 맞아도 관리 API가 아니면 일반 요청이다.
+    assert client.get("/private", headers=admin_web).status_code == 451
+
+
+def test_geofence_ignores_token_role_claim(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _enable_strict_geofence(monkeypatch)
-    client.app.state.geofence_role_resolver = lambda subject: (
-        ["user", "admin"] if subject == ADMIN_USER_ID else ["user"]
-    )
-    token = create_access_token(subject=ADMIN_USER_ID)
-    client.cookies.set("pinvi_access", token)
-    response = client.get(
-        "/private",
-        headers=_trusted_country_headers("US"),
-    )
-    assert response.status_code == 200
-
-
-def test_geofence_ignores_token_role_claim_without_db_role(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _enable_strict_geofence(monkeypatch)
-    client.app.state.geofence_role_resolver = lambda _subject: ["user"]
-    token = create_access_token(subject=PLAIN_USER_ID, extra={"roles": ["admin"]})
+    token = create_access_token(subject=ADMIN_USER_ID, extra={"roles": ["admin"]})
     client.cookies.set("pinvi_access", token)
 
-    response = client.get(
-        "/private",
-        headers=_trusted_country_headers("US"),
-    )
+    response = client.get("/private", headers=_trusted_country_headers("US"))
 
     assert response.status_code == 451

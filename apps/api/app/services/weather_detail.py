@@ -1,33 +1,9 @@
-"""장소 날씨 **상세** — kor-travel-weather service 표면 직접 읽기 (PinVi ADR-086, weather ADR-107).
-
-`docs/integrations/kor-travel-weather.md` §10이 정본이다. 사용자가 열어서 보는 상세(예보 팝업·장소 정보 패널의
-"날씨·예보"·날짜 날씨의 "+N" 펼침과 지난 날의 아침/점심/저녁·관리자 weather-values)만 이 경로다. 늘 보이는 기본
-화면(배지·날짜 칩·지도 마커)은 계속 Map(또는 공개 weather) 경로를 읽는다 — 이 모듈을 부르지 않는다.
-
-흐름(장소 하나):
-
-1. ``GET /v1/service/weather/resolve`` — 좌표의 원천 위치 집합(``source_location_ids`` — 가장 가까운 측정소 + 주변
-   격자 + 부분마다 값이 있는 가장 가까운 위치). 반경 20 → 50 → 100 km(공개·Map 경로와 같은 단계). 어느 반경에도
-   없으면 확인된 "없음"이다.
-2. ``POST /v1/service/weather/locations/batch`` — 그 위치들(50곳씩 청크, 청크 실패는 그 청크만 실패)의 관측·예보·
-   세 구간 요약·특보. 응답은 Map weather 묶음과 같은 모양이라 해석·평탄화는 `weather_map_state.py`를 그대로 쓴다.
-3. provider 우선순위 dedupe(`weather_metrics.py`) → 대상 날짜가 있으면 그 KST 날짜로 자른다 → `FeatureWeatherCard`.
-
-**부분별 상태.** 부분(`current`·`forecasts.<style>`·`daily_summaries`)이 `not_loaded`·`unavailable`이면 "모른다"다.
-그 부분을 맡은 위치(resolve가 부분마다 고른 위치)에서 "모른다"이거나, 청크 하나라도 실패했거나, 요청한 위치
-전부가 `missing`이면 확신 있는 카드를 만들지 않고 ``KorTravelWeatherDetailUnavailable``이다(호출자가 503 — 화면은
-기본 카드를 그대로 둔다). 전부 확인됐는데 값이 없을 때만 빈 카드다. 특보(`alerts`)가 `unavailable`이면 특보 없이 진행한다(특보는 보조 정보 — 기존 규칙과 같다).
-
-**날짜 창(`detail_window`).** 대상 날짜가 없으면 기본 카드와 같은 창(관측 + 지금부터 3일 예보 + 특보)이다. 날짜가
-있으면 trip view의 날짜별 카드와 같은 기준이다 — 지난 날은 세 구간 요약만(weather 보존 14일 안), 오늘은 관측 +
-남은 예보 + 끝난 구간 요약 + 특보, 앞날은 그날 예보(weather 예보 창 15일 안).
-"""
+"""Weather 서비스의 관측·예보·특보·지난 날짜 요약을 해석한다."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -42,8 +18,6 @@ from app.clients.kor_travel_weather import (
 )
 from app.clients.kor_travel_weather_detail import (
     FORECAST_STYLES,
-    LAT_RANGE,
-    LON_RANGE,
     MAX_BATCH_IDS,
     MAX_DAILY_DAYS,
     UNKNOWN_STATUSES,
@@ -52,10 +26,10 @@ from app.clients.kor_travel_weather_detail import (
     KorTravelWeatherDetailNotFound,
     KorTravelWeatherDetailUnavailable,
     ResolvedSources,
+    weather_in_bounds,
 )
 from app.core.time import KST
 from app.schemas.feature import FeatureWeatherCard
-from app.services.weather_location_resolver import _RESOLVE_RADII_KM
 from app.services.weather_map_state import (
     MapWeatherBatch,
     MapWeatherBundle,
@@ -68,6 +42,7 @@ from app.services.weather_metrics import (
     to_weather_metric,
 )
 
+_RESOLVE_RADII_KM = (20.0, 50.0, 100.0)
 logger = logging.getLogger(__name__)
 
 #: 상세 요청 하나의 전체 예산(초). 해석(≤ 20초 read) + 값(≤ 20초 read)이 겹쳐도 사용자가 연 화면이 매달리지 않게.
@@ -214,12 +189,7 @@ async def resolve_sources(
 
     weather 좌표 범위 밖(해외에 직접 추가한 장소 등)은 부르지 않고 None이다 — weather는 422로 거절한다.
     """
-    if not (
-        math.isfinite(lat)
-        and math.isfinite(lon)
-        and LAT_RANGE[0] <= lat <= LAT_RANGE[1]
-        and LON_RANGE[0] <= lon <= LON_RANGE[1]
-    ):
+    if not weather_in_bounds(lat, lon):
         return None
     for radius_km in radii_km:
         try:
@@ -283,7 +253,7 @@ def _unknown_parts(
         if location_id in failed_chunk_ids or location_id in missing or bundle is None:
             unknown.append(part)
             continue
-        if _bundle_part_status(bundle, part) in UNKNOWN_STATUSES:
+        if _bundle_part_status(bundle, part) in (*UNKNOWN_STATUSES, None):
             unknown.append(part)
     return unknown
 
@@ -295,6 +265,7 @@ async def collect_detail_values(
     lon: float,
     window: DetailWindow,
     radii_km: Sequence[float] = _RESOLVE_RADII_KM,
+    allow_partial: bool = False,
 ) -> DetailValues:
     """해석 → 값 묶음(청크) → 평탄화·dedupe·날짜 자르기.
 
@@ -346,13 +317,15 @@ async def collect_detail_values(
                 missing.add(item.location_id)
 
     await asyncio.gather(*(one(chunk) for chunk in chunked(ids, MAX_BATCH_IDS)))
-    if errors:
+    if errors and not allow_partial:
         # 청크 하나라도 실패하면 그 위치들의 값을 모른다 — 남은 값으로 확신 있는 카드를 만들지 않는다.
         first = errors[0]
         retry_after = max((e.retry_after for e in errors if e.retry_after), default=None)
         raise KorTravelWeatherDetailUnavailable(
             str(first), code=first.code, retry_after=retry_after
         )
+    if missing:
+        client.forget_resolve(lat=lat, lon=lon)
     if ids and missing.issuperset(ids):
         raise KorTravelWeatherDetailUnavailable(
             "weather가 요청한 위치 전부를 missing으로 답했다(세대 어긋남 — 없음이 아니라 모른다).",
@@ -361,7 +334,7 @@ async def collect_detail_values(
     unknown = _unknown_parts(
         window, resolved, bundles=bundles, missing=missing, failed_chunk_ids=failed_chunk_ids
     )
-    if unknown:
+    if unknown and not allow_partial:
         logger.info("weather_detail.unknown_parts", extra={"parts": unknown})
         raise KorTravelWeatherDetailUnavailable(
             f"weather 상세의 부분을 모른다: {', '.join(unknown)}", code="DETAIL_PARTIAL"
@@ -394,14 +367,18 @@ async def collect_detail_values_within_budget(
     target: date | None,
     budget_seconds: float = DETAIL_REQUEST_BUDGET_SECONDS,
     now: datetime | None = None,
+    allow_partial: bool = False,
 ) -> tuple[DetailValues, DetailWindow | None]:
     """창을 정하고 예산 안에서 모은다. 예산을 넘기면 ``Unavailable(UPSTREAM_TIMEOUT)``."""
-    window = detail_window(target, now=now or datetime.now(UTC))
+    # 동시에 열린 기본 카드의 now가 마이크로초 차이로 공유를 막지 않게 초에 맞춘다.
+    window = detail_window(target, now=now or datetime.now(UTC).replace(microsecond=0))
     if window is None:
         return DetailValues(), None
     try:
         async with asyncio.timeout(budget_seconds):
-            return await collect_detail_values(client, lat=lat, lon=lon, window=window), window
+            return await collect_detail_values(
+                client, lat=lat, lon=lon, window=window, allow_partial=allow_partial
+            ), window
     except TimeoutError as exc:
         logger.warning("weather_detail.budget_exceeded", extra={"budget_seconds": budget_seconds})
         raise KorTravelWeatherDetailUnavailable(
@@ -418,11 +395,18 @@ async def build_weather_detail_card(
     target: date | None,
     budget_seconds: float = DETAIL_REQUEST_BUDGET_SECONDS,
     now: datetime | None = None,
+    allow_partial: bool = False,
 ) -> FeatureWeatherCard:
     """좌표의 상세 카드(`FeatureWeatherCard` — 기본 카드와 같은 셰입). 모르면 ``Unavailable``."""
     asof = _kst_midnight(target) if target is not None else None
     result, _window = await collect_detail_values_within_budget(
-        client, lat=lat, lon=lon, target=target, budget_seconds=budget_seconds, now=now
+        client,
+        lat=lat,
+        lon=lon,
+        target=target,
+        budget_seconds=budget_seconds,
+        now=now,
+        allow_partial=allow_partial,
     )
     if not result.values:
         # 전부 확인됐는데 값이 없다(모르는 부분이 있었으면 위에서 `Unavailable`이었다).

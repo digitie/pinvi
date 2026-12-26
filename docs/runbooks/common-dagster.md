@@ -29,11 +29,12 @@ tracemalloc의 합성 5000행 결과는 Python allocation만 측정한다. 운�
 
 ## Admin 계약과 복구 UI
 
-GraphQL은 PinVi repository selector/tag로 제한한다. 최근 30건에 active run(최대 1000)을 병합한다.
-1000건 cap·active 조회 오류는 degraded로 표시하며 완전한 결과인 척하지 않는다.
-최대 응답 4MiB·전체 probe 10초이며 schedule/sensor tick은 최근 3개의 상태/시각만 읽는다.
-실패 probe count는 **null**이다(0이 아님). Python DTO·TS/Zod·OpenAPI export를 함께 갱신했다.
-`docs/api/admin-dagster-openapi.json`의 component drift는 actual app.openapi()로 검사한다.
+2026-12-18부터 PinVi Dagster 상태는 옛 `admin_etl` live probe가 아니라 공용 운영 콘솔 카탈로그 reader
+(`GET /admin/ops/dagster/catalog`, 조회 `KtOpsLocation`)가 낸다 — 정적 등록부(`app/services/ops_registry.py`) 대조
+`registered`·`missing`, `dagster_version`(common ops-console-parity G9). GraphQL은 PinVi location/repository selector로
+제한하고 응답 4MiB·전체 10초, schedule/sensor tick은 시간 창 안의 최근 1개만 읽는다. Dagster에 닿지 못하면 `locations: []` +
+`meta.sources[dagster]=unavailable`이고 화면은 마지막 정상 카탈로그를 유지한다. 옛 `docs/api/admin-dagster-openapi.json`
+export(`AdminPinviEtlSummary` 등)는 계약과 함께 지웠다.
 Common 대시보드는 마지막 정상 snapshot 1개를 장애 중에도 유지하고 오류와 새로고침을 제공한다.
 30초 polling·AbortSignal·60초 GC와 공통 50행 pagination을 사용한다.
 LoginForm/AppMenu는 공통 표현을 쓰되 API RBAC·cookie는 PinVi의 기존 정본이다.
@@ -72,7 +73,7 @@ API 전송은 Common `[http]` extra를 소비한다(도입 당시 `1f8e339c7c79f
 
 ## 최신 tick 요약의 저장소 작업 상한
 
-`ticks(limit: 3, statuses: [STARTED, SKIPPED, SUCCESS, FAILURE])`로 Dagster 1.13.24의 전체 이력 batch rank 조회를 피한다. 네 상태를 모두 선택하여 실패 tick을 숨기지 않고 instigation별 최신 최대 3건을 표시한다. 운영 Map의 sensor tick storage statement timeout을 재현하고 같은 query의 정상 응답을 확인했다. Dagster upgrade 때 schema enum과 resolver 경로를 재검증하며 HTTP deadline·응답 cap은 계속 적용한다. 실제 재구축과 브라우저 검증은 해당 [검증 기록](../reviews/common-map-rebuild-2026-10-05/README.md)을 따른다.
+`ticks(limit: 3, statuses: [STARTED, SKIPPED, SUCCESS, FAILURE])`로 Dagster 1.13.35의 전체 이력 batch rank 조회를 피한다. 네 상태를 모두 선택하여 실패 tick을 숨기지 않고 instigation별 최신 최대 3건을 표시한다. 운영 Map의 sensor tick storage statement timeout을 재현하고 같은 query의 정상 응답을 확인했다. Dagster upgrade 때 schema enum과 resolver 경로를 재검증하며 HTTP deadline·응답 cap은 계속 적용한다. 실제 재구축과 브라우저 검증은 해당 [검증 기록](../reviews/common-map-rebuild-2026-10-05/README.md)을 따른다.
 
 **statuses만으로는 상한이 아니다(2026-10-13).** `statuses`가 있으면 batch loader 대신 instigator별 `get_ticks(limit)`로 가지만, 그 SQL(`selector_id = X OR selector_id IS NULL AND job_origin_id = Y … ORDER BY timestamp DESC LIMIT 3`)은 PostgreSQL에서 그 instigator의 **전체** tick을 읽고 정렬한다. 공유 `job_ticks`가 하루 ~58k건으로 자라자 instigator 하나가 heap 블록 18k개를 읽어 webserver statement timeout 15초를 넘겼다. 그래서 두 `ticks` 선택에 `afterTimestamp`(PinVi: schedule 2일·sensor 1시간, `PINVI_DAGSTER_*_TICK_WINDOW_SECONDS`)를 실어 읽는 양을 창 안의 tick 수에 비례시킨다. 창은 그 location의 가장 긴 cron 주기·sensor 최소 간격을 덮어야 하며 `apps/etl/tests/test_admin_probe_graphql_schema.py`가 정의에 묶고 실제 storage `get_ticks`의 `after`로 확인한다. `last_tick`은 "창 안의 최신 tick"이고 창 밖은 `null`이다. 창은 **읽는 행 수**의 상한이지 벽시계 상한이 아니다 — cold cache와 호스트 iowait에 따라 같은 창이 n150에서 1.92초(04:11Z, iowait 21–28 %)·7.96초(07:47Z, load 11.5–14.7, iowait 61–65 %)가 걸렸고 warm이면 0.12–0.21초다. 그래서 PinVi probe는 첫 시도(2초)가 시간 초과면 남은 전체 예산(10초)으로 한 번 재시도한다(끊긴 첫 시도가 storage 페이지를 데운다). 문서의 `runsOrError` 절반(run tag 필터, limit 30·1000)은 시간 경계가 없는 남은 부분으로, 같은 부하에서 16.3초 → HTTP 500이 실측됐다. Map `c4d17343`의 `packages/kor-travel-map-api/src/kortravelmap/api/dagster_query_service.py:56,73`도 같은 `ticks(limit: 3, statuses: [...])`(statuses는 있고 `afterTimestamp`가 없다)라 같은 instigator별 `get_ticks` 무경계 경로이며 같은 창이 필요하다 — `statuses` 없이 `afterTimestamp`만 더해도 `not after`가 거짓이 되어 batch loader를 벗어나므로 결과는 같다.
 

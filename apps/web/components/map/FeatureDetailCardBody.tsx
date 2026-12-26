@@ -1,7 +1,13 @@
 'use client';
 
+import { featureCategory } from '@/lib/mobility';
+import { PlaceSources } from '@/components/map/PlaceSources';
+import { useCardHours } from '@/lib/useCardHours';
+import type { StationTrail } from '@/lib/useStationTrail';
+
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
+import { RecommendationEvidence } from './RecommendationEvidence';
 import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
 import {
   AlertTriangle,
@@ -14,15 +20,22 @@ import {
   Trees,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
+import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
-import { TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
+import { PhoneLink } from '@/components/map/DetailLinks';
+import { PlaceActions } from '@/components/map/PlaceDetailParts';
+import { PlaceTimetables } from '@/components/map/PlaceTimetables';
+import { stationLines, TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
-  cardVisitGuide,
+  cardVisitGuides,
+  closedPlaceNotice,
   closureAsOfLabel,
   cardWikipedia,
   visitGuideHasContent,
@@ -61,18 +74,35 @@ function CardWikipedia({
  * 분류 줄 — 표시용 분류 이름과, 원천(고캠핑)이 밝힌 휴장이면 "현재 휴장" 배지(ADR-085). 기간·사유는 이용 안내 휴무 줄
  * 원문이 맡는다. 둘 다 없으면 줄이 없다.
  */
-function CategoryLine({ card, testId }: { card: FeatureDetailCard; testId: string }) {
+function CategoryLine({
+  card,
+  testId,
+  headerCategory,
+}: {
+  card: FeatureDetailCard;
+  testId: string;
+  headerCategory?: string | null;
+}) {
   const closed = cardTemporarilyClosed(card);
-  if (!card.category_label && !closed) return null;
+  const unconfirmed = cardOperationUnconfirmed(card);
+  const category = featureCategory(card);
+  const label = headerCategory === category ? null : category;
+  if (!label && !closed && !unconfirmed) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {card.category_label && (
+      {label && (
         <p className="text-xs font-medium text-muted" data-testid={`${testId}-category`}>
-          {card.category_label}
+          {label}
         </p>
       )}
       {closed && (
         <TemporarilyClosedBadge testId={`${testId}-closed`} asOf={closureAsOfLabel(card)} />
+      )}
+      {unconfirmed && (
+        <OperationUnconfirmedNotice
+          testId={`${testId}-unconfirmed`}
+          phone={card.kind === 'place' ? card.phone : null}
+        />
       )}
     </div>
   );
@@ -84,6 +114,7 @@ function CategoryLine({ card, testId }: { card: FeatureDetailCard; testId: strin
  * 컴포넌트(데이터 로딩은 `useFeatureDetailCard`가 담당).
  */
 export interface FeatureDetailCardBodyProps {
+  headerCategory?: string | null;
   card: FeatureDetailCard;
   /** enrichment(providers) 요청이 이미 걸렸는지 — true면 결과/로딩을 보여준다. */
   enrichmentRequested?: boolean;
@@ -91,6 +122,8 @@ export interface FeatureDetailCardBodyProps {
   enriching?: boolean;
   /** "더 보기"를 눌렀을 때(place kind에서만 노출). */
   onLoadEnrichment?: () => void;
+  /** 역 상세에서 옆 역으로 옮겨 간 길. 없으면 역 이름만 보인다. */
+  trail?: StationTrail;
   testId?: string;
 }
 
@@ -108,7 +141,7 @@ function Row({
       <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
         {icon}
       </span>
-      <span className="min-w-0">{children}</span>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
@@ -159,17 +192,21 @@ export function FeatureDetailCardBody(...args: Parameters<typeof useFeatureDetai
 
 function useFeatureDetailCardBodyModel({
   card,
+  headerCategory,
   enrichmentRequested = false,
   enriching = false,
   onLoadEnrichment,
+  trail,
   testId = 'feature-detail-card-body',
 }: FeatureDetailCardBodyProps) {
   return {
     renderBranch: 'render0' as const,
+    headerCategory,
     card,
     enriching,
     enrichmentRequested,
     onLoadEnrichment,
+    trail,
     testId,
   };
 }
@@ -189,8 +226,8 @@ function FeatureDetailCardBodyView0Part0({
 }) {
   const { testId, card } = viewModel;
   const introduction = cardIntroduction(card);
-  const guide = cardVisitGuide(card);
-  const visitGuide = visitGuideHasContent(guide) ? guide : null;
+  const visitGuides = cardVisitGuides(card).filter((guide) => visitGuideHasContent(guide));
+  const closed = closedPlaceNotice(card.closed_on);
   return (
     <div
       className="space-y-3"
@@ -198,6 +235,16 @@ function FeatureDetailCardBodyView0Part0({
       data-kind={card.kind}
       data-feature-id={card.feature_id}
     >
+      {closed && (
+        <p
+          className="flex items-start gap-1 text-sm text-ink"
+          role="status"
+          data-testid={`${testId}-ended`}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          {closed}
+        </p>
+      )}
       {card.degraded_providers.length > 0 && (
         <p
           className="flex items-center gap-1 text-xs text-muted"
@@ -208,7 +255,9 @@ function FeatureDetailCardBodyView0Part0({
           일부 상세 정보를 불러오지 못했습니다.
         </p>
       )}
-      <CategoryLine card={card} testId={testId} />
+      <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
+      <CardActions card={card} testId={testId} trail={viewModel.trail} />
+      <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
         <SourceIntroduction introduction={introduction} testId={`${testId}-introduction`} />
@@ -223,9 +272,13 @@ function FeatureDetailCardBodyView0Part0({
         <ContainingAreas areas={card.containing_areas} testId={testId} />
       )}
 
-      {card.kind === 'place' && <PlaceFacts card={card} testId={testId} />}
-
-      {/* 공항 운항·주차, 지하철역 시간표(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Map transport — 휴게소 칩, 2026-12-02)
+      {card.kind === 'place' && (
+        <>
+          <PlaceFacts card={card} testId={testId} />
+          <PlaceSources card={card} category={featureCategory(card)} />
+        </>
+      )}
+      {/* 공항 운항·주차(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Transport — 휴게소 칩, 2026-12-02)
           — 서버 플래그가 false면 칸도 요청도 없다. */}
       <TransportPlaceInsights card={card} testId={testId} />
 
@@ -234,14 +287,22 @@ function FeatureDetailCardBodyView0Part0({
       {card.kind === 'notice' && <NoticeFacts card={card} testId={testId} />}
 
       {/* 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물) — 출처 문장 그대로, 값이 없으면 블록이 없다. */}
-      {visitGuide && (
+      {visitGuides.length > 0 && (
         <section
           aria-label="이용 안내"
           className="border-t border-hairline pt-3"
           data-testid={`${testId}-visit-guide-section`}
         >
           <h3 className="mb-1.5 text-xs font-semibold text-ink">이용 안내</h3>
-          <VisitGuide guide={visitGuide} testId={`${testId}-visit-guide`} />
+          <div className="space-y-3">
+            {visitGuides.map((guide, index) => (
+              <VisitGuide
+                key={guide.provider}
+                guide={guide}
+                testId={`${testId}-visit-guide${index ? `-${index + 1}` : ''}`}
+              />
+            ))}
+          </div>
         </section>
       )}
 
@@ -305,7 +366,7 @@ function FeatureDetailCardBodyView0Part0Part1({
 }) {
   const { enrichmentRequested, onLoadEnrichment, enriching, testId, card } = viewModel;
   return (
-    <div className="border-t border-hairline pt-3">
+    <div className="border-t border-hairline pt-3 only:border-0 only:pt-0">
       {!enrichmentRequested ? (
         <button
           type="button"
@@ -334,6 +395,34 @@ function FeatureDetailCardBodyView0Part0Part1({
   );
 }
 
+/** 시간표가 있으면 그 카드, 그리고 동작 줄. */
+function CardActions({
+  card,
+  testId,
+  trail,
+}: {
+  card: FeatureDetailCard;
+  testId: string;
+  trail?: StationTrail;
+}) {
+  return (
+    <PlaceTimetables
+      card={card}
+      testId={testId}
+      trail={trail}
+      actions={(timetable) => (
+        <PlaceActions
+          name={card.name}
+          address={card.address_line}
+          coord={card.coord ?? null}
+          phone={card.kind === 'place' && !stationLines(card) ? card.phone : null}
+          extra={timetable}
+        />
+      )}
+    />
+  );
+}
+
 function PlaceFacts({
   card,
   testId,
@@ -341,17 +430,23 @@ function PlaceFacts({
   card: Extract<FeatureDetailCard, { kind: 'place' }>;
   testId: string;
 }) {
+  const hours = useCardHours(card);
   return (
     <>
       {card.phone && (
         <Row icon={<Phone className="h-4 w-4" />} testId={`${testId}-phone`}>
-          {card.phone}
+          <PhoneLink phone={card.phone} className="focus-ring underline underline-offset-2">
+            {card.phone}
+          </PhoneLink>
         </Row>
       )}
-      {card.business_hours && (
+      {(hours || card.business_hours) && (
         <Row icon={<Clock className="h-4 w-4" />} testId={`${testId}-hours`}>
-          {/* 구조화 영업시간은 서버가 요일별 줄을 줄바꿈으로 이어 준다. */}
-          <span className="whitespace-pre-line">{card.business_hours}</span>
+          {hours ? (
+            <PlaceHours hours={hours} showHeadline />
+          ) : (
+            <span className="whitespace-pre-line">{card.business_hours}</span>
+          )}
         </Row>
       )}
     </>
@@ -372,7 +467,7 @@ function EventFacts({
           {[card.start_date, card.end_date].filter(Boolean).join(' ~ ')}
         </Row>
       )}
-      {card.venue && (
+      {card.venue && card.venue.trim() !== card.address_line?.trim() && (
         <Row icon={<MapPin className="h-4 w-4" />} testId={`${testId}-venue`}>
           {card.venue}
         </Row>

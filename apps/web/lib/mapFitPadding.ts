@@ -46,11 +46,11 @@ export function fitOverlayRect(stack: Element | null): VerticalRect | null {
     const first = stack.firstElementChild;
     return first ? first.getBoundingClientRect() : null;
   }
-  const rects = anchors.map(anchor => anchor.getBoundingClientRect());
-  const shown = rects.filter(rect => rect.height > 0);
+  const rects = anchors.map((anchor) => anchor.getBoundingClientRect());
+  const shown = rects.filter((rect) => rect.height > 0);
   if (shown.length === 0) return rects[0] ?? null;
-  const top = Math.min(...shown.map(rect => rect.top));
-  const bottom = Math.max(...shown.map(rect => rect.bottom));
+  const top = Math.min(...shown.map((rect) => rect.top));
+  const bottom = Math.max(...shown.map((rect) => rect.bottom));
   return { top, bottom, height: bottom - top };
 }
 
@@ -61,21 +61,25 @@ export function fitOverlayRect(stack: Element | null): VerticalRect | null {
 export function fitPanelRect(stack: Element | null): BoxRect | null {
   if (!stack) return null;
   const stackRect = stack.getBoundingClientRect();
-  const rects = Array.from(stack.querySelectorAll('[data-map-fit-panel]')).flatMap(panel => {
+  const rects = Array.from(stack.querySelectorAll('[data-map-fit-panel]')).flatMap((panel) => {
     const rect = panel.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return [];
     const transient = panel.querySelector('[data-map-fit-transient]');
-    let bottom = transient ? Math.min(rect.bottom, transient.getBoundingClientRect().top) : rect.bottom;
+    let bottom = transient
+      ? Math.min(rect.bottom, transient.getBoundingClientRect().top)
+      : rect.bottom;
     if (stackRect.height > 0) bottom = Math.min(bottom, stackRect.bottom);
     return bottom > rect.top ? [{ left: rect.left, right: rect.right, top: rect.top, bottom }] : [];
   });
   if (rects.length === 0) return null;
-  const top = Math.min(...rects.map(rect => rect.top));
-  const bottom = Math.max(...rects.map(rect => rect.bottom));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
   return {
-    left: Math.min(...rects.map(rect => rect.left)),
-    right: Math.max(...rects.map(rect => rect.right)),
-    top, bottom, height: bottom - top,
+    left: Math.min(...rects.map((rect) => rect.left)),
+    right: Math.max(...rects.map((rect) => rect.right)),
+    top,
+    bottom,
+    height: bottom - top,
   };
 }
 
@@ -142,7 +146,10 @@ export function fitPaddingForOverlay(
     );
   }
   if (span() < MIN_FIT_SPAN) {
-    const floor = Math.min(padding.top, Math.max(Math.max(0, markerHeight) + OVERLAY_GAP, topClearance));
+    const floor = Math.min(
+      padding.top,
+      Math.max(Math.max(0, markerHeight) + OVERLAY_GAP, topClearance),
+    );
     padding.top = Math.max(floor, padding.top - (MIN_FIT_SPAN - span()));
   }
   if (span() < MIN_HARD_SPAN) {
@@ -167,4 +174,90 @@ export function fitBottomRect(container: Element): BoxRect | null {
   if (!chip) return null;
   const rect = chip.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0 ? rect : null;
+}
+
+/**
+ * 지도 왼쪽에 떠 있는 패널(데스크톱 여행 패널·장소 상세)이 가린 폭(px). 호출부가 가려지지 않은 영역에
+ * `[data-map-fit-area]` 상자를 두면 그 왼쪽 끝까지를 잰다. 상자가 없으면(모바일·탐색 지도) 0이다.
+ *
+ * 패널 요소를 직접 재지 않는다 — 접고 펴는 움직임 도중에 재면 중간 위치가 나온다.
+ */
+export function fitLeftInset(container: Element): number {
+  const area = container.closest('[data-map-fit-boundary]')?.querySelector('[data-map-fit-area]');
+  if (!area) return 0;
+  return Math.max(0, area.getBoundingClientRect().left - container.getBoundingClientRect().left);
+}
+
+/** 가려진 폭을 왼쪽 여백에 더한다. 남은 폭이 좁으면 양옆 여백을 줄여 맞춤 폭을 절반 이상 남긴다. */
+export function withLeftInset(padding: FitPadding, width: number, inset: number): FitPadding {
+  if (inset <= 0) return padding;
+  const side = Math.min(MAP_FIT_PADDING, Math.max(0, (width - inset) / 4));
+  return { ...padding, left: inset + side, right: side };
+}
+
+/** 가장자리 마커의 원(반지름 17px)이 잘리지 않을 거리. */
+const MARKER_EDGE = 24;
+
+type LngLatBox = [[number, number], [number, number]];
+
+/** `fitBoundsClear`가 쓰는 지도 기능. */
+export interface FitBoundsMap {
+  fitBounds(bounds: LngLatBox, options: object): unknown;
+  easeTo(options: object): unknown;
+  cameraForBounds(
+    bounds: LngLatBox,
+    options: { padding: number },
+  ): { center?: unknown } | undefined;
+  getZoom(): number;
+  getMinZoom(): number;
+  project(lngLat: [number, number]): { x: number; y: number };
+}
+
+/**
+ * 여백을 두고 바로 맞춘다. 전국에 걸친 여행은 최소 확대에 걸리는데, MapLibre는 그때도 여백을 걸리기 전 배율로
+ * 계산해 왼쪽 여백이 큰 만큼 마커를 오른쪽 밖으로 민다. 그 경우에는 최소 확대에서 가운데를 다시 잡는다.
+ * 세로로 다 들어가면 검색 줄을 피하는 것보다 지도 안에 남기는 것을 먼저 지킨다.
+ */
+export function fitBoundsClear(
+  map: FitBoundsMap,
+  bounds: LngLatBox,
+  padding: FitPadding,
+  height: number,
+) {
+  map.fitBounds(bounds, { padding, maxZoom: 15, animate: false });
+  if (map.getZoom() > map.getMinZoom()) return;
+  const center = map.cameraForBounds(bounds, { padding: 0 })?.center;
+  if (!center) return;
+  const [southWest, northEast] = bounds;
+  const span = Math.abs(map.project(southWest).y - map.project(northEast).y);
+  const room = Math.max(0, (height - span) / 2 - MARKER_EDGE);
+  const down = (padding.top - padding.bottom) / 2;
+  map.easeTo({
+    center,
+    zoom: map.getMinZoom(),
+    offset: [(padding.left - padding.right) / 2, Math.max(-room, Math.min(room, down))],
+    animate: false,
+  });
+}
+
+/** 고른 곳이 왼쪽 상세나 아래 상세에 가렸으면 보이는 지도의 가운데로 옮긴다. 이미 보이면 그대로 둔다. */
+export function revealFromDetail(
+  map: Pick<FitBoundsMap, 'easeTo' | 'project'> & { getContainer(): HTMLElement },
+  lngLat: [number, number],
+) {
+  const container = map.getContainer();
+  const surface = container.getBoundingClientRect();
+  const left = fitLeftInset(container);
+  const bottom = fitBottomRect(container);
+  // 데스크톱의 아래 표시는 작은 칩이라 지도를 가리지 않는다.
+  const covered = left > 0 || !bottom ? 0 : Math.max(0, surface.bottom - bottom.top);
+  const point = map.project(lngLat);
+  if (point.x >= left + MARKER_EDGE && point.y <= surface.height - covered - MARKER_EDGE) return;
+  map.easeTo({ center: lngLat, offset: [left / 2, -covered / 2] });
+}
+
+/** 가려지지 않은 영역의 가운데로 옮길 카메라 `offset`. 가려진 곳이 없으면 넣지 않는다. */
+export function insetOffset(container: Element): { offset?: [number, number] } {
+  const inset = fitLeftInset(container);
+  return inset > 0 ? { offset: [inset / 2, 0] } : {};
 }

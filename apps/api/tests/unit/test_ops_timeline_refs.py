@@ -12,7 +12,7 @@ from app.services import ops_console_read as reads
 async def test_map_request_ref_and_mismatched_response(monkeypatch, mismatch: bool) -> None:
     request_id = str(uuid4())
 
-    async def local(rid: str):
+    async def local(rid: str, *, audit_actor: str | None = None):
         assert rid == request_id
         return [], False
 

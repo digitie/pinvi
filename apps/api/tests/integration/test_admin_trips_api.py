@@ -636,7 +636,7 @@ async def test_admin_day_move_moves_pois_files_comments_and_disables_orphan(
         option for option in impact["policy_options"]["poi_policy"] if option["value"] == "orphan"
     )
     assert orphan["allowed"] is False
-    assert "FK" in orphan["reason"]
+    assert orphan["reason"] == "장소와 파일은 날짜에 속해야 합니다."
 
     move_resp = await client.post(
         f"/admin/trips/{source_trip_id}/days/1/move",

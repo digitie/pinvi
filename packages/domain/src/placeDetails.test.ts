@@ -27,6 +27,7 @@ describe('장소 정보 공용 문구', () => {
     // 2026-11-17은 화요일(KST).
     const now = Date.parse('2026-11-17T03:00:00Z');
     expect(todayHoursLine([], now)).toBeNull();
+    expect(todayHoursLine(['월요일 휴무'], now)).toBeNull();
     expect(todayHoursLine(['매일 09:00~18:00'], now)).toBe('매일 09:00~18:00');
     expect(todayHoursLine(['월요일 휴무', '화요일 10:00~20:00'], now)).toBe('화요일 10:00~20:00');
   });
@@ -57,7 +58,24 @@ describe('장소 정보 공용 문구', () => {
     expect(placeDetailsSourceLine(details({ sources: { closed_days: 'mof_beach' } }))).toBe(
       '출처: 해양수산부',
     );
-    expect(telHref('033-640 (5000)')).toBe('tel:0336405000');
+  });
+
+  it('telHref — 첫 번호만 걸고, 번호가 없으면 링크가 없다', () => {
+    for (const [phone, href] of [
+      ['033-640 (5000)', 'tel:0336405000'],
+      ['02)123-4567', 'tel:021234567'],
+      ['+82-2-123-4567', 'tel:+8221234567'],
+      ['120', 'tel:120'],
+      ['1588-1234', 'tel:15881234'],
+      ['033-640-4531, 033-640-4532', 'tel:0336404531'],
+      ['033-640-4531 033-640-4532', 'tel:0336404531'],
+      ['033-640-4531~2', 'tel:0336404531'],
+      ['02)123-4567 / 02)123-4568', 'tel:021234567'],
+      ['매표소 054-853-0109 (내선 3)', 'tel:0548530109'],
+      ['현장 문의', null],
+      ['-', null],
+    ] as const)
+      expect(telHref(phone), phone).toBe(href);
   });
 
   it('다시 읽어오기 실패 문구 — 429 대기, 403 편집 권한', () => {

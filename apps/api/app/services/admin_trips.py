@@ -19,6 +19,7 @@ from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
+from app.services.admin_sorts import AdminTripSort, SortOrder, admin_trip_order
 
 
 class AdminTripError(Exception):
@@ -49,6 +50,8 @@ async def list_admin_trips(
     visibility_filter: str | None = None,
     owner_user_id: uuid.UUID | None = None,
     q: str | None = None,
+    sort: AdminTripSort | None = None,
+    order: SortOrder = "asc",
 ) -> tuple[list[Trip], int]:
     filters = _trip_filters(
         status_filter=status_filter,
@@ -64,7 +67,9 @@ async def list_admin_trips(
     )
     total = await db.scalar(count_base) or 0
     offset = max(0, (page - 1) * limit)
-    result = await db.execute(base.order_by(Trip.updated_at.desc()).offset(offset).limit(limit))
+    result = await db.execute(
+        base.order_by(*admin_trip_order(sort, order)).offset(offset).limit(limit)
+    )
     return list(result.scalars()), total
 
 

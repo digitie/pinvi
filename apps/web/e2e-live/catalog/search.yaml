@@ -468,9 +468,9 @@
   steps: ["/map → '안동하회마을' → 첫 '장소' 행 → '상세보기'"]
   expected:
     - feature-detail-modal-title = 장소명, 카드 본문 data-kind=place
-    - "-category 텍스트가 8자리 코드(^\\d{8}$)가 아니고 Map 카탈로그 잎 이름 사전(README §Labels)에 있음(soft)"
+    - "머리글 분류(feature-detail-modal-subtitle)가 8자리 코드(^\\d{8}$)가 아니고 Map 카탈로그 잎 이름 사전(README §Labels)에 있음(soft)"
     - "-address 텍스트에 시/도 토큰('경상북도'|'경북'|'안동') 포함"
-    - 모달 부제 = '카테고리 · 주소'
+    - 본문에는 같은 분류 줄(-category)이 없음
     - 상세보기 클릭→본문 표시 시간 기록, soft < 3000ms
   cleanup: [읽기 전용]
   automation: scripted
@@ -616,13 +616,13 @@
   spec: specs/search/explore-map.live.spec.ts#SRCH-046
 
 - id: SRCH-047
-  title: 빈 범위 — 바다로 이동 시 '이 범위에 표시할 장소가 없습니다'
+  title: 빈 범위 — 바다로 이동해도 지도 위에 빈 결과 안내가 뜨지 않는다
   priority: P3
   tags: [desktop, nearby]
   preconditions: [account: test@test.com (user)]
   data_sources: [map:in-bounds]
   steps: [/map → 동해 먼바다로 드래그]
-  expected: ["feature-map-empty 텍스트 '이 범위에 표시할 장소가 없습니다 — 지도를 움직여 보세요.'"]
+  expected: ["장소 조회가 끝나면 로딩 표시가 사라지고 빈 결과 안내가 뜨지 않는다"]
   cleanup: [읽기 전용]
   automation: manual
   notes: 프로그램적으로 먼바다로 이동할 공개 API(center 파라미터)가 없음. 드래그 반복은 flaky.
@@ -720,12 +720,12 @@
   tags: [desktop, mobile, nearby]
   preconditions: [account: test@test.com (user), env: VWorld key set]
   data_sources: [map:in-bounds, map:station, map:airport]
-  steps: ["/map(서울시청 zoom 12) → '역' 칩 → in-bounds 응답 → '공항' 칩 → in-bounds 응답"]
+  steps: ["/map(서울시청) → 확대 13 → '역' 칩 → in-bounds 응답 → '공항' 칩 → in-bounds 응답"]
   expected: ["역: category_groups=[06030300, 06030200], 200, items는 모두 place이고 category가 060303/060302로 시작, 항목+묶음 ≥1(soft)", "공항까지: category_groups=[06030300, 06030200, 06050000], 200, items category가 060303/060302/0605로 시작, feature-map-error 없음"]
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/explore-map.live.spec.ts#SRCH-056
-  notes: 2026-12-02 역·공항 칩. Map이 자식 분류 코드를 match 선택자로 받는지(Map ADR-134)를 운영에서 확인한다 — 부모 06030000은 버스 정류장·택시 승강장까지 끌어와 쓰지 않는다.
+  notes: 2026-12-02 역·공항 칩. 역은 확대 13부터 조회한다(2026-12-22). Map이 자식 분류 코드를 match 선택자로 받는지(Map ADR-134)를 운영에서 확인한다 — 부모 06030000은 버스 정류장·택시 승강장까지 끌어와 쓰지 않는다.
 
 - id: SRCH-057
   title: 공항 장소 상세(ADR-086) — 김포국제공항 오늘 운항(출발·도착 전환, 10편 + 더 보기)·주차장 현황(여유/전체 면)·평소 대비·요일·시간대 패턴
@@ -747,11 +747,24 @@
   preconditions: [account: test@test.com (user), "env: transport 배선(SRCH-057과 같음)", "data: Map 역 place에 transport_ref(주 1회 적재 뒤)"]
   data_sources: [map:station, transport:rail-timetable]
   steps: ["/map → '서울역' → 상세보기 → 시간표 요청 관찰"]
-  expected: ["timetable 요청 수 = timetable_supported 노선 수(≤8), kric_general_portal 키 요청 0건", "노선 칸마다 행선지 묶음 또는 상태 안내(not_collected·unlinked) 또는 다시 시도", "'실시간 도착 정보가 아닙니다' 안내"]
+  expected: ["처음에는 timetable 요청 1건(고른 노선), 다른 노선을 누르면 1건 더, kric_general_portal 키 요청 0건", "노선 버튼 수 = timetable_supported 노선 수(≤8)", "방향별 다음 열차(최대 2편) 또는 상태 안내(not_collected·unlinked) 또는 다시 시도", "시간표를 보이면 '시간표 기준 예정 시각 · 실시간 아님' 안내", "고른 노선의 역 상세 요청 1건. 확인된 이웃이 있으면 앞뒤 역 이름, 없으면 줄이 없다", "편의시설 자료가 있으면 기준일과 함께 보이고, 없으면 칸이 없다"]
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/place-transport-detail.live.spec.ts#SRCH-058
   notes: 2026-12-02 추가 — 서울역은 KTX·일반철도(kric_general_portal)와 1·4호선·공항철도·경의중앙선이 한 역에 묶여 두 경로를 함께 본다.
+
+- id: SRCH-059
+  title: 여객선터미널 장소 상세(ADR-086) — 목적지별 다음 배와 전체 시간표(오늘부터 7일)
+  priority: P2
+  tags: [desktop, search]
+  preconditions: [account: test@test.com (user), "env: transport 배선(SRCH-057과 같음)", "data: transport 여객선 항구와 시간표 배포(transport #476)"]
+  data_sources: [transport:ferry-port, transport:ferry-timetable]
+  steps: ["/map → '여객선터미널' → 상세보기", 전체 시간표 → 마지막 날]
+  expected: ["처음에는 timetable 요청 1건, 다른 날을 고르면 1건 더", "다음 배 카드, 배 없음 안내, 받지 못함 안내 가운데 하나", "날짜 버튼 7개", "'운항 중'이나 '결항됨'이라고 적지 않음"]
+  cleanup: [읽기 전용]
+  automation: scripted
+  spec: specs/search/place-transport-detail.live.spec.ts#SRCH-059
+  notes: 2026-12-23 추가 — 배포 전에는 NOT_RUN. transport가 시간표를 주지 않으면 받지 못함 안내를 확인한다.
 
 # ───────────────────────── G. performance sweep ─────────────────────────
 - id: SRCH-055

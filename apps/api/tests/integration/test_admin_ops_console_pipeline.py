@@ -18,13 +18,18 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+from fastapi import FastAPI
+from kortravelcommon.ops.context import actor_var
 from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.core.ops_console import SCHEMA
+from app.core.logging import get_logger
+from app.core.ops_console import SCHEMA, ops_telemetry_lifespan, request_sink
+from app.core.redaction import REDACTED
+from app.models.audit import AdminAuditLog
 from app.models.user import User
 from app.services import ops_console_bridge, ops_dagster
 
@@ -183,6 +188,9 @@ class FakeDagster:
             out.append(self._public(run))
         return {"runsOrError": {"__typename": "Runs", "results": out[: v["limit"]]}}
 
+    def _KtOpsBridgeRunScope(self, v: dict[str, Any]) -> dict[str, Any]:
+        return {"pipelineRunOrError": self._KtOpsRunDetail(v)["runOrError"]}
+
     def _KtOpsRunDetail(self, v: dict[str, Any]) -> dict[str, Any]:
         run = self.runs.get(v["runId"])
         if run is None:
@@ -245,6 +253,7 @@ class FakeDagster:
         }
         jobs = sorted(mine | {"pinvi_outbox_watch_job"})
         return {
+            "version": "1.13.35",
             "workspaceLocationEntryOrError": {
                 "__typename": "WorkspaceLocationEntry",
                 "name": LOCATION,
@@ -368,6 +377,99 @@ async def _rows(session_factory: Any, sql: str, **params: Any) -> list[Any]:
 
 
 # 브리지 -------------------------------------------------------------------------------
+async def test_bridge_skips_unfinished_run_after_repository_change(
+    fake: FakeDagster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_id = fake.add_run("formerly_owned", "STARTED")
+    assert run_id in (await _poll(fake)).run_ids
+    # 갱신 목록에 더 이상 나오지 않는 미완료 실행은 단건으로 다시 확인한다.
+    monkeypatch.setattr(
+        fake,
+        "_KtOpsRunsUpdatedSince",
+        lambda _variables: {"runsOrError": {"__typename": "Runs", "results": []}},
+    )
+    fake.runs[run_id]["repositoryOrigin"]["repositoryName"] = "other"
+    fake.calls.clear()
+    assert run_id not in (await _poll(fake)).run_ids
+    assert ("KtOpsBridgeRunScope", {"runId": run_id}) in fake.calls
+    assert not any(
+        name in {"KtOpsRunEvents", "KtOpsRunDetail", "KtOpsRunLogs"} and args["runId"] == run_id
+        for name, args in fake.calls
+    )
+
+
+@pytest.mark.parametrize("operation", ["KtOpsRunDetail", "KtOpsRunEvents", "KtOpsRunLogs"])
+async def test_bridge_defers_only_missing_or_foreign_terminal_runs(
+    session_factory: Any, fake: FakeDagster, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    missing = fake.add_run("missing_job", "STARTED")
+    await _poll(fake)
+    fake.set_status(missing, "FAILURE")
+    foreign = fake.add_run("foreign_job", "FAILURE")
+    healthy = fake.add_run("healthy_job", "SUCCESS")
+    fake.add_event(missing, "STEP_FAILURE", "watch", error=WRAPPED_ERROR)
+    original = {
+        "KtOpsRunDetail": fake._KtOpsRunDetail,
+        "KtOpsRunEvents": fake._KtOpsRunEvents,
+        "KtOpsRunLogs": fake._KtOpsRunLogs,
+    }[operation]
+
+    def invalid_owner(variables: dict[str, Any]) -> dict[str, Any]:
+        if operation != "KtOpsRunDetail":
+            result = original(variables)
+            run_id = variables["runId"]
+            if run_id in (missing, foreign):
+                events = result["logsForRun"]["events"]
+                last = dict(events[-1])
+                if run_id == missing:
+                    del last["runId"]
+                else:
+                    last["runId"] = healthy
+                events[-1] = last
+            return result
+        if variables["runId"] == missing:
+            return {"runOrError": {"__typename": "RunNotFoundError"}}
+        result = original(variables)
+        if variables["runId"] == foreign:
+            node = result["runOrError"]
+            node["repositoryOrigin"] = dict(node["repositoryOrigin"], repositoryName="other")
+        return result
+
+    async def snapshot(run_id: str) -> tuple[list[Any], int]:
+        rows = await _rows(
+            session_factory,
+            f"SELECT status, log_cursor, finished FROM {SCHEMA}.ops_bridge_run WHERE run_id = :r",
+            r=run_id,
+        )
+        events = await _scalar(
+            session_factory,
+            f"SELECT count(*) FROM {SCHEMA}.ops_event WHERE key = :r OR key LIKE :prefix",
+            r=run_id,
+            prefix=f"{run_id}:%",
+        )
+        return rows, events
+
+    before = await snapshot(missing)
+    assert before[0] and not before[0][0]["finished"]
+    monkeypatch.setattr(fake, f"_{operation}", invalid_owner)
+    fake.calls.clear()
+    stats = await _poll(fake)
+    assert stats.run_ids == [healthy] and stats.finished == 1
+    assert await snapshot(missing) == before
+    assert await snapshot(foreign) == ([], 0)
+    assert fake.calls.count(("KtOpsRunDetail", {"runId": healthy})) == 1
+    tail_ids = {args["runId"] for name, args in fake.calls if name == "KtOpsRunLogs"}
+    assert tail_ids == ({missing, foreign} if operation == "KtOpsRunLogs" else set())
+    summaries = await _rows(
+        session_factory,
+        f"SELECT run_id FROM {SCHEMA}.ops_run_summary WHERE run_id IN (:a, :b, :c)",
+        a=missing,
+        b=foreign,
+        c=healthy,
+    )
+    assert [row["run_id"] for row in summaries] == [healthy]
+
+
 async def test_bridge_poll_emits_run_and_step_events_and_run_summary(
     session_factory: Any, fake: FakeDagster
 ) -> None:
@@ -547,13 +649,18 @@ async def test_capabilities_and_non_admin_hidden(
     resp = await client.get("/admin/ops/capabilities", cookies=auth_cookies(admin))
     assert resp.status_code == 200
     data = resp.json()["data"]
-    assert {"overview", "dagster", "failures"} <= set(data["capabilities"])
+    assert {"overview", "dagster", "failures", "panels", "dependencies"} <= set(
+        data["capabilities"]
+    )
     assert "run.reexecute" in data["actions"] and "failure.mute" in data["actions"]
     user = await _user(session_factory, ["user"])
     for method, path in (
         ("get", "/admin/ops/overview"),
         ("get", "/admin/ops/dagster/catalog"),
         ("get", "/admin/ops/failures"),
+        ("get", "/admin/ops/panels"),
+        ("get", "/admin/ops/dependencies"),
+        ("get", "/admin/ops/resources"),
         ("post", "/admin/ops/actions"),
     ):
         resp = await getattr(client, method)(path, cookies=auth_cookies(user))
@@ -578,6 +685,17 @@ async def test_catalog_runs_detail_and_schedules(
     assert "__ASSET_JOB" not in jobs and "map_job" not in jobs
     assert jobs[job]["stats_7d"]["runs"] == 1 and jobs[job]["open_signatures"] == 1
     assert jobs["pinvi_outbox_watch_job"]["schedule_names"] == ["pinvi_outbox_watch_schedule"]
+    # 정적 등록부(`ops_registry`) 대조(parity G9): 등록부 밖 live job, 등록부에 있는데 적재되지 않은 정의.
+    assert jobs["pinvi_outbox_watch_job"]["registered"] is True
+    assert jobs[job]["registered"] is False
+    assert location["dagster_version"] == "1.13.35"
+    missing = {(m["kind"], m["name"]) for m in location["missing"]}
+    assert ("job", "kasi_special_days_job") in missing
+    assert ("job", "pinvi_outbox_watch_job") not in missing
+    assert ("schedule", "pinvi_pii_retention_schedule") in missing
+    assert ("schedule", "pinvi_outbox_watch_schedule") not in missing
+    assert ("sensor", "pinvi_run_failure_sensor") in missing
+    assert ("asset", "pinvi_email_outbox") in missing
 
     runs = (
         await client.get(f"/admin/ops/dagster/runs?job_key={LOCATION}:{job}", cookies=cookies)
@@ -925,3 +1043,335 @@ async def test_cancelled_action_preserves_lease_for_reconciliation(
         )
         == "in_progress"
     )
+
+
+async def _insert_unknown_action(
+    session_factory: Any,
+    *,
+    actor: str,
+    run_id: str,
+    created_offset_s: int = 0,
+    request_id: str | None = None,
+) -> str:
+    """대상 상태로 확정할 수 없는 결과 미상 `run.cancel` 감사 행(운영자 확정 대상)."""
+    from kortravelcommon.ops.actions import DEFAULT_ACTION_TIERS
+
+    key = _key()
+    async with session_factory() as db:
+        await db.execute(
+            text(
+                f"INSERT INTO {SCHEMA}.ops_action (actor, action_id, action, target_kind, target_id, "
+                "tier, request_fingerprint, state, result, http_status, reason, request_id, "
+                "created_at, updated_at) "
+                "VALUES (:actor, CAST(:key AS uuid), 'run.cancel', 'run', :run, :tier, 'fp', 'done', "
+                "'unknown', 202, '응답 유실', :rid, now() - make_interval(secs => :off), "
+                "now() - make_interval(secs => :off))"
+            ),
+            {
+                "actor": actor,
+                "key": key,
+                "run": run_id,
+                "tier": DEFAULT_ACTION_TIERS["run.cancel"],
+                "off": created_offset_s,
+                "rid": request_id,
+            },
+        )
+        await db.commit()
+    return key
+
+
+async def test_action_history_and_operator_resolve(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """대상별 감사 이력(`GET {ops}/actions`)과 결과 미상의 운영자 확정(`POST .../resolve`, common ActionHistory)."""
+    admin = await _user(session_factory, ["user", "admin"])
+    reviewer = await _user(session_factory, ["user", "admin"])
+    operator = await _user(session_factory, ["user", "operator"])
+    plain = await _user(session_factory, ["user"])
+    run_id = str(uuid.uuid4())
+    older = await _insert_unknown_action(
+        session_factory, actor=admin, run_id=run_id, created_offset_s=60
+    )
+    newer = await _insert_unknown_action(session_factory, actor=admin, run_id=run_id)
+    query = {"target_kind": "run", "target_id": run_id}
+
+    # 운영자에게는 자기 기록만 보인다.
+    own = await _insert_unknown_action(
+        session_factory, actor=operator, run_id=run_id, created_offset_s=120
+    )
+    mine = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(operator))
+    assert [item["action_id"] for item in mine.json()["data"]["items"]] == [own]
+
+    first = await client.get(
+        "/admin/ops/actions", params={**query, "page_size": 1}, cookies=auth_cookies(admin)
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert [item["action_id"] for item in body["data"]["items"]] == [newer]
+    assert body["data"]["items"][0]["result"] == "unknown"
+    cursor = body["meta"]["page"]["next_cursor"]
+    assert cursor
+    second = await client.get(
+        "/admin/ops/actions",
+        params={**query, "page_size": 2, "cursor": cursor},
+        cookies=auth_cookies(admin),
+    )
+    assert [item["action_id"] for item in second.json()["data"]["items"]] == [older, own]
+    assert second.json()["meta"]["page"].get("next_cursor") is None
+    # cursor는 질의 지문에 묶인다(다른 대상에 붙이면 거절).
+    moved = await client.get(
+        "/admin/ops/actions",
+        params={"target_kind": "run", "target_id": "other", "cursor": cursor},
+        cookies=auth_cookies(operator),
+    )
+    assert moved.status_code == 422
+    bad = await client.get(
+        "/admin/ops/actions", params={"target_kind": "run"}, cookies=auth_cookies(operator)
+    )
+    assert bad.status_code == 422 and bad.json()["code"] == "INVALID_QUERY"
+    hidden = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(plain))
+    assert hidden.status_code == 404
+
+    url = f"/admin/ops/actions/{newer}/resolve"
+    short = await client.post(
+        url,
+        json={"resolution": "applied", "reason": "짧음", "actor": admin},
+        cookies=auth_cookies(operator),
+    )
+    assert short.status_code == 422 and short.json()["code"] == "REASON_REQUIRED"
+    denied = await client.post(
+        url,
+        json={"resolution": "applied", "reason": "대상 상태 확인함", "actor": admin},
+        cookies=auth_cookies(plain),
+    )
+    assert denied.status_code == 404
+    confirm = {"resolution": "applied", "reason": "Dagster에서 CANCELED 확인", "actor": admin}
+    # 운영자는 자기에게 보이지 않는 다른 계정의 행을 확정하지 못한다.
+    unseen = await client.post(url, json=confirm, cookies=auth_cookies(operator))
+    assert unseen.status_code == 404 and unseen.json()["code"] == "ACTION_NOT_FOUND"
+    # 다른 관리자가 원래 요청자(actor)의 행을 확정한다 — 다시 실행하지 않는다.
+    resolved = await client.post(url, json=confirm, cookies=auth_cookies(reviewer))
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["data"]["result"] == "accepted"
+    assert not [c for c in fake.calls if c[0] == "KtOpsTerminateRun"]
+    row = (
+        await _rows(
+            session_factory,
+            f"SELECT resolved_by, resolution_actor, resolution_reason FROM {SCHEMA}.ops_action "
+            "WHERE action_id = CAST(:k AS uuid)",
+            k=newer,
+        )
+    )[0]
+    assert dict(row) == {
+        "resolved_by": "operator",
+        "resolution_actor": reviewer,
+        "resolution_reason": "Dagster에서 CANCELED 확인",
+    }
+    again = await client.post(
+        url,
+        json={"resolution": "not_applied", "reason": "다시 확정 시도", "actor": admin},
+        cookies=auth_cookies(reviewer),
+    )
+    assert again.status_code == 409 and again.json()["code"] == "ACTION_NOT_UNKNOWN"
+    not_applied = await client.post(
+        f"/admin/ops/actions/{older}/resolve",
+        json={"resolution": "not_applied", "reason": "Dagster에서 실행 중 확인", "actor": admin},
+        cookies=auth_cookies(admin),
+    )
+    assert not_applied.status_code == 200, not_applied.text
+    assert not_applied.json()["data"]["result"] == "blocked"
+    assert not_applied.json()["data"]["reason_code"] == "OPERATOR_CONFIRMED_NOT_APPLIED"
+    listed = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(admin))
+    items = {item["action_id"]: item for item in listed.json()["data"]["items"]}
+    assert items[newer]["resolved_by"] == "operator"
+    assert items[newer]["resolution_actor"] == reviewer
+    assert items[older]["result"] == "blocked"
+
+
+async def test_operator_sees_only_own_actions_everywhere(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """로그의 audit, 요청 흐름, 개요의 최근 작업: 운영자는 자기 기록만, 관리자는 모두 본다."""
+    admin = await _user(session_factory, ["user", "admin"])
+    operator = await _user(session_factory, ["user", "operator"])
+    request_id = str(uuid.uuid4())
+    run_id = str(uuid.uuid4())
+    keys = {
+        actor: await _insert_unknown_action(
+            session_factory, actor=actor, run_id=run_id, request_id=request_id
+        )
+        for actor in (admin, operator)
+    }
+    async with session_factory() as db:
+        for actor in (admin, operator):
+            db.add(
+                AdminAuditLog(
+                    request_id=uuid.UUID(request_id),
+                    actor_user_id=uuid.UUID(actor),
+                    action=f"update_{actor[:8]}",
+                    resource_type="trip",
+                    ip_hash="0" * 64,
+                    prev_hash=uuid.uuid4().hex * 2,
+                    content_hash=uuid.uuid4().hex * 2,
+                )
+            )
+        await db.commit()
+
+    async def seen(account: str) -> tuple[set[str], set[str], set[str], str]:
+        cookies = auth_cookies(account)
+        logs = await client.get(
+            "/admin/ops/logs", params={"source": "audit", "request_id": request_id}, cookies=cookies
+        )
+        flow = await client.get(f"/admin/ops/timeline/{request_id}", cookies=cookies)
+        overview = await client.get("/admin/ops/overview", cookies=cookies)
+        for response in (logs, flow, overview):
+            assert response.status_code == 200, response.text
+        flow_items = flow.json()["data"]["items"]
+        return (
+            {item["detail"]["action_id"] for item in logs.json()["data"]["items"]},
+            {item["ref"] for item in flow_items if not item["ref"].startswith("admin_audit:")},
+            {item["actor"] for item in overview.json()["data"]["recent_actions"]},
+            " ".join(item["summary"] for item in flow_items),
+        )
+
+    logs, flow, recent, summary = await seen(operator)
+    assert logs == flow == {keys[operator]}
+    assert recent == {operator}
+    assert f"update_{operator[:8]}" in summary and f"update_{admin[:8]}" not in summary
+
+    logs, flow, recent, summary = await seen(admin)
+    assert logs == flow == set(keys.values())
+    assert {admin, operator} <= recent
+    assert f"update_{operator[:8]}" in summary and f"update_{admin[:8]}" in summary
+
+
+async def test_accounts_in_logs_follow_the_action_record_rule(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """요청 기록, 앱 로그, 들어온 요청, 실행 상세의 계정 표시. 줄은 모두에게 같고, 운영자에게는 자기 계정만 적힌다."""
+    admin = await _user(session_factory, ["user", "admin"])
+    operator = await _user(session_factory, ["user", "operator"])
+    request_id = str(uuid.uuid4())
+    # 두 계정이 실제로 요청하고 로그를 남긴다. 표에 직접 넣지 않는다.
+    async with ops_telemetry_lifespan(FastAPI()):
+        for account in (admin, operator):
+            failed = await client.post(
+                "/trips",
+                json={"title": ""},
+                headers={"X-Request-Id": request_id},
+                cookies=auth_cookies(account),
+            )
+            assert failed.status_code == 422, failed.text
+            token = actor_var.set(account)
+            try:
+                get_logger("app.fixture").warning(
+                    "fixture.account", note=request_id, user_id=account
+                )
+            finally:
+                actor_var.reset(token)
+        await request_sink.flush()
+    runs = {
+        account: fake.add_run(
+            "target_job",
+            "SUCCESS",
+            tags={"kortravel/actor": account, "kortravel/action_id": _key()},
+        )
+        for account in (admin, operator)
+    }
+
+    async def seen(account: str) -> tuple[list[Any], list[Any], list[Any], dict[str, set[str]]]:
+        cookies = auth_cookies(account)
+
+        async def actors(path: str, **params: str) -> list[Any]:
+            response = await client.get(path, params=params, cookies=cookies)
+            assert response.status_code == 200, response.text
+            return [item["actor"] for item in response.json()["data"]["items"]]
+
+        tags = {}
+        for owner, run_id in runs.items():
+            detail = await client.get(f"/admin/ops/dagster/runs/{run_id}", cookies=cookies)
+            assert detail.status_code == 200, detail.text
+            tags[owner] = {k for k in detail.json()["data"]["run"]["tags"] if "kortravel/a" in k}
+        return (
+            await actors("/admin/ops/logs", source="request", request_id=request_id),
+            await actors("/admin/ops/logs", source="system", q="fixture.account"),
+            await actors("/admin/ops/calls/inbound", request_id=request_id),
+            tags,
+        )
+
+    both = {"kortravel/actor", "kortravel/action_id"}
+
+    async def members(account: str) -> list[str]:
+        response = await client.get(
+            "/admin/ops/logs",
+            params={"source": "system", "q": "fixture.account"},
+            cookies=auth_cookies(account),
+        )
+        details = [item["detail"] for item in response.json()["data"]["items"]]
+        assert all(detail["note"] == request_id for detail in details)
+        return sorted(detail["user_id"] for detail in details)
+
+    assert await members(admin) == sorted((admin, operator))
+    assert await members(operator) == sorted((REDACTED, operator))
+
+    *lists, tags = await seen(admin)
+    assert all(sorted(actors) == sorted((admin, operator)) for actors in lists), lists
+    assert tags == {admin: both, operator: both}
+
+    *lists, tags = await seen(operator)
+    assert all(sorted(actors, key=str) == sorted((None, operator), key=str) for actors in lists), (
+        lists
+    )
+    assert tags == {admin: set(), operator: both}
+
+
+async def test_action_past_its_lease_is_shown_as_unknown(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """결과를 적지 못하고 시한이 지난 작업: 개요, 감사 로그, 요청 흐름이 작업 이력처럼 "결과 모름"으로 보인다."""
+    admin = await _user(session_factory, ["user", "admin"])
+    request_id = str(uuid.uuid4())
+    keys = {}
+    async with session_factory() as db:
+        for name, lease in (("lost", -60), ("running", 600)):
+            keys[name] = _key()
+            await db.execute(
+                text(
+                    f"INSERT INTO {SCHEMA}.ops_action (actor, action_id, action, target_kind, "
+                    "target_id, tier, request_fingerprint, state, request_id, lease_until, "
+                    "attempt_token) VALUES (:actor, CAST(:key AS uuid), 'run.cancel', 'run', :run, "
+                    "1, 'fp', 'in_progress', :rid, now() + make_interval(secs => :lease), "
+                    "gen_random_uuid())"
+                ),
+                {
+                    "actor": admin,
+                    "key": keys[name],
+                    "run": str(uuid.uuid4()),
+                    "rid": request_id,
+                    "lease": lease,
+                },
+            )
+        await db.commit()
+    cookies = auth_cookies(admin)
+
+    async def data(path: str, **params: str) -> Any:
+        response = await client.get(f"/admin/ops/{path}", params=params, cookies=cookies)
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    recent = {x["action_id"]: x["result"] for x in (await data("overview"))["recent_actions"]}
+    assert recent[keys["lost"]] == "unknown"
+    assert keys["running"] not in recent
+
+    audit = {"source": "audit", "request_id": request_id}
+    logs = {x["detail"]["action_id"]: x for x in (await data("logs", **audit))["items"]}
+    assert logs[keys["lost"]]["level"] == "WARNING"
+    assert logs[keys["lost"]]["message"].endswith("→ unknown")
+    assert logs[keys["running"]]["level"] == "INFO"
+    assert logs[keys["running"]]["message"].endswith("→ in_progress")
+    warnings = (await data("logs", **audit, min_level="WARNING"))["items"]
+    assert [x["detail"]["action_id"] for x in warnings] == [keys["lost"]]
+
+    flow = {x["ref"]: x for x in (await data(f"timeline/{request_id}"))["items"]}
+    assert flow[keys["lost"]]["level"] == "WARNING"
+    assert flow[keys["running"]]["level"] == "INFO"

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminFeatureOverridesResponse,
   AdminFeatureSourcesResponse,
@@ -125,15 +126,7 @@ const weatherValuesResponse: AdminFeatureWeatherValuesResponse = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', async ({ page }) => {
@@ -141,9 +134,9 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   const requests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname.startsWith('/admin/features/'),
+    (url) => adminPath(url).startsWith('/admin/features/'),
     async (route) => {
-      const { pathname } = new URL(route.request().url());
+      const pathname = adminPath(new URL(route.request().url()));
       requests.push(route.request().url());
 
       if (pathname === '/admin/features/f_place_1/sources') {
@@ -193,7 +186,7 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   );
 
   await page.goto('/admin/features/f_place_1/sources');
-  await expect(page.getByRole('heading', { name: 'Sources' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /원본$/, level: 1 })).toBeVisible();
   await expect(page.getByTestId('admin-feature-source-row-visitkorea:places:1')).toContainText(
     '해운대 카페',
   );
@@ -210,8 +203,8 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
     'href',
     '/admin/features/f_place_1/weather-values',
   );
-  await page.goto('/admin/features/f_place_1/weather-values');
-  await expect(page).toHaveURL(/\/admin\/features\/f_place_1\/weather-values$/);
+  await page.goto('/admin/features/f_place_1/weather-values?lat=37.5&lon=127');
+  await expect(page).toHaveURL(/\/admin\/features\/f_place_1\/weather-values[?]lat=37.5&lon=127$/);
   const weatherRows = page.locator('[data-testid^="admin-feature-weather-row-T1H-"]');
   await expect(weatherRows).toHaveCount(3);
   await expect(weatherRows.filter({ hasText: '24.5' })).toContainText('nowcast');
@@ -219,16 +212,17 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   await expect(weatherRows.filter({ hasText: '24.5' })).toContainText('kma_vilage_forecast');
   await expect(weatherRows.filter({ hasText: '23.8' })).toContainText('기상청 관측');
   await expect(weatherRows.filter({ hasText: '23.8' })).toContainText('known');
+  expect(requests.some((url) => url.includes('/weather-values?lat=37.5&lon=127'))).toBe(true);
   const weatherRowTestIds = await weatherRows.evaluateAll((rows) =>
     rows.map((row) => row.getAttribute('data-testid')),
   );
   expect(new Set(weatherRowTestIds).size).toBe(weatherRowTestIds.length);
 
   await page.goto('/admin/features/empty_feature/sources');
-  await expect(page.getByText('source link가 없습니다.')).toBeVisible();
+  await expect(page.getByText('원본 연결이 없습니다.')).toBeVisible();
 
   await page.goto('/admin/features/bad_feature/overrides');
-  await expect(page.getByTestId('admin-feature-tab-error')).toContainText('일시적으로 사용 불가');
+  await expect(page.getByTestId('admin-table-error')).toContainText('일시적으로 사용 불가');
 
   expect(requests.some((url) => url.includes('12701'))).toBe(false);
 });

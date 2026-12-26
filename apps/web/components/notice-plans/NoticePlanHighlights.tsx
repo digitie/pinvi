@@ -1,9 +1,11 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import type { AddablePlace } from '@/components/notice-plans/AddPlaceToTripDialog';
 import { apiClient } from '@/lib/api';
 import { formatEventPeriod, formatNearDistance } from '@/lib/noticePlanHighlights';
-import { ApiError, noticePlanApi } from '@pinvi/api-client';
+import { noticePlanApi } from '@pinvi/api-client';
 import type {
   NoticePlanCuratedPick,
   NoticePlanEventPick,
@@ -70,7 +72,7 @@ export function NoticePlanHighlights({ planId, onAddPlace }: NoticePlanHighlight
       .then((loaded) => setData(loaded))
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setError(err instanceof ApiError ? err.message : '주변 정보를 불러오지 못했습니다.');
+        setError(publicErrorText(err, '주변 정보를 불러오지 못했습니다.'));
       });
     return () => controller.abort();
   }, [planId, attempt]);
@@ -84,7 +86,7 @@ export function NoticePlanHighlights({ planId, onAddPlace }: NoticePlanHighlight
   if (error) {
     return (
       <div className="mt-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text" role="alert">
-        {error}{' '}
+        <ErrorText>{error}</ErrorText>{' '}
         <button type="button" onClick={retry} className="focus-ring font-semibold underline">
           다시 시도
         </button>
@@ -189,7 +191,11 @@ function HighlightSection({
   );
 }
 
-function AddButton({ place, name, onAddPlace }: {
+function AddButton({
+  place,
+  name,
+  onAddPlace,
+}: {
   place: AddablePlace | null;
   name: string;
   onAddPlace: (place: AddablePlace) => void;

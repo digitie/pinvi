@@ -26,7 +26,7 @@ https 200, http는 https로 302). 출처는 PinVi 고정 "국가유산청, www.k
 
 그리는 규칙은 ADR-080의 "모든 표시 지점" 규칙(`@pinvi/domain` `SOURCE_IMAGE_FIT`)을 그대로 따른다. 지도 마커 팝업
 (`apps/web/lib/featurePopupMedia.ts`, #820)은 공공누리 유형 확인 사진이 없을 때만 유형 미확인 첫 장을 쓴다
-(`unverifiedIntroductionThumbnail`) — 사진 곁에 출처 줄("출처: 국가유산청, www.khs.go.kr")과 "공공누리 유형 확인 중" 안내를
+(`unverifiedIntroductionThumbnail`). 웹에서는 이 사진을 ⓘ 안에서만 보여 준다. 사진 곁에 출처 줄("출처: 국가유산청, www.khs.go.kr")과 "공공누리 유형 확인 중" 안내를
 말줄임 없이 붙이고 공공누리 링크는 없다. 서버 설정이 꺼지면 목록이 비어 팝업에도 사진이 없다.
 Map은 이미지 호스트를 제한하지 않고 원천 URL을 그대로 내므로 호스트 허용(정확 일치 `www.khs.go.kr`, https 올림)은 PinVi 서버와
 화면이 이중으로 한다. 계약: Map user·admin OpenAPI 재vendor와 `_CONSUMED_FIELD_CONTRACTS`(`PlaceVisitorInfo.unverified_images`·

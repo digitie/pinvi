@@ -67,7 +67,7 @@ test('파일 목록 로드 실패는 원인 + 다시 시도를 준다', async ({
     }
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ items: [], total: 0 }),
+      body: JSON.stringify({ data: { items: [], total: 0, page: 1, limit: 100 } }),
     });
   });
 

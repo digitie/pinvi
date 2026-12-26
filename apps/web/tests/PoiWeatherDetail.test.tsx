@@ -1,10 +1,10 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApiError } from '@pinvi/api-client';
 import { formatTemp } from '@pinvi/domain';
 import type { FeatureWeatherCard, TripWeatherCard, WeatherMetric } from '@pinvi/schemas';
-import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
+import { DayWeatherMark } from '@/components/weather/DayWeatherMark';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
 import {
@@ -79,6 +79,19 @@ function tripCard(metrics: WeatherMetric[]): TripWeatherCard {
   };
 }
 
+/** 오늘 일자의 장소 줄에 있는 날씨. 여행과 함께 온 카드는 11.3도다. */
+function Mark({ poiId, placeName }: { poiId: string; placeName: string }) {
+  return (
+    <DayWeatherMark
+      tripId="t1"
+      poiId={poiId}
+      placeName={placeName}
+      date="2026-11-16"
+      card={tripCard([nowcast(11.3)])}
+    />
+  );
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -92,17 +105,17 @@ afterEach(() => {
   __resetPoiWeatherDetailForTest();
 });
 
-describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
+describe('장소 예보 팝업 (DayWeatherMark)', () => {
   it('배지는 기본 카드, 연 팝업은 weather 직접 상세로 그린다', async () => {
     const detail = vi.fn(async () => featureCard([nowcast(20.5)]));
     __resetPoiWeatherDetailForTest(detail);
     render(
       <On>
-        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+        <Mark poiId="p1" placeName="하회마을" />
       </On>,
     );
-    const badge = await screen.findByTestId('weather-badge');
-    expect(within(badge).getByTestId('weather-badge-temp')).toHaveTextContent(formatTemp(11.3));
+    const badge = await screen.findByTestId('day-weather');
+    expect(badge).toHaveTextContent(formatTemp(11.3));
     expect(detail).not.toHaveBeenCalled(); // 늘 보이는 배지는 상세를 부르지 않는다
     fireEvent.click(badge);
     await waitFor(() =>
@@ -111,7 +124,7 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
     expect(detail).toHaveBeenCalledTimes(1);
     expect(detail).toHaveBeenCalledWith('t1', 'p1', expect.objectContaining({ date: undefined }));
     // 배지는 여전히 기본 카드다.
-    expect(within(badge).getByTestId('weather-badge-temp')).toHaveTextContent(formatTemp(11.3));
+    expect(badge).toHaveTextContent(formatTemp(11.3));
   });
 
   it('꺼진 배포(404 WEATHER_DETAIL_DISABLED)면 기본 카드 그대로이고 그 탭에서 다시 묻지 않는다', async () => {
@@ -121,15 +134,15 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
     __resetPoiWeatherDetailForTest(detail);
     render(
       <On>
-        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
-        <PoiWeatherBadge tripId="t1" poiId="p2" placeName="병산서원" />
+        <Mark poiId="p1" placeName="하회마을" />
+        <Mark poiId="p2" placeName="병산서원" />
       </On>,
     );
-    await waitFor(() => expect(screen.getAllByTestId('weather-badge')).toHaveLength(2));
-    fireEvent.click(screen.getAllByTestId('weather-badge')[0]!);
+    await waitFor(() => expect(screen.getAllByTestId('day-weather')).toHaveLength(2));
+    fireEvent.click(screen.getAllByTestId('day-weather')[0]!);
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
-    fireEvent.click(screen.getAllByTestId('weather-badge')[1]!);
+    expect(await screen.findByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
+    fireEvent.click(screen.getAllByTestId('day-weather')[1]!);
     await waitFor(() =>
       expect(screen.getAllByTestId('weather-current-temp').length).toBeGreaterThan(0),
     );
@@ -141,20 +154,20 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
     __resetPoiWeatherDetailForTest(detail);
     render(
       <On>
-        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+        <Mark poiId="p1" placeName="하회마을" />
       </On>,
     );
-    fireEvent.click(await screen.findByTestId('weather-badge'));
+    fireEvent.click(await screen.findByTestId('day-weather'));
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
+    expect(await screen.findByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
     expect(screen.queryByTestId('weather-empty')).not.toBeInTheDocument();
   });
 
   it('서버가 켜졌다고 알려 주지 않으면(꺼진 배포·공유 화면) 팝업을 열어도 상세 요청이 0건이다', async () => {
     const detail = vi.fn(async () => featureCard([nowcast(20.5)]));
     __resetPoiWeatherDetailForTest(detail);
-    render(<PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />);
-    fireEvent.click(await screen.findByTestId('weather-badge'));
+    render(<Mark poiId="p1" placeName="하회마을" />);
+    fireEvent.click(await screen.findByTestId('day-weather'));
     expect(await screen.findByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
     expect(detail).not.toHaveBeenCalled();
   });
@@ -166,12 +179,12 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
     __resetPoiWeatherDetailForTest(detail);
     render(
       <On>
-        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+        <Mark poiId="p1" placeName="하회마을" />
       </On>,
     );
-    fireEvent.click(await screen.findByTestId('weather-badge'));
+    fireEvent.click(await screen.findByTestId('day-weather'));
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
+    expect(await screen.findByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
     expect(screen.queryByTestId('weather-empty')).not.toBeInTheDocument();
   });
 });

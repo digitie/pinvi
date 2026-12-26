@@ -33,11 +33,12 @@ from app.models.oauth_identity import (
     UserOAuthIdentity,
 )
 from app.models.session import UserSession
-from app.models.telegram_outbox import TelegramNotificationOutbox
 from app.models.user import User
 from app.models.user_email_verification import UserEmailVerification
 from app.services.admin_etl import _AUDIT_RETENTION_SUMMARY_SQL
 from app.services.location_audit import append_location_log
+from tests.integration._admin_web import add_admin_account
+from tests.integration._ops_outbox import seed_outbox_row
 
 pytestmark = pytest.mark.asyncio
 
@@ -194,21 +195,15 @@ async def _seed_rows(session_factory: Any, now: datetime) -> uuid.UUID:
             ("trip_created", "sent"),
         ]
         for category, status in telegram_rows:
-            db.add(
-                TelegramNotificationOutbox(
-                    category=category,
-                    status=status,
-                    scheduled_at=now,
-                    created_at=in_window,
-                )
+            await seed_outbox_row(
+                db, category=category, status=status, scheduled_at=now, created_at=in_window
             )
-        db.add(
-            TelegramNotificationOutbox(
-                category="system_alert",
-                status="sent",
-                scheduled_at=now,
-                created_at=out_of_window,
-            )
+        await seed_outbox_row(
+            db,
+            category="system_alert",
+            status="sent",
+            scheduled_at=now,
+            created_at=out_of_window,
         )
 
         # --- location_access_log: 2 archive candidates (<= cutoff) + 1 active.
@@ -322,10 +317,11 @@ async def _seed_rows(session_factory: Any, now: datetime) -> uuid.UUID:
         )
 
         # --- admin_audit_log: 2 over-retention PII rows + 2 that must NOT count.
+        auditor_id = await add_admin_account(db)
         db.add_all(
             [
                 AdminAuditLog(
-                    actor_user_id=active_user.user_id,
+                    actor_user_id=auditor_id,
                     action="reveal_email",
                     resource_type="user",
                     resource_id=str(deleted_user.user_id),
@@ -339,7 +335,7 @@ async def _seed_rows(session_factory: Any, now: datetime) -> uuid.UUID:
                     occurred_at=old,
                 ),
                 AdminAuditLog(
-                    actor_user_id=active_user.user_id,
+                    actor_user_id=auditor_id,
                     action="view",
                     resource_type="user",
                     resource_id=str(active_user.user_id),
@@ -354,7 +350,7 @@ async def _seed_rows(session_factory: Any, now: datetime) -> uuid.UUID:
                 ),
                 # Recent → after cutoff → not counted.
                 AdminAuditLog(
-                    actor_user_id=active_user.user_id,
+                    actor_user_id=auditor_id,
                     action="reveal_email",
                     resource_type="user",
                     resource_id=str(active_user.user_id),
@@ -369,7 +365,7 @@ async def _seed_rows(session_factory: Any, now: datetime) -> uuid.UUID:
                 ),
                 # Old but no PII fields and no user_agent → not counted.
                 AdminAuditLog(
-                    actor_user_id=active_user.user_id,
+                    actor_user_id=auditor_id,
                     action="view",
                     resource_type="user",
                     resource_id=str(active_user.user_id),

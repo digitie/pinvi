@@ -1,19 +1,23 @@
 import {
+  MobilityPageSchema,
   AirportFlightsResponseSchema,
   AirportParkingResponseSchema,
+  FerryTimetableResponseSchema,
   FuelPriceHistoryResponseSchema,
   FuelStationPriceDistributionResponseSchema,
   FuelStationPriceTrendResponseSchema,
+  RailStationDetailResponseSchema,
   RailStationTimetableResponseSchema,
   TransportDetailResponseSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
   TransportStatusResponseSchema,
 } from '@pinvi/schemas';
-import type { FuelProductCode, TransportLayer } from '@pinvi/schemas';
+import type { FuelProductCode, MobilityDataset, TransportLayer } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
+import { setViewport } from '../viewport';
 
-/** layer → PinVi 상세 경로 segment(Map과 같은 복수 kebab). */
+/** layer → PinVi 상세 경로 segment(Transport와 같은 복수 kebab). */
 export const TRANSPORT_LAYER_PATH: Record<TransportLayer, string> = {
   fuel_station: 'fuel-stations',
   rest_area: 'rest-areas',
@@ -34,12 +38,28 @@ const FUEL_DISTRIBUTION_TIMEOUT_MS = 35_000;
 const AIRPORT_TIMEOUT_MS = 35_000;
 
 /**
- * 지도 transport 레이어 — Map REST 경유(ADR-076, `docs/api/transport.md`).
+ * 지도 transport 레이어 — Pinvi 서버가 Transport에서 조회(ADR-076, `docs/api/transport.md`).
  *
- * `status`·`markersInBounds`는 Map 장애에도 200이고 레이어별 `status`로 강등된다. 상세·가격 추이는
+ * `status`·`markersInBounds`는 Transport 장애에도 200이고 레이어별 `status`로 강등된다. 상세·가격 추이는
  * 404 `TRANSPORT_FEATURE_NOT_FOUND`·503 `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 던진다.
  */
 export const transportApi = (client: ApiClient) => ({
+  mobility: (
+    dataset: MobilityDataset,
+    params: { q?: string; limit?: number; offset?: number } = {},
+    opts?: { signal?: AbortSignal },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params.offset !== undefined) qs.set('offset', String(params.offset));
+    return client.request(`/transport/mobility/${dataset}?${qs.toString()}`, {
+      method: 'GET',
+      schema: MobilityPageSchema,
+      signal: opts?.signal,
+    });
+  },
+
   status: (opts?: { signal?: AbortSignal }) =>
     client.request('/transport/status', {
       method: 'GET',
@@ -47,13 +67,13 @@ export const transportApi = (client: ApiClient) => ({
       signal: opts?.signal,
     }),
 
-  /** bbox format: `lng_min,lat_min,lng_max,lat_max` — `featureApi.inBounds`와 같다. */
+  /** bbox format: `min_lon,min_lat,max_lon,max_lat` — `featureApi.inBounds`와 같다. */
   markersInBounds: (
     params: { bbox: string; zoom: number; layers: TransportLayer[]; limit?: number },
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     qs.set('layers', params.layers.join(','));
     if (params.limit) qs.set('limit', String(params.limit));
@@ -66,10 +86,14 @@ export const transportApi = (client: ApiClient) => ({
 
   /**
    * 여행 장소들에서 레이어별 반경(주유소 10 km·교통 돌발 20 km — 서버 정책) 안의 항목. 가까운 순.
-   * `points`가 비면 서버가 Map을 부르지 않고 빈 `ok`를 준다.
+   * `points`가 비면 서버가 Transport를 부르지 않고 빈 `ok`를 준다.
    */
   markersNear: (
-    params: { points: ReadonlyArray<{ lon: number; lat: number }>; layers: TransportLayer[]; limit?: number },
+    params: {
+      points: ReadonlyArray<{ lon: number; lat: number }>;
+      layers: TransportLayer[];
+      limit?: number;
+    },
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
@@ -85,10 +109,11 @@ export const transportApi = (client: ApiClient) => ({
   },
 
   detail: (layer: TransportLayer, featureId: string, opts?: { signal?: AbortSignal }) =>
-    client.request(
-      `/transport/${TRANSPORT_LAYER_PATH[layer]}/${encodeURIComponent(featureId)}`,
-      { method: 'GET', schema: TransportDetailResponseSchema, signal: opts?.signal },
-    ),
+    client.request(`/transport/${TRANSPORT_LAYER_PATH[layer]}/${encodeURIComponent(featureId)}`, {
+      method: 'GET',
+      schema: TransportDetailResponseSchema,
+      signal: opts?.signal,
+    }),
 
   fuelPriceHistory: (
     featureId: string,
@@ -159,6 +184,20 @@ export const transportApi = (client: ApiClient) => ({
     client.request(
       `/transport/rail-stations/timetable?${new URLSearchParams({ identity_key: identityKey }).toString()}`,
       { method: 'GET', schema: RailStationTimetableResponseSchema, signal: opts?.signal },
+    ),
+
+  /** 여객선 항구 하나의 하루 계획 시간표. `date`는 오늘(한국)부터 7일. 404 `FERRY_TIMETABLE_UNAVAILABLE`. */
+  ferryTimetable: (portKey: string, date: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/ferry-ports/timetable?${new URLSearchParams({ port_key: portKey, date }).toString()}`,
+      { method: 'GET', schema: FerryTimetableResponseSchema, signal: opts?.signal },
+    ),
+
+  /** 지하철역 노선 하나의 앞뒤 역. 키는 `railStationTimetable`과 같다. 404 `RAIL_STATION_DETAIL_UNAVAILABLE`. */
+  railStationDetail: (identityKey: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/rail-stations/detail?${new URLSearchParams({ identity_key: identityKey }).toString()}`,
+      { method: 'GET', schema: RailStationDetailResponseSchema, signal: opts?.signal },
     ),
 
   /** 최근 30일 모든 유종 가격(최신순, 가격 null 포함). 오류 의미는 `fuelPriceDistribution`과 같다. */

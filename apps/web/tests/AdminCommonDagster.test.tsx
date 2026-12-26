@@ -3,14 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { AdminEtlSummarySchema } from '@pinvi/schemas';
 import { beforeEach, expect, test, vi } from 'vitest';
-import AdminEtlPage from '../app/(admin)/admin/etl/page';
-import AdminLoginPage from '../app/(admin)/admin/login/page';
+import { DagsterConsole } from '../components/admin/DagsterConsole';
 
 const mocks = vi.hoisted(() => ({
   summary: vi.fn(),
+  providers: vi.fn(async () => ({
+    items: [],
+    total: 0,
+    schedule_source_status: 'ok',
+    schedule_source_errors: [],
+  })),
   ops: vi.fn(),
-  login: vi.fn(),
-  logout: vi.fn(),
   push: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -21,20 +24,20 @@ vi.mock('@pinvi/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pinvi/api-client')>()),
   adminApi: () => ({
     getEtlSummary: mocks.summary,
+    listProviderSync: mocks.providers,
     listProviderImportJobs: async () => ({ items: [] }),
   }),
-  authApi: () => ({ login: mocks.login, logout: mocks.logout }),
 }));
-function host(child: React.ReactNode) {
+function host(child: React.ReactNode, role = 'operator') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(queryKeys.admin.me(), { user_id: 'operator', roles: ['operator'] });
+  client.setQueryData(queryKeys.admin.me(), { user_id: role, roles: [role] });
   return { client, ...render(<QueryClientProvider client={client}>{child}</QueryClientProvider>) };
 }
 vi.mock('@/lib/admin-ops', () => ({
   readOps: (path: string, ...args: unknown[]) =>
     path === '/capabilities'
       ? Promise.resolve({
-          data: { capabilities: ['overview', 'dagster'], actions: [], topics: [] },
+          data: { capabilities: ['overview', 'dagster', 'panels'], actions: [], topics: [] },
         })
       : mocks.ops(path, ...args),
   opsLiveUrl: null,
@@ -43,70 +46,59 @@ vi.mock('@/lib/admin-ops', () => ({
   opsActions: { run: vi.fn(), checkStatus: vi.fn() },
 }));
 
-function snapshot(status: 'ok' | 'degraded') {
+function snapshot() {
   return AdminEtlSummarySchema.parse({
     generated_at: '2026-10-05T00:00:00Z',
-    pinvi: {
-      status,
-      message: status === 'ok' ? null : 'Dagster 연결 실패',
-    },
     kor_travel_map: { status: 'down', dagster_status: 'unavailable' },
   });
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.logout.mockResolvedValue(undefined);
 });
 
-test('ETL reads Common pipeline screens and refreshes them with an abort signal', async () => {
-  mocks.summary.mockResolvedValue(snapshot('ok'));
-  mocks.ops.mockImplementation(async (path: string) => {
-    const meta = { request_id: 'req-1', duration_ms: 1, generated_at: '2026-10-05T00:00:00Z' };
-    if (path === '/overview') return { data: { provided: [] }, meta };
-    if (path === '/dagster/catalog') return { data: { locations: [] }, meta };
-    return { data: { items: [] }, meta };
-  });
-  const { container } = host(<AdminEtlPage />);
+test('운영 개요가 발송·보존 처리 상태를 함께 읽는다', async () => {
+  mocks.ops.mockImplementation(async (path: string) => ({
+    data: path === '/panels' ? { items: [] } : { provided: [] },
+    meta: { request_id: 'req-1', duration_ms: 1, generated_at: '2026-10-05T00:00:00Z' },
+  }));
+  const { default: Overview } = await import('../app/(admin)/admin/ops/page');
+  host(<Overview />);
+  expect(await screen.findByText('발송·보존 처리 상태')).toBeInTheDocument();
   await waitFor(() =>
-    expect(container.querySelector('[data-slot="dagster-catalog"]')).toBeInTheDocument(),
+    expect(mocks.ops.mock.calls.filter(([path]) => path === '/panels')).toHaveLength(1),
   );
-  expect(mocks.ops.mock.calls.map(([path]) => path)).toEqual([
-    '/overview',
-    '/dagster/catalog',
-    '/dagster/schedules',
-  ]);
+});
+
+test.each([
+  ['dagster', '/dagster/catalog'],
+  ['schedules', '/dagster/schedules'],
+] as const)('%s 화면은 자기 자료만 읽고 갱신하면 다시 읽는다', async (view, path) => {
+  mocks.ops.mockImplementation(async (target: string) => ({
+    data: target === '/dagster/catalog' ? { locations: [] } : { items: [] },
+    meta: { request_id: 'req-1', duration_ms: 1, generated_at: '2026-10-05T00:00:00Z' },
+  }));
+  host(<DagsterConsole view={view} />);
+  await waitFor(() => expect(mocks.ops.mock.calls.map(([target]) => target)).toEqual([path]));
   expect(mocks.ops.mock.calls[0]![2]?.signal).toBeInstanceOf(AbortSignal);
-  fireEvent.click(screen.getByRole('button', { name: 'Dagster 갱신' }));
-  await waitFor(() => expect(mocks.ops).toHaveBeenCalledTimes(6));
+  fireEvent.click(await screen.findByRole('button', { name: 'Dagster 갱신' }));
+  await waitFor(() => expect(mocks.ops.mock.calls.map(([target]) => target)).toEqual([path, path]));
 });
 
-test('shared login preserves PinVi validation/focus and clears submitted password', async () => {
-  const { container } = host(<AdminLoginPage />);
-  const email = container.querySelector<HTMLInputElement>('[name=username]')!;
-  const password = container.querySelector<HTMLInputElement>('[name=password]')!;
-  fireEvent.change(email, { target: { value: 'not-an-email' } });
-  fireEvent.change(password, { target: { value: 'invalid-password' } });
-  fireEvent.submit(screen.getByTestId('admin-login-form'));
-  await waitFor(() => expect(email).toHaveAttribute('aria-invalid', 'true'));
-  expect(email).toHaveFocus();
-  await waitFor(() => expect(password.value).toBe(''));
-  expect(mocks.login).not.toHaveBeenCalled();
-});
-
-test('non-admin login is logged out and cannot navigate into admin', async () => {
-  mocks.login.mockResolvedValue({ roles: ['user'] });
-  const { container, client } = host(<AdminLoginPage />);
-  client.setQueryData(['admin', 'me'], { roles: ['admin'] });
-  fireEvent.change(container.querySelector('[name=username]')!, {
-    target: { value: 'user@example.com' },
-  });
-  fireEvent.change(container.querySelector('[name=password]')!, {
-    target: { value: 'valid-password' },
-  });
-  fireEvent.submit(screen.getByTestId('admin-login-form'));
-  await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
-  await waitFor(() => expect(client.getQueryData(['admin', 'me'])).toBeUndefined());
-  expect(mocks.push).not.toHaveBeenCalled();
+test.each([
+  ['operator', 1],
+  ['cpo', 0],
+])('지도 수집 상태는 %s 역할에서 요약을 %i번 읽는다', async (role, calls) => {
+  mocks.summary.mockResolvedValue(snapshot());
+  const { default: MapCollections } = await import('../app/(admin)/admin/provider-sync/page');
+  host(<MapCollections />, role);
+  await screen.findByText('데이터셋별 상태');
+  await waitFor(() => expect(mocks.providers).toHaveBeenCalled());
+  await waitFor(() => expect(mocks.summary).toHaveBeenCalledTimes(calls));
+  expect(screen.queryAllByText('지도 수집 요약')).toHaveLength(calls);
+  if (!calls) return;
+  expect(await screen.findByText('미가용')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('admin-provider-sync-refresh'));
+  await waitFor(() => expect(mocks.summary).toHaveBeenCalledTimes(2));
 });
 
 test.each(['ok', 'unavailable'])(

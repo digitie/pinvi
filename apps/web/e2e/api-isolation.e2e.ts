@@ -140,12 +140,12 @@ test('미등록 WebSocket도 실제 업스트림으로 연결하지 않는다', 
   }
 });
 
-test('동일 origin의 서버 proxy도 mock이 없으면 실행하지 않는다', async ({ browser }) => {
+test('동일 origin의 이미지 최적화 경로도 mock이 없으면 실행하지 않는다', async ({ browser }) => {
   const s = await scenario(browser);
   try {
     await s.page.evaluate(
       (url) => fetch(url).catch(() => null),
-      s.app.origin + '/admin/grafana/health',
+      s.app.origin + '/_next/image?url=%2Fexternal.png&w=64&q=75',
     );
     expect(s.app.requests).toEqual(['/']);
     expect(() => s.fence.verify()).toThrow(/unhandled network/);

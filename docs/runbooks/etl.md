@@ -112,17 +112,18 @@ pinvi/etl/
 backoff=Backoff.EXPONENTIAL)`를 쓴다. queue worker/provider client가 이미 retry를 하면
   이중 retry를 피한다.
 - `python-*-api` client를 부르는 asset은 그 호출 구간을
-  `pinvi.etl.provider_errors.fail_fast_on_provider_drift("<provider>")`로 감싼다. 예외 사슬에
-  `retryable=False`인 형식 변경 오류(`*SchemaDriftError` 또는 `result_code="SCHEMA_DRIFT"`)가 있으면
-  `Failure(allow_retries=False)`로 바꿔 RetryPolicy를 건너뛴다(같은 요청은 같은 답 — 대기·할당량만 쓴다).
-  5xx·timeout·rate limit처럼 재시도할 만한 실패는 그대로 통과한다. `tests/test_provider_errors.py`가 새 provider
-  resource를 쓰는 asset이 이 helper를 쓰는지 본다.
+  common `kortravelcommon.dagster_retry.fail_fast_on_terminal("<provider>")`로 감싼다(2026-12-17 공용화 —
+  옛 `pinvi.etl.provider_errors`). 예외 사슬에 형식 변경 오류(`*SchemaDriftError`이고 `retryable`이 True가
+  아님, 또는 `result_code="SCHEMA_DRIFT"`)나 일일 한도 소진(`failure_kind="quota"`·`"rate_limit"`, HTTP 429 제외)이
+  있으면 `Failure(allow_retries=False)`로 바꿔 RetryPolicy를 건너뛴다(같은 요청은 같은 답 — 대기·할당량만 쓴다).
+  5xx·timeout·HTTP 429처럼 재시도할 만한 실패는 그대로 통과한다. `apps/etl/tests/test_provider_errors.py`가 새
+  provider resource를 쓰는 asset이 이 helper를 쓰는지 본다.
 - mutating job은 idempotency key를 갖는다. 예: daily/month bucket, provider business key,
   `(category, idempotency_key)` unique key, 또는 `FOR UPDATE SKIP LOCKED` queue claim.
 - log/run metadata는 bounded summary만 남긴다. PII, secret, raw token, full URL query,
   긴 raw payload 금지.
 - retry 소진 실패는 `run_failure_sensor`가 Sentry와
-  `app.telegram_system_notification_outbox`로 전달한다. asset/job에서 Telegram을 직접 호출하지 않는다.
+  시스템 Telegram outbox `ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천)로 전달한다. asset/job에서 Telegram을 직접 호출하지 않는다.
 - PII delete/anonymize, location archive/delete, backup/restore 같은 파괴적 작업은 Sprint 5에서
   dry-run만 허용한다. 실제 실행은 kill-switch, `access_reason`, admin audit, staging mutating e2e,
   rollback 절차가 있는 별도 task에서 연다.
@@ -174,7 +175,7 @@ bounced, complained, retry exhausted, template별 실패율을 PII 없이 bounde
 구현 상태(2026-06-29): `pinvi_pii_retention` asset과 `pinvi_pii_retention_job` schedule이
 등록되어 있다. 매일 KST 05:30(ADR-083 — 예약 파기 04:45 뒤) `app` schema의 삭제 계정 PII, OAuth identity, 만료 verification/reset
 token, 오래된 session, 만료 OAuth transient row를 집계한다. 6개월 초과 `location_access_log`는
-`pinvi_location_log_archive`가 단독으로 집계하고, `admin_audit_log` PII 후보는 `/admin/etl`과
+`pinvi_location_log_archive`가 단독으로 집계하고, `admin_audit_log` PII 후보는 `/admin/ops`와
 `/admin/retention`의 별도 `audit_retention` summary로만 집계한다. metadata와 API 응답에는 카운트와
 cutoff만 남기고 user id, email, token hash, 원본 위치 좌표는 남기지 않는다.
 
@@ -199,7 +200,7 @@ T-276 kill-switch/dashboard/evidence log 범위다.
 
 구현 상태(2026-06-28, job 통합 2026-12-12): `pinvi_telegram_system_outbox` asset은
 email outbox 점검과 같은 `pinvi_outbox_watch_job`으로 돈다. 15분마다
-`app.telegram_system_notification_outbox`의 pending due/backoff/stuck, sent, skipped,
+시스템 Telegram outbox(`ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천))의 pending due/backoff/stuck, sent, skipped,
 failed, retry exhausted, category별 retry exhausted 비율을 집계한다.
 
 이 asset은 발송을 수행하지 않는 운영 점검 전용이다. 실제 발송 source of truth는 FastAPI
@@ -361,7 +362,7 @@ KST 강제. import 시점 DB / 네트워크 접근 X.
 
 ```bash
 cd ~/pinvi-workspaces/pinvi-codex/apps/etl
-UV_PYTHON=3.12 uv sync --locked --extra dev   # uv.lock에서만(uv 0.11.21)
+UV_PYTHON=3.14 uv sync --locked --extra dev   # uv.lock에서만(uv 0.14.0)
 uv run dagster dev --host 0.0.0.0 --port 12802   # UI + daemon http://localhost:12802
 ```
 
@@ -479,7 +480,7 @@ soak config: `config/etl-datasets.soak.json` (12시간 이내 schedule로 압축
 - GraphQL `repositoryOrError`(`pinvi.etl.definitions` location으로 좁힌 조회)에서 app-owned jobs,
   assets, schedules가 보인다.
 - 모든 schedule의 `execution_timezone`은 `Asia/Seoul`이다.
-- `runsOrError(limit=5, filter=.dagster/repository=__repository__@pinvi.etl.definitions)`의 최신 run status를 `/admin/etl` Pinvi job row에 표시한다.
+- `runsOrError(limit=5, filter=.dagster/repository=__repository__@pinvi.etl.definitions)`의 최신 run status를 `/admin/ops/dagster`에 표시한다.
 - run tag 값은 Admin 응답에 싣지 않는다. 최신 run은 `run_id`, `status`, `job_name`,
   timestamp만 노출한다.
 
@@ -496,15 +497,15 @@ import sentry_sdk
 def on_run_failure(context: RunFailureSensorContext):
     sentry_sdk.capture_message(...)
     # admin_notifications row insert
-    # telegram_system_notification_outbox row insert
+    # ops_console.ops_outbox row insert (channel telegram, 수신자 admin, dedupe run_id)
 ```
 
 retry 소진된 마지막 시도에서만 발송 (`RetryPolicy(max_retries=3)` 모두 실패 후).
 
 ### 9.2 Outbox 발송
 
-별도 schedule이 `app.telegram_system_notification_outbox` `status='pending'`
-처리 — exponential backoff.
+API lifespan worker가 common `process_outbox`로 `ops_console.ops_outbox`(channel `telegram`) 대기 행을
+전송 한도 안에서 처리한다 — 30초~4시간 backoff, 최대 5회.
 
 ## 10. 데이터 정책
 
@@ -549,7 +550,7 @@ retry 소진된 마지막 시도에서만 발송 (`RetryPolicy(max_retries=3)` �
 
 - `docs/kor-travel-map-integration.md` — kor-travel-map OpenAPI HTTP 호출 패턴
 - `docs/integrations/kasi.md` — KASI 특일/출몰시각 계약
-- `docs/api/admin.md` §9 — Admin ETL 화면
+- `docs/api/admin.md` §9 — Admin ETL 요약
 - `docs/integrations/sentry.md` — Dagster sensor 통합
 - `docs/integrations/telegram.md` — Admin 알림
 - ADR-006 — Dagster code location 분리

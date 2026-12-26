@@ -181,7 +181,8 @@ class _FakeDb(PinviDatabaseResource):
 
 
 class _FakeKasi(KasiResource):
-    def create_client(self) -> Any:
+    def create_client(self, *, session: Any = None) -> Any:
+        assert session is None  # 시험 프로세스는 호출 기록이 꺼져 있다
         return _RealShapeKasiClient()
 
 
@@ -295,7 +296,7 @@ def test_large_run_flushes_bounded_batches_and_keeps_python_peak_bounded():
             return engine
 
     class Kasi(KasiResource):
-        def create_client(self):
+        def create_client(self, *, session=None):
             return Client()
 
     with build_asset_context(asset_config={"lookback_months": 0, "lookahead_months": 0}) as context:

@@ -14,12 +14,12 @@
 # `Successfully installed` 줄이 필요한 전체 집합이다(빌드 훅이 동적으로 요구하는 것까지 나온다).
 # 그 집합을 깨끗한 venv에 `==`로 설치하고 `pip freeze`로 이 파일을 통째 바꾼다.
 editables==0.6
-hatchling==1.32.4
-packaging==26.3
+hatchling==1.33.0
+packaging==26.4
 pathspec==1.1.1
-pip==26.3
+pip==26.3.1
 pluggy==1.7.0
 setuptools==84.2.1
-tomlkit==0.15.2
+tomlkit==0.15.3
 trove-classifiers==2026.9.21.13
 wheel==0.48.0

@@ -1,17 +1,20 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { OpsDashboard, opsNavLabel, opsStatus } from '@kor-travel/ui/ops';
 import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipeline';
 import { useState } from 'react';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { PinviStatusPanels } from '@/components/admin/OpsSystemPanels';
 import { overviewSchema, runHref, failureHref } from '@/lib/admin-ops-pipeline';
 import { OPS_ROUTES } from '@/lib/admin-ops-menu';
 import { Button } from '@/components/admin/ui/button';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 function Overview() {
   const [search, setSearch] = useState('');
   const {
-    query: { data: response, isError, refetch },
+    query: { data: response, isError, error, refetch },
     status,
   } = usePipelineSnapshot('/overview', overviewSchema, ['dagster.run', 'failure.signature'], {
     refetchInterval: 30000,
@@ -19,7 +22,8 @@ function Overview() {
   if (isError && !response)
     return (
       <p role="alert">
-        운영 개요를 불러오지 못했습니다. <Button onClick={() => void refetch()}>다시 시도</Button>
+        <ErrorText>{adminFixedErrorText(error, '운영 개요를 불러오지 못했습니다.')}</ErrorText>{' '}
+        <Button onClick={() => void refetch()}>다시 시도</Button>
       </p>
     );
   if (!response) return <p role="status">운영 개요를 불러오는 중입니다.</p>;
@@ -95,7 +99,8 @@ function Overview() {
       {status}
       {isError && (
         <p role="alert">
-          운영 개요를 갱신하지 못했습니다. <Button onClick={() => void refetch()}>다시 시도</Button>
+          <ErrorText>{adminFixedErrorText(error, '운영 개요를 갱신하지 못했습니다.')}</ErrorText>{' '}
+          <Button onClick={() => void refetch()}>다시 시도</Button>
         </p>
       )}
       {dashboard}
@@ -108,6 +113,9 @@ export default function OverviewPage() {
     <AdminPage title={opsNavLabel('overview')}>
       <PipelineAccess capability="overview">
         <Overview />
+        <Section title="발송·보존 처리 상태">
+          <PinviStatusPanels />
+        </Section>
       </PipelineAccess>
     </AdminPage>
   );

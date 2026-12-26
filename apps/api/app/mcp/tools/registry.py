@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from binascii import Error as BinasciiError
@@ -15,13 +16,22 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.kor_travel_map import KorTravelMapClient
+from app.clients.kor_travel_forest import MAX_SEARCH
+from app.clients.kor_travel_map import MAP_SEARCH_MAX_PAGE_SIZE, KorTravelMapClient
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
+from app.services.direct_places import get_optional_direct_places
+from app.services.forest_places import merge_search
+from app.services.fuel_unobserved import (
+    PlaceCandidate,
+    UnobservedFuelStations,
+    get_unobserved_fuel_stations,
+)
+from app.services.transport_place_overlap import overfetch_limit
 from app.services.trip import (
     TripBucket,
     TripListCursor,
@@ -155,7 +165,10 @@ async def call_tool(
             )
         if name == "get_trip":
             return await _get_trip(
-                db=db, user_id=user_id, args=TripIdArgs.model_validate(arguments)
+                db=db,
+                user_id=user_id,
+                args=TripIdArgs.model_validate(arguments),
+                unobserved_fuel=get_unobserved_fuel_stations(request),
             )
         if name == "list_pois":
             return await _list_pois(
@@ -228,12 +241,21 @@ async def _list_trips(
     }
 
 
-async def _get_trip(*, db: AsyncSession, user_id: uuid.UUID, args: TripIdArgs) -> dict[str, Any]:
+async def _get_trip(
+    *,
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    args: TripIdArgs,
+    unobserved_fuel: UnobservedFuelStations,
+) -> dict[str, Any]:
     try:
         trip = await get_trip_for_user(db, trip_id=args.trip_id, user_id=user_id)
     except (TripNotFoundError, TripPermissionError) as exc:
         raise _trip_http(exc) from exc
-    return await build_trip_view(db, trip=trip, kor_travel_map_client=None)
+    # Map을 부르지 않으므로 이미 확인한 주유소만 표시한다.
+    return await build_trip_view(
+        db, trip=trip, kor_travel_map_client=None, unobserved_fuel=unobserved_fuel
+    )
 
 
 async def _list_pois(
@@ -297,6 +319,16 @@ def _parse_bounds_csv(bounds: str | None) -> dict[str, float]:
     return {"min_lon": nums[0], "min_lat": nums[1], "max_lon": nums[2], "max_lat": nums[3]}
 
 
+def _inside(item: dict[str, Any], bbox: dict[str, float]) -> bool:
+    lon, lat = item["lon"], item["lat"]
+    return (
+        lon is not None
+        and lat is not None
+        and bbox["min_lon"] <= lon <= bbox["max_lon"]
+        and bbox["min_lat"] <= lat <= bbox["max_lat"]
+    )
+
+
 async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dict[str, Any]:
     client = getattr(request.app.state, "kor_travel_map_client", None)
     if not isinstance(client, KorTravelMapClient):
@@ -309,15 +341,46 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         )
     kinds = [args.kind] if args.kind else None
     bbox = _parse_bounds_csv(args.bounds)
-    return await client.search_features(
+    unobserved = get_unobserved_fuel_stations(request)
+    forest = get_optional_direct_places(request)
+
+    async def from_sources() -> list[dict[str, Any]]:
+        if forest is None:
+            return []
+        # 원천의 검색은 지역을 받지 않는다. 넉넉히 받아 여기서 거른다.
+        found, _ = await forest.search(args.q, limit=MAX_SEARCH if bbox else args.limit)
+        return [
+            item
+            for item in found
+            if args.kind in (None, item["kind"]) and (not bbox or _inside(item, bbox))
+        ]
+
+    reading = client.search_features(
         q=args.q,
         kinds=kinds,
-        page_size=args.limit,
+        # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
+        page_size=(
+            overfetch_limit(args.limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
+            if unobserved.current()
+            else args.limit
+        ),
         min_lon=bbox.get("min_lon"),
         min_lat=bbox.get("min_lat"),
         max_lon=bbox.get("max_lon"),
         max_lat=bbox.get("max_lat"),
     )
+    data, ours = await asyncio.gather(reading, from_sources())
+    items = [item for item in data.get("items") or [] if isinstance(item, dict)]
+    items = merge_search(args.q, items, ours)
+    hidden = await unobserved.places(
+        client,
+        [
+            PlaceCandidate(item.get("feature_id"), item.get("name"), item.get("category"))
+            for item in items
+        ],
+    )
+    shown = [item for item in items if item.get("feature_id") not in hidden]
+    return {**data, "items": shown[: args.limit]}
 
 
 async def _get_user_profile(*, db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:

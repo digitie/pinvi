@@ -12,8 +12,7 @@ from pydantic import ValidationError
 from app.api.v1.admin.ops_proxy import map_ops_errors, next_cursor, parse_request_id
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminDedupDecisionRequest,
     AdminDedupDecisionResponse,
@@ -22,13 +21,14 @@ from app.schemas.admin import (
 )
 from app.schemas.envelope import Envelope
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminDedupSort, SortOrder
 
 router = APIRouter(prefix="/admin/dedup-review", tags=["admin"])
 
 
 @router.get("", response_model=Envelope[AdminDedupReviewPagedResponse])
 async def list_dedup_reviews(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     status_filter: Annotated[list[str] | None, Query(alias="status")] = None,
     provider: Annotated[list[str] | None, Query()] = None,
@@ -40,6 +40,8 @@ async def list_dedup_reviews(
     q: Annotated[str | None, Query()] = None,
     page_size: Annotated[int, Query(ge=1, le=500)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    sort: Annotated[AdminDedupSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminDedupReviewPagedResponse]:
     """kor-travel-map `/v1/ops/dedup-reviews` 읽기 전용 queue proxy."""
     with map_ops_errors(message_subject="kor_travel_map dedup review"):
@@ -54,6 +56,8 @@ async def list_dedup_reviews(
             q=q,
             page_size=page_size,
             cursor=cursor,
+            sort=sort,
+            order=order,
         )
     data = payload.get("data")
     meta = payload.get("meta")
@@ -98,7 +102,7 @@ async def decide_dedup_review(
     review_id: str,
     body: AdminDedupDecisionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     admin_client: KorTravelMapAdminClientDep,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -112,7 +116,7 @@ async def decide_dedup_review(
             json.dumps(
                 {
                     "command": "pinvi.admin.dedup-review.decide.v1",
-                    "actor_user_id": str(admin.user_id),
+                    "actor_user_id": str(admin.admin_id),
                     "review_id": review_id,
                     "body": body.model_dump(mode="json"),
                 },
@@ -143,7 +147,7 @@ async def decide_dedup_review(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="dedup_review.decide",
         resource_type="dedup_review",
         resource_id=review_id,

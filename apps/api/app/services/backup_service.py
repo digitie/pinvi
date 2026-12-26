@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.core.time import parse_iso_datetime
 
 SnapshotStatus = Literal["available", "verified"]
 RestoreRunStatus = Literal["succeeded", "failed"]
@@ -234,7 +235,7 @@ def _strict_backup_catalog_snapshots(*, limit: int) -> list[BackupSnapshot]:
         if len(raw) != metadata.st_size:
             return []
         document = json.loads(raw.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
-    except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
+    except OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError:
         return []
     finally:
         if descriptor != -1:
@@ -275,7 +276,7 @@ def _strict_backup_catalog_snapshots(*, limit: int) -> list[BackupSnapshot]:
         ):
             return []
         try:
-            parsed_created_at = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            parsed_created_at = parse_iso_datetime(created_at.replace("Z", "+00:00"))
         except ValueError:
             return []
         if parsed_created_at.tzinfo is None:
@@ -299,12 +300,15 @@ def list_backup_snapshots(*, limit: int = 50) -> list[BackupSnapshot]:
     if settings.pinvi_environment in _STRICT_BACKUP_ENVIRONMENTS:
         return _strict_backup_catalog_snapshots(limit=limit)
     directory = backup_dir()
-    if not directory.exists():
+    # 폴더를 읽을 권한이 없는 것과 백업이 없는 것은 다르다. `exists()`·`glob()`은 둘을 구별하지 않는다.
+    try:
+        names = os.listdir(directory)
+    except FileNotFoundError:
         return []
     snapshots = [
-        _snapshot_from_file(path)
-        for path in directory.glob("*.dump")
-        if path.is_file() and not path.is_symlink()
+        _snapshot_from_file(directory / name)
+        for name in names
+        if name.endswith(".dump") and stat.S_ISREG((directory / name).lstat().st_mode)
     ]
     snapshots.sort(key=lambda snapshot: snapshot.created_at, reverse=True)
     return snapshots[:limit]
@@ -348,7 +352,11 @@ def get_backup_snapshot(*, snapshot_id: str) -> BackupSnapshot:
             "staging/production snapshot artifact는 root restore runner에서만 선택할 수 있습니다."
         )
     path = backup_dir() / f"{snapshot_id}.dump"
-    if path.is_symlink() or not path.is_file():
+    try:
+        regular = stat.S_ISREG(path.lstat().st_mode)
+    except FileNotFoundError:
+        regular = False
+    if not regular:
         raise BackupSnapshotNotFoundError(f"backup snapshot을 찾을 수 없습니다: {snapshot_id}")
     return _snapshot_from_file(path)
 
@@ -591,7 +599,7 @@ def _process_descendants(root_pid: int) -> list[int]:
             fields = (entry / "stat").read_text(encoding="utf-8").rsplit(") ", 1)[1].split()
             pid = int(entry.name)
             parent_pid = int(fields[1])
-        except (OSError, IndexError, ValueError):
+        except OSError, IndexError, ValueError:
             continue
         children_by_parent.setdefault(parent_pid, []).append(pid)
 
@@ -711,17 +719,24 @@ async def restore_backup_hotswap(
     *,
     snapshot_id: str,
     access_reason: str,
+    restore_id: str | None = None,
 ) -> BackupRestoreRun:
+    """schema-swap 실행. `restore_id`는 서버가 재판정한 복원 계획의 run id(없으면 새로 만든다)."""
+
     async with _restore_lock:
         return await _restore_backup_hotswap_locked(
-            snapshot_id=snapshot_id, access_reason=access_reason
+            snapshot_id=snapshot_id, access_reason=access_reason, restore_id=restore_id
         )
+
+
+_RESTORE_ID_RE = re.compile(r"^[0-9]{14}_[0-9a-f]{8}$")
 
 
 async def _restore_backup_hotswap_locked(
     *,
     snapshot_id: str,
     access_reason: str,
+    restore_id: str | None = None,
 ) -> BackupRestoreRun:
     if settings.pinvi_environment in _STRICT_BACKUP_ENVIRONMENTS:
         raise BackupServiceError(
@@ -750,7 +765,12 @@ async def _restore_backup_hotswap_locked(
 
     started_at = datetime.now(UTC)
     # 초 해상도만 쓰면 같은 초에 두 번 복원 시 restore_id(→ 스키마명)가 충돌한다. uuid suffix로 고유화.
-    restore_id = f"{started_at.strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    # 계획에서 받은 id를 다시 쓰더라도 restore-hotswap.sh가 이미 있는 restore 스키마를 거부하므로
+    # 같은 계획의 재실행이 기존 후보 스키마를 덮지 않는다.
+    if restore_id is None:
+        restore_id = f"{started_at.strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    elif _RESTORE_ID_RE.fullmatch(restore_id) is None:
+        raise BackupServiceError("restore id 형식이 올바르지 않습니다.")
     schema = settings.pinvi_backup_schema
     restore_schema = f"{schema}_restore_{restore_id}"
     previous_schema = f"{schema}_previous_{restore_id}"

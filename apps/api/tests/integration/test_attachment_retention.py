@@ -13,6 +13,7 @@ from app.models.storage_lifecycle import AttachmentGcObject
 from app.models.trip import Trip
 from app.services import attachment_retention as gc
 from app.services.storage_policy import attachment_bytes_for_user
+from tests.integration._admin_web import add_admin_account
 from tests.integration.test_pois_reorder import _make_trip
 from tests.integration.test_trips_api import _attachment_payload
 
@@ -541,8 +542,9 @@ async def test_moderation_hold_survives_appeal_review_reject_until_restore(
         access_reason="retention regression", resolution_summary="review fixture"
     )
     async with session_factory() as db:
+        admin_id = await add_admin_account(db)
         await moderate_content_report(
-            db, report_id=report_id, actor_user_id=uid, action="hide", body=body
+            db, report_id=report_id, admin_id=admin_id, action="hide", body=body
         )
         await db.commit()
     deleted = []
@@ -571,7 +573,7 @@ async def test_moderation_hold_survives_appeal_review_reject_until_restore(
     for action in ["review", "reject"]:
         async with session_factory() as db:
             await moderate_content_report(
-                db, report_id=report_id, actor_user_id=uid, action=action, body=body
+                db, report_id=report_id, admin_id=admin_id, action=action, body=body
             )
             await db.commit()
         await check_hold()
@@ -583,7 +585,7 @@ async def test_moderation_hold_survives_appeal_review_reject_until_restore(
             body=ContentReportAppealRequest(appeal_reason="please restore again"),
         )
         await moderate_content_report(
-            db, report_id=report_id, actor_user_id=uid, action="restore", body=body
+            db, report_id=report_id, admin_id=admin_id, action="restore", body=body
         )
         await db.commit()
         row = await db.get(CuratedPlanAttachment, uuid.UUID(file["attachment_id"]))
@@ -1260,7 +1262,6 @@ async def test_all_trip_copy_paths_reject_permanent_object_marker(
                         day_index=1,
                         target_trip_id=uuid.UUID(target),
                         target_day_index=2,
-                        admin_user_id=uid,
                         include_pois=True,
                         include_attachments=True,
                     )
@@ -1270,7 +1271,6 @@ async def test_all_trip_copy_paths_reject_permanent_object_marker(
                         poi_id=uuid.UUID(poi["attachment_id"]),
                         target_trip_id=uuid.UUID(target),
                         target_day_index=2,
-                        admin_user_id=uid,
                         include_attachments=True,
                     )
             await db.rollback()
@@ -1448,10 +1448,11 @@ async def _takedown_report(session_factory, *, user_id, trip, attachment_id, act
         await db.commit()
         report_id = report.report_id
     async with session_factory() as db:
+        admin_id = await add_admin_account(db)
         await moderate_content_report(
             db,
             report_id=report_id,
-            actor_user_id=uid,
+            admin_id=admin_id,
             action=action,
             body=ContentModerationActionRequest(
                 access_reason="retention regression", resolution_summary="evidence fixture"
@@ -1551,8 +1552,9 @@ async def test_evidence_retention_waits_for_open_appeal_and_restore_clears_it(
         access_reason="retention regression", resolution_summary="restored"
     )
     async with session_factory() as db:
+        admin_id = await add_admin_account(db)
         await moderate_content_report(
-            db, report_id=report_id, actor_user_id=uid, action="restore", body=body
+            db, report_id=report_id, admin_id=admin_id, action="restore", body=body
         )
         await db.commit()
     async with session_factory() as db:
@@ -1621,7 +1623,7 @@ async def test_0107_backfills_only_confirmed_takedown_holds(
         await moderate_content_report(
             db,
             report_id=report_id,
-            actor_user_id=uuid.UUID(user_id),
+            admin_id=await add_admin_account(db),
             action="reject",
             body=ContentModerationActionRequest(
                 access_reason="retention regression", resolution_summary="appeal rejected"

@@ -147,8 +147,8 @@ test.describe('TRIP mobile', () => {
     await expect(tripListCard(page, title)).toHaveCount(1);
   });
 
-  test('[TRIP-051] 모바일 순서 변경 — 드래그 핸들은 노출되지만 터치 DnD는 수동 확인', async ({ page }) => {
-    // Scripted part: the grip ('끌어서 순서 변경') exists on mobile rows; actual touch drag is manual.
+  test('[TRIP-051] 모바일 순서 변경 — 손잡이 노출, 실제 휴대폰의 끌기는 수동 확인', async ({ page }) => {
+    // Scripted part: the grip ('끌어서 순서 변경') exists on mobile rows; touch drag uses pointer events, so HTML5 drag is off. Real phones are manual.
     const { id } = await createTrip(page, { title: e2eTitle('모바일순서'), start: isoDate(12), end: isoDate(12), region: '경주' });
     created.push(id);
     await gotoTrip(page, id);
@@ -157,7 +157,7 @@ test.describe('TRIP mobile', () => {
     await selectDay(page, '1일차');
     await expect(poiRows(page)).toHaveCount(2);
     await expect(poiRows(page).first().locator('[title="끌어서 순서 변경"]')).toHaveCount(1);
-    await expect(poiRows(page).first()).toHaveAttribute('draggable', 'true');
+    await expect(poiRows(page).first()).toHaveAttribute('draggable', 'false');
     await shot(page, 'TRIP-051', 'mobile-grip');
   });
 });

@@ -27,6 +27,13 @@ export { queryKeys, tripRealtimeInvalidationKeys } from './query-keys';
 export type { PinviQueryKey, TripRealtimeInvalidationEvent } from './query-keys';
 export { authApi } from './endpoints/auth';
 export { adminApi } from './endpoints/admin';
+export { ADMIN_SORTS } from './endpoints/admin-sorts';
+export type {
+  AdminSortKey,
+  AdminSortList,
+  AdminSortOrder,
+  AdminSortParams,
+} from './endpoints/admin-sorts';
 export { featureApi } from './endpoints/feature';
 export { weatherApi } from './endpoints/weather';
 export { transportApi, TRANSPORT_LAYER_PATH } from './endpoints/transport';
@@ -79,8 +86,6 @@ export type {
   AdminSecurityIncidentNotifyBody,
   AdminSecurityIncidentReportBody,
   AdminSecurityIncidentTriageBody,
-  AdminSystemLogListParams,
-  AdminUpstreamApiCallLogListParams,
 } from './endpoints/admin';
 export type { NoticePlanListParams } from './endpoints/notice-plans';
 export type {

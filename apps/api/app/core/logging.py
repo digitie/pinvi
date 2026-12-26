@@ -19,10 +19,10 @@ from collections.abc import MutableMapping
 from typing import Any, cast
 
 import structlog
+from kortravelcommon.pii_masking import AccessLogIpMaskingFilter
 from structlog.tracebacks import ExceptionDictTransformer
 
-from app.core.pii_masking import AccessLogIpMaskingFilter
-from app.core.redaction import REDACTED, SENSITIVE_QUERY_KEYS, SecretRedactingFilter
+from app.core.redaction import REDACTED, SecretRedactingFilter, is_secret_key_name
 
 # 요청마다 전체 URL을 INFO/DEBUG로 찍는 HTTP client 로거.
 _QUIET_HTTP_LOGGERS = ("httpx", "httpcore")
@@ -38,6 +38,15 @@ def _attach_redaction(target: logging.Logger | logging.Handler) -> None:
 def install_secret_redaction() -> None:
     """root·uvicorn의 현재 handler와 직접 내는 로거에 비밀값 필터를 단다(멱등)."""
 
+    # 접근 기록의 클라이언트 IP는 대역(/24·/48)까지만 남긴다(ADR-083) — 컨테이너 로그는 크기 상한 순환이라
+    # 원문 IP를 두면 보존기간을 시간으로 보장할 수 없다.
+    # `uvicorn.error`도 WebSocket 연결 줄에 클라이언트 주소를 싣는다.
+    # 비밀값 필터보다 **먼저** 단다 — 비밀값 필터(common 개인정보 규칙)가 원문 IP를 먼저 지우면
+    # 대역 계산이 `0.0.0.0`으로 떨어진다. 비밀값 필터는 이미 가린 대역은 다시 가리지 않는다.
+    for name in ("uvicorn.access", "uvicorn.error"):
+        named = logging.getLogger(name)
+        if not any(isinstance(existing, AccessLogIpMaskingFilter) for existing in named.filters):
+            named.filters.insert(0, AccessLogIpMaskingFilter())
     for handler in logging.getLogger().handlers:
         _attach_redaction(handler)
     for name in _FILTERED_LOGGERS:
@@ -45,13 +54,6 @@ def install_secret_redaction() -> None:
         _attach_redaction(named)
         for handler in named.handlers:
             _attach_redaction(handler)
-    # 접근 기록의 클라이언트 IP는 대역(/24·/48)까지만 남긴다(ADR-083) — 컨테이너 로그는 크기 상한 순환이라
-    # 원문 IP를 두면 보존기간을 시간으로 보장할 수 없다.
-    # `uvicorn.error`도 WebSocket 연결 줄에 클라이언트 주소를 싣는다.
-    for name in ("uvicorn.access", "uvicorn.error"):
-        named = logging.getLogger(name)
-        if not any(isinstance(existing, AccessLogIpMaskingFilter) for existing in named.filters):
-            named.addFilter(AccessLogIpMaskingFilter())
 
 
 def redact_event_dict(
@@ -64,15 +66,15 @@ def redact_event_dict(
 
     for key in list(event_dict):
         value = event_dict[key]
-        if _is_secret_key(key) and value is not None:
+        if _is_secret_key(key, value) and value is not None:
             event_dict[key] = REDACTED
         else:
             event_dict[key] = _redacted_copy(value, depth=1)
     return event_dict
 
 
-def _is_secret_key(key: object) -> bool:
-    return isinstance(key, str) and key.lower() in SENSITIVE_QUERY_KEYS
+def _is_secret_key(key: object, value: object) -> bool:
+    return is_secret_key_name(key, value)
 
 
 def _redacted_copy(value: Any, *, depth: int) -> Any:
@@ -84,7 +86,7 @@ def _redacted_copy(value: Any, *, depth: int) -> Any:
     if isinstance(value, dict):
         return {
             key: REDACTED
-            if _is_secret_key(key) and item is not None
+            if _is_secret_key(key, item) and item is not None
             else _redacted_copy(item, depth=depth + 1)
             for key, item in value.items()
         }

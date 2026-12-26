@@ -11,7 +11,7 @@ import hashlib
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Literal
 
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -233,18 +233,15 @@ async def _latest_blocked_attempt(
 ) -> KtmFeatureReferenceReconciliationDeliveryAttempt | None:
     """동일 event의 마지막 blocked 관측을 advisory lock 안에서 읽는다."""
 
-    return cast(
-        KtmFeatureReferenceReconciliationDeliveryAttempt | None,
-        await db.scalar(
-            select(KtmFeatureReferenceReconciliationDeliveryAttempt)
-            .where(
-                KtmFeatureReferenceReconciliationDeliveryAttempt.event_id == event_id,
-                KtmFeatureReferenceReconciliationDeliveryAttempt.status == "blocked",
-            )
-            .order_by(KtmFeatureReferenceReconciliationDeliveryAttempt.attempt_sequence.desc())
-            .limit(1)
-            .with_for_update()
-        ),
+    return await db.scalar(
+        select(KtmFeatureReferenceReconciliationDeliveryAttempt)
+        .where(
+            KtmFeatureReferenceReconciliationDeliveryAttempt.event_id == event_id,
+            KtmFeatureReferenceReconciliationDeliveryAttempt.status == "blocked",
+        )
+        .order_by(KtmFeatureReferenceReconciliationDeliveryAttempt.attempt_sequence.desc())
+        .limit(1)
+        .with_for_update()
     )
 
 

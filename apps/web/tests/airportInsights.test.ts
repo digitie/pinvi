@@ -14,9 +14,20 @@ import {
   pointsText,
   typicalNowSummary,
 } from '@/lib/airportInsights';
-import { groupTitle, lineTitle, timetableLines, timetableNotice } from '@/lib/stationTimetable';
+import {
+  groupTitle,
+  lineOption,
+  lineTitle,
+  timetableLines,
+  timetableNotice,
+  hasDeparted,
+  minutesUntil,
+  waitLabel,
+  collectedLabel,
+} from '@/lib/stationTimetable';
 
 const NOW = Date.parse('2026-12-02T01:00:00Z'); // 10:00 KST 수요일
+const DAY_MS = 86_400_000;
 
 function f(direction: string, scheduled: string, estimated: string | null = null): AirportFlight {
   return {
@@ -176,14 +187,55 @@ describe('역 시간표 계산', () => {
       '공항철도',
     );
     expect(lineTitle(line('a', true))).toBe('노선');
+    // 고르기 단추는 이름이 겹칠 때만 운영기관을 붙인다.
+    const seoul1 = line('a', true, { operator_name: '서울교통공사', line_name: '1호선' });
+    const korail1 = line('b', true, { operator_name: '코레일', line_name: '1호선' });
+    const seoul4 = line('c', true, { operator_name: '서울교통공사', line_name: '4호선' });
+    const lines = [seoul1, korail1, seoul4];
+    expect(lines.map((item) => lineOption(item, lines))).toEqual([
+      '서울교통공사 1호선',
+      '코레일 1호선',
+      '4호선',
+    ]);
+    expect(lineOption(line('d', true), [line('d', true)])).toBe('노선');
     const group = {
       destination_name: '시청',
       arrival_only: false,
       next_departures: [],
       departures: [],
     };
-    expect(groupTitle(group)).toBe('시청 방면');
+    expect(groupTitle(group)).toBe('시청행');
+    expect(groupTitle({ ...group, destination_name: '내선순환' })).toBe('내선순환');
     expect(groupTitle({ ...group, arrival_only: true })).toBe('이 역 종착(도착)');
+  });
+
+  it('예정 시각까지 남은 시간 — 자정을 넘긴 시각과 24시 이후 표기를 같은 날로 센다', () => {
+    const at = (clock: string) => Date.parse(`2026-12-02T${clock}:00+09:00`);
+    expect(minutesUntil('10:03', at('10:00'))).toBe(3);
+    // 응답을 받은 뒤 떠난 것만 지난 열차다. 서버 캐시만큼 이른 것도 거른다.
+    expect(hasDeparted('10:03', at('10:00'), at('10:03'))).toBe(false);
+    expect(hasDeparted('10:03', at('10:00'), at('10:04'))).toBe(true);
+    expect(hasDeparted('09:59', at('10:00'), at('10:00'))).toBe(true);
+    // 자정을 넘는 막차는 어느 표기든 떠날 때까지 남는다.
+    for (const last of ['24:31', '00:31']) {
+      expect(hasDeparted(last, at('23:50'), at('23:59'))).toBe(false);
+      expect(hasDeparted(last, at('23:50'), at('00:31') + DAY_MS)).toBe(false);
+      expect(hasDeparted(last, at('23:50'), at('00:32') + DAY_MS)).toBe(true);
+    }
+    expect(hasDeparted('23:55', at('23:50'), at('00:10') + DAY_MS)).toBe(true);
+    expect(hasDeparted('미정', at('10:00'), at('10:00'))).toBe(false);
+    expect(minutesUntil('00:07', at('23:58'))).toBe(9);
+    expect(minutesUntil('24:07', at('23:58'))).toBe(9);
+    expect(minutesUntil('24:31', at('00:05'))).toBe(26);
+    expect(minutesUntil('09:59', at('10:00'))).toBeNull();
+    expect(minutesUntil('미정', at('10:00'))).toBeNull();
+    expect([0, 4, 60, 65, null].map(waitLabel)).toEqual([
+      '지금',
+      '4분 뒤',
+      '1시간 뒤',
+      '1시간 5분 뒤',
+      null,
+    ]);
   });
 
   it('시간표 없는 상태 안내', () => {
@@ -202,5 +254,19 @@ describe('역 시간표 계산', () => {
     expect(timetableNotice({ ...base, basis: 'overnight_unresolved' })).toContain('심야');
     expect(timetableNotice({ ...base, collection_status: 'no_data' })).toContain('주지 않습니다');
     expect(timetableNotice(base)).toBe('오늘 시간표가 없습니다.');
+  });
+});
+
+describe('collectedLabel', () => {
+  // 한국 시각 12월 23일 00:10. UTC로는 아직 22일이다.
+  const now = Date.parse('2026-12-22T15:10:00Z');
+  it('한국 날짜가 오늘이면 시각을, 아니면 날짜를 보인다', () => {
+    expect(collectedLabel('2026-12-22T15:05:00Z', now)).toBe('오늘 00:05 수집');
+    expect(collectedLabel('2026-12-22T14:55:00Z', now)).toBe('12월 22일 수집');
+    expect(collectedLabel('2026-12-05T03:00:00Z', now)).toBe('12월 5일 수집');
+  });
+  it('모르는 때는 적지 않는다', () => {
+    expect(collectedLabel(null, now)).toBeNull();
+    expect(collectedLabel('x', now)).toBeNull();
   });
 });

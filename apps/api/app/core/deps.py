@@ -14,6 +14,7 @@ from kortravelcommon.ops.context import actor_var
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.openapi import USER, declares_security
 from app.core.security import InvalidTokenError, decode_access_token
 from app.db import session as db_session
 from app.models.user import User
@@ -42,6 +43,7 @@ def _bearer_token(authorization: str | None) -> str | None:
     return credential.strip()
 
 
+@declares_security(USER)
 async def get_current_user_id(
     request: Request,
     db: DbSession,

@@ -94,6 +94,7 @@ def test_no_pending_work_skips_the_run(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert len(seen) == 1
     assert seen[0].method == "GET" and seen[0].url.path == PENDING_PATH
     assert seen[0].headers["X-Pinvi-Notification-Planner-Key"] == KEY
+    assert seen[0].headers["X-Pinvi-Service-Token"] == KEY
 
 
 def test_pending_work_launches_one_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

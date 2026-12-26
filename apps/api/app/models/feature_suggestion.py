@@ -97,7 +97,7 @@ class FeatureSuggestion(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
     reviewed_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     kor_travel_map_ref: Mapped[dict[str, Any] | None] = mapped_column(JSONB(astext_type=Text()))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,0 +1,73 @@
+name: Common adoption
+
+on:
+  # 모든 PR에서 aggregate-ci.yml이 부른다.
+  workflow_call:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: common-adoption-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dependencies:
+    name: common-adoption-locks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: consumer
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: digitie/kor-travel-common
+          ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
+          path: common
+          persist-credentials: false
+      - name: Check Common adoption
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          cd consumer && python3 -IB ../common/tools/consumer_adoption.py --base "$BASE" \
+          --tokens-only apps/mobile --repo pinvi --app apps/web \
+          --lock npm package-lock.json apps/web \
+          --lock npm package-lock.json apps/mobile \
+          --lock uv apps/api/uv.lock apps/api \
+          --lock uv apps/etl/uv.lock apps/etl \
+          --palette packages/design-tokens/theme.css theme color-ink color-muted color-canvas \
+          --ux apps/web \
+          --ux apps/mobile
+
+  migrations:
+    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@265d47d2120295f576ae13cfbdffefcd3d78fd9a
+    with:
+      name: migration-contract
+      common-ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
+
+  # 배포한 migration이 바뀌거나 지워지면 막는다. 설정은 kor-travel-common.policy.toml이다.
+  policy:
+    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@265d47d2120295f576ae13cfbdffefcd3d78fd9a
+
+  ledger:
+    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@265d47d2120295f576ae13cfbdffefcd3d78fd9a
+    with:
+      name: task-history
+      common-ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
+      config: .github/task-ledger.toml
+
+  docs:
+    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@265d47d2120295f576ae13cfbdffefcd3d78fd9a
+    with:
+      name: documentation-policy
+      common-ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
+      # The step above runs Common's link validator with the journal fold location.
+      link-check: false
+      redaction-scope: docs

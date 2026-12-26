@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
@@ -694,8 +695,13 @@ async def process_one(
     return True
 
 
-async def drain_fair(*, now: datetime | None = None, limit: int) -> int:
-    """사용자 순번 순서로 한 바퀴를 처리한다. 처리한 chunk 수를 돌려준다."""
+async def drain_fair(
+    *, now: datetime | None = None, limit: int, stopping: Callable[[], bool] | None = None
+) -> int:
+    """사용자 순번 순서로 한 바퀴를 처리한다. 처리한 chunk 수를 돌려준다.
+
+    `stopping`이 참이면 다음 chunk를 집지 않는다. 처리하던 chunk는 결과까지 적는다.
+    """
     from app.db import session as db_session
 
     current = now or datetime.now(UTC)
@@ -703,6 +709,8 @@ async def drain_fair(*, now: datetime | None = None, limit: int) -> int:
         planned = await fair_batch(db, now=current, limit=limit)
     processed = 0
     for delivery_id in planned:
+        if stopping is not None and stopping():
+            break
         try:
             async with db_session.async_session_factory() as db:
                 if await process_one(db, now=now, delivery_id=delivery_id):

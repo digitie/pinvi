@@ -4,17 +4,18 @@ import type { TransportLayer } from '@pinvi/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MapChipStatusLine,
+  MapLimitNotice,
   MapFilterChips,
   type MapFilterChipsProps,
 } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import {
   CATEGORY_GROUP_INCLUDED_DESCRIPTION,
+  ALL_EXPLORE_FILTER,
   EMPTY_EXPLORE_FILTER,
   EXPLORE_CATEGORY_GROUPS,
   EXPLORE_KIND_FILTERS,
   TRANSPORT_CHIP_COLOR,
-  exploreFilterLabels,
   exploreFilterQuery,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
@@ -46,6 +47,7 @@ function transport(over: Partial<TransportLayersState> = {}): TransportLayersSta
     points: [],
     selectedId: null,
     toggle: vi.fn(),
+    retry: vi.fn(),
     onViewportChange: vi.fn(),
     detail: null,
     openDetail: vi.fn(),
@@ -63,10 +65,11 @@ function filters(
 
 function renderChips(over: Partial<MapFilterChipsProps> = {}) {
   const props: MapFilterChipsProps = {
-    filters: EMPTY_EXPLORE_FILTER,
+    filters: ALL_EXPLORE_FILTER,
     onToggleKind: vi.fn(),
     onToggleGroup: vi.fn(),
-    onClear: vi.fn(),
+    onSelectAll: vi.fn(),
+    onSelectNone: vi.fn(),
     transport: transport(),
     ...over,
   };
@@ -75,7 +78,7 @@ function renderChips(over: Partial<MapFilterChipsProps> = {}) {
 
 /** 탐색 지도 검색창 아래 분류 칩 줄(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). */
 describe('MapFilterChips', () => {
-  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] + 교통 2개 = 13개', () => {
+  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소] ⎸ [축제·행사][공지] + 교통 2개 = 14개', () => {
     renderChips({ filters: filters(['event']) });
     const kinds = screen.getByRole('group', { name: '장소 분류' });
     expect(
@@ -91,19 +94,20 @@ describe('MapFilterChips', () => {
       '숙박',
       '역',
       '공항',
+      '여객선',
       '휴게소',
       '축제·행사',
       '공지',
     ]);
-    // 분류 7개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
+    // 분류 8개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
     expect(screen.queryByTestId('map-kind-chip-price')).toBeNull();
     const nested = within(kinds).getByRole('group', { name: '장소 세부 분류' });
     expect(
       within(nested)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '휴게소']);
-    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(13);
+    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '여객선', '휴게소']);
+    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(14);
     // 고른 것이 있으면 '전체'는 눌리지 않는다.
     expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
       'aria-pressed',
@@ -270,6 +274,7 @@ describe('칩 아이콘 분류별 색', () => {
       ['숙박', '숙박', 'P-10'],
       ['역', null, 'P-10'],
       ['공항', null, 'P-10'],
+      ['여객선', null, 'P-10'],
       // Map `krex.REST_AREA_MARKER_COLOR`.
       ['휴게소', null, 'P-06'],
     ]);
@@ -279,12 +284,13 @@ describe('칩 아이콘 분류별 색', () => {
     }
   });
 
-  it('역·공항 칩 아이콘은 Map이 주는 마커 아이콘(maki rail·airport)을 앱이 그리는 그림과 같다', () => {
+  it('역·공항·여객선 칩 아이콘은 Map이 주는 마커 아이콘(maki rail·airport·ferry)을 앱이 그리는 그림과 같다', () => {
     const iconOf = (label: string) => EXPLORE_CATEGORY_GROUPS.find((g) => g.label === label)!.icon;
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail'));
     // 지하철역 마커(maki rail-metro)도 같은 묶인 그림이다 — maki SVG를 받지 않는다.
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail-metro'));
     expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
+    expect(iconOf('여객선')).toBe(bundledMarkerIcon('ferry'));
     // 고속도로 휴게소 마커(Map maki fast-food → PinVi 전용 키 rest-area)와 '휴게소' 칩은 같은 묶인 그림이다.
     expect(iconOf('휴게소')).toBe(bundledMarkerIcon('rest-area'));
     // 패스트푸드 음식점의 maki fast-food는 묶지 않는다(maki SVG 그대로).
@@ -341,6 +347,7 @@ describe('EXPLORE_CATEGORY_GROUPS', () => {
       // 역 = 기차역 + 지하철역. 부모 06030000은 버스 정류장(06030100)·택시 승강장(06030400)까지 끌어와 쓰지 않는다.
       ['06030300', '06030200'],
       ['06050000'],
+      ['06060000'],
       // 휴게소 = 고속도로 휴게소(하위 06040101 한국도로공사 포함). 부모 06040000이 아니다.
       ['06040100'],
     ]);
@@ -349,8 +356,8 @@ describe('EXPLORE_CATEGORY_GROUPS', () => {
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 8개', () => {
-    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(10);
+  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 9개', () => {
+    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(11);
     expect(MAX_EXPLORE_QUERY_SELECTORS).toBeLessThanOrEqual(16);
     const everything = filters(
       ['event', 'notice'],
@@ -371,7 +378,10 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
       kinds: [],
       categoryGroups: ['02010000', '03000000'],
     });
-    expect(exploreFilterQuery(EMPTY_EXPLORE_FILTER)).toEqual({ kinds: [], categoryGroups: [] });
+    expect(exploreFilterQuery(ALL_EXPLORE_FILTER)).toEqual({ kinds: [], categoryGroups: [] });
+    // 아무것도 고르지 않음은 '전체'와 다른 쿼리다.
+    expect(exploreFilterQuery(EMPTY_EXPLORE_FILTER).empty).toBe(true);
+    expect(exploreFilterQueryKey(exploreFilterQuery(EMPTY_EXPLORE_FILTER))).toBe('none');
   });
 
   it('코드 여럿인 칩(역)은 칩 순서 자리에서 코드를 모두 펼쳐 보낸다', () => {
@@ -402,7 +412,7 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
     // 1차의 "전부 고르면 '전체'로 접는다" 규칙은 없앴다 — 세 칩은 눌린 채 남는다.
     expect([...state.kinds]).toEqual(['place', 'event', 'notice']);
     expect(exploreFilterQueryKey(exploreFilterQuery(state))).toBe(
-      exploreFilterQueryKey(exploreFilterQuery(EMPTY_EXPLORE_FILTER)),
+      exploreFilterQueryKey(exploreFilterQuery(ALL_EXPLORE_FILTER)),
     );
   });
 
@@ -415,6 +425,13 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
 });
 
 describe('칩 상태 전이(§2.2)', () => {
+  it("'전체'에서 칩을 누르면 그 칩만 고르고, 마지막 칩을 끄면 아무것도 고르지 않은 상태다", () => {
+    expect(toggleExploreKind(ALL_EXPLORE_FILTER, 'event')).toEqual(filters(['event']));
+    const food = toggleExploreGroup(ALL_EXPLORE_FILTER, '02010000');
+    expect(food).toEqual(filters([], ['02010000']));
+    expect(toggleExploreGroup(food, '02010000')).toEqual(EMPTY_EXPLORE_FILTER);
+  });
+
   it('장소 칩·다른 kind 칩은 K만 토글하고 G는 그대로다', () => {
     const start = filters([], ['02010000']);
     expect(toggleExploreKind(start, 'place')).toEqual(filters(['place'], ['02010000']));
@@ -429,14 +446,6 @@ describe('칩 상태 전이(§2.2)', () => {
     const placeOn = filters(['place'], ['02010000']);
     expect(toggleExploreGroup(placeOn, '02010000')).toBe(placeOn);
     expect(toggleExploreGroup(placeOn, '03000000')).toBe(placeOn);
-  });
-
-  it('빈 결과 문구는 실효 선택 이름을 칩 순서로 잇는다(분류 포함)', () => {
-    expect(exploreFilterLabels(filters(['notice', 'event'], ['03000000']))).toBe(
-      '축제·행사, 공지, 숙박',
-    );
-    // 장소가 켜져 있으면 분류는 실효가 아니다.
-    expect(exploreFilterLabels(filters(['place'], ['03000000']))).toBe('장소');
   });
 });
 
@@ -477,17 +486,27 @@ describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
   });
 
   it("'전체'(기본 쿼리)는 닫는 근거가 아니다", () => {
-    const query = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
+    const query = exploreFilterQuery(ALL_EXPLORE_FILTER);
     expect(explorePointMatchesQuery({ featureKind: 'route', category: null }, query)).toBe(true);
+    // 아무것도 고르지 않으면 지도에서 고른 장소도 닫는다.
+    const none = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
+    expect(explorePointMatchesQuery(place('02010100'), none)).toBe(false);
   });
 });
 
 describe("'전체' 칩", () => {
-  it('kind도 분류도 고르지 않았을 때만 눌려 있고, 누르면 둘 다 푼다', async () => {
+  it('전체일 때만 눌려 있고, 누르면 다른 선택을 풀고, 다시 누르면 비운다', async () => {
     const user = userEvent.setup();
-    const onClear = vi.fn();
-    const base = { onToggleKind: vi.fn(), onToggleGroup: vi.fn(), onClear, transport: null };
-    const { rerender } = render(<MapFilterChips filters={EMPTY_EXPLORE_FILTER} {...base} />);
+    const onSelectAll = vi.fn();
+    const onSelectNone = vi.fn();
+    const base = {
+      onToggleKind: vi.fn(),
+      onToggleGroup: vi.fn(),
+      onSelectAll,
+      onSelectNone,
+      transport: null,
+    };
+    const { rerender } = render(<MapFilterChips filters={ALL_EXPLORE_FILTER} {...base} />);
     const all = screen.getByTestId('map-kind-chip-all');
     expect(all).toHaveAccessibleName('전체');
     expect(all).toHaveAttribute('aria-pressed', 'true');
@@ -497,7 +516,37 @@ describe("'전체' 칩", () => {
     rerender(<MapFilterChips filters={filters([], ['02020000'])} {...base} />);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     await user.click(all);
-    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
+    expect(onSelectNone).not.toHaveBeenCalled();
+    const layers = transport();
+    rerender(<MapFilterChips filters={EMPTY_EXPLORE_FILTER} {...base} transport={layers} />);
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    await user.click(all);
+    expect(layers.toggle).toHaveBeenCalledWith('fuel_station');
+    expect(onSelectAll).toHaveBeenCalledTimes(2);
+    rerender(<MapFilterChips filters={ALL_EXPLORE_FILTER} {...base} />);
+    await user.click(all);
+    expect(onSelectNone).toHaveBeenCalledTimes(1);
+  });
+
+  it("'전체'에서 교통 칩이나 졸음쉼터를 켜면 장소 선택을 비운다", async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderChips({ transport: transport({ enabled: new Set() }) });
+    await user.click(screen.getByTestId('transport-layer-toggle-highway_incident'));
+    expect(props.onSelectNone).toHaveBeenCalledTimes(1);
+    expect(props.transport!.toggle).toHaveBeenCalledWith('highway_incident');
+    // 다른 칩을 고른 상태면 그 선택은 그대로 둔다.
+    rerender(<MapFilterChips {...props} filters={filters(['event'])} />);
+    await user.click(screen.getByTestId('transport-layer-toggle-highway_incident'));
+    expect(props.onSelectNone).toHaveBeenCalledTimes(1);
+
+    const shelters = { active: false, toggle: vi.fn() } as unknown as NonNullable<
+      MapFilterChipsProps['shelters']
+    >;
+    rerender(<MapFilterChips {...props} shelters={shelters} />);
+    await user.click(screen.getByTestId('shelter-layer'));
+    expect(props.onSelectNone).toHaveBeenCalledTimes(2);
+    expect(shelters.toggle).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -526,6 +575,11 @@ describe('measureScrollCue', () => {
       pressedStart: false,
       pressedEnd: true,
     });
+    visible.getBoundingClientRect = () => box(-41, 80) as DOMRect;
+    expect(measureScrollCue(scroller)).toMatchObject({ pressedStart: true, pressedEnd: true });
+    visible.getBoundingClientRect = () => box(-40, 80) as DOMRect;
+    offRight.remove();
+    expect(measureScrollCue(scroller)).toMatchObject({ pressedStart: false, pressedEnd: false });
   });
 });
 
@@ -593,4 +647,17 @@ describe('MapChipStatusLine', () => {
     expect(spoken).not.toHaveAttribute('data-map-overlay');
     expect(screen.getByRole('status')).toHaveTextContent('알림');
   });
+});
+
+it('추천 원천 수와 표시 건수를 구분하고 잘린 결과는 전체 건수로 단정하지 않는다', () => {
+  const { rerender } = render(<MapLimitNotice sources={2} count={300} />);
+  expect(screen.getByRole('status')).toHaveTextContent('추천 2종 · 300건 표시');
+  expect(screen.queryByText(/일부 장소만/)).toBeNull();
+  rerender(<MapLimitNotice sources={1} count={18} />);
+  expect(screen.getByRole('status')).toHaveTextContent('추천 1종 · 18건 표시');
+  expect(screen.queryByText(/일부 장소만/)).toBeNull();
+  rerender(<MapLimitNotice sources={2} count={0} />);
+  expect(screen.queryByRole('status')).toBeNull();
+  rerender(<MapLimitNotice />);
+  expect(screen.queryByRole('status')).toBeNull();
 });

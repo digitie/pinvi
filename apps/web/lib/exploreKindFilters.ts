@@ -1,4 +1,10 @@
-import { CATEGORY_MARKER, KIND_MARKER, type MarkerColorKey } from '@pinvi/domain';
+import {
+  CATEGORY_MARKER,
+  EXPLORE_CATEGORIES,
+  exploreCategoryCodes,
+  KIND_MARKER,
+  type MarkerColorKey,
+} from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
 import {
   BedDouble,
@@ -9,6 +15,7 @@ import {
   Megaphone,
   PartyPopper,
   Plane,
+  Ship,
   TrainFront,
   UtensilsCrossed,
   type LucideIcon,
@@ -55,87 +62,78 @@ export const EXPLORE_KIND_FILTERS = [
  *   휴게소 유가·먹거리는 지도 마커가 아니라 장소 상세에서 본다(`RestAreaPlaceInsights`).
  * - 색: 관광지·음식점·카페·숙박은 지도 마커 카테고리 팔레트(`CATEGORY_MARKER[paletteKey]`)다. 역·공항·휴게소는
  *   `CATEGORY_MARKER`에 항목이 없고 Map이 그 마커에 실제로 주는 색을 쓴다 — Map `transport_reference_places.
- *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, `krex.REST_AREA_MARKER_COLOR` = P-06. 역·공항은 숙박과 같은
+ *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10(여객선도 같다), `krex.REST_AREA_MARKER_COLOR` = P-06. 역·공항·여객선은 숙박과 같은
  *   색이라 칩은 아이콘으로 구분한다. 흰 칩·포함 채움(`surface-strong`) 위 대비가 모두 3:1 이상이다(P-06 #00897B 흰 바탕 약 4:1).
  * - 아이콘: 역·공항·휴게소는 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`, 휴게소는 전용 키 `rest-area`)을 앱이 그리는 lucide
- *   그림과 같다(`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane, rest-area → Hamburger(Map `fast-food`를 분류로 바꿈 — 패스트푸드 음식점과 가른다) —
+ *   그림과 같다(`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane, ferry → Ship, rest-area → Hamburger(Map `fast-food`를 분류로 바꿈 — 패스트푸드 음식점과 가른다) —
  *   마커와 칩이 같은 그림이다).
  * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)", '휴게소'는 "휴게소(고속도로)"로 무엇이
  *   드는지 알린다 — 보이는 라벨을 앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).
- * - 모바일이 채택할 때 `@pinvi/domain`으로 옮긴다.
  */
-export const EXPLORE_CATEGORY_GROUPS = [
-  {
-    code: '01000000',
-    categories: [{ code: '01000000', prefix: '01' }],
-    label: '관광지',
+const CATEGORY_PRESENTATION = {
+  관광지: {
     icon: Landmark,
     paletteKey: '관광명소',
     color: CATEGORY_MARKER['관광명소']!.color,
   },
-  {
-    code: '02010000',
-    categories: [{ code: '02010000', prefix: '0201' }],
-    label: '음식점',
+  음식점: {
     icon: UtensilsCrossed,
     paletteKey: '음식점',
     color: CATEGORY_MARKER['음식점']!.color,
   },
-  {
-    code: '02020000',
-    categories: [{ code: '02020000', prefix: '0202' }],
-    label: '카페',
+  카페: {
     icon: Coffee,
     paletteKey: '카페',
     color: CATEGORY_MARKER['카페']!.color,
   },
-  {
-    code: '03000000',
-    categories: [{ code: '03000000', prefix: '03' }],
-    label: '숙박',
+  숙박: {
     icon: BedDouble,
     paletteKey: '숙박',
     color: CATEGORY_MARKER['숙박']!.color,
   },
-  {
-    code: '06030300',
-    categories: [
-      { code: '06030300', prefix: '060303' },
-      { code: '06030200', prefix: '060302' },
-    ],
-    label: '역',
+  역: {
     ariaLabel: '역(기차·지하철)',
     icon: TrainFront,
     paletteKey: null,
     color: 'P-10',
   },
-  {
-    code: '06050000',
-    categories: [{ code: '06050000', prefix: '0605' }],
-    label: '공항',
+  공항: {
     icon: Plane,
     paletteKey: null,
     color: 'P-10',
   },
-  {
-    code: '06040100',
-    categories: [{ code: '06040100', prefix: '060401' }],
-    label: '휴게소',
+  여객선: {
+    ariaLabel: '여객선(여객선터미널)',
+    icon: Ship,
+    paletteKey: null,
+    color: 'P-10',
+  },
+  휴게소: {
     ariaLabel: '휴게소(고속도로)',
     icon: Hamburger,
     paletteKey: null,
     color: 'P-06',
   },
-] as const satisfies ReadonlyArray<{
-  code: string;
-  categories: ReadonlyArray<{ code: string; prefix: string }>;
-  label: string;
-  ariaLabel?: string;
-  icon: LucideIcon;
-  /** `CATEGORY_MARKER` 키. 없으면(null) `color`는 Map이 그 마커에 주는 색이다. */
-  paletteKey: string | null;
-  color: string;
-}>;
+} as const satisfies Record<
+  (typeof EXPLORE_CATEGORIES)[number]['label'],
+  {
+    ariaLabel?: string;
+    icon: LucideIcon;
+    paletteKey: string | null;
+    color: string;
+  }
+>;
+
+function category(code: (typeof EXPLORE_CATEGORIES)[number]['codes'][number]) {
+  return { code, prefix: code.replace(/(?:00)+$/, '') };
+}
+
+export const EXPLORE_CATEGORY_GROUPS = EXPLORE_CATEGORIES.map(({ label, codes }) => ({
+  code: codes[0],
+  categories: [category(codes[0]), ...codes.slice(1).map(category)] as const,
+  label,
+  ...CATEGORY_PRESENTATION[label],
+}));
 
 /** 분류 칩의 키(대표 코드) — 상태 G의 원소. */
 export type ExploreCategoryGroup = (typeof EXPLORE_CATEGORY_GROUPS)[number]['code'];
@@ -192,18 +190,51 @@ export function markerTextClass(color: string | null | undefined): string {
  * 탐색 지도 칩 상태(§2.1) — kind 집합 K와 분류 집합 G 둘뿐이다. 장소가 켜져 있어도 G를 지우거나 옮겨 두지 않는다
  * (실효 분류만 비어 있다 — `exploreFilterQuery`).
  */
+export const RECOMMENDATIONS = [
+  { id: 'concierge', label: 'Concierge 추천', description: '여행 영상 속 장소와 소개 시점' },
+  { id: 'tourism100', label: '한국관광 100선', description: '2013–2026 역대 7회 선정지' },
+  { id: 'campaign', label: '국가유산 방문자 여권 1', description: '가야 문명의 길 등 10개 코스' },
+  {
+    id: 'passport2',
+    label: '국가유산 방문자 여권 2',
+    description: '근대유산의 길 · 천연동굴의 길 · 한반도 공룡의 길',
+  },
+  { id: 'lighthouse', label: '등대 스탬프투어', description: '시즌 1–6 등대와 해양 전시관' },
+  { id: 'arboretum', label: '수목원·정원 스탬프투어', description: '2026 아름다운 동행 참여 기관' },
+  {
+    id: 'heritage',
+    label: '국가유산 등록 자료',
+    description: '유적과 소장 유물 포함 · 관람 가능 여부 확인 필요',
+  },
+  { id: 'forest', label: '숲 여행', description: '산림청 휴양림과 수목원' },
+] as const;
+export type Recommendation = (typeof RECOMMENDATIONS)[number]['id'];
+
+export function recommendationIds(values: readonly unknown[]): Recommendation[] {
+  const selected = new Set(values);
+  return RECOMMENDATIONS.map((r) => r.id).filter((id) => selected.has(id));
+}
+
 export interface ExploreFilterState {
+  /** '전체' — 다른 선택과 함께 켜지지 않는다. 없고 고른 것도 없으면 장소를 조회하지 않는다. */
+  readonly all?: true;
+  readonly recommendations?: readonly Recommendation[];
   readonly kinds: ReadonlySet<ExploreKindFilter>;
   readonly groups: ReadonlySet<ExploreCategoryGroup>;
 }
 
+/** 아무것도 고르지 않음. */
 export const EMPTY_EXPLORE_FILTER: ExploreFilterState = { kinds: new Set(), groups: new Set() };
+/** 처음 상태. */
+export const ALL_EXPLORE_FILTER: ExploreFilterState = { ...EMPTY_EXPLORE_FILTER, all: true };
 
 /**
- * in-bounds 쿼리(실효 선택, 칩 순서로 고정). 둘 다 비면 서버 기본(= 전체). `categoryGroups`는 칩 키가 아니라 고른 칩들의
+ * in-bounds 쿼리(실효 선택, 칩 순서로 고정). `empty`면 조회하지 않는다. 아니면서 둘 다 비면 서버 기본(= 전체)이다. `categoryGroups`는 칩 키가 아니라 고른 칩들의
  * 분류 코드를 칩 순서·칩 안 순서로 펼친 것이다(API `category_groups` — '역' 하나가 코드 둘).
  */
 export interface ExploreFilterQuery {
+  readonly empty?: true;
+  readonly recommendations?: readonly Recommendation[];
   readonly kinds: readonly ExploreKindFilter[];
   readonly categoryGroups: readonly ExploreCategoryCode[];
 }
@@ -218,9 +249,14 @@ export const MAX_EXPLORE_QUERY_SELECTORS =
   1 +
   EXPLORE_CATEGORY_GROUPS.reduce((total, g) => total + g.categories.length, 0);
 
-/** '전체' — 아무 kind·분류도 고르지 않은 상태. '전체' 칩은 이때만 눌린다. */
+/** 아무것도 고르지 않은 상태('전체'도 아니다) — 장소를 조회하지도 그리지도 않는다. */
 export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
-  return state.kinds.size === 0 && state.groups.size === 0;
+  return (
+    !state.all &&
+    state.kinds.size === 0 &&
+    state.groups.size === 0 &&
+    !state.recommendations?.length
+  );
 }
 
 /** 장소가 켜져 있으면 분류 칩은 "장소에 포함" 상태다(토글할 수 없다, 고른 분류는 눌린 채 남는다). */
@@ -229,28 +265,30 @@ export function isCategoryGroupIncluded(state: ExploreFilterState): boolean {
 }
 
 /**
- * 상태 → 실효 쿼리. 장소가 켜져 있으면 분류는 보내지 않고(장소가 모든 분류를 포함한다), kind 4개가 모두 켜져 있으면 kind를
+ * 상태 → 실효 쿼리. 고른 것이 없으면 `empty`다. 장소가 켜져 있으면 분류는 보내지 않고(장소가 모든 분류를 포함한다), kind 4개가 모두 켜져 있으면 kind를
  * 생략한다(= 서버 기본). 그 경우 장소도 켜져 있으므로 분류도 없다 — 쿼리가 '전체'와 같다.
  */
 export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuery {
+  if (isExploreFilterEmpty(state)) return { empty: true, kinds: [], categoryGroups: [] };
   const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => state.kinds.has(kind));
-  const categoryGroups = isCategoryGroupIncluded(state)
-    ? []
-    : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code)).flatMap((g) =>
-        g.categories.map((c) => c.code),
-      );
+  const categoryGroups = exploreCategoryCodes(isCategoryGroupIncluded(state), ({ codes }) =>
+    state.groups.has(codes[0]),
+  );
   return {
     kinds: kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds,
     categoryGroups,
+    ...(state.recommendations?.length ? { recommendations: state.recommendations } : {}),
   };
 }
 
 /** 쿼리 비교·캐시 키 조각. kind와 분류를 구분해 같은 값이 다른 뜻으로 겹치지 않게 한다. */
 export function exploreFilterQueryKey(query: ExploreFilterQuery): string {
-  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}`;
+  if (query.empty) return 'none';
+  const sources = query.recommendations?.length ? '|r=' + query.recommendations.join(',') : '';
+  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}${sources}`;
 }
 
-/** kind 칩 하나를 누름 — K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
+/** kind 칩 하나를 누름 — '전체'를 풀고 K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
 export function toggleExploreKind(
   state: ExploreFilterState,
   kind: ExploreKindFilter,
@@ -262,7 +300,7 @@ export function toggleExploreKind(
 }
 
 /**
- * 분류 칩 하나를 누름 — 장소가 꺼져 있으면 G에서 토글한다. 장소가 켜져 있으면 **같은 상태 객체**를 돌려준다(죽은 탭 —
+ * 분류 칩 하나를 누름 — 장소가 꺼져 있으면 '전체'를 풀고 G에서 토글한다. 장소가 켜져 있으면 **같은 상태 객체**를 돌려준다(죽은 탭 —
  * 호출자가 보이는 안내를 낸다).
  */
 export function toggleExploreGroup(
@@ -273,25 +311,19 @@ export function toggleExploreGroup(
   const groups = new Set(state.groups);
   if (groups.has(group)) groups.delete(group);
   else groups.add(group);
-  return { kinds: state.kinds, groups };
+  return { kinds: state.kinds, groups, recommendations: state.recommendations };
 }
 
 /** 두 상태가 같은 칩 모양인지. */
 export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState): boolean {
   const same = <T>(x: ReadonlySet<T>, y: ReadonlySet<T>) =>
     x.size === y.size && [...x].every((v) => y.has(v));
-  return same(a.kinds, b.kinds) && same(a.groups, b.groups);
-}
-
-/** 빈 결과 문구에 쓰는 실효 선택 이름("축제·행사, 공지, 음식점") — 칩 순서. */
-export function exploreFilterLabels(state: ExploreFilterState): string {
-  const included = isCategoryGroupIncluded(state);
-  return [
-    ...EXPLORE_KIND_FILTERS.filter((f) => state.kinds.has(f.kind)).map((f) => f.label),
-    ...(included ? [] : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code))).map(
-      (g) => g.label,
-    ),
-  ].join(', ');
+  return (
+    a.all === b.all &&
+    same(a.kinds, b.kinds) &&
+    same(a.groups, b.groups) &&
+    (a.recommendations ?? []).join() === (b.recommendations ?? []).join()
+  );
 }
 
 /** 분류 칩 라벨(칩 순서, 가운뎃점으로 잇는다) — 장소 칩 토글 알림에 쓴다. */
@@ -314,6 +346,7 @@ export function explorePointMatchesQuery(
   point: { featureKind?: string | null; category?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
+  if (query.empty || query.recommendations?.length) return false;
   if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
   const kind = point.featureKind ?? null;
   if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;

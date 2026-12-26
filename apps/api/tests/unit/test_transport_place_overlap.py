@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from kortravelcommon.feature.markers import HIGHWAY_INCIDENT
+
 from app.schemas.feature import FeatureSummary
 from app.services.transport_place_overlap import (
     is_transport_layer_feature,
@@ -45,6 +47,18 @@ def test_traffic_notice_needs_both_category_and_roadblock_icon() -> None:
     assert not is_transport_layer_feature(forest)
     # 퇴역한 주유소 가격 feature(kind=price)도 같은 카테고리라 뺀다 — 남아 있어도 중복되지 않게.
     assert is_transport_layer_feature(_summary(kind="price", category="06020000"))
+
+
+def test_incident_projection_and_historical_alias_share_overlap_rule() -> None:
+    fields = HIGHWAY_INCIDENT.fields("2026.10.02::09:00:01::0010::부산방향::서울ic::03")
+    current = _summary(**fields)
+    legacy = _summary(**(fields | {"feature_id": "legacy-incident", "marker_color": "P-07"}))
+    other_kind = _summary(**(fields | {"kind": "place"}))
+    other_category = _summary(**(fields | {"category": "01070100"}))
+
+    assert without_transport_layer_features(
+        [current, other_kind, legacy, other_category], requested_category=None
+    ) == [other_kind, other_category]
 
 
 def test_filter_keeps_order_and_honours_explicit_fuel_category() -> None:

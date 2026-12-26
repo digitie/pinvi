@@ -45,7 +45,7 @@ async function expectHomeRendered(page: Page): Promise<void> {
   for (const id of ['home-stat-trips', 'home-stat-days', 'home-stat-places', 'home-stat-regions']) {
     await expect(page.getByTestId(id)).toContainText(/\d/);
   }
-  await expect(page.getByTestId('home-stat-regions')).toContainText('/17');
+  await expect(page.getByTestId('home-stat-regions')).toContainText('/16');
 }
 
 test.describe('CORE personal home', () => {

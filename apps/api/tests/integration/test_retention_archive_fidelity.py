@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import text
 
 from app.services.admin_retention import _ARCHIVE_LOCATION_SQL
+from tests.integration._admin_web import add_admin_account
 from tests.integration._retention_helpers import retention_execute
 
 pytestmark = pytest.mark.asyncio
@@ -151,7 +152,7 @@ async def test_archived_row_keeps_the_coordinate_source(session_factory):  # typ
             {
                 "run_id": run_id,
                 "reason": "T-332 archive fidelity test",
-                "actor": user_id,
+                "actor": await add_admin_account(db, roles=("cpo",)),
             },
         )
         await db.execute(
@@ -177,7 +178,8 @@ async def test_archived_row_keeps_the_coordinate_source(session_factory):  # typ
     assert archived[0]["coord_source"] == "device"
 
     # 사본만으로 원래 해시를 재현할 수 있어야 한다 — 그게 아카이브가 증거인 이유다.
-    from app.services.hash_chain import compute_content_hash
+    from kortravelcommon.hash_chain import compute_content_hash
+
     from app.services.location_audit import location_log_payload
 
     a = archived[0]
@@ -296,7 +298,11 @@ async def _seed_archived_row(session_factory) -> int:  # type: ignore[no-untyped
                 "(run_id, status, mode, access_reason, actor_user_id) "
                 "VALUES (:run_id, 'completed', 'execute', :reason, :actor)"
             ),
-            {"run_id": run_id, "reason": "T-336 append-only test", "actor": user_id},
+            {
+                "run_id": run_id,
+                "reason": "T-336 append-only test",
+                "actor": await add_admin_account(db, roles=("cpo",)),
+            },
         )
         await db.execute(
             _ARCHIVE_LOCATION_SQL,
@@ -367,7 +373,11 @@ async def test_chain_survives_archiving_the_older_rows(
                 "(run_id, status, mode, access_reason, actor_user_id) "
                 "VALUES (:run_id, 'completed', 'execute', :reason, :actor)"
             ),
-            {"run_id": run_id, "reason": "T-335 bridge test", "actor": uuid.UUID(subject_id)},
+            {
+                "run_id": run_id,
+                "reason": "T-335 bridge test",
+                "actor": await add_admin_account(db, roles=("cpo",)),
+            },
         )
         await db.execute(_ARCHIVE_LOCATION_SQL, {"run_id": run_id, "archive_cutoff": cutoff})
         await db.execute(
@@ -403,8 +413,9 @@ async def test_append_after_full_archive_keeps_the_chain_linked(session_factory)
     from datetime import UTC, datetime, timedelta
     from decimal import Decimal
 
+    from kortravelcommon.hash_chain import GENESIS_HASH
+
     from app.models.user import User
-    from app.services.hash_chain import GENESIS_HASH
     from app.services.location_audit import append_location_log
 
     async with session_factory() as db:
@@ -437,7 +448,11 @@ async def test_append_after_full_archive_keeps_the_chain_linked(session_factory)
                 "(run_id, status, mode, access_reason, actor_user_id) "
                 "VALUES (:run_id, 'completed', 'execute', :reason, :actor)"
             ),
-            {"run_id": run_id, "reason": "T-335 tail test", "actor": user_id},
+            {
+                "run_id": run_id,
+                "reason": "T-335 tail test",
+                "actor": await add_admin_account(db, roles=("cpo",)),
+            },
         )
         await db.execute(
             _ARCHIVE_LOCATION_SQL,

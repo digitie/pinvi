@@ -3,13 +3,12 @@
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import type { ExploreMapPoint } from '@/lib/exploreMapPoints';
-import { markerZIndex } from '@/lib/markerStacking';
-
-/** 여행 지도 장소 마커(`TripMapView` TRIP_MAP_MARKER_SIZE/ICON_SIZE)와 같은 원·아이콘 크기. */
-export const EXPLORE_MARKER_SIZE = 22;
-export const EXPLORE_ICON_SIZE = 13;
-/** live e2e가 탐색 지도 장소 마커를 찾는 class(여행 지도의 `trip-map-marker`에 대응). */
-export const EXPLORE_MARKER_CLASS = 'explore-map-marker';
+import {
+  EXPLORE_ICON_SIZE,
+  EXPLORE_MARKER_CLASS,
+  EXPLORE_MARKER_SIZE,
+  markerZIndex,
+} from '@/lib/markerStacking';
 
 /**
  * 탐색 지도 장소 마커 — 여행 지도 장소 마커와 **같은 컴포넌트**(`CirclePlaceMarker`)로 같은 모양을 그린다:
@@ -26,9 +25,14 @@ export function ExploreFeatureMarker({
   point,
   selected,
   onSelect,
+  label,
+  hideLabel = false,
 }: {
   point: ExploreMapPoint;
   selected: boolean;
+  label?: string;
+  /** 이름표만 숨긴다(겹칠 때). 접근 이름은 남는다. */
+  hideLabel?: boolean;
   onSelect: (point: ExploreMapPoint) => void;
 }) {
   return (
@@ -37,11 +41,11 @@ export function ExploreFeatureMarker({
       icon={<MakiIcon icon={point.icon} size={EXPLORE_ICON_SIZE} />}
       color={point.color}
       size={EXPLORE_MARKER_SIZE}
-      label={point.title}
+      label={hideLabel ? undefined : (label ?? point.title)}
       className={EXPLORE_MARKER_CLASS}
       selected={selected}
       zIndex={markerZIndex(selected)}
-      ariaLabel={point.title}
+      ariaLabel={label ?? point.title}
       interactionId={'feature:' + point.featureId}
       onClick={() => onSelect(point)}
     />

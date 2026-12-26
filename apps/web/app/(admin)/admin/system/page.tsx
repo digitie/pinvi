@@ -1,213 +1,70 @@
 'use client';
 
-import { VirtualTable } from '@kor-travel/ui/virtual-table';
-
-import { AdminPage, Section } from '@/components/admin/AdminPage';
-import { apiClient } from '@/lib/api';
-import { ApiError, adminApi } from '@pinvi/api-client';
-import type { AdminSystemDetail, AdminSystemServiceStatus } from '@pinvi/schemas';
+import { ApiCheckSection, SettingsSection, SettingsWorkspace } from '@kor-travel/ui/settings';
 import { useEffect, useState } from 'react';
+import { adminOpsSession } from '@/lib/admin-ops-session';
+import { BarChart3 } from 'lucide-react';
+import { z } from 'zod';
+import { canReadOps, useAdminIdentity } from '@/lib/admin-identity';
+import { apiClient } from '@/lib/admin-api';
+import { AdminPage } from '@/components/admin/AdminPage';
+import { DependencyHealth, SystemResources } from '@/components/admin/OpsSystemPanels';
 
-const displayFormatter1 = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-const statusMeta: Record<
-  AdminSystemServiceStatus['status'],
-  { label: string; className: string; dotClassName: string }
-> = {
-  ok: {
-    label: '정상',
-    className: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    dotClassName: 'bg-emerald-500',
-  },
-  degraded: {
-    label: '주의',
-    className: 'border-amber-200 bg-amber-50 text-amber-800',
-    dotClassName: 'bg-amber-500',
-  },
-  down: {
-    label: '중단',
-    className: 'border-red-200 bg-red-50 text-red-800',
-    dotClassName: 'bg-red-500',
-  },
-  unknown: {
-    label: '미확인',
-    className: 'border-hairline bg-surface-soft text-muted',
-    dotClassName: 'bg-muted',
-  },
-};
-
-const formatLatency = (value: number | null | undefined) =>
-  value === null || value === undefined ? '—' : `${value} ms`;
-const formatDateTime = (value: string | undefined) =>
-  value ? displayFormatter1.format(new Date(value)) : '—';
-
-function StatusBadge({ status }: { status: AdminSystemServiceStatus['status'] }) {
-  const meta = statusMeta[status];
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-sm border px-2 py-1 text-xs font-semibold ${meta.className}`}
-    >
-      <span className={`h-2 w-2 rounded-full ${meta.dotClassName}`} />
-      {meta.label}
-    </span>
-  );
-}
-
-function DependencyCard({ service }: { service: AdminSystemServiceStatus }) {
-  return (
-    <div
-      className="rounded-sm border border-hairline bg-canvas p-4"
-      data-testid={`admin-system-dependency-${service.key}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-ink">{service.label}</p>
-          <p className="mt-1 text-xs text-muted">{service.message ?? '상태 정보 없음'}</p>
-        </div>
-        <StatusBadge status={service.status} />
-      </div>
-      <p className="mt-3 text-xs text-muted">latency {formatLatency(service.latency_ms)}</p>
-    </div>
-  );
-}
-
+// 공용 운영 콘솔 화면(common ops-console-parity §2.5): 의존 API·Docker 수집 상태는 `{ops}/dependencies` +
+// `DependencyHealthList`, 컨테이너 표는 `{ops}/resources`(Prometheus 표본 + Docker 메타데이터) + `ResourceBoard`.
 export default function AdminSystemPage() {
-  const [detail, setDetail] = useState<AdminSystemDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const admin = adminApi(apiClient);
-    admin
-      .getSystemDetail()
-      .then((result) => {
-        if (cancelled) return;
-        setDetail(result);
-        setError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof ApiError ? err.message : '시스템 상태를 불러오지 못했습니다.');
-      })
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const dependencies = detail?.dependencies ?? [];
-  const docker = detail?.docker ?? {
-    key: 'docker',
-    label: 'Docker',
-    status: 'unknown' as const,
-    message: loading ? '확인 중' : '상태 정보 없음',
-    latency_ms: null,
-  };
-  const containers = detail?.containers ?? [];
-
+  const { query, identity, roles } = useAdminIdentity();
+  const [epoch, setEpoch] = useState(0);
+  // 같은 계정으로 복귀해도 무효화 전 점검 결과와 요청은 이어받지 않는다.
+  useEffect(() => adminOpsSession.subscribe(() => setEpoch((value) => value + 1)), []);
+  const sessionKey =
+    query.isSuccess && identity?.user_id && canReadOps(roles)
+      ? JSON.stringify([identity.user_id, roles.roles, epoch])
+      : null;
   return (
-    <AdminPage title="시스템" description="Docker container와 의존 API 상태">
-      {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
-
-      <Section title="의존 API">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {dependencies.map((service) => (
-            <DependencyCard key={service.key} service={service} />
-          ))}
-          {!loading && dependencies.length === 0 && (
-            <p className="rounded-sm border border-hairline bg-canvas p-4 text-sm text-muted">
-              의존 API 상태 없음
-            </p>
-          )}
-        </div>
-      </Section>
-
-      <Section title="Docker">
-        <div
-          className="rounded-sm border border-hairline bg-canvas p-4"
-          data-testid="admin-system-docker"
+    <AdminPage
+      title="시스템 상태"
+      description="의존 API·Docker 수집 상태와 컨테이너 자원"
+      actions={
+        // Grafana를 끼워 넣는 주소에만 CSP `frame-src`가 붙으므로 문서를 새로 연다.
+        // react-doctor-disable-next-line react-doctor/nextjs-no-a-element
+        <a
+          href="/admin/grafana"
+          className="inline-flex h-11 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-ink">{docker.label}</p>
-              <p className="mt-1 text-xs text-muted">{docker.message ?? '상태 정보 없음'}</p>
-            </div>
-            <StatusBadge status={docker.status} />
-          </div>
-          <p className="mt-3 text-xs text-muted">
-            latency {formatLatency(docker.latency_ms)} / 갱신 {formatDateTime(detail?.generated_at)}
-          </p>
-        </div>
-
-        <div className="mt-3 overflow-x-auto rounded-sm border border-hairline bg-canvas">
-          <VirtualTable
-            data={containers}
-            columns={[
-              {
-                id: 'c0',
-                header: 'id',
-                cell: ({ row: { original: container } }) => <>{container.container_id || '—'}</>,
-                enableSorting: false,
-              },
-              {
-                id: 'c1',
-                header: 'container',
-                cell: ({ row: { original: container } }) => (
-                  <>
-                    <p className="font-medium text-ink">{container.name}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {container.compose_service ?? 'service 미지정'}
-                    </p>
-                  </>
-                ),
-                enableSorting: false,
-              },
-              {
-                id: 'c2',
-                header: 'image',
-                cell: ({ row: { original: container } }) => <>{container.image || '—'}</>,
-                enableSorting: false,
-              },
-              {
-                id: 'c3',
-                header: 'state',
-                cell: ({ row: { original: container } }) => (
-                  <>
-                    <span className="rounded-sm bg-surface-soft px-2 py-1 text-xs font-semibold text-ink">
-                      {container.state}
-                    </span>
-                  </>
-                ),
-                enableSorting: false,
-              },
-              {
-                id: 'c4',
-                header: 'health',
-                cell: ({ row: { original: container } }) => <>{container.health ?? '—'}</>,
-                enableSorting: false,
-              },
-              {
-                id: 'c5',
-                header: 'status',
-                cell: ({ row: { original: container } }) => <>{container.status}</>,
-                enableSorting: false,
-              },
-            ]}
-            getRowId={(container) => container.container_id || container.name}
-            rowTestId={(container) => 'admin-system-container-' + container.name}
-            tableTestId="admin-system-containers"
-            isLoading={loading}
-            emptyMessage="container 상태 없음"
-          />
-        </div>
-      </Section>
+          <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          Grafana 열기
+        </a>
+      }
+    >
+      <SettingsWorkspace
+        sections={{
+          checks: sessionKey ? (
+            <ApiCheckSection
+              sessionKey={sessionKey}
+              checks={[{ id: 'database', label: 'Pinvi 데이터베이스' }]}
+              run={(id, signal) =>
+                apiClient.request('/admin/api-checks/' + id, {
+                  method: 'POST',
+                  signal,
+                  schema: z.object({
+                    id: z.string(),
+                    status: z.enum(['ok', 'failed', 'timeout', 'unconfigured']),
+                    elapsed_ms: z.number(),
+                  }),
+                })
+              }
+            />
+          ) : null,
+        }}
+      >
+        <SettingsSection title="의존 API">
+          <DependencyHealth />
+        </SettingsSection>
+        <SettingsSection title="컨테이너·자원">
+          <SystemResources />
+        </SettingsSection>
+      </SettingsWorkspace>
     </AdminPage>
   );
 }

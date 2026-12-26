@@ -11,13 +11,12 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 
 from app.api.v1 import telegram_targets
-from app.api.v1.admin import system
 from app.core.config import settings
 from app.services import (
-    admin_etl,
     cache_target_sync_worker,
     feature_reference_reconciliation_worker,
     oauth_google,
+    ops_system,
     telegram_notify,
 )
 from tests.ops_console_fixtures import install_call_writer
@@ -31,16 +30,27 @@ CASES = (
     "cache_consumer",
     "system_tcp",
     "system_uds",
-    "dagster",
 )
 FIXTURE_BOT = "123456:fixturePRIVATEabcdefghijklmnop"
 
 
 class FakeProbeDb:
-    """`_probe_db`가 부르는 `execute`만 가진 DB 세션 대역(관측 기록은 `call_sink` writer가 받는다)."""
+    """`ops_system.probe_db`가 부르는 `connect()`·`execute`만 가진 DB 엔진 대역(관측 기록은 `call_sink` writer가 받는다)."""
 
     async def execute(self, _statement, *_args, **_kwargs):
         return None
+
+    def connect(self):
+        db = self
+
+        class _Conn:
+            async def __aenter__(self):
+                return db
+
+            async def __aexit__(self, *_exc):
+                return False
+
+        return _Conn()
 
 
 class Scenario:
@@ -90,8 +100,7 @@ class Scenario:
             payload = []
         else:
             payload = {}
-        # HTTP transport 성공/실패와 probe 도메인 상태를 섞지 않는다.
-        return httpx.Response(503 if self.case == "dagster" else 200, json=payload)
+        return httpx.Response(200, json=payload)
 
 
 def install_transport(monkeypatch, scenario, writer):
@@ -194,10 +203,9 @@ async def exercise(monkeypatch, tmp_path, case):
                 "/fixture?key=fixture-private",
             )
     if case == "system_tcp":
-        return await system._probe_dependency_services(FakeProbeDb())
-    if case == "system_uds":
-        socket = tmp_path / "fixture-docker.sock"
-        socket.touch()
-        monkeypatch.setattr(settings, "pinvi_docker_socket_path", str(socket))
-        return await system._collect_docker_status()
-    return await admin_etl._probe_pinvi_dagster()
+        return await ops_system.probe_dependencies(FakeProbeDb())
+    assert case == "system_uds", case
+    socket = tmp_path / "fixture-docker.sock"
+    socket.touch()
+    monkeypatch.setattr(settings, "pinvi_docker_socket_path", str(socket))
+    return await ops_system.collect_docker()

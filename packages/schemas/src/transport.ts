@@ -3,9 +3,9 @@ import { BBoxSchema } from './feature';
 import { Iso8601Schema } from './common';
 
 /**
- * 지도 transport 레이어 — Map `/v1/service/transport/*` 투영 (ADR-076).
+ * 지도 transport 레이어 — Transport `/v1/service/transport/*` 투영 (ADR-076).
  *
- * feature가 아니다. `feature_id`는 Map `make_feature_id` 값이라 POI·feature 상세가 쓰는 Map PG
+ * feature가 아니다. `feature_id`는 기존 `make_feature_id` 값이라 POI·feature 상세가 쓰는 Map PG
  * feature UUID와 다른 이름공간이다 — `featureApi`·POI 추가로 흘려보내지 않는다(ADR-076 D7).
  */
 export const TransportLayerSchema = z.enum([
@@ -113,6 +113,7 @@ export const RestAreaFuelPriceListSchema = z.preprocess(
 export const RestAreaItemSchema = z.object({
   ...ItemBase,
   layer: z.literal('rest_area'),
+  facility_type: z.literal('service_area').optional(),
   name: z.string(),
   address: TransportAddressSchema,
   route_name: optionalText,
@@ -215,10 +216,10 @@ export const RestAreaMenuItemSchema = z.object({
 export type RestAreaMenuItem = z.infer<typeof RestAreaMenuItemSchema>;
 
 /**
- * 휴게소 먹거리 요약 — 한국도로공사 원천 데이터(LLM 요약 아님). 주유소 상세에서는 같은 방향 휴게소의
+ * 휴게소 먹거리 요약과 방향별 추천 메뉴명. 주유소 상세에서는 같은 방향 휴게소의
  * 값이고 `paired_distance_m`이 채워진다.
  */
-export const RestAreaFoodSchema = z.object({
+const RestAreaFoodFields = z.object({
   rest_area_name: z.string(),
   std_rest_code: z.string(),
   route_name: optionalText,
@@ -226,12 +227,84 @@ export const RestAreaFoodSchema = z.object({
   price_min: z.number().int().nullable().optional(),
   price_median: z.number().int().nullable().optional(),
   price_max: z.number().int().nullable().optional(),
+  menus: z.array(RestAreaMenuItemSchema).optional(),
+  // 기존 응답과 직접 구성한 객체도 허용한다. 파싱하면 누락된 추천 목록은 빈 배열이 된다.
+  menu_recommendations: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        matched: z.boolean(),
+      }),
+    )
+    .max(3)
+    .optional(),
+  recommended_menus: z.array(z.string()).max(3).default([]).optional(),
   featured: z.array(RestAreaMenuItemSchema).default([]),
   seasonal: z.array(RestAreaMenuItemSchema).default([]),
   menu_updated_on: optionalText,
   source_collected_at: Iso8601Schema,
   attribution: z.string().default('한국도로공사'),
   paired_distance_m: z.number().nullable().optional(),
+});
+type FoodFields = z.infer<typeof RestAreaFoodFields>;
+type MenuPick = NonNullable<FoodFields['menu_recommendations']>[number];
+
+/** 0원 안내도 전체 목록에는 남는다. 이름 대조와 중복 제거에만 NFC를 사용한다. */
+function currentMenuPicks(food: FoodFields | null | undefined): MenuPick[] {
+  if (!food?.menu_count || !food.menus?.length) return [];
+  const listed = new Set<string>();
+  const available = new Map<string, string>();
+  for (const menu of food.menus) {
+    const name = menu.name.trim();
+    if (!name) continue;
+    const key = name.normalize('NFC');
+    listed.add(key);
+    if (menu.price !== 0) available.set(key, name);
+  }
+  if (!available.size) return [];
+
+  const rows =
+    food.menu_recommendations ??
+    food.recommended_menus?.map((name) => ({ name, matched: true })) ??
+    [];
+  const ranked = new Map<string, MenuPick>();
+  for (const row of rows) {
+    const name = row.name.trim();
+    const key = name.normalize('NFC');
+    if (!key || ranked.has(key)) continue;
+    if (row.matched) {
+      const official = available.get(key);
+      if (!official) continue;
+      ranked.set(key, { name: official, matched: true });
+    } else if (!listed.has(key)) {
+      ranked.set(key, { name, matched: false });
+    }
+    if (ranked.size === 3) break;
+  }
+  return [...ranked.values()];
+}
+
+/** 같은 방향의 현재 판매 목록만 사용한다. 도로공사 추천 태그와 AI 추천 순서는 독립적이다. */
+export function getRecommendedMenuNames(food: FoodFields | null | undefined): string[] {
+  return currentMenuPicks(food)
+    .filter((item) => item.matched)
+    .map((item) => item.name);
+}
+
+/** 판매 목록에서 사라진 기존 추천을 미확인 추천으로 바꾸지 않는다. */
+export function getUnmatchedMenuNames(food: FoodFields | null | undefined): string[] {
+  return currentMenuPicks(food)
+    .filter((item) => !item.matched)
+    .map((item) => item.name);
+}
+
+export const RestAreaFoodSchema = RestAreaFoodFields.overwrite((food) => {
+  const picks = currentMenuPicks(food);
+  return {
+    ...food,
+    ...(food.menu_recommendations !== undefined && { menu_recommendations: picks }),
+    recommended_menus: picks.filter((item) => item.matched).map((item) => item.name),
+  };
 });
 export type RestAreaFood = z.infer<typeof RestAreaFoodSchema>;
 
@@ -246,6 +319,8 @@ export const TransportDetailResponseSchema = z.object({
    * 가격 비교 요청을 보내지 않는다.
    */
   fuel_insights_available: z.boolean().optional(),
+  /** 주유소만 — 90일 넘게 유가 자료에 나오지 않았다("운영 여부 확인 필요"). */
+  operation_unconfirmed: z.boolean().optional(),
 });
 export type TransportDetailResponse = z.infer<typeof TransportDetailResponseSchema>;
 
@@ -348,6 +423,7 @@ export type FuelPriceDistribution = z.infer<typeof FuelPriceDistributionSchema>;
 
 /** `GET /transport/fuel-stations/opinet/{station_id}/price-distribution`. */
 export const FuelStationPriceDistributionResponseSchema = z.object({
+  public_station_key: optionalText,
   station_id: z.string(),
   station: z.object({
     name: z.string(),
@@ -525,3 +601,106 @@ export const RailStationTimetableResponseSchema = z.object({
   groups: z.array(RailDestinationGroupSchema),
 });
 export type RailStationTimetableResponse = z.infer<typeof RailStationTimetableResponseSchema>;
+
+export const FerryDepartureSchema = z.object({
+  departure_time: Iso8601Schema,
+  vessel_name: optionalText,
+  /** 이름순이다. 들르는 순서가 아니다. */
+  destinations: z.array(
+    z.object({
+      port_name: z.string(),
+      /** 자료에 요금이 없으면 null(0원이 아니다). */
+      fare_krw: z.number().int().nullable(),
+    }),
+  ),
+  /** 그날 운항예보가 말한 운항 여부. `unknown`은 모른다는 뜻이고 정상 운항이 아니다. 값이 없어도 `unknown`이다. */
+  forecast_status: z.enum(['not_operating', 'operating', 'unknown']).catch('unknown'),
+  /** 결항 사유 원문. 원천이 주지 않으면 null. */
+  forecast_reason: z.string().nullable().catch(null),
+});
+export type FerryDeparture = z.infer<typeof FerryDepartureSchema>;
+
+/** `GET /transport/ferry-ports/timetable?port_key=&date=` — 하루의 계획 출발편. 결항은 그날 아침 운항예보로만 안다. */
+export const FerryTimetableResponseSchema = z.object({
+  port_key: z.string(),
+  service_date: z.string(),
+  /** `no_departures`는 그날 등록된 배가 없음, `not_collected`는 시간표를 아직 받지 못함. */
+  status: z.enum(['available', 'no_departures', 'not_collected']),
+  collected_at: Iso8601Schema.nullable(),
+  stale: z.boolean(),
+  source_name: z.string(),
+  /** 그날 운항예보를 받은 시각. 예보가 없으면 null. */
+  forecast_collected_at: Iso8601Schema.nullable().catch(null),
+  departures: z.array(FerryDepartureSchema),
+});
+export type FerryTimetableResponse = z.infer<typeof FerryTimetableResponseSchema>;
+
+export const RailStationStopSchema = z.object({
+  station_name: z.string(),
+  identity_key: optionalText,
+  /** 이 역의 장소. 없으면 이름만 보인다. */
+  place: z.object({ feature_id: z.string(), coord: TransportCoordSchema.nullable() }).nullable(),
+});
+export type RailStationStop = z.infer<typeof RailStationStopSchema>;
+
+/** 노선 순번으로 바로 옆인 역들. 노선이 갈라지면 둘 이상이고, 확인하지 못했으면 비어 있다. */
+export const RailStationNeighborSchema = z.object({
+  status: z.enum(['known', 'list_end', 'branched', 'sequence_gap', 'unverified']),
+  stops: z.array(RailStationStopSchema),
+});
+export type RailStationNeighbor = z.infer<typeof RailStationNeighborSchema>;
+
+export const RailStationRouteSchema = z.object({
+  route_code: z.string(),
+  route_name: optionalText,
+  /** 원천 순번의 앞뒤다. 상행·하행이나 열차가 가는 쪽을 뜻하지 않는다. */
+  previous: RailStationNeighborSchema,
+  next: RailStationNeighborSchema,
+});
+export type RailStationRoute = z.infer<typeof RailStationRouteSchema>;
+
+/** 값은 원문 그대로다. */
+export const RailStationAmenityItemSchema = z.object({
+  facility_name: optionalText,
+  kind: optionalText,
+  ground: optionalText,
+  floor: optionalText,
+  exit_number: optionalText,
+  location: optionalText,
+  end_ground: optionalText,
+  end_floor: optionalText,
+  end_location: optionalText,
+  direction: optionalText,
+  gate: optionalText,
+  quantity: optionalText,
+  capacity: optionalText,
+  operating_hours: optionalText,
+  fee: optionalText,
+  phone_number: optionalText,
+  /** 기준일의 운행 상태 원문. */
+  operation_status: optionalText,
+});
+export type RailStationAmenityItem = z.infer<typeof RailStationAmenityItemSchema>;
+
+export const RailStationAmenitySchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  /** `no_data`는 자료에서 이 역을 찾지 못한 것이다. 시설이 없다는 뜻이 아니다. */
+  status: z.enum(['listed', 'no_data', 'not_collected']),
+  items: z.array(RailStationAmenityItemSchema),
+  reference_date: optionalText,
+});
+export type RailStationAmenity = z.infer<typeof RailStationAmenitySchema>;
+
+/** `GET /transport/rail-stations/detail?identity_key=` — 노선 하나의 앞뒤 역과 역의 편의시설. */
+export const RailStationDetailResponseSchema = z.object({
+  identity_key: z.string(),
+  station_name: z.string(),
+  status: z.enum(['stored', 'not_collected', 'no_data', 'not_listed', 'unlinked']),
+  stale: z.boolean(),
+  collected_at: Iso8601Schema.nullable().optional(),
+  source_name: optionalText,
+  routes: z.array(RailStationRouteSchema),
+  amenities: z.array(RailStationAmenitySchema),
+});
+export type RailStationDetailResponse = z.infer<typeof RailStationDetailResponseSchema>;

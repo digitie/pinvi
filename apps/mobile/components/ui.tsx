@@ -1,6 +1,7 @@
 import { forwardRef, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -101,6 +102,7 @@ export function Button({
   variant = 'primary',
   disabled = false,
   loading = false,
+  selected,
   className,
 }: {
   label: string;
@@ -108,13 +110,15 @@ export function Button({
   variant?: ButtonVariant;
   disabled?: boolean;
   loading?: boolean;
+  selected?: boolean;
   className?: string;
 }) {
   const isOff = disabled || loading;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: isOff, busy: loading }}
+      aria-pressed={Platform.OS === 'web' ? selected : undefined}
+      accessibilityState={{ disabled: isOff, busy: loading, selected }}
       disabled={isOff}
       onPress={onPress}
       className={`min-h-12 flex-row items-center justify-center rounded-md px-4 py-3 ${BUTTON_BG[variant]} ${isOff ? 'opacity-50' : 'active:opacity-80'} ${className ?? ''}`}
@@ -139,6 +143,7 @@ export const Field = forwardRef<FieldHandle, TextInputProps & { label: string; e
         <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
         <TextInput
           ref={ref}
+          accessibilityLabel={label}
           placeholderTextColor={colors['muted-soft']}
           className={`min-h-12 rounded-md border bg-canvas px-3 py-3 text-base text-ink ${error ? 'border-error-text' : 'border-hairline'} ${className ?? ''}`}
           {...props}

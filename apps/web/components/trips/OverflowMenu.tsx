@@ -1,6 +1,7 @@
 'use client';
 
-import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { BackPopover } from '@/components/ui/BackPopover';
+import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { MoreHorizontal } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -21,6 +22,8 @@ export interface OverflowMenuProps {
   /** 열림/닫힘을 알린다 — 메뉴 안 임시 상태(삭제 확인 등)를 닫을 때 지우는 데 쓴다. */
   onOpenChange?: (open: boolean) => void;
   triggerClassName?: string;
+  /** "⋯" 아래에 붙는 작은 표시(파일 수). */
+  mark?: ReactNode;
   testId?: string;
 }
 
@@ -33,6 +36,7 @@ export function OverflowMenu({
   children,
   onOpenChange,
   triggerClassName,
+  mark,
   testId,
 }: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
@@ -64,7 +68,7 @@ export function OverflowMenu({
     [changeOpen],
   );
   return (
-    <Popover open={open} onOpenChange={changeOpen}>
+    <BackPopover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
           ref={triggerRef}
@@ -78,6 +82,7 @@ export function OverflowMenu({
           data-testid={testId}
         >
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          {mark}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -85,10 +90,10 @@ export function OverflowMenu({
         sideOffset={4}
         collisionPadding={12}
         aria-label={label}
-        className="z-overlay flex w-48 flex-col gap-0 rounded-sm border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
+        className="z-overlay flex w-48 flex-col gap-0 rounded-md border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
       >
         {children({ close, closeThen })}
       </PopoverContent>
-    </Popover>
+    </BackPopover>
   );
 }

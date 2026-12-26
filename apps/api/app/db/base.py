@@ -26,6 +26,7 @@ class Base(DeclarativeBase):
 # 모델 import — Alembic autogenerate에 필요.
 # (각 모듈이 Base를 상속하면 metadata에 자동 등록됨)
 from app.models import (  # noqa: E402,F401
+    admin_account,
     attachment,
     audit,
     cache_target_sync,
@@ -45,6 +46,7 @@ from app.models import (  # noqa: E402,F401
     oauth_identity,
     poi,
     poi_place_detail,
+    poi_research,
     rate_limit,
     security,
     session,

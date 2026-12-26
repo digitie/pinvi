@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -91,283 +92,6 @@ const providerScopeRollup = {
 
 const etlSummary = {
   generated_at: '2026-06-12T00:03:00+09:00',
-  pinvi: {
-    status: 'ok',
-    message: 'Dagster server_info/live snapshot 정상',
-    latency_ms: 10,
-    checked_at: '2026-06-12T00:03:00+09:00',
-    dagster_version: '1.13.11',
-    dagster_webserver_version: '1.13.11',
-    dagster_graphql_version: '1.13.11',
-    repository_count: 1,
-    job_count: 4,
-    asset_count: 5,
-    schedule_count: 4,
-    sensor_count: 0,
-    repositories: [
-      {
-        name: '__repository__',
-        location_name: 'pinvi.etl.definitions',
-        jobs: [
-          { name: 'kasi_special_days_job', is_job: true },
-          { name: 'pinvi_outbox_watch_job', is_job: true },
-          { name: 'pinvi_pii_retention_job', is_job: true },
-          { name: 'pinvi_location_log_archive_job', is_job: true },
-        ],
-        schedules: [
-          {
-            name: 'kasi_special_days_job_schedule',
-            job_name: 'kasi_special_days_job',
-            cron_schedule: '30 3 * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_outbox_watch_schedule',
-            job_name: 'pinvi_outbox_watch_job',
-            cron_schedule: '*/15 * * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_pii_retention_schedule',
-            job_name: 'pinvi_pii_retention_job',
-            cron_schedule: '15 4 * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_location_log_archive_schedule',
-            job_name: 'pinvi_location_log_archive_job',
-            cron_schedule: '30 4 * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-        ],
-        sensors: [],
-        asset_count: 5,
-        asset_groups: ['pinvi_email', 'pinvi_kasi', 'pinvi_retention', 'pinvi_telegram'],
-      },
-    ],
-    recent_runs: [
-      {
-        run_id: 'pinvi-run-1',
-        status: 'SUCCESS',
-        job_name: 'pinvi_outbox_watch_job',
-        start_time: 1781190000,
-        end_time: 1781190010,
-        update_time: 1781190010,
-        tags: {},
-      },
-    ],
-    assets: [
-      {
-        key: 'pinvi_kasi_special_days',
-        group_name: 'pinvi_kasi',
-        description: 'KASI 특일·공휴일 기준 데이터',
-      },
-      {
-        key: 'pinvi_email_outbox',
-        group_name: 'pinvi_email',
-        description: 'email_queue 상태',
-      },
-      {
-        key: 'pinvi_telegram_system_outbox',
-        group_name: 'pinvi_telegram',
-        description: 'telegram_system_notification_outbox 상태',
-      },
-      {
-        key: 'pinvi_pii_retention',
-        group_name: 'pinvi_retention',
-        description: 'PII 보존 기간 만료 후보 dry-run',
-      },
-      {
-        key: 'pinvi_location_log_archive',
-        group_name: 'pinvi_retention',
-        description: 'location_access_log archive 후보 dry-run',
-      },
-    ],
-    jobs: [
-      {
-        name: 'kasi_special_days_job',
-        trigger: 'schedule',
-        description: '매일 KST 03:30 KASI 특일 데이터를 갱신합니다.',
-        asset_keys: ['pinvi_kasi_special_days'],
-      },
-      {
-        name: 'pinvi_outbox_watch_job',
-        trigger: 'schedule',
-        description: '15분마다 email_queue와 Telegram system outbox 상태를 한 run에서 점검합니다.',
-        asset_keys: ['pinvi_email_outbox', 'pinvi_telegram_system_outbox'],
-      },
-      {
-        name: 'pinvi_pii_retention_job',
-        trigger: 'schedule',
-        description: '매일 KST 04:15 PII 보존 기간 만료 후보를 dry-run으로 점검합니다.',
-        asset_keys: ['pinvi_pii_retention'],
-      },
-      {
-        name: 'pinvi_location_log_archive_job',
-        trigger: 'schedule',
-        description: '매일 KST 04:30 위치 접근 로그 archive 후보와 chain bridge 상태를 점검합니다.',
-        asset_keys: ['pinvi_location_log_archive'],
-      },
-    ],
-    schedules: [
-      {
-        name: 'kasi_special_days_job_schedule',
-        job_name: 'kasi_special_days_job',
-        cron_schedule: '30 3 * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_outbox_watch_schedule',
-        job_name: 'pinvi_outbox_watch_job',
-        cron_schedule: '*/15 * * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_pii_retention_schedule',
-        job_name: 'pinvi_pii_retention_job',
-        cron_schedule: '15 4 * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_location_log_archive_schedule',
-        job_name: 'pinvi_location_log_archive_job',
-        cron_schedule: '30 4 * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-    ],
-    sensors: [],
-    email_outbox: {
-      total: 4,
-      pending_total: 2,
-      pending_due: 1,
-      pending_backoff: 1,
-      stuck_pending: 1,
-      failed: 1,
-      bounced: 1,
-      complained: 0,
-      retry_exhausted: 1,
-      oldest_pending_scheduled_at: '2026-06-12T00:00:00+09:00',
-      stuck_threshold_minutes: 15,
-      max_attempts: 5,
-      template_window_hours: 24,
-      template_stats: [
-        {
-          template: 'verify_email',
-          total: 3,
-          pending: 2,
-          sent: 0,
-          delivered: 0,
-          failed: 1,
-          bounced: 0,
-          complained: 0,
-          failure_count: 1,
-          failure_rate: 0.3333,
-        },
-        {
-          template: 'trip_invite',
-          total: 1,
-          pending: 0,
-          sent: 0,
-          delivered: 0,
-          failed: 0,
-          bounced: 1,
-          complained: 0,
-          failure_count: 1,
-          failure_rate: 1,
-        },
-      ],
-    },
-    telegram_outbox: {
-      total: 5,
-      pending_total: 2,
-      pending_due: 1,
-      pending_backoff: 1,
-      stuck_pending: 1,
-      sent: 1,
-      skipped: 1,
-      failed: 1,
-      retry_exhausted: 2,
-      oldest_pending_scheduled_at: '2026-06-12T00:00:00+09:00',
-      stuck_threshold_minutes: 15,
-      max_attempts: 5,
-      category_window_hours: 24,
-      category_stats: [
-        {
-          category: 'trip_created',
-          total: 3,
-          pending: 1,
-          sent: 0,
-          skipped: 1,
-          failed: 1,
-          retry_exhausted: 2,
-          retry_exhausted_rate: 0.6667,
-        },
-        {
-          category: 'companion_invited',
-          total: 2,
-          pending: 1,
-          sent: 1,
-          skipped: 0,
-          failed: 0,
-          retry_exhausted: 0,
-          retry_exhausted_rate: 0,
-        },
-      ],
-    },
-    pii_retention: {
-      dry_run: true,
-      generated_at: '2026-06-12T00:03:00+09:00',
-      user_pii_cutoff: '2026-05-13T00:03:00+09:00',
-      session_cutoff: '2026-05-13T00:03:00+09:00',
-      user_pii_grace_days: 30,
-      session_grace_days: 30,
-      total_candidates: 10,
-      deleted_user_pii_candidates: 2,
-      deleted_user_oauth_identity_candidates: 1,
-      excluded_privileged_deleted_users: 1,
-      expired_signup_verifications: 2,
-      expired_password_reset_tokens: 1,
-      old_revoked_sessions: 1,
-      old_expired_sessions: 1,
-      expired_oauth_login_states: 1,
-      expired_mobile_oauth_exchanges: 1,
-    },
-    audit_retention: {
-      dry_run: true,
-      generated_at: '2026-06-12T00:03:00+09:00',
-      audit_cutoff: '2026-03-14T00:03:00+09:00',
-      audit_retention_days: 90,
-      policy: 'append_only_cold_storage',
-      admin_audit_pii_over_retention: 0,
-    },
-    location_log_archive: {
-      dry_run: true,
-      generated_at: '2026-06-12T00:03:00+09:00',
-      archive_cutoff: '2025-12-12T00:03:00+09:00',
-      location_retention_months: 6,
-      total_candidates: 1,
-      oldest_candidate_at: '2025-12-11T00:03:00+09:00',
-      newest_candidate_at: '2025-12-11T00:03:00+09:00',
-      archive_tail_log_id: 10,
-      active_head_log_id: 11,
-      active_rows_after_cutoff: 1,
-      chain_bridge_required: true,
-      bridge_anchor_matches: true,
-      pending_outbox_total: 1,
-      pending_outbox_before_cutoff: 0,
-      archive_blocked_by_pending_outbox: false,
-      oldest_pending_outbox_at: '2026-06-11T00:03:00+09:00',
-      purpose_stats: [{ purpose: 'nearby_attractions', total: 1 }],
-    },
-  },
   kor_travel_map: {
     status: 'ok',
     dagster_status: 'ok',
@@ -403,21 +127,10 @@ const etlSummary = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
+  // 지도 수집 상태 화면은 언제나 요약을 함께 읽는다.
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-});
-
-test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표시한다', async ({ page }) => {
-  const seenJobUrls: string[] = [];
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/pinvi/etl-summary',
+    (url) => adminPath(url) === '/admin/ops/pinvi/etl-summary',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -425,10 +138,12 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
       });
     },
   );
+});
+
+test('옛 ETL 주소는 운영 개요로 가고 합친 내용이 새 화면에 보인다', async ({ page }) => {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
-      seenJobUrls.push(route.request().url());
       await route.fulfill({
         contentType: 'application/json',
         body: JSON.stringify({
@@ -444,18 +159,21 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
 
   const meta = { request_id: 'fixture', duration_ms: 1, generated_at: etlSummary.generated_at };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/capabilities',
+    (url) => adminPath(url) === '/admin/ops/capabilities',
     (route) =>
       route.fulfill({
-        json: { data: { capabilities: ['overview', 'dagster'], actions: [], topics: [] }, meta },
+        json: {
+          data: { capabilities: ['overview', 'dagster', 'panels'], actions: [], topics: [] },
+          meta,
+        },
       }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/overview',
+    (url) => adminPath(url) === '/admin/ops/overview',
     (route) => route.fulfill({ json: { data: { provided: [] }, meta } }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/dagster/catalog',
+    (url) => adminPath(url) === '/admin/ops/dagster/catalog',
     (route) =>
       route.fulfill({
         json: {
@@ -470,6 +188,8 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
                 error_code: null,
                 schedule_count: 4,
                 sensor_count: 0,
+                dagster_version: '1.13.35',
+                missing: [{ kind: 'job', name: 'pinvi_pii_retention_job' }],
                 jobs: [
                   {
                     job_key: 'pinvi.etl.definitions:pinvi_outbox_watch_job',
@@ -479,6 +199,17 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
                     open_signatures: 0,
                     schedule_names: ['pinvi_outbox_watch_schedule'],
                     stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null },
+                    registered: true,
+                  },
+                  {
+                    job_key: 'pinvi.etl.definitions:pinvi_adhoc_job',
+                    name: 'pinvi_adhoc_job',
+                    last_runs: [],
+                    next_run_at: null,
+                    open_signatures: 0,
+                    schedule_names: [],
+                    stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null },
+                    registered: false,
                   },
                 ],
               },
@@ -489,7 +220,7 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
       }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/dagster/schedules',
+    (url) => adminPath(url) === '/admin/ops/dagster/schedules',
     (route) =>
       route.fulfill({
         json: {
@@ -519,60 +250,145 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
       }),
   );
 
-  await page.goto('/admin/etl');
-  await expect(page.getByRole('heading', { name: 'ETL' })).toBeVisible();
-  await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
-  await expect(page.getByTestId('admin-etl-pinvi-live-repository-count')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-pinvi-live-job-count')).toContainText('4');
-  await expect(page.getByTestId('admin-etl-pinvi-live-schedule-count')).toContainText('4');
-  await expect(page.getByTestId('admin-etl-job-kasi_special_days_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_pii_retention_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_location_log_archive_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-live')).toContainText('live');
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-timezone')).toContainText(
-    'Asia/Seoul',
+  const metric = (key: string, label: string, value: number | null, tone?: string) => ({
+    key,
+    label,
+    value,
+    unit: null,
+    tone: tone ?? null,
+  });
+  await page.route(
+    (url) => adminPath(url) === '/admin/ops/panels',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                key: 'email_outbox',
+                label: 'Email outbox',
+                state: 'warning',
+                checked_at: etlSummary.generated_at,
+                metrics: [
+                  metric('pending_backoff', 'backoff', 1),
+                  metric('stuck_pending', 'stuck', 1, 'warning'),
+                ],
+                notes: ['stuck 기준 15분 · 최대 5회 · template 통계 24시간'],
+                details: { template_stats: [{ template: 'verify_email', failure_rate: 0.3333 }] },
+              },
+              {
+                key: 'telegram_outbox',
+                label: 'Telegram outbox',
+                state: 'ok',
+                checked_at: etlSummary.generated_at,
+                metrics: [metric('stuck_pending', 'stuck', 0)],
+                notes: [],
+                details: null,
+              },
+              {
+                key: 'pii_retention',
+                label: 'PII retention',
+                state: 'ok',
+                checked_at: etlSummary.generated_at,
+                metrics: [metric('total_candidates', 'candidates', 10, 'info')],
+                notes: ['dry-run · 사용자 30일 · 세션 30일'],
+                details: null,
+              },
+              {
+                key: 'audit_retention',
+                label: 'Audit retention',
+                state: 'unknown',
+                checked_at: etlSummary.generated_at,
+                metrics: [],
+                notes: ['요약을 계산하지 못했습니다.'],
+                details: null,
+              },
+              {
+                key: 'location_log_archive',
+                label: 'Location log archive',
+                state: 'ok',
+                checked_at: etlSummary.generated_at,
+                metrics: [metric('pending_outbox_before_cutoff', 'pending outbox(cutoff 전)', 0)],
+                notes: ['chain bridge 일치 · tail — · head —'],
+                details: { purpose_stats: [{ purpose: 'nearby_attractions', total: 1 }] },
+              },
+            ],
+          },
+          meta: {
+            ...meta,
+            sources: [
+              {
+                name: 'panel:audit_retention',
+                status: 'unavailable',
+                checked_at: etlSummary.generated_at,
+                reason: 'QUERY_FAILED',
+              },
+            ],
+          },
+        },
+      }),
   );
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-latest-run')).toContainText(
-    'SUCCESS',
+
+  await page.route(
+    (url) => adminPath(url) === '/admin/provider-sync',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            items: [provider],
+            total: 1,
+            schedule_source_status: 'ok',
+            schedule_source_errors: [],
+          },
+        },
+      }),
   );
+
+  await page.goto('/admin/ops/dagster');
   const catalog = page.locator('[data-slot=dagster-catalog]');
   await expect(catalog).toContainText('pinvi.etl.definitions');
   await expect(catalog).toContainText('pinvi_outbox_watch_job');
+  // 정적 등록부 대조(parity G9): 등록부 밖 live job 배지, 적재되지 않은 등록부 정의, Dagster 버전.
+  await expect(catalog.locator('[data-slot=dagster-catalog-version]')).toContainText('1.13.35');
+  await expect(catalog.locator('[data-slot=dagster-catalog-missing]')).toContainText(
+    'pinvi_pii_retention_job',
+  );
+  await expect(catalog.locator('[data-slot=dagster-catalog-unregistered]')).toHaveCount(1);
+  await page.goto('/admin/ops/schedules');
   await expect(page.locator('[data-slot=schedule-board]')).toContainText(
     'pinvi_outbox_watch_schedule',
   );
-  await expect(page.getByTestId('admin-etl-email-outbox')).toContainText('backoff');
-  await expect(page.getByTestId('admin-etl-email-stuck')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-email-template-verify_email')).toContainText('33.3%');
-  await expect(page.getByTestId('admin-etl-telegram-outbox')).toContainText('backoff');
-  await expect(page.getByTestId('admin-etl-telegram-stuck')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-telegram-category-trip_created')).toContainText('66.7%');
-  await expect(page.getByTestId('admin-etl-pii-retention')).toContainText('dry-run');
-  await expect(page.getByTestId('admin-etl-pii-total')).toContainText('10');
-  await expect(page.getByTestId('admin-etl-pii-tokens')).toContainText('3');
-  await expect(page.getByTestId('admin-etl-pii-privileged-excluded')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-audit-total')).toContainText('0');
-  await expect(page.getByTestId('admin-etl-location-archive')).toContainText('dry-run');
-  await expect(page.getByTestId('admin-etl-location-archive-total')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-location-archive-bridge')).toContainText('일치');
-  await expect(page.getByTestId('admin-etl-location-archive-pending')).toContainText('0 / 1');
-  await expect(page.getByTestId('admin-etl-location-purpose-nearby_attractions')).toContainText(
-    '1',
-  );
+  // 공용 네트워크 mock은 서버 이동을 막으므로 이동 응답을 따로 확인한다.
+  const moved = await page.request.get('/admin/etl', { maxRedirects: 0 });
+  expect(moved.status()).toBe(307);
+  expect(moved.headers()['location']).toBe('/admin/ops');
+  await page.goto('/admin/ops');
+  await expect(page.getByRole('heading', { level: 1, name: '운영 개요' })).toBeVisible();
+  const panels = page.getByTestId('admin-etl-status-panels');
+  const email = panels.locator('[data-slot=ops-status-panel][data-key=email_outbox]');
+  await expect(email).toHaveAttribute('data-state', 'warning');
+  await expect(
+    email.locator('[data-slot=ops-status-panel-metric][data-key=stuck_pending]'),
+  ).toHaveText('1');
+  await expect(
+    panels.locator('[data-slot=ops-status-panel][data-key=pii_retention]'),
+  ).toContainText('10');
+  await expect(
+    panels.locator('[data-slot=ops-status-panel][data-key=audit_retention]'),
+  ).toContainText('요약을 계산하지 못했습니다.');
+  await expect(
+    panels.locator('[data-slot=ops-status-panel][data-key=location_log_archive]'),
+  ).toContainText('chain bridge 일치');
+
+  await page.goto('/admin/provider-sync');
   await expect(page.getByTestId('admin-etl-kmap-dagster-status')).toContainText('정상');
   await expect(page.getByTestId('admin-etl-kmap-features')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-source-records')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-repositories')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-jobs')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-assets')).toContainText('—');
-  await expect(page.getByTestId(`admin-etl-import-row-${jobId}`)).toBeVisible();
-  await expect(page.getByTestId(`admin-etl-import-row-${jobId}`)).toContainText('1%');
-
-  await page.getByTestId('admin-etl-import-status-filter').selectOption('failed');
-  await expect(page.getByTestId(`admin-etl-import-row-${jobId}`)).toBeVisible();
-  const lastUrl = new URL(seenJobUrls[seenJobUrls.length - 1]!);
-  expect(lastUrl.searchParams.get('status')).toBe('failed');
+  await expect(page.getByTestId(`admin-provider-job-row-${jobId}`)).toContainText('1%');
+  await expect(page.getByRole('columnheader', { name: '완료' })).toBeVisible();
 });
 
 test('Provider sync 페이지가 provider key와 job status 필터를 proxy query로 보낸다', async ({
@@ -583,7 +399,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
   const seenCancelBodies: unknown[] = [];
   let reconciliationCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       seenProviderUrls.push(route.request().url());
       await route.fulfill({
@@ -605,7 +421,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       seenJobUrls.push(route.request().url());
       await route.fulfill({
@@ -621,8 +437,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       seenCancelBodies.push(route.request().postDataJSON());
       await route.fulfill({
@@ -648,7 +463,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       reconciliationCalls += 1;
       const status = reconciliationCalls === 1 ? 'in_progress' : 'retryable';
@@ -673,7 +488,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
   );
 
   await page.goto('/admin/provider-sync');
-  await expect(page.getByRole('heading', { name: 'Provider sync' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '지도 수집 상태' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '재호출 가능' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '다음 예약' })).toBeVisible();
   await expect(
@@ -761,7 +576,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
   let cancelCalls = 0;
   let detailCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -777,7 +592,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -786,8 +601,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       if (cancelCalls === 1) {
@@ -824,7 +638,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -882,7 +696,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
   let cancelCalls = 0;
   let detailCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -898,7 +712,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -907,8 +721,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -924,7 +737,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -961,7 +774,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
   let cancelCalls = 0;
   let detailCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -977,7 +790,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -986,8 +799,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -1003,7 +815,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -1046,19 +858,9 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
 test('operator는 Provider 상태를 조회하지만 import job 취소 capability를 보지 못한다', async ({
   page,
 }) => {
+  await mockAdminSession(page, { roles: ['operator'] });
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: { ...adminUser, roles: ['user', 'operator'], email: 'operator@example.com' },
-        }),
-      });
-    },
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1074,7 +876,7 @@ test('operator는 Provider 상태를 조회하지만 import job 취소 capabilit
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1097,7 +899,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
   let detailCalls = 0;
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       providerCalls += 1;
       await route.fulfill({
@@ -1114,7 +916,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       listCalls += 1;
       await route.fulfill({
@@ -1124,8 +926,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -1149,7 +950,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       const completed = detailCalls >= 2;
@@ -1201,7 +1002,7 @@ test('브라우저 응답 유실은 blind retry 없이 detail/list/grid reconcil
   let detailCalls = 0;
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       providerCalls += 1;
       await route.fulfill({
@@ -1218,7 +1019,7 @@ test('브라우저 응답 유실은 blind retry 없이 detail/list/grid reconcil
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       listCalls += 1;
       await route.fulfill({
@@ -1228,15 +1029,14 @@ test('브라우저 응답 유실은 blind retry 없이 detail/list/grid reconcil
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.abort('failed');
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -1282,7 +1082,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
   let detailCalls = 0;
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       providerCalls += 1;
       await route.fulfill({
@@ -1299,7 +1099,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       listCalls += 1;
       await route.fulfill({
@@ -1309,8 +1109,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -1326,7 +1125,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -1375,7 +1174,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     status_url: `/v1/ops/pipeline/executions/import_job/${otherJobId}`,
   };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1391,7 +1190,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1402,8 +1201,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       await route.fulfill({
         status: 503,
@@ -1418,7 +1216,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1440,9 +1238,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/provider-sync/import-jobs/${otherJobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${otherJobId}/cancel`,
     async (route) => {
       await route.fulfill({
         status: 503,
@@ -1457,8 +1253,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${otherJobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${otherJobId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1516,7 +1311,7 @@ test('job status 전환 placeholder에서는 stale 행 취소를 잠근다', asy
     releaseFailedStatus = resolve;
   });
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1532,7 +1327,7 @@ test('job status 전환 placeholder에서는 stale 행 취소를 잠근다', asy
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       const status = new URL(route.request().url()).searchParams.get('status');
       if (status === 'failed') await failedStatusGate;
@@ -1584,7 +1379,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
   });
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1600,7 +1395,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       const cursor = new URL(route.request().url()).searchParams.get('cursor');
       seenCursors.push(cursor);
@@ -1618,9 +1413,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/provider-sync/import-jobs/${lateJobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${lateJobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -1644,8 +1437,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${lateJobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${lateJobId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',

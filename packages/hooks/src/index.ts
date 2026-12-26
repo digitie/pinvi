@@ -14,3 +14,4 @@ export {
   useMinuteNow,
 } from './poiWeatherStore';
 export type { PoiWeatherLoader, PoiWeatherState } from './poiWeatherStore';
+export { useSnapshotMinute } from './useSnapshotMinute';

@@ -61,13 +61,13 @@ class RateLimitOverride(Base, TimestampMixin):
     reason: Mapped[str] = mapped_column(Text(), nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="RESTRICT"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
         nullable=False,
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     revoked_reason: Mapped[str | None] = mapped_column(Text())

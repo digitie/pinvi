@@ -227,6 +227,8 @@ export type TripCopyResponse = z.infer<typeof TripCopyResponseSchema>;
 export const TripViewPoiSchema = z.object({
   poi_id: z.string().uuid(),
   feature_id: z.string().nullable(),
+  // 같은 곳을 가리키는 다른 번호. 옛 API에는 없다. 저장된 `feature_id`는 바뀌지 않는다.
+  same_feature_ids: z.array(z.string()).optional(),
   sort_order: z.string(),
   title: z.string().nullable(),
   feature: z.record(z.string(), z.unknown()),
@@ -242,6 +244,10 @@ export const TripViewPoiSchema = z.object({
     'missing',
     'unverified',
   ]),
+  // 90일 넘게 유가 자료에 나오지 않은 주유소("운영 여부 확인 필요").
+  operation_unconfirmed: z.boolean().optional(),
+  // 첨부 파일 수. 볼 권한이 없거나(공유 링크) 옛 서버면 null이다.
+  attachment_count: z.number().int().nonnegative().nullable().optional(),
   user_note: z.string().nullable(),
   planned_arrival_at: Iso8601Schema.nullable(),
   planned_departure_at: Iso8601Schema.nullable(),
@@ -378,6 +384,9 @@ export const TripDayOptimizeRequestSchema = z.object({
   strategy: z.enum(['nearest_neighbor', 'two_opt']).default('two_opt'),
   start_poi_id: z.string().uuid().nullable().optional(),
   persist: z.boolean().default(false),
+  // 저장할 때 보낸다: 미리 본 때의 순서와 그때 본 새 순서. 지금과 다르면 409.
+  base_poi_ids: z.array(z.string().uuid()).optional(),
+  expected_poi_ids: z.array(z.string().uuid()).optional(),
 });
 export type TripDayOptimizeRequest = z.infer<typeof TripDayOptimizeRequestSchema>;
 

@@ -48,6 +48,7 @@ describe('tripMapPoints', () => {
     const point = tripPoiToMapPoint(poi({ feature: { coord: { lon: 126.977, lat: 37.5796 } } }), 1);
     expect(point).toMatchObject({
       poiId: '11111111-1111-1111-1111-111111111111',
+      featureId: 'feat-1',
       dayIndex: 1,
       title: '경복궁',
       lon: 126.977,

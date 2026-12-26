@@ -12,7 +12,7 @@
 >   `{"data": {...}}`. `data.items`/`data.<plural>`/`data.rows` 변형은 폐기.
 > - **페이지네이션**: 사용자 대면 list는 **cursor**. Admin/S3 continuation은 예외로
 >   각 문서에 명문.
-> - **좌표**: `{"lon": .., "lat": ..}` (lng-first, 6자리). WebSocket 포함
+> - **좌표**: `{"lon": .., "lat": ..}` (lon-first, 6자리). WebSocket 포함
 >   전 구간 동일. `[lng,lat]`/`{lat,lng}`/평면/GeoJSON 변형 폐기.
 > - **datetime**: ISO 8601 `+09:00`(KST). admin 포함 통일.
 > - **id 필드**: `<entity>_id`. 현재 사용자 객체는 `data.user`.
@@ -36,7 +36,7 @@
 | 로컬 dev (Docker smoke) | `http://127.0.0.1:12805`    |
 | 운영                    | `https://pinvi.example.com` |
 
-OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`.
+OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`. 운영(`PINVI_ENVIRONMENT=production`)에서는 두 화면이 404이고 `/openapi.json`만 있다.
 
 ## 2. 응답 형식
 
@@ -88,6 +88,7 @@ OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`.
 | `RESOURCE_NOT_FOUND`       | 404  | 단일 리소스 없음                                                |
 | `VERSION_CONFLICT`         | 409  | optimistic lock `If-Match` 불일치                               |
 | `RATE_LIMITED`             | 429  | SlowAPI 한도 초과                                               |
+| `PAYLOAD_TOO_LARGE`        | 413  | 로그인·가입 요청의 본문이 너무 큼                               |
 | `VALIDATION_ERROR`         | 422  | Pydantic 검증 실패. `details`에 필드별                          |
 | `PARAMETER_REMOVED`        | 422  | 없앤 query 파라미터를 보냄(선언은 남긴 tombstone — 새 파라미터 이름을 message로). 적중은 `pinvi_api_removed_parameter_hits_total{route,parameter}` |
 | `INTERNAL_ERROR`           | 500  | 처리 중 예외 (Sentry로 전달)                                    |
@@ -133,7 +134,8 @@ CLI / 외부 도구가 access를 직접 사용하려면 `Authorization: Bearer <
 - DB: `timestamptz` (UTC 저장)
 - 응용 변환: KST (`Asia/Seoul`) — Python `zoneinfo`
 - 응답 JSON: ISO 8601 + offset, 예: `"2026-05-25T14:30:00+09:00"`
-- 요청 입력: ISO 8601 (offset 포함 권장). offset 없으면 KST로 해석.
+- 요청 입력: ISO 8601 + offset. offset이 없으면 422다(운영 화면의 실행 기록은 400 `INSTANT_OFFSET_REQUIRED`). 날씨의 `asof`만
+  offset 없이 받아 KST로 읽는다.
 
 ### 4.2 좌표
 
@@ -142,7 +144,7 @@ CLI / 외부 도구가 access를 직접 사용하려면 `Authorization: Bearer <
   GeoJSON `{"type": "Point", "coordinates": [127.0, 37.5]}`.
 - 응답 좌표 정밀도: 소수점 4자리 (~10m) — 사용자 위치(SPEC V8 O-3)는 4자리 제한,
   POI feature 좌표는 6자리 가능.
-- bbox: `{"sw": [lng, lat], "ne": [lng, lat]}` 또는 query `sw_lng,sw_lat,ne_lng,ne_lat`.
+- 지도 범위: query `min_lon`, `min_lat`, `max_lon`, `max_lat`. 옛 `bbox=min_lon,min_lat,max_lon,max_lat`(한 문자열, 경도가 먼저)도 받는다.
 
 ### 4.3 위치 감사
 
@@ -218,16 +220,18 @@ Content-Type: application/json
 `/admin/{resource}` 목록 endpoint는 SPEC V8 M-9 검색 문법 사용:
 
 ```http
-GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
+GET /admin/users?q=email:gmail.com+-status:disabled&sort=created_at&order=desc&page=1
 ```
 
-자세히는 [admin.md](./admin.md) §검색.
+자세히는 [admin.md](./admin.md) §검색. 목록마다 고를 수 있는 정렬은 같은 문서의 "목록 정렬"에 있다.
 
 ## 8. Rate Limit
 
 | 카테고리                                      | 한도      | 키                                            |
 | --------------------------------------------- | --------- | --------------------------------------------- |
 | 로그인 / 가입 / 재설정 / verify               | 분당 5회  | IP + 이메일(JSON body에 이메일이 있으면 포함) |
+| 비밀번호 로그인 시도                          | 분당 30회 | IP                                            |
+| 비밀번호 로그인 실패                          | 10분 60회 | 이메일(또는 로그인 ID)                        |
 | OAuth start / callback                        | 분당 10회 | IP                                            |
 | `/storage/upload-urls`                        | 분당 30회 | user_id                                       |
 | `/public/*`                                   | 분당 60회 | IP                                            |
@@ -236,6 +240,13 @@ GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
 | `/trips/{id}/exports/*`                       | 분당 20회 | user_id                                       |
 | 그 외 인증 사용자 경로                        | 분당 60회 | user_id 또는 token                            |
 | 공유 토큰 접근 (`/trips/{id}/shared/{token}`) | 분당 60회 | token                                         |
+
+로그인·이메일 확인은 웹(`/auth/*`)과 앱(`/mobile/auth/*`)이 같은 한도를 함께 쓴다. 로그인 실패 한도는 틀린
+비밀번호만 세고(`app/api/login_attempts.py`), 없는 계정도 똑같이 센다. 계정은 잠그지 않는다 — 창이 끝나면 다시
+로그인할 수 있고 이미 로그인한 세션은 그대로다. 로그인 한도 값은 `PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE`·
+`PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES`다.
+
+운영에서 uvicorn의 `FORWARDED_ALLOW_IPS`에 앞단 주소가 빠지면 시작할 때 `pinvi.rate_limit.config_warning`을 남긴다.
 
 초과 시 `429 RATE_LIMITED` + `Retry-After` 헤더. Admin `/admin/abuse`에서 생성한 active
 `blocked` override는 `429 RATE_LIMIT_BLOCKED`, active `allowed` override는 TTL 동안 counter hit
@@ -305,6 +316,8 @@ bool·문자열 숫자·실수·0·음수·UUID가 아닌 키와 비정규 UUID 
   `https://pinvi.example.com`만 둔다.
 - 운영 `PINVI_CORS_ALLOWED_ORIGINS`는 정확히
   `["https://pinvi.example.com"]`로 설정한다. wildcard(`*`) 금지.
+- 관리 화면을 별도 주소로 열면 그 주소는 `PINVI_ADMIN_WEB_ORIGIN`에 넣는다. 이 origin에는 파일 올리기
+  (`PUT /storage/uploads/…`)만, 쿠키 없이 허용한다. 위 목록에는 넣지 않는다.
 - credential cookie를 쓰므로 `Access-Control-Allow-Credentials: true`와 wildcard
   origin을 함께 쓰면 안 된다.
 
@@ -363,10 +376,12 @@ Map outer envelope는 필수 `data`/`meta`와 기존 타입·상태 의미를 �
 exact 검사는 별도 보안 경계이므로 그대로 유지한다.
 
 사용자 Map·geo·weather·Telegram client는 worker별 동시 호출 상한(bulkhead)을 가진다. Map은
-회로와 같은 표면 단위로 자리를 나눈다(#621): features(검색·상세·batch·공개 목록/상세)
-`PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY` 기본10, viewport `..._VIEWPORT_...` 기본4,
-transport `..._TRANSPORT_...` 기본16, Map weather `..._WEATHER_...` 기본16, 축제 월별 4(상수).
-PostgreSQL을 읽는 features·viewport·축제의 합 18은 예전 공용 16과 비슷하다. transport·weather는 Map에서
+회로와 같은 표면 단위로 자리를 나눈다(#621): features(장소·해수욕장·축제 상세)
+`PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY` 기본6, 검색 `..._SEARCH_...` 기본4, 여행에 담은 장소 묶음
+`..._TRIPS_...` 기본4, viewport `..._VIEWPORT_...` 기본4,
+transport `..._TRANSPORT_...` 기본16, Map weather `..._WEATHER_...` 기본16, 축제 월별 4(상수),
+lists(공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류 개수 집계 — 상수), 주유소 확인 3(상수), 숲·산 상세에 붙이는 같은 곳의 자료 4(상수). PostgreSQL을 읽는 상세·검색·여행 묶음·viewport·축제·lists의 합 24는 예전
+공용 16의 1.5배다. 상세, 검색, 여행 묶음은 회로도 따로라 하나가 느리거나 실패해도 나머지는 Map에 닿는다. 주유소 확인(`fuel_refs`)과 같은 곳의 자료(`same_places`)는 검색·상세와 자리와 회로를 나누며 단건 상세만 읽는다. transport·weather는 Map에서
 Valkey 읽기라 자리를 오래 쥐지 않고, 한 요청의 내부 팬아웃(교통 최대 6×2=12, 날씨 4+4=8)보다 커야 대기열 없는
 상한에 바로 거부되지 않는다(T-READ-PIN-01, 예전 기본 2). 16은 worker당 무거운 교통 요청 하나 분량이라
 같은 worker에서 둘이 겹치면 여전히 거부될 수 있다 — 근본 수정은 `near-batch`(T-READ-PIN-01 ③)다.
@@ -379,12 +394,12 @@ Valkey 읽기라 자리를 오래 쥐지 않고, 한 요청의 내부 팬아웃(
 기존 unavailable(Telegram은 `network_error` 503)로 강등하며 거부는
 `pinvi_api_outbound_bulkhead_rejections_total{provider,scope}`로 센다(호출하지 않았으므로
 `api_call_log` 행은 없다). timeout 등 전송 장애가 3회 연속 발생하면 회로를120초 열고 시험 호출 하나만
-허용한다. 직접 weather의 endpoint/host·짧은 deadline 판단은 유지하며 이전 세대의 늦은
+허용한다(lists만 더 짧게 연다). 직접 weather의 endpoint/host·짧은 deadline 판단은 유지하며 이전 세대의 늦은
 결과는 새 회로 상태에 반영하지 않는다. 로컬 포화·연결 풀 대기는 원격 장애로 세지 않는다.
 별도 admin/curation/command client를 하나의 전역 Map cap으로 합친 것은 아니다.
 
-Map 회로는 표면별로 따로 센다(#702): viewport(`in-bounds`·`nearby`·공개 해수욕장/축제
-`map-markers`), 그 밖 feature(검색·상세·batch·공개 목록/상세), transport. weather 표면은 자기
+Map 회로는 표면별로 따로 센다(#702): viewport(`in-bounds`·`nearby`),
+lists(공개 해수욕장 목록·해수욕장/축제 `map-markers`·분류 개수 집계), 그 밖 feature(검색·상세·batch·공개 상세), transport. weather 표면은 자기
 회로만 세고 Map 회로에는 닿지 않는다. 한 표면의 timeout이 다른 표면을 120초 끊지 않는다.
 재시도는 연결 실패(`ConnectError`·`ConnectTimeout`)와 5xx에만 하고 `ReadTimeout`·`ReadError`는
 다시 보내지 않는다 — Map이 처리 중인 무거운 질의를 겹쳐 쌓지 않는다. 멱등 GET이 재사용 연결의 응답 없는 끊김(`RemoteProtocolError`)으로 실패하면

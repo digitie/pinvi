@@ -6,7 +6,7 @@ import { fetchLogs, requestHref } from '@/lib/admin-ops';
 import { adminOpsSession } from '@/lib/admin-ops-session';
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api', () => ({ apiClient: { requestPayload: request } }));
+vi.mock('@/lib/admin-api', () => ({ apiClient: { requestPayload: request } }));
 
 const signal = new AbortController().signal;
 const meta = {

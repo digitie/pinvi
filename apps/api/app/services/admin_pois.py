@@ -17,11 +17,13 @@ from app.models.audit import AdminAuditLog
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.user import User
+from app.services.admin_sorts import AdminPoiSort, SortOrder, admin_poi_order
 from app.services.poi import (
     SortOrderConflictError,
     _fill_trip_primary_region_from_snapshot,
     ensure_trip_day,
 )
+from app.services.poi_research import enqueue_research, research_reference
 
 
 class AdminPoiError(Exception):
@@ -52,6 +54,8 @@ async def list_admin_pois(
     trip_id: uuid.UUID | None = None,
     has_broken_link: bool | None = None,
     q: str | None = None,
+    sort: AdminPoiSort | None = None,
+    order: SortOrder = "asc",
 ) -> tuple[list[AdminPoiRow], int]:
     added_by = aliased(User)
     filters = _poi_filters(trip_id=trip_id, has_broken_link=has_broken_link, q=q)
@@ -77,9 +81,7 @@ async def list_admin_pois(
     total = await db.scalar(count_base) or 0
     offset = max(0, (page - 1) * limit)
     result = await db.execute(
-        base.order_by(TripDayPoi.updated_at.desc(), TripDayPoi.attachment_id)
-        .offset(offset)
-        .limit(limit)
+        base.order_by(*admin_poi_order(sort, order)).offset(offset).limit(limit)
     )
     return [
         AdminPoiRow(
@@ -133,7 +135,6 @@ async def create_admin_poi(
     sort_order: str,
     feature_id: str | None,
     feature_snapshot: dict[str, Any],
-    added_by_user_id: uuid.UUID,
     custom_marker_color: str | None = None,
     custom_marker_icon: str | None = None,
     planned_arrival_at: datetime | None = None,
@@ -166,7 +167,8 @@ async def create_admin_poi(
         actual_amount=actual_amount,
         currency=currency,
         user_url=user_url,
-        added_by_user_id=added_by_user_id,
+        # 관리자는 사용자가 아니다. 대신 넣은 장소는 여행의 주인이 넣은 것으로 둔다(누가 넣었는지는 작업 기록에 있다).
+        added_by_user_id=trip.owner_user_id,
     )
     db.add(poi)
     await _fill_trip_primary_region_from_snapshot(
@@ -178,6 +180,7 @@ async def create_admin_poi(
         await db.flush()
     except IntegrityError as exc:
         raise SortOrderConflictError("같은 위치(sort_order)에 이미 POI가 있습니다.") from exc
+    await enqueue_research(db, [research_reference(poi)])
     return poi
 
 

@@ -1,5 +1,79 @@
 # kor-travel-map REST API 계약 — Pinvi 소비 기준 (붙이는 작업 청사진)
 
+### Map #1691과 Weather #394 병합 후 재핀
+
+Map의 사용자·서비스 경로 요약에서 코스 번호·이름, 산 이름, 데이터셋과 도형 출처를 선택 문자열로 읽는다.
+관리자 지도 필터와 연결 점검 경로는 사용하지 않는다. 공개·서비스·관리자 명세와 M05 네 표면을 함께 검증한다.
+Weather의 공개·상세 명세는 하나의 파일을 공유한다.
+
+저장소 루트에서 아래 변수에 각 저장소의 기존 핀과 실제 병합 커밋 전체 SHA를 지정한다.
+명세 또는 Map 공통 검증 예시가 다르면 스크립트가 쓰기 전에 중단한다. 이때는 변경된 필드와 클라이언트를
+검토하고 명세 원본·SHA-256·서비스 출처·CI·환경 예시를 함께 갱신한 뒤 M05 계약을 다시 생성한다.
+
+```bash
+python3 scripts/repin_openapi.py map ../map "$MAP_OLD" "$MAP_MERGE"
+python3 scripts/repin_openapi.py weather ../weather "$WEATHER_OLD" "$WEATHER_MERGE"
+python3 scripts/generate_m05_pair_contract.py --write
+(cd apps/api && python -m pytest -q tests/unit/test_kor_travel_*contract.py tests/unit/test_m05_*.py tests/unit/test_feature_reference_reconciliation_contract.py tests/unit/test_route_summary.py)
+```
+
+바이트가 같으면 M05 생성물은 변하지 않는다. 커밋 후 실제 양쪽 커밋으로 짝 검사를 다시 실행한다.
+이 검사는 기존 T-VN 인수 기록이나 승인 상태를 바꾸지 않는다.
+
+> 2026-12-26에 Map #1742(`aa5a8bf955db726e7aab82a155ec163bc6099464`)로 커밋 핀과 관리자 명세 사본을 옮겼다. 수집 화면 다섯 경로의 응답 설명에 503이, 그중 하나에 409가 늘었다. 서비스·사용자 명세의 바이트는 같다. PinVi는 이 경로들을 부르지 않는다.
+>
+> 2026-12-26에 Map #1741(`b5291c6f61e2b4d64c25cdb5c8e3b5ef8b35ed22`, #1740 포함)로 커밋 핀과 관리자·사용자 명세 사본을 옮겼다. 두 명세에서 `/version` 응답의 맨 위에 선택 칸 `commit`이 늘고 설명 문구가 바뀌었다. 값은 `data.commit`과 같다. 서비스 명세의 바이트는 같다. PinVi는 Map의 `/version`을 부르지 않는다.
+>
+> 2026-12-26에 Map #1738(`83acb01db2588f0a6c3a7bd45255d5f14540002a`)로 커밋 핀과 세 명세 사본을 옮겼다. 관리자 목록 네 곳(중복 검토 두 경로, 정합성 문제, 실행)에 `sort`와 `order`가, 정합성 문제에 `provider`와 `dataset_key`가 늘었다. 참조 정리의 작업자 헤더는 `X-Kor-Travel-Map-Reconciliation-Worker-Id`가 새 이름이고, PinVi는 옛 이름과 함께 보낸다. `/readyz`도 명세에 들어왔다.
+>
+> 2026-12-25에 Map #1735(`6ae24061a78ba0a04c49f044986af25553e6e40e`)로 커밋 핀과 관리자 명세 사본을 옮겼다. 관리자 명세의 수집, 시간표, 동작 기록에 선택 칸이 늘고 오류 설명 문구 하나가 바뀌었다. 서비스·사용자 명세의 바이트는 같다. PinVi는 이 경로들을 부르지 않는다.
+>
+> 2026-12-25에 Map #1734(`2e69dbd66305ea72f3b1c444f235ab0e79d60003`)로 커밋 핀과 관리자 명세 사본을 옮겼다. 관리자 명세에 선택 칸 셋(`last_run_unmeasured`, `interval_seconds`, `none_reason`)이 늘었고, 서비스·사용자 명세의 바이트는 같다. PinVi는 이 경로를 부르지 않는다.
+>
+> 2026-12-24에 Map #1732(`f26dbf7f4a345a24f05c9e55619b611438e3b566`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
+> 수집 목록에 `often`과 `targets`가, 주기 미리 보기에 `often`과 `day_reason`이 늘었다. 서비스와 사용자 명세는 바이트가 같다. PinVi는 이 경로를 부르지 않는다.
+>
+> 2026-12-24에 Map #1731(`da765bdf1105cda67dad3a36365d13fcee445d03`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
+> `GET /v1/ops/actions`의 설명 한 문장만 바뀌었다. 경로와 필드는 같고 서비스와 사용자 명세는 바이트가 같다. PinVi는 이 경로를 부르지 않는다.
+>
+> 2026-12-24에 Map #1728(`835f53c6b95441cf5bc2ac52229d6542e4a78cdd`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
+> 관리 명세의 공개 API 키 응답이 `public_api_key_id`→`id`, `state`→`status`, `key`→`api_key`로 바뀌고 수집 화면 경로
+> (`/v1/ops/collections*`)가 늘었다. 수집 주기를 바꾸던 `PATCH /v1/ops/pipeline/schedules/{schedule_name}`은 없어졌다.
+> `GET`·`PATCH /v1/admin/settings`의 외부 서비스 키 목록은 `provider_credentials`→`provider_keys`로 바뀌었다. PinVi는 바뀌거나 없어진 경로를 부르지 않는다. 서비스와 사용자 명세는 그대로다.
+
+> 2026-12-23에 Map #1720(`004130b3a46538dc21464ba6a9be32707d89c3a6`)의 전체(admin/full)·서비스·사용자 명세와 출처 지문을 동기화했다.
+> 사용자 명세에 역 키로 공개 역 장소를 찾는 `GET /v1/features/rail-stations`(Map #1725)가, 관리 명세에
+> 외부 서비스 키 설정을 읽고 바꾸는 `GET`·`PATCH /v1/admin/settings`가 늘었다. PinVi는 관리 설정 경로를 부르지 않는다. 나머지는 의존성 갱신에 따른
+> 표기 변화다. 캐시 대상 좌표와 반경의 문자열 형식에서 정규식이 빠졌고 파일 업로드에 `format: binary`가 붙었다. PinVi가 보내는
+> 고정 소수점 문자열은 그대로 유효하다.
+
+> 2026-12-23에 Map #1723(`9e8d216d4b51244c144f641d3dcd93cab0c5f1ec`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
+> 오프라인 업로드 검증 응답에 `meta.geo_discarded`(주소로 행정코드를 정하지 못한 이유별 건수, null 허용)가 늘었다. PinVi는
+> 이 경로를 부르지 않는다. 사용자·서비스 명세는 #1707과 바이트가 같다.
+
+> 2026-12-18에 Map #1685(`b3368302adaed15f216844e751c3533daa203f11`)의 전체(admin/full) 명세와 M05 출처 지문을
+> 동기화했다. 추가된 운영 경로(작업 항목·데이터셋 신선도·백업 이력·`/v1/admin/me` 등)와 바뀐 운영 액션·스케줄
+> 경로는 PinVi가 호출하지 않는다. 사용자·서비스 명세는 #1679와 바이트가 같다.
+
+> Map #1679(`b4489a1d7f75d4784286048c20edd6677270133b`)의 전체·서비스 명세와 출처 지문을 동기화했다.
+> [여행 장소 조사](../kor-travel-map-integration.md#여행에-저장한-장소-조사)는 전용 서비스 자격으로
+> 장소 ID만 전달하고 202 접수증을 받는다. 관리 경로는 서비스 명세에서 제외한다.
+> 사용자 명세는 #1678과 바이트가 같다.
+
+> 2026-12-17에 Map #1678(`61ee6a9d5848eeb120f3d8a646a61c2448099927`)의 전체·서비스 명세와
+> 출처 지문을 갱신했다. 사용자용 명세는 이전과 바이트가 같다. 휴게소와 자동 연결 주유소는
+> `RestAreaFoodState.menu_recommendations`로 공식 메뉴 일치 여부를 전달한다.
+> 기존 추천명과의 호환 규칙은 [교통 API 상세](../api/transport.md)에 있다.
+
+> 2026-12-16에 Map #1677(`9568b601a24a00d3daa2a0f6ca122e37061e09dd`)의 전체·서비스·사용자 명세를
+> 커밋 원본과 바이트 단위로 대조하고 리비전과 SHA-256을 고정했다. 전체·서비스 명세에
+> `RestAreaFoodState.recommended_menus`가 추가됐고 사용자용 명세는 기존과 동일하다.
+> 휴게소와 연결 주유소 모두 기존 서비스 권한으로 조회한다. 필터링 규칙은 [교통 API 상세](../api/transport.md),
+> 명세별 지문은 `contracts/kor-travel-map-m05-pair-provenance-v1.json`을 따른다.
+> 운영 Map에서 이 필드가 오기 전에는 빈 배열을 반환한다.
+
+> 2026-12-15에 Map #1671의 공개·서비스·관리자 명세를 반영했다. 한 건짜리 지역은 `ClusterSummary.singleton`에서 개별 마커를 읽고, 휴게소는 `RestAreaFoodState.menus`가 비어 있으면 기존 요약을 사용한다. 세 명세의 지문은 `contracts/kor-travel-map-m05-pair-provenance-v1.json`을 따른다.
+
 > **목적**: Pinvi `apps/api`/`apps/web`가 `kor-travel-map`의 **운영 HTTP API**를
 > 실제로 연결(integrate)하기 위한 권위 계약 + Pinvi 측 작업 목록.
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
@@ -39,8 +113,8 @@
 > service 스냅샷의 `GET /v1/service/transport/rest-areas`·`/{feature_id}`만 쓴다). Map 사실(origin/main 확인): 고속도로 휴게소 분류는
 > `06040101`(`TRANSPORT_REST_AREA_HIGHWAY_EX`, 부모 `06040100` 고속도로 휴게소 · `06040000` 휴게소)이고 PG place와 Valkey 상태는 같은
 > 자연키(`name::::`)로 `make_feature_id`를 부르지만 **id는 같지 않다** — PG는 역지오코딩 `bjd_code`를 해시에 넣고(그리고 rev 309 이후
-> PinVi가 보는 id는 PG UUID), 상태는 `bjd_code=None`(`f_global_p_…`)로 고정한다(Map `weather-transport-valkey-state.md` "PinVi는 이
-> 표면의 id를 별도 네임스페이스로 다룬다"). Map 공개 상세에 휴게소용 `transport_ref`도 없다. 그래서 PinVi `GET
+> PinVi가 보는 id는 PG UUID), 상태는 `bjd_code=None`(`f_global_p_…`)로 고정한다. 그래서 PinVi는 두 id를
+> 다른 이름공간으로 다룬다(PinVi ADR-076 D7). Map 공개 상세에 휴게소용 `transport_ref`도 없다. 그래서 PinVi `GET
 > /transport/rest-areas/by-place`가 장소 이름·좌표로 근처(500 m) transport 휴게소를 찾아 이름이 같은 곳의 상세를 읽는다(두 값 모두
 > Map `krex.rest_area_display_name`·같은 export 좌표에서 나온다). Map #1604(ADR-136, open)는 서비스 `fuel_prices`를 목록으로 바꾼다 —
 > 그 해석은 #848(`RestAreaItem.fuel_prices` 정규화)이 소유하고 이 경로는 `/rest-areas/{id}`와 같은 응답을 낸다. 휴게소 이름이 정체라(ADR-136 — 같은 이름 둘이면 Map 적재 실패) 이름 매칭이 안정적이다.
@@ -126,9 +200,7 @@
 > price-history에 `cursor` query·409 `TRANSPORT_PRICE_HISTORY_CURSOR_EXPIRED`, `PriceHistoryBlock`에 필수
 > `source_collected_at`·`source_status`·`has_more`·`next_cursor`와 이유 4개(`upstream_unsupported`·`request_rejected`·
 > `upstream_no_collection`·`upstream_timeout`), `PriceHistoryPoint.collected_at` nullable, `limit`은 유종 합계. user 불변(`11b811d9`).
-> PinVi는 cursor를 보내지 않고(첫 페이지만) 새 이유를 그대로 전한다. weather service REST는 2026-10-24(ADR-077)부터
-> `app/clients/kor_travel_map_weather.py`로 호출한다(플래그 `PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED`, 기본 off; `/status`는 부르지 않는다) — 계약
-> 게이트 `tests/unit/test_kor_travel_map_weather_contract.py`, 설계 `kor-travel-weather.md` §9.
+> PinVi는 cursor를 보내지 않고(첫 페이지만) 새 이유를 그대로 전한다. Map 날씨 연동은 ADR-087에서 종료했다.
 > **2026-10-23 재vendor 3 (service·admin/full)**: Map `e9d0e53cfa84a1f9bf5079510da7b9b5b4ae21db`(#1355, ADR-114)의
 > `openapi.service.json`·`openapi.json`을 byte-exact로 vendor했다 — service SHA-256
 > `14f56255a863d20ea9fc18cc44ea026fe31067ac5b7ffb18717768e61ca11a45`, admin(full)
@@ -464,6 +536,14 @@ detail(object), updated_at }` (`status` 삭제 — Map `1f2bdc3a`).
 - **200 `FeatureSearchResponse`**: `data:{ items:[FeatureSummary] }, meta:{..., page:{page_size, next_cursor, total|null}}`.
 - **소비처**: 통합 검색(`GET /search`)의 **feature 파트만**. 주소 후보는 Pinvi가
   **kor-travel-geo v2 직접**(ADR-025), 내 POI는 Pinvi 로컬 — 합쳐서 응답.
+
+### 2.5a `GET /v1/features/rail-stations` — 역 식별자로 장소 찾기
+
+- **params**: `identity_key`(1~20번 반복, 각 400자까지). transport의 역 식별자다.
+- **200**: `data:{ items:[{ identity_key, feature_id, name, lon, lat }] }`. 찾지 못한 키는 빠진다.
+- **소비처**: 지하철역 상세의 앞뒤 역. 한 역의 이웃을 모두 모아 한 번 부르고 worker 안에 1시간 보관한다. 이 경로가 없는 옛 Map의 404는 5분만
+  보관해, Map을 나중에 배포해도 곧 다시 묻는다. 다시 보내지 않고 0.4초 안에 끝내며, 회로는 이 조회만 따로 쓴다. 5xx와 0.4초를 넘긴 호출도 실패로 세고, 회로가 열리면 30초 뒤 다시 묻는다. 그 밖의 실패는 보관하지 않고
+  역 이름만 보인다.
 
 > **§2.6 / §2.6a / §2.6b는 이관 예정이다 (ADR-068)**. Pinvi의 날씨 소스를 형제 저장소
 > `kor-travel-weather`의 공개 REST로 옮긴다. 아래 세 절은 **전환 완료 전까지 현행

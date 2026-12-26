@@ -1,9 +1,12 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mixedFood, restAreaFood, unmatchedFood } from './fixtures/restAreaFood';
 import type { TransportItem } from '@pinvi/schemas';
 
-vi.mock('../lib/api', () => ({ apiClient: { request: async () => ({}) } }));
+vi.mock('../lib/api', () => ({ apiClient: { request: async () => ({ item: FUEL, food: null }) } }));
 
+const { RecommendedMenus } = await import('../components/RecommendedMenus');
 const { TransportItemCard } = await import('../components/TransportLayers');
 
 const FUEL: TransportItem = {
@@ -61,7 +64,13 @@ describe('TransportItemCard — 주유소', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-23T12:00:00+09:00'));
     render(
-      <TransportItemCard item={FUEL} state={{ results: [], receivedAt: null }} onClose={vi.fn()} />,
+      <QueryClientProvider client={new QueryClient()}>
+        <TransportItemCard
+          item={FUEL}
+          state={{ results: [], receivedAt: null }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
     );
     expect(screen.getByText('GS칼텍스')).toBeTruthy();
     expect(screen.getByTestId('transport-fuel-price-B027').textContent).toContain('1,689원/L');
@@ -81,8 +90,63 @@ describe('TransportItemCard — 주유소', () => {
       prices: FUEL.layer === 'fuel_station' ? FUEL.prices.map((p) => ({ ...p, price: null })) : [],
     };
     render(
-      <TransportItemCard item={item} state={{ results: [], receivedAt: null }} onClose={vi.fn()} />,
+      <QueryClientProvider client={new QueryClient()}>
+        <TransportItemCard
+          item={item}
+          state={{ results: [], receivedAt: null }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
     );
     expect(screen.getByText('등록된 유효 유가가 없습니다.')).toBeTruthy();
+  });
+});
+
+describe('AI 추천 메뉴', () => {
+  it('판매 목록에 있는 이름을 추천 순서대로 한 번씩만 보여 주고 가격은 붙이지 않는다', () => {
+    const food = {
+      ...restAreaFood,
+      recommended_menus: [
+        '다른 방향',
+        '황태해장국',
+        '황태해장국',
+        '돌솥비빔밥',
+        '어묵우동',
+        '돈가스',
+      ],
+    };
+    const { container } = render(<RecommendedMenus food={food} />);
+    expect(screen.getByRole('heading', { name: 'AI 추천 메뉴' })).toBeTruthy();
+    expect(container.textContent).toContain('1.황태해장국2.돌솥비빔밥3.어묵우동');
+    expect(container.textContent).not.toMatch(/다른 방향|돈가스|원/);
+  });
+
+  it('공식 메뉴와 미확인 추천을 분리하고 판매 여부를 안내한다', () => {
+    const { container } = render(<RecommendedMenus food={mixedFood} />);
+    expect(container.textContent).toContain('AI 추천 메뉴1.황태해장국2.돌솥비빔밥');
+    expect(container.textContent).toContain('AI 추천 · 공식 메뉴 미확인•들깨칼국수');
+    expect(screen.getByText('판매 여부는 현장에서 확인해 주세요.')).toBeTruthy();
+    expect(screen.getAllByText('황태해장국')).toHaveLength(1);
+    expect(container.textContent).not.toContain('원');
+  });
+
+  it('추천이 전부 미확인이어도 메뉴와 연결된 휴게소 이름을 표시한다', () => {
+    const { container } = render(<RecommendedMenus paired food={unmatchedFood} />);
+    expect(screen.getByText(unmatchedFood.rest_area_name)).toBeTruthy();
+    expect(screen.queryByText('AI 추천 메뉴')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'AI 추천 · 공식 메뉴 미확인' })).toBeTruthy();
+    expect(container.textContent).toContain('•감자옹심이•곤드레나물밥•메밀전병');
+    expect(container.textContent).not.toMatch(/한국도로공사|원/);
+  });
+
+  it('기존 응답에 일치하는 메뉴가 없으면 도로공사 추천 태그가 있어도 칸 전체를 숨긴다', () => {
+    const { container, rerender } = render(
+      <RecommendedMenus paired food={{ ...restAreaFood, recommended_menus: ['다른 방향'] }} />,
+    );
+    expect(container.childElementCount).toBe(0);
+    rerender(<RecommendedMenus food={{ ...restAreaFood, recommended_menus: [] }} />);
+    expect(container.childElementCount).toBe(0);
+    rerender(<RecommendedMenus food={null} />);
+    expect(container.childElementCount).toBe(0);
   });
 });

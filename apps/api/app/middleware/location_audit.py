@@ -18,8 +18,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.coord_source import CoordSource
+from app.core.ip_hash import client_ip_hash
 from app.db.session import async_session_factory
-from app.services.hash_chain import sha256_hex
 from app.services.location_audit import append_location_log, enqueue_location_audit_outbox
 
 log = structlog.get_logger("location_audit")
@@ -116,7 +116,7 @@ class LocationAuditMiddleware(BaseHTTPMiddleware):
         request_id_raw = getattr(request.state, "request_id", None)
         try:
             request_id = uuid.UUID(str(request_id_raw))
-        except (ValueError, TypeError, AttributeError):
+        except ValueError, TypeError, AttributeError:
             request_id = uuid.uuid4()
             log.warning(
                 "location_audit.invalid_request_id",
@@ -124,7 +124,7 @@ class LocationAuditMiddleware(BaseHTTPMiddleware):
                 substituted=str(request_id),
             )
 
-        ip_hash = sha256_hex(request.client.host) if request.client else sha256_hex("")
+        ip_hash = client_ip_hash(request.client.host if request.client else None)
 
         async with async_session_factory() as session:
             await enqueue_location_audit_outbox(

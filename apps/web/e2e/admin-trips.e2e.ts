@@ -1,5 +1,7 @@
 import { expectDialogBodyFits } from './dialog-body-geometry';
 import { expect, test } from './fixtures';
+import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
+import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminOperationImpact,
   AdminOperationResult,
@@ -7,6 +9,7 @@ import type {
   AdminTripSummary,
   AdminUserSummary,
 } from '@pinvi/schemas';
+import { expectControlsInside, expectNotCovered } from './controls-inside';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -58,15 +61,7 @@ const ownerSummary: AdminUserSummary = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Admin 여행 목록이 검색어와 필터를 API에 전달한다', async ({ page }) => {
@@ -74,7 +69,7 @@ test('Admin 여행 목록이 검색어와 필터를 API에 전달한다', async 
   page.on('request', (request) => requests.push(request.url()));
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/trips',
+    (url) => adminPath(url) === '/admin/trips',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
@@ -151,7 +146,7 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   };
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/users',
+    (url) => adminPath(url) === '/admin/users',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -168,7 +163,7 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/trips',
+    (url) => adminPath(url) === '/admin/trips',
     async (route) => {
       if (route.request().method() === 'POST') {
         createBody = route.request().postDataJSON() as Record<string, unknown>;
@@ -194,7 +189,7 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${createdTripId}`,
+    (url) => adminPath(url) === `/admin/trips/${createdTripId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -237,107 +232,109 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   });
 });
 
+const tripDetail: AdminTripDetail = {
+  ...tripSummary,
+  description: '운영자가 확인할 여행 상세',
+  companions: [
+    {
+      companion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      user_id: null,
+      invited_email_masked: 'f***@example.com',
+      invited_nickname: '친구',
+      role: 'editor',
+      invited_at: '2026-06-06T10:00:00+09:00',
+      joined_at: null,
+    },
+    {
+      companion_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      user_id: companionUserId,
+      invited_email_masked: 'j***@example.com',
+      invited_nickname: '가입 동반자',
+      role: 'viewer',
+      invited_at: '2026-06-06T09:00:00+09:00',
+      joined_at: '2026-06-06T12:00:00+09:00',
+    },
+  ],
+  days: [
+    {
+      day_index: 1,
+      date: '2026-07-01',
+      title: '1일차',
+      note: null,
+      poi_count: 1,
+      created_at: '2026-06-06T10:00:00+09:00',
+      updated_at: '2026-06-06T11:00:00+09:00',
+    },
+    {
+      day_index: 2,
+      date: '2026-07-02',
+      title: '2일차',
+      note: null,
+      poi_count: 0,
+      created_at: '2026-06-06T10:00:00+09:00',
+      updated_at: '2026-06-06T11:00:00+09:00',
+    },
+  ],
+  pois: [
+    {
+      attachment_id: poiId,
+      day_index: 1,
+      day_date: '2026-07-01',
+      day_title: '1일차',
+      sort_order: 'a0',
+      feature_id: 'feature-place-1',
+      feature_label: '해운대',
+      feature_snapshot: {
+        name: '해운대',
+        coord: { lon: 129.1604, lat: 35.1587 },
+        marker_color: 'P-07',
+        marker_icon: 'swimming',
+        category: '해수욕장',
+        address: { road: '부산 해운대구 해운대해변로' },
+      },
+      lon: 129.1604,
+      lat: 35.1587,
+      address_label: '부산 해운대구 해운대해변로',
+      added_by_user_id: ownerUserId,
+      added_by_email_masked: 'o***@example.com',
+      feature_link_broken_at: null,
+      custom_marker_color: 'P-08',
+      custom_marker_icon: 'marker',
+      planned_arrival_at: '2026-07-01T10:00:00+09:00',
+      planned_departure_at: '2026-07-01T11:00:00+09:00',
+      user_note: '오전 산책',
+      budget_amount: '12000.00',
+      actual_amount: null,
+      currency: 'KRW',
+      user_url: 'https://example.com/poi',
+      version: 1,
+      created_at: '2026-06-06T10:00:00+09:00',
+      updated_at: '2026-06-06T11:00:00+09:00',
+    },
+  ],
+  attachments: [],
+  share_links: [
+    {
+      share_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      visibility: 'view_only',
+      expires_at: '2026-07-01T10:00:00+09:00',
+      revoked_at: null,
+      last_used_at: null,
+      created_at: '2026-06-06T10:00:00+09:00',
+    },
+  ],
+  recent_audit: [],
+};
+
 test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page }) => {
   const requests: string[] = [];
   let patchReason: string | null = null;
-  let currentTrip: AdminTripDetail = {
-    ...tripSummary,
-    description: '운영자가 확인할 여행 상세',
-    companions: [
-      {
-        companion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        user_id: null,
-        invited_email_masked: 'f***@example.com',
-        invited_nickname: '친구',
-        role: 'editor',
-        invited_at: '2026-06-06T10:00:00+09:00',
-        joined_at: null,
-      },
-      {
-        companion_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        user_id: companionUserId,
-        invited_email_masked: 'j***@example.com',
-        invited_nickname: '가입 동반자',
-        role: 'viewer',
-        invited_at: '2026-06-06T09:00:00+09:00',
-        joined_at: '2026-06-06T12:00:00+09:00',
-      },
-    ],
-    days: [
-      {
-        day_index: 1,
-        date: '2026-07-01',
-        title: '1일차',
-        note: null,
-        poi_count: 1,
-        created_at: '2026-06-06T10:00:00+09:00',
-        updated_at: '2026-06-06T11:00:00+09:00',
-      },
-      {
-        day_index: 2,
-        date: '2026-07-02',
-        title: '2일차',
-        note: null,
-        poi_count: 0,
-        created_at: '2026-06-06T10:00:00+09:00',
-        updated_at: '2026-06-06T11:00:00+09:00',
-      },
-    ],
-    pois: [
-      {
-        attachment_id: poiId,
-        day_index: 1,
-        day_date: '2026-07-01',
-        day_title: '1일차',
-        sort_order: 'a0',
-        feature_id: 'feature-place-1',
-        feature_label: '해운대',
-        feature_snapshot: {
-          name: '해운대',
-          coord: { lon: 129.1604, lat: 35.1587 },
-          marker_color: 'P-07',
-          marker_icon: 'swimming',
-          category: '해수욕장',
-          address: { road: '부산 해운대구 해운대해변로' },
-        },
-        lon: 129.1604,
-        lat: 35.1587,
-        address_label: '부산 해운대구 해운대해변로',
-        added_by_user_id: ownerUserId,
-        added_by_email_masked: 'o***@example.com',
-        feature_link_broken_at: null,
-        custom_marker_color: 'P-08',
-        custom_marker_icon: 'marker',
-        planned_arrival_at: '2026-07-01T10:00:00+09:00',
-        planned_departure_at: '2026-07-01T11:00:00+09:00',
-        user_note: '오전 산책',
-        budget_amount: '12000.00',
-        actual_amount: null,
-        currency: 'KRW',
-        user_url: 'https://example.com/poi',
-        version: 1,
-        created_at: '2026-06-06T10:00:00+09:00',
-        updated_at: '2026-06-06T11:00:00+09:00',
-      },
-    ],
-    attachments: [],
-    share_links: [
-      {
-        share_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        visibility: 'view_only',
-        expires_at: '2026-07-01T10:00:00+09:00',
-        revoked_at: null,
-        last_used_at: null,
-        created_at: '2026-06-06T10:00:00+09:00',
-      },
-    ],
-    recent_audit: [],
-  };
+  let currentTrip = tripDetail;
 
   page.on('request', (request) => requests.push(request.url()));
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -347,7 +344,7 @@ test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}/status`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}/status`,
     async (route) => {
       const body = route.request().postDataJSON() as {
         status: 'archived';
@@ -487,9 +484,9 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
         { value: 'delete', label: '함께 삭제', allowed: true, reason: null },
         {
           value: 'orphan',
-          label: 'orphan으로 유지',
+          label: '연결 없이 남기기',
           allowed: false,
-          reason: 'POI와 날짜 첨부는 day FK가 필수입니다.',
+          reason: '장소와 파일은 날짜에 속해야 합니다.',
         },
       ],
     },
@@ -506,7 +503,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   };
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -516,7 +513,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/trips',
+    (url) => adminPath(url) === '/admin/trips',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -528,8 +525,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/trips/${tripId}/days/1/operation-impact`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}/days/1/operation-impact`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -539,8 +535,19 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}/days/1/move`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}/days/1/move`,
     async (route) => {
+      if (moveBody === null) {
+        moveBody = {};
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'CONFLICT', message: '시험 실패', request_id: 'req-move' },
+          }),
+        });
+        return;
+      }
       moveBody = route.request().postDataJSON() as Record<string, unknown>;
       currentTrip = {
         ...currentTrip,
@@ -570,7 +577,33 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   await page.goto(`/admin/trips/${tripId}`);
   await page.getByTestId('admin-day-move-open').click();
   await expect(page.getByTestId('admin-trip-operation-dialog')).toBeVisible();
-  await expect(page.getByTestId('admin-trip-operation-dialog')).toContainText('orphan');
+  await expect(page.getByTestId('admin-operation-impact')).toContainText(
+    '장소와 파일은 날짜에 속해야 합니다.',
+  );
+  await expect(page.getByTestId('admin-operation-impact')).not.toContainText(/[a-z]{3,}/);
+  // 닫기는 제목 오른쪽에 있다.
+  const operationDialog = page.getByTestId('admin-trip-operation-dialog');
+  const title = await operationDialog.locator('[data-slot="dialog-title"]').boundingBox();
+  const close = await operationDialog.getByRole('button', { name: '닫기' }).boundingBox();
+  expect(close!.x).toBeGreaterThan(title!.x + title!.width);
+  expect(close!.y).toBeLessThan(title!.y + title!.height);
+  // 좁은 화면에서도 입력 칸이 창 밖으로 잘리지 않는다.
+  await expectControlsInside(page, operationDialog);
+  // 내용이 길어도 실행 단추는 스크롤하지 않고 온전히 보인다.
+  await page.setViewportSize({ width: 1440, height: 640 });
+  const confirm = operationDialog.locator('[data-slot="dialog-footer"] button').last();
+  await expect
+    .poll(() => operationDialog.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(0);
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      operationDialog.evaluate((el) => {
+        const footer = el.querySelector('[data-slot="dialog-footer"]')!;
+        return Math.abs(el.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom);
+      }),
+    )
+    .toBeLessThanOrEqual(1.5);
 
   await page.getByTestId('admin-operation-target-search').fill('부산');
   await page.getByTestId('admin-operation-target-trip').selectOption(tripId);
@@ -578,8 +611,13 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   await page.getByTestId('admin-operation-move-policy').selectOption('move');
   await page.getByTestId('admin-trip-operation-reason').fill('일정 통합');
   await page.getByTestId('admin-trip-operation-confirm').click();
+  // 실패도 내용을 내리지 않고 단추 바로 위에서 보인다.
+  await expect(page.getByTestId('admin-trip-operation-error')).toContainText('req-move');
+  await expectNotCovered(page.getByTestId('admin-trip-operation-error'));
+  await page.getByTestId('admin-trip-operation-confirm').click();
 
-  await expect(page.getByTestId('admin-trip-operation-result')).toContainText('move 완료');
+  await expect(page.getByTestId('admin-trip-operation-result')).toContainText('이동 완료');
+  await expectNotCovered(page.getByTestId('admin-trip-operation-result'));
   await expect(page.getByTestId('admin-trip-audit-list')).toContainText('trip_day.move');
   expect(moveBody).toMatchObject({
     target_trip_id: tripId,
@@ -610,7 +648,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.route(
-      (url) => url.port === '12801' && url.pathname === '/admin/users',
+      (url) => adminPath(url) === '/admin/users',
       async (route) => {
         await route.fulfill({
           contentType: 'application/json',
@@ -621,7 +659,7 @@ for (const viewport of [
       },
     );
     await page.route(
-      (url) => url.port === '12801' && url.pathname === '/admin/trips',
+      (url) => adminPath(url) === '/admin/trips',
       async (route) => {
         await route.fulfill({
           contentType: 'application/json',
@@ -653,5 +691,113 @@ for (const viewport of [
       searchSameRow: viewport.width >= 768,
       fieldsSameRow: viewport.width >= 768,
     });
+  });
+}
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`바탕지도 중단 안내는 관리자 장소 지도에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await cutBasemap(page);
+    await page.route(
+      (url) => adminPath(url) === `/admin/trips/${tripId}`,
+      (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ data: tripDetail }),
+        }),
+    );
+    await page.goto(`/admin/trips/${tripId}`);
+    await page.getByTestId(`admin-trip-poi-row-${poiId}`).click();
+    const map = page.getByTestId('admin-trip-poi-map');
+    await map.scrollIntoViewIfNeeded();
+    // 작은 지도는 타일이 몇 장뿐이라 중단으로 판정되지 않는다. 확대해 타일을 더 부른다.
+    await expect(async () => {
+      if (!(await page.locator('[data-slot="basemap-notice"]').isVisible()))
+        await map.locator('.maplibregl-ctrl-zoom-in').click();
+      await expect(page.locator('[data-slot="basemap-notice"]')).toBeVisible({ timeout: 1_500 });
+    }).toPass({ timeout: 30_000 });
+    await expectNoticeClear(page, '[data-testid="admin-trip-poi-dialog"]', '관리자', {
+      scroll: true,
+    });
+  });
+}
+
+for (const viewport of NOTICE_VIEWPORTS) {
+  test(`관리자 장소 지도의 이름 창은 지도 안에서 선택 단추와 핀을 가리지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await page.setViewportSize(viewport);
+    let label = '';
+    await page.route(
+      (url) => adminPath(url) === `/admin/trips/${tripId}`,
+      (route) => {
+        const pois = [{ ...tripDetail.pois[0]!, feature_label: label }];
+        return route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ data: { ...tripDetail, pois } }),
+        });
+      },
+    );
+    // 이름이 짧으면 창이 낮아 핀 위로, 길면 핀 아래로 가려 한다. 둘 다 본다.
+    for (const [name, value] of [
+      ['짧은', '가짜 장소'],
+      ['긴', '이름이 아주 긴 가짜 장소 '.repeat(4).trim()],
+    ] as const) {
+      label = value;
+      await page.goto(`/admin/trips/${tripId}`);
+      await page.getByTestId(`admin-trip-poi-row-${poiId}`).click();
+      const map = page.getByTestId('admin-trip-poi-map');
+      await map.scrollIntoViewIfNeeded();
+      const popup = map.locator('.maplibregl-popup-content');
+      await expect(popup).toBeVisible({ timeout: 30_000 });
+      if (process.env.CAP) {
+        const { width, height } = viewport;
+        await page.screenshot({
+          path: `${process.env.CAP}/관리자-${name}이름-${width}x${height}.png`,
+        });
+      }
+      const [box, picker, pin, frame] = (await Promise.all(
+        [
+          popup,
+          map.locator('[data-slot="basemap-picker"]'),
+          map.locator('.maplibregl-marker'),
+          map,
+        ].map((el) => el.boundingBox()),
+      )) as { x: number; y: number; width: number; height: number }[];
+      const apart = (a: typeof box, b: typeof box) =>
+        a!.x + a!.width <= b!.x + 1 ||
+        b!.x + b!.width <= a!.x + 1 ||
+        a!.y + a!.height <= b!.y + 1 ||
+        b!.y + b!.height <= a!.y + 1;
+      const seen = JSON.stringify({ box, picker, pin, frame });
+      expect(apart(box, picker), `${name} 이름 창과 선택 단추: ${seen}`).toBe(true);
+      expect(apart(box, pin), `${name} 이름 창과 핀: ${seen}`).toBe(true);
+      expect(apart(pin, picker), `${name} 핀과 선택 단추: ${seen}`).toBe(true);
+      // 창의 안쪽 여백은 좌우가 같다. 긴 JSON이 칸을 밀어 넓히지 않는다.
+      const dialog = page.getByTestId('admin-trip-poi-dialog');
+      expect(
+        await dialog.evaluate((el) => {
+          const outer = el.getBoundingClientRect();
+          return ['admin-trip-poi-map', 'admin-trip-poi-snapshot'].filter((id) => {
+            const inner = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+            return outer.right - inner.right < inner.left - outer.left - 1;
+          });
+        }),
+        '오른쪽 여백이 좁은 상자',
+      ).toEqual([]);
+      expect(box!.y).toBeGreaterThanOrEqual(frame!.y);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(frame!.y + frame!.height);
+    }
   });
 }

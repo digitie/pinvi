@@ -161,7 +161,12 @@ services:
       PINVI_M05_RUNTIME_LIVE_CHECK: ${PINVI_M05_RUNTIME_LIVE_CHECK:-false}
       PINVI_JWT_SECRET_KEY: ${PINVI_JWT_SECRET_KEY:-pinvi-smoke-jwt-secret-32-bytes-minimum}
       PINVI_MCP_JWT_SECRET: ${PINVI_MCP_JWT_SECRET:-pinvi-smoke-jwt-secret-32-bytes-minimum}
+      # app-web과 나누는 내부 비밀. 비우면 관리 API만 닫힌다(docs/architecture/admin-login.md).
+      PINVI_ADMIN_PROXY_SECRET: ${PINVI_ADMIN_PROXY_SECRET:-}
+      # `/metrics`를 읽는 쪽과 나누는 지표 전용 토큰.
+      PINVI_METRICS_TOKEN: ${PINVI_METRICS_TOKEN:-}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
+      PINVI_TELEGRAM_PLANNER_KEY_NEXT: ${PINVI_TELEGRAM_PLANNER_KEY_NEXT:-}
       # 보존기한 파기(ADR-083). 되돌릴 수 없는 삭제라 기본 off — 운영자가 dry-run 영수증을 승인한 뒤 켠다.
       PINVI_RETENTION_EXECUTE_ENABLED: ${PINVI_RETENTION_EXECUTE_ENABLED:-false}
       PINVI_RETENTION_AUTO_EXECUTE_ENABLED: ${PINVI_RETENTION_AUTO_EXECUTE_ENABLED:-false}
@@ -178,6 +183,7 @@ services:
       PINVI_RESEND_FROM_EMAIL: ${PINVI_RESEND_FROM_EMAIL:-}
       PINVI_RESEND_WEBHOOK_SECRET: ${PINVI_RESEND_WEBHOOK_SECRET:-}
       PINVI_WEB_BASE_URL: ${PINVI_WEB_BASE_URL:-http://127.0.0.1:12805}
+      PINVI_GRAFANA_HEALTH_URL: ${PINVI_GRAFANA_HEALTH_URL:-http://grafana:3000}
       PINVI_GOOGLE_OAUTH_CLIENT_ID: ${PINVI_GOOGLE_OAUTH_CLIENT_ID:-}
       PINVI_GOOGLE_OAUTH_CLIENT_SECRET: ${PINVI_GOOGLE_OAUTH_CLIENT_SECRET:-}
       PINVI_OAUTH_CALLBACK_BASE_URL: ${PINVI_OAUTH_CALLBACK_BASE_URL:-http://127.0.0.1:12801}
@@ -188,6 +194,8 @@ services:
       PINVI_RUSTFS_ACCESS_KEY_ID: ${PINVI_RUSTFS_ACCESS_KEY_ID:-rustfsadmin}
       PINVI_RUSTFS_SECRET_ACCESS_KEY: ${PINVI_RUSTFS_SECRET_ACCESS_KEY:-rustfsadmin}
       PINVI_CORS_ALLOWED_ORIGINS: '${PINVI_CORS_ALLOWED_ORIGINS:-["http://127.0.0.1:12805"]}'
+      # 따로 연 관리 화면의 주소. 파일 올리기만 허용한다. 비우면 관리 화면은 app-web에서 열린다.
+      PINVI_ADMIN_WEB_ORIGIN: ${PINVI_ADMIN_WEB_ORIGIN:-}
       PINVI_GEOFENCE_ENABLED: ${PINVI_GEOFENCE_ENABLED:-false}
       PINVI_GEOFENCE_ALLOWED_COUNTRIES: '${PINVI_GEOFENCE_ALLOWED_COUNTRIES:-["KR"]}'
       PINVI_GEOFENCE_COUNTRY_HEADER: ${PINVI_GEOFENCE_COUNTRY_HEADER:-CF-IPCountry}
@@ -210,15 +218,18 @@ services:
       PINVI_RATE_LIMIT_BACKEND: ${PINVI_RATE_LIMIT_BACKEND:-auto}
       PINVI_RATE_LIMIT_USER_LIMIT_OVERRIDES: '${PINVI_RATE_LIMIT_USER_LIMIT_OVERRIDES:-{}}'
       PINVI_RATE_LIMIT_AUTH_PER_MINUTE: ${PINVI_RATE_LIMIT_AUTH_PER_MINUTE:-5}
+      PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE: ${PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE:-30}
+      PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES: ${PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES:-60}
       # user-facing read는 service token 우선, public route만 전용 API key header fallback을 쓴다.
       # #621 DB 풀·의존 서비스별 동시 호출 상한. 비우면 앱 기본값과 같은 값이 들어간다.
       PINVI_DATABASE_POOL_SIZE: ${PINVI_DATABASE_POOL_SIZE:-10}
       PINVI_DATABASE_MAX_OVERFLOW: ${PINVI_DATABASE_MAX_OVERFLOW:-5}
       PINVI_DATABASE_POOL_TIMEOUT_SECONDS: ${PINVI_DATABASE_POOL_TIMEOUT_SECONDS:-5}
-      PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY:-10}
+      PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY:-6}
+      PINVI_KOR_TRAVEL_MAP_SEARCH_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_SEARCH_MAX_CONCURRENCY:-4}
+      PINVI_KOR_TRAVEL_MAP_TRIPS_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_TRIPS_MAX_CONCURRENCY:-4}
       PINVI_KOR_TRAVEL_MAP_VIEWPORT_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_VIEWPORT_MAX_CONCURRENCY:-4}
       PINVI_KOR_TRAVEL_MAP_TRANSPORT_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_TRANSPORT_MAX_CONCURRENCY:-16}
-      PINVI_KOR_TRAVEL_MAP_WEATHER_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_MAP_WEATHER_MAX_CONCURRENCY:-16}
       PINVI_KOR_TRAVEL_GEO_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_GEO_MAX_CONCURRENCY:-8}
       PINVI_KOR_TRAVEL_WEATHER_MAX_CONCURRENCY: ${PINVI_KOR_TRAVEL_WEATHER_MAX_CONCURRENCY:-8}
       PINVI_TELEGRAM_MAX_CONCURRENCY: ${PINVI_TELEGRAM_MAX_CONCURRENCY:-4}
@@ -227,18 +238,16 @@ services:
       PINVI_KOR_TRAVEL_MAP_PUBLIC_API_KEY: ${PINVI_KOR_TRAVEL_MAP_PUBLIC_API_KEY:-}
       PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED: ${PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED:-true}
       PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED: ${PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED:-false}
-      PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED: ${PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED:-false}
       PINVI_MAP_CONTAINING_AREAS_ENABLED: ${PINVI_MAP_CONTAINING_AREAS_ENABLED:-false}
       PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED: ${PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED:-true}
       PINVI_WIKIPEDIA_ENABLED: ${PINVI_WIKIPEDIA_ENABLED:-true}
-      PINVI_KOR_TRAVEL_MAP_WEATHER_TIMEOUT_SECONDS: ${PINVI_KOR_TRAVEL_MAP_WEATHER_TIMEOUT_SECONDS:-3}
-      PINVI_KOR_TRAVEL_MAP_WEATHER_CONNECT_TIMEOUT_SECONDS: ${PINVI_KOR_TRAVEL_MAP_WEATHER_CONNECT_TIMEOUT_SECONDS:-1}
-      PINVI_KOR_TRAVEL_MAP_WEATHER_REQUEST_BUDGET_SECONDS: ${PINVI_KOR_TRAVEL_MAP_WEATHER_REQUEST_BUDGET_SECONDS:-5}
       # canonical kor-travel-map ops는 API container에서 host service로만 호출한다.
       # read/cancel token은 같은 header를 쓰지만 capability별로 서로 다른 값을 전달한다.
       PINVI_KOR_TRAVEL_MAP_ADMIN_BASE_URL: ${PINVI_KOR_TRAVEL_MAP_ADMIN_BASE_URL:-http://host.docker.internal:12701}
       # generic Feature 요청 큐 writer. ordinary service/admin/public credential과 공유하지 않는다.
       KOR_TRAVEL_MAP_FEATURE_REQUEST_TOKEN: ${KOR_TRAVEL_MAP_FEATURE_REQUEST_TOKEN:-}
+      # 여행 장소 조사 접수 전용. 빈 값은 워커를 시작하지 않는다.
+      PINVI_KOR_TRAVEL_MAP_AI_RESEARCH_TOKEN: ${PINVI_KOR_TRAVEL_MAP_AI_RESEARCH_TOKEN:-}
       PINVI_KOR_TRAVEL_MAP_OPS_READ_TOKEN: ${PINVI_KOR_TRAVEL_MAP_OPS_READ_TOKEN:-}
       PINVI_KOR_TRAVEL_MAP_OPS_CANCEL_TOKEN: ${PINVI_KOR_TRAVEL_MAP_OPS_CANCEL_TOKEN:-}
       # cache target HTTP worker는 non-production 격리 stack에서 compatible pair pin이 모두 있을
@@ -292,8 +301,14 @@ services:
       # ADR-086 — 주유소 상세 가격 비교·이력(transport service export 직접). 비우면 기능 꺼짐.
       PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL: ${PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL:-}
       PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN: ${PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN:-}
-      # ADR-086 — 장소 날씨 상세(예보 팝업·펼침·지난 날 시간대별·관리자 값)를 weather service 표면에서 직접.
-      # PINVI_KOR_TRAVEL_WEATHER_BASE_URL을 같이 쓴다. 비우면 기능 꺼짐(상세도 지금처럼 Map).
+      # ADR-088 — 숲·산 장소(kor-travel-forest 직접). 비우면 꺼지고 Map만 쓴다.
+      PINVI_KOR_TRAVEL_FOREST_BASE_URL: ${PINVI_KOR_TRAVEL_FOREST_BASE_URL:-}
+      PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN: ${PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN:-}
+      # 산사태 예보 안내. forest의 산사태 첫 수집이 성공한 뒤 켠다.
+      PINVI_LANDSLIDE_NOTICE_ENABLED: ${PINVI_LANDSLIDE_NOTICE_ENABLED:-false}
+      # 장소·여행·관리자·지도 날씨를 Weather에서 읽는다.
+      PINVI_KOR_TRAVEL_WEATHER_BASE_URL: ${PINVI_KOR_TRAVEL_WEATHER_BASE_URL:-http://localhost:14101}
+      PINVI_KOR_TRAVEL_WEATHER_MAP_MARKERS_ENABLED: ${PINVI_KOR_TRAVEL_WEATHER_MAP_MARKERS_ENABLED:-false}
       PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN: ${PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN:-}
     # ordinary API는 raw dump·restore key·Docker socket을 받지 않는다. root producer의
     # metadata-only catalog와 M05 trust/lease document만 read-only로 노출한다.
@@ -426,7 +441,7 @@ services:
 
   app-web:
     logging: *default-logging
-    # PID 1을 docker-init(tini)로 둔다(H1). `npx next start`가 띄운 자식들을 npx가 거두지 않아
+    # PID 1을 docker-init(tini)로 둔다(H1). 예전 `npx next start`가 띄운 자식들을 npx가 거두지 않아
     # 운영에서 좀비가 쌓였다(n150 pinvi-web 4개 실측).
     init: true
     build:
@@ -445,8 +460,19 @@ services:
     image: ${PINVI_WEB_IMAGE:-pinvi-web:local}
     environment:
       PINVI_ENVIRONMENT: ${PINVI_ENVIRONMENT:-smoke}
-      PINVI_GRAFANA_HEALTH_URL: ${PINVI_GRAFANA_HEALTH_URL:-http://grafana:3000}
+      # 웹 서버가 부르는 API 주소. 첫 화면의 축제 목록과 관리 API에 쓴다. 비우면 축제 목록은 NEXT_PUBLIC_PINVI_API_URL을 쓴다.
+      PINVI_API_INTERNAL_URL: http://app-api:8000
       NEXT_PUBLIC_VWORLD_API_KEY: ${NEXT_PUBLIC_VWORLD_API_KEY:-}
+      # 관리자 로그인(docs/architecture/admin-login.md). 비우면 관리자 로그인만 막힌다.
+      PINVI_ADMIN_UI_USERNAME: ${PINVI_ADMIN_UI_USERNAME:-admin}
+      PINVI_ADMIN_UI_PASSWORD_HASH: ${PINVI_ADMIN_UI_PASSWORD_HASH:-}
+      PINVI_ADMIN_UI_PASSWORD_DB: ${PINVI_ADMIN_UI_PASSWORD_DB:-}
+      PINVI_ADMIN_UI_SESSION_SECRET: ${PINVI_ADMIN_UI_SESSION_SECRET:-}
+      PINVI_ADMIN_UI_PUBLIC_ORIGINS: ${PINVI_ADMIN_UI_PUBLIC_ORIGINS:-}
+      PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS: ${PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS:-}
+      PINVI_ADMIN_PROXY_SECRET: ${PINVI_ADMIN_PROXY_SECRET:-}
+    volumes:
+      - app-web-admin:/var/lib/kor-travel/pinvi-ui
     depends_on:
       - app-api
     ports:
@@ -581,6 +607,14 @@ services:
     container_name: ${PINVI_DOCKER_PROJECT:-pinvi-app}-prometheus
     restart: unless-stopped
     user: "${PINVI_PROMETHEUS_RUN_AS_USER:-0}"
+    # 지표를 읽을 때 보내는 토큰. 설정 파일은 환경 변수를 읽지 못해 시작할 때 파일로 적는다.
+    environment:
+      PINVI_METRICS_TOKEN: ${PINVI_METRICS_TOKEN:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'umask 077 && printf %s "$$PINVI_METRICS_TOKEN" > /tmp/pinvi-metrics-token && exec /bin/prometheus "$$@"'
+      - prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -588,7 +622,7 @@ services:
       - --web.console.templates=/usr/share/prometheus/consoles
       - --web.enable-lifecycle
     ports:
-      - "127.0.0.1:${PINVI_PROMETHEUS_PORT:-12401}:9090"
+      - "127.0.0.1:${PINVI_PROMETHEUS_PORT:-12806}:9090"
     volumes:
       - ./prometheus/prometheus.app.yml:/etc/prometheus/prometheus.yml:ro
       - app-prometheus:/prometheus
@@ -627,6 +661,7 @@ services:
         condition: service_started
 
 volumes:
+  app-web-admin:
   app-postgres:
   app-rustfs:
   app-prometheus:

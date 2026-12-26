@@ -74,7 +74,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     zIndex?: number;
     onClick?: () => void;
   }) => (
-    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`${count}개 위치 묶음 펼치기`}
+      data-z={zIndex}
+      onClick={onClick}
+    />
   ),
   MakiMarker: ({
     ariaLabel,
@@ -103,14 +108,14 @@ import {
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
 import {
+  MAP_MARKERS,
   clusterBubbleFontSize,
   clusterBubbleText,
   clusterFlyZoom,
-  SERVER_CLUSTER_BUBBLE_SIZE,
-  SERVER_CLUSTER_MERGE_MAX_ZOOM,
-  SERVER_CLUSTER_MERGE_RADIUS,
-  sumServerClusterLeaves,
-} from '@/lib/exploreMapPoints';
+} from '@kor-travel/ui/map-markers';
+import { TransportMarkers } from '@/components/map/TransportMarkers';
+import type { TransportMapPoint } from '@/lib/useTransportLayers';
+import { sumServerClusterLeaves } from '@/lib/exploreMapPoints';
 import {
   MARKER_Z_CLIENT_CLUSTER,
   MARKER_Z_SELECTED,
@@ -147,14 +152,14 @@ describe('sumServerClusterLeaves', () => {
 });
 
 describe('ServerClusterBubbleLayer', () => {
-  it('서버 묶음끼리만 반경 44px·z13까지 합친다', () => {
+  it('서버 묶음끼리만 반경 44px·z11까지 합친다', () => {
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={() => {}} />);
     expect(h.layerProps).toEqual({
-      radius: SERVER_CLUSTER_MERGE_RADIUS,
-      maxZoom: SERVER_CLUSTER_MERGE_MAX_ZOOM,
+      radius: MAP_MARKERS.clusterRadius,
+      maxZoom: MAP_MARKERS.clusterMaxZoom,
     });
-    expect(SERVER_CLUSTER_MERGE_RADIUS).toBe(44);
-    expect(SERVER_CLUSTER_MERGE_MAX_ZOOM).toBe(13);
+    expect(MAP_MARKERS.clusterRadius).toBe(44);
+    expect(MAP_MARKERS.clusterMaxZoom).toBe(11);
   });
 
   it('합쳐지지 않은 묶음은 묶음마다 거품 하나, 누르면 풀림 줌 없이(null) 그 자리를 넘긴다', () => {
@@ -172,6 +177,10 @@ describe('ServerClusterBubbleLayer', () => {
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={onZoomInto} />);
     const merged = screen.getByRole('button', { name: '45곳 묶음 — 눌러 확대' });
     expect(merged).toHaveTextContent('45곳');
+    expect(merged.querySelector('[data-slot="map-cluster-bubble"]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
     expect(screen.getAllByRole('button')).toHaveLength(1);
     // 잎은 모두 센다(기본 10개 제한이면 합이 모자란다).
     expect(h.getLeaves).toHaveBeenCalledWith(3, Infinity);
@@ -193,11 +202,79 @@ describe('ServerClusterBubbleLayer', () => {
   });
 });
 
+describe('교통 마커와 묶음', () => {
+  const incident: TransportMapPoint = {
+    id: 'incident',
+    lngLat: [127, 37],
+    layer: 'highway_incident',
+    featureId: 'incident',
+    title: '차로 통제',
+    icon: 'roadblock',
+    color: '#37404a',
+    markerColor: 'P-01',
+  };
+  const station: TransportMapPoint = {
+    ...incident,
+    id: 'fuel',
+    featureId: 'fuel',
+    layer: 'fuel_station',
+    title: '테스트 주유소',
+    icon: 'fuel',
+    priceLines: ['휘 1,650', '경 1,520'],
+    priceSpeech: '휘발유 1650원, 경유 1520원',
+  };
+
+  it('돌발 배지와 주유소 가격·상세 선택은 서로 구분한다', () => {
+    const select = vi.fn();
+    render(
+      <TransportMarkers points={[incident, station]} onSelect={select} onZoomInto={vi.fn()} />,
+    );
+    expect(h.layerProps).toEqual({ radius: 60, maxZoom: 10 });
+    expect(screen.getByTestId('circle-place-marker-dot')).toHaveStyle({
+      width: '36px',
+      height: '36px',
+    });
+    expect(screen.getByTestId('trip-map-maki-icon')).toHaveAttribute('width', '21');
+    expect(screen.getByTestId('fuel-station-marker-price').textContent).toBe('휘 1,650\n경 1,520');
+    fireEvent.click(screen.getByRole('button', { name: /휘발유 1650원, 경유 1520원/ }));
+    expect(select).toHaveBeenCalledWith({
+      layer: 'fuel_station',
+      featureId: 'fuel',
+      title: '테스트 주유소',
+    });
+  });
+
+  it.each([
+    { point: incident, label: '2건' },
+    { point: station, label: '2곳' },
+  ])('같은 좌표의 두 항목은 $label 단위로 표시하고 읽는다', ({ point, label }) => {
+    h.merge = true;
+    const points = [point, { ...point, id: 'second', featureId: 'second' }];
+    render(<TransportMarkers points={points} onSelect={vi.fn()} onZoomInto={vi.fn()} />);
+    expect(screen.getByRole('button', { name: label + ' 묶음 — 눌러 확대' })).toHaveTextContent(
+      label,
+    );
+    expect(h.getLeaves).toHaveBeenCalledWith(3, 2);
+  });
+
+  it('교통 묶음은 개별 상세를 열지 않고 공용 거품에서 풀림 줌을 넘긴다', () => {
+    h.merge = true;
+    const zoom = vi.fn();
+    const select = vi.fn();
+    render(<TransportMarkers points={[incident, station]} onSelect={select} onZoomInto={zoom} />);
+    const bubble = screen.getByRole('button', { name: '2건 묶음 — 눌러 확대' });
+    expect(screen.getByText('2건')).toHaveStyle({ width: '44px', height: '44px' });
+    fireEvent.click(bubble);
+    expect(zoom).toHaveBeenCalledWith([127, 37.5], 11);
+    expect(select).not.toHaveBeenCalled();
+  });
+});
+
 describe('clusterFlyZoom — 풀림 줌', () => {
-  it('지금 줌 + 2와 풀림 줌 중 큰 쪽, 상한 17', () => {
-    expect(clusterFlyZoom(8)).toBe(10);
-    expect(clusterFlyZoom(8, null)).toBe(10);
-    expect(clusterFlyZoom(8, 9)).toBe(10);
+  it('지금 줌 + 3와 풀림 줌 중 큰 쪽, 상한 17', () => {
+    expect(clusterFlyZoom(8)).toBe(11);
+    expect(clusterFlyZoom(8, null)).toBe(11);
+    expect(clusterFlyZoom(8, 9)).toBe(11);
     expect(clusterFlyZoom(8, 12)).toBe(12);
     expect(clusterFlyZoom(16, 14)).toBe(17);
   });
@@ -208,13 +285,16 @@ describe('clusterFlyZoom — 풀림 줌', () => {
 // 예전 핀(끝이 좌표)+아래 라벨은 세로로 ~84px이라 45~84px 이웃이 겹쳤다.
 describe('서버 묶음 거품 모양 — 가운데 원', () => {
   it('지름은 터치 목표 44px 이상, 합치기 반경 ≥ 지름 — 반경 밖 이웃과의 겹침은 방향과 무관하게 없다', () => {
-    expect(SERVER_CLUSTER_BUBBLE_SIZE).toBeGreaterThanOrEqual(44);
-    expect(SERVER_CLUSTER_MERGE_RADIUS).toBeGreaterThanOrEqual(SERVER_CLUSTER_BUBBLE_SIZE);
+    expect(MAP_MARKERS.clusterSize).toBeGreaterThanOrEqual(44);
+    expect(MAP_MARKERS.clusterRadius).toBeGreaterThanOrEqual(MAP_MARKERS.clusterSize);
     // 두 원(지름 D)이 겹치지 않을 조건은 중심 거리 ≥ D — 방향(각도)과 무관하다. 합쳐지지 않았다면 거리 ≥ 반경 ≥ D.
-    const d = SERVER_CLUSTER_BUBBLE_SIZE;
+    const d = MAP_MARKERS.clusterSize;
     for (let deg = 0; deg < 360; deg += 15) {
       const rad = (deg * Math.PI) / 180;
-      const dist = Math.hypot(Math.cos(rad) * SERVER_CLUSTER_MERGE_RADIUS, Math.sin(rad) * SERVER_CLUSTER_MERGE_RADIUS);
+      const dist = Math.hypot(
+        Math.cos(rad) * MAP_MARKERS.clusterRadius,
+        Math.sin(rad) * MAP_MARKERS.clusterRadius,
+      );
       expect(dist).toBeGreaterThanOrEqual(d - 1e-9);
     }
   });
@@ -242,11 +322,18 @@ describe('서버 묶음 거품 모양 — 가운데 원', () => {
     for (const count of [1, 99, 999, 9_999, 10_000, 99_999, 100_000, 9_999_999]) {
       const text = clusterBubbleText(count);
       expect(text.length).toBeLessThanOrEqual(5);
-      expect(width(text)).toBeLessThanOrEqual(SERVER_CLUSTER_BUBBLE_SIZE);
+      expect(width(text)).toBeLessThanOrEqual(MAP_MARKERS.clusterSize);
       expect(clusterBubbleFontSize(text)).toBeGreaterThanOrEqual(11);
     }
-    render(<ServerClusterBubbleLayer clusters={[{ id: 'c', lngLat: [127, 37], count: 12_345 }]} onZoomInto={() => {}} />);
-    expect(screen.getByRole('button', { name: '12345곳 묶음 — 눌러 확대' })).toHaveTextContent('1.2만곳');
+    render(
+      <ServerClusterBubbleLayer
+        clusters={[{ id: 'c', lngLat: [127, 37], count: 12_345 }]}
+        onZoomInto={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '12345곳 묶음 — 눌러 확대' })).toHaveTextContent(
+      '1.2만곳',
+    );
   });
 });
 
@@ -261,7 +348,7 @@ describe('ClientClusterBubble — 장소·날씨·일정 핀 묶음', () => {
           geometry: { type: 'Point', coordinates: [127.1, 37.2] },
         }}
         count={6}
-        index={{ getClusterExpansionZoom: () => 14 }}
+        index={{ getClusterExpansionZoom: () => 14, getLeaves: () => [{ properties: {} }] }}
         onZoomInto={onZoomInto}
       />,
     );
@@ -270,5 +357,30 @@ describe('ClientClusterBubble — 장소·날씨·일정 핀 묶음', () => {
     expect(MARKER_Z_CLIENT_CLUSTER).toBeGreaterThan(serverClusterZIndex(1_000_000));
     fireEvent.click(bubble);
     expect(onZoomInto).toHaveBeenCalledWith([127.1, 37.2], 14);
+  });
+
+  it.each([
+    [['06040101', '06040101'], '휴게소 2곳 — 눌러 확대'],
+    [['06040101', '02010100'], '2곳 묶음 — 눌러 확대'],
+  ])('휴게소만 모였을 때만 휴게소 아이콘이다(%s)', (categories, name) => {
+    render(
+      <ClientClusterBubble
+        cluster={{
+          type: 'Feature',
+          properties: { cluster: true, cluster_id: 4, point_count: 2 },
+          geometry: { type: 'Point', coordinates: [127.1, 37.2] },
+        }}
+        count={2}
+        index={{
+          getClusterExpansionZoom: () => 14,
+          getLeaves: () => categories.map((category) => ({ properties: { category } })),
+        }}
+        onZoomInto={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(screen.queryAllByTestId('rest-area-cluster')).toHaveLength(
+      name.startsWith('휴게소') ? 1 : 0,
+    );
   });
 });

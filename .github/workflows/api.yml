@@ -1,44 +1,8 @@
 name: api
 
 on:
-  pull_request:
-    paths:
-      - 'apps/api/**'
-      - 'contracts/**'
-      - 'scripts/api-image-provenance.sh'
-      - 'scripts/api_image_provenance.py'
-      - 'scripts/validate-image-provenance.sh'
-      - 'scripts/trusted-backup-entrypoint.py'
-      - '.dockerignore'
-      - 'scripts/alembic_rebaseline.py'
-      - 'scripts/backup-db.sh'
-      - 'scripts/deploy-node.sh'
-      - 'scripts/docker-app.sh'
-      - 'scripts/m05_*'
-      - 'scripts/migrator-lifecycle-lock.sh'
-      - 'scripts/trusted-hotswap-entrypoint.py'
-      - 'scripts/trusted-hotswap-root.sh'
-      - 'scripts/n150-playwright-runner.sh'
-      - 'scripts/verify-v100-live-gate.sh'
-      - 'scripts/restore-db.sh'
-      - 'scripts/restore-hotswap.sh'
-      - 'scripts/restore-staging-drill.sh'
-      - 'infra/docker-compose.app.yml'
-      - 'infra/postgres/bootstrap-pinvi-runtime-role.sh'
-      - 'infra/postgres/bootstrap-pinvi-dagster-db.sh'
-      # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
-      - 'infra/docker-compose.yml'
-      - 'apps/etl/dagster.yaml'
-      - 'apps/etl/Dockerfile'
-      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
-      - 'apps/web/Dockerfile'
-      - 'apps/web/docker/install-healthcheck-curl.sh'
-      - 'docs/runbooks/docker-app.md'
-      - 'infra/.env.prod.example'
-      - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -68,26 +32,52 @@ on:
       # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
+      # test_ops_dagster_location.py의 입력 — location 이름과 모듈의 정본.
+      - 'apps/etl/workspace.yaml'
+      - 'apps/etl/pyproject.toml'
       - 'apps/etl/Dockerfile'
       # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
       - 'apps/web/Dockerfile'
       - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
+      # test_m05_*.py와 test_rest_area_identity_remap.py가 읽는 화면 시험 설정과 안내서.
+      - 'apps/web/playwright.live-mutating.config.ts'
+      - 'apps/web/e2e/admin-feature-reference-reconciliations-live-mutating.live.ts'
+      - 'docs/runbooks/admin-live-e2e.md'
+      - 'docs/runbooks/v100-live-gate.md'
+      - 'docs/runbooks/rest-area-identity-remap.md'
+      - 'scripts/generate_m05_pair_contract.py'
+      # test_visitor_info_projection.py의 입력 — 웹과 함께 쓰는 상세 카드 정답.
+      - 'apps/web/tests/fixtures/detail-card-golden.json'
+      # test_privacy_retention_defaults.py의 입력 — 처리방침과 웹 게시본의 보관 기간.
+      - 'docs/legal/privacy-policy.md'
+      - 'apps/web/lib/legalDocs.ts'
+      # test_container_base_images.py의 입력(API·ETL·Web Dockerfile은 위에 있다).
+      - 'infra/nginx/Dockerfile'
+      - 'scripts/tests/test_container_base_images.py'
       - 'infra/.env.prod.example'
       - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
+      # unit 시험이 workflow의 배선·경로·uv 버전을 읽는다.
+      - '.github/workflows/**'
+      - 'scripts/ci_scope.py'
+      # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
+      - 'infra/prometheus/alerts.yml'
   # T-VN-H07D: vendored 스냅샷이 kor-travel-map main보다 뒤처졌는지 매일 비차단으로 확인한다.
   schedule:
     - cron: '17 20 * * *'
   workflow_dispatch:
+    inputs:
+      store_integration_durations:
+        description: '통합 shard별 실측 duration을 artifact(integration-durations-N)로 올린다'
+        type: boolean
+        default: false
 
 concurrency:
-  # event를 key에 포함한다 — schedule/push 모두 refs/heads/main으로 평가돼 같은 그룹에 들어가면
-  # 매일 도는 staleness run과 머지 후 run이 서로를 취소해 신호가 조용히 사라진다.
-  group: api-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # PR에서는 같은 PR의 이전 run을 취소한다(계정 동시 실행 한도가 찬 시간에 superseded run이 큐를 차지한다).
+  # main push·schedule·dispatch는 run_id로 그룹을 따로 둬 진행 중이든 대기 중이든 취소되지 않는다.
+  # (종전에는 event·ref 그룹이라 main push끼리, schedule끼리 서로 취소했다.)
+  group: api-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint-typecheck-test:
@@ -118,50 +108,56 @@ jobs:
         working-directory: apps/api
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 모든 PR 경로 검사는 merge ref가 아니라 동일한 PR head를 검증한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: ff120b4dbf9433ae94acddeb7addd4742db3d6fe
+          ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
           path: common-python-policy
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Check exact used Python application versions
         run: >-
           python -B "$GITHUB_WORKSPACE/common-python-policy/tools/check_versions.py"
           "$GITHUB_WORKSPACE/apps/api" --repo pinvi --strict-python-application
-          --constraints build-constraints.txt --python-build-tools --python-version 3.12
+          --constraints build-constraints.txt --python-build-tools --python-version 3.14
 
       # 의존성은 `uv.lock`에서만 온다. 종전 `pip install -e ".[dev]"`는 pyproject 하한만 보고
       # 실행 시점 PyPI 최신을 받아, 코드 변경 없이 upstream 릴리스 하나로 CI가 빨개졌다
       # (2026-10-27 pytest 9.1.1→9.2.0, #609). `--locked`는 pyproject와 lock이 어긋나면
       # 설치 전에 실패한다. uv 버전은 `pyproject.toml [tool.uv] required-version`·
       # Dockerfile의 uv 이미지 태그와 같다(`tests/unit/test_api_dependency_lock.py`가 묶는다).
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.11.21'
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
 
       - name: Install dependencies (uv sync --locked)
         env:
-          UV_PYTHON: '3.12'
+          UV_PYTHON: '3.14'
           UV_PYTHON_DOWNLOADS: never
         run: |
           uv sync --locked --extra dev
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
+      - name: Check OpenAPI snapshot
+        run: python scripts/export_openapi.py --check
       - name: ruff check
         run: ruff check .
+
+      - name: Container base images
+        working-directory: .
+        run: python -B -m unittest discover -s scripts/tests -p test_container_base_images.py -v
 
       - name: M05 root runner lint와 shell syntax
         working-directory: .
@@ -199,7 +195,7 @@ jobs:
         env:
           PINVI_JWT_SECRET_KEY: pinvi-ci-jwt-secret-32-bytes-minimum-aaaa
           PINVI_DATABASE_URL: postgresql+asyncpg://pinvi:pinvi_ci_password@localhost:5432/pinvi_ci
-        run: pytest tests/unit -q
+        run: pytest tests/unit -q -rs
 
       - name: Alembic migration sanity (PostGIS 컨테이너에 실제 적용)
         env:
@@ -228,7 +224,7 @@ jobs:
 
           assert Path(config.__file__).is_relative_to("/tmp/pinvi-api-wheel-verify")
           assert config.KOR_TRAVEL_MAP_SERVICE_OPENAPI_SHA256 == (
-              "1da81cc1c8daa2cba8d21f0957e83b65e1207623a00e29c1e8e46bf786ac149e"
+              "b82322919a9fde40b9c7837926f3604e5ca2b909d125b103f3953115aea60874"
           )
           assert config.KOR_TRAVEL_MAP_CACHE_TARGET_CAPABILITY_GENERATION == 7
           assert config.KOR_TRAVEL_MAP_C6C_CANCEL_PROBE_CAPABILITY_GENERATION == 2
@@ -241,9 +237,16 @@ jobs:
   # T-351: 통합 스위트가 계속 자라(684건+, 파일 91개) 한 job 안에서 순차 실행하면 job
   # timeout을 계속 올려야 하는 문제가 재발한다(T-348). `pytest-split`으로 4개 독립 job에
   # 나눠 병렬 실행한다 — 각 shard가 자체 PostGIS testcontainer를 띄우므로(conftest.py
-  # session-scope fixture) 공유 상태 없이 안전하게 나뉜다. 아직 `.test_durations` 캐시가
-  # 없어 테스트 개수 기준 균등 분할이다(그룹당 정확히 171개) — 특정 shard가 유독 무거운
-  # 테스트를 몰아 받으면 나중에 `pytest --store-durations`로 캐시를 만들어 재분배한다.
+  # session-scope fixture) 공유 상태 없이 안전하게 나뉜다.
+  #
+  # 분할은 커밋된 실측 duration(`tests/integration/.test_durations`)과 `least_duration`으로 한다.
+  # 개수 균등 분할일 때(2026-12-17, 성공 38회 중앙값) shard 3만 8.2분, 나머지는 3.1~3.6분이었다 —
+  # 무거운 시험(restore/hotswap·legacy PG16 등)이 한 shard에 몰렸다. duration 파일에 없는 새 시험은
+  # 평균 duration으로 배정되므로 파일이 조금 낡아도 모든 시험은 그대로 돈다(빠지지 않는다).
+  # 갱신: `gh workflow run api.yml --ref <branch> -f store_integration_durations=true` →
+  # artifact `integration-durations-1..4`를 받아 dict 합집합으로 합쳐 `.test_durations`에 커밋한다
+  # (저장 모드는 빈 파일에서 시작하므로 각 artifact에는 그 shard의 시험만 있다).
+  # matrix group·`--splits`·aggregate check 이름은 tests/unit/test_ci_shard_checks.py가 묶는다.
   integration-test:
     if: github.event_name != 'schedule'
     # restore-hotswap 통합 테스트는 host의 pg_dump/pg_restore/psql(`shutil.which`)을 테스트 서버에 그대로
@@ -261,24 +264,24 @@ jobs:
         working-directory: apps/api
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # lint-typecheck-test와 같은 설치 — `uv.lock`에서만(`--locked`).
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.11.21'
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
 
       - name: Install dependencies (uv sync --locked)
         env:
-          UV_PYTHON: '3.12'
+          UV_PYTHON: '3.14'
           UV_PYTHON_DOWNLOADS: never
         run: |
           uv sync --locked --extra dev
@@ -288,7 +291,22 @@ jobs:
       - name: pytest (integration, shard ${{ matrix.group }}/4)
         env:
           PINVI_JWT_SECRET_KEY: pinvi-ci-jwt-secret-32-bytes-minimum-aaaa
-        run: pytest tests/integration -q --splits 4 --group ${{ matrix.group }}
+          STORE_DURATIONS: ${{ inputs.store_integration_durations && 'true' || 'false' }}
+        run: |
+          if [ "$STORE_DURATIONS" = true ]; then
+            split_args=(--store-durations --durations-path "$RUNNER_TEMP/integration-durations.json")
+          else
+            split_args=(--splitting-algorithm least_duration --durations-path tests/integration/.test_durations)
+          fi
+          pytest tests/integration -q -rs --splits 4 --group ${{ matrix.group }} "${split_args[@]}"
+
+      - name: Upload measured durations
+        if: inputs.store_integration_durations
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-durations-${{ matrix.group }}
+          path: ${{ runner.temp }}/integration-durations.json
+          retention-days: 7
 
   docker-provenance-image:
     # 예약 실행은 staleness 확인만 수행한다. Docker image 검증은 변경 가능한 PR/push에서만 한다.
@@ -296,7 +314,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Docker provenance도 API unit job과 같은 exact PR head를 사용한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -319,7 +337,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "e32c3c7c54a7787769a1ca05769acf21448a4dc2757f7c03268f96c836c43344"
+              "eee7b47b48c35335504cf3190894ae49cd8af0ab1c766e3389663e06393af009"
           )
           assert payload == {
               "capabilities": {
@@ -346,7 +364,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 계약 pin 검사는 merge ref가 아닌 exact PR head에 대해 실행한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -356,6 +374,8 @@ jobs:
         run: |
           user_pin=$(grep -oP '_UPSTREAM_COMMIT = "\K[0-9a-f]{40}' \
             apps/api/tests/unit/test_kor_travel_map_contract.py)
+          admin_pin=$(grep -oP '^UPSTREAM_COMMIT = "\K[0-9a-f]{40}' \
+            apps/api/tests/unit/_kor_travel_map_snapshot_pin.py)
           service_pin=$(python -c 'import json; print(json.load(open("contracts/kor-travel-map-service-provenance-v1.json"))["map_release_revision"])')
           service_sha=$(python -c 'import json; print(json.load(open("contracts/kor-travel-map-service-provenance-v1.json"))["service_openapi_sha256"])')
           service_generation=$(python -c 'import json; print(json.load(open("contracts/kor-travel-map-service-provenance-v1.json"))["capabilities"]["cache_target"]["generation"])')
@@ -364,12 +384,13 @@ jobs:
           alias_pin=$(grep -oP '_UPSTREAM_MAP_COMMIT = "\K[0-9a-f]{40}' \
             apps/api/tests/unit/test_feature_alias_contract.py)
           echo "user_pin=$user_pin" >> "$GITHUB_OUTPUT"
+          echo "admin_pin=$admin_pin" >> "$GITHUB_OUTPUT"
           echo "service_pin=$service_pin" >> "$GITHUB_OUTPUT"
           echo "service_sha=$service_sha" >> "$GITHUB_OUTPUT"
           echo "service_generation=$service_generation" >> "$GITHUB_OUTPUT"
           echo "source_pin=$source_pin" >> "$GITHUB_OUTPUT"
           echo "alias_pin=$alias_pin" >> "$GITHUB_OUTPUT"
-          echo "user=$user_pin service=$service_pin source=$source_pin alias=$alias_pin"
+          echo "user=$user_pin admin=$admin_pin service=$service_pin source=$source_pin alias=$alias_pin"
 
       - name: service metadata and PinVi runtime contract are exact
         run: |
@@ -428,36 +449,43 @@ jobs:
           PY
 
       - name: Checkout kor-travel-map at the user-surface pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.user_pin }}
           path: .ktm-user-pin
 
+      - name: Checkout kor-travel-map at the admin-surface pin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: digitie/kor-travel-map
+          ref: ${{ steps.pins.outputs.admin_pin }}
+          path: .ktm-admin-pin
+
       - name: Checkout kor-travel-map at the service-surface pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.service_pin }}
           path: .ktm-service-pin
 
       - name: Checkout kor-travel-map at the cache-target source pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.source_pin }}
           path: .ktm-cache-target-source-pin
 
       - name: Checkout kor-travel-map at the feature-alias-map pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.alias_pin }}
           path: .ktm-feature-alias-pin
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # user 표면: vendored 전체 파일이 핀 커밋 원본과 byte 동일해야 한다.
       - name: user snapshot byte equality vs pinned commit
@@ -465,6 +493,13 @@ jobs:
           diff -q \
             apps/api/tests/contract/kor-travel-map-openapi-user.json \
             .ktm-user-pin/packages/kor-travel-map-api/openapi.user.json
+
+      # 관리(전체) 표면: Map과 함께 배포할 때 짝 검사가 이 바이트를 본다.
+      - name: admin snapshot byte equality vs pinned commit
+        run: |
+          diff -q \
+            apps/api/tests/contract/kor-travel-map-openapi-admin.json \
+            .ktm-admin-pin/packages/kor-travel-map-api/openapi.json
 
       - name: service snapshot byte equality vs pinned commit
         run: |
@@ -495,19 +530,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: main
           path: .ktm-main
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Report vendored-vs-main drift
         run: |
@@ -520,6 +555,12 @@ jobs:
           if ! diff -q apps/api/tests/contract/kor-travel-map-openapi-service.json \
                        .ktm-main/packages/kor-travel-map-api/openapi.service.json; then
             echo "::warning::service 스냅샷이 kor-travel-map main과 다르다 — 재-vendor 필요"
+            status=1
+          fi
+          # 관리 명세가 다르면 Map과 PinVi를 함께 배포할 때 짝 검사가 거절한다. 배포 전에 알 수 있게 함께 본다.
+          if ! diff -q apps/api/tests/contract/kor-travel-map-openapi-admin.json \
+                       .ktm-main/packages/kor-travel-map-api/openapi.json; then
+            echo "::warning::admin 스냅샷이 kor-travel-map main과 다르다 — 재-vendor 필요"
             status=1
           fi
           # T-VN-32C: shared golden 2종도 같은 드리프트 감시에 넣는다 — Map이 벡터를

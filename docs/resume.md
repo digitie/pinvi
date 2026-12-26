@@ -426,7 +426,7 @@
   `record_retention`: 탈퇴 회원 콘텐츠(공동 소유자 이전·휴지통·기여분 익명화·텔레그램/MCP 끊기), 메일·동의·DSR 기록 파기,
   아카이브 파기. Dagster `pinvi_pii_retention`이 마지막 예약 영수증이 `failed`면 실패(알림).
 - 메일 worker가 발송 끝난 인증·재설정 메일 payload에서 토큰 링크를 지운다(재발송 409 `EMAIL_TOKEN_LINK_REMOVED`).
-  로그의 수신 이메일 `a***@domain`, uvicorn 접근 기록 IP `/24`·`/48`(`app/core/pii_masking.py`).
+  로그의 수신 이메일 `a***@domain`, uvicorn 접근 기록 IP `/24`·`/48`(common `kortravelcommon.pii_masking`, 옛 `app/core/pii_masking.py`).
 - 네이버·카카오 OAuth는 `PINVI_{NAVER,KAKAO}_OAUTH_ENABLED`(기본 false)가 켜져야 열린다 — 카카오 로그인 키를 Kakao Local
   검색이 공유해 검색용 키만으로 로그인이 열리던 구조를 막았다(운영 Manager compose는 두 키 모두 넘기지 않아 지금도 꺼짐).
 - 조사: 현행 위치정보법 제16조 제2항(2025-10-01 시행본)에는 확인자료 보존 기간 문구가 없다 — 처리방침에 변호사 검토로 남김.

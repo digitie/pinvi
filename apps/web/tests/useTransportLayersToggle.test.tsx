@@ -9,7 +9,8 @@ const h = vi.hoisted(() => ({
   markersNear: vi.fn(),
 }));
 
-vi.mock('@pinvi/api-client', () => ({
+vi.mock('@pinvi/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pinvi/api-client')>()),
   transportApi: () => ({
     status: () => Promise.resolve({ enabled: true }),
     markersInBounds: h.markersInBounds,
@@ -18,6 +19,7 @@ vi.mock('@pinvi/api-client', () => ({
 }));
 vi.mock('@/lib/api', () => ({ apiClient: {} }));
 
+import { ApiError } from '@pinvi/api-client';
 import { useTransportLayers } from '@/lib/useTransportLayers';
 import { toBboxParam } from '@/lib/featureBounds';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
@@ -107,6 +109,46 @@ describe('useTransportLayers 칩 토글 조회 시점', () => {
     });
     expect(h.markersInBounds).toHaveBeenCalledTimes(1);
     expect(h.markersInBounds.mock.calls[0]?.[0].bbox).toBe(toBboxParam(128.0, 36.0, 129.0, 37.0, 3));
+  });
+});
+
+describe('useTransportLayers 조회 실패', () => {
+  async function failWith(error: unknown) {
+    const { result } = renderHook(() => useTransportLayers({ active: true }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() =>
+      result.current.onViewportChange(fakeMap([128, 36, 129, 37]) as unknown as MapLibreMap),
+    );
+    h.markersInBounds.mockReset();
+    h.markersInBounds.mockRejectedValueOnce(error);
+    act(() => result.current.toggle('highway_incident'));
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+    return result;
+  }
+
+  it('연결 끊김과 요청 초과를 구분하고, 다시 시도하면 새로 조회한다', async () => {
+    const offline = await failWith(new TypeError('Failed to fetch'));
+    expect(offline.current.results).toMatchObject([
+      { layer: 'highway_incident', status: 'unavailable', reason: 'CONNECTION_LOST' },
+    ]);
+    const busy = await failWith(new ApiError('RATE_LIMITED', '요청 초과', 429));
+    expect(busy.current.results[0]).toMatchObject({ reason: 'RATE_LIMITED' });
+
+    h.markersInBounds.mockResolvedValueOnce({
+      zoom: 9,
+      layers: [{ layer: 'highway_incident', status: 'ok', truncated: false, items: [] }],
+    });
+    await act(async () => {
+      busy.current.retry();
+      await Promise.resolve();
+    });
+    expect(h.markersInBounds).toHaveBeenCalledTimes(2);
+    expect(busy.current.results).toMatchObject([{ layer: 'highway_incident', status: 'ok' }]);
   });
 });
 

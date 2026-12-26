@@ -195,6 +195,7 @@ test.describe('SHR-032 여행 내보내기', () => {
     // 5) 철회 뒤 공유 화면에는 여행도 내보내기도 없다
     const list = page.getByTestId('share-link-list');
     await list.getByRole('button', { name: '공유 링크 철회' }).click();
+    await page.getByTestId('share-link-revoke-confirm').click();
     // 철회 버튼 라벨에도 '철회' 가 있으므로 버튼이 사라질 때까지(DELETE 반영) 기다린다(SHR-003 과 같음).
     await expect(list.getByRole('button', { name: '공유 링크 철회' })).toHaveCount(0);
     await expect(list.getByRole('listitem').first()).toContainText('철회');

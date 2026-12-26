@@ -9,6 +9,8 @@ import { expect, test, type Locator, type Page } from './fixtures';
  * - 공항: 오늘 출발·도착 전환(요청 1건), 앞으로의 편 10개 + "더 보기", 주차장별 여유/전체 면, "지금 평소보다 붐빔",
  *   요일·시간대 패턴(숫자 표는 공통 VirtualTable). 390px에서 가로로 넘치지 않는다.
  * - 역: 일반철도·KTX 노선(`timetable_supported=false`)은 부르지 않고, 도시철도 노선마다 다음 열차·첫차·막차.
+ * - 여객선 항구: 목적지별 다음 배와 전체 시간표(오늘부터 7일). 결항은 예보가 결항이라고 한 배에만 적고, 값이
+ *   없으면(옛 transport) 말하지 않는다.
  * - 시트는 실지도 canvas가 있어야 마커를 누를 수 있어 `test:e2e:map-canvas`(이름 접두어 "교통 장소 상세 시트")에서만 돈다.
  *
  * PinVi API는 `page.route`로 대신한다(서버 투영·오류 의미는 api `test_transport_airport_rail_api.py`가 고정한다).
@@ -65,6 +67,25 @@ const LINE_B = {
   operator_name: '서울교통공사',
   line_name: '2호선',
   timetable_supported: true,
+};
+const LINE_A_CITY_HALL = { ...LINE_A, identity_key: '서울교통공사|1호선||시청' };
+const PORT = {
+  ...EXPLORE_FEATURE,
+  name: '인천 여객선터미널',
+  category: '06060000',
+  category_label: '여객선터미널',
+  marker_color: 'P-10',
+  marker_icon: 'ferry',
+};
+const PORT_KEY = 'data_go_kr_maritime:SEA1';
+const PORT_ON = {
+  transport_ref: {
+    kind: 'ferry_port',
+    port_key: PORT_KEY,
+    source: 'data_go_kr_maritime',
+    port_id: 'SEA1',
+  },
+  ferry_timetable_available: true,
 };
 const stationRef = (line: typeof LINE_A) => ({
   kind: 'rail_station',
@@ -207,10 +228,63 @@ function timetableBody(identityKey: string) {
   };
 }
 
+/** 지난 배 하나와 앞으로의 배 둘. 두 번째 배는 목적지가 많다. */
+function ferryBody(portKey: string, day: string) {
+  const boat = (minutes: number, vessel: string, names: string[]) => ({
+    departure_time: iso(minutes),
+    vessel_name: vessel,
+    destinations: names.map((port_name, i) => ({ port_name, fare_krw: i === 0 ? null : 23000 })),
+  });
+  return {
+    port_key: portKey,
+    service_date: day,
+    status: 'available',
+    collected_at: iso(-60),
+    stale: false,
+    source_name: '국내선박운항정보',
+    departures: [
+      boat(-30, '가나호', ['연평도']),
+      boat(40, '다라호', ['덕적도', '자월도', '이작도', '승봉도', '소야도', '울도', '백아도']),
+      boat(100, '마바호', ['덕적도']),
+    ],
+  };
+}
+
+/** 옆 역 하나. Map에서 찾은 장소가 있어야 누를 수 있다. */
+const stop = (name: string, place: typeof EXPLORE_FEATURE | null = null) => ({
+  station_name: name,
+  identity_key: `서울교통공사|1호선||${name}`,
+  place: place && { feature_id: place.feature_id, coord: place.coord },
+});
+
+function neighborsBody(identityKey: string) {
+  const known = (name: string) => ({ status: 'known', stops: [stop(name)] });
+  const second = identityKey === LINE_B.identity_key;
+  return {
+    identity_key: identityKey,
+    station_name: second ? '시청' : '서울역',
+    status: 'stored',
+    stale: false,
+    collected_at: iso(-60),
+    source_name: 'KRIC',
+    routes: [
+      {
+        route_code: second ? '2' : '1',
+        route_name: second ? '2호선' : '1호선',
+        previous: known(second ? '충정로(경기대입구)' : '시청'),
+        next: second ? { status: 'list_end', stops: [] } : known('남영'),
+      },
+    ],
+    amenities: [] as unknown[],
+  };
+}
+
 interface TransportCalls {
   flights: string[];
   parking: string[];
   timetableKeys: string[];
+  detailKeys: string[];
+  ferryDays: string[];
 }
 
 /** 경로별 응답 바꾸기 — 상태 코드·오류 code·Retry-After, 또는 응답을 붙잡아 두는 문(deferred). */
@@ -220,6 +294,7 @@ interface Override {
   reason?: string;
   retryAfter?: string;
   gate?: Promise<void>;
+  body?: unknown;
 }
 
 interface MockOptions {
@@ -256,7 +331,10 @@ async function fulfill(
     });
     return;
   }
-  await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: body() }) });
+  await route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: override?.body ?? body() }),
+  });
 }
 
 async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
@@ -270,7 +348,13 @@ async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
 }
 
 async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCalls> {
-  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [] };
+  const calls: TransportCalls = {
+    flights: [],
+    parking: [],
+    timetableKeys: [],
+    detailKeys: [],
+    ferryDays: [],
+  };
   const overrides = options.overrides ?? {};
   const features = options.features ?? [EXPLORE_FEATURE];
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
@@ -326,6 +410,21 @@ async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCa
     const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
     calls.timetableKeys.push(key);
     await fulfill(route, overrides[`timetable:${key}`], () => timetableBody(key));
+  });
+  await page.route(/.*\/transport\/rail-stations\/detail\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
+    calls.detailKeys.push(key);
+    await fulfill(route, overrides[`detail:${key}`], () => neighborsBody(key));
+  });
+  await page.route(/.*\/transport\/ferry-ports\/timetable\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const params = new URL(request.url()).searchParams;
+    const day = params.get('date') ?? '';
+    calls.ferryDays.push(day);
+    await fulfill(route, overrides[`ferry:${calls.ferryDays.length}`] ?? overrides.ferry, () =>
+      ferryBody(params.get('port_key') ?? '', day),
+    );
   });
   return calls;
 }
@@ -395,7 +494,13 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       })
       .toBe(0);
     await page.waitForTimeout(1_000);
-    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [] });
+    expect(calls).toEqual({
+      flights: [],
+      parking: [],
+      timetableKeys: [],
+      detailKeys: [],
+      ferryDays: [],
+    });
     await expect(sheet.getByTestId(`${ID}-airport-flights`)).toHaveCount(0);
     await expect(sheet.getByTestId(`${ID}-airport-parking`)).toHaveCount(0);
   });
@@ -496,7 +601,7 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(sheet.locator('[data-flight-number^="KE"]')).toHaveCount(0);
   });
 
-  test('교통 장소 상세 시트 — 지하철역: 일반철도 노선은 부르지 않고 노선별 다음 열차·첫차·막차', async ({
+  test('교통 장소 상세 시트 — 지하철역: 일반철도 노선은 부르지 않고 방향별 다음 열차 두 편·첫차·막차', async ({
     page,
   }) => {
     const calls = await mockRoutes(page, {
@@ -506,18 +611,25 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       },
     });
     const sheet = await openExploreDetailSheet(page, STATION_A);
-    const line = sheet.getByRole('region', { name: '서울교통공사 1호선' });
-    await expect(line.getByRole('heading', { level: 4, name: '인천 방면' })).toBeVisible();
+    const line = sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' });
+    await expect(line.getByRole('heading', { level: 4, name: '인천행' })).toBeVisible();
     await expect(line.getByRole('list', { name: '다음 열차' }).getByRole('listitem')).toHaveText([
-      '10:03',
-      '10:11',
-      '10:19',
+      /^10:03/,
+      /^10:11/,
     ]);
     await expect(line).toContainText('첫차 05:20 · 막차 23:51');
-    await expect(line).toContainText('실시간 도착 정보가 아닙니다');
-    await line.getByText('전체 시간표 3회').click();
-    await expect(line.getByRole('table', { name: '인천 방면 오늘 전체 시간표' })).toBeVisible();
+    await expect(line.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveText([
+      '시청',
+      '서울역',
+      '남영',
+    ]);
+    await expect(line).toContainText('시간표 기준 예정 시각 · 실시간 아님');
+    await expect(sheet.getByRole('table')).toHaveCount(0);
+    await sheet.getByRole('button', { name: '전체 시간표' }).click();
+    await expect(sheet.getByRole('heading', { name: '인천행 3회' })).toBeVisible();
+    await expect(sheet.getByRole('table', { name: '인천행 오늘 전체 시간표' })).toBeVisible();
     expect(calls.timetableKeys).toEqual(['서울교통공사|1호선|133|서울역']);
+    expect(calls.detailKeys).toEqual(['서울교통공사|1호선|133|서울역']);
   });
 
   test('교통 장소 상세 시트 — 역 A → B: 늦게 오는 B 시간표 동안 A의 시간표가 보이지 않는다', async ({
@@ -539,17 +651,290 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       overrides: { [`timetable:${LINE_B.identity_key}`]: { gate: bGate.promise } },
     });
     let sheet = await openExploreDetailSheet(page, STATION_A);
-    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toBeVisible();
     await closeSheet(page);
     sheet = await openExploreDetailSheet(page, STATION_B, { navigate: false });
-    const lineB = sheet.getByRole('region', { name: '서울교통공사 2호선' });
-    await expect(lineB.getByTestId(`${ID}-station-line-0-loading`)).toBeVisible();
-    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toHaveCount(0);
+    const lineB = sheet.getByRole('region', { name: '서울교통공사 2호선 시간표' });
+    await expect(lineB.getByTestId(`${ID}-station-loading`)).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
     bGate.open();
-    await expect(lineB.getByRole('heading', { level: 4, name: '인천 방면' })).toBeVisible();
-    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toHaveCount(0);
+    await expect(lineB.getByRole('heading', { level: 4, name: '인천행' })).toBeVisible();
+    // 앞 역만 확인된 노선 — 다른 쪽은 비우고 1호선의 이웃도 남지 않는다.
+    await expect(lineB.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveCount(2);
+    await expect(lineB).not.toContainText('남영');
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
+  });
+
+  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({
+    page,
+  }) => {
+    const late = gate();
+    const overrides: Record<string, Override> = {
+      [`detail:${LINE_A.identity_key}`]: { gate: late.promise },
+    };
+    await mockRoutes(page, {
+      features: [STATION_A],
+      cards: {
+        [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      },
+      overrides,
+    });
+    let sheet = await openExploreDetailSheet(page, STATION_A);
+    const cards = sheet.getByRole('list', { name: '행선지별 열차' });
+    await expect(cards).toBeVisible();
+    const top = (await cards.boundingBox())!.y;
+    const answered = page.waitForResponse(/\/transport\/rail-stations\/detail\?/);
+    late.open();
+    await (await answered).finished();
+    await page.waitForTimeout(500);
+    await expect(sheet.getByRole('list', { name: '앞뒤 역' })).toHaveCount(0);
+    expect((await cards.boundingBox())!.y).toBe(top);
+    delete overrides[`detail:${LINE_A.identity_key}`];
+    await closeSheet(page);
+    sheet = await openExploreDetailSheet(page, STATION_A, { navigate: false });
+    await expect(sheet.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveText([
+      '시청',
+      '서울역',
+      '남영',
+    ]);
   });
 });
+
+const amenity = (code: string, name: string, items: unknown[] = []) => ({
+  code,
+  name,
+  status: items.length > 0 ? 'listed' : 'no_data',
+  items,
+  reference_date: items.length > 0 ? '2025-12-31' : null,
+});
+
+/** 서울역 다음이 두 역으로 갈라지고 그중 시청만 지도에 있다. */
+function movingRoutes(page: Page, features = [STATION_A, STATION_B]) {
+  const body = neighborsBody(LINE_A.identity_key);
+  return mockRoutes(page, {
+    features,
+    cards: {
+      [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      [STATION_B.feature_id]: {
+        // 대표 노선은 2호선이고 1호선도 지난다.
+        transport_ref: { ...stationRef(LINE_B), lines: [LINE_B, LINE_A_CITY_HALL] },
+        station_timetable_available: true,
+      },
+    },
+    overrides: {
+      [`detail:${LINE_A.identity_key}`]: {
+        body: {
+          ...body,
+          routes: [
+            {
+              ...body.routes[0]!,
+              next: { status: 'branched', stops: [stop('남영'), stop('시청', STATION_B)] },
+            },
+          ],
+          amenities: [
+            amenity('elevator', '엘리베이터', [
+              { ground: '지하', floor: '1', end_ground: '지상', end_floor: '1', exit_number: '1' },
+            ]),
+            amenity('toilet', '화장실', [{ gate: '내부', ground: '지하', floor: '2' }]),
+            amenity('nursing_room', '수유실'),
+            amenity('escalator', '에스컬레이터', [{ location: '4번 승강장' }]),
+          ],
+        },
+      },
+    },
+  });
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test.describe(`교통 장소 상세 시트 — 옆 역으로 이동 (${viewport.width}px)`, () => {
+    test.use({ viewport });
+
+    test('교통 장소 상세 시트 — 뒤로 가기는 앞에 보던 역, X는 상세 닫기', async ({ page }) => {
+      const calls = await movingRoutes(page);
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const title = sheet.getByRole('heading', { level: 2 });
+      const next = sheet.getByRole('button', { name: '시청 상세 보기' });
+      // 지도에 없는 역은 이름만 있다.
+      await expect(sheet.getByRole('list', { name: '앞뒤 역' }).getByRole('button')).toHaveCount(1);
+      await next.click();
+      await expect(title).toHaveText('시청역');
+      // 대표 노선(2호선)이 아니라 따라온 1호선이 이어진다.
+      await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toBeVisible();
+      const line = (name: string) => sheet.getByRole('button', { name, exact: true });
+      await expect(line('1호선')).toHaveAttribute('aria-pressed', 'true');
+      await line('2호선').click();
+      await expect(sheet.getByRole('region', { name: '서울교통공사 2호선 시간표' })).toBeVisible();
+      await expect(
+        page.locator(`.maplibregl-marker[data-interaction-id="feature:${STATION_B.feature_id}"]`),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId('feature-detail-modal')).toHaveCount(1);
+
+      // 본문의 버튼에 초점이 있어도 돌아온 역의 상세로 초점이 옮겨진다.
+      await line('2호선').focus();
+      await page.goBack();
+      await expect(title).toHaveText('서울역');
+      await expect(sheet).toBeFocused();
+      await next.click();
+      await expect(title).toHaveText('시청역');
+      await expect(line('1호선')).toHaveAttribute('aria-pressed', 'true');
+      await expect(sheet.getByRole('list', { name: '앞뒤 역' })).toBeVisible();
+      await sheet.getByRole('button', { name: '닫기', exact: true }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(/\/map/);
+      // 역을 열거나 노선을 바꿀 때마다 그 역의 고른 노선만 한 번 부른다. 돌아온 역도 다시 부른다.
+      expect(calls.detailKeys).toEqual([
+        LINE_A.identity_key,
+        LINE_A_CITY_HALL.identity_key,
+        LINE_B.identity_key,
+        LINE_A.identity_key,
+        LINE_A_CITY_HALL.identity_key,
+      ]);
+    });
+
+    test('교통 장소 상세 시트 — 옮겨 간 역은 표식 목록에 없고 칩을 꺼도 지도에서 강조한다', async ({
+      page,
+    }) => {
+      await movingRoutes(page, [STATION_A]);
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const marker = (id: string) =>
+        page.locator(`.maplibregl-marker[data-interaction-id="feature:${id}"]`);
+      const width = async (id: string) =>
+        (await marker(id).getByTestId('circle-place-marker-dot').boundingBox())!.width;
+      const selectedWidth = await width(STATION_A.feature_id);
+      await sheet.getByRole('button', { name: '시청 상세 보기' }).click();
+      await expect(marker(STATION_B.feature_id)).toBeInViewport({ ratio: 1 });
+      await expect(marker(STATION_B.feature_id)).toContainText('시청역');
+      // 처음 고른 장소와 같은 크기로 강조하고, 그 장소는 보통 크기로 돌아간다.
+      await expect.poll(() => width(STATION_B.feature_id)).toBeCloseTo(selectedWidth, 0);
+      await expect.poll(() => width(STATION_A.feature_id)).toBeLessThan(selectedWidth);
+      await page.getByTestId('map-kind-chip-all').click();
+      await expect(marker(STATION_A.feature_id)).toHaveCount(0);
+      await expect(marker(STATION_B.feature_id)).toBeVisible();
+      await sheet.getByRole('button', { name: '닫기', exact: true }).click();
+      await expect(marker(STATION_B.feature_id)).toHaveCount(0);
+    });
+
+    test('교통 장소 상세 시트 — 편의시설은 이어 보이고 위치와 나머지는 펼쳐 본다', async ({
+      page,
+    }) => {
+      await movingRoutes(page);
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const section = sheet.getByRole('region', { name: '편의시설' });
+      await expect(section.getByRole('button')).toHaveText([
+        /^엘리베이터/,
+        /^화장실/,
+        '나머지 시설 1가지 보기',
+      ]);
+      await expect(section).toContainText('기준일 2025년 12월 31일');
+      await section.getByRole('button', { name: /^엘리베이터/ }).click();
+      await expect(section.getByRole('list', { name: '엘리베이터 위치' })).toHaveText(
+        '지하 1층 ↔ 지상 1층1번 출구',
+      );
+      await section.getByRole('button', { name: '나머지 시설 1가지 보기' }).click();
+      await expect(section.getByRole('button', { name: /^에스컬레이터/ })).toBeVisible();
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+for (const [size, viewport] of [
+  ['390px', { width: 390, height: 844 }],
+  ['1440px', { width: 1440, height: 900 }],
+] as const) {
+  test.describe(`교통 장소 상세 시트 — 여객선 항구 ${size}`, () => {
+    test.use({ viewport });
+
+    test('교통 장소 상세 시트 — 여객선 항구: 다음 배를 먼저 보이고 전체 시간표에서 날을 고른다', async ({
+      page,
+    }) => {
+      const overrides: Record<string, Override> = {};
+      const calls = await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides,
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      const cards = sheet.getByRole('list', { name: '목적지별 다음 배' }).getByRole('listitem');
+      await expect(cards).toHaveCount(6);
+      await expect(cards.first()).toContainText(
+        /^덕적도\d\d:\d\d (40|39)분 뒤이후 \d\d:\d\d요금 정보 없음$/,
+      );
+      await expect(sheet).toContainText('결항은 출발 전에 선사에 확인해 주세요.');
+      await expect(sheet).toContainText('예정 시각 · 실시간 아님');
+      await sheet.getByRole('button', { name: '목적지 2곳 더 보기' }).click();
+      await expect(cards).toHaveCount(8);
+
+      await sheet.getByRole('button', { name: '전체 시간표' }).click();
+      const full = sheet.getByRole('region', { name: '전체 시간표' });
+      const days = full.getByRole('group', { name: '날짜' }).getByRole('button');
+      await expect(days).toHaveCount(7);
+      await expect(days.first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(full.getByRole('list', { name: '목적지와 요금' })).toHaveCount(3);
+      expect((await days.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(calls.ferryDays).toHaveLength(1);
+
+      // 마지막 날은 키보드로도 고를 수 있고, 배가 없는 날과 받지 못한 날을 다르게 적는다.
+      overrides['ferry:2'] = {
+        body: { ...ferryBody(PORT_KEY, ''), status: 'no_departures', departures: [] },
+      };
+      await days.last().focus();
+      await expect(days.last()).toBeInViewport({ ratio: 0.9 });
+      await page.keyboard.press('Enter');
+      await expect(full).toContainText('이날은 등록된 배편이 없어요.');
+      expect(calls.ferryDays).toHaveLength(2);
+      expect(calls.ferryDays[1]! > calls.ferryDays[0]!).toBe(true);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('교통 장소 상세 시트 — 여객선 항구: 결항한 배는 시각과 사유를 적고 다음 배로 세지 않는다', async ({
+      page,
+    }) => {
+      const body = ferryBody(PORT_KEY, '');
+      const reason = '풍랑주의보';
+      const departures = body.departures.map((boat, i) => ({
+        ...boat,
+        forecast_status: i === 1 ? 'not_operating' : 'unknown',
+        forecast_reason: i === 1 ? reason : null,
+      }));
+      await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides: { ferry: { body: { ...body, forecast_collected_at: iso(-30), departures } } },
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      const cards = sheet.getByRole('list', { name: '목적지별 다음 배' }).getByRole('listitem');
+      await expect(cards.first()).toContainText(
+        /^덕적도\d\d:\d\d 1시간 (40|39)분 뒤오늘 마지막 배요금 정보 없음결항 \d\d:\d\d \(풍랑주의보\)$/,
+      );
+      await expect(cards.nth(1)).toContainText(/^[가-힣]+결항 \d\d:\d\d \(풍랑주의보\)$/);
+      await expect(sheet).toContainText('결항 표시가 없는 배도 출발 전에 선사에 확인해 주세요.');
+      await expect(sheet).toContainText(/결항은 .*\d\d:\d\d에 받은 예보/);
+
+      await sheet.getByRole('button', { name: '전체 시간표' }).click();
+      const full = sheet.getByRole('region', { name: '전체 시간표' });
+      await expect(full.getByText('결항', { exact: true })).toHaveCount(1);
+      await expect(full).toContainText(`결항 · ${reason}`);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('교통 장소 상세 시트 — 여객선 항구: transport가 시간표를 주지 않으면 받지 못했다고 적는다', async ({
+      page,
+    }) => {
+      await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides: { ferry: { status: 404, code: 'FERRY_TIMETABLE_UNAVAILABLE' } },
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      await expect(sheet).toContainText('시간표를 받지 못했어요.');
+      await expect(sheet.getByRole('button', { name: '전체 시간표' })).toHaveCount(0);
+      await expect(sheet.getByTestId(`${ID}-address`)).toBeVisible();
+    });
+  });
+}
 
 test.describe('교통 장소 상세 시트 — 390px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -572,10 +957,65 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
       },
     });
     const sheet = await openExploreDetailSheet(page, STATION_A);
-    const line = sheet.getByRole('region', { name: '서울교통공사 1호선' });
+    const line = sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' });
     await expect(line.getByRole('list', { name: '다음 열차' })).toBeVisible();
-    await line.getByText('전체 시간표 3회').click();
-    await expect(line.getByRole('table')).toBeVisible();
+    await expect(line.getByRole('list', { name: '앞뒤 역' })).toBeVisible();
+    await sheet.getByRole('button', { name: '전체 시간표' }).click();
+    await expect(sheet.getByRole('table')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
+
+  for (const [width, percent] of [
+    [320, 100],
+    [320, 200],
+    [390, 200],
+  ] as const) {
+    test(`교통 장소 상세 시트 — 긴 앞뒤 역 이름이 잘리지 않는다 (${width}px, 글자 ${percent}%)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const key = LINE_A.identity_key;
+      const body = neighborsBody(key);
+      const side = (name: string) => ({ status: 'known', stops: [stop(name)] });
+      await mockRoutes(page, {
+        features: [STATION_A],
+        cards: {
+          [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+        },
+        overrides: {
+          [`detail:${key}`]: {
+            body: {
+              ...body,
+              station_name: '동대문역사문화공원',
+              routes: [
+                { ...body.routes[0]!, previous: side('을지로4가'), next: side('디지털미디어시티') },
+              ],
+            },
+          },
+        },
+      });
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const band = sheet.getByRole('list', { name: '앞뒤 역' });
+      await expect(band).toBeVisible();
+      await page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+      const names = band.getByRole('listitem');
+      await expect(names).toHaveText(['을지로4가', '동대문역사문화공원', '디지털미디어시티']);
+      for (const item of [band, ...(await names.all())]) {
+        const box = await item.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            over: el.scrollWidth - el.clientWidth,
+            tall: el.scrollHeight - el.clientHeight,
+            // 글자가 들어갈 너비. 0이면 이름이 통째로 사라진다.
+            room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            font: parseFloat(style.fontSize),
+          };
+        });
+        expect(box.over).toBeLessThanOrEqual(0);
+        expect(box.tall).toBeLessThanOrEqual(0);
+        expect(box.room).toBeGreaterThanOrEqual(box.font);
+        expect(box.font).toBe((14 * percent) / 100);
+      }
+    });
+  }
 });

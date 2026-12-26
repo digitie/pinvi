@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useRef, useState } from 'react';
 import type { TripResponse, TripStatus, TripUpdate, TripVisibility } from '@pinvi/schemas';
 import {
@@ -24,7 +25,8 @@ export interface TripEditDialogProps {
   trip: TripResponse;
   saving?: boolean;
   error?: string | null;
-  onSave: (patch: TripUpdate) => void;
+  /** `openedVersion`은 창을 연 때의 version이다. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
+  onSave: (patch: TripUpdate, openedVersion: number) => void;
   onClose: () => void;
   /** 저장 중 명시적 닫기 — 진행 중 요청을 취소하고 닫는다(T-316 요청 수명 계약 ⑤). */
   onCancelBusy?: () => void;
@@ -39,7 +41,7 @@ export function TripEditDialog({
   onCancelBusy,
 }: TripEditDialogProps) {
   const titleRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<TripEditForm>({
+  const [initial] = useState<TripEditForm>({
     title: trip.title,
     regionHint: trip.region_hint ?? '',
     startDate: trip.start_date ?? '',
@@ -47,6 +49,11 @@ export function TripEditDialog({
     visibility: trip.visibility,
     status: trip.status,
   });
+  const [openedVersion] = useState(trip.version);
+  const [form, setForm] = useState(initial);
+  const unsaved = (Object.keys(initial) as (keyof TripEditForm)[]).some(
+    (key) => form[key] !== initial[key],
+  );
 
   const [dateError, setDateError] = useState<TripDateRangeError | null>(null);
   const update = (patch: Partial<TripEditForm>) => {
@@ -59,13 +66,16 @@ export function TripEditDialog({
     const rangeError =
       validateTripDateRange(form.startDate, form.endDate) ??
       (trip.start_date && !form.startDate.trim() && !form.endDate.trim()
-        ? { field: 'startDate' as const, message: '이미 정한 여행 기간은 비울 수 없습니다. 다른 날짜로 바꿔 주세요.' }
+        ? {
+            field: 'startDate' as const,
+            message: '이미 정한 여행 기간은 비울 수 없습니다. 다른 날짜로 바꿔 주세요.',
+          }
         : null);
     if (rangeError) {
       setDateError(rangeError);
       return;
     }
-    onSave(buildTripUpdate(form));
+    onSave(buildTripUpdate(form), openedVersion);
   };
 
   return (
@@ -76,13 +86,14 @@ export function TripEditDialog({
       size="sm"
       busy={saving}
       onCancelBusy={onCancelBusy}
+      unsaved={unsaved}
       initialFocusRef={titleRef}
       testId="trip-edit-dialog"
-      footer={
+      footer={(requestClose) => (
         <>
           <Button
             variant="secondary"
-            onClick={onCancelBusy && saving ? onCancelBusy : onClose}
+            onClick={onCancelBusy && saving ? onCancelBusy : requestClose}
             disabled={saving && !onCancelBusy}
           >
             취소
@@ -96,7 +107,7 @@ export function TripEditDialog({
             저장
           </Button>
         </>
-      }
+      )}
     >
       <div className="space-y-2">
         <FormField
@@ -167,7 +178,7 @@ export function TripEditDialog({
 
         {error && (
           <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
       </div>

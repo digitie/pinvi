@@ -1,4 +1,8 @@
-"""PinVi DB migration + fresh admin one-shot bootstrap."""
+"""PinVi DB migration과 고정 시험 사용자 준비.
+
+관리자 계정은 관리 화면이 맡으므로 만들거나 고치지 않는다(ADR-089). 배포 도구와의 약속을 지키려고 관리자 credential
+file은 계속 받아 검사하고 결과에는 늘 `unchanged`를 적는다.
+"""
 
 from __future__ import annotations
 
@@ -24,9 +28,7 @@ from app.db import session as db_session
 from app.services.bootstrap_admin import (
     BootstrapAdminCredential,
     BootstrapAdminError,
-    BootstrapAdminResult,
     FixedAccountsCredential,
-    ensure_bootstrap_admin,
     ensure_fixed_accounts,
     read_bootstrap_admin_credential_file,
     read_fixed_accounts_file,
@@ -268,10 +270,6 @@ async def run_admin_bootstrap_transaction(
             ):
                 raise BootstrapAdminError("credential_file_changed", "credential_file")
             _reject_fixed_account_conflict(credential, fixed_accounts)
-            result: BootstrapAdminResult = await ensure_bootstrap_admin(
-                db,
-                credential=credential,
-            )
             fixed_admin_action: str | None = None
             fixed_test_user_action: str | None = None
             if fixed_accounts is not None:
@@ -279,9 +277,9 @@ async def run_admin_bootstrap_transaction(
                 fixed_admin_action = fixed.admin_action
                 fixed_test_user_action = fixed.test_user_action
             return PinviAdminBootstrapResult(
-                action=result.action,
+                action="unchanged",
                 pinvi_head=database_head,
-                admin_email_sha256=result.admin_email_sha256,
+                admin_email_sha256=credential.email_sha256,
                 fixed_admin_action=fixed_admin_action,
                 fixed_test_user_action=fixed_test_user_action,
             )

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { openTripInfo } from './tripUi';
+import { mockVisitCards, openTripInfo } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -93,6 +93,7 @@ async function commonRoutes(
     onTripGet?: () => void;
   } = {},
 ) {
+  await mockVisitCards(page);
   await page.route(/.*\/auth\/me$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({
@@ -252,45 +253,6 @@ test('공유 링크를 만들면 생성된 URL이 1회 표시된다', async ({ p
     'href',
     `/shared/${tripId}/tok-abc`,
   );
-});
-
-test('동선 최적화 미리보기 후 적용하면 패널이 닫힌다', async ({ page }) => {
-  await commonRoutes(page);
-
-  await page.route(/.*\/trips\/[0-9a-f-]{36}\/days\/\d+\/optimize$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          trip_id: tripId,
-          day_index: 1,
-          ordered_poi_ids: [
-            '44444444-4444-4444-8444-444444444445',
-            '44444444-4444-4444-8444-444444444444',
-          ],
-          moves: [
-            {
-              poi_id: '44444444-4444-4444-8444-444444444445',
-              old_sort_order: '0200',
-              new_sort_order: '0050',
-            },
-          ],
-          distance_meters: 1800,
-          warnings: [],
-        },
-      }),
-    });
-  });
-
-  await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '동선 최적화' }).click();
-
-  await expect(page.getByText('최단 경로 추정 거리')).toBeVisible();
-  await expect(page.getByText('1.8km')).toBeVisible();
-
-  await page.getByRole('button', { name: '적용' }).click();
-  await expect(page.getByText('최단 경로 추정 거리')).toBeHidden();
 });
 
 test('두 브라우저 컨텍스트가 presence와 WebSocket broadcast reload를 반영한다', async ({

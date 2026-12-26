@@ -2,9 +2,12 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { LogoutButton } from '@/components/app/LogoutButton';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import {
   IMAGE_UPLOAD_CONTENT_TYPES,
@@ -169,7 +172,7 @@ function useProfilePageModel() {
         router.replace('/login');
         return;
       }
-      setError(err instanceof ApiError ? err.message : '프로필을 불러오지 못했습니다.');
+      setError(publicErrorText(err, '프로필을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -203,7 +206,7 @@ function useProfilePageModel() {
       if (err instanceof ApiError && PROFILE_OAUTH_ERROR_CODES.has(err.code)) {
         setError(getProfileOAuthErrorMessage(err.code, provider));
       } else {
-        setError(err instanceof ApiError ? err.message : `${label} 연결을 시작하지 못했습니다.`);
+        setError(publicErrorText(err, `${label} 연결을 시작하지 못했습니다.`));
       }
       setAction(null);
     }
@@ -238,7 +241,7 @@ function useProfilePageModel() {
       if (err instanceof ApiError && err.code === 'OAUTH_UNLINK_PASSWORD_REQUIRED') {
         setError(`비밀번호가 없는 계정은 ${label} 연결을 해제할 수 없습니다.`);
       } else {
-        setError(err instanceof ApiError ? err.message : `${label} 연결을 해제하지 못했습니다.`);
+        setError(publicErrorText(err, `${label} 연결을 해제하지 못했습니다.`));
       }
     } finally {
       setAction(null);
@@ -277,7 +280,7 @@ function useProfilePageModel() {
       setLoading(true);
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 저장하지 못했습니다.');
+      setError(publicErrorText(err, '아바타를 저장하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
     }
@@ -293,7 +296,7 @@ function useProfilePageModel() {
       setLoading(true);
       await reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '아바타를 삭제하지 못했습니다.');
+      setError(publicErrorText(err, '아바타를 삭제하지 못했습니다.'));
     } finally {
       setAvatarAction(null);
       // 삭제 성공 시 트리거(삭제 버튼)가 disabled로 바뀐다 — 포커스는 섹션이 받는다.
@@ -365,7 +368,7 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
       <header className="space-y-2">
         <h1 className="text-2xl font-bold text-ink">프로필</h1>
         {me && (
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted wrap-anywhere">
             {me.email} · {me.nickname ?? '닉네임 없음'}
           </p>
         )}
@@ -379,7 +382,7 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="profile-error"
         >
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -395,8 +398,9 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
             key={provider}
             className="space-y-3 rounded-sm border border-hairline bg-canvas p-4"
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
+            {/* 글자를 크게 키우면 버튼이 아래 줄로 내려간다. */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
                 <h2 className="text-sm font-semibold text-ink">{label}</h2>
                 <p className="mt-1 text-xs text-muted" data-testid={`${provider}-oauth-status`}>
                   {identity
@@ -494,7 +498,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
         tabIndex={-1}
         className="flex flex-col gap-4 outline-hidden sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           {avatarSrc ? (
             <img
               src={avatarSrc}
@@ -507,7 +511,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
               <ImageIcon className="h-6 w-6" aria-hidden="true" />
             </div>
           )}
-          <div>
+          <div className="min-w-0 flex-1 basis-16">
             <h2 className="text-sm font-semibold text-ink">아바타</h2>
             <p className="mt-1 text-xs text-muted" data-testid="profile-avatar-meta">
               {me?.has_avatar
@@ -536,9 +540,10 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
           </label>
           <button
             type="button"
-            disabled={!me?.has_avatar || avatarAction !== null}
+            disabled={!(avatarAction === 'delete') && (!me?.has_avatar || avatarAction !== null)}
+            {...pendingProps(avatarAction === 'delete')}
             onClick={(event) => requestDeleteAvatar(event.currentTarget)}
-            className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="profile-avatar-delete"
           >
             {avatarAction === 'delete' ? (

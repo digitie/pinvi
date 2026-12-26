@@ -1,27 +1,25 @@
 # Admin RBAC
 
-Admin RBAC의 정본은 `app.users.roles` 배열이다. access token의 role claim은 과거 세션 표시나
-클라이언트 힌트로만 취급하고, Admin API는 요청마다 DB의 `users` row를 읽어 권한을 판정한다.
+관리자 계정과 권한의 정본은 관리 화면 웹의 계정 저장소다([admin-login.md](admin-login.md)). API는 그 사본인
+`app.admin_accounts`를 요청마다 읽어 권한을 판정한다. 일반 사용자의 `app.users.roles`는 관리 API에 영향이 없다.
 
 ## 역할
 
 | Role       | 용도                                  |
 | ---------- | ------------------------------------- |
-| `user`     | 모든 계정의 기본 role                 |
 | `admin`    | 전체 운영 mutation과 위험 action      |
 | `operator` | 운영 조회와 데이터 운영 일부 mutation |
 | `cpo`      | 개인정보/위치 감사/침해사고/DSR 처리  |
 
-`user`는 기본 role이므로 Admin UI/API에서 회수하지 않는다. 운영자가 부여/회수할 수 있는 role은
-`admin`, `operator`, `cpo`다.
+계정마다 하나 이상을 준다. 첫 계정은 셋을 모두 가진다.
 
 ## 권한 판정
 
 - FastAPI route는 `require_role("admin", ...)` dependency로 권한을 선언한다.
-- `require_role`은 cookie session의 subject로 DB 사용자 row를 조회하고, `roles` 배열과 허용 role의
+- `require_role`은 웹 서버가 보낸 계정 ID로 `app.admin_accounts`를 조회하고, 켜진 계정의 `roles`와 허용 role의
   교집합을 검사한다.
 - 권한이 없으면 Admin endpoint 존재를 숨기기 위해 `404 RESOURCE_NOT_FOUND`를 반환한다.
-- 사용자가 삭제됐거나 비활성 row인 경우도 Admin endpoint에서는 동일하게 404로 처리한다.
+- 끈 계정과 분리 전 관리자(`legacy`)도 동일하게 404로 처리한다.
 
 ## Permission Matrix
 
@@ -34,30 +32,12 @@ Admin RBAC의 정본은 `app.users.roles` 배열이다. access token의 role cla
   service guard다.
 - provider sync/dataset/import-job 조회는 `admin`/`operator`가 가능하지만
   `POST /admin/provider-sync/import-jobs/{job_id}/cancel`은 `admin` 전용 capability다. Web도
-  `/auth/me`의 DB-backed role을 사용해 `operator`에게 취소 버튼·사유 form을 렌더링하지 않는다.
+  로그인한 관리자의 role을 사용해 `operator`에게 취소 버튼·사유 form을 렌더링하지 않는다.
 
-## Role Mutation
+## 권한 바꾸기
 
-사용자 role 변경은 `/admin/users/{user_id}/roles/grant`와
-`/admin/users/{user_id}/roles/revoke`에서 처리한다.
-
-요구사항:
-
-- 권한: `admin`
-- body: `role` (`admin` / `operator` / `cpo`), `access_reason`
-- audit: `user.role_grant` / `user.role_revoke`
-- audit state: `before_state.roles`, `after_state.roles`
-- role 정규화 순서: `user`, `admin`, `operator`, `cpo`
-
-Guard:
-
-- 중복 부여는 `409 INVALID_STATE`
-- 미보유 role 회수는 `409 INVALID_STATE`
-- 자기 자신의 `admin` role 회수는 `403 PERMISSION_DENIED`
-- 마지막 `admin` role 회수는 `403 PERMISSION_DENIED`
-
-마지막 admin 보호 로직은 DB dialect에 의존하지 않는다. 후보 사용자의 role 배열을 조회한 뒤
-애플리케이션의 role 정규화 함수로 admin 보유 여부를 계산한다.
+`admin`이 관리 화면의 설정에서 계정의 권한과 사용 여부를 바꾼다. 자기 비밀번호를 다시 입력해야 하고, 켜진 `admin` 계정은
+하나 이상 남아야 한다. 바꾼 권한은 다음 요청부터 적용된다. 규칙은 kor-travel-common `docs/architecture/admin-accounts.md`에 있다.
 
 ## UI
 

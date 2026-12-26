@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CoordSchema, CoordSourceSchema, Iso8601Schema } from './common';
+import { ShelterInfoSchema } from './mobility';
 
 /** `kor-travel-map` 의 7가지 kind. */
 export const FeatureKindSchema = z.enum([
@@ -78,6 +79,10 @@ export type RouteEndpoint = z.infer<typeof RouteEndpointSchema>;
  */
 export const RouteSummarySchema = z.object({
   route_type: z.string(),
+  route_idx: z.string().nullish().catch(null),
+  route_name: z.string().nullish().catch(null),
+  mountain_name: z.string().nullish().catch(null),
+  dataset_id: z.string().nullish().catch(null),
   length_m: z.number().nonnegative().nullable().optional().catch(null),
   duration_minutes: z.number().int().nonnegative().nullable().optional().catch(null),
   duration_basis: z.enum(['source', 'estimated']).nullable().optional().catch(null),
@@ -103,6 +108,8 @@ export const FeatureSummarySchema = z.object({
   geometry: FeatureGeometrySchema.nullable().optional().catch(null),
   // 요약이 계약을 어기면 요약만 비운다 — 목록 항목 자체는 살린다.
   route: RouteSummarySchema.nullable().optional().catch(null),
+  // 이 표시가 대신하는 같은 곳의 다른 번호. 지도 범위 조회에만 있고 옛 API에는 없다.
+  same_feature_ids: z.array(z.string()).optional(),
 });
 export type FeatureSummary = z.infer<typeof FeatureSummarySchema>;
 
@@ -120,6 +127,8 @@ export const FeaturesInBoundsResponseSchema = z.object({
   clusters: z.array(FeatureClusterSchema),
   cluster_unit: z.string().nullable().optional(),
   truncated: z.boolean().optional(),
+  /** 답하지 못해 빠진 출처. 이 필드가 없던 서버면 비어 있다. */
+  degraded_sources: z.array(z.string()).optional(),
   zoom: z.number().int().min(5).max(19),
   bbox: BBoxSchema,
 });
@@ -170,6 +179,11 @@ export type ContainingArea = z.infer<typeof ContainingAreaSchema>;
 
 // kind별 detail-card 공통 필드(일반 사용자 노출용). 원본 detail/urls dict는 노출하지 않는다.
 const detailCardBase = {
+  official_collections: z.array(z.string()).optional(),
+  /** 추천 명단을 만든 곳. 상세의 "추천 출처"에 적는다. */
+  collection_sources: z
+    .array(z.object({ name: z.string(), url: z.string().nullable().default(null) }))
+    .optional(),
   feature_id: z.string().min(1).max(200),
   name: z.string(),
   coord: CoordSchema.nullable().default(null),
@@ -182,6 +196,10 @@ const detailCardBase = {
   enrichment: z.array(ExternalEnrichmentSchema).default([]),
   degraded_providers: z.array(z.string()).default([]),
   containing_areas: z.array(ContainingAreaSchema).default([]),
+  /** 원천에서 사라진 것을 확인한 날(YYYY-MM-DD). 숲·산 장소만 있다. 나머지 값은 마지막으로 받은 내용이다. */
+  closed_on: z.string().optional(),
+  /** 산사태 예보를 물어볼 장소인가. 없으면(꺼진 서버, 대상이 아닌 장소) 부르지 않는다. */
+  landslide_notice_available: z.boolean().optional().catch(undefined),
 };
 
 /**
@@ -405,6 +423,8 @@ export const VisitGuideSchema = z.object({
   provider: z.string(),
   attribution: z.string().max(100),
   reference_date: z.string().nullable().default(null),
+  /** false면 이용시간과 휴무가 장소 일부(휴양림의 야영장)만의 것이다. 상세에만 보이고 작은 카드와 여행 목록은 쓰지 않는다. */
+  hours_apply: z.boolean().optional().catch(undefined),
   usage_hours: guideText,
   rest_days: guideText,
   parking: guideText,
@@ -480,7 +500,7 @@ export const FerryPortTransportRefSchema = z.object({
 });
 
 /**
- * 고속도로 휴게소(06040101) — Map 휴게소 상태 id(Map #1604, ADR-136). `state_feature_id`로 `/transport/rest-areas/{id}`를
+ * 고속도로 휴게소(06040101) — 휴게소 상태 id(Map #1604, ADR-136). `state_feature_id`로 `/transport/rest-areas/{id}`를
  * 바로 부른다(이름 매칭 폴백 불필요). 아직 Map 계약 vendor 전이라 서버가 선택으로 싣는다.
  */
 export const RestAreaTransportRefSchema = z.object({
@@ -500,7 +520,7 @@ export const RestAreaTransportRefSchema = z.object({
 export type RestAreaTransportRef = z.infer<typeof RestAreaTransportRefSchema>;
 
 /**
- * 주유소(06020000) — Map 주유소 상태 id(Map #1639). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 불러
+ * 주유소(06020000) — 주유소 상태 id(Map #1639). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 불러
  * 교통 레이어 시트와 같은 유가 칸을 그린다(검색·PG 장소 카드로 연 주유소). `natural_key`는 OpiNet uni_id다. 아직 Map
  * 계약 vendor 전이라 서버가 선택으로 싣는다.
  */
@@ -524,11 +544,60 @@ export const TransportRefSchema = z.discriminatedUnion('kind', [
 ]);
 export type TransportRef = z.infer<typeof TransportRefSchema>;
 
+// 장소 현지 시각의 조회 결과다. 클라이언트에서 영업일이나 마감 경계를 다시 계산하지 않는다.
+const placeHoursSummary = z.object({
+  as_of_ms: z.number().int().optional(),
+  as_of: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
+  status: z.enum(['open', 'closed', 'unknown']),
+  text: z.string(),
+  carry_until: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .nullable(),
+  week: z.array(z.string()),
+  exceptions: z.array(z.string()),
+  source_text: z.array(z.string()),
+});
+
+export const EncyclopediaReferenceSchema = z.object({
+  eid: z.string(),
+  headword: z.string(),
+  field: z.string(),
+  url: z.string().startsWith('https://encykorea.aks.ac.kr/Article/'),
+  description: z.string(),
+  keywords: z.array(z.string()),
+  media_title: z.string(),
+});
+export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
+
 export const PlaceDetailCardSchema = z.object({
+  enckc: EncyclopediaReferenceSchema.nullish().catch(null),
+  facility_type: z.enum(['service_area', 'rest_area']).nullish().catch(null),
+  parking_lot: z
+    .object({
+      capacity: z.number().int().nonnegative().nullable(),
+      classification: z.string().nullable(),
+      fee: z.string().nullable(),
+    })
+    .nullish()
+    .catch(null),
+  shelter: ShelterInfoSchema.nullish().catch(null),
+  heritage_record: z.boolean().optional(),
+  videos: z
+    .array(
+      z.object({
+        video_id: z.string().regex(/^[a-zA-Z0-9_-]{11}$/),
+        title: z.string().nullable(),
+        channel: z.string().nullable(),
+        starts: z.array(z.number().int().nonnegative()),
+      }),
+    )
+    .optional(),
   ...detailCardBase,
   kind: z.literal('place'),
   phone: z.string().nullable().default(null),
   business_hours: z.string().nullable().default(null),
+  hours_summary: placeHoursSummary.nullable().optional().catch(null),
   /** 영업 상태(ADR-085). 모르는 값·없는 필드는 그대로 받거나 null — 화면이 아는 값만 쓴다. */
   operating_status: z.string().max(64).nullable().optional().catch(null),
   /** 그 영업 상태의 기준일(YYYY-MM-DD — Map이 기록한 날, KST). 휴장 배지 곁에 "… 기준". */
@@ -540,6 +609,10 @@ export const PlaceDetailCardSchema = z.object({
     .catch(null),
   introduction: SourceIntroductionSchema.nullable().default(null).catch(null),
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
+  /** 숲·산 장소와 같은 곳의 다른 자료가 준 이용 안내(ADR-088). `visit_guide`에 없는 항목만 있고 출처가 저마다 다르다. */
+  more_visit_guides: z
+    .preprocess(dropInvalidItems(VisitGuideSchema), z.array(VisitGuideSchema).max(3).optional())
+    .catch(undefined),
   /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */
   introduction_supplements: IntroductionSupplementsSchema,
   /** transport 조회 키(공항·역·항구). 모르는 kind·어긋난 값·없는 필드는 null — 카드는 그대로다. */
@@ -550,8 +623,9 @@ export const PlaceDetailCardSchema = z.object({
    */
   airport_insights_available: z.boolean().optional().catch(undefined),
   station_timetable_available: z.boolean().optional().catch(undefined),
+  ferry_timetable_available: z.boolean().optional().catch(undefined),
   /**
-   * 고속도로 휴게소(Map `06040101`) — 서버가 Map transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
+   * 고속도로 휴게소(Map `06040101`) — 서버가 Transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
    * 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 칸을 그린다. 키가 없으면 칸 없이 기본 카드다
    * (이름 매칭 폴백은 T-REST-AREA-REF ②로 걷었다).
    */
@@ -561,6 +635,8 @@ export const PlaceDetailCardSchema = z.object({
    * `/transport/fuel-stations/{state_feature_id}`로 유가 칸을 그린다. false·없는 필드(옛 서버)면 칸도 요청도 없다.
    */
   fuel_station_insights_available: z.boolean().optional().catch(undefined),
+  /** 주유소 — 90일 넘게 유가 자료에 나오지 않았다. 폐업으로 확인된 것은 아니다. */
+  operation_unconfirmed: z.boolean().optional().catch(undefined),
 });
 export const EventDetailCardSchema = z.object({
   ...detailCardBase,

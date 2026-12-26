@@ -1,33 +1,41 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@/components/app/SettingsSurface';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { ApiError, telegramApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { telegramApi } from '@pinvi/api-client';
 import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { TelegramNotificationHistory } from './TelegramNotificationHistory';
 
-export function TelegramNotificationPreferences({ targets }: { targets: TelegramTarget[] }) {
+export function TelegramNotificationPreferences({
+  targets,
+}: {
+  /** 대상 목록을 아직 받지 못했으면 null이다. */
+  targets: TelegramTarget[] | null;
+}) {
   const [value, setValue] = useState<TelegramPreferences | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void telegramApi(apiClient)
-      .preferences()
-      .then((result) => {
-        if (active) setValue(result);
-      })
-      .catch((err) => {
-        if (active)
-          setError(err instanceof ApiError ? err.message : '예약 설정을 불러오지 못했습니다.');
-      });
-    return () => {
-      active = false;
-    };
+  const load = useCallback(async () => {
+    try {
+      setValue(await telegramApi(apiClient).preferences());
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(publicErrorText(err, '예약 설정을 불러오지 못했습니다.'));
+    }
   }, []);
+  useEffect(() => {
+    void (async () => {
+      await load();
+    })();
+  }, [load]);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -39,7 +47,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
       setValue(await telegramApi(apiClient).savePreferences(value));
       setSaved(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '예약 설정을 저장하지 못했습니다.');
+      setError(publicErrorText(err, '예약 설정을 저장하지 못했습니다.'));
     } finally {
       setBusy(false);
     }
@@ -59,15 +67,17 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
         </p>
         {error && (
           <p role="alert" className="mb-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
+        {loadError && <LoadFailure message={loadError} onRetry={load} />}
         {value ? (
           <form
             onSubmit={(event) => void save(event)}
             className="space-y-3"
             data-testid="telegram-notification-preferences"
           >
+            {/* 저장 중에는 응답이 새 편집을 덮지 않게 입력만 막는다. 저장 단추는 밖에 두어 초점이 남는다. */}
             <fieldset disabled={busy} className="space-y-3">
               {(
                 [
@@ -98,7 +108,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     setValue({ ...value, send_time: event.target.value });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                  className="ml-3 min-h-11 rounded-sm border border-muted bg-canvas px-3"
                 />
               </label>
               <label className="block text-sm text-ink">
@@ -109,7 +119,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     setValue({ ...value, weekly_day: Number(event.target.value) });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                  className="ml-3 min-h-11 rounded-sm border border-muted bg-canvas px-3"
                 >
                   {['월', '화', '수', '목', '금', '토', '일'].map((day, index) => (
                     <option key={day} value={index}>
@@ -127,10 +137,13 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     setValue({ ...value, weekly_target_id: event.target.value || null });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 max-w-full rounded-sm border border-hairline bg-canvas px-3"
+                  className="ml-3 min-h-11 max-w-full rounded-sm border border-muted bg-canvas px-3"
                 >
                   <option value="">선택하세요</option>
-                  {targets
+                  {targets == null && value.weekly_target_id && (
+                    <option value={value.weekly_target_id}>저장된 대상</option>
+                  )}
+                  {(targets ?? [])
                     .filter((target) => target.is_enabled && target.last_verified_at)
                     .map((target) => (
                       <option key={target.id} value={target.id}>
@@ -139,22 +152,26 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     ))}
                 </select>
               </label>
-              <button type="submit" disabled={busy} className={buttonClassName({ size: 'sm' })}>
-                {busy ? '저장 중…' : '예약 설정 저장'}
-              </button>
-              {saved && (
-                <p role="status" className="text-sm text-ink">
-                  예약 설정을 저장했습니다.
-                </p>
-              )}
             </fieldset>
+            <button
+              type="submit"
+              {...pendingProps(busy)}
+              className={buttonClassName({ size: 'sm' })}
+            >
+              {busy ? '저장 중…' : '예약 설정 저장'}
+            </button>
+            {saved && (
+              <p role="status" className="text-sm text-ink">
+                예약 설정을 저장했습니다.
+              </p>
+            )}
           </form>
         ) : (
-          !error && <p className="text-sm text-muted">불러오는 중…</p>
+          !loadError && <p className="text-sm text-muted">불러오는 중…</p>
         )}
       </SettingsSection>
       <SettingsSection title="발송 결과">
-        <TelegramNotificationHistory targets={targets} />
+        <TelegramNotificationHistory targets={targets ?? []} />
       </SettingsSection>
     </>
   );

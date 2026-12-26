@@ -10,7 +10,7 @@
  *  - app/(auth)/login/page.tsx            login-email / login-password / login-submit (disabled until hydrated)
  *  - app/(admin)/admin/login/page.tsx     data-testid=admin-login + [data-slot=login-username|login-password|login-submit]
  *  - components/trips/TripDashboard.tsx   trip-create-* / '관리 열기' / '초안 여행을 저장했습니다.' / trip-list
- *  - components/trips/TripDetail.tsx      trip-detail-panel / '패널 열기' / #trip-panel-plan / day tabs (role=tab, `${n}일차`)
+ *  - components/trips/TripDetail.tsx      trip-detail-panel / '일정 목록 보기' / #trip-panel-plan / day tabs (role=tab, `${n}일차`)
  *  - components/map/MapSearchBox.tsx      map-search / '장소·주소 검색' / map-search-result-{source} + badge labels
  *  - components/trips/TripPoiList.tsx     trip-poi-list (ol > li)
  *  - components/trips/TripMapView.tsx     trip-map-detail-open ('상세보기')
@@ -51,7 +51,9 @@ export const baseURL: string = (process.env.PLAYWRIGHT_BASE_URL ?? '').replace(/
 export function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`환경변수 ${name} 가 필요합니다 (n150 root-only env 파일, 값은 출력하지 않는다).`);
+    throw new Error(
+      `환경변수 ${name} 가 필요합니다 (n150 root-only env 파일, 값은 출력하지 않는다).`,
+    );
   }
   return value;
 }
@@ -97,9 +99,15 @@ export function trackApiBase(page: Page): void {
     } catch {
       return;
     }
-    if (baseURL && url.origin === new URL(baseURL).origin && !/\/(auth|trips)\b/.test(url.pathname)) {
+    if (
+      baseURL &&
+      url.origin === new URL(baseURL).origin &&
+      !/\/(auth|trips)\b/.test(url.pathname)
+    ) {
       return;
     }
+    // 관리 화면은 웹 서버를 거친다. 그 주소는 API 주소가 아니다.
+    if (/^\/api\/(auth|admin-proxy)\//.test(url.pathname)) return;
     const match = API_PATH_RE.exec(url.pathname);
     if (!match) return;
     knownApiBase = `${url.origin}${match[1] ?? ''}`;
@@ -115,7 +123,9 @@ export async function apiBaseURL(page: Page): Promise<string> {
   if (knownApiBase) return knownApiBase;
   trackApiBase(page);
   const pending = page
-    .waitForRequest((req) => /\/auth\/(oauth\/providers|me)(\?|$)/.test(req.url()), { timeout: 30_000 })
+    .waitForRequest((req) => /\/auth\/(oauth\/providers|me)(\?|$)/.test(req.url()), {
+      timeout: 30_000,
+    })
     .catch(() => null);
   await page.goto('/login');
   const req = await pending;
@@ -124,7 +134,9 @@ export async function apiBaseURL(page: Page): Promise<string> {
     knownApiBase = `${url.origin}${url.pathname.replace(/\/auth\/.*$/, '')}`;
   }
   if (!knownApiBase) {
-    throw new Error('API base 를 페이지 트래픽에서 찾지 못했습니다 — PINVI_E2E_API_URL 로 지정하세요.');
+    throw new Error(
+      'API base 를 페이지 트래픽에서 찾지 못했습니다 — PINVI_E2E_API_URL 로 지정하세요.',
+    );
   }
   return knownApiBase;
 }
@@ -160,7 +172,8 @@ async function rememberSession(page: Page, key: string): Promise<void> {
     void req
       .response()
       .then(async (res) => {
-        if (res && res.ok() && ctx.__e2eSessionKey === key) sessionCache.set(key, await ctx.cookies());
+        if (res && res.ok() && ctx.__e2eSessionKey === key)
+          sessionCache.set(key, await ctx.cookies());
       })
       .catch(() => undefined);
   });
@@ -185,7 +198,12 @@ function accessCookieFresh(cookies: Cookie[]): boolean {
   return access.expires < 0 || access.expires - Date.now() / 1000 > ACCESS_REFRESH_MARGIN_S;
 }
 
-async function reuseSession(page: Page, key: string, landing: string, ready: Locator): Promise<boolean> {
+async function reuseSession(
+  page: Page,
+  key: string,
+  landing: string,
+  ready: Locator,
+): Promise<boolean> {
   const cached = sessionCache.get(key);
   if (!cached) return false;
   const fresh = accessCookieFresh(cached);
@@ -195,9 +213,12 @@ async function reuseSession(page: Page, key: string, landing: string, ready: Loc
   const refreshed = fresh
     ? null
     : page
-        .waitForResponse((res) => /\/auth\/refresh(\?|$)/.test(res.url()) && res.request().method() === 'POST', {
-          timeout: 20_000,
-        })
+        .waitForResponse(
+          (res) => /\/auth\/refresh(\?|$)/.test(res.url()) && res.request().method() === 'POST',
+          {
+            timeout: 20_000,
+          },
+        )
         .catch(() => null);
   await page.goto(landing);
   try {
@@ -225,9 +246,14 @@ async function reuseSession(page: Page, key: string, landing: string, ready: Loc
  */
 async function backOff(res: { headers(): Record<string, string> }, what: string): Promise<void> {
   const retryAfter = Number(res.headers()['retry-after'] ?? '');
-  const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 + 1000 : 61_000, 70_000);
+  const waitMs = Math.min(
+    Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 + 1000 : 61_000,
+    70_000,
+  );
   try {
-    test.info().annotations.push({ type: 'rate-limit', description: `${what} 429 — retry in ${waitMs} ms` });
+    test
+      .info()
+      .annotations.push({ type: 'rate-limit', description: `${what} 429 — retry in ${waitMs} ms` });
   } catch {
     // outside a test (global setup/teardown)
   }
@@ -235,10 +261,9 @@ async function backOff(res: { headers(): Record<string, string> }, what: string)
 }
 
 /** Runs an API call made with `context.request`, retrying up to 3 times on 429. */
-export async function withRateLimitRetry<T extends { status(): number; headers(): Record<string, string> }>(
-  what: string,
-  call: () => Promise<T>,
-): Promise<T> {
+export async function withRateLimitRetry<
+  T extends { status(): number; headers(): Record<string, string> },
+>(what: string, call: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     const res = await call();
     if (res.status() !== 429 || attempt >= 3) return res;
@@ -250,9 +275,15 @@ export async function withRateLimitRetry<T extends { status(): number; headers()
  * A mutation whose first answer is 401 is refreshed and replayed by the app's API client (#612
  * single-flight refresh). Returns the replayed response when one follows within 15 s, else the 401.
  */
-async function settleAfterRefresh(page: Page, first: Response, matches: (r: Response) => boolean): Promise<Response> {
+async function settleAfterRefresh(
+  page: Page,
+  first: Response,
+  matches: (r: Response) => boolean,
+): Promise<Response> {
   if (first.status() !== 401) return first;
-  const replay = await page.waitForResponse((r) => r !== first && matches(r), { timeout: 15_000 }).catch(() => null);
+  const replay = await page
+    .waitForResponse((r) => r !== first && matches(r), { timeout: 15_000 })
+    .catch(() => null);
   return replay ?? first;
 }
 
@@ -263,9 +294,12 @@ async function settleAfterRefresh(page: Page, first: Response, matches: (r: Resp
 export async function submitLogin(page: Page, submit: Locator): Promise<Response | null> {
   for (let attempt = 1; ; attempt += 1) {
     const loginRes = page
-      .waitForResponse((r) => r.request().method() === 'POST' && /\/auth\/login(\?|$)/.test(r.url()), {
-        timeout: 30_000,
-      })
+      .waitForResponse(
+        (r) => r.request().method() === 'POST' && /\/auth\/login(\?|$)/.test(r.url()),
+        {
+          timeout: 30_000,
+        },
+      )
       .catch(() => null);
     await expect(submit).toBeEnabled({ timeout: 20_000 });
     await submit.click();
@@ -288,7 +322,8 @@ export async function submitLogin(page: Page, submit: Locator): Promise<Response
 export function watchRouterRequests(page: Page): (timeoutMs?: number) => Promise<void> {
   const pending = new Set<Request>();
   const onRequest = (req: Request) => {
-    if (req.headers()['rsc'] === '1' || new URL(req.url()).searchParams.has('_rsc')) pending.add(req);
+    if (req.headers()['rsc'] === '1' || new URL(req.url()).searchParams.has('_rsc'))
+      pending.add(req);
   };
   const onDone = (req: Request) => {
     pending.delete(req);
@@ -339,7 +374,9 @@ export async function gotoTolerant(page: Page, url: string): Promise<void> {
     const code = ['NS_BINDING_ABORTED', 'NS_ERROR_FAILURE'].find((c) => text.includes(c));
     if (!code) throw err;
     try {
-      test.info().annotations.push({ type: 'goto-abort', description: `${url}: ${code} — retried once` });
+      test
+        .info()
+        .annotations.push({ type: 'goto-abort', description: `${url}: ${code} — retried once` });
     } catch {
       // outside a test
     }
@@ -353,10 +390,23 @@ export interface LoginOptions {
   fresh?: boolean;
 }
 
-async function loginWithUserForm(page: Page, email: string, password: string, opts: LoginOptions = {}): Promise<void> {
+async function loginWithUserForm(
+  page: Page,
+  email: string,
+  password: string,
+  opts: LoginOptions = {},
+): Promise<void> {
   trackApiBase(page);
   if (opts.fresh) sessionCache.delete(email);
-  else if (await reuseSession(page, email, '/trips', page.getByRole('heading', { name: '여행', exact: true }))) return;
+  else if (
+    await reuseSession(
+      page,
+      email,
+      '/trips',
+      page.getByRole('heading', { name: '여행', exact: true }),
+    )
+  )
+    return;
   await page.goto('/login');
   const submit = page.getByTestId('login-submit');
   // origin/main: the submit button is rendered disabled in server HTML and enabled after hydration.
@@ -370,7 +420,9 @@ async function loginWithUserForm(page: Page, email: string, password: string, op
     knownApiBase = `${url.origin}${url.pathname.replace(/\/auth\/login$/, '')}`;
   }
   if (res && res.status() >= 400) {
-    throw new Error(`로그인 실패: POST /auth/login → HTTP ${res.status()} (계정/비밀번호/이메일 인증 상태 확인)`);
+    throw new Error(
+      `로그인 실패: POST /auth/login → HTTP ${res.status()} (계정/비밀번호/이메일 인증 상태 확인)`,
+    );
   }
   // 로그인 기본 목적지는 개인 홈(/home, #748 후속). 배포 전 prod는 /trips라 둘 다 받는다.
   await expect(page).toHaveURL(/\/(?:home|trips)(?:[?#].*)?$/, { timeout: 30_000 });
@@ -380,7 +432,9 @@ async function loginWithUserForm(page: Page, email: string, password: string, op
   // 이후 케이스는 로그인 직후 여행 목록에 있다고 가정한다(세션 재사용 경로와 같은 출발점).
   if (!/\/trips(?:[?#].*)?$/.test(page.url())) {
     await page.goto('/trips');
-    await expect(page.getByRole('heading', { name: '여행', exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: '여행', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
   }
 }
 
@@ -391,12 +445,21 @@ export async function loginAs(page: Page, email: string, password: string): Prom
 
 /** `test@test.com` — PINVI_E2E_USER_EMAIL / PINVI_E2E_USER_PASSWORD. */
 export async function loginAsUser(page: Page, opts: LoginOptions = {}): Promise<void> {
-  await loginWithUserForm(page, requireEnv('PINVI_E2E_USER_EMAIL'), requireEnv('PINVI_E2E_USER_PASSWORD'), opts);
+  await loginWithUserForm(
+    page,
+    requireEnv('PINVI_E2E_USER_EMAIL'),
+    requireEnv('PINVI_E2E_USER_PASSWORD'),
+    opts,
+  );
 }
 
 /** `test2@test.com` — PINVI_E2E_USER2_EMAIL / PINVI_E2E_USER2_PASSWORD (DECISIONS D2). */
 export async function loginAsUser2(page: Page): Promise<void> {
-  await loginWithUserForm(page, requireEnv('PINVI_E2E_USER2_EMAIL'), requireEnv('PINVI_E2E_USER2_PASSWORD'));
+  await loginWithUserForm(
+    page,
+    requireEnv('PINVI_E2E_USER2_EMAIL'),
+    requireEnv('PINVI_E2E_USER2_PASSWORD'),
+  );
 }
 
 /** Second identity creds, only for specs that must type the email into a form (never logged). */
@@ -407,32 +470,49 @@ export function user2Email(): string {
 /**
  * Admin console login — `/admin/login` renders `LoginForm` from `@kor-travel/ui`
  * (`[data-slot=login-username|login-password|login-submit]` inside `data-testid=admin-login`).
- * PINVI_E2E_ADMIN_EMAIL / PINVI_E2E_ADMIN_PASSWORD; the account must carry role `admin`.
+ * PINVI_E2E_ADMIN_USERNAME / PINVI_E2E_ADMIN_PASSWORD; the account must carry role `admin`.
+ * 관리자 세션은 일반 로그인과 따로다. 쿠키 하나(`pinvi_admin_session`)만 다시 쓴다.
  */
+const ADMIN_COOKIE = 'pinvi_admin_session';
+
 export async function loginAsAdmin(page: Page): Promise<void> {
-  const email = requireEnv('PINVI_E2E_ADMIN_EMAIL');
+  const username = requireEnv('PINVI_E2E_ADMIN_USERNAME');
   const password = requireEnv('PINVI_E2E_ADMIN_PASSWORD');
   trackApiBase(page);
-  const key = `admin:${email}`;
-  if (await reuseSession(page, key, '/admin', page.getByTestId('admin-shell'))) return;
+  const key = `admin:${username}`;
+  const cached = sessionCache.get(key);
+  if (cached) {
+    await page.context().addCookies(cached);
+    await page.goto('/admin');
+    const shell = page.getByTestId('admin-shell');
+    await expect(shell.or(page.getByTestId('admin-login'))).toBeVisible({ timeout: 20_000 });
+    if (await shell.isVisible()) return;
+    sessionCache.delete(key);
+  }
   await page.goto('/admin/login');
   const root = page.getByTestId('admin-login');
   await expect(root).toBeVisible({ timeout: 20_000 });
   const submit = root.locator('[data-slot=login-submit]');
   await expect(submit).toBeEnabled({ timeout: 20_000 });
-  await root.locator('[data-slot=login-username]').fill(email);
+  await root.locator('[data-slot=login-username]').fill(username);
   await root.locator('[data-slot=login-password]').fill(password);
   const res = await submitLogin(page, submit);
   if (res && res.status() >= 400) {
-    throw new Error(`관리자 로그인 실패: POST /auth/login → HTTP ${res.status()}`);
+    throw new Error(`관리자 로그인 실패: POST /api/auth/login → HTTP ${res.status()}`);
   }
   await page.waitForURL((url) => /\/admin(?!\/login)/.test(url.pathname), { timeout: 30_000 });
   await expect(root.locator('[data-slot=login-error]')).toHaveCount(0);
-  await rememberSession(page, key);
+  const cookies = await page.context().cookies();
+  sessionCache.set(
+    key,
+    cookies.filter((cookie) => cookie.name === ADMIN_COOKIE),
+  );
 }
 
 /** Logged-in second-user context (companion / isolation cases). Caller closes the context. */
-export async function user2Context(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
+export async function user2Context(
+  browser: Browser,
+): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   await loginAsUser2(page);
@@ -470,7 +550,9 @@ export async function createTrip(page: Page, opts: CreateTripOptions): Promise<{
   }
   trackApiBase(page);
   if (!/\/trips(?:[?#].*)?$/.test(page.url())) await page.goto('/trips');
-  await expect(page.getByRole('heading', { name: '여행', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: '여행', exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await revealCreateForm(page);
   await page.getByTestId('trip-create-title').fill(opts.title);
   await page.getByTestId('trip-create-region').fill(opts.region ?? '');
@@ -478,7 +560,8 @@ export async function createTrip(page: Page, opts: CreateTripOptions): Promise<{
   await page.getByTestId('trip-create-end').fill(opts.end ?? '');
   let res: Response;
   for (let attempt = 1; ; attempt += 1) {
-    const isTripPost = (r: Response) => r.request().method() === 'POST' && /\/trips$/.test(new URL(r.url()).pathname);
+    const isTripPost = (r: Response) =>
+      r.request().method() === 'POST' && /\/trips$/.test(new URL(r.url()).pathname);
     const created = page.waitForResponse(isTripPost, { timeout: 30_000 });
     await page.getByTestId('trip-create-submit').click();
     res = await settleAfterRefresh(page, await created, isTripPost);
@@ -496,7 +579,11 @@ export async function createTrip(page: Page, opts: CreateTripOptions): Promise<{
     id = null;
   }
   if (!id) {
-    const link = page.getByTestId('trip-list').getByRole('link').filter({ hasText: opts.title }).first();
+    const link = page
+      .getByTestId('trip-list')
+      .getByRole('link')
+      .filter({ hasText: opts.title })
+      .first();
     await expect(link).toBeVisible();
     const href = (await link.getAttribute('href')) ?? '';
     id = /\/trips\/([0-9a-f-]{36})/i.exec(href)?.[1] ?? null;
@@ -529,7 +616,9 @@ export async function listAllTrips(page: Page): Promise<TripListItem[]> {
   for (let round = 0; round < 50; round += 1) {
     const qs = new URLSearchParams({ bucket: 'all', limit: '50' });
     if (cursor) qs.set('cursor', cursor);
-    const res = await withRateLimitRetry('GET /trips', () => page.context().request.get(`${api}/trips?${qs.toString()}`));
+    const res = await withRateLimitRetry('GET /trips', () =>
+      page.context().request.get(`${api}/trips?${qs.toString()}`),
+    );
     if (!res.ok()) throw new Error(`GET /trips → HTTP ${res.status()}`);
     const body = (await res.json()) as {
       data?: TripListItem[];
@@ -564,7 +653,9 @@ export async function findTripByTitle(page: Page, title: string): Promise<string
 /** Per-day POI counts of a trip from `GET /trips/{id}` (the trip view the detail page loads). */
 export async function tripDayPoiCounts(page: Page, id: string): Promise<number[]> {
   const api = await apiBaseURL(page);
-  const res = await withRateLimitRetry(`GET /trips/${id}`, () => page.context().request.get(`${api}/trips/${id}`));
+  const res = await withRateLimitRetry(`GET /trips/${id}`, () =>
+    page.context().request.get(`${api}/trips/${id}`),
+  );
   if (!res.ok()) throw new Error(`GET /trips/${id} → HTTP ${res.status()}`);
   const body = (await res.json()) as { data?: { days?: Array<{ pois?: unknown[] }> } };
   return (body.data?.days ?? []).map((d) => (d.pois ?? []).length);
@@ -586,21 +677,25 @@ export function detailPanel(page: Page): Locator {
  * Makes the trip-detail side panel visible (prod DOM, probed 2026-11-03):
  *  - the page renders nothing until the trip view loads, so wait for `trip-detail-shell` first —
  *    an instant `isVisible()` right after `goto` is always false;
- *  - desktop (≥1024): `aside#trip-detail-panel` is open by default; its toggle reads '패널 접기'
- *    (text, no aria-label) and only says '패널 열기' after a collapse;
+ *  - desktop (≥1024): `aside#trip-detail-panel` floats over the map and is open by default; the edge
+ *    handle `trip-panel-handle` is named '패널 접기' / '패널 열기' and the state is kept in localStorage;
  *  - mobile: the panel starts open and expanded (list first, 2026-12-12); after a close the header
- *    toggle has aria-label '패널 열기'.
+ *    toggle is '일정 목록 보기' (열려 있으면 '지도 보기', 2026-12-24).
  * Both toggles carry `aria-controls="trip-detail-panel"` + `aria-expanded`, which is what we key on.
  * Idempotent — returns at once when the panel is already visible.
  */
 export async function openPanel(page: Page): Promise<void> {
   if (!/\/trips\/[0-9a-f-]{36}/i.test(page.url())) {
-    throw new Error(`openPanel: 여행 상세 페이지가 아니다 (${new URL(page.url()).pathname}) — createTrip 뒤에는 page.goto('/trips/<id>') 가 필요하다`);
+    throw new Error(
+      `openPanel: 여행 상세 페이지가 아니다 (${new URL(page.url()).pathname}) — createTrip 뒤에는 page.goto('/trips/<id>') 가 필요하다`,
+    );
   }
   await expect(page.getByTestId('trip-detail-shell')).toBeVisible({ timeout: 45_000 });
   const panel = detailPanel(page);
   if (await panel.isVisible()) return;
-  const toggle = page.locator('button[aria-controls="trip-detail-panel"][aria-expanded="false"]:visible').first();
+  const toggle = page
+    .locator('button[aria-controls="trip-detail-panel"][aria-expanded="false"]:visible')
+    .first();
   await expect(toggle).toBeVisible();
   await toggle.click();
   await expect(panel).toBeVisible();
@@ -608,14 +703,15 @@ export async function openPanel(page: Page): Promise<void> {
 
 /**
  * Closes the trip-detail panel on the mobile layout through the header toggle
- * (`aria-controls="trip-detail-panel"`, aria-expanded=true) — the only close control since the sheet's
- * own X was removed (2026-12-12).
+ * (`aria-controls="trip-detail-panel"`, aria-expanded=true). The sheet header also has an X and can be swiped down (2026-12-24).
  */
 export async function closePanel(page: Page): Promise<void> {
   const panel = detailPanel(page);
   if (!(await panel.isVisible())) return;
-  const toggle = page.locator('button[aria-controls="trip-detail-panel"][aria-expanded="true"]:visible').first();
-  if ((await toggle.count()) === 0) return; // desktop: panel is permanently laid out, nothing to close
+  const toggle = page
+    .locator('button[aria-controls="trip-detail-panel"][aria-expanded="true"]:visible')
+    .first();
+  if ((await toggle.count()) === 0) return;
   await toggle.click();
   await expect(panel).toBeHidden();
 }
@@ -631,7 +727,9 @@ export async function revealTripMap(page: Page): Promise<void> {
   if (!vp || vp.width >= 1024) return;
   await expect(page.getByTestId('trip-detail-shell')).toBeVisible({ timeout: 45_000 });
   // wait for hydration: the mobile header toggle only exists once the mobile layout is chosen
-  await expect(page.locator('button[aria-controls="trip-detail-panel"][aria-expanded]:visible').first()).toBeVisible();
+  await expect(
+    page.locator('button[aria-controls="trip-detail-panel"][aria-expanded]:visible').first(),
+  ).toBeVisible();
   await closePanel(page);
 }
 
@@ -713,7 +811,10 @@ export type TripTab = '일정' | '파일' | '공유' | '동행' | '댓글';
 export async function openTripTab(page: Page, label: TripTab): Promise<void> {
   await openPanel(page);
   // the work tabs render twice (desktop header + mobile drawer); only one copy is visible
-  const tab = page.getByRole('tab', { name: new RegExp(`^${label}`) }).filter({ visible: true }).first();
+  const tab = page
+    .getByRole('tab', { name: new RegExp(`^${label}`) })
+    .filter({ visible: true })
+    .first();
   await tab.click();
   await expect(page.getByRole('tabpanel', { name: label })).toBeVisible();
 }
@@ -739,16 +840,35 @@ export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
-/** Rows of the selected day's POI list (`<ol data-testid="trip-poi-list">`). */
+/** Rows of the selected day's POI list. Other days show the same rows since 2026-12-24, so scope to the selected day. */
 export function poiRows(page: Page): Locator {
-  return page.getByTestId('trip-poi-list').locator('> li');
+  return page
+    .locator('[data-testid="trip-day-row"]:has([role="tab"][aria-selected="true"]) [data-testid="trip-poi-list"]')
+    .locator('> li');
+}
+
+/** 장소 줄 ⋯ → 항목 하나(편집, 삭제, 파일, 위로, 아래로, 다른 날짜로). */
+export async function choosePoiMenu(page: Page, row: Locator, item: string | RegExp): Promise<void> {
+  await row.getByTestId('trip-poi-menu').click();
+  await page.getByRole('button', { name: item, exact: typeof item === 'string' }).click();
+}
+
+/** 날짜 ⋯ → 동선 최적화. 비교 창을 돌려준다. */
+export async function openOptimize(page: Page, dayIndex: number): Promise<Locator> {
+  await page.getByRole('button', { name: `${dayIndex}일차 메뉴`, exact: true }).click();
+  await page.getByTestId('trip-day-optimize-open').click();
+  const dialog = page.getByRole('dialog', { name: /동선 최적화/ });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 const EXTERNAL_BADGES = ['카카오', '네이버 검색'];
 /** Default search pick: any row that is not a Kakao/Naver result (those auto-fire a feature request). */
-export const pickNotExternal = (rowText: string): boolean => !EXTERNAL_BADGES.some((b) => rowText.includes(b));
+export const pickNotExternal = (rowText: string): boolean =>
+  !EXTERNAL_BADGES.some((b) => rowText.includes(b));
 /** Map feature rows only (badge '장소'). */
-export const pickFeature = (rowText: string): boolean => rowText.includes('장소') && pickNotExternal(rowText);
+export const pickFeature = (rowText: string): boolean =>
+  rowText.includes('장소') && pickNotExternal(rowText);
 
 /**
  * Adds a place to day `dayIndex` (1-based: 1 = '1일차') through the plan-panel search box
@@ -774,16 +894,24 @@ export async function searchAndAddPlace(
   await expect(input).toBeVisible();
   await input.fill('');
   // 통합 검색은 upstream(Map·geo·Kakao·Naver)이 실패해도 200으로 답하고 그 소스를 `degraded_sources`에 적는다.
-  // 화면은 그때도 '검색 결과가 없습니다.'라서, 결과가 없으면 "장소가 없다"와 "소스가 비었다"를 오류에서 가른다.
+  // 화면은 장소·주소가 비었을 때만 다르게 안내한다. 어느 소스가 비었는지는 오류에 적는다.
   const degraded = page
     .waitForResponse(
       (r) => {
         const url = new URL(r.url());
-        return r.request().method() === 'GET' && url.pathname.endsWith('/search') && url.searchParams.get('q') === query;
+        return (
+          r.request().method() === 'GET' &&
+          url.pathname.endsWith('/search') &&
+          url.searchParams.get('q') === query
+        );
       },
       { timeout: 45_000 },
     )
-    .then(async (r) => ((await r.json()) as { data?: { degraded_sources?: string[] } }).data?.degraded_sources ?? [])
+    .then(
+      async (r) =>
+        ((await r.json()) as { data?: { degraded_sources?: string[] } }).data?.degraded_sources ??
+        [],
+    )
     .catch(() => null);
   await input.fill(query);
   const rows = box.locator('ul > li');
@@ -794,7 +922,11 @@ export async function searchAndAddPlace(
         async () => {
           const alert = box.locator('p[role="alert"]');
           if ((await rows.count()) > 0) state = 'rows';
-          else state = (await alert.count()) > 0 ? ((await alert.first().textContent()) ?? 'alert') : 'pending';
+          else
+            state =
+              (await alert.count()) > 0
+                ? ((await alert.first().textContent()) ?? 'alert')
+                : 'pending';
           return state;
         },
         { timeout: 45_000 },
@@ -802,7 +934,9 @@ export async function searchAndAddPlace(
       .toBe('rows');
   } catch {
     const sources = state === 'pending' ? null : await degraded;
-    const why = sources?.length ? ` — 비운 소스: ${sources.join(', ')}(upstream 실패·시간 초과)` : '';
+    const why = sources?.length
+      ? ` — 비운 소스: ${sources.join(', ')}(upstream 실패·시간 초과)`
+      : '';
     throw new Error(`검색 '${query}' 결과 대기: ${state}${why}`);
   }
   const count = await rows.count();
@@ -820,8 +954,11 @@ export async function searchAndAddPlace(
   if (!target) {
     throw new Error(`검색 '${query}': pick 조건에 맞는 결과 행이 없습니다 (행 ${count}개)`);
   }
-  const name = (await target.locator('button span.truncate').first().innerText()).trim() || targetText.split('\n')[0]!.trim();
-  const isPoiPost = (r: Response) => r.request().method() === 'POST' && /\/trips\/[^/]+\/pois$/.test(new URL(r.url()).pathname);
+  const name =
+    (await target.locator('button span.truncate').first().innerText()).trim() ||
+    targetText.split('\n')[0]!.trim();
+  const isPoiPost = (r: Response) =>
+    r.request().method() === 'POST' && /\/trips\/[^/]+\/pois$/.test(new URL(r.url()).pathname);
   const posted = page.waitForResponse(isPoiPost, { timeout: 30_000 });
   await target.locator('button').first().click();
   const res = await settleAfterRefresh(page, await posted, isPoiPost);
@@ -867,7 +1004,8 @@ export async function createShareLink(
   if (!(await section.isVisible())) await openTripTab(page, '공유');
   await section.getByLabel('권한').selectOption(opts.visibility ?? 'view_only');
   if (opts.expires) await section.getByLabel('만료일(선택)').fill(opts.expires);
-  const isCreate = (r: Response) => r.request().method() === 'POST' && /\/share-tokens(\?|$)/.test(new URL(r.url()).pathname);
+  const isCreate = (r: Response) =>
+    r.request().method() === 'POST' && /\/share-tokens(\?|$)/.test(new URL(r.url()).pathname);
   for (let attempt = 1; ; attempt += 1) {
     const created = page.waitForResponse(isCreate, { timeout: 30_000 });
     await section.getByRole('button', { name: '링크 만들기' }).click();
@@ -938,14 +1076,26 @@ export function appAlerts(scope: Page | Locator): Locator {
  * zooms instead of opening a popup.
  */
 export function featureMarkerButtons(page: Page): Locator {
-  return page.locator('.maplibregl-marker[data-interaction-id^="feature:"][role="button"]:not([data-is-cluster="true"]):not([aria-label*="묶음"])');
+  return page.locator(
+    '.maplibregl-marker[data-interaction-id^="feature:"][role="button"]:not([data-is-cluster="true"]):not([aria-label*="묶음"])',
+  );
 }
 
 /**
  * Keyboard pans (MapLibre: 100 px per arrow press) walked as a widening spiral around the start —
  * right, down, left×2, up×2, right×3 … — so every block near the default centre is tried once.
  */
-const FEATURE_PAN_SPIRAL = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight'] as const;
+const FEATURE_PAN_SPIRAL = [
+  'ArrowRight',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowLeft',
+  'ArrowUp',
+  'ArrowUp',
+  'ArrowRight',
+  'ArrowRight',
+  'ArrowRight',
+] as const;
 
 /**
  * Explore map: zooms in (keyboard `=` on the canvas, ≤ `maxSteps`) until at least `min` individual
@@ -993,11 +1143,18 @@ async function featureLegendTitles(page: Page): Promise<Set<string>> {
  * 집합이 `quietMs` 동안 그대로다. 키보드 확대·선택 이동 직후 in-bounds 재조회가 끝나기 전에 고른 핀은 새 응답에서
  * 묶음에 들어가거나 빠져 DOM에서 떨어진다(#686 CORE-025 mobile: 'element was detached from the DOM').
  */
-export async function waitForFeatureMarkersSettled(page: Page, quietMs = 1_500, maxMs = 20_000): Promise<void> {
+export async function waitForFeatureMarkersSettled(
+  page: Page,
+  quietMs = 1_500,
+  maxMs = 20_000,
+): Promise<void> {
   const loading = page.getByTestId('feature-map-loading');
   const snapshot = () =>
     featureMarkerButtons(page).evaluateAll((els) =>
-      els.map((el) => el.getAttribute('data-interaction-id') ?? '').sort().join('|'),
+      els
+        .map((el) => el.getAttribute('data-interaction-id') ?? '')
+        .sort()
+        .join('|'),
     );
   const started = Date.now();
   let last = await snapshot();
@@ -1031,25 +1188,34 @@ export async function clickableFeatureMarkers(page: Page, max = 5): Promise<Loca
   // 같은 이름의 숨은 핀을 다시 고르지 않도록 실제 element의 도메인 ID를 유지한다.
   const indexes = await all.evaluateAll(
     (els, { limit, featureTitles }) => {
-    const canvas = document.querySelector('.maplibregl-canvas')?.getBoundingClientRect();
-    const allowed = new Set(featureTitles);
-    const out: number[] = [];
-    els.forEach((el, i) => {
-      if (out.length >= limit || !canvas) return;
-      // only real features (legend data-kind="feature"), never clusters-of-one
-      if (allowed.size > 0 && !allowed.has((el.getAttribute('aria-label') ?? '').trim())) return;
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      if (r.width === 0 || cx < canvas.left || cx > canvas.right || cy < canvas.top || cy > canvas.bottom) return;
-      const top = document.elementFromPoint(cx, cy);
-      if (top && (top === el || el.contains(top))) out.push(i);
-    });
-    return out.map((i) => els[i]!.getAttribute('data-interaction-id') ?? '');
+      const canvas = document.querySelector('.maplibregl-canvas')?.getBoundingClientRect();
+      const allowed = new Set(featureTitles);
+      const out: number[] = [];
+      els.forEach((el, i) => {
+        if (out.length >= limit || !canvas) return;
+        // only real features (legend data-kind="feature"), never clusters-of-one
+        if (allowed.size > 0 && !allowed.has((el.getAttribute('aria-label') ?? '').trim())) return;
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        if (
+          r.width === 0 ||
+          cx < canvas.left ||
+          cx > canvas.right ||
+          cy < canvas.top ||
+          cy > canvas.bottom
+        )
+          return;
+        const top = document.elementFromPoint(cx, cy);
+        if (top && (top === el || el.contains(top))) out.push(i);
+      });
+      return out.map((i) => els[i]!.getAttribute('data-interaction-id') ?? '');
     },
     { limit: max, featureTitles: titles },
   );
-  return [...new Set(indexes)].filter(Boolean).map((id) => all.and(page.locator('[data-interaction-id=' + JSON.stringify(id) + ']')));
+  return [...new Set(indexes)]
+    .filter(Boolean)
+    .map((id) => all.and(page.locator('[data-interaction-id=' + JSON.stringify(id) + ']')));
 }
 
 /**
@@ -1117,7 +1283,11 @@ function isApiResponse(res: Response): boolean {
  * Next fetch/XHR response whose URL path (+ query) matches `pathPattern`. Start it before the navigation or
  * click that triggers the request; `res.request().postDataJSON()` is available on the result.
  */
-export function waitForRequest(page: Page, pathPattern: RegExp, timeout = 45_000): Promise<Response> {
+export function waitForRequest(
+  page: Page,
+  pathPattern: RegExp,
+  timeout = 45_000,
+): Promise<Response> {
   return page.waitForResponse(
     (res) => {
       // API calls only: the page navigation to `/trips/{id}` has the same path as `GET /trips/{id}`.
@@ -1150,7 +1320,10 @@ export function waitForGet(page: Page, pathPattern: RegExp, timeout = 30_000): P
 /** `shots/<id>-<step>.png` under the run output dir (never the checkout) + `test.info().attach`. */
 export const shotDir: string =
   process.env.PINVI_E2E_SHOT_DIR ??
-  path.join(process.env.PINVI_E2E_OUTPUT_DIR ?? path.resolve(process.cwd(), 'test-results'), 'shots');
+  path.join(
+    process.env.PINVI_E2E_OUTPUT_DIR ?? path.resolve(process.cwd(), 'test-results'),
+    'shots',
+  );
 
 const SHARE_URL_BANNER = '[data-testid="new-share-url"] code';
 /** Telegram chat ids: the settings form input, the settings target list and the trip target list. */
@@ -1160,7 +1333,12 @@ const TELEGRAM_CHAT_IDS = [
   '[data-testid="trip-telegram-list"] .font-mono',
 ].join(', ');
 
-export async function shot(page: Page, id: string, step: string, opts: { mask?: Locator[] } = {}): Promise<void> {
+export async function shot(
+  page: Page,
+  id: string,
+  step: string,
+  opts: { mask?: Locator[] } = {},
+): Promise<void> {
   const safe = `${id}-${step}`.replace(/[^A-Za-z0-9._-]+/g, '_');
   const file = path.join(shotDir, `${safe}.png`);
   await fs.mkdir(shotDir, { recursive: true });

@@ -162,9 +162,10 @@ async def test_chain_payload_omits_the_key_when_there_is_no_source(session_facto
     payload가 `sort_keys=True` canonical JSON이라, `"coord_source": null`을 넣으면 과거 행 전체의
     해시가 어긋나 체인 검증이 무너진다. 키를 생략하는 것이 그 유일한 회피다.
     """
+    from kortravelcommon.hash_chain import compute_content_hash
+
     from app.models.audit import LocationAccessLog
     from app.models.user import User
-    from app.services.hash_chain import compute_content_hash
     from app.services.location_audit import append_location_log
 
     async with session_factory() as db:

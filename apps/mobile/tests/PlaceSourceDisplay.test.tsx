@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { SourceImage, SourceIntroduction as Intro, VisitGuide as Guide } from '@pinvi/schemas';
 import { Linking } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SourceIntroduction } from '../components/SourceIntroduction';
+import { PlacePhotoPreview, SourceIntroduction } from '../components/SourceIntroduction';
 import { VisitGuide } from '../components/VisitGuide';
 
 /*
@@ -79,6 +79,40 @@ const openURL = vi.spyOn(Linking, 'openURL');
 beforeEach(() => {
   openURL.mockReset();
   openURL.mockResolvedValue(undefined);
+});
+
+describe('저장한 여행 장소의 대표 사진', () => {
+  it('깨진 사진을 건너뛰고 유형 미확인 사진은 출처 안내와 함께 보여 준다', () => {
+    const other = 'https://www.khs.go.kr/images/test.jpg';
+    const introduction = intro({
+      unverified_images: [
+        {
+          url: other,
+          alt: '경포대',
+          attribution: '국가유산청',
+          notice: '공공누리 유형 확인 중',
+          source_license_code: null,
+          no_derivatives: true,
+        },
+      ],
+    });
+    const preview = (...failed: string[]) => (
+      <PlacePhotoPreview
+        introduction={introduction}
+        failedImageUrls={new Set(failed)}
+        onImageError={vi.fn()}
+      />
+    );
+    const { container, rerender } = render(preview());
+    expect(screen.getByTestId('place-sheet-introduction-image')).toBeTruthy();
+    expect(screen.queryByTestId('place-sheet-introduction-unverified-image')).toBeNull();
+    rerender(preview(GALLERY));
+    expect(screen.getByTestId('place-sheet-introduction-unverified-image')).toBeTruthy();
+    expect(screen.getByText('출처: 국가유산청 · 공공누리 유형 확인 중')).toBeTruthy();
+    expect(screen.queryByTestId('place-sheet-introduction-license')).toBeNull();
+    rerender(preview(GALLERY, other));
+    expect(container.childElementCount).toBe(0);
+  });
 });
 
 describe('SourceIntroduction(모바일) — 관광사진 출처(ADR-085)', () => {

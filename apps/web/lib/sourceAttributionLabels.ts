@@ -18,7 +18,7 @@ export const FUEL_SOURCE = '전국 주유소·유가 정보 · 한국석유공�
 export const REST_AREA_FUEL_SOURCE = '고속도로 휴게소 유가 정보 · 한국도로공사';
 /** 교통 상세 아래 출처 줄. */
 export const TRANSPORT_SOURCE_LINE =
-  '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-map 경유)';
+  '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-transport 경유)';
 
 /** 교통 상세가 붙이는 출처 문구 전부. */
 export const TRANSPORT_ATTRIBUTION_LINES = [

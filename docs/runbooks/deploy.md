@@ -25,6 +25,16 @@ ADR-067 기준 운영 배포 절차다. N150 16GB/NVMe 1TB가 유일한 실행·
 > **실제 도메인은 공개 repo에 커밋하지 않는다(ADR-047).** 운영 도메인/시크릿은 gitignore된
 > `~/kor-travel-docker-manager/.env`에 둔다.
 
+재구축하기 전에 확인한다.
+
+- **DB 백업과 겹치지 않게 한다.** PinVi DB 백업이 돌고 있으면 끝날 때까지 기다리고, 재구축이 끝나기 전에 다음 백업이 시작하지 않는 때를 고른다.
+- **알림 계획 키의 길이.** `PINVI_TELEGRAM_PLANNER_KEY`를 쓰면 32자 이상이어야 한다. 값과 길이를 출력하지 않고 충분한지만 본다. 부족하면 배포하기 전에
+  새 키로 바꾼다([telegram.md](../integrations/telegram.md) §3).
+
+  ```bash
+  sudo -n awk -F= '$1 == "PINVI_TELEGRAM_PLANNER_KEY" { v = substr($0, index($0, "=") + 1); gsub(/^["\047]|["\047]$/, "", v); r = v == "" ? "비어 있음" : length(v) >= 32 ? "충분" : "부족" } END { print r == "" ? "없음" : r }' ~/kor-travel-docker-manager/.env
+  ```
+
 ```bash
 ssh <user>@<n150>            # n150 LAN 호스트 — 실제 사용자/IP는 docs/deploy-runbook.local.md(gitignore)
 # 1) 빌드 소스를 배포 대상 커밋으로 동기
@@ -123,20 +133,44 @@ RustFS API(`s3-api`) `:12101`, RustFS 콘솔(`s3`) `:12105`.
 > 이 경로는 rehearsal/rebuildable 정책의 destructive rebuild이므로, 일반 운영 변경은 manager의
 > 별도 승인된 release 절차를 사용한다.
 
+API와 웹을 차례로 바꿀 때는 API를 먼저 올린다. 새 웹이 옛 API를 만나면 새 필드가 무시되어 동선 저장의 409 보호 같은 확인이 빠진다.
+되돌릴 때는 웹을 먼저, API를 나중에 바꾼다.
+
 ## 3. Rollback
 
-이미지는 로컬 빌드이므로 이전 커밋으로 되돌려 재빌드한다.
+바로 앞 배포의 이미지로만 되돌린다. API, 웹, ETL을 함께 바꾼다. 하나만 되돌리면 화면과 API가 어긋난다.
 
 ```bash
-cd ~/pinvi && git checkout <이전-commit-또는-tag>
-cd ~/kor-travel-docker-manager && sudo -n backend/.venv/bin/ktdctl pinvi-pair rebuild-pinned --confirm
+cd ~/kor-travel-docker-manager
+sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
 ```
 
-직전 빌드 이미지를 보존해 두면(`docker tag pinvi-api:latest-main pinvi-api:rollback-<sha>`)
-재빌드 없이 `.env`의 `PINVI_API_IMAGE`를 그 rollback 태그로 바꿔 `ktdctl pinvi`로 즉시 되돌릴 수 있다.
+- **DB는 그대로 둔다.** migration을 되돌리지도 돌리지도 않는다. 이전 이미지에는 새 revision 파일이 없어 `alembic upgrade head`가 실패한다.
+- 되돌릴 수 있는 릴리스인지는 새 API 이미지의 라벨 `io.kor-travel-pinvi.rollback-revision`이 정한다. 값은 새 migration을 모두 적용한 DB에서
+  API와 ETL이 그대로 도는 것을 시험한 이전 커밋이다. Manager는 배포할 때 돌던 세 이미지가 그 커밋이면 이미지를 기록해 두고, 기록한
+  이미지로만 되돌린다. 라벨이 없으면 배포는 되지만 되돌리지 못한다. 커밋이 다르면 Manager가 이미지를 바꾸기 전에
+  멈춘다(사유를 적으면 되돌릴 수 없는 채로 계속한다). 라벨을 고친 커밋으로 이미지를 다시 만든다.
+  DB를 바꾸지 않는 릴리스도 라벨을 바꾼다. 병합 직전에 운영 중인 커밋과 같은지 다시 본다(CI는 무엇이 운영 중인지 모른다).
+- 새 릴리스에서 더한 명령은 되돌린 이미지에 없다. [합친 장소를 옮긴 것](feature-merge-remap.md#4-되돌리기)을 되돌려야 하면 이미지보다 먼저 한다.
+- 되돌리지 못하면 고친 커밋을 새로 배포한다. 데이터를 되돌려야 하면 [backup-restore.md](backup-restore.md)를 따른다.
 
-DB migration rollback은 자동으로 하지 않는다. schema 변경이 포함된 release는
-`docs/runbooks/backup-restore.md`의 snapshot/restore 절차를 우선한다.
+### 3.1 DB를 바꾸는 PR이 지킬 것
+
+운영에 나간 커밋이 새 구조에서 그대로 돌아야 한다. 표와 열은 더하기만 하고, 이전 코드가 쓰는 열과 값은 지우거나 좁히지 않는다. 지우는 일은 되돌릴
+일이 없어진 다음 릴리스에서 한다.
+
+1. `apps/api/Dockerfile`의 라벨을 지금 운영 중인 커밋의 40자로 적는다. 빌드 인자를 쓰지 않는다.
+2. 새 코드가 만들 줄을 `apps/api/tests/previous_image/scenarios.py`에 더하고, 이전 코드가 그 줄을 읽는 화면을 부른다.
+3. Docker와 uv가 있는 Linux에서 돌린다. 이전 커밋의 코드가 지금 migration 위에서 돈다.
+
+   ```bash
+   scripts/check-previous-image-schema.sh          # 되돌린 상황과 ETL의 SQL
+   scripts/check-previous-image-schema.sh --all    # 이전 커밋의 통합 시험 전체
+   ```
+
+   구조가 달라져서 실패하는 것이 맞는 시험만 스크립트의 목록에 이유와 함께 더한다. 이전 코드가 실행 중에 부르는 일이면 더하지 않고 migration을 고친다.
+
+4. 통과하지 못하면 migration을 고친다. 되돌릴 수 없는 릴리스로 내보내려면 라벨을 빼고 배포를 총괄하는 사람에게 먼저 알린다.
 
 ## 4. 운영 체크
 

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -30,17 +31,9 @@ const maskedUser = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/settings/avatar',
+    (url) => adminPath(url) === '/admin/settings/avatar',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -49,7 +42,7 @@ test.beforeEach(async ({ page }) => {
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/sessions`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/sessions`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -63,7 +56,7 @@ test('Admin 사용자 목록이 검색어와 상태 필터를 API에 전달한�
   const listRequests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/users',
+    (url) => adminPath(url) === '/admin/users',
     async (route) => {
       listRequests.push(route.request().url());
       await route.fulfill({
@@ -114,7 +107,7 @@ test('Admin 사용자 상세가 사유와 함께 이메일 원본 조회 audit�
   let revealUrl: string | null = null;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -126,7 +119,7 @@ test('Admin 사용자 상세가 사유와 함께 이메일 원본 조회 audit�
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/reveal-pii`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/reveal-pii`,
     async (route) => {
       const body = route.request().postDataJSON() as { access_reason?: string } | null;
       revealUrl = route.request().url();
@@ -171,99 +164,6 @@ test('Admin 사용자 상세가 사유와 함께 이메일 원본 조회 audit�
   expect(revealUrl).not.toContain('access_reason');
 });
 
-test('Admin 사용자 상세에서 역할을 부여하고 회수한다', async ({ page }) => {
-  let currentUser: Record<string, unknown> = { ...maskedUser, roles: ['user'] };
-  let grantReason: string | null = null;
-  let revokeReason: string | null = null;
-
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}`,
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: currentUser }),
-      });
-    },
-  );
-
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/roles/grant`,
-    async (route) => {
-      const body = route.request().postDataJSON() as { role?: string; access_reason?: string };
-      grantReason = body.access_reason ?? null;
-      currentUser = {
-        ...currentUser,
-        roles: ['user', body.role ?? 'operator'],
-        recent_audit: [
-          {
-            log_id: 50,
-            actor_user_id: adminUser.user_id,
-            action: 'user.role_grant',
-            resource_type: 'user',
-            resource_id: targetUserId,
-            access_reason: body.access_reason ?? null,
-            target_pii_fields: null,
-            prev_hash: '0'.repeat(64),
-            content_hash: '1'.repeat(64),
-            occurred_at: '2026-06-06T12:00:00+09:00',
-          },
-        ],
-      };
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: currentUser }),
-      });
-    },
-  );
-
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/roles/revoke`,
-    async (route) => {
-      const body = route.request().postDataJSON() as { role?: string; access_reason?: string };
-      revokeReason = body.access_reason ?? null;
-      currentUser = {
-        ...currentUser,
-        roles: ['user'],
-        recent_audit: [
-          {
-            log_id: 51,
-            actor_user_id: adminUser.user_id,
-            action: 'user.role_revoke',
-            resource_type: 'user',
-            resource_id: targetUserId,
-            access_reason: body.access_reason ?? null,
-            target_pii_fields: null,
-            prev_hash: '1'.repeat(64),
-            content_hash: '2'.repeat(64),
-            occurred_at: '2026-06-06T12:10:00+09:00',
-          },
-        ],
-      };
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: currentUser }),
-      });
-    },
-  );
-
-  await page.goto(`/admin/users/${targetUserId}`);
-
-  await page.getByTestId('admin-user-role-select').selectOption('operator');
-  await page.getByTestId('admin-user-role-reason').fill('운영 담당자 지정');
-  await page.getByTestId('admin-user-role-grant').click();
-
-  await expect(page.getByTestId('admin-user-role-manager')).toContainText('operator');
-  await expect(page.getByTestId('admin-user-audit-list')).toContainText('user.role_grant');
-  expect(grantReason).toBe('운영 담당자 지정');
-
-  await page.getByTestId('admin-user-role-reason').fill('운영 담당 해제');
-  await page.getByTestId('admin-user-role-revoke').click();
-
-  await expect(page.getByTestId('admin-user-role-manager')).not.toContainText('operator');
-  await expect(page.getByTestId('admin-user-audit-list')).toContainText('user.role_revoke');
-  expect(revokeReason).toBe('운영 담당 해제');
-});
-
 test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아웃을 처리한다', async ({ page }) => {
   const sessionId = '88888888-8888-4888-8888-888888888888';
   let currentUser: Record<string, unknown> = { ...maskedUser };
@@ -293,7 +193,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   let deleteReason: string | null = null;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -303,7 +203,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/sessions`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/sessions`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -313,9 +213,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/users/${targetUserId}/sessions/${sessionId}/revoke`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/sessions/${sessionId}/revoke`,
     async (route) => {
       const body = route.request().postDataJSON() as { access_reason?: string };
       revokedReason = body.access_reason ?? null;
@@ -349,9 +247,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/users/${targetUserId}/lifecycle/force-password-reset`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/lifecycle/force-password-reset`,
     async (route) => {
       const body = route.request().postDataJSON() as { access_reason?: string };
       resetReason = body.access_reason ?? null;
@@ -380,8 +276,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/lifecycle/delete`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/lifecycle/delete`,
     async (route) => {
       const body = route.request().postDataJSON() as { access_reason?: string; confirm?: string };
       deleteReason = `${body.access_reason ?? ''}:${body.confirm ?? ''}`;
@@ -417,7 +312,12 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
 
   await page.getByTestId('admin-user-lifecycle-reason').fill('분실 기기 세션 종료');
   await page.getByTestId(`admin-user-session-revoke-${sessionId}`).click();
-  await expect(page.getByTestId('admin-user-sessions')).toContainText('revoked');
+  await expect(page.getByTestId('admin-user-destructive-confirm')).toContainText(
+    '분실 기기 세션 종료',
+  );
+  expect(revokedReason).toBeNull();
+  await page.getByTestId('admin-user-destructive-confirm-confirm').click();
+  await expect(page.getByTestId('admin-user-sessions')).toContainText('폐기됨');
   await expect(page.getByTestId('admin-user-audit-list')).toContainText('user.session_revoke');
   expect(revokedReason).toBe('분실 기기 세션 종료');
 
@@ -433,13 +333,13 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   // 파괴적 lifecycle 액션은 확인 다이얼로그를 거친다(T-316). 사유는 재입력하지 않고 그대로 보여 준다.
   await expect(page.getByTestId('admin-user-destructive-confirm')).toContainText('탈퇴 요청 접수');
   await page.getByTestId('admin-user-destructive-confirm-confirm').click();
-  await expect(page.getByTestId('admin-user-info')).toContainText('pending_delete');
+  await expect(page.getByTestId('admin-user-info')).toContainText('삭제 대기');
   expect(deleteReason).toBe('탈퇴 요청 접수:DELETE');
 });
 
 test('Admin RBAC 권한 매트릭스를 표시한다', async ({ page }) => {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/rbac/permission-matrix',
+    (url) => adminPath(url) === '/admin/rbac/permission-matrix',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -470,7 +370,7 @@ test('Admin RBAC 권한 매트릭스를 표시한다', async ({ page }) => {
 
   await page.goto('/admin/rbac');
 
-  await expect(page.getByRole('heading', { name: 'RBAC' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '사용자·권한 - 역할' })).toBeVisible();
   await expect(page.getByTestId('admin-rbac-roles')).toContainText('admin');
   await expect(page.getByTestId('admin-table-scroll')).toContainText('role_grant_revoke');
 });
@@ -482,7 +382,7 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
   let settingsBytes: number | null = null;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -492,7 +392,7 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/settings/avatar',
+    (url) => adminPath(url) === '/admin/settings/avatar',
     async (route) => {
       if (route.request().method() === 'PUT') {
         const body = route.request().postDataJSON() as {
@@ -515,8 +415,7 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/avatar/upload-url`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/avatar/upload-url`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -541,7 +440,7 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
   });
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/avatar`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/avatar`,
     async (route) => {
       const body = route.request().postDataJSON() as { access_reason?: string } | null;
       avatarReason = body?.access_reason ?? null;
@@ -600,8 +499,7 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/users/${targetUserId}/avatar/download-url`,
+    (url) => adminPath(url) === `/admin/users/${targetUserId}/avatar/download-url`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',

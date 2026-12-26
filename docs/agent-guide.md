@@ -19,7 +19,7 @@
 3. `SKILL.md` — DO NOT, 도메인 어휘
 4. `docs/sprints/README.md` — Sprint 1~N 계획
 5. `docs/resume.md` — 현재 상태와 다음 한 작업
-6. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+6. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 ../kor-travel-common/tools/fragments.py --root . print journal`,
    머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 7. `docs/decisions.md` — 관련 ADR
 8. `README.md` — 저장소 정체성, 빠른 시작, 문서 지도
@@ -313,9 +313,8 @@ GitHub repository ruleset `main-pr-only`:
 - Block deletions
 - Bypass 없음
 
-required status check는 T-065 이후 `Aggregate CI gate` 하나만 묶는다. `api` /
-`web` / `etl` workflow는 path-filtered 상태를 유지하고, aggregate gate가 변경 파일에
-따라 필요한 check(`lint-typecheck-test`, `lint-typecheck-build`, `sanity`)만 기다린다.
+required status check는 `gate` 하나다. `aggregate-ci.yml`이 바꾼 파일에 필요한 workflow를
+부르고 결과를 모은다([workflow 안내](../.github/workflows/README.md#branch-protection)).
 
 ### 8.7 핸드오프
 

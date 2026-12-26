@@ -1,10 +1,14 @@
 import {
+  AdminAuthEventSchema,
+  AdminUploadUrlRequestSchema,
   AdminActionRequestSchema,
   AdminAvatarApplyRequestSchema,
   AdminAvatarDeleteRequestSchema,
   AdminAvatarSettingsSchema,
   AdminAvatarSettingsUpdateRequestSchema,
   AdminAuditEntrySchema,
+  AdminBackupRecordSchema,
+  AdminBackupRestorePlanSchema,
   AdminBackupRestoreRequestSchema,
   AdminBackupRestoreRunSchema,
   AdminBackupSnapshotRequestSchema,
@@ -26,7 +30,6 @@ import {
   AdminUserFileQuotaUpdateRequestSchema,
   AdminUserLifecycleConfirmRequestSchema,
   AdminUserLifecycleRequestSchema,
-  AdminUserRoleMutationRequestSchema,
   AdminUserSessionsResponseSchema,
   AdminFeatureSortOrderSchema,
   AdminFeatureLifecycleStateSchema,
@@ -105,10 +108,9 @@ import {
   AdminProviderImportJobsResponseSchema,
   AdminProviderSyncResponseSchema,
   AdminIntegrityIssuesResponseSchema,
+  AdminGrafanaHealthSchema,
   AdminPermissionMatrixResponseSchema,
   AdminStatsOverviewSchema,
-  AdminSystemSummarySchema,
-  AdminSystemDetailSchema,
   AdminTripCopyRequestSchema,
   AdminTripCreateRequestSchema,
   AdminTripDeleteRequestSchema,
@@ -117,8 +119,6 @@ import {
   AdminTripPagedResponseSchema,
   AdminTripStatusRequestSchema,
   AdminUserDetailSchema,
-  AdminUpstreamApiCallLogsResponseSchema,
-  AdminUpstreamSystemLogsResponseSchema,
   AttachmentCreateSchema,
   AttachmentResponseSchema,
   AvatarUploadUrlRequestSchema,
@@ -143,6 +143,7 @@ import {
 } from '@pinvi/schemas';
 import { z } from 'zod';
 import type { ApiClient } from '../client';
+import { appendSort, type AdminSortParams } from './admin-sorts';
 
 /**
  * Map 3축 cutover(`1f2bdc3a`) 이후 upstream이 받는 필터만 노출한다. legacy
@@ -172,7 +173,7 @@ export interface AdminProviderSyncListParams {
   key?: string;
 }
 
-export interface AdminProviderImportJobListParams {
+export interface AdminProviderImportJobListParams extends AdminSortParams<'providerImportJobs'> {
   status?: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   loadBatchId?: string;
   parentJobId?: string;
@@ -184,7 +185,7 @@ export type AdminProviderImportJobCancelBody = z.infer<
   typeof AdminProviderImportJobCancelRequestSchema
 >;
 
-export interface AdminDedupReviewListParams {
+export interface AdminDedupReviewListParams extends AdminSortParams<'dedupReviews'> {
   q?: string;
   status?: string[];
   provider?: string[];
@@ -203,7 +204,7 @@ export interface AdminCategoryMappingListParams {
   activeOnly?: boolean;
 }
 
-export interface AdminNoticePlanListParams {
+export interface AdminNoticePlanListParams extends AdminSortParams<'noticePlans'> {
   q?: string;
   category?: string;
   isPublished?: boolean;
@@ -242,6 +243,10 @@ export type AdminRetentionExecuteBody = z.infer<typeof AdminRetentionExecuteRequ
 export interface AdminRateLimitAbuseParams {
   limitName?: string;
   pageSize?: number;
+  /** 한 응답의 세 목록은 따로 정렬한다. */
+  buckets?: AdminSortParams<'rateLimitBuckets'>;
+  suspicious?: AdminSortParams<'rateLimitSuspicious'>;
+  overrides?: AdminSortParams<'rateLimitOverrides'>;
 }
 
 export type AdminRateLimitOverrideCreateBody = z.infer<
@@ -251,7 +256,7 @@ export type AdminRateLimitOverrideRollbackBody = z.infer<
   typeof AdminRateLimitOverrideRollbackRequestSchema
 >;
 
-export interface AdminSecurityIncidentListParams {
+export interface AdminSecurityIncidentListParams extends AdminSortParams<'securityIncidents'> {
   status?: 'detected' | 'triage' | 'notification_decision' | 'reported' | 'closed';
   severity?: 'low' | 'medium' | 'high' | 'critical';
   overdue?: 'cpo_review' | 'external_report';
@@ -277,7 +282,7 @@ export type AdminSecurityIncidentCloseBody = z.infer<
   typeof AdminSecurityIncidentCloseRequestSchema
 >;
 
-export interface AdminDsrRequestListParams {
+export interface AdminDsrRequestListParams extends AdminSortParams<'dsrRequests'> {
   status?: 'received' | 'identity_check' | 'processing' | 'completed' | 'rejected' | 'withdrawn';
   requestType?: 'access' | 'correction' | 'delete' | 'suspend';
   overdue?: boolean;
@@ -289,7 +294,7 @@ export type AdminDsrProcessBody = z.infer<typeof AdminDsrProcessRequestSchema>;
 export type AdminDsrCompleteBody = z.infer<typeof AdminDsrCompleteRequestSchema>;
 export type AdminDsrRejectBody = z.infer<typeof AdminDsrRejectRequestSchema>;
 
-export interface AdminContentReportListParams {
+export interface AdminContentReportListParams extends AdminSortParams<'contentReports'> {
   status?:
     'received' | 'reviewing' | 'hidden' | 'taken_down' | 'rejected' | 'appealed' | 'restored';
   targetType?: 'trip' | 'comment' | 'attachment' | 'share_link';
@@ -300,7 +305,7 @@ export type AdminContentModerationActionBody = z.infer<
   typeof AdminContentModerationActionRequestSchema
 >;
 
-export interface AdminIntegrityIssueListParams {
+export interface AdminIntegrityIssueListParams extends AdminSortParams<'integrityIssues'> {
   source?: 'all' | 'kor_travel_map' | 'pinvi_app';
   status?: 'open' | 'acknowledged' | 'resolved' | 'ignored';
   severity?: 'info' | 'warning' | 'error' | 'critical';
@@ -312,7 +317,7 @@ export interface AdminIntegrityIssueListParams {
   cursor?: string;
 }
 
-export interface AdminConsistencyReportListParams {
+export interface AdminConsistencyReportListParams extends AdminSortParams<'consistencyReports'> {
   severityMax?: 'OK' | 'WARN' | 'ERROR';
   pageSize?: number;
   cursor?: string;
@@ -320,26 +325,7 @@ export interface AdminConsistencyReportListParams {
 
 export type AdminIntegrityIssueActionBody = z.infer<typeof AdminIntegrityIssueActionRequestSchema>;
 
-export interface AdminSystemLogListParams {
-  level?: 'debug' | 'info' | 'warning' | 'error' | 'critical';
-  source?: string;
-  minLevel?: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
-  q?: string;
-  requestId?: string;
-  pageSize?: number;
-  cursor?: string;
-}
-
-export interface AdminUpstreamApiCallLogListParams {
-  method?: string;
-  minStatus?: number;
-  path?: string;
-  requestId?: string;
-  pageSize?: number;
-  cursor?: string;
-}
-
-export interface AdminFileListParams {
+export interface AdminFileListParams extends AdminSortParams<'files'> {
   page?: number;
   limit?: number;
   q?: string;
@@ -372,18 +358,6 @@ export const adminApi = (client: ApiClient) => ({
       schema: AdminStatsOverviewSchema,
     }),
 
-  getSystemSummary: () =>
-    client.request('/admin/system/summary', {
-      method: 'GET',
-      schema: AdminSystemSummarySchema,
-    }),
-
-  getSystemDetail: () =>
-    client.request('/admin/system/detail', {
-      method: 'GET',
-      schema: AdminSystemDetailSchema,
-    }),
-
   getEtlSummary: (options: { signal?: AbortSignal } = {}) =>
     client.request('/admin/ops/pinvi/etl-summary', {
       signal: options.signal,
@@ -408,6 +382,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.parentJobId) qs.set('parent_job_id', params.parentJobId);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
     if (params.cursor) qs.set('cursor', params.cursor);
+    appendSort(qs, params);
     const path = `/admin/provider-sync/import-jobs${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -440,6 +415,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.maxScore !== undefined) qs.set('max_score', String(params.maxScore));
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
     if (params.cursor) qs.set('cursor', params.cursor);
+    appendSort(qs, params);
     const path = `/admin/dedup-review${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -486,6 +462,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.category) qs.set('category', params.category);
     if (params.isPublished !== undefined) qs.set('is_published', String(params.isPublished));
     if (params.limit) qs.set('limit', String(params.limit));
+    appendSort(qs, params);
     const path = `/admin/notice-plans${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -672,9 +649,10 @@ export const adminApi = (client: ApiClient) => ({
       schema: AdminRetentionSummarySchema,
     }),
 
-  listRetentionRuns: (pageSize = 20) => {
+  listRetentionRuns: (pageSize = 20, sort: AdminSortParams<'retentionRuns'> = {}) => {
     const qs = new URLSearchParams();
     qs.set('page_size', String(pageSize));
+    appendSort(qs, sort);
     return client.request(`/admin/retention/runs?${qs.toString()}`, {
       method: 'GET',
       schema: AdminRetentionRunListResponseSchema,
@@ -725,6 +703,9 @@ export const adminApi = (client: ApiClient) => ({
     const qs = new URLSearchParams();
     if (params.limitName) qs.set('limit_name', params.limitName);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
+    appendSort(qs, params.buckets, 'bucket_');
+    appendSort(qs, params.suspicious, 'suspicious_');
+    appendSort(qs, params.overrides, 'override_');
     const path = `/admin/abuse${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -752,6 +733,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.severity) qs.set('severity', params.severity);
     if (params.overdue) qs.set('overdue', params.overdue);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
+    appendSort(qs, params);
     const path = `/admin/incidents${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -810,6 +792,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.requestType) qs.set('request_type', params.requestType);
     if (params.overdue !== undefined) qs.set('overdue', String(params.overdue));
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
+    appendSort(qs, params);
     const path = `/admin/dsr${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -850,6 +833,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.status) qs.set('status', params.status);
     if (params.targetType) qs.set('target_type', params.targetType);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
+    appendSort(qs, params);
     const path = `/admin/moderation/reports${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -903,6 +887,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.featureId) qs.set('feature_id', params.featureId);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
     if (params.cursor) qs.set('cursor', params.cursor);
+    appendSort(qs, params);
     const path = `/admin/integrity/issues${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -922,46 +907,11 @@ export const adminApi = (client: ApiClient) => ({
     if (params.severityMax) qs.set('severity_max', params.severityMax);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
     if (params.cursor) qs.set('cursor', params.cursor);
+    appendSort(qs, params);
     const path = `/admin/integrity/reports${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
       schema: AdminConsistencyReportsResponseSchema,
-    });
-  },
-
-  listUpstreamSystemLogs: (params: AdminSystemLogListParams = {}, signal?: AbortSignal) => {
-    const qs = new URLSearchParams();
-    if (params.level) qs.set('level', params.level);
-    if (params.minLevel) qs.set('min_level', params.minLevel);
-    if (params.source) qs.set('source', params.source);
-    if (params.q) qs.set('q', params.q);
-    if (params.requestId) qs.set('request_id', params.requestId);
-    if (params.pageSize) qs.set('page_size', String(params.pageSize));
-    if (params.cursor) qs.set('cursor', params.cursor);
-    const path = `/admin/ops/map/logs${qs.toString() ? `?${qs.toString()}` : ''}`;
-    return client.request(path, {
-      method: 'GET',
-      signal,
-      schema: AdminUpstreamSystemLogsResponseSchema,
-    });
-  },
-
-  listUpstreamApiCallLogs: (
-    params: AdminUpstreamApiCallLogListParams = {},
-    signal?: AbortSignal,
-  ) => {
-    const qs = new URLSearchParams();
-    if (params.method) qs.set('method', params.method);
-    if (params.minStatus !== undefined) qs.set('min_status', String(params.minStatus));
-    if (params.path) qs.set('path', params.path);
-    if (params.requestId) qs.set('request_id', params.requestId);
-    if (params.pageSize) qs.set('page_size', String(params.pageSize));
-    if (params.cursor) qs.set('cursor', params.cursor);
-    const path = `/admin/ops/map/calls/inbound${qs.toString() ? `?${qs.toString()}` : ''}`;
-    return client.request(path, {
-      method: 'GET',
-      signal,
-      schema: AdminUpstreamApiCallLogsResponseSchema,
     });
   },
 
@@ -999,6 +949,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.scope) qs.set('scope', params.scope);
     if (params.userId) qs.set('user_id', params.userId);
     if (params.tripId) qs.set('trip_id', params.tripId);
+    appendSort(qs, params);
     return client.request(`/admin/files${qs.toString() ? `?${qs.toString()}` : ''}`, {
       method: 'GET',
       schema: AttachmentLibraryPageSchema,
@@ -1063,18 +1014,32 @@ export const adminApi = (client: ApiClient) => ({
       schema: AdminFeatureOverridesResponseSchema,
     }),
 
-  getFeatureWeatherValues: (featureId: string) =>
-    client.request(`/admin/features/${encodeURIComponent(featureId)}/weather-values`, {
-      method: 'GET',
-      schema: AdminFeatureWeatherValuesResponseSchema,
-    }),
+  getFeatureWeatherValues: (featureId: string, coord?: { lat: number; lon: number } | null) => {
+    const qs = coord
+      ? new URLSearchParams({ lat: String(coord.lat), lon: String(coord.lon) })
+      : null;
+    return client.request(
+      `/admin/features/${encodeURIComponent(featureId)}/weather-values${qs ? '?' + qs.toString() : ''}`,
+      {
+        method: 'GET',
+        schema: AdminFeatureWeatherValuesResponseSchema,
+      },
+    );
+  },
 
   /** 사용자 feature 제안 검토 큐 (T-179). */
-  listFeatureRequests: (params: { status?: string; page?: number; limit?: number } = {}) => {
+  listFeatureRequests: (
+    params: {
+      status?: string;
+      page?: number;
+      limit?: number;
+    } & AdminSortParams<'featureRequests'> = {},
+  ) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
+    appendSort(qs, params);
     const path = `/admin/feature-requests${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1130,12 +1095,17 @@ export const adminApi = (client: ApiClient) => ({
 
   /** M05 Map Feature 참조 조정의 PinVi append-only local evidence. */
   listFeatureReferenceReconciliations: (
-    params: { status?: 'blocked' | 'applied' | 'all'; page?: number; limit?: number } = {},
+    params: {
+      status?: 'blocked' | 'applied' | 'all';
+      page?: number;
+      limit?: number;
+    } & AdminSortParams<'featureReferenceReconciliations'> = {},
   ) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
+    appendSort(qs, params);
     const path = `/admin/feature-reference-reconciliations${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1149,12 +1119,20 @@ export const adminApi = (client: ApiClient) => ({
       schema: AdminFeatureReferenceReconciliationDetailSchema,
     }),
 
-  listUsers: (params: { page?: number; limit?: number; status?: string; q?: string } = {}) => {
+  listUsers: (
+    params: {
+      page?: number;
+      limit?: number;
+      status?: string;
+      q?: string;
+    } & AdminSortParams<'users'> = {},
+  ) => {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.status) qs.set('status_filter', params.status);
     if (params.q) qs.set('q', params.q);
+    appendSort(qs, params);
     const path = `/admin/users${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1166,6 +1144,14 @@ export const adminApi = (client: ApiClient) => ({
     client.request(`/admin/users/${userId}`, {
       method: 'GET',
       schema: AdminUserDetailSchema,
+    }),
+
+  getGrafanaHealth: (options: { signal?: AbortSignal } = {}) =>
+    client.request('/admin/grafana/health', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: options.signal,
+      schema: AdminGrafanaHealthSchema,
     }),
 
   getRbacPermissionMatrix: () =>
@@ -1259,20 +1245,6 @@ export const adminApi = (client: ApiClient) => ({
       // 새로고침 말고는 화면을 풀 수 없다(T-316 리뷰 P2). 서버는 요청 스코프 안에서 끝낸다.
     }),
 
-  grantUserRole: (userId: string, body: z.infer<typeof AdminUserRoleMutationRequestSchema>) =>
-    client.request(`/admin/users/${userId}/roles/grant`, {
-      method: 'POST',
-      body: JSON.stringify(AdminUserRoleMutationRequestSchema.parse(body)),
-      schema: AdminUserDetailSchema,
-    }),
-
-  revokeUserRole: (userId: string, body: z.infer<typeof AdminUserRoleMutationRequestSchema>) =>
-    client.request(`/admin/users/${userId}/roles/revoke`, {
-      method: 'POST',
-      body: JSON.stringify(AdminUserRoleMutationRequestSchema.parse(body)),
-      schema: AdminUserDetailSchema,
-    }),
-
   createUserAvatarUploadUrl: (userId: string, body: z.infer<typeof AvatarUploadUrlRequestSchema>) =>
     client.request(`/admin/users/${userId}/avatar/upload-url`, {
       method: 'POST',
@@ -1318,7 +1290,7 @@ export const adminApi = (client: ApiClient) => ({
       visibility?: string;
       ownerUserId?: string;
       q?: string;
-    } = {},
+    } & AdminSortParams<'trips'> = {},
   ) => {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
@@ -1327,6 +1299,7 @@ export const adminApi = (client: ApiClient) => ({
     if (params.visibility) qs.set('visibility_filter', params.visibility);
     if (params.ownerUserId) qs.set('owner_user_id', params.ownerUserId);
     if (params.q) qs.set('q', params.q);
+    appendSort(qs, params);
     const path = `/admin/trips${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1427,7 +1400,7 @@ export const adminApi = (client: ApiClient) => ({
       tripId?: string;
       hasBrokenLink?: boolean;
       q?: string;
-    } = {},
+    } & AdminSortParams<'pois'> = {},
   ) => {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
@@ -1437,6 +1410,7 @@ export const adminApi = (client: ApiClient) => ({
       qs.set('has_broken_link', String(params.hasBrokenLink));
     }
     if (params.q) qs.set('q', params.q);
+    appendSort(qs, params);
     const path = `/admin/pois${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1491,11 +1465,27 @@ export const adminApi = (client: ApiClient) => ({
       schema: AdminOperationResultSchema,
     }),
 
-  listAudit: (limit = 50) =>
-    client.request(`/admin/audit?limit=${limit}`, {
+  listAuthEvents: (limit = 50) =>
+    client.request(`/admin/auth-events?limit=${limit}`, {
+      method: 'GET',
+      schema: z.array(AdminAuthEventSchema),
+    }),
+
+  createUploadUrl: (body: z.infer<typeof AdminUploadUrlRequestSchema>) =>
+    client.request('/admin/storage/upload-urls', {
+      method: 'POST',
+      body: JSON.stringify(AdminUploadUrlRequestSchema.parse(body)),
+      schema: UploadUrlResponseSchema,
+    }),
+
+  listAudit: (limit = 50, sort: AdminSortParams<'audit'> = {}) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    appendSort(qs, sort);
+    return client.request(`/admin/audit?${qs.toString()}`, {
       method: 'GET',
       schema: z.array(AdminAuditEntrySchema),
-    }),
+    });
+  },
 
   verifyChain: () =>
     client.request('/admin/audit/verify-chain', {
@@ -1511,13 +1501,14 @@ export const adminApi = (client: ApiClient) => ({
       from?: string;
       to?: string;
       limit?: number;
-    } = {},
+    } & AdminSortParams<'locationAudit'> = {},
   ) => {
     const qs = new URLSearchParams();
     if (params.userId) qs.set('user_id', params.userId);
     if (params.from) qs.set('from', params.from);
     if (params.to) qs.set('to', params.to);
     if (params.limit) qs.set('limit', String(params.limit));
+    appendSort(qs, params);
     const path = `/admin/audit/location${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1525,10 +1516,11 @@ export const adminApi = (client: ApiClient) => ({
     });
   },
 
-  listEmails: (params: { status?: string; limit?: number } = {}) => {
+  listEmails: (params: { status?: string; limit?: number } & AdminSortParams<'emails'> = {}) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status_filter', params.status);
     if (params.limit) qs.set('limit', String(params.limit));
+    appendSort(qs, params);
     const path = `/admin/emails${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
@@ -1554,6 +1546,21 @@ export const adminApi = (client: ApiClient) => ({
       schema: z.array(AdminBackupSnapshotSchema),
     }),
 
+  listBackupRecords: (limit = 50) =>
+    client.request(`/admin/backup/records?limit=${limit}`, {
+      method: 'GET',
+      schema: z.array(AdminBackupRecordSchema),
+    }),
+
+  getBackupRestorePlan: (snapshotId: string) =>
+    client.request(
+      `/admin/backup/restore-hotswap/plan?snapshot_id=${encodeURIComponent(snapshotId)}`,
+      {
+        method: 'GET',
+        schema: AdminBackupRestorePlanSchema,
+      },
+    ),
+
   createBackupSnapshot: (body: z.infer<typeof AdminBackupSnapshotRequestSchema>) =>
     client.request('/admin/backup/snapshot', {
       method: 'POST',
@@ -1576,13 +1583,14 @@ export const adminApi = (client: ApiClient) => ({
       status?: 'active' | 'expired' | 'revoked';
       q?: string;
       limit?: number;
-    } = {},
+    } & AdminSortParams<'mcpTokens'> = {},
   ) => {
     const qs = new URLSearchParams();
     if (params.userId) qs.set('user_id', params.userId);
     if (params.status) qs.set('status', params.status);
     if (params.q) qs.set('q', params.q);
     if (params.limit) qs.set('limit', String(params.limit));
+    appendSort(qs, params);
     const path = `/admin/mcp-tokens${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',

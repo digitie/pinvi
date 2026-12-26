@@ -523,7 +523,7 @@ async def _consumer_loop(
                 await asyncio.sleep(config.pinvi_kor_travel_map_cache_target_poll_seconds)
         except asyncio.CancelledError:
             raise
-        except (CacheTargetNetworkError, CacheTargetServiceProblem):
+        except CacheTargetNetworkError, CacheTargetServiceProblem:
             logger.warning("cache target consumer transport failure", exc_info=True)
             await asyncio.sleep(config.pinvi_kor_travel_map_cache_target_poll_seconds)
         except Exception:

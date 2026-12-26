@@ -25,6 +25,7 @@ from app.schemas.admin import (
     AdminProviderImportJobCancellationResult,
     AdminProviderImportJobRecord,
     AdminProviderLink,
+    AdminProviderSyncResponse,
 )
 
 OperationState = Literal["queued", "running", "done", "failed", "cancelled"]
@@ -1313,6 +1314,8 @@ def pipeline_executions_canonical_url(
     status_filter: str | None,
     load_batch_id: str | None,
     parent_job_id: str | None,
+    sort: str | None = None,
+    order: str | None = None,
 ) -> str:
     """Map의 cursor/page-size 제외 canonical provenance URL을 재구성한다."""
 
@@ -1324,6 +1327,8 @@ def pipeline_executions_canonical_url(
                 ("status", status_filter),
                 ("load_batch_id", load_batch_id),
                 ("parent_job_id", parent_job_id),
+                ("sort", sort),
+                ("order", (order or "asc") if sort is not None else None),
             )
             if value is not None
         ],
@@ -1399,6 +1404,19 @@ def project_dataset_grid(
     """dataset grid를 Pinvi provider-sync 표시 DTO로 투영한다."""
 
     return project_dataset_grid_snapshot(data, key=key).items
+
+
+def project_provider_sync(
+    data: dict[str, Any], *, key: str | None = None
+) -> AdminProviderSyncResponse:
+    """provider-sync 화면과 배포 확인(`pinvi-deploy-check`)이 함께 쓰는 응답."""
+    snapshot = project_dataset_grid_snapshot(data, key=key)
+    return AdminProviderSyncResponse(
+        items=snapshot.items,
+        total=len(snapshot.items),
+        schedule_source_status=snapshot.schedule_source_status,
+        schedule_source_errors=snapshot.schedule_source_errors,
+    )
 
 
 def _admin_execution_links(

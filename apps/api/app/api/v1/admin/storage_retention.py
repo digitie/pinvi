@@ -6,8 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.envelope import Envelope
 from app.schemas.storage_retention import (
     StorageRetentionExecuteRequest,
@@ -23,10 +22,10 @@ router = APIRouter(prefix="/admin/storage-retention", tags=["admin"])
 @router.get("", response_model=Envelope[StorageRetentionStatus])
 async def status(
     db: DbSession,
-    admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
 ) -> Envelope[StorageRetentionStatus]:
     data = await retention_status(db)
-    data["can_execute"] = bool(set(admin.roles or []) & {"admin", "cpo"})
+    data["can_execute"] = bool(admin.roles & {"admin", "cpo"})
     return Envelope.of(StorageRetentionStatus.model_validate(data))
 
 
@@ -35,7 +34,7 @@ async def execute(
     body: StorageRetentionExecuteRequest,
     request: Request,
     db: DbSession,
-    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
 ) -> Envelope[StorageRetentionResult]:
     reason = body.access_reason.strip()
     if len(reason) < 5:
@@ -46,7 +45,7 @@ async def execute(
     request_id = uuid.uuid4()
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="storage.retention_requested",
         resource_type="attachment_retention",
         resource_id=str(request_id),
@@ -63,7 +62,7 @@ async def execute(
     result["status"]["can_execute"] = True
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="storage.retention_completed",
         resource_type="attachment_retention",
         resource_id=str(request_id),

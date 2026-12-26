@@ -7,14 +7,14 @@ import { LEGAL_DOC_TITLES, LEGAL_SLUGS } from '@/lib/legalDocs';
 /**
  * 공개 표면(랜딩·인증·공유 뷰·404) 공용 chrome — DESIGN.md "Hallmark 잠금 시스템" nav N1a + footer Ft2.
  * 얇은 masthead(워드마크 + 문맥 액션 1~2개) / 1줄 colophon(법무 링크). 앱 셸(AppShell)과 별개.
- * 320px에서도 한 줄: 액션은 호출부가 최대 2개, 라벨 짧게.
+ * 320px에서도 한 줄: 액션은 호출부가 최대 2개, 라벨 짧게. 글자를 크게 키우면 버튼이 잘리지 않고 아래 줄로 내려간다.
  */
 export function PublicMasthead({ actions }: { actions?: ReactNode }) {
   return (
     <><SkipToContentLink /><header className="border-b border-hairline bg-canvas">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-6">
+      <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 px-6">
         <Wordmark />
-        {actions ? <nav className="flex items-center gap-1 sm:gap-2">{actions}</nav> : null}
+        {actions ? <nav className="flex flex-wrap items-center gap-1 sm:gap-2">{actions}</nav> : null}
       </div>
     </header></>
   );

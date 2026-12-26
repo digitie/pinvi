@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -29,21 +30,13 @@ const seedScenarios = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Seed 페이지가 scenario dry-run을 실행한다', async ({ page }) => {
   let dryRunBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/seed/scenarios',
+    (url) => adminPath(url) === '/admin/seed/scenarios',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -52,7 +45,7 @@ test('Seed 페이지가 scenario dry-run을 실행한다', async ({ page }) => {
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/seed/scenarios/new_user_first_trip',
+    (url) => adminPath(url) === '/admin/seed/scenarios/new_user_first_trip',
     async (route) => {
       dryRunBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -90,7 +83,7 @@ test('Seed 페이지가 scenario dry-run을 실행한다', async ({ page }) => {
 test('Reset 페이지가 reset dry-run을 실행한다', async ({ page }) => {
   let resetBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/reset/status',
+    (url) => adminPath(url) === '/admin/reset/status',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -107,7 +100,7 @@ test('Reset 페이지가 reset dry-run을 실행한다', async ({ page }) => {
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/reset',
+    (url) => adminPath(url) === '/admin/reset',
     async (route) => {
       resetBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -146,7 +139,7 @@ test('Reset 페이지가 reset dry-run을 실행한다', async ({ page }) => {
 
 test('Seed production-hidden 응답에서는 action을 렌더링하지 않는다', async ({ page }) => {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/seed/scenarios',
+    (url) => adminPath(url) === '/admin/seed/scenarios',
     async (route) => {
       await route.fulfill({
         status: 404,
@@ -157,6 +150,6 @@ test('Seed production-hidden 응답에서는 action을 렌더링하지 않는다
   );
 
   await page.goto('/admin/seed');
-  await expect(page.getByText('seed route가 비활성화되어 있습니다.')).toBeVisible();
+  await expect(page.getByText('시드 경로가 꺼져 있습니다.')).toBeVisible();
   await expect(page.getByTestId('admin-seed-run')).toHaveCount(0);
 });

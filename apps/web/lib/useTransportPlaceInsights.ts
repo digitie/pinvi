@@ -7,6 +7,8 @@ import { transportApi } from '@pinvi/api-client';
 import type {
   AirportFlightsResponse,
   AirportParkingResponse,
+  FerryTimetableResponse,
+  RailStationDetailResponse,
   RailStationTimetableResponse,
   TransportDetailResponse,
 } from '@pinvi/schemas';
@@ -35,8 +37,8 @@ export function useAirportInsights(iata: string | null, kstDay: string) {
 }
 
 /**
- * 고속도로 휴게소 장소 상세(소유자 결정 2026-12-02) — 방향별 유가·먹거리·편의시설. 값은 Map transport 표면에서 온다
- * (ADR-086의 "기본 화면 값"). 키는 장소 카드의 `transport_ref.state_feature_id`(Map 휴게소 상태 id, Map #1604) 하나다 —
+ * 고속도로 휴게소 장소 상세(소유자 결정 2026-12-02) — 방향별 유가·먹거리·편의시설. 값은 Transport 상태 API에서 온다
+ * (ADR-086의 "기본 화면 값"). 키는 장소 카드의 `transport_ref.state_feature_id`(휴게소 상태 id, Map #1604) 하나다 —
  * 이름·좌표 매칭 폴백은 걷었다(T-REST-AREA-REF ②). 시트를 열 때 한 번 부른다. 상태 의미는 위와 같다 — 404(이어진
  * 휴게소 없음)·꺼짐은 `unavailable`이라 칸이 없고(기본 카드만), 503·시간 초과는 "다시 시도".
  */
@@ -50,7 +52,7 @@ export function useRestAreaPlaceInsights(stateFeatureId: string | null) {
 
 /**
  * 주유소 장소 상세(Map #1639) — 교통 레이어 주유소 시트와 같은 `/transport/fuel-stations/{id}` 응답. 키는 장소 카드의
- * `transport_ref.state_feature_id`(Map 주유소 상태 id)다 — PG place `feature_id`(UUID)와 다른 이름공간이다. 상태 의미는
+ * `transport_ref.state_feature_id`(주유소 상태 id)다 — PG place `feature_id`(UUID)와 다른 이름공간이다. 상태 의미는
  * 휴게소와 같다(404·꺼짐은 칸 없음, 503·시간 초과는 "다시 시도").
  */
 export function useFuelStationPlaceInsights(stateFeatureId: string | null) {
@@ -113,4 +115,49 @@ export function useStationTimetable(identityKey: string | null, epoch: number) {
     epoch,
     (signal) => api.railStationTimetable(identityKey ?? '', { signal }),
   );
+}
+
+/** 여객선 항구 하나의 하루 시간표. 계획 시간표라 날이 바뀔 때만 다시 부른다. */
+export function useFerryTimetable(portKey: string | null, date: string) {
+  const api = transportApi(apiClient);
+  return useRemote<FerryTimetableResponse>(
+    portKey === null ? null : `ferry:${portKey}:${date}`,
+    (signal) => api.ferryTimetable(portKey ?? '', date, { signal }),
+  );
+}
+
+/** 시간표가 먼저 왔을 때 앞뒤 역을 기다리는 시간. 둘을 함께 그려 방향 카드가 밀리지 않게 한다. */
+export const NEIGHBORS_WAIT_MS = 500;
+
+/**
+ * 지하철역 노선 하나의 시간표와 앞뒤 역. 앞뒤 역은 노선을 고를 때 한 번만 부르고, 실패하면 조용히 비운다(시간표는
+ * 그대로다). 시간표보다 `NEIGHBORS_WAIT_MS` 넘게 늦으면 카드만 보이고, 그 노선을 보는 동안에는 넣지 않는다(읽는 중인
+ * 카드가 밀린다). 노선을 바꾸거나 상세를 다시 열면 다시 함께 그린다.
+ */
+export function useStationLine(identityKey: string | null, epoch: number) {
+  const api = transportApi(apiClient);
+  const timetable = useStationTimetable(identityKey, epoch);
+  const [detail] = useRemote<RailStationDetailResponse>(
+    identityKey === null ? null : `station-detail:${identityKey}`,
+    (signal) => api.railStationDetail(identityKey ?? '', { signal }),
+  );
+  /** 앞뒤 역 없이 카드를 그린 노선. */
+  const [late, setLate] = useState<string | null>(null);
+  if (late !== null && late !== identityKey) setLate(null);
+  const isLate = late !== null && late === identityKey;
+  const waiting = timetable.fetchedAt !== null && detail === undefined && !isLate;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(identityKey), NEIGHBORS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, identityKey]);
+  return {
+    ...timetable,
+    state: waiting ? undefined : timetable.state,
+    neighbors: detail?.state === 'ok' ? detail.data : null,
+    /** 앞뒤 역이 늦어 카드를 먼저 그렸다. 뒤에 넣으면 카드가 밀린다. */
+    late: isLate,
+    /** 카드 아래에 이어지므로 늦게 와도 보인다. */
+    amenities: detail?.state === 'ok' ? detail.data.amenities : undefined,
+  };
 }

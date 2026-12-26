@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.request_url import public_api_base_url
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
-from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
 from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
@@ -51,6 +50,8 @@ from app.schemas.trip import (
     TripUpdate,
     TripView,
 )
+from app.services.direct_places import OptionalDirectPlacesDep
+from app.services.fuel_unobserved import UnobservedFuelStationsDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.realtime_broker import realtime_broker
 from app.services.rustfs_storage import make_download_url
@@ -77,6 +78,7 @@ from app.services.trip import (
     TripListCursor,
     TripListSort,
     TripNotFoundError,
+    TripOptimizeConflictError,
     TripOptimizeError,
     TripPermissionError,
     TripStatus,
@@ -435,8 +437,9 @@ async def get_trip_endpoint(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
-    weather_client: OptionalKorTravelWeatherClientDep,
+    forest: OptionalDirectPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
+    unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripView]:
     try:
         trip, role = await get_trip_access(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
@@ -447,9 +450,11 @@ async def get_trip_endpoint(
             db,
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
-            weather_client=weather_client,
+            forest=forest,
             weather_detail_client=weather_detail_client,
             include_management=can_manage_trip(role),
+            include_attachment_counts=True,
+            unobserved_fuel=unobserved_fuel,
         )
     )
     # ADR-086 — 웹이 실패하는 요청 없이 상세 기능 유무를 안다(꺼진 배포는 상세 요청 0건).
@@ -811,8 +816,9 @@ async def get_shared_trip_endpoint(
     token: str,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
-    weather_client: OptionalKorTravelWeatherClientDep,
+    forest: OptionalDirectPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
+    unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripSharedView]:
     try:
         trip, share = await get_trip_for_share_token(db, trip_id=trip_id, token=token)
@@ -826,10 +832,11 @@ async def get_shared_trip_endpoint(
             db,
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
-            weather_client=weather_client,
+            forest=forest,
             # 공유 화면도 기본 카드의 지난 일자 요약은 서버가 weather에서 읽는다(상세 라우트는 여전히 멤버 전용).
             weather_detail_client=weather_detail_client,
             include_management=False,
+            unobserved_fuel=unobserved_fuel,
         )
     )
     return Envelope.of(
@@ -1452,12 +1459,19 @@ async def optimize_trip_day_endpoint(
             start_poi_id=body.start_poi_id,
             persist=body.persist,
             strategy=body.strategy,
+            base_poi_ids=body.base_poi_ids,
+            expected_poi_ids=body.expected_poi_ids,
         )
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
     except TripDayNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    except TripOptimizeConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     except TripOptimizeError as exc:

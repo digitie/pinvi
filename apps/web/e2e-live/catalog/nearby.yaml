@@ -51,19 +51,19 @@
   notes: '2026-11-16 소유자 결정: 공항·휴게소를 지도에서 빼고, 교통 레이어를 경로·영역과 같은 패널의 체크박스로 합쳤다(여행 지도는 여행 장소 반경). 예전 NEAR-002는 휴게소 칩 켜기였다.'
 
 - id: NEAR-003
-  title: 주유소 줌 문턱 — zoom 10에서 '확대하면 보여요'·요청 없음, zoom 12에서 요청·마커
+  title: 주유소 줌 문턱 — zoom 10에서 칩을 켤 때만 확대 안내가 잠깐·요청 없음, zoom 12에서 요청·마커
   priority: P1
   tags: [desktop, nearby]
   preconditions:
     - account: test@test.com (user)
-    - data: Map transport.fuel_stations 적재
+    - data: Transport의 transport.fuel_stations 적재
   data_sources: [transport:gas]
   steps:
     - /map → zoom 10 → '주유소' 클릭
     - zoom 12로 확대
   expected:
-    - "zoom 10: 칩 aria-pressed=true, 상태 줄 '확대하면 보여요', fuel_station 포함 요청 없음(1초 관찰)"
-    - "zoom 12: layers에 fuel_station 포함된 요청, 상태 줄에서 안내 사라지고 'N곳'(서울 도심 N>0) 또는 unavailable 문구"
+    - "zoom 10: 칩 aria-pressed=true, 칩 줄 아래 '지도를 확대하면 주유소가 보입니다'가 잠깐 떴다 사라짐, 주유소 상태 줄 없음, fuel_station 포함 요청 없음(1초 관찰)"
+    - "zoom 12: layers에 fuel_station 포함된 요청, 상태 줄 'N곳'(서울 도심 N>0) 또는 unavailable 문구"
   cleanup: []
   automation: scripted
   spec: specs/nearby/explore-panel.live.spec.ts#NEAR-003
@@ -83,7 +83,7 @@
     - GET /transport/fuel-stations/{id} 200, transport-detail-body 표시, error 없음
     - 제목=마커 제목, 부제 '주유소'
     - transport-fuel-prices에 '…원' 또는 '판매 안 함' 행(없으면 '가격 정보가 없습니다.')
-    - "footer transport-detail-freshness '… 갱신', '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-map 경유)'"
+    - "footer transport-detail-freshness '… 갱신', '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-transport 경유)'"
     - "'일정에 추가'·'상세보기' 버튼 없음"
   cleanup: []
   automation: scripted
@@ -129,12 +129,12 @@
   tags: [desktop, nearby]
   preconditions:
     - account: test@test.com (user)
-    - data: Map transport.highway_incidents(KREX 활성 사건, 0건일 수 있음)
+    - data: Transport의 transport.highway_incidents(KREX 활성 사건, 0건일 수 있음)
   data_sources: [transport:incident]
   steps:
     - /map → zoom 7 → '교통 돌발'
   expected:
-    - 상태 줄이 알려진 형태(N곳|불러올 수 없음|확대)
+    - 상태 줄이 알려진 형태(N곳|불러오지 못한 이유|확대)
     - "items>0: transport-incident-list '이 지역 교통 돌발 {N}건', 버튼 수 = min(5, N), 각 행 높이 ≥44px"
     - "items=0: 목록 없음, 상태 줄 '0곳'"
   cleanup: []
@@ -267,7 +267,7 @@
     - /map 진입, status 응답 읽기 → 지도에 있는 레이어(주유소·교통 돌발) 중 available=false 모두 켜기
   expected:
     - enabled=true, 교통 체크박스 2개(주유소·교통 돌발) 모두 표시
-    - available=false 레이어는 '일시적으로 불러올 수 없음'
+    - available=false 레이어도 실제 조회 결과를 보인다 — 되면 'N곳', 안 되면 불러오지 못한 이유
     - feature-map-error 없음, feature-map 정상
   cleanup: []
   automation: scripted
@@ -424,7 +424,7 @@
     - /trips/{id} → 네 핀이 그려지고 지도가 멈출 때까지 대기 → '교통 돌발'
   expected:
     - markers-near 요청 layers=[highway_incident], points가 실제 생성한 4개 POI 좌표(1e-4° 안), bbox 파라미터 없음
-    - radius_m.highway_incident=20000, ok면 상태 줄 'N곳 · 여행 장소 20km 이내', '확대하면 보여요' 없음
+    - radius_m.highway_incident=20000, ok면 상태 줄 'N곳 · 여행 장소 20km 이내'
     - markers-in-bounds 요청 0건
     - 결과 뒤에도 핀이 상태 카드(map-layer-status) 상시 부분과 겹치지 않음(#619)
   cleanup:
@@ -463,7 +463,7 @@
     - 새 여행 생성 → /trips/{id} → '주유소'
   expected:
     - markers-near points 0개, 응답 fuel_station ok·items 0
-    - 상태 줄 '0곳 · 여행 장소 10km 이내', '확대하면 보여요' 없음, markers-in-bounds 0건
+    - 상태 줄 '0곳 · 여행 장소 10km 이내', markers-in-bounds 0건
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -596,18 +596,18 @@
   priority: P2
   tags: [desktop, mobile, nearby]
   preconditions:
-    - env: 운영자가 Map transport state(Valkey 12704) 정지 또는 transport_state_* schedule 중단으로 NOT_LOADED/STORE_UNAVAILABLE 유도
+    - env: 격리된 시험 환경에서 Transport 상태 API의 NOT_LOADED/STORE_UNAVAILABLE 응답 준비
   data_sources: [transport:status]
   steps:
     - 장애 유도 후 /map·/trips/{id} 진입 → 칩 켜기 → 상세 열기
   expected:
-    - status·markers는 200, 레이어 상태 '일시적으로 불러올 수 없음' + data-reason(STORE_UNAVAILABLE 등)
+    - status·markers는 200, 레이어 상태에 이유별 문구('저장된 정보를 읽지 못했어요.' 등) + data-reason(STORE_UNAVAILABLE 등)
     - 상세는 '교통 정보를 일시적으로 불러올 수 없습니다.'(503), 가격 추이는 '잠시 후 다시 시도'
     - 장소 마커·검색·여행 일정 정상
   cleanup:
     - 장애 원복, status 레이어 available 확인
   automation: blocked
-  notes: prod에서 route mock 금지(#618)이고 장애를 자동으로 유도할 권한이 테스트에 없다. 코드 경로는 PinVi `services/transport_layers.py`(3초 기한·레이어별 강등)·web `useTransportLayers.ts` catch 분기. 운영 점검 창에서 수동 실행 권장.
+  notes: prod에서 route mock 금지(#618)이고 장애를 자동으로 유도할 권한이 테스트에 없다. 코드 경로는 PinVi `services/transport_layers.py`(3초 기한·레이어별 강등)·web `useTransportLayers.ts` catch 분기. 운영 서비스나 일정을 중단하지 않고 격리 환경에서만 확인한다.
 
 - id: NEAR-035
   title: 존재하지 않는 transport id → 404 TRANSPORT_FEATURE_NOT_FOUND(4종 경로), 잘못된 id 형식 4xx
@@ -715,7 +715,7 @@
     - 응답 radius_m = {fuel_station 10000, highway_incident 20000}
     - 모든 item의 좌표가 네 장소 중 가장 가까운 곳에서 반경(+5 m) 안, distance_m과 그 거리 차 ≤5 m, distance_m 오름차순
     - 상태 줄 '여행 장소 10km 이내'/'여행 장소 20km 이내', legend 마커 수 = 좌표 있는 item 수
-    - unavailable이면 '일시적으로 불러올 수 없음'
+    - unavailable이면 불러오지 못한 이유
   cleanup:
     - afterAll 여행 삭제
   automation: scripted
@@ -737,12 +737,32 @@
   expected:
     - trip-detail-map 하단 ≤ 창 높이, 높이 > 창 높이 55%, 문서 스크롤 없음(scrollHeight − innerHeight ≤ 1)
     - trip-detail-panel 하단 ≤ 창 높이(패널은 안쪽에서 스크롤)
-    - 각 .trip-map-marker의 머리·앵커가 지도 상자 안이고 앵커 y ≤ min(지도 하단, 창 높이)
+    - 각 .trip-map-marker의 머리·앵커가 지도 상자 안이고 왼쪽 여행 패널에 가려지지 않으며 앵커 y ≤ min(지도 하단, 창 높이)
   cleanup:
     - afterAll 여행 삭제
   automation: scripted
   spec: specs/nearby/trip-map.live.spec.ts#NEAR-042
   notes: '#704 — 운영 desktop 900px 창에서 지도 컨테이너가 일정 패널과 함께 ~1590px로 자라 핀이 fold 아래에 그려졌다. 데스크톱 여행 상세를 창 높이에 고정하고 왼쪽 패널만 스크롤한다. mobile 레이아웃은 바뀌지 않았다.'
+
+- id: NEAR-052
+  title: desktop 여행 패널은 지도 위에 뜨고, 접고 펴도 지도 크기와 위치가 그대로다
+  priority: P1
+  tags: [desktop, mutating, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - data: NEAR-022와 같은 여행
+  data_sources: [map:cave, map:heritage]
+  steps:
+    - desktop 1440x900에서 /trips/{id} 진입 → 핀 4개·타일 idle 대기
+    - 패널 오른쪽 가장자리 손잡이 '패널 접기' → 새로고침 → '패널 열기'
+  expected:
+    - 패널 안에 제목·탭이 있고, 접으면 패널이 사라지고 지도 위에 '여행 목록' 링크가 남는다
+    - 접기 전후 trip-detail-map 상자와 모든 마커 위치가 같고 출처 표시가 화면 안에 다 보인다
+    - 새로고침해도 접힌 채이고 손잡이로 다시 펼친다
+  cleanup:
+    - afterAll 여행 삭제
+  automation: scripted
+  spec: specs/nearby/trip-map.live.spec.ts#NEAR-052
 
 - id: NEAR-043
   title: 낮은 desktop 창(1280x600)에서도 여행 지도 핀이 fold 위에 있고 문서가 스크롤되지 않는다(#704, NEAR-042b)
@@ -790,7 +810,7 @@
   preconditions:
     - account: test@test.com (user)
     - env: transport export 설정(NEAR-005와 같음). 없으면 상세 응답 fuel_insights_available=false·가격 비교 요청 없음 → skip
-    - data: 서울역 주변 주유소 ≥1, Map 상세에 natural_key(오피넷 uni_id)
+    - data: 서울역 주변 주유소 ≥1, Transport 상세에 natural_key(오피넷 uni_id)
   data_sources: [transport:gas]
   steps:
     - NEAR-004처럼 주유소 상세 열기 → GET /transport/fuel-stations/opinet/{uni_id}/price-distribution 응답 대기(최대 40초 — 식은 cache)
@@ -865,8 +885,8 @@
     - in-bounds category_groups=06040100 응답 대기 → 가려지지 않은(elementFromPoint) 가운데 묶음 거품 누르기
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
-    - "그린 묶음 거품(/곳 묶음 — 눌러 확대$/) 안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합(겹치는 묶음은 장소 수 합으로 합쳐진다, #859), 거품 수 ≤ 바깥쪽 묶음 수, 'N곳' 라벨이 보임, trip-map-features-empty 없음"
-    - "묶음 거품을 누르면 포커스가 지도 캔버스(.maplibregl-canvas)에 남고, 더 큰 zoom으로 다시 부르며, map-zoom-announcement = 확대 뒤 응답으로 만든 기대 문구('확대됨 — N곳 표시', N = 좌표 있는 항목 + 묶음 feature_count 합 + 화면 안 일정 장소, 0이면 '확대됨'), 여전히 빈 결과 문구가 없다"
+    - "그린 묶음 아이콘(/^휴게소 N곳 — 눌러 확대$/) 안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 접근 이름의 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합(겹치는 묶음은 장소 수 합으로 합쳐진다, #859), 거품 수 ≤ 바깥쪽 묶음 수, 개수 대신 휴게소 아이콘이 보임, trip-map-features-empty 없음"
+    - "묶음 거품을 누르면 포커스가 지도 캔버스(.maplibregl-canvas)에 남고, 더 큰 zoom으로 다시 부르며, map-zoom-announcement = 확대 뒤 화면 안에 보이는 지점 수와 묶음 수 안내, 여전히 빈 결과 문구가 없다"
   cleanup:
     - "[e2e] 여행 삭제(finally + afterAll sweep)"
   automation: scripted
@@ -894,7 +914,7 @@
   notes: "#857(NEAR-048) 후속(#859) — 탐색 지도는 서버 묶음과 장소를 한 ClusterLayer에 섞어 묶어, 합친 거품 숫자가 장소 수가 아니라 점 개수였고 그 거품은 라이브러리가 직접 확대했다. 이제 탐색·여행 지도가 같은 ServerClusterBubbleLayer(서버 묶음끼리만 반경 44px·z13까지 합치고 장소 수 합을 단다, 화면 밖은 그리지 않는다)를 쓴다. 탐색 지도는 '전체'에서도 묶음을 그린다(여행 지도는 칩을 고른 때만)."
 
 - id: NEAR-050
-  title: 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 두 단계 이상 확대해 다시 조회
+  title: 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 세 단계 이상 확대해 다시 조회
   priority: P1
   tags: [desktop, mobile, nearby]
   preconditions:
@@ -907,11 +927,11 @@
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
     - "안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합, 거품 수 ≤ 바깥쪽 묶음 수, feature-map-empty 없음"
-    - "거품을 누르면 포커스가 지도 캔버스에 남고 zoom ≥ +2(clusterFlyZoom = max(+2, 합침 풀림 줌), ≤ 17)로 다시 부르며, map-zoom-announcement = 확대 뒤 응답으로 만든 기대 문구(N = 좌표 있는 항목 + 묶음 feature_count 합), 그 응답에도 같은 라벨 합 검사"
+    - "거품을 누르면 포커스가 지도 캔버스에 남고 zoom ≥ +3(clusterFlyZoom = max(+3, 합침 풀림 줌), ≤ 17)로 다시 부르며, map-zoom-announcement = 확대 뒤 화면 안에 보이는 지점 수와 묶음 수 안내, 그 응답에도 같은 라벨 합 검사"
   cleanup: []
   automation: scripted
   spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050
-  notes: "#857 후속(#859). 예전 섞어 묶은 거품은 라이브러리가 확대해 증가 폭이 공용 확대와 달랐다 — 두 단계 이상(max(+2, 풀림 줌))은 공용 확대(notifyUserMove + clusterFlyZoom)를 탔다는 표지다."
+  notes: "#857 후속(#859). 예전 섞어 묶은 거품은 라이브러리가 확대해 증가 폭이 공용 확대와 달랐다 — 세 단계 이상(max(+3, 풀림 줌))은 공용 확대(notifyUserMove + clusterFlyZoom)를 탔다는 표지다."
 
 - id: NEAR-051
   title: 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, Enter로 표식 층 뒤 도착점으로 가며 다음 Tab은 표식이 아니다
@@ -930,3 +950,23 @@
   automation: scripted
   spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051
   notes: "#859 후속 — 줄인 화면의 지도 표식(거품·마커)은 각각 키보드 버튼이라 Tab을 수십 번 눌러야 지도를 지났다. 여행 지도의 같은 링크·도착점은 Vitest(TripMapView.categoryChips)가 본다. 묶음 확대 뒤 포커스(지도 캔버스)·알림은 NEAR-048·050."
+
+- id: NEAR-053
+  title: 90일 넘게 유가 자료에 없는 주유소 — 지도·검색에서 빠지고 저장한 곳과 상세에는 '운영 여부 확인 필요'
+  priority: P2
+  tags: [desktop, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - "transport #465 배포와 PinVi 배포 뒤. 서버에서 읽은 목록(/fuel-stations/unobserved)의 주유소 하나(없으면 숨길 것이 없음만 확인)"
+  data_sources: [transport:gas, map:search]
+  steps:
+    - 목록 주유소 위치 zoom 14에서 '주유소' 켜기 → 이름으로 검색 → 상태 id로 /transport/fuel-stations/{id} 열기
+    - 그 주유소를 담은 여행(소유자가 이미 저장한 것이 있을 때만, 새로 만들지 않음)을 두 번 열어 일정·장소 상세 확인 → 검색의 내 장소 → 공유 링크를 로그인 없이 열기
+  expected:
+    - 지도 레이어와 검색의 장소 결과에 없음, 이름이 같은 다른 주유소는 남음
+    - 상세 응답 operation_unconfirmed=true, 상세에 이유 한 줄
+    - 저장한 장소는 일정, 장소 상세, 내 장소, 공유 화면에 남고 모두 '운영 여부 확인 필요'가 보임(여행을 처음 연 조회에는 빠질 수 있음)
+    - Kakao·Naver로 저장한 주유소에는 붙지 않음
+  cleanup: []
+  automation: manual
+  notes: 목록은 service token이 있는 서버에서만 읽을 수 있어 브라우저 시험으로 고를 수 없다. 문구가 보이는 자리는 Vitest와 가짜 응답 e2e가 본다.

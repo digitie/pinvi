@@ -7,6 +7,7 @@ import {
   createTrip,
   deleteTrip,
   loginAsUser,
+  openTripInfo,
   searchAndAddPlace,
   shot,
   waitForMapIdle,
@@ -222,7 +223,8 @@ test('[TRIP-035] 여행 이름 변경 — 헤더와 목록 카드에 반영, 지
   await page.locator('#trip-edit-region').fill('부산');
   await saveTripEdit(page);
   await expect(page.getByRole('heading', { name: next }).first()).toBeVisible();
-  await expect(page.getByTestId('trip-top-panel')).toContainText('부산');
+  const info = await openTripInfo(page);
+  await expect(info).toContainText('부산');
 
   await page.goto('/trips');
   await expect(tripListCard(page, next)).toBeVisible();
@@ -238,4 +240,5 @@ test('[TRIP-036] 제목만 비우면 저장 버튼이 비활성 — 빈 제목�
   await page.locator('#trip-edit-title').fill('   ');
   await expect(page.getByTestId('trip-edit-save')).toBeDisabled();
   await page.getByRole('button', { name: '취소', exact: true }).click();
+  await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
 });

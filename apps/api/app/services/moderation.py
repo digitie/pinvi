@@ -25,6 +25,7 @@ from app.schemas.moderation import (
     ContentReportListResponse,
     ContentReportRecord,
 )
+from app.services.admin_sorts import AdminReportSort, SortOrder, admin_report_order
 from app.services.rustfs_storage import InvalidStorageRefError
 from app.services.storage_lifecycle import (
     TRASH_RETENTION_DAYS,
@@ -123,6 +124,8 @@ async def list_content_reports(
     status_filter: str | None,
     target_type: str | None,
     page_size: int,
+    sort: AdminReportSort | None = None,
+    order: SortOrder = "asc",
 ) -> ContentReportListResponse:
     conditions: list[Any] = []
     if status_filter:
@@ -132,7 +135,7 @@ async def list_content_reports(
     stmt = (
         select(ContentReport)
         .where(*conditions)
-        .order_by(ContentReport.created_at.desc())
+        .order_by(*admin_report_order(sort, order))
         .limit(page_size)
     )
     count_stmt = select(func.count()).select_from(ContentReport).where(*conditions)
@@ -191,7 +194,7 @@ async def moderate_content_report(
     db: AsyncSession,
     *,
     report_id: uuid.UUID,
-    actor_user_id: uuid.UUID,
+    admin_id: uuid.UUID,
     action: ContentModerationActionName,
     body: ContentModerationActionRequest,
 ) -> ContentReport:
@@ -217,13 +220,13 @@ async def moderate_content_report(
     elif action == "reject":
         row.status = "rejected"
         row.actioned_at = now
-    row.reviewer_user_id = actor_user_id
+    row.reviewer_user_id = admin_id
     row.resolution_summary = body.resolution_summary.strip()
     await db.flush()
     await _add_action(
         db,
         row=row,
-        actor_user_id=actor_user_id,
+        actor_admin_id=admin_id,
         action=action,
         reason=body.resolution_summary,
         before_state=before_state,
@@ -352,7 +355,7 @@ def _to_action_record(row: ContentModerationAction) -> ContentModerationActionRe
     return ContentModerationActionRecord(
         action_id=row.action_id,
         report_id=row.report_id,
-        actor_user_id=row.actor_user_id,
+        actor_user_id=row.actor_admin_id or row.actor_user_id,
         action=row.action,
         action_reason=row.action_reason,
         before_state=row.before_state or {},
@@ -396,7 +399,8 @@ async def _add_action(
     db: AsyncSession,
     *,
     row: ContentReport,
-    actor_user_id: uuid.UUID | None,
+    actor_user_id: uuid.UUID | None = None,
+    actor_admin_id: uuid.UUID | None = None,
     action: str,
     reason: str,
     before_state: dict[str, Any],
@@ -406,6 +410,7 @@ async def _add_action(
         ContentModerationAction(
             report_id=row.report_id,
             actor_user_id=actor_user_id,
+            actor_admin_id=actor_admin_id,
             action=action,
             action_reason=reason.strip(),
             before_state=before_state,
@@ -684,7 +689,9 @@ def _attachment_state(attachment: CuratedPlanAttachment) -> dict[str, Any]:
         "trip_id": str(attachment.trip_id) if attachment.trip_id else None,
         "trip_day_index": attachment.trip_day_index,
         "trip_poi_id": str(attachment.trip_poi_id) if attachment.trip_poi_id else None,
-        "uploaded_by_user_id": str(attachment.uploaded_by_user_id),
+        "uploaded_by_user_id": (
+            str(attachment.uploaded_by_user_id) if attachment.uploaded_by_user_id else None
+        ),
         "original_filename": attachment.original_filename,
         "content_type": attachment.content_type,
         "byte_size": attachment.byte_size,

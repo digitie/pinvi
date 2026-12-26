@@ -82,7 +82,7 @@ def _production_settings(**overrides: object) -> Settings:
     if isinstance(receipt, str) and receipt.startswith("{"):
         try:
             payload = json.loads(receipt)["payload"]
-        except (KeyError, TypeError, json.JSONDecodeError):
+        except KeyError, TypeError, json.JSONDecodeError:
             payload = None
         if isinstance(payload, dict):
             ledger_dir = tempfile.TemporaryDirectory(prefix="pinvi-m05-ledger-", dir="/tmp")

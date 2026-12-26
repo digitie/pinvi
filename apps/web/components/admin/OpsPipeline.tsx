@@ -1,17 +1,17 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import {
   OpsLiveBadge,
   OpsLiveRejection,
   useOpsScreenLive,
   type OpsActionHandlers,
+  type OpsActionResolve,
   type OpsAllowedAction,
   type OpsEnvelope,
   type OpsMeta,
 } from '@kor-travel/ui/ops';
-import { authApi, queryKeys } from '@pinvi/api-client';
-import type { AuthUser } from '@pinvi/schemas';
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useContext,
@@ -22,10 +22,23 @@ import {
   type ReactNode,
 } from 'react';
 import { z } from 'zod';
-import { apiClient } from '@/lib/api';
-import { getOpsTicket, opsActions, opsLiveUrl, pollOps, readOps } from '@/lib/admin-ops';
-import { canReadOps } from '@/lib/admin-ops-menu';
-import { adminOpsSession } from '@/lib/admin-ops-session';
+import {
+  getOpsTicket,
+  opsActions,
+  opsLiveUrl,
+  opsResolveAction,
+  pollOps,
+  readOps,
+} from '@/lib/admin-ops';
+import {
+  adminIdentityQuery,
+  canReadOps,
+  isAdmin as hasAdmin,
+  parsePinviAdminIdentity,
+  useAdminIdentity,
+} from '@/lib/admin-identity';
+import { adminOpsScope, adminOpsSession } from '@/lib/admin-ops-session';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { Button } from '@/components/admin/ui/button';
 
 const capabilities = z.object({
@@ -39,6 +52,8 @@ type Access = {
   topics: ReadonlySet<string>;
   capabilities: string[];
   actions: OpsActionHandlers;
+  /** 결과 미상 동작의 운영자 확정. 보내기 직전 세션·권한을 다시 확인한다. */
+  resolve: OpsActionResolve;
   allowed: (
     actions: OpsAllowedAction[],
     kind: 'failure' | 'schedule' | 'sensor' | 'run',
@@ -51,12 +66,13 @@ export function PipelineAccess({
   capability,
   children,
 }: {
-  capability: 'overview' | 'dagster' | 'failures';
+  capability: 'overview' | 'dagster' | 'failures' | 'collections';
   children: ReactNode;
 }) {
-  const { data: me } = useQuery<AuthUser>({ queryKey: queryKeys.admin.me(), queryFn: skipToken });
-  const permitted = me?.user_id && canReadOps(me.roles);
-  const identity = JSON.stringify([me?.user_id, me?.roles]);
+  // 셸(layout)이 받아 둔 identity를 읽는다(여기서 다시 받지 않는다). 역할은 공용 해석 결과로만 판단한다(AC-17).
+  const { identity: me, roles } = useAdminIdentity({ enabled: false });
+  const permitted = me?.user_id && canReadOps(roles);
+  const identity = JSON.stringify([me?.user_id, roles.roles]);
   // 같은 계정도 세션 재확인으로 다시 마운트되면 이전 응답·초안을 재사용하지 않는다.
   const session = JSON.stringify([useId(), identity]);
   const query = useQuery({
@@ -68,7 +84,7 @@ export function PipelineAccess({
   });
   const grants = query.isSuccess ? query.data.data : undefined;
   const granted = grants?.capabilities.includes(capability);
-  const scope = JSON.stringify([session, grants?.actions, grants?.capabilities]);
+  const scope = adminOpsScope(session, grants);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +92,7 @@ export function PipelineAccess({
     return () => controller.abort();
   }, [scope]);
   const { refetch } = query;
-  const isAdmin = me?.roles.includes('admin');
+  const isAdmin = hasAdmin(roles);
   const access = useMemo<Access | null>(() => {
     if (!grants || !granted) return null;
     const permits = (action: string) =>
@@ -85,13 +101,13 @@ export function PipelineAccess({
     async function verified<T>(send: () => Promise<T>, action?: string) {
       const signal = active.current?.signal;
       if (!signal || signal.aborted) throw new Error('세션 만료');
-      const current = await authApi(apiClient)
-        .me()
+      const current = await adminIdentityQuery()
+        .queryFn()
         .catch(() => null);
       signal.throwIfAborted();
       if (
         !current ||
-        JSON.stringify([current.user_id, current.roles]) !== identity ||
+        JSON.stringify([current.user_id, parsePinviAdminIdentity(current).roles]) !== identity ||
         (action && !permits(action))
       ) {
         adminOpsSession.invalidate();
@@ -124,6 +140,7 @@ export function PipelineAccess({
         run: (intent) => verified(() => opsActions.run(intent), intent.action),
         checkStatus: (id) => verified(() => opsActions.checkStatus(id)),
       },
+      resolve: (actionId, body) => verified(() => opsResolveAction(actionId, body)),
     };
   }, [capability, granted, grants, identity, isAdmin, refetch, scope]);
 
@@ -132,7 +149,9 @@ export function PipelineAccess({
   if (query.isError)
     return (
       <p role="alert">
-        운영 권한을 확인하지 못했습니다.{' '}
+        <ErrorText>
+          {adminFixedErrorText(query.error, '운영 권한을 확인하지 못했습니다.')}
+        </ErrorText>{' '}
         <Button onClick={() => void query.refetch()}>다시 시도</Button>
       </p>
     );

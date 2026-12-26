@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
+from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from kortravelcommon.ops import resource_snapshot
-from kortravelcommon.ops.live import Principal
+from kortravelcommon.ops.live import SCOPE_AUDIT, Principal
 
 from app.api.v1.admin import ops
+from app.core.rbac import AdminActor
+from app.services import ops_console_live
 
 
 def _app() -> FastAPI:
     app = FastAPI()
     app.include_router(ops.router)
-    user = SimpleNamespace(user_id="opaque", roles=["operator"])
+    user = SimpleNamespace(admin_id="opaque", username="operator", roles=frozenset({"operator"}))
     app.dependency_overrides[ops.ops_user] = lambda: user
     return app
 
@@ -34,7 +38,15 @@ def test_audit_topic_and_rest_follow_scopes() -> None:
         assert client.get("/admin/ops/calls/inbound").status_code == 404
         scopes = frozenset({"ops:read", "ops:logs"})
         data = client.get("/admin/ops/capabilities").json()["data"]
-        assert "logs" in data["capabilities"] and "action" in data["topics"]
+        assert "logs" in data["capabilities"] and "log.tail" in data["topics"]
+        assert "action" not in data["topics"]  # 다른 계정의 작업이 담겨 `ops:audit`가 있어야 온다
+
+
+def test_operator_ticket_has_no_live_audit_scope() -> None:
+    """운영자 ticket에 `ops:audit`가 들어가면 다른 계정의 작업이 실시간으로 온다."""
+    user = AdminActor(admin_id=uuid4(), username="operator", roles=frozenset({"operator"}))
+    principal = asyncio.run(ops_console_live.ops_principal(user))
+    assert SCOPE_AUDIT not in principal.scopes
 
 
 def test_resource_access_and_capability(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -66,10 +78,12 @@ def test_resource_access_and_capability(monkeypatch: pytest.MonkeyPatch) -> None
         response = client.get(path)
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         assert "private-" not in response.text
+        # Docker socket 메타데이터 원천(`ops_system.PinviResourceReader`)도 함께 선언한다.
         assert {s["name"] for s in response.json()["meta"]["sources"]} == {
             "dagster",
             "prometheus",
             "postgres",
+            "docker",
         }
         scopes = frozenset({"ops:read"})
         assert client.get(path).status_code == 404

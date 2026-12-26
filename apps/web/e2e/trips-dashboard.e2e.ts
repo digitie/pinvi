@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -92,7 +93,7 @@ async function expectTripMapSurface(page: Page) {
   await expect(fallback.or(canvas)).toBeVisible({ timeout: 20_000 });
 }
 
-test('/trips는 meta null 목록 응답과 전체 지도 POI를 렌더링한다', async ({ page }) => {
+async function mockTripList(page: Page) {
   await page.route(/.*\/trips(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({
@@ -110,6 +111,10 @@ test('/trips는 meta null 목록 응답과 전체 지도 POI를 렌더링한다'
       }),
     });
   });
+}
+
+test('/trips는 meta null 목록 응답과 전체 지도 POI를 렌더링한다', async ({ page }) => {
+  await mockTripList(page);
   await mockTripDetail(page);
 
   await page.goto('/trips');
@@ -249,3 +254,27 @@ test('/trips에서 날짜가 없는 초안 여행을 저장할 수 있다', asyn
   await expect(page.getByTestId('trip-list')).toContainText('날짜 미정 초안');
   expect(created).toBe(true);
 });
+
+for (const viewport of NOTICE_VIEWPORTS.filter(({ width }) => width >= 1024)) {
+  test(`바탕지도 중단 안내는 전체 여행 지도에서 가리거나 가려지지 않는다 ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await cutBasemap(page);
+    await mockTripList(page);
+    await mockTripDetail(page);
+    await page.goto('/trips');
+    const scope = 'section[aria-label="전체 여행 지도"]';
+    await expect(page.locator(scope)).toContainText('1개 장소');
+    await expectNoticeClear(page, scope, '여행목록');
+    // 장소를 고르면 왼쪽 아래에 카드가 뜬다.
+    await page.locator('.maplibregl-marker[role="button"]').first().click();
+    await expect(page.locator(scope).getByRole('link', { name: '여행 열기' })).toBeVisible();
+    await expectNoticeClear(page, scope, '여행목록-장소');
+  });
+}

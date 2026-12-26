@@ -3,19 +3,23 @@
 # 선택(optional) 이미지다. 기본 배포(Cloudflare Tunnel 단일 진입)는 Cloudflare WAF + FastAPI
 # fallback로 충분하므로 이 이미지를 빌드하지 않는다. Cloudflare를 우회할 수 있는 공개 nginx
 # edge를 따로 둘 때만 빌드한다. 빌드 후 반드시 `nginx -t`로 모듈 로드/문법을 검증한다.
-FROM nginx:1.27-bookworm@sha256:6784fb0834aa7dbbe12e3d7471e69c290df3e6ba810dc38b34ae33d3c1c05f7d
+# T-510 §10 예외: GeoIP2 모듈과 nginx의 ABI가 같아야 하므로 둘 다 Debian stable에서 받는다.
+FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 
-# Debian nginx geoip2 동적 모듈. 공식 nginx 이미지는 modules-enabled를 자동 include하지
-# 않으므로 load_module을 main 컨텍스트에 명시한다.
+# Debian nginx.conf가 modules-enabled를 읽는다. DB 마운트 전에 모듈 로드를 확인한다.
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends libnginx-mod-http-geoip2 ca-certificates; \
+    apt-get install -y --no-install-recommends nginx libnginx-mod-http-geoip2 ca-certificates; \
     rm -rf /var/lib/apt/lists/*; \
+    rm -f /etc/nginx/sites-enabled/default; \
     mkdir -p /etc/nginx/GeoIP /etc/nginx/secrets; \
-    printf 'load_module modules/ngx_http_geoip2_module.so;\n' > /etc/nginx/modules-enabled-geoip2.conf
+    nginx -T > /tmp/nginx.conf; \
+    grep -q 'load_module .*ngx_http_geoip2_module.so' /tmp/nginx.conf; \
+    rm /tmp/nginx.conf
 
-# main 컨텍스트에서 모듈을 로드하도록 nginx.conf 최상단에 include를 주입.
-RUN sed -i '1i include /etc/nginx/modules-enabled-geoip2.conf;' /etc/nginx/nginx.conf
+EXPOSE 80
+STOPSIGNAL SIGQUIT
+CMD ["nginx", "-g", "daemon off;"]
 
 # geo-kr.conf(map 정의)는 이미지에 포함. server 블록은 배포 환경별로 마운트/치환한다
 # (infra/nginx/conf.d/geo-kr-server.example.conf 참고).

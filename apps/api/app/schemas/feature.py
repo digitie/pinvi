@@ -22,10 +22,11 @@ from datetime import date as Date
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from app.core.coord_range import SERVICE_AREA_LAT_MAX
 from app.core.coord_source import CoordSource
+from app.schemas.mobility import ShelterInfo
 
 FeatureKind = Literal[
     "place",
@@ -62,12 +63,32 @@ class ExternalRef(BaseModel):
 
 
 class BBox(BaseModel):
-    """viewport bounding box."""
+    """viewport bounding box. `min_lon`…`max_lat`가 규약의 이름이고 `lng_*`, `lat_*`는 옛 이름이다."""
 
     lng_min: float = Field(ge=124.0, le=132.0)
     lat_min: float = Field(ge=33.0, le=43.0)
     lng_max: float = Field(ge=124.0, le=132.0)
     lat_max: float = Field(ge=33.0, le=43.0)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def min_lon(self) -> float:
+        return self.lng_min
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def min_lat(self) -> float:
+        return self.lat_min
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def max_lon(self) -> float:
+        return self.lng_max
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def max_lat(self) -> float:
+        return self.lat_max
 
     def as_tuple(self) -> tuple[float, float, float, float]:
         return (self.lng_min, self.lat_min, self.lng_max, self.lat_max)
@@ -89,6 +110,11 @@ class RouteSummary(BaseModel):
     """
 
     route_type: str
+    route_idx: str | None = None
+    route_name: str | None = None
+    mountain_name: str | None = None
+    dataset_id: str | None = None
+    geometry_source: str | None = None
     length_m: float | None = Field(default=None, ge=0)
     duration_minutes: int | None = Field(default=None, ge=0)
     duration_basis: Literal["source", "estimated"] | None = None
@@ -112,7 +138,15 @@ class RouteSummary(BaseModel):
             if name == "duration_minutes" and isinstance(value, float) and math.isfinite(value):
                 value = round(value)
             cleaned[name] = value
-        for name in ("start", "end"):
+        for name in (
+            "start",
+            "end",
+            "route_idx",
+            "route_name",
+            "mountain_name",
+            "dataset_id",
+            "geometry_source",
+        ):
             cleaned[name] = raw.get(name)
         for name in list(cleaned):
             if name == "route_type":
@@ -149,6 +183,8 @@ class FeatureSummary(BaseModel):
     distance_m: float | None = None  # nearby 응답에만
     geometry: dict[str, Any] | None = None  # include_geometry로 받은 route/area GeoJSON
     route: RouteSummary | None = None  # kind=route 요약(Map ADR-128)
+    # 이 표시가 대신하는 같은 곳의 다른 번호. in-bounds 응답에만 채운다. 그 번호로 담은 곳도 이미 담은 곳이다.
+    same_feature_ids: list[str] = Field(default_factory=list)
 
 
 class FeatureCluster(BaseModel):
@@ -169,7 +205,9 @@ class FeaturesInBoundsResponse(BaseModel):
     items: list[FeatureSummary] = Field(default_factory=list)
     clusters: list[FeatureCluster] = Field(default_factory=list)
     cluster_unit: str | None = None  # sido | sigungu | eupmyeondong | individual
-    truncated: bool = False  # Map max_items에서 잘린 결과임을 보존한다.
+    truncated: bool = False  # Map이나 forest의 상한에서 잘린 결과임을 보존한다.
+    # 답하지 못해 빠진 출처(통합 검색과 같은 이름). forest가 답하지 않으면 `features`다.
+    degraded_sources: list[str] = Field(default_factory=list)
     zoom: int
     bbox: BBox
 
@@ -211,6 +249,13 @@ class ExternalEnrichment(BaseModel):
     external_id: str | None = None
 
 
+class CollectionSource(BaseModel):
+    """추천 명단을 만든 곳."""
+
+    name: str
+    url: str | None = None
+
+
 class ContainingArea(BaseModel):
     """feature 대표점을 덮는 Map 공개 area 1건(국립공원·보호지역·위험지역 …).
 
@@ -225,6 +270,13 @@ class ContainingArea(BaseModel):
     category_label: str | None = Field(default=None, max_length=200)
 
 
+class PlaceVideo(BaseModel):
+    video_id: str
+    title: str | None
+    channel: str | None
+    starts: list[int]
+
+
 class DetailCardBase(BaseModel):
     """kind별 detail-card 공통 필드(일반 사용자 노출용). 원본 detail/urls dict는 노출하지 않는다."""
 
@@ -237,11 +289,17 @@ class DetailCardBase(BaseModel):
     marker_color: str = Field(default="P-13", pattern=r"^P-\d{2}$")
     marker_icon: str = Field(default="marker", max_length=64)
     homepage_url: str | None = None
+    official_collections: list[str] = Field(default_factory=list)
+    collection_sources: list[CollectionSource] = Field(default_factory=list)
     # 옵트인 enrichment 결과. degraded_providers는 외부 provider와 category_labels 저하를 표시한다.
     enrichment: list[ExternalEnrichment] = Field(default_factory=list)
     degraded_providers: list[str] = Field(default_factory=list)
     # 이 장소를 덮는 국립공원·보호지역·위험지역(`pinvi_map_containing_areas_enabled` 켜졌을 때만).
     containing_areas: list[ContainingArea] = Field(default_factory=list)
+    # 원천에서 사라진 것을 확인한 날(KST). 숲·산 장소만 있다(ADR-088). 나머지 값은 마지막으로 받은 내용이다.
+    closed_on: Date | None = Field(default=None, exclude_if=lambda value: value is None)
+    # 산사태 예보를 물어볼 장소인가. 웹은 true일 때만 `/features/{id}/landslide-notice`를 부른다.
+    landslide_notice_available: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 KoglType = Literal[0, 1, 2, 3, 4]
@@ -405,6 +463,8 @@ class VisitGuide(BaseModel):
     provider: IntroductionProvider
     attribution: str = Field(max_length=100)
     reference_date: Date | None = None
+    # 이용시간과 휴무가 이 장소 전체의 것인가. 휴양림에 붙은 야영장 자료처럼 일부만의 것이면 False이고, 작은 카드와 여행 목록은 쓰지 않는다.
+    hours_apply: bool = True
     usage_hours: str | None = Field(default=None, max_length=2000)
     rest_days: str | None = Field(default=None, max_length=2000)
     parking: str | None = Field(default=None, max_length=2000)
@@ -504,10 +564,52 @@ TransportRef = Annotated[
 ]
 
 
+class PlaceHoursSummary(BaseModel):
+    """공개 Map 시간표의 조회 시점 투영. 시각은 장소 현지 기준이다."""
+
+    as_of: str
+    as_of_ms: int
+    status: Literal["open", "closed", "unknown"]
+    text: str
+    carry_until: str | None
+    week: list[str]
+    exceptions: list[str]
+    source_text: list[str]
+
+
+class EncyclopediaReference(BaseModel):
+    eid: str
+    headword: str
+    field: str
+    url: str
+    description: str
+    keywords: list[str]
+    media_title: str
+
+
+class ParkingInfo(BaseModel):
+    capacity: int | None = Field(None, ge=0)
+    classification: str | None = None
+    fee: str | None = None
+
+
 class PlaceDetailCard(DetailCardBase):
+    parking_lot: ParkingInfo | None = Field(default=None, exclude_if=lambda value: value is None)
+    facility_type: Literal["service_area", "rest_area"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    shelter: ShelterInfo | None = Field(default=None, exclude_if=lambda value: value is None)
+    enckc: EncyclopediaReference | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    videos: list[PlaceVideo] = Field(default_factory=list)
+    heritage_record: bool = False
     kind: Literal["place"] = "place"
     phone: str | None = None
     business_hours: str | None = None
+    hours_summary: PlaceHoursSummary | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     # 원천(고캠핑)이 밝힌 영업 상태(ADR-085). `temporarily_closed`면 화면이 "현재 휴장" 배지를 붙인다. 모르면 null.
     operating_status: OperatingStatus | None = None
     # 그 상태의 기준일 — Map이 이 feature를 기록한 날(KST, Map `updated_at`). 배지 곁에 "… 기준"으로 보인다.
@@ -516,6 +618,10 @@ class PlaceDetailCard(DetailCardBase):
     introduction: SourceIntroduction | None = None
     # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.
     visit_guide: VisitGuide | None = None
+    # 숲·산 장소와 같은 곳의 다른 자료가 준 이용 안내(ADR-088). `visit_guide`에 없는 항목만 있고 출처가 저마다 다르다.
+    more_visit_guides: list[VisitGuide] = Field(
+        default_factory=list, max_length=3, exclude_if=lambda value: not value
+    )
     # 보조 소개(위키백과, ADR-082). `pinvi_wikipedia_enabled`가 꺼졌거나 보일 것이 없으면 빈 목록이다.
     # 표시 규칙: `introduction.overview`(원천 소개문)가 있으면 그것이 소개이고 이것은 별도 "위키백과" 칸,
     # 없으면 이것을 소개 자리에 보인다.
@@ -528,15 +634,19 @@ class PlaceDetailCard(DetailCardBase):
     # 그리지도 요청하지도 않는다(꺼진 배포의 첫 화면은 예전 카드 그대로). 주유소 `fuel_insights_available`과 같은 뜻.
     airport_insights_available: bool = False
     station_timetable_available: bool = False
-    # 고속도로 휴게소(Map `06040101`) — Map transport 표면(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token)을 부를
+    # 여객선터미널 — 위와 같은 조건에 `transport_ref.kind="ferry_port"`가 있으면 true.
+    ferry_timetable_available: bool = False
+    # 고속도로 휴게소(Map `06040101`) — Transport 상태 표면(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token)을 부를
     # 수 있고 `transport_ref.kind="rest_area"`가 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 방향별
     # 유가·먹거리·편의시설을 부른다(소유자 결정 2026-12-02). 키가 없으면 false — 기본 카드만 보인다.
     rest_area_insights_available: bool = False
-    # 주유소(Map `06020000`) — 휴게소와 같은 조건(Map transport 표면을 부를 수 있음)에 `transport_ref.kind="fuel_station"`이
+    # 주유소(Map `06020000`) — 휴게소와 같은 조건(Transport 상태 표면을 부를 수 있음)에 `transport_ref.kind="fuel_station"`이
     # 있으면 true. 웹은 그때만 `/transport/fuel-stations/{state_feature_id}`로 교통 레이어 시트와 같은 유가 칸을 그린다.
     # 주유소 상세 응답의 `fuel_insights_available`(transport 직결 가격 비교·추이 가능)과는 다른 단계다 — 이 플래그는 "유가
     # 칸을 열 수 있나", 그 응답 플래그는 "그 칸 안에서 비교·추이를 부를 수 있나"다.
     fuel_station_insights_available: bool = False
+    # 주유소 — 90일 넘게 유가 자료에 나오지 않았다. 화면은 "운영 여부 확인 필요"를 붙인다. 폐업으로 확인된 것은 아니다.
+    operation_unconfirmed: bool = False
 
 
 class EventDetailCard(DetailCardBase):

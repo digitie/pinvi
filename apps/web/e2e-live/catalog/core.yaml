@@ -220,7 +220,7 @@
     - /map → 첫 feature 마커 클릭/탭 → 닫기
   expected:
     - 데스크톱: .maplibregl-popup 제목, legend data-marker-selected=true 1개, 마커 data-selected=true → 닫기 후 0
-    - 모바일: 미리보기 팝업 → 상세보기 → feature-detail-modal(aria-modal) → close 후 사라짐
+    - 모바일: 미리보기 팝업 → 상세보기 → feature-detail-modal(지도를 막지 않는 요약 높이 시트) → close 후 사라짐
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-map.live.spec.ts#CORE-013
@@ -312,7 +312,7 @@
   notes: 문구 출처 vworld-map-core vworldStyle.js VWORLD_ATTRIBUTION.
 
 - id: CORE-019
-  title: 모바일 상세 바텀시트 — 본문 스크롤, 배경 스크롤 잠금, Escape/닫기/배경 탭 닫힘
+  title: 모바일 상세 바텀시트 — 요약과 전체 높이, 본문 스크롤, Escape/닫기/뒤로 가기
   priority: P1
   tags: [mobile, poi]
   preconditions:
@@ -321,12 +321,12 @@
   steps:
     - /map(390x844) → 마커 탭 → 팝업 상세보기 → 시트 검사 → 3가지 닫기
   expected:
-    - role=dialog, body[data-scroll-locked] + 계산된 overflow-y hidden, 시트가 뷰포트 안, 본문 스크롤 가능하면 scrollTop>0
-    - 닫힌 뒤 data-scroll-locked 해제·overflow-y hidden 아님
+    - role=dialog, 요약 높이로 열리고 배경 스크롤을 잠그지 않음, 시트가 뷰포트 안, 본문 스크롤 가능하면 scrollTop>0
+    - 전체 높이에서 뒤로 가기 1회는 요약, 2회는 닫힘이고 주소는 /map 그대로
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-mobile.live.spec.ts#CORE-019
-  notes: Dialog variant=sheet + 공통 Radix Dialog(#732, react-remove-scroll; useModalDialog 제거).
+  notes: 공용 DetailSheet(@kor-travel/ui 1.8.1, components/map/DetailPanel.tsx).
 
 - id: CORE-020
   title: 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로)
@@ -336,14 +336,14 @@
     - account: test@test.com
   data_sources: [map:heritage, map:tourist]
   steps:
-    - "[e2e] 여행(2일) → 상세(시트가 열리고 펼친 채 시작) → 헤더 '패널 닫기' → '패널 열기' → 목록 끝 '3일차 추가' 줄 확인 → 2일차 탭 → '패널 닫기'"
+    - "[e2e] 여행(2일) → 상세(시트가 열리고 펼친 채 시작) → 헤더 '지도' → '목록' → 목록 끝 '3일차 추가' 줄 확인 → 2일차 탭 → '지도'"
   expected:
-    - 처음부터 시트 보임, '패널 닫기'는 헤더 토글 1개뿐(시트 X 없음), trip-panel-expand '패널 줄이기'
+    - 처음부터 시트 보임, 헤더 토글 이름 '지도 보기'(시트에도 X가 있다), trip-panel-expand '패널 줄이기'
     - aria-expanded 전환, 2일차 aria-selected=true, 패널 hidden
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-mobile.live.spec.ts#CORE-020
-  notes: TripDetail.tsx에 패널 스와이프 핸들러 없음(open question — 요구사항인지).
+  notes: 밀어서 여닫기는 로컬 e2e(trip-list-sheet)가 확인한다.
 
 - id: CORE-021
   title: 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정)
@@ -383,7 +383,7 @@
   tags: [desktop, mobile, weather, poi]
   preconditions:
     - account: test@test.com
-  data_sources: [map:*, weather:map-rest]
+  data_sources: [map:*, weather:service]
   steps:
     - /map → 마커 선택(데스크톱·모바일 모두 미리보기 popup) → 상세보기 → feature-detail-card-body 시간 측정, weather 응답 시간 기록
   expected:
@@ -399,7 +399,7 @@
   tags: [desktop, weather, poi]
   preconditions:
     - account: test@test.com
-  data_sources: [map:*, weather:map-rest]
+  data_sources: [map:*, weather:service]
   steps:
     - /map → 마커 클릭 → 선택 ID의 detail-card 응답과 팝업 본문·오류 안내 시간을 측정한다.
   expected:
@@ -515,13 +515,13 @@
     - data: "'소수서원', '도산서원'(국가유산) 검색 가능"
   data_sources: [map:heritage, geo]
   steps:
-    - '[e2e] 여행(11/05–11/08) → 목록 카드·상단 패널·일자 탭 날짜 → 일출/일몰 → 동선 최적화 미리보기 km'
+    - '[e2e] 여행(11/05–11/08) → 목록 카드·상단 패널·일자 탭 날짜 → 일출/일몰'
   expected:
-    - "데스크톱 상단 패널 '2026년 11월 5일 - 2026년 11월 8일'(모바일은 헤더·여행 ⓘ 팝업의 짧은 'MM.DD (요일) – MM.DD (요일)'), 일자 머리글 'M월 D일'(연도 없음), 일자 ⓘ 팝업의 일출/일몰 HH:MM(24h) 또는 pending 문구, 'NN.Nkm'"
+    - "데스크톱 상단 패널 '2026년 11월 5일 - 2026년 11월 8일'(모바일은 헤더·여행 ⓘ 팝업의 짧은 'MM.DD (요일) – MM.DD (요일)'), 일자 머리글 'M월 D일'(연도 없음), 일자 ⓘ 팝업의 일출/일몰 HH:MM(24h) 또는 pending 문구"
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-i18n.live.spec.ts#CORE-031
-  notes: TripDayOptimize 트리거 selector unverified against origin/main(soft). TripPoiList.formatTime은 hour12 미지정 → ko-KR 기본(오전/오후 가능) — open question.
+  notes: 거리(km) 표기는 TRIP-037이 본다. TripPoiList.formatTime은 hour12 미지정 → ko-KR 기본(오전/오후 가능) — open question.
 
 - id: CORE-040
   title: 장소 마커는 원 + 상자 없는 이름 라벨(+ 현재 날씨 아이콘) — 구글 지도식
@@ -533,7 +533,7 @@
   steps:
     - '[e2e]' 당일 여행 + 장소 2곳(영월 고씨굴·안동하회마을) → 지도 마커 측정
   expected:
-    - 원 지름 ≤24px, 가로=세로
+    - 원 지름 33px, 가로=세로
     - 라벨 배경 투명·그림자 없음, 원 오른쪽
     - 범례 data-marker-weather가 있으면 place-weather-glyph 1개, 없으면 0개
   cleanup: [여행 삭제]
@@ -548,7 +548,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - 장소 행 '마커 편집' → '마커 아이콘' 칩 묶음에서 '카페' → 저장
+    - 장소 행 ⋯ → '장소 편집' → '마커 아이콘' 칩 묶음에서 '카페' → 저장
   expected:
     - 'maki 아이콘' 입력칸 없음, 칩 aria-pressed
     - PATCH /pois 2xx, 범례 data-marker-icon=cafe
@@ -564,7 +564,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - '패널 열기'(시트는 펼친 상태로 열림 — 2026-12-12) → '패널 줄이기' → 시트 상자 측정 → '패널 펼치기' → '패널 줄이기'
+    - '목록'(시트는 펼친 상태로 열림 — 2026-12-12) → '패널 줄이기' → 시트 상자 측정 → '패널 펼치기' → '패널 줄이기'
   expected:
     - 시트 = 지도 전폭·지도 바닥에 붙음
     - 작업 헤더 아래~시트 위 지도 높이 > 시트 높이
@@ -581,7 +581,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - 패널 열기 → 장소 행 탭 → 지도 끌기 → 같은 행 다시 탭
+    - '목록' → 장소 행 탭 → 지도 끌기 → 같은 행 다시 탭
   expected:
     - 시트 닫힘, 원 중심이 지도 가로 가운데 ±6px, 세로 1/4 안
     - 다시 눌러도 가운데로 복귀
@@ -646,7 +646,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - '[e2e]' 여행 + 장소 2곳 → 패널 열기 → 장소 행 탭 → 장소 정보 패널
+    - '[e2e]' 여행 + 장소 2곳 → '목록' → 장소 행 탭 → 장소 정보 패널
   expected:
     - map-my-location-control data-lifted=true, 버튼 아래 끝 ≤ 패널 위 끝, 버튼이 실제로 눌린다
   cleanup: [여행 삭제]
@@ -665,8 +665,8 @@
     - /map → 개별 feature 마커가 보일 때까지 확대(ensureFeatureMarkers) → 누를 수 있는 마커 하나 → 원·라벨 확인 → 원 누르기
   expected:
     - 마커 루트 .maplibregl-marker.explore-map-marker(role=button, aria-label=이름, data-interaction-id=feature:<id>)
-    - circle-place-marker-dot 22px 원 + 안에 [data-maki-icon], circle-place-marker-label에 이름(배경·테두리·그림자 없음, 원 오른쪽)
-    - place-weather-glyph 0개, legend data-marker-size=22·data-marker-label=true
+    - circle-place-marker-dot 33px 원 + 안에 [data-maki-icon], circle-place-marker-label에 이름(배경·테두리·그림자 없음, 원 오른쪽)
+    - place-weather-glyph 0개, legend data-marker-size=33·data-marker-label=true
     - 두 화면 모두 feature-map-popup 먼저(#820 / ADR-056 개정) — 데스크톱 legend data-marker-selected=true / 모바일 상세보기 → feature-detail-modal + 시트가 열린 동안 .maplibregl-popup 0개
   cleanup: [없음]
   automation: scripted
@@ -721,7 +721,7 @@
     - 로그인 → /trips → 헤더 워드마크 'Pinvi 홈' 클릭
   expected:
     - 워드마크 href '/home', URL /home, h1 '내 여행'
-    - home-stats에 다녀온 여행·여행한 날·다녀온 장소·다녀온 지역(N/17) 숫자
+    - home-stats에 다녀온 여행·여행한 날·다녀온 장소·다녀온 지역(N/16) 숫자
     - /login으로 가지 않음
   cleanup: [없음]
   automation: scripted

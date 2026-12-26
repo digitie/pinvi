@@ -14,11 +14,10 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.models.attachment import CuratedPlanAttachment
 from app.models.storage_lifecycle import AttachmentUploadIntent
-from app.models.user import User
 from app.schemas.envelope import Envelope
 from app.schemas.storage import RustfsObjectList
 from app.services.admin_audit import append_admin_audit
@@ -36,7 +35,7 @@ def _parse_request_id(value: str | None) -> uuid.UUID:
 
 @router.get("/objects", response_model=Envelope[RustfsObjectList])
 async def list_rustfs_objects(
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin"))],
     prefix: str = "",
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     continuation_token: str | None = None,
@@ -47,7 +46,7 @@ async def list_rustfs_objects(
 
 @router.delete("/objects", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_rustfs_object(
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     request: Request,
     key: str,
@@ -96,7 +95,7 @@ async def delete_rustfs_object(
     await delete_object(key=key)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="rustfs.object_deleted",
         resource_type="rustfs_object",
         resource_id=key,

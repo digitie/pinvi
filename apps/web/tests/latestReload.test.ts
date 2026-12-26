@@ -76,3 +76,38 @@ it('createSequencedReload는 출발 순서대로 순번을 매긴다', async () 
   calls[1]!.call.resolve(calls[1]!.seq);
   expect(await queued).toBe(2);
 });
+
+// #973 리뷰: 다시 받기가 겹쳐 둘 다 실패해도 보던 화면을 지켜야 한다.
+it('조용한 재조회는 겹쳐도 조용하고, 일반 호출이 함께 기다리면 일반 조회다', async () => {
+  const calls: { quiet: boolean; call: ReturnType<typeof deferred<null>> }[] = [];
+  const loader = createSequencedReload((_seq, quiet) => {
+    const call = deferred<null>();
+    calls.push({ quiet, call });
+    return call.promise;
+  });
+  const finish = async (index: number) => {
+    await vi.waitFor(() => expect(calls).toHaveLength(index + 1));
+    calls[index]!.call.resolve(null);
+  };
+  const first = loader.reloadQuietly();
+  const second = loader.reloadQuietly();
+  await finish(0);
+  await finish(1);
+  await Promise.all([first, second]);
+  expect(calls.map((item) => item.quiet)).toEqual([true, true]);
+
+  // 일반 조회 중에 조용히 불러도 그 조회의 실패를 숨기지 않는다.
+  const asked = loader.reload();
+  const after = loader.reloadQuietly();
+  await finish(2);
+  await finish(3);
+  await Promise.all([asked, after]);
+  expect(calls.slice(2).map((item) => item.quiet)).toEqual([false, true]);
+
+  const quiet = loader.reloadQuietly();
+  const joined = [loader.reloadQuietly(), loader.reload()];
+  await finish(4);
+  await finish(5);
+  await Promise.all([quiet, ...joined]);
+  expect(calls.slice(4).map((item) => item.quiet)).toEqual([true, false]);
+});

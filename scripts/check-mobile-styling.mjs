@@ -9,10 +9,10 @@ const mobile = json('apps/mobile/package.json'),
   web = json('apps/web/package.json'),
   lock = json('package-lock.json');
 const wanted = {
-  expo: '58.1.3',
+  expo: '58.1.5',
   'expo-constants': '58.0.16',
-  'expo-linking': '58.0.17',
-  'expo-router': '58.1.0',
+  'expo-linking': '58.0.18',
+  'expo-router': '58.1.2',
   'react-native': '0.88.1',
   'react-native-worklets': '0.13.1',
   nativewind: '5.0.0-rc.1',
@@ -20,8 +20,8 @@ const wanted = {
   tailwindcss: '4.3.5',
   '@tailwindcss/postcss': '4.3.5',
   lightningcss: '1.33.0+nativecss.fix.4',
-  eslint: '10.14.0',
-  'react-doctor': '0.9.22',
+  eslint: '10.17.0',
+  'react-doctor': '0.9.23',
 };
 const deps = { ...mobile.dependencies, ...mobile.devDependencies },
   errors = [];

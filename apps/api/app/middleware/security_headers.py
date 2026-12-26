@@ -1,4 +1,10 @@
-"""HTTP security headers for API responses."""
+"""HTTP security headers for API responses.
+
+헤더 계산·미들웨어는 common `kortravelcommon.web.security_headers`가 정본이다(공용화 2단계,
+2026-12-17). PinVi는 `Permissions-Policy: geolocation=(self)`를 더하고, HSTS는 실제 https 요청이거나
+`pinvi_environment == "production"`일 때만 싣는다(`X-Forwarded-Proto`는 믿지 않는다 — #344).
+500 응답은 미들웨어 밖이라 아래 exception handler가 같은 헤더를 붙인다(#343).
+"""
 
 from __future__ import annotations
 
@@ -7,37 +13,29 @@ from typing import Final
 
 from kortravelcommon.ops.context import request_id_var
 from kortravelcommon.ops.request_log import route_template
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from kortravelcommon.web import security_headers as _common
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp
 
 from app.core.config import settings
 from app.core.errors import build_error
 
-API_CONTENT_SECURITY_POLICY: Final[str] = (
-    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
-)
-STRICT_TRANSPORT_SECURITY: Final[str] = "max-age=31536000; includeSubDomains"
-SECURITY_HEADERS: Final[dict[str, str]] = {
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "geolocation=(self)",
-    "X-Frame-Options": "DENY",
-}
-CSP_BYPASS_PATHS: Final[set[str]] = {"/docs", "/redoc", "/openapi.json"}
+PINVI_EXTRA_HEADERS: Final[dict[str, str]] = {"Permissions-Policy": "geolocation=(self)"}
+
+
+def _force_hsts() -> bool:
+    return settings.pinvi_environment == "production"
+
+
+class SecurityHeadersMiddleware(_common.SecurityHeadersMiddleware):
+    """common 순수 ASGI 미들웨어 + PinVi 값. HSTS 강제 여부는 미들웨어 stack을 만들 때 읽는다."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        super().__init__(app, force_hsts=_force_hsts(), extra=PINVI_EXTRA_HEADERS)
+
 
 _unhandled_log = logging.getLogger("pinvi.http")
-
-
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        response = await call_next(request)
-        apply_security_headers(
-            response,
-            path=request.url.path,
-            secure_transport=_is_secure_request(request),
-        )
-        return response
 
 
 def _fallback_server_error_response() -> JSONResponse:
@@ -86,26 +84,17 @@ def apply_security_headers(
     path: str,
     secure_transport: bool = False,
 ) -> None:
-    for name, value in SECURITY_HEADERS.items():
-        response.headers.setdefault(name, value)
-
-    if _should_apply_csp(path):
-        response.headers.setdefault("Content-Security-Policy", API_CONTENT_SECURITY_POLICY)
-
-    if secure_transport or settings.pinvi_environment == "production":
-        response.headers.setdefault("Strict-Transport-Security", STRICT_TRANSPORT_SECURITY)
-
-
-def _should_apply_csp(path: str) -> bool:
-    if path in CSP_BYPASS_PATHS:
-        return False
-    return not (path.startswith("/docs/") or path.startswith("/redoc/"))
+    _common.apply_security_headers(
+        response,
+        path=path,
+        secure_transport=secure_transport,
+        force_hsts=_force_hsts(),
+        extra=PINVI_EXTRA_HEADERS,
+    )
 
 
 def _is_secure_request(request: Request) -> bool:
     # Deliberately does NOT trust ``X-Forwarded-Proto``: any client can set that
     # header, which would let an attacker force an ``Strict-Transport-Security``
-    # response over plain HTTP (#344). HSTS is instead gated on the genuine
-    # request scheme here plus ``pinvi_environment == "production"`` in
-    # ``apply_security_headers``.
+    # response over plain HTTP (#344).
     return request.url.scheme == "https"

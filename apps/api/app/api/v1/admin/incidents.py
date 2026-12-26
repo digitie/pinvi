@@ -10,9 +10,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 
 from app.api.v1.admin.ops_proxy import parse_request_id
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.security import SecurityIncident
-from app.models.user import User
 from app.schemas.admin import (
     AdminSecurityIncidentCloseRequest,
     AdminSecurityIncidentCreateRequest,
@@ -38,13 +37,14 @@ from app.services.admin_security_incidents import (
     to_security_incident_record,
     triage_security_incident,
 )
+from app.services.admin_sorts import AdminIncidentSort, SortOrder
 
 router = APIRouter(prefix="/admin/incidents", tags=["admin"])
 
 
 @router.get("", response_model=Envelope[AdminSecurityIncidentListResponse])
 async def list_incidents(
-    _admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     status_filter: Annotated[
         str | None,
@@ -62,6 +62,8 @@ async def list_incidents(
         Query(pattern="^(cpo_review|external_report)$"),
     ] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    sort: Annotated[AdminIncidentSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminSecurityIncidentListResponse]:
     result = await list_security_incidents(
         db,
@@ -69,6 +71,8 @@ async def list_incidents(
         severity=severity,
         overdue=overdue,
         page_size=page_size,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(result)
 
@@ -81,7 +85,7 @@ async def list_incidents(
 async def create_incident(
     body: AdminSecurityIncidentCreateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminSecurityIncidentRecord]:
@@ -89,7 +93,7 @@ async def create_incident(
     incident = await create_security_incident(
         db,
         body=body,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         request_id=request_id,
     )
     after = to_security_incident_record(incident).model_dump(mode="json")
@@ -117,7 +121,7 @@ async def triage_incident(
     incident_id: uuid.UUID,
     body: AdminSecurityIncidentTriageRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminSecurityIncidentRecord]:
@@ -134,7 +138,7 @@ async def triage_incident(
             db,
             incident_id=incident_id,
             body=body,
-            cpo_user_id=cpo.user_id,
+            cpo_user_id=cpo.admin_id,
         ),
     )
 
@@ -147,7 +151,7 @@ async def decide_notification(
     incident_id: uuid.UUID,
     body: AdminSecurityIncidentDecisionRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminSecurityIncidentRecord]:
@@ -176,7 +180,7 @@ async def notify_subjects(
     incident_id: uuid.UUID,
     body: AdminSecurityIncidentNotifyRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminSecurityIncidentRecord]:
@@ -205,7 +209,7 @@ async def report_external(
     incident_id: uuid.UUID,
     body: AdminSecurityIncidentReportRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminSecurityIncidentRecord]:
@@ -234,7 +238,7 @@ async def close_incident(
     incident_id: uuid.UUID,
     body: AdminSecurityIncidentCloseRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminSecurityIncidentRecord]:
@@ -259,7 +263,7 @@ async def _mutate_incident(
     *,
     db: DbSession,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     request_id: uuid.UUID,
     incident_id: uuid.UUID,
     access_reason: str,
@@ -303,7 +307,7 @@ async def _append_audit(
     db: DbSession,
     *,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     action: str,
     resource_id: str,
     before_state: dict[str, object] | None,
@@ -314,7 +318,7 @@ async def _append_audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=actor.user_id,
+        actor_user_id=actor.admin_id,
         action=action,
         resource_type="security_incident",
         resource_id=resource_id,

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Linking } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from '../components/VWorldMap.types';
+import { mixedFood, restAreaFood, unmatchedFood } from './fixtures/restAreaFood';
 import { rainyDayCard, rainyPoiCard } from './fixtures/weather';
 
 /**
@@ -45,6 +46,9 @@ vi.mock('../components/VWorldMap', () => ({
   },
 }));
 
+// 기기에서 읽는 모션 감소 설정을 활성화한 상태로 장소 시트를 연다.
+vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
+
 const auth = vi.hoisted(() => ({ userId: 'user-owner' as string | null }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: auth.userId ? { user_id: auth.userId } : null }),
@@ -65,6 +69,7 @@ const emptyWeather = (path: string): unknown => ({
 const server = vi.hoisted(() => ({
   paths: [] as string[],
   transportEnabled: true,
+  menuLayer: null as 'rest_area' | 'fuel_station' | null,
   // 장소별 현재 날씨 — 기본은 빈 카드(날씨 모름).
   weather: null as null | ((path: string) => unknown),
   // 경포대 TourAPI 소개문 — null이면 이미지만 있는 소개.
@@ -72,7 +77,11 @@ const server = vi.hoisted(() => ({
   // 위키백과 보조 소개(ADR-082) — 기본은 빈 목록(서버 kill switch `PINVI_WIKIPEDIA_ENABLED=false`와 같은 응답).
   supplements: (_path: string): unknown[] => [],
   // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
+  nightHours: false,
+  snapshotMinute: undefined as number | undefined,
   closedFeature: null as string | null,
+  // 유가 자료에 오래 없는 주유소 — 같은 방식.
+  unconfirmedFeature: null as string | null,
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
     opening_hours: ['매일 09:00~18:00'],
@@ -155,6 +164,16 @@ vi.mock('../lib/api', () => ({
       if (path === '/mobile/vworld/token') {
         return { api_key: 'test-key', key_source: 'server-issued', ttl_seconds: 60 };
       }
+      if (
+        path.startsWith('/transport/rest-areas/') ||
+        path.startsWith('/transport/fuel-stations/')
+      ) {
+        const layer = path.includes('/rest-areas/') ? 'rest_area' : 'fuel_station';
+        return {
+          item: { layer, feature_id: path.split('/').pop() },
+          food: path.endsWith('/fuel-1') ? unmatchedFood : mixedFood,
+        };
+      }
       if (path === '/transport/status') {
         return {
           enabled: server.transportEnabled,
@@ -219,10 +238,29 @@ function detailCard(path: string) {
   const withIntro = path.includes('feature-poi-a');
   return {
     kind: 'place',
+    transport_ref: server.menuLayer && {
+      kind: server.menuLayer,
+      state_feature_id: 'state-7',
+      natural_key: 'key-7',
+    },
+    rest_area_insights_available: server.transportEnabled,
+    fuel_station_insights_available: server.transportEnabled,
     feature_id: path.split('/')[2],
     name: '경포대',
     marker_color: 'P-02',
     marker_icon: 'attraction',
+    hours_summary: server.nightHours
+      ? {
+          as_of: '2026-12-19 01:00',
+          as_of_ms: server.snapshotMinute,
+          status: 'open',
+          text: '휴무',
+          carry_until: '02:00',
+          week: ['금요일: 20:00~익일 02:00', '토요일: 휴무'],
+          exceptions: ['2026-12-20: 휴무'],
+          source_text: ['야간 운영'],
+        }
+      : null,
     introduction: withIntro
       ? {
           provider: 'tourapi',
@@ -272,6 +310,9 @@ function detailCard(path: string) {
     ...(server.closedFeature && path.includes(server.closedFeature)
       ? { operating_status: 'temporarily_closed', operating_status_as_of: '2026-11-21' }
       : {}),
+    operation_unconfirmed: Boolean(
+      server.unconfirmedFeature && path.includes(server.unconfirmedFeature),
+    ),
   };
 }
 
@@ -330,15 +371,29 @@ beforeEach(() => {
   map.mounts = 0;
   server.paths = [];
   server.transportEnabled = true;
+  server.menuLayer = null;
   server.weather = null;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
+  server.nightHours = false;
+  server.snapshotMinute = undefined;
   server.closedFeature = null;
+  server.unconfirmedFeature = null;
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
 });
 
 describe('모바일 여행 상세 지도', () => {
+  it('날짜를 고르면 해당 날짜의 순번 마커만 보이고 전체로 복귀한다', async () => {
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    fireEvent.click(screen.getByRole('button', { name: 'Day 2' }));
+    expect(markers().filter((m) => m.id.startsWith('poi:'))).toMatchObject([
+      { id: 'poi:poi-c', ordinal: 1, color: '#43A047', labelColor: '#000000' },
+    ]);
+    fireEvent.click(screen.getAllByRole('button', { name: '전체' }).at(-1)!);
+    expect(markers().filter((m) => m.id.startsWith('poi:'))).toHaveLength(3);
+  });
   it('마커는 원 안 아이콘과 이름 옆 현재 날씨를 싣고, 목록 줄은 좌표를 아는 장소만 날씨를 묻는다', async () => {
     server.weather = (path) => (path.includes('poi-b') ? rainyPoiCard() : emptyWeather(path));
     renderScreen();
@@ -395,6 +450,18 @@ describe('모바일 여행 상세 지도', () => {
 
     fireEvent.click(row);
     await waitFor(() => expect(map.flyTo).toHaveBeenCalledTimes(2));
+  });
+
+  it('장소 정보 버튼은 목록의 지도 이동 버튼과 분리돼 선택을 바꾸지 않는다', async () => {
+    renderScreen();
+    const row = await screen.findByTestId('trip-poi-row-poi-b');
+    const info = screen.getByRole('button', { name: '안목해변 장소 정보' });
+    expect(row.contains(info)).toBe(false);
+
+    fireEvent.click(info);
+    await screen.findByTestId('place-sheet');
+    expect(row.getAttribute('aria-selected')).toBe('false');
+    expect(map.flyTo).not.toHaveBeenCalled();
   });
 
   it('지도에서 장소 마커를 누르면 목록의 그 줄이 강조된다', async () => {
@@ -460,9 +527,15 @@ describe('모바일 여행 상세 지도', () => {
       expect(markers().map((m) => m.id)).toContain('transport:fuel_station:fuel-1'),
     );
 
+    expect(server.paths).not.toContain('/transport/fuel-stations/fuel-1');
     // 교통 마커를 누르면 카드가 열린다(여행 장소 선택은 바뀌지 않는다).
     fireEvent.click(screen.getByRole('button', { name: 'marker 강릉 주유소' }));
     expect(await screen.findByText('강릉시 어딘가')).toBeTruthy();
+    expect(await screen.findByText('AI 추천 · 공식 메뉴 미확인')).toBeTruthy();
+    expect(screen.getByText('감자옹심이')).toBeTruthy();
+    expect(screen.queryByText('AI 추천 메뉴')).toBeNull();
+    expect(screen.getByText(restAreaFood.rest_area_name)).toBeTruthy();
+    expect(server.paths).toContain('/transport/fuel-stations/fuel-1');
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByText('강릉시 어딘가')).toBeNull());
   });
@@ -510,6 +583,117 @@ describe('모바일 여행 상세 지도', () => {
     expect(within(other).queryByTestId('place-sheet-closed')).toBeNull();
   });
 
+  it('유가 자료에 오래 없는 주유소는 시트 요약에 "운영 여부 확인 필요"를 보인다', async () => {
+    server.unconfirmedFeature = 'feature-poi-b';
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 안목해변' }));
+    const sheet = await screen.findByTestId('place-sheet');
+    const badge = await within(sheet).findByTestId('place-sheet-unconfirmed');
+    expect(badge.textContent).toBe('운영 여부 확인 필요');
+    // 안목해변은 저장된 전화가 없다.
+    expect(within(sheet).getByTestId('place-sheet-unconfirmed-reason').textContent).toBe(
+      '90일 넘게 유가 정보가 없습니다. 가기 전에 확인하세요.',
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
+    const other = await screen.findByTestId('place-sheet');
+    await within(other).findByTestId('place-sheet-about-toggle');
+    expect(within(other).queryByTestId('place-sheet-unconfirmed')).toBeNull();
+  });
+
+  it('장소 시트에 전날 영업과 주간 휴무, 예외일과 출처를 구분한다', async () => {
+    server.nightHours = true;
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    await waitFor(() =>
+      expect(sheet.getByTestId('place-sheet-today-hours').textContent).toContain(
+        '조회 당시 영업 중 · 02:00까지',
+      ),
+    );
+    fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+    expect(sheet.getByText('토요일')).toBeTruthy();
+    expect(sheet.queryByText('오늘')).toBeNull();
+    expect(sheet.getByText('휴무')).toBeTruthy();
+    expect(sheet.getByText('전날 영업 · 2026-12-19 01:00 기준')).toBeTruthy();
+    expect(sheet.getByText('2026-12-20: 휴무')).toBeTruthy();
+    expect(sheet.getByText('야간 운영')).toBeTruthy();
+    expect(sheet.queryByText('매일 09:00~18:00')).toBeNull();
+    expect(sheet.getAllByText(/한국 여행 지도/).length).toBeGreaterThan(0);
+  });
+
+  it('야간 영업 시트는 금요일 시간과 토요일 오늘 표시를 구분하고 기준 시각을 별도로 보인다', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-19T01:00:05+09:00'));
+    try {
+      server.nightHours = true;
+      server.snapshotMinute = Date.parse('2026-12-19T01:00:00+09:00');
+      renderScreen();
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+      const sheet = within(await screen.findByTestId('place-sheet'));
+      await sheet.findByText('전날 영업 · 2026-12-19 01:00 기준');
+      expect(sheet.getByTestId('place-sheet-today-hours').textContent).toBe('영업 중 · 02:00까지');
+      fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+      const friday = within(sheet.getByTestId('place-sheet-hours-금요일'));
+      const saturday = within(sheet.getByTestId('place-sheet-hours-토요일'));
+      expect(friday.getByText('20:00~익일 02:00')).toBeTruthy();
+      expect(friday.queryByText('오늘')).toBeNull();
+      expect(saturday.getByText('오늘')).toBeTruthy();
+      expect(saturday.getByText('휴무')).toBeTruthy();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([
+    ['rest_area', 'rest-areas'],
+    ['fuel_station', 'fuel-stations'],
+  ] as const)(
+    '장소 시트는 %s 상태 ID로만 추천을 읽고 주유소에는 휴게소 이름을 붙인다',
+    async (layer, path) => {
+      server.menuLayer = layer;
+      renderScreen();
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+      const sheet = within(await screen.findByTestId('place-sheet'));
+      expect(await sheet.findByText('AI 추천 메뉴')).toBeTruthy();
+      expect(server.paths).toContain(`/transport/${path}/state-7`);
+      expect(sheet.getByText('황태해장국')).toBeTruthy();
+      expect(sheet.getByText('들깨칼국수')).toBeTruthy();
+      expect(Boolean(sheet.queryByText(restAreaFood.rest_area_name))).toBe(
+        layer === 'fuel_station',
+      );
+    },
+  );
+
+  it('상세 조회가 꺼진 휴게소는 상태 ID가 있어도 메뉴를 요청하지 않는다', async () => {
+    server.menuLayer = 'rest_area';
+    server.transportEnabled = false;
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    await screen.findByTestId('place-sheet-about-toggle');
+    expect(server.paths.some((p) => p.startsWith('/transport/rest-areas/'))).toBe(false);
+    expect(screen.queryByText('AI 추천 메뉴')).toBeNull();
+  });
+
+  it('시트를 바로 다시 열어도 조회 시각이 있는 장소 카드는 다시 읽는다', async () => {
+    server.nightHours = true;
+    renderScreen();
+    const open = async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    await open();
+    await screen.findByText('전날 영업 · 2026-12-19 01:00 기준');
+    const calls = () => server.paths.filter((path) => path.endsWith('/detail-card')).length;
+    const before = calls();
+    fireEvent.click(
+      within(screen.getByTestId('place-sheet')).getByRole('button', { name: '닫기' }),
+    );
+    await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
+    server.nightHours = false;
+    await open();
+    await waitFor(() => expect(calls()).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByText('전날 영업 · 2026-12-19 01:00 기준')).toBeNull());
+  });
+
   it('영업 정보: 저장된 전화가 있으면 카카오를 부르지 않고, 없으면 카카오 전화를 출처와 함께 보인다', async () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
@@ -532,6 +716,25 @@ describe('모바일 여행 상세 지도', () => {
     expect(server.paths.filter((p) => p.endsWith('/kakao-phone'))).toHaveLength(1);
   });
 
+  it('저장한 여행 장소 마커를 누르면 출처가 있는 대표 사진을 보이고 소개에는 중복하지 않는다', async () => {
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    const image = await sheet.findByTestId('place-sheet-introduction-image');
+    expect(image.style.width).toBe('100%');
+    expect(Number.parseFloat(image.style.aspectRatio)).toBeCloseTo(4 / 3);
+    expect(sheet.getByTestId('place-sheet-introduction-license').textContent).toContain('제3유형');
+    expect(sheet.queryByTestId('place-sheet-introduction-overview')).toBeNull();
+    const toggle = sheet.getByTestId('place-sheet-about-toggle');
+    fireEvent.click(toggle);
+    expect(sheet.getAllByTestId('place-sheet-introduction-image')).toHaveLength(1);
+    expect(sheet.getByTestId('place-sheet-introduction-overview')).toBeTruthy();
+    fireEvent.click(sheet.getByTestId('place-sheet-memo-toggle'));
+    expect(sheet.queryByTestId('place-sheet-introduction-image')).toBeNull();
+    fireEvent.click(sheet.getByTestId('place-sheet-memo-toggle'));
+    expect(sheet.getByTestId('place-sheet-introduction-image')).toBeTruthy();
+  });
+
   it('TourAPI 소개가 있는 장소는 고정 항목 뒤(지도 앱 앞)에 소개 항목이 생기고 원본 비율 이미지·출처를 보인다', async () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
@@ -549,6 +752,7 @@ describe('모바일 여행 상세 지도', () => {
       'place-sheet-about-toggle',
       'place-sheet-guide-toggle',
       'place-sheet-maps-toggle',
+      'place-sheet-forecast-toggle',
     ]);
     fireEvent.click(toggle);
     const intro = await within(sheet).findByTestId('place-sheet-introduction');
@@ -651,6 +855,7 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
       'place-sheet-wikipedia-toggle',
       'place-sheet-guide-toggle',
       'place-sheet-maps-toggle',
+      'place-sheet-forecast-toggle',
     ]);
 
     // 소개 항목은 원천 소개 그대로 — 위키백과가 섞이지 않는다.

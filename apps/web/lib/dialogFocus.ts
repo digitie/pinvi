@@ -1,5 +1,6 @@
 'use client';
 
+import { useDialogFocusReturn } from '@kor-travel/ui/dialog-focus-return';
 import { useEffect, useRef, type RefObject } from 'react';
 import { isRestorableFocusTarget } from './focusTarget';
 
@@ -32,9 +33,10 @@ export function useDialogFocus(
 ) {
   const contentRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  return {
-    contentRef,
-    onOpenAutoFocus(event: Event) {
+  const generation = useRef(0);
+  const focus = useDialogFocusReturn({
+    onOpenAutoFocus(event) {
+      generation.current += 1;
       event.preventDefault();
       openerRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -43,25 +45,25 @@ export function useDialogFocus(
       if (initial && panel?.contains(initial)) initial.focus({ preventScroll: true });
       if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
     },
+    finalFocus: () =>
+      isRestorableFocusTarget(openerRef.current) ? openerRef.current : returnFocusRef?.current ?? null,
+  });
+  return {
+    contentRef,
+    onOpenAutoFocus: focus.onOpenAutoFocus,
     onCloseAutoFocus(event: Event) {
-      // controlled 호출부에는 Radix Trigger가 없을 수 있다. 재활성화되는 실제 opener를 우선한다.
-      const restore = () => {
+      focus.onCloseAutoFocus(event);
+      if (event.defaultPrevented || (!openerRef.current && !returnFocusRef)) return;
+      // busy 해제/삭제 후 늦게 활성화되는 대상만 재시도한다. 새 대화상자나 사용자 이동이 우선이다.
+      const closing = generation.current;
+      let frames = 8;
+      const retry = () => {
+        if (generation.current !== closing || document.activeElement !== document.body) return;
         const target = isRestorableFocusTarget(openerRef.current)
           ? openerRef.current
           : returnFocusRef?.current;
-        if (!isRestorableFocusTarget(target)) return false;
-        target.focus({ preventScroll: true });
-        return true;
-      };
-      if (restore()) {
-        event.preventDefault();
-        return;
-      }
-      if (!openerRef.current && !returnFocusRef) return;
-      // busy 해제/삭제 후 폴백 mount는 같은 React commit 다음 프레임에 안정화될 수 있다.
-      let frames = 8;
-      const retry = () => {
-        if (!restore() && --frames > 0) requestAnimationFrame(retry);
+        if (isRestorableFocusTarget(target)) target.focus({ preventScroll: true });
+        else if (--frames > 0) requestAnimationFrame(retry);
       };
       requestAnimationFrame(retry);
     },

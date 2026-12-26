@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -13,18 +14,9 @@ const adminUser = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-  // 포트 12801(API)로 한정 — 12805 페이지 내비게이션을 가로채지 않도록.
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/mcp-tokens',
+    (url) => adminPath(url) === '/admin/mcp-tokens',
     async (route, request) => {
       if (request.method() !== 'GET') return route.fallback();
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });
@@ -37,9 +29,9 @@ test('MCP 토큰 발급 폼이 시각적 라벨을 갖는다(label↔input 연�
   await expect(page.getByRole('heading', { name: 'MCP 토큰' })).toBeVisible();
 
   // FormField/FormSelect가 시각적 라벨을 노출 → getByLabel로 접근 가능.
-  await expect(page.getByLabel('대상 user_id')).toBeVisible();
+  await expect(page.getByLabel('대상 사용자 ID')).toBeVisible();
   await expect(page.getByLabel('토큰 이름')).toBeVisible();
-  await expect(page.getByLabel('만료')).toBeVisible();
+  await expect(page.getByLabel('만료', { exact: true })).toBeVisible();
   await expect(page.getByLabel('발급 사유')).toBeVisible();
   await expect(page.getByLabel('회수 사유')).toBeVisible();
 });
@@ -54,7 +46,7 @@ test('user_id 없이 발급하면 필드 오류 + aria-invalid + 포커스', asy
 
   const userError = page.locator('#admin-mcp-user-error');
   await expect(userError).toBeVisible();
-  await expect(userError).toHaveText(/user_id/);
+  await expect(userError).toHaveText(/대상 사용자 ID/);
   await expect(page.getByTestId('admin-mcp-user')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByTestId('admin-mcp-user')).toBeFocused();
 });

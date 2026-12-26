@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -60,7 +61,7 @@ export function LocationConsentDialog({
       </div>
       {error ? (
         <p role="alert" className="mt-3 rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       ) : null}
     </Dialog>

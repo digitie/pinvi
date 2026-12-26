@@ -727,6 +727,17 @@
           "lon": {
             "title": "Lon",
             "type": "number"
+          },
+          "singleton": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "한 건짜리 집계의 직접 선택용 마커. 여러 건이면 null."
           }
         },
         "required": [
@@ -1423,7 +1434,7 @@
                 "type": "null"
               }
             ],
-            "description": "kor-travel-transport 조회 키(ADR-135 §3) — 원천이 kor-travel-transport인 place(공항 06050000·기차역 06030300·지하철역 06030200·여객선터미널 06060000·고속도로 휴게소 06040101·주유소 06020000)에만 있고 그 밖은 null이다. 소비자는 이 키로 transport의 service export(항공편·주차·역 시간표·운항 시간표 …)를 **직접** 부른다 — Map은 그 상세를 싣지 않는다. 키는 **transport 원래 형식**이다: 공항 `iata_code`(IATA 3자), 역 `lines[].identity_key`(transport rail-stations export `natural_key` 그대로, 구분자 `|` 유지 — Map 자연키의 `::` 형식이 아니다)와 `source`, 항구 `port_key`(`{source}:{port_id}`). 역은 묶인 노선(좌표 있는 transport 행)마다 한 항목이고 `operator_name`·`line_name`으로 시간표를 구분해 표시한다. 고속도로 휴게소(06040101, ADR-136)는 `kind=rest_area`로 transport 휴게소 키 `natural_key`(`name::route::direction` — Map 휴게소 키와 같다), Map 휴게소 **상태** id `state_feature_id`(`GET /v1/service/transport/rest-areas/{id}` — 휴게소 유가·먹거리, 이 응답의 feature_id와 다른 네임스페이스), 0615 표준 코드 `std_rest_code`를 낸다 — 지오 검색 없이 상태 상세로 간다. 주유소(06020000)는 `kind=fuel_station`으로 오피넷 주유소 ID `natural_key`(uni_id)와 Map 주유소 **상태** id `state_feature_id`(`GET /v1/service/transport/fuel-stations/{id}` — 유종별 현재가·편의시설, 이 응답의 feature_id와 다른 네임스페이스)를 낸다. `kind` 판별 union이며 모르는 `kind`는 무시한다. 이 키가 생기기 전 적재된 행은 다음 정기 적재(주유소 매일, 역·항구·휴게소 주 1회, 공항 월 1회)까지 null일 수 있다. ``detail.facility_info``에는 다시 싣지 않는다(이 필드가 정본).",
+            "description": "기존 교통 장소의 원천 식별자(ADR-135·136). 과거 상태 id는 장소 feature_id와 다르며 Map에서 상태를 조회할 수 없다. 저장된 키가 없으면 null이다. 모르는 kind는 무시한다. detail.facility_info에는 중복해서 싣지 않는다.",
             "title": "Transport Ref"
           },
           "updated_at": {
@@ -2233,7 +2244,7 @@
       },
       "FuelStationTransportRef": {
         "additionalProperties": false,
-        "description": "주유소(06020000) — 오피넷 주유소 ID와 Map 주유소 상태 id.\n\nPG 주유소 place의 ``feature_id``(UUID)와 Valkey 주유소 상태의 id(``f_global_p_…``)는 다른\n네임스페이스다. 이 키로 소비자가 지오 검색 없이 주유소 상태 상세\n(``GET /v1/service/transport/fuel-stations/{state_feature_id}`` — 유종별 현재가·\n편의시설)로 간다.",
+        "description": "주유소(06020000) — 오피넷 주유소 ID와 Map 주유소 상태 id.\n\n기존 상태 id는 장소 feature_id와 별개인 이력 식별자다.",
         "properties": {
           "kind": {
             "const": "fuel_station",
@@ -2249,7 +2260,7 @@
             "type": "string"
           },
           "state_feature_id": {
-            "description": "Map 주유소 상태 id — `GET /v1/service/transport/fuel-stations/{id}`의 id. 같은 `natural_key`에서 결정적으로 나온다(PG feature_id와 다르다).",
+            "description": "과거 상태 id. 같은 `natural_key`에서 결정적으로 나온다(PG feature_id와 다르다).",
             "maxLength": 400,
             "minLength": 1,
             "title": "State Feature Id",
@@ -3250,7 +3261,7 @@
       },
       "ProblemDetailError": {
         "additionalProperties": true,
-        "description": "RFC7807 problem 본문 ``errors`` 항목 (필드 단위 오류).\n\n§1.5 산문 계약은 ``{field, message}``를 정의하지만, 검증 실패(422)는 pydantic\n원본 오류(``loc``/``msg``/``type`` 등)를 그대로 싣는다. 두 형태를 모두 허용하도록\n추가 키를 열어 둔다(``extra='allow'``).",
+        "description": "RFC7807 problem 본문 ``errors`` 항목 (필드 단위 오류).\n\n``field``와 ``message``가 규약의 이름이다. 요청 검증 실패(422)는 이전 소비자를 위해\n``loc``/``msg``/``type``도 함께 싣는다(``extra='allow'``).",
         "properties": {
           "field": {
             "anyOf": [
@@ -4239,10 +4250,39 @@
         "title": "PublicMapMarkerLayerResponse",
         "type": "object"
       },
+      "PublicReadinessResponse": {
+        "additionalProperties": false,
+        "description": "``GET /readyz`` 응답. 200과 503의 모양이 같다.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReadinessData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "PublicReadinessResponse",
+        "type": "object"
+      },
       "PublicVersionResponse": {
         "additionalProperties": false,
-        "description": "``GET /version`` 응답.",
+        "description": "``GET /version`` 응답. ``commit``은 앱들이 함께 쓰는 자리이고 ``data.commit``과 같다.",
         "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
           "data": {
             "$ref": "#/components/schemas/VersionData"
           },
@@ -4367,6 +4407,93 @@
         "title": "RailStationLineRef",
         "type": "object"
       },
+      "RailStationPlace": {
+        "additionalProperties": false,
+        "description": "transport 역 키 하나에 대응하는 공개 역 장소.",
+        "properties": {
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "identity_key": {
+            "description": "요청한 transport 역 키(`transport_ref.lines[].identity_key`)",
+            "title": "Identity Key",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity_key",
+          "feature_id",
+          "name",
+          "lon",
+          "lat"
+        ],
+        "title": "RailStationPlace",
+        "type": "object"
+      },
+      "RailStationPlacesData": {
+        "additionalProperties": false,
+        "description": "``GET /features/rail-stations`` data.",
+        "properties": {
+          "items": {
+            "description": "공개 장소를 찾은 키만 담는다. 없는 키는 빠진다. 같은 역의 여러 노선 키는 같은 feature_id다.",
+            "items": {
+              "$ref": "#/components/schemas/RailStationPlace"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RailStationPlacesData",
+        "type": "object"
+      },
+      "RailStationPlacesResponse": {
+        "additionalProperties": false,
+        "description": "``GET /features/rail-stations`` 응답.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RailStationPlacesData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "RailStationPlacesResponse",
+        "type": "object"
+      },
       "RailStationTransportRef": {
         "additionalProperties": false,
         "description": "철도역(06030300 기차역·06030200 지하철역) — 역 Feature 하나에 묶인 노선 전부.",
@@ -4402,9 +4529,32 @@
         "title": "RailStationTransportRef",
         "type": "object"
       },
+      "ReadinessData": {
+        "additionalProperties": false,
+        "properties": {
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "ReadinessData",
+        "type": "object"
+      },
       "RestAreaTransportRef": {
         "additionalProperties": false,
-        "description": "고속도로 휴게소(06040101) — transport 휴게소 키와 Map 휴게소 상태 id(ADR-136).\n\nPG 휴게소 place의 ``feature_id``(UUID)와 Valkey 휴게소 상태의 id(``f_global_p_…``)는 다른\n네임스페이스다. 이 키로 소비자가 지오 검색 없이 휴게소 상태 상세\n(``GET /v1/service/transport/rest-areas/{state_feature_id}`` — 휴게소 유가·먹거리)로 간다.",
+        "description": "고속도로 휴게소(06040101) — transport 휴게소 키와 Map 휴게소 상태 id(ADR-136).\n\n기존 상태 id는 장소 feature_id와 별개인 이력 식별자다.",
         "properties": {
           "kind": {
             "const": "rest_area",
@@ -4420,7 +4570,7 @@
             "type": "string"
           },
           "state_feature_id": {
-            "description": "Map 휴게소 상태 id — `GET /v1/service/transport/rest-areas/{id}`의 id. 같은 `natural_key`에서 결정적으로 나온다(PG feature_id와 다르다).",
+            "description": "과거 상태 id. 같은 `natural_key`에서 결정적으로 나온다(PG feature_id와 다르다).",
             "maxLength": 400,
             "minLength": 1,
             "title": "State Feature Id",
@@ -4485,6 +4635,17 @@
         "additionalProperties": false,
         "description": "``kind=route`` 공개 요약(ADR-128). route가 아니면 응답에 ``route=null``.",
         "properties": {
+          "dataset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Id"
+          },
           "difficulty": {
             "anyOf": [
               {
@@ -4541,6 +4702,17 @@
             ],
             "description": "도착점(본선의 끝). `loop`이면 출발점과 같다. 방향 미정 route는 null."
           },
+          "geometry_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geometry Source"
+          },
           "length_m": {
             "anyOf": [
               {
@@ -4552,6 +4724,39 @@
             ],
             "description": "route 길이(m). 등산 코스는 그린 선 전체의 WGS84 측지 길이(`shape=network`이면 갈래 포함).",
             "title": "Length M"
+          },
+          "mountain_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mountain Name"
+          },
+          "route_idx": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Idx"
+          },
+          "route_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Name"
           },
           "route_type": {
             "description": "`hiking_course`(원천 구간을 이은 등산 코스) · `walking_course`·`cycling_course`(두루누비 걷기·자전거 코스, ADR-130) · `hiking_trail` · `trekking` 등.",
@@ -5001,7 +5206,7 @@
   "paths": {
     "/health": {
       "get": {
-        "description": "liveness — 의존 없이 항상 ``status='ok'`` 200. deep readiness는 후속.",
+        "description": "liveness — 의존 없이 항상 ``status='ok'`` 200. 준비 확인은 ``/readyz``.",
         "operationId": "get_public_health_health_get",
         "responses": {
           "200": {
@@ -5026,6 +5231,48 @@
           }
         },
         "summary": "public liveness probe",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "DB에 연결되고 PostGIS가 있으면 200, 아니면 503. 실패한 까닭은 싣지 않는다.",
+        "operationId": "get_public_readiness_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "준비되지 않음"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "RFC7807 `application/problem+json` 에러 본문. 모든 4xx/5xx는 중앙 예외 핸들러가 동일 형식(`code`/`request_id` 확장 멤버 포함)으로 반환한다 (docs/architecture/rest-api.md §1.5)."
+          }
+        },
+        "summary": "public readiness probe",
         "tags": [
           "public"
         ]
@@ -6647,6 +6894,75 @@
           }
         ],
         "summary": "외부 POI/cache target key 기준 주변 feature 목록",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/v1/features/rail-stations": {
+      "get": {
+        "operationId": "list_rail_stations_by_identity_key_v1_features_rail_stations_get",
+        "parameters": [
+          {
+            "description": "transport 역 키 반복(1~20개).",
+            "in": "query",
+            "name": "identity_key",
+            "required": true,
+            "schema": {
+              "description": "transport 역 키 반복(1~20개).",
+              "items": {
+                "maxLength": 400,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "title": "Identity Key",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RailStationPlacesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "키가 없거나 20개를 넘거나 400자를 넘음"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "RFC7807 `application/problem+json` 에러 본문. 모든 4xx/5xx는 중앙 예외 핸들러가 동일 형식(`code`/`request_id` 확장 멤버 포함)으로 반환한다 (docs/architecture/rest-api.md §1.5)."
+          }
+        },
+        "security": [
+          {
+            "PublicApiKey": []
+          },
+          {
+            "ServiceToken": []
+          }
+        ],
+        "summary": "transport 역 키로 공개 역 장소 찾기",
         "tags": [
           "features"
         ]
@@ -8432,7 +8748,7 @@
     },
     "/version": {
       "get": {
-        "description": "배포 프로그램(admin)/메인 lib 버전 + commit(env ``KOR_TRAVEL_MAP_GIT_COMMIT``).",
+        "description": "배포 프로그램(admin)/메인 lib 버전 + 이미지를 만든 commit.",
         "operationId": "get_public_version_version_get",
         "responses": {
           "200": {

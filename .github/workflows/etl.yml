@@ -1,29 +1,27 @@
 name: etl
 
 on:
-  pull_request:
-    paths:
-      - "apps/etl/**"
-      # ETL 테스트가 이 파일의 Dagster GraphQL 조회를 dagster_graphql 스키마로 검증한다.
-      - "apps/api/app/services/admin_etl.py"
-      - "scripts/validate-image-provenance.sh"
-      - ".dockerignore"
-      - ".github/workflows/aggregate-ci.yml"
-      - ".github/workflows/etl.yml"
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
       - "apps/etl/**"
-      # ETL 테스트가 이 파일의 Dagster GraphQL 조회를 dagster_graphql 스키마로 검증한다.
-      - "apps/api/app/services/admin_etl.py"
+      # ETL 테스트가 운영 콘솔 Dagster 조회(ops_dagster)를 dagster_graphql 스키마로,
+      # 정적 등록부(ops_registry)를 code location 정의로 검증한다.
+      - "apps/api/app/services/ops_dagster.py"
+      - "apps/api/app/services/ops_registry.py"
       - "scripts/validate-image-provenance.sh"
       - ".dockerignore"
       - ".github/workflows/aggregate-ci.yml"
+      - "scripts/ci_scope.py"
       - ".github/workflows/etl.yml"
 
 concurrency:
-  group: etl-${{ github.ref }}
-  cancel-in-progress: true
+  # PR에서는 같은 PR의 이전 run을 취소한다(계정 동시 실행 한도가 찬 시간에 superseded run이 큐를 차지한다).
+  # main push·schedule·dispatch는 run_id로 그룹을 따로 둬 진행 중이든 대기 중이든 취소되지 않는다.
+  group: etl-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   docker-image:
@@ -37,7 +35,7 @@ jobs:
     # 정확히 그렇게 회전 사이클 1회를 태웠고, 그 직후 이 etl 이미지가 같은 자리에서
     # rebuild를 세웠다. 이미지가 서는지는 이미지로만 증명된다.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -65,18 +63,18 @@ jobs:
         working-directory: apps/etl
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: ff120b4dbf9433ae94acddeb7addd4742db3d6fe
+          ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
           path: common-python-policy
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: apps/etl/uv.lock
 
@@ -84,7 +82,7 @@ jobs:
         run: >-
           python -B "$GITHUB_WORKSPACE/common-python-policy/tools/check_versions.py"
           "$GITHUB_WORKSPACE/apps/etl" --repo pinvi --strict-python-application
-          --constraints build-constraints.txt --python-build-tools --python-version 3.12
+          --constraints build-constraints.txt --python-build-tools --python-version 3.14
 
       # 이미지(`apps/etl/Dockerfile`)와 같은 경로로 설치한다 — `uv.lock`에서만.
       # `pip install -e ".[dev]"`는 pyproject 하한만 보고 CI 시점 최신을 받아,
@@ -92,7 +90,7 @@ jobs:
       # `pyproject.toml [tool.uv] required-version`과 같다(테스트로 묶임).
       - name: Install dependencies (from uv.lock)
         run: |
-          python -m pip install pip==26.3 uv==0.11.21 --constraint build-constraints.txt
+          python -m pip install pip==26.3.1 uv==0.14.0 --constraint build-constraints.txt
           uv --no-cache export --locked --extra dev --no-emit-project --no-hashes \
             --format requirements-txt --output-file "$RUNNER_TEMP/requirements.lock.txt"
           pip install --no-deps --build-constraint build-constraints.txt -r "$RUNNER_TEMP/requirements.lock.txt"
@@ -103,4 +101,4 @@ jobs:
         run: ruff check .
 
       - name: Dagster definitions load test
-        run: pytest tests -q
+        run: pytest tests -q -rs

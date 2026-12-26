@@ -1,6 +1,11 @@
 'use client';
 
-import type { RestAreaFood, RestAreaMenuItem } from '@pinvi/schemas';
+import {
+  getRecommendedMenuNames,
+  getUnmatchedMenuNames,
+  type RestAreaFood,
+  type RestAreaMenuItem,
+} from '@pinvi/schemas';
 import { useId } from 'react';
 
 /** 화면에 먼저 보이는 대표·추천 메뉴 수. 나머지는 접어 둔다. */
@@ -17,7 +22,7 @@ const SEASON_LABEL: Record<'summer' | 'winter', string> = { summer: '여름', wi
 const won = new Intl.NumberFormat('ko-KR');
 
 function priceText(price: number | null | undefined): string {
-  return price == null ? '가격 정보 없음' : `${won.format(price)}원`;
+  return price == null || price <= 0 ? '가격 정보 없음' : `${won.format(price)}원`;
 }
 
 /** 수집 시각의 한국 날짜(YYYY-MM-DD) — 화면의 "기준일". */
@@ -87,6 +92,59 @@ function MenuList({
   );
 }
 
+function RecommendationLists({
+  food,
+  headingLevel,
+}: {
+  food: RestAreaFood;
+  headingLevel: 'h3' | 'h4';
+}) {
+  const picksId = useId();
+  const unlistedId = useId();
+  const unlisted = getUnmatchedMenuNames(food);
+  const Subheading = headingLevel === 'h3' ? 'h4' : 'h5';
+  const picks = getRecommendedMenuNames(food);
+  return (
+    <>
+      {picks.length > 0 && (
+        <div className="min-w-0 rounded-sm bg-surface-soft px-3 py-2.5">
+          <Subheading id={picksId} className="text-sm font-semibold text-ink">
+            AI 추천 메뉴
+          </Subheading>
+          <ol
+            aria-labelledby={picksId}
+            className="mt-1.5 list-decimal space-y-1 pl-5 text-sm font-medium leading-6 text-body marker:font-bold marker:text-cta-hover"
+          >
+            {picks.map((name) => (
+              <li key={name} className="pl-1 [overflow-wrap:anywhere]">
+                {name}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {unlisted.length > 0 && (
+        <div className="min-w-0 rounded-sm bg-warning-bg px-3 py-2.5">
+          <Subheading id={unlistedId} className="text-sm font-semibold text-warning-text">
+            AI 추천 · 공식 메뉴 미확인
+          </Subheading>
+          <ul
+            aria-labelledby={unlistedId}
+            className="my-1.5 list-disc space-y-1 pl-5 text-sm font-medium leading-6 text-body marker:text-warning-text"
+          >
+            {unlisted.map((name) => (
+              <li key={name} className="pl-1 [overflow-wrap:anywhere]">
+                {name}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-warning-text">판매 여부는 현장에서 확인해 주세요.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
 export interface RestAreaFoodSectionProps {
   food: RestAreaFood | null | undefined;
   /** 주유소 상세면 true — 어느 휴게소의 먹거리인지 이름을 보인다. */
@@ -128,13 +186,30 @@ export function RestAreaFoodSection({
           </p>
         )}
       </div>
-      {food.featured.length > 0 && (
+      <RecommendationLists food={food} headingLevel={headingLevel} />
+      {food.menus?.length ? (
         <MenuList
-          items={food.featured}
-          testId="rest-area-food-featured"
-          visible={FEATURED_VISIBLE}
-          label={(item) => item.tags.map((tag) => TAG_LABEL[tag]).join('·') || null}
+          items={food.menus}
+          testId="rest-area-food-all"
+          visible={food.menus.length}
+          label={(item) =>
+            [
+              ...item.tags.map((tag) => TAG_LABEL[tag]),
+              ...(item.season === 'summer' || item.season === 'winter'
+                ? [SEASON_LABEL[item.season]]
+                : []),
+            ].join('·') || null
+          }
         />
+      ) : (
+        food.featured.length > 0 && (
+          <MenuList
+            items={food.featured}
+            testId="rest-area-food-featured"
+            visible={FEATURED_VISIBLE}
+            label={(item) => item.tags.map((tag) => TAG_LABEL[tag]).join('·') || null}
+          />
+        )
       )}
       <p className="text-sm text-body" data-testid="rest-area-food-price-range">
         {range && (
@@ -145,7 +220,7 @@ export function RestAreaFoodSection({
         )}
         <span className="text-muted">(메뉴 {food.menu_count}개)</span>
       </p>
-      {food.seasonal.length > 0 && (
+      {!food.menus?.length && food.seasonal.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-muted">계절 메뉴</p>
           <MenuList

@@ -746,7 +746,7 @@ async def _finish_run(
             raise CacheTargetCanaryFailure("final_snapshot_invalid", run.phase) from None
         try:
             remote_count, remote_root = _snapshot_identity(snapshot)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise CacheTargetCanaryFailure("final_snapshot_invalid", run.phase) from None
         if remote_count != snapshot.count or remote_root.hex() != snapshot.merkle_root:
             raise CacheTargetCanaryFailure("remote_snapshot_merkle_mismatch", run.phase)

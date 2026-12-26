@@ -59,7 +59,7 @@
 cd /mnt/f/dev/pinvi-claude                            # Linux git/source-of-truth worktree
 sudo apt install -y libgdal-dev gdal-bin libpq-dev          # 시스템 의존성
 
-# 백엔드 — uv 0.11.21로 uv.lock에서만 설치 (CI·이미지와 같은 버전)
+# 백엔드 — uv 0.14.0로 uv.lock에서만 설치 (CI·이미지와 같은 버전)
 (cd apps/api && uv sync --locked --extra dev)
 
 # 프론트
@@ -277,7 +277,7 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 4. `docs/agent-guide.md` — 기록·ADR·PR 워크플로
 5. `docs/sprints/README.md` — Sprint 1~N 계획
 6. `docs/resume.md` — 현재 상태와 다음 한 작업
-7. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+7. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 ../kor-travel-common/tools/fragments.py --root . print journal`,
    머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 8. `README.md` — 저장소 정체성과 문서 지도
 9. 관련 ADR (`docs/decisions.md`)

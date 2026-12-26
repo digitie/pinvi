@@ -161,46 +161,48 @@ class _FakeOpsClient:
             "meta": {"page": {"next_cursor": "report-next"}},
         }
 
-    async def list_system_logs(self, **kwargs: Any) -> dict[str, Any]:
+    async def relay_ops_logs(self, **kwargs: Any) -> dict[str, Any]:
         self.system_log_kwargs = kwargs
-        request_id = kwargs.get("request_id", "req-1")
         return {
             "data": {
                 "items": [
                     {
                         "log_id": "log-1",
-                        "level": "error",
-                        "source": "api",
+                        "source": "system",
+                        "level": "ERROR",
+                        "at": "2026-06-12T00:00:00+09:00",
+                        "app": "map",
+                        "logger": "kortravelmap.api",
                         "event": "provider.timeout",
                         "message": "provider timeout",
                         "detail": {"provider": "kma"},
-                        "request_id": request_id,
-                        "created_at": "2026-06-12T00:00:00+09:00",
+                        "request_id": kwargs.get("request_id") or "req-1",
+                        # Map이 더 새 common이면 모르는 필드가 올 수 있다 — 중계는 버린다.
+                        "future_field": 1,
                     }
                 ]
             },
-            "meta": {"page": {"next_cursor": "log-next"}},
+            "meta": {"page": {"page_size": 50, "next_cursor": "log-next"}},
         }
 
-    async def list_ops_api_call_logs(self, **kwargs: Any) -> dict[str, Any]:
+    async def relay_ops_inbound(self, **kwargs: Any) -> dict[str, Any]:
         self.api_log_kwargs = kwargs
-        request_id = kwargs.get("request_id", "req-1")
         return {
             "data": {
                 "items": [
                     {
-                        "log_id": "api-1",
+                        "request_log_id": "api-1",
+                        "request_id": kwargs.get("request_id") or "req-1",
+                        "at": "2026-06-12T00:00:00+09:00",
                         "method": "GET",
-                        "path": "/v1/features",
-                        "status_code": 503,
+                        "route": "/v1/features",
+                        "status": 503,
                         "duration_ms": 1200,
-                        "request_id": request_id,
                         "error_code": "UPSTREAM_TIMEOUT",
-                        "created_at": "2026-06-12T00:00:00+09:00",
                     }
                 ]
             },
-            "meta": {"page": {"next_cursor": "api-next"}},
+            "meta": {"page": {"page_size": 50, "next_cursor": None}},
         }
 
 
@@ -363,7 +365,13 @@ async def test_admin_integrity_routes_proxy_issues_and_reports(
     assert fake.issue_kwargs["status_filter"] == "open"
     assert fake.issue_kwargs["severity"] == "error"
     assert fake.issue_kwargs["provider"] == "kma"
-    assert fake.report_kwargs == {"severity_max": "WARN", "page_size": 50, "cursor": None}
+    assert fake.report_kwargs == {
+        "severity_max": "WARN",
+        "page_size": 50,
+        "cursor": None,
+        "sort": None,
+        "order": "asc",
+    }
 
 
 async def test_admin_integrity_pinvi_app_source_lists_known_violations(
@@ -911,11 +919,12 @@ async def test_admin_integrity_pinvi_app_issue_action_is_read_only(
     assert fake.issue_action_args is None
 
 
-async def test_admin_debug_logs_routes_proxy_system_and_api_logs(
+async def test_admin_ops_map_relays_common_logs_and_inbound(
     client: Any,
     session_factory: Any,
     auth_cookies: Any,
 ) -> None:
+    """`{ops}/map/*`는 Map 공용 `{ops}` 응답을 공용 모양 그대로 중계한다(common ops-console-parity §2.5)."""
     admin_id = await _create_user(
         session_factory, email="admin-debug@example.com", roles=["user", "operator"]
     )
@@ -924,41 +933,117 @@ async def test_admin_debug_logs_routes_proxy_system_and_api_logs(
     try:
         system_logs = await client.get(
             "/admin/ops/map/logs",
-            params={"level": "error", "source": "api", "q": "timeout", "request_id": "req-1"},
+            params={"min_level": "ERROR", "q": "kortravelmap.api", "request_id": "req-1"},
             cookies=auth_cookies(str(admin_id)),
         )
+        first_kwargs = dict(fake.system_log_kwargs or {})
         api_logs = await client.get(
             "/admin/ops/map/calls/inbound",
             params={
-                "method": "GET",
+                "method": "get",
                 "min_status": "500",
-                "path": "/v1/features",
+                "route": "/v1/features",
                 "request_id": "req-1",
             },
             cookies=auth_cookies(str(admin_id)),
         )
-        live_status = await client.get(
-            "/admin/debug/logs/stream/status",
+        retired = await client.get(
+            "/admin/ops/map/logs",
+            params={"source": "api", "level": "error"},
             cookies=auth_cookies(str(admin_id)),
         )
     finally:
         _clear()
 
     assert system_logs.status_code == 200, system_logs.text
+    log = system_logs.json()["data"]["items"][0]
+    assert log["log_id"] == "log-1"
+    assert log["logger"] == "kortravelmap.api"
+    assert "future_field" not in log
+    assert system_logs.json()["meta"]["page"]["next_cursor"] == "log-next"
+    assert first_kwargs == {
+        "min_level": "ERROR",
+        "q": "kortravelmap.api",
+        "request_id": "req-1",
+        "page_size": 50,
+        "cursor": None,
+    }
     assert api_logs.status_code == 200, api_logs.text
-    assert live_status.status_code == 404
-    assert system_logs.json()["data"]["items"][0]["log_id"] == "log-1"
-    assert api_logs.json()["data"]["items"][0]["status_code"] == 503
-    assert fake.system_log_kwargs is not None
-    assert fake.system_log_kwargs["level"] == "error"
-    assert fake.system_log_kwargs["source"] == "api"
-    assert fake.system_log_kwargs["q"] == "timeout"
-    assert fake.system_log_kwargs["request_id"] == "req-1"
+    assert api_logs.json()["data"]["items"][0]["status"] == 503
+    assert api_logs.json()["meta"]["page"]["next_cursor"] is None
     assert fake.api_log_kwargs is not None
     assert fake.api_log_kwargs["method"] == "GET"
     assert fake.api_log_kwargs["min_status"] == 500
-    assert fake.api_log_kwargs["path"] == "/v1/features"
-    assert fake.api_log_kwargs["request_id"] == "req-1"
+    assert fake.api_log_kwargs["route"] == "/v1/features"
+    # 옛 정확 필터(source=logger·level)는 받지 않는다 — logger는 `q`가 덮는다.
+    assert retired.status_code == 200
+    assert fake.system_log_kwargs["q"] is None
+
+
+@pytest.mark.parametrize("role", ["admin", "operator"])
+async def test_admin_ops_map_relay_follows_the_action_record_rule(
+    client: Any, session_factory: Any, auth_cookies: Any, role: str
+) -> None:
+    """Map이 계정을 그대로 주더라도 운영자에게는 다른 계정이 보이지 않는다."""
+    viewer = await _create_user(
+        session_factory, email=f"map-relay-{role}@example.com", roles=["user", role]
+    )
+
+    class NamingClient(_FakeOpsClient):
+        async def relay_ops_logs(self, **kwargs: Any) -> dict[str, Any]:
+            payload = await super().relay_ops_logs(**kwargs)
+            payload["data"]["items"][0] |= {"actor": "map-account", "detail": {"user_id": "u-1"}}
+            return payload
+
+        async def relay_ops_inbound(self, **kwargs: Any) -> dict[str, Any]:
+            payload = await super().relay_ops_inbound(**kwargs)
+            payload["data"]["items"][0]["actor"] = "map-account"
+            return payload
+
+    _override(NamingClient())
+    try:
+        cookies = auth_cookies(str(viewer))
+        logs = await client.get("/admin/ops/map/logs", cookies=cookies)
+        inbound = await client.get("/admin/ops/map/calls/inbound", cookies=cookies)
+    finally:
+        _clear()
+    log, request = (r.json()["data"]["items"][0] for r in (logs, inbound))
+    shown = role == "admin"
+    assert (log["actor"], request["actor"]) == (("map-account",) * 2 if shown else (None, None))
+    assert (log["detail"]["user_id"] == "u-1") is shown
+
+
+async def test_admin_ops_map_relay_failures_are_problem_json(
+    client: Any,
+    session_factory: Any,
+    auth_cookies: Any,
+) -> None:
+    operator_id = await _create_user(
+        session_factory, email="map-relay-fail@example.com", roles=["user", "operator"]
+    )
+    user_id = await _create_user(session_factory, email="map-relay-user@example.com")
+
+    class DownClient(_FakeOpsClient):
+        async def relay_ops_logs(self, **kwargs: Any) -> dict[str, Any]:
+            raise KorTravelMapUnavailable("Map 관리자 인증을 확인할 수 없습니다.")
+
+        async def relay_ops_inbound(self, **kwargs: Any) -> dict[str, Any]:
+            return {"data": {"items": [{"request_log_id": "x"}]}, "meta": {}}
+
+    _override(DownClient())
+    try:
+        down = await client.get("/admin/ops/map/logs", cookies=auth_cookies(str(operator_id)))
+        malformed = await client.get(
+            "/admin/ops/map/calls/inbound", cookies=auth_cookies(str(operator_id))
+        )
+        hidden = await client.get("/admin/ops/map/logs", cookies=auth_cookies(str(user_id)))
+    finally:
+        _clear()
+    for response in (down, malformed):
+        assert response.status_code == 503, response.text
+        assert response.headers["content-type"].startswith("application/problem+json")
+        assert response.json()["code"] == "SOURCE_UNAVAILABLE"
+    assert hidden.status_code == 404
 
 
 async def test_legacy_debug_request_route_is_retired(
@@ -1040,3 +1125,41 @@ async def test_dedup_verdict_key_is_bound_to_actor_target_and_input(
     assert keys[0] == keys[1]
     assert len(set(keys)) == 4
     assert all(uuid.UUID(key).version == 5 for key in keys)
+
+
+async def test_map_lists_pass_the_chosen_sort_and_reject_unknown_names(
+    client: Any, session_factory: Any, auth_cookies: Any
+) -> None:
+    admin_id = await _create_user(
+        session_factory, email="map-sort@pinvi.test", roles=["user", "admin"]
+    )
+    cookies = auth_cookies(str(admin_id))
+    fake = _FakeOpsClient()
+    _override(fake)
+    try:
+        for path, sort, attribute in (
+            ("/admin/dedup-review", "distance_m", "dedup_kwargs"),
+            ("/admin/integrity/issues", "severity", "issue_kwargs"),
+            ("/admin/integrity/reports", "case_count", "report_kwargs"),
+        ):
+            for query, expected in (
+                ({"sort": sort, "order": "desc"}, (sort, "desc")),
+                ({"sort": sort}, (sort, "asc")),
+            ):
+                response = await client.get(path, params=query, cookies=cookies)
+                assert response.status_code == 200, response.text
+                sent = getattr(fake, attribute)
+                assert (sent["sort"], sent["order"]) == expected
+            for bad in ({"sort": "payload"}, {"sort": sort, "order": "up"}):
+                response = await client.get(path, params=bad, cookies=cookies)
+                assert response.status_code == 422, (path, bad)
+
+        response = await client.get(
+            "/admin/integrity/issues",
+            params={"sort": "severity", "cursor": "pinvi-integrity:e30"},
+            cookies=cookies,
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "INVALID_CURSOR"
+    finally:
+        _clear()

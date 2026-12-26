@@ -1,15 +1,19 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
-import { ApiError, userApi } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { userApi } from '@pinvi/api-client';
 import type { DsrRequestRecord, DsrRequestType } from '@pinvi/schemas';
 import { ClipboardCheck, Loader2, RefreshCw, Send, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 const REQUEST_TYPE_OPTIONS: { value: DsrRequestType; label: string }[] = [
   { value: 'access', label: '열람' },
@@ -17,6 +21,19 @@ const REQUEST_TYPE_OPTIONS: { value: DsrRequestType; label: string }[] = [
   { value: 'delete', label: '삭제' },
   { value: 'suspend', label: '처리정지' },
 ];
+
+const REQUEST_TYPE_LABEL = Object.fromEntries(
+  REQUEST_TYPE_OPTIONS.map(({ value, label }) => [value, label]),
+) as Record<DsrRequestType, string>;
+
+const STATUS_LABEL: Record<DsrRequestRecord['status'], string> = {
+  received: '접수',
+  identity_check: '본인 확인 중',
+  processing: '처리 중',
+  completed: '완료',
+  rejected: '거절',
+  withdrawn: '철회',
+};
 
 const OPEN_STATUSES = new Set(['received', 'identity_check', 'processing']);
 
@@ -52,7 +69,7 @@ function formatDateTime(value: string | null | undefined) {
 }
 
 export default function DsrSettingsPage() {
-  const [requests, setRequests] = useState<DsrRequestRecord[]>([]);
+  const [requests, setRequests] = useState<DsrRequestRecord[] | null>(null);
   const [requestType, setRequestType] = useState<DsrRequestType>('access');
   const [summary, setSummary] = useState('');
   const [scope, setScope] = useState('profile');
@@ -61,17 +78,20 @@ export default function DsrSettingsPage() {
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [pendingWithdraw, setPendingWithdraw] = useState<string | null>(null);
+  const [pendingWithdraw, setPendingWithdraw] = useState<DsrRequestRecord | null>(null);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const result = await userApi(apiClient).listDsrRequests(100);
       setRequests(result.items);
-      setError(null);
+      setLoadError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'DSR 요청을 불러오지 못했습니다.');
+      setLoadError(publicErrorText(err, 'DSR 요청을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -104,39 +124,40 @@ export default function DsrSettingsPage() {
       setLoading(true);
       await load();
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : err instanceof Error ? err.message : '접수 실패',
-      );
+      setError(publicErrorText(err, err instanceof Error ? err.message : '접수 실패'));
     } finally {
       setSaving(false);
     }
   };
 
-  const onWithdraw = useCallback(
-    async (requestId: string) => {
-      setPendingWithdraw(requestId);
-      setNotice(null);
-      setError(null);
-      try {
-        await userApi(apiClient).withdrawDsrRequest(requestId, {
-          reason: '사용자 self-service 철회',
-        });
-        setNotice(`${requestId} 요청을 철회했습니다.`);
-        setLoading(true);
-        await load();
-      } catch (err) {
-        setError(err instanceof ApiError ? err.message : '철회 실패');
-      } finally {
-        setPendingWithdraw(null);
-      }
-    },
-    [load],
-  );
+  const onWithdraw = async () => {
+    if (!pendingWithdraw) return;
+    const requestId = pendingWithdraw.request_id;
+    setWithdrawing(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await userApi(apiClient).withdrawDsrRequest(requestId, {
+        reason: '사용자 self-service 철회',
+      });
+      setNotice(`${requestId} 요청을 철회했습니다.`);
+      await load();
+    } catch (err) {
+      setError(publicErrorText(err, '철회 실패'));
+    } finally {
+      setWithdrawing(false);
+      setPendingWithdraw(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-ink">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="flex items-center gap-2 text-2xl font-bold text-ink outline-hidden"
+        >
           <ClipboardCheck className="h-6 w-6 text-primary" aria-hidden="true" />
           개인정보 요청
         </h1>
@@ -147,7 +168,7 @@ export default function DsrSettingsPage() {
       )}
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
+          <ErrorText>{error}</ErrorText>
         </p>
       )}
 
@@ -217,7 +238,7 @@ export default function DsrSettingsPage() {
           </div>
           <button
             type="submit"
-            disabled={saving}
+            {...pendingProps(saving)}
             className={buttonClassName({ className: 'lg:col-start-2 lg:justify-self-start' })}
             data-testid="settings-dsr-submit"
           >
@@ -239,8 +260,8 @@ export default function DsrSettingsPage() {
               setLoading(true);
               void load();
             }}
-            disabled={loading}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            {...pendingProps(loading)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -252,6 +273,8 @@ export default function DsrSettingsPage() {
         </div>
         <SettingsList
           items={requests}
+          loadError={loadError}
+          onRetry={load}
           loading={loading}
           aria-label="DSR 요청 목록"
           rowKey={(row) => row.request_id}
@@ -262,7 +285,7 @@ export default function DsrSettingsPage() {
               <p className="text-base font-semibold text-ink">{row.request_summary}</p>
               <p className="mt-1 font-mono text-xs text-muted">{row.request_id}</p>
               <p className="mt-1 text-sm text-muted">
-                {row.request_type} · {row.status} · 마감{' '}
+                {REQUEST_TYPE_LABEL[row.request_type]} · {STATUS_LABEL[row.status]} · 마감{' '}
                 <span className={row.response_overdue ? 'text-error-text' : undefined}>
                   {formatDateTime(row.due_at)}
                 </span>
@@ -280,20 +303,32 @@ export default function DsrSettingsPage() {
                 type="button"
                 title="철회"
                 aria-label={`${row.request_id} 요청 철회`}
-                disabled={pendingWithdraw === row.request_id}
-                onClick={() => void onWithdraw(row.request_id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                onClick={() => setPendingWithdraw(row)}
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text"
               >
-                {pendingWithdraw === row.request_id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <XCircle className="h-4 w-4" aria-hidden="true" />
-                )}
+                <XCircle className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null
           }
         />
       </SettingsSection>
+
+      <ConfirmDialog
+        open={pendingWithdraw != null}
+        tone="danger"
+        title="이 요청을 철회할까요?"
+        description="철회하면 되돌릴 수 없습니다. 필요하면 새로 요청할 수 있습니다."
+        confirmLabel="철회"
+        busy={withdrawing}
+        onConfirm={() => void onWithdraw()}
+        onCancel={() => setPendingWithdraw(null)}
+        returnFocusRef={headingRef}
+        testId="settings-dsr-withdraw"
+      >
+        <p className="rounded-sm bg-surface-soft px-3 py-2 wrap-anywhere">
+          {pendingWithdraw?.request_summary}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

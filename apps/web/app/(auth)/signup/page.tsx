@@ -1,5 +1,7 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -101,7 +103,7 @@ function ConsentRow({
           href={`/legal/${item.legalSlug}`}
           target="_blank"
           rel="noopener"
-          className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm px-1 text-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+          className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm px-1 text-sm text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
           aria-label={`${item.label} 전문 보기(새 창)`}
         >
           전문
@@ -182,7 +184,7 @@ export default function SignupPage() {
         if (err.code === 'EMAIL_ALREADY_USED') {
           setError('이미 가입된 이메일입니다.');
         } else {
-          setError(err.message);
+          setError(publicErrorText(err, err.message));
         }
       } else {
         setError('알 수 없는 오류가 발생했습니다.');
@@ -283,7 +285,7 @@ export default function SignupPage() {
 
         {error && (
           <p className="text-sm text-error-text" role="alert" data-testid="signup-error">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
 
@@ -310,7 +312,7 @@ export default function SignupPage() {
         이미 계정이 있으신가요?{' '}
         <Link
           href="/login"
-          className="focus-ring rounded-sm font-medium text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+          className="focus-ring rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
         >
           로그인
         </Link>

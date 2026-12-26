@@ -6,25 +6,42 @@ import {
   type ClusterPoint,
   type ClusterPointFeature,
 } from '@/components/map/vworldPrimitives';
+import { MAP_MARKERS, clusterCountLabel } from '@kor-travel/ui/map-markers';
+import { MapClusterBubble } from '@kor-travel/ui/map-presentation';
+import { isRestAreaCategory, resolveMarkerStyle } from '@pinvi/domain';
+import { PlaceMarkerDot } from '@/components/map/CirclePlaceMarker';
+import { MakiIcon } from '@/components/map/MakiIcon';
+import { CLUSTER_COLOR, sumServerClusterLeaves } from '@/lib/exploreMapPoints';
 import {
-  CLUSTER_COLOR,
-  clusterBubbleFontSize,
-  clusterBubbleText,
-  clusterCountLabel,
-  SERVER_CLUSTER_BUBBLE_SIZE,
-  SERVER_CLUSTER_MERGE_MAX_ZOOM,
-  SERVER_CLUSTER_MERGE_RADIUS,
-  sumServerClusterLeaves,
-} from '@/lib/exploreMapPoints';
-import { MARKER_Z_CLIENT_CLUSTER, serverClusterZIndex } from '@/lib/markerStacking';
+  EXPLORE_ICON_SIZE,
+  EXPLORE_MARKER_SIZE,
+  MARKER_Z_CLIENT_CLUSTER,
+  serverClusterZIndex,
+} from '@/lib/markerStacking';
+
+/** Map이 고속도로 휴게소에 주는 색·아이콘·분류 — 휴게소 마커와 같은 그림이 나온다. */
+const REST_AREA_STYLE = resolveMarkerStyle({
+  upstreamColor: 'P-06',
+  upstreamIcon: 'fast-food',
+  upstreamCategory: '06040101',
+});
+
+type ClusterLeaf = { readonly properties?: unknown };
+
+/** 묶음의 잎(지도 point)이 모두 조건에 맞는가. */
+function everyLeaf<T>(leaves: readonly ClusterLeaf[], test: (point: Partial<T>) => boolean) {
+  return leaves.length > 0 && leaves.every((leaf) => test((leaf.properties ?? {}) as Partial<T>));
+}
 
 /** 묶음 거품 확대 요청 — 자리와 (화면에서 합친 거품이면) 합침이 풀리는 줌. 호출부가 `notifyUserMove` 뒤 `clusterFlyZoom`으로 옮긴다. */
 export type ClusterZoomHandler = (lngLat: [number, number], expansionZoom: number | null) => void;
 
-/** 서버·클라이언트 묶음 거품이 같이 쓰는 원(지름 44px, 개수 글자는 원 안). */
+/** 서버·클라이언트 묶음 거품이 같이 쓰는 원(지름 44px, 개수 글자는 원 안). 휴게소만 모였으면 휴게소 아이콘이다. */
 function ClusterCircle({
   lngLat,
   count,
+  unit,
+  restArea = false,
   zIndex,
   className,
   isCluster,
@@ -32,43 +49,52 @@ function ClusterCircle({
 }: {
   lngLat: [number, number];
   count: number;
+  unit?: '곳' | '건';
+  restArea?: boolean;
   zIndex: number;
   className?: string;
   isCluster?: boolean;
   onClick: () => void;
 }) {
-  const text = clusterBubbleText(count);
   return (
     <Marker
       lngLat={lngLat}
       zIndex={zIndex}
-      ariaLabel={`${clusterCountLabel(count)} 묶음 — 눌러 확대`}
+      ariaLabel={
+        restArea
+          ? `휴게소 ${clusterCountLabel(count)} — 눌러 확대`
+          : `${clusterCountLabel(count, unit)} 묶음 — 눌러 확대`
+      }
       className={className}
       isCluster={isCluster}
       onClick={onClick}
     >
-      <div
-        data-feature-count={count}
-        style={{
-          width: SERVER_CLUSTER_BUBBLE_SIZE,
-          height: SERVER_CLUSTER_BUBBLE_SIZE,
-          borderRadius: '50%',
-          // 흰 글자와 대비 ≈ 10.5:1(WCAG AA 4.5:1 이상).
-          backgroundColor: CLUSTER_COLOR,
-          color: '#fff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: clusterBubbleFontSize(text),
-          fontWeight: 700,
-          letterSpacing: '-0.02em',
-          whiteSpace: 'nowrap',
-          boxShadow: '0 0 0 3px rgba(255,255,255,0.85), 0 2px 4px rgba(0,0,0,0.35)',
-          cursor: 'pointer',
-        }}
-      >
-        {text}
-      </div>
+      {restArea ? (
+        // 그림은 휴게소 마커 크기, 누르는 자리는 개수 거품과 같은 44px이다.
+        <span
+          className="flex cursor-pointer items-center justify-center"
+          style={{ width: MAP_MARKERS.clusterSize, height: MAP_MARKERS.clusterSize }}
+          data-testid="rest-area-cluster"
+        >
+          <PlaceMarkerDot
+            color={REST_AREA_STYLE.hex}
+            size={EXPLORE_MARKER_SIZE}
+            icon={<MakiIcon icon={REST_AREA_STYLE.icon} size={EXPLORE_ICON_SIZE} />}
+          />
+        </span>
+      ) : (
+        <MapClusterBubble
+          count={count}
+          unit={unit}
+          decorative
+          style={{
+            backgroundColor: CLUSTER_COLOR,
+            color: '#fff',
+            boxShadow: '0 0 0 3px rgba(255,255,255,0.85), 0 2px 4px rgba(0,0,0,0.35)',
+            cursor: 'pointer',
+          }}
+        />
+      )}
     </Marker>
   );
 }
@@ -76,10 +102,10 @@ function ClusterCircle({
 /**
  * Map 서버 묶음(시도·시군구·읍면동 단위 개수) 거품 — 탐색 지도와 여행 지도가 같이 쓴다.
  *
- * 좌표 **가운데**에 놓는 지름 `SERVER_CLUSTER_BUBBLE_SIZE`(44px — 휴대폰 터치 목표) 원이고 개수("N곳", 큰 수는
+ * 좌표 **가운데**에 놓는 지름 `MAP_MARKERS.clusterSize`(44px — 휴대폰 터치 목표) 원이고 개수("N곳", 큰 수는
  * `clusterBubbleText`로 줄임)는 원 안에 **늘 보인다**(휴대폰엔 hover가 없다, #857). 예전 핀+아래 라벨은 세로로 ~84px을 차지해
  * 세로 이웃이 겹쳤다(#859 P3) — 가운데 원은 모든 방향으로 지름 하나라 겹침을 크게 줄인다(완전히 없애지는 못한다 — 합칠 때
- * 가중 중심으로 옮겨진 거품이 이웃에 반경보다 가까워질 수 있다, `SERVER_CLUSTER_BUBBLE_SIZE` 설명).
+ * 가중 중심으로 옮겨진 거품이 이웃에 반경보다 가까워질 수 있다, `MAP_MARKERS.clusterSize` 설명).
  * 정확한 개수는 화면 읽기 이름("N곳 묶음 — 눌러 확대")과 `data-feature-count`에 있다. 쌓임은 개수 순(`serverClusterZIndex`,
  * 0~99) — 모든 보통 마커(`MARKER_Z_BASE`) 아래라 일정 핀·날씨·교통·장소 마커·내 위치를 덮지 않는다.
  * `pinvi-server-cluster-bubble` 클래스로 클라이언트 묶음 거품과 구별한다(live 검사).
@@ -87,16 +113,20 @@ function ClusterCircle({
 export function ServerClusterBubble({
   lngLat,
   count,
+  restArea = false,
   onClick,
 }: {
   lngLat: [number, number];
   count: number;
+  /** 휴게소만 모인 묶음 — 개수 대신 휴게소 아이콘으로 그린다. */
+  restArea?: boolean;
   onClick: () => void;
 }) {
   return (
     <ClusterCircle
       lngLat={lngLat}
       count={count}
+      restArea={restArea}
       zIndex={serverClusterZIndex(count)}
       className="pinvi-server-cluster-bubble"
       onClick={onClick}
@@ -117,12 +147,17 @@ export function ServerClusterBubble({
 export function ClientClusterBubble({
   cluster,
   count,
+  unit,
   index,
   onZoomInto,
 }: {
   cluster: ClusterPointFeature;
   count: number;
-  index: { getClusterExpansionZoom: (clusterId: number) => number };
+  unit?: '곳' | '건';
+  index: {
+    getClusterExpansionZoom: (clusterId: number) => number;
+    getLeaves: (clusterId: number, limit?: number) => readonly ClusterLeaf[];
+  };
   onZoomInto: ClusterZoomHandler;
 }) {
   const id = cluster.properties.cluster_id;
@@ -132,6 +167,10 @@ export function ClientClusterBubble({
     <ClusterCircle
       lngLat={lngLat}
       count={count}
+      unit={unit}
+      restArea={everyLeaf<{ category: string | null }>(index.getLeaves(id, Infinity), (point) =>
+        isRestAreaCategory(point.category),
+      )}
       zIndex={MARKER_Z_CLIENT_CLUSTER}
       isCluster
       onClick={() => onZoomInto(lngLat, index.getClusterExpansionZoom(id))}
@@ -144,6 +183,7 @@ export type ServerClusterBubblePoint = ClusterPoint & {
   id: string;
   lngLat: [number, number];
   count: number;
+  restArea?: boolean;
 };
 
 /**
@@ -169,8 +209,8 @@ export function ServerClusterBubbleLayer({
   return (
     <ClusterLayer
       points={clusters}
-      radius={SERVER_CLUSTER_MERGE_RADIUS}
-      maxZoom={SERVER_CLUSTER_MERGE_MAX_ZOOM}
+      radius={MAP_MARKERS.clusterRadius}
+      maxZoom={MAP_MARKERS.clusterMaxZoom}
       renderMarker={(point) => {
         const cluster = point as ServerClusterBubblePoint;
         return (
@@ -178,6 +218,7 @@ export function ServerClusterBubbleLayer({
             key={cluster.id}
             lngLat={cluster.lngLat}
             count={cluster.count}
+            restArea={cluster.restArea}
             onClick={() => onZoomInto(cluster.lngLat, null)}
           />
         );
@@ -185,11 +226,18 @@ export function ServerClusterBubbleLayer({
       renderCluster={(merged, _pointCount, index) => {
         const id = merged.properties.cluster_id;
         if (id == null) return null;
+        const leaves = index.getLeaves(id, Infinity);
+        const count = sumServerClusterLeaves(leaves);
+        if (!count) return null;
         const lngLat = merged.geometry.coordinates;
         return (
           <ServerClusterBubble
             lngLat={lngLat}
-            count={sumServerClusterLeaves(index.getLeaves(id, Infinity))}
+            count={count}
+            restArea={everyLeaf<ServerClusterBubblePoint>(
+              leaves,
+              (point) => point.restArea === true,
+            )}
             onClick={() => onZoomInto(lngLat, index.getClusterExpansionZoom(id))}
           />
         );

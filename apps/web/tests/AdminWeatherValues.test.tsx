@@ -5,7 +5,10 @@ import { AdminFeatureWeatherValuesResponseSchema } from '@pinvi/schemas';
 import { FeatureDetailSubpage } from '@/app/(admin)/admin/features/[feature_id]/FeatureDetailSubpage';
 
 const state = vi.hoisted(() => ({ query: {} as Record<string, unknown> }));
-vi.mock('next/navigation', () => ({ useParams: () => ({ feature_id: 'fixture-weather' }) }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('lat=37.5&lon=127'),
+  useParams: () => ({ feature_id: 'fixture-weather' }),
+}));
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => state.query }));
 
 beforeEach(() => {
@@ -88,7 +91,7 @@ it('정규화 키·시각·null dataset이 같아도 다른 provider의 행·값
     expect(screen.getByText('openweathermap')).toBeVisible();
   };
   check();
-  fireEvent.click(screen.getByRole('button', { name: /metric/ }));
+  fireEvent.click(screen.getByRole('button', { name: /항목/ }));
   check();
   state.query.data = { ...data, items: [...data.items].reverse() };
   view.rerender(<FeatureDetailSubpage tab="weather-values" />);

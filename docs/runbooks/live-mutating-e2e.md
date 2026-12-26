@@ -92,7 +92,7 @@ Backup staging mutating:
 export PINVI_BACKUP_LIVE_MUTATING_E2E=1
 export PINVI_BACKUP_LIVE_STAGING=1
 export PINVI_LIVE_WEB_URL="https://pinvi.example.com"
-export PINVI_BACKUP_LIVE_EMAIL="<staging admin email>"
+export PINVI_BACKUP_LIVE_USERNAME="<시험 서버 관리자 아이디>"
 export PINVI_BACKUP_LIVE_PASSWORD="<staging admin password>"
 ```
 
@@ -119,7 +119,7 @@ runner가 사용할 Playwright image를 고정한다. image는 공식 registry�
 cd ~/pinvi
 : "${PINVI_LIVE_EXPECTED_REVISION:?export the trusted release-candidate full SHA before running live UI}"
 export PINVI_LIVE_EXPECTED_REVISION
-export PINVI_PLAYWRIGHT_RUNNER_IMAGE="${PINVI_PLAYWRIGHT_RUNNER_IMAGE:-mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe}"
+export PINVI_PLAYWRIGHT_RUNNER_IMAGE="${PINVI_PLAYWRIGHT_RUNNER_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199}"
 ```
 
 ```bash
@@ -282,7 +282,7 @@ npm run test:e2e:live-mutating:list
 PINVI_BACKUP_LIVE_MUTATING_E2E=1 \
 PINVI_BACKUP_LIVE_STAGING=1 \
 PINVI_LIVE_WEB_URL=http://127.0.0.1:12805 \
-PINVI_BACKUP_LIVE_EMAIL="$PINVI_BACKUP_LIVE_EMAIL" \
+PINVI_BACKUP_LIVE_USERNAME="$PINVI_BACKUP_LIVE_USERNAME" \
 PINVI_BACKUP_LIVE_PASSWORD="$PINVI_BACKUP_LIVE_PASSWORD" \
 scripts/n150-playwright-runner.sh -- npm -w @pinvi/web run test:e2e:live-mutating -- admin-backup-live-mutating.live.ts --workers=1
 ```

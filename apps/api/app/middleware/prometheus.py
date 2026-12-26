@@ -12,15 +12,16 @@ from functools import lru_cache
 from typing import Final, cast
 
 from fastapi import HTTPException, Request
+from kortravelcommon.pool_status import read_pool_status
 from kortravelcommon.prometheus_http import HttpObservation, instrument_http, metric_route
 from kortravelcommon.prometheus_multiprocess import SingleFlightRegistry, SingleFlightTimeout
+from kortravelcommon.web.metrics_auth import bearer_metrics_dependency
+from kortravelcommon.web.metrics_response import metrics_response
 from prometheus_client import (
-    CONTENT_TYPE_LATEST,
     CollectorRegistry,
     Counter,
     Gauge,
     Histogram,
-    generate_latest,
     multiprocess,
 )
 from starlette.concurrency import run_in_threadpool
@@ -81,19 +82,22 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
         )
 
 
+#: `/metrics`에 거는 지표 전용 Bearer 토큰 확인. 설정한 토큰을 쓸 수 없으면 404, 요청의 토큰이 다르면 401이다.
+metrics_access = bearer_metrics_dependency(lambda: settings.pinvi_metrics_token.get_secret_value())
+
+
 async def prometheus_metrics() -> Response:
     if not settings.pinvi_prometheus_metrics_enabled:
         raise HTTPException(status_code=404)
     update_db_pool_metrics()
     publish_telemetry_metrics()
-    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
-        try:
-            body = await run_in_threadpool(_generate_latest)
-        except SingleFlightTimeout:
-            return Response(status_code=503)
-    else:
-        body = _generate_latest()
-    return Response(content=body, media_type=CONTENT_TYPE_LATEST)
+    directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+    if not directory:
+        return metrics_response()
+    try:
+        return await run_in_threadpool(_worker_response, directory)
+    except SingleFlightTimeout:
+        return Response(status_code=503)
 
 
 def _is_excluded_path(path: str) -> bool:
@@ -113,12 +117,9 @@ def _worker_registry(pid: int, directory: str) -> SingleFlightRegistry:
     return SingleFlightRegistry(registry, max_age_seconds=0)
 
 
-def _generate_latest() -> bytes:
-    directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
-    if directory:
-        registry = _worker_registry(os.getpid(), directory)
-        return bytes(generate_latest(cast(CollectorRegistry, registry)))
-    return bytes(generate_latest())
+def _worker_response(directory: str) -> Response:
+    registry = _worker_registry(os.getpid(), directory)
+    return metrics_response(cast(CollectorRegistry, registry))
 
 
 def update_db_pool_metrics() -> None:
@@ -133,21 +134,23 @@ def _db_pool_snapshot() -> dict[str, float]:
         from app.db import session as db_session
 
         pool = db_session.engine.sync_engine.pool
-        return {
-            "size": _pool_value(pool, "size"),
-            "checked_in": _pool_value(pool, "checkedin"),
-            "checked_out": _pool_value(pool, "checkedout"),
-            "overflow": _pool_value(pool, "overflow"),
-        }
     except Exception:
-        return {"size": 0.0, "checked_in": 0.0, "checked_out": 0.0, "overflow": 0.0}
+        pool = None
+
+    status = read_pool_status(pool)
+    return {
+        "size": _pool_count(status.size),
+        "checked_in": _pool_count(status.checkedin),
+        "checked_out": _pool_count(status.checkedout),
+        "overflow": _pool_count(status.overflow),
+    }
 
 
-def _pool_value(pool: object, attr: str) -> float:
-    value = getattr(pool, attr, None)
-    if not callable(value):
+def _pool_count(value: int | None) -> float:
+    """관측 불가 항목만 0으로 갱신한다. 초기 풀의 음수 overflow는 원값을 쓴다."""
+    if value is None:
         return 0.0
     try:
-        return float(value())
-    except Exception:
+        return float(value)
+    except OverflowError:
         return 0.0

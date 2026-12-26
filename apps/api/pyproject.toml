@@ -2,23 +2,24 @@
 name = "pinvi-api"
 version = "0.1.0"
 description = "Pinvi FastAPI backend"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
 
 dependencies = [
-  "kor-travel-common[http,ops] @ git+https://github.com/digitie/kor-travel-common.git@c0001652f24c51ab06c81183c116f28db0c7470e#subdirectory=packages/py/kor-travel-common",
-  "fastapi==0.165.0",
-  "uvicorn[standard]==0.54.0",
+  "kor-travel-common[http,ops,web] @ git+https://github.com/digitie/kor-travel-common.git@0f6a57c7c04ab7e2afd30380aafa5a2bf91f8ddf#subdirectory=packages/py/kor-travel-common",
+  "python-enckc-api @ git+https://github.com/digitie/python-enckc-api.git@2fb889f0048ee1179babeb8cc8b12b463e0b042b",
+  "fastapi==0.168.4",
+  "uvicorn[standard]==0.58.0",
   "pydantic==2.14.4",
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   # 앱 연결은 명시적인 +asyncpg를 유지하고 선택 application patch를 고정한다.
-  "sqlalchemy[asyncio]==2.1.9",
+  "sqlalchemy[asyncio]==2.1.10",
   "asyncpg==0.32.0",
   "alembic==1.20.1",
   "argon2-cffi>=23.1",
   "passlib[argon2]>=1.7",
-  "python-jose[cryptography]>=3.3",
-  "httpx==0.28.1",
+  "pyjwt==2.15.1",
+  "httpx==0.29.0",
   "tenacity>=9.0",
   "structlog>=24.4",
   "python-multipart>=0.0.12",
@@ -26,7 +27,7 @@ dependencies = [
   "slowapi>=0.1.9",
   "resend>=2.4",
   "boto3>=1.35",
-  "cryptography>=43.0",
+  "cryptography>=51.0.1",
   "prometheus-client>=0.22",
   # 일출·일몰을 좌표·날짜로 직접 계산한다(ADR-055 §6 개정 — 외부 호출·ETL 대기 없음).
   "astral>=3.2",
@@ -37,7 +38,9 @@ dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "pytest-split>=0.10",
-  "httpx==0.28.1",
+  "httpx==0.29.0",
+  # Starlette의 TestClient가 쓴다.
+  "httpx2>=2.18,<3",
   "ruff>=0.7",
   "mypy>=1.13",
   "types-passlib",
@@ -48,6 +51,8 @@ dev = [
 
 [project.scripts]
 pinvi-admin-bootstrap = "app.commands.admin_bootstrap:main"
+pinvi-admin-roles = "app.commands.admin_roles:main"
+pinvi-deploy-check = "app.commands.deploy_check:main"
 pinvi-cache-target-initial-cutover = "app.commands.cache_target_initial_cutover:main"
 pinvi-cache-target-restore-fence = "app.commands.cache_target_restore_fence:main"
 pinvi-cache-target-causal-canary = "app.commands.cache_target_causal_canary:main"
@@ -74,13 +79,13 @@ packages = ["app"]
 # lock을 만들고 푸는 uv를 하나로 묶는다 — Dockerfile의 `ghcr.io/astral-sh/uv` 태그,
 # CI(`api.yml`·`uv-lock-refresh.yml`)의 `astral-sh/setup-uv` `version`과 같아야 한다
 # (`tests/unit/test_api_dependency_lock.py`가 묶는다). apps/etl과 같은 버전이다.
-required-version = "==0.11.21"
+required-version = "==0.14.0"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 # 적용 이력이 있는 Alembic revision은 byte 불변이다. 포맷터가 revision 본문을 바꾸지 않는다.
-exclude = ["alembic/versions"]
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = [
@@ -101,17 +106,13 @@ ignore = [
 "tests/**/*.py" = ["S105", "S106", "S107"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/.*"]
 
 [[tool.mypy.overrides]]
 module = "resend.*"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "jose.*"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

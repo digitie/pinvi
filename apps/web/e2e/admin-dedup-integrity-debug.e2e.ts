@@ -1,5 +1,11 @@
-import { expectCallTimeline, expectInboundCall } from '@kor-travel/ui/ops-browser-test';
+import {
+  expectCallTimeline,
+  expectInboundCall,
+  expectLogControls,
+  expectMobileLogDetail,
+} from '@kor-travel/ui/ops-browser-test';
 import { expect, test, type Page } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -89,29 +95,33 @@ const consistencyReport = {
   summary: { failed: 1 },
 };
 
+// Map 공용 `{ops}` 모양(`OpsLogRecord`) — PinVi BFF `{ops}/map/logs`가 그대로 중계한다.
 const systemLog = {
   log_id: 'sys-1',
-  level: 'error',
-  source: 'api',
+  source: 'system',
+  level: 'ERROR',
+  at: '2026-06-12T00:02:00+09:00',
+  app: 'map',
+  logger: 'provider',
   event: 'upstream.failure',
   message: 'provider timeout',
   detail: { provider: 'visitkorea' },
   request_id: 'req-1',
-  created_at: '2026-06-12T00:02:00+09:00',
 };
 
 const timelineRequestId = '11111111-2222-4333-8444-555555555555';
+// Map 공용 `{ops}` 모양(`OpsInboundRequestRecord`). 경로 query·fragment와 actor는 공용 reader가 버린다.
 const apiCallLog = {
-  log_id: 'api-1',
+  request_log_id: 'api-1',
+  request_id: timelineRequestId,
+  at: '2026-06-12T00:02:01+09:00',
   method: 'GET',
-  path: '/v1/features/search?key=private-query#private-fragment',
+  route: '/v1/features/search?key=private-query#private-fragment',
   actor: 'private-actor',
   body: 'private-body',
-  status_code: 503,
+  status: 503,
   duration_ms: 742,
-  request_id: timelineRequestId,
   error_code: 'UPSTREAM_TIMEOUT',
-  created_at: '2026-06-12T00:02:01+09:00',
 };
 
 const requestTimeline = {
@@ -129,22 +139,14 @@ const requestTimeline = {
 const opsMeta = { request_id: 'fixture', duration_ms: 1 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', async ({ page }) => {
   const seenUrls: string[] = [];
   let decisionBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       seenUrls.push(route.request().url());
       await route.fulfill({
@@ -160,7 +162,7 @@ test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', asy
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review/review-1/verdict',
+    (url) => adminPath(url) === '/admin/dedup-review/review-1/verdict',
     async (route) => {
       decisionBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -182,7 +184,7 @@ test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', asy
   );
 
   await page.goto('/admin/dedup-review');
-  await expect(page.getByRole('heading', { name: 'Dedup review' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '중복 검토' })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-row-review-1')).toBeVisible();
   await page.getByTestId('admin-dedup-row-review-1').click();
 
@@ -210,7 +212,9 @@ test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', asy
 
   const allResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === '/admin/dedup-review' && url.searchParams.getAll('status').length === 5;
+    return (
+      adminPath(url) === '/admin/dedup-review' && url.searchParams.getAll('status').length === 5
+    );
   });
   await page.getByTestId('admin-dedup-status').selectOption('all');
   const allUrl = new URL((await allResponse).url());
@@ -234,7 +238,30 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     source_record_key: 'visitkorea:2',
   };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/integrity/issues',
+    (url) => adminPath(url) === '/admin/provider-sync',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            // 데이터 묶음이 여럿이어도 제공처는 한 번만 나온다. visitkorea는 받기를 그만둬 문제에만 있다.
+            items: ['python-mois-api', 'python-kma-api', 'python-mois-api'].map(
+              (provider, index) => ({
+                provider_dataset_id: index + 1,
+                provider,
+                dataset_key: `dataset-${index}`,
+                sync_scope: 'default',
+                operation_key: null,
+                status: 'ok',
+              }),
+            ),
+            total: 3,
+            schedule_source_status: 'ok',
+          },
+        },
+      }),
+  );
+  await page.route(
+    (url) => adminPath(url) === '/admin/integrity/issues',
     async (route) => {
       seenIssueUrls.push(route.request().url());
       const requestUrl = new URL(route.request().url());
@@ -261,7 +288,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/integrity/reports',
+    (url) => adminPath(url) === '/admin/integrity/reports',
     async (route) => {
       seenReportUrls.push(route.request().url());
       await route.fulfill({
@@ -277,7 +304,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/integrity/issues/issue-1/action',
+    (url) => adminPath(url) === '/admin/integrity/issues/issue-1/action',
     async (route) => {
       actionBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -337,7 +364,13 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
 
   await page.getByTestId('admin-integrity-status').selectOption('acknowledged');
   await page.getByTestId('admin-integrity-severity').selectOption('critical');
-  await page.getByTestId('admin-integrity-provider').fill('visitkorea');
+  await expect(page.getByTestId('admin-integrity-provider').locator('option')).toHaveText([
+    '제공처 전체',
+    'python-kma-api',
+    'python-mois-api',
+    'visitkorea',
+  ]);
+  await page.getByTestId('admin-integrity-provider').selectOption('visitkorea');
   await page.getByTestId('admin-integrity-report-severity').selectOption('ERROR');
   await expect(page.getByTestId('admin-integrity-issue-row-issue-1')).toBeVisible();
   await expect(page.getByTestId('admin-integrity-report-row-report-1')).toBeVisible();
@@ -350,7 +383,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
   expect(issueUrl.searchParams.get('source')).toBe('all');
   expect(reportUrl.searchParams.get('severity_max')).toBe('ERROR');
 
-  await page.getByTestId('admin-integrity-provider').fill('');
+  await page.getByTestId('admin-integrity-provider').selectOption('');
   await page.getByTestId('admin-integrity-severity').selectOption('all');
   await page.getByTestId('admin-integrity-source').selectOption('pinvi_app');
   await expect(page.getByTestId('admin-integrity-issue-row-pinvi-app-issue-1')).toBeVisible();
@@ -365,31 +398,33 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
 async function mockMapRequests(page: Page) {
   const seenApiUrls: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (url) => adminPath(url) === '/admin/ops/logs',
     (route) => route.fulfill({ json: { data: { items: [] }, meta: opsMeta } }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/map/logs',
+    (url) => adminPath(url) === '/admin/ops/map/logs',
     (route) =>
       route.fulfill({
         json: {
-          data: { items: [systemLog], page_size: 50, next_cursor: null },
+          data: { items: [systemLog] },
+          meta: opsMeta,
         },
       }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/map/calls/inbound',
+    (url) => adminPath(url) === '/admin/ops/map/calls/inbound',
     (route) => {
       seenApiUrls.push(route.request().url());
       return route.fulfill({
         json: {
-          data: { items: [apiCallLog], page_size: 50, next_cursor: null },
+          data: { items: [apiCallLog] },
+          meta: opsMeta,
         },
       });
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/ops/timeline/${timelineRequestId}`,
+    (url) => adminPath(url) === `/admin/ops/timeline/${timelineRequestId}`,
     (route) => {
       expect(new URL(route.request().url()).searchParams.get('include_map')).toBe('true');
       return route.fulfill({ json: { data: requestTimeline, meta: opsMeta } });
@@ -421,18 +456,19 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
   await page.goto('/admin/debug/logs');
   await page.getByRole('tab', { name: 'Map', exact: true }).click();
   await expect(page.getByText(systemLog.message)).toBeVisible();
+  // logger 정확 필터는 없다 — 공용 검색어(`q`)가 Map 쪽에서 logger도 찾는다.
+  await expect(page.getByLabel('로거')).toHaveCount(0);
   await page.getByLabel('최소 수준').selectOption('WARNING');
-  await page.getByLabel('검색', { exact: true }).fill('timeout');
   const combined = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
-      url.pathname === '/admin/ops/map/logs' &&
-      url.searchParams.get('q') === 'timeout' &&
+      adminPath(url) === '/admin/ops/map/logs' &&
+      url.searchParams.get('q') === 'provider' &&
       url.searchParams.get('min_level') === 'WARNING' &&
-      url.searchParams.get('source') === 'provider'
+      !url.searchParams.has('source')
     );
   });
-  await page.getByLabel('로거').fill('provider');
+  await page.getByLabel('검색', { exact: true }).fill('provider');
   expect((await combined).ok()).toBe(true);
   await page.getByLabel('메서드', { exact: true }).fill('POST');
   await page.getByLabel('경로', { exact: true }).fill('/v1/features');
@@ -440,12 +476,12 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
     .poll(() =>
       seenApiUrls.some((entry) => {
         const query = new URL(entry).searchParams;
-        return query.get('method') === 'POST' && query.get('path') === '/v1/features';
+        return query.get('method') === 'POST' && query.get('route') === '/v1/features';
       }),
     )
     .toBe(true);
 
-  await page.getByLabel('요청 ID').fill(timelineRequestId);
+  await page.getByLabel('요청 번호').fill(timelineRequestId);
   await page.getByRole('button', { name: '타임라인 보기' }).click();
   await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
   await expect(page.getByText('kor_travel_map API call')).toBeVisible();
@@ -454,7 +490,7 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
 test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다', async ({ page }) => {
   let unavailable = true;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       if (unavailable) {
         await route.fulfill({
@@ -481,7 +517,7 @@ test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다',
   await expect(
     page.getByRole('alert').filter({ hasText: '목록을 불러오지 못했습니다' }),
   ).toBeVisible();
-  await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('중복 후보가 없습니다.', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('admin-dedup-detail')).not.toContainText('review-1');
   await expect(page.getByText('0행', { exact: true })).toHaveCount(0);
   unavailable = false;
@@ -495,7 +531,7 @@ test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다',
 test('Dedup 재조회가 실패하면 이전 후보의 판정 UI를 숨긴다', async ({ page }) => {
   let unavailable = false;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       await route.fulfill({
         status: unavailable ? 503 : 200,
@@ -531,14 +567,14 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   });
   let verdictCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review/review-1/verdict',
+    (url) => adminPath(url) === '/admin/dedup-review/review-1/verdict',
     async (route) => {
       verdictCalls++;
       await route.abort();
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       const rejected = new URL(route.request().url()).searchParams.get('status') === 'rejected';
       if (rejected) await delayed;
@@ -567,14 +603,14 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   } finally {
     release();
   }
-  await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toBeVisible();
+  await expect(page.getByText('중복 후보가 없습니다.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-submit-verdict')).toHaveCount(0);
 });
 
 test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부 시 닫는다', async ({ page }) => {
   const sources: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (url) => adminPath(url) === '/admin/ops/logs',
     (route) => {
       const source = new URL(route.request().url()).searchParams.get('source')!;
       sources.push(source);
@@ -597,10 +633,56 @@ test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부
     'aria-busy',
     'false',
   );
+  await expectLogControls(page);
   expect(sources.sort()).toEqual(['audit', 'request', 'system']);
   sources.length = 0;
   await page.getByRole('button', { name: '실시간 로그 보기' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '세션 또는 권한' })).toBeVisible();
   expect(sources).toEqual(['system']);
   await expect(page.locator('[data-slot="ops-log-explorer"]')).toHaveCount(0);
+});
+
+test('모바일 로그 검색 후 Enter로 상세를 열고 뒤로 가기와 Escape로 같은 행에 돌아온다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const entry = {
+    ...systemLog,
+    app: 'pinvi',
+    at: new Date().toISOString(),
+    request_id: timelineRequestId,
+  };
+  await page.route(
+    (url) => adminPath(url) === '/admin/ops/logs',
+    (route) => {
+      const source = new URL(route.request().url()).searchParams.get('source');
+      const items =
+        source === 'system' ? [entry, { ...entry, log_id: 'sys-2', message: 'other' }] : [];
+      return route.fulfill({ json: { data: { items }, meta: opsMeta } });
+    },
+  );
+  await page.route(
+    (url) => adminPath(url) === '/admin/ops/timeline/' + timelineRequestId,
+    (route) => route.fulfill({ json: { data: requestTimeline, meta: opsMeta } }),
+  );
+  await page.goto('/admin/debug/logs');
+  const rows = page.locator('[data-slot="ops-log-row"]');
+  await expect(rows).toHaveCount(2);
+  await expectLogControls(page);
+  await page.getByRole('textbox', { name: '로그 검색' }).fill('timeout');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(entry.message);
+  await rows.press('Enter');
+  const detail = await expectMobileLogDetail(page);
+  await expect(detail.getByText('kor_travel_map API call')).toBeVisible();
+  // 화면을 새로 연 뒤 처음 연 상세부터 뒤로 가기로 닫힌다.
+  await page.goBack();
+  await expect(detail).toBeHidden();
+  await expect(rows).toBeFocused();
+  await expect(page).toHaveURL(/\/admin\/debug\/logs/);
+  await rows.press('Enter');
+  await expect(detail).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(rows).toBeFocused();
 });

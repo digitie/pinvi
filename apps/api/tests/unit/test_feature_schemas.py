@@ -274,6 +274,7 @@ class TestPublicStatusFieldRemoved:
             "distance_m",
             "geometry",
             "route",
+            "same_feature_ids",
         }
 
     def test_detail_field_set_is_exact(self) -> None:
@@ -308,9 +309,13 @@ class TestPublicStatusFieldRemoved:
             "marker_color",
             "marker_icon",
             "homepage_url",
+            "official_collections",
+            "collection_sources",
             "enrichment",
             "degraded_providers",
             "containing_areas",
+            "closed_on",
+            "landslide_notice_available",
         }
 
     @pytest.mark.parametrize("model", _DETAIL_CARD_ARMS)

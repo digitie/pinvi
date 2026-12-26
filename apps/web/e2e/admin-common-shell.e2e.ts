@@ -1,4 +1,12 @@
+import {
+  expectAdminDrawerClosed,
+  expectAdminDrawerLeft,
+  expectAdminShellHeader,
+  expectAdminShellNavigation,
+  expectAdminShellWidth,
+} from '@kor-travel/ui/ops-browser-test';
 import { test, expect } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { join } from 'node:path';
@@ -7,32 +15,20 @@ import { join } from 'node:path';
 // 메뉴 버튼으로 여는 좌측 drawer다. drawer가 열린 동안 메뉴가 DOM에 두 벌이고 메뉴 버튼은 Radix
 // aria-hidden 뒤에 있어 data-slot과 dialog 범위로 찾는다.
 const RAIL = '[data-slot="admin-shell-rail"]';
-const MENU_BUTTON = '[data-slot="admin-shell-menu-button"]';
 const HEADER = '[data-slot="admin-shell-header"]';
 const TITLE = '[data-slot="admin-shell-title"]';
 const DESCRIPTION = '[data-slot="admin-shell-description"]';
 
 const user = {
   user_id: '77777777-7777-4777-8777-777777777777',
-  email: 'admin@example.com',
-  nickname: '관리자',
-  avatar_url: null,
-  status: 'active',
-  roles: ['user', 'admin'],
-  email_verified_at: '2026-06-01T09:00:00+09:00',
-  has_password: true,
-  oauth_identities: [],
+  roles: ['admin'],
 };
 
 async function mockAdmin(page: Page) {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: user }) }),
-  );
+  await mockAdminSession(page, user);
   for (const path of ['/admin/trips', '/admin/users'])
     await page.route(
-      (url) => url.port === '12801' && url.pathname === path,
+      (url) => adminPath(url) === path,
       (route) =>
         route.fulfill({
           contentType: 'application/json',
@@ -42,7 +38,11 @@ async function mockAdmin(page: Page) {
 }
 
 async function expectTripsMenu(nav: Locator) {
-  await expect(nav.getByRole('link')).toHaveCount(35);
+  await expect(nav.getByRole('link')).toHaveCount(33);
+  await expect(nav.getByRole('link', { name: '비밀번호·키', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/settings',
+  );
   await expect(nav.getByRole('link', { name: '자원·실시간 지표', exact: true })).toHaveAttribute(
     'href',
     '/admin/ops/resources',
@@ -56,20 +56,20 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await mockAdmin(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/admin/trips');
-  const rail = page.locator(RAIL);
+  const { rail } = await expectAdminShellNavigation(page, 'desktop');
   const nav = rail.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
   await expect(rail).toHaveCSS('width', '256px');
-  await expect(page.locator(MENU_BUTTON)).toBeHidden();
-  expect(
-    await nav.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return (
-        style.getPropertyValue('--kt-brand-tint').trim() ===
-        style.getPropertyValue('--color-admin-brand-tint').trim()
-      );
-    }),
-  ).toBe(true);
+  await expect(rail).toHaveAttribute('data-kt-service', 'pinvi-admin');
+  await expect(rail).toHaveAttribute('data-tone', 'brand');
+  await expect(rail).toHaveCSS('background-color', 'rgb(89, 19, 47)');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCSS(
+    'background-color',
+    'rgb(255, 228, 230)',
+  );
+  await expect(nav.locator('[aria-current="page"]')).toHaveCSS('color', 'rgb(136, 19, 55)');
+  await expect(rail.getByTestId('admin-me')).toContainText('admin');
+  await expect(rail.getByTestId('admin-me')).toContainText('관리자');
   await nav.getByRole('link', { name: '사용자', exact: true }).focus();
   await expect(nav.getByRole('link', { name: '사용자', exact: true })).toBeFocused();
   const scan = await new AxeBuilder({ page })
@@ -88,7 +88,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await expect(page.getByRole('main')).toBeFocused();
   if (output)
     await page.screenshot({ path: join(output, 'pinvi-admin-desktop.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Admin 메뉴 접기' }).click();
+  await page.getByRole('button', { name: '관리 메뉴 접기' }).click();
   await expect(rail).toHaveCSS('width', '64px');
   await expect(rail).toHaveAttribute('data-collapsed', 'true');
   await page.reload();
@@ -97,13 +97,15 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await expect(nav.getByRole('link', { name: '여행', exact: true })).toBeVisible();
   if (output)
     await page.screenshot({ path: join(output, 'pinvi-admin-collapsed.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Admin 메뉴 펼치기' }).click();
+  await page.getByRole('button', { name: '관리 메뉴 펼치기' }).click();
   await expect(rail).toHaveCSS('width', '256px');
   let logoutAttempts = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/logout',
+    (url) => url.pathname === '/api/auth/logout',
     async (route) => {
       logoutAttempts += 1;
+      // 실제 서버는 성공하면 쿠키를 지운다. 남아 있으면 로그인 화면이 관리 화면으로 돌려보낸다.
+      if (logoutAttempts > 1) await page.context().clearCookies({ name: 'pinvi_admin_session' });
       await route.fulfill(
         logoutAttempts === 1
           ? {
@@ -131,11 +133,9 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await mockAdmin(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/admin/trips');
-  await expect(page.locator(TITLE)).toHaveText('Pinvi 운영 - 여행');
-  await expect(page.locator(RAIL)).toBeHidden();
-  const menuButton = page.locator(MENU_BUTTON);
-  await expect(menuButton).toBeVisible();
-  await expect(menuButton).toHaveAccessibleName('Admin 메뉴 열기');
+  await expect(page.locator(TITLE)).toHaveText('여행·콘텐츠 - 여행');
+  const { menuButton } = await expectAdminShellNavigation(page, 'mobile');
+  await expect(menuButton).toHaveAccessibleName('관리 메뉴 열기');
   expect((await menuButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile.png') });
 
@@ -144,22 +144,25 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await expect(drawer).toBeVisible();
   await expect(drawer).toHaveAttribute('data-slot', 'admin-shell-drawer');
   // 좌측에서 열리고 최대 280px.
-  await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
-  expect((await drawer.boundingBox())?.width ?? 0).toBeLessThanOrEqual(280);
+  await expectAdminDrawerLeft(drawer);
   const nav = drawer.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
-  // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 PinVi 토큰을 받는다.
+  // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 rail 입력값을 받아 rail과 같은 면이 된다.
+  await expect(drawer).toHaveAttribute('data-kt-service', 'pinvi-admin');
+  await expect(drawer).toHaveAttribute('data-tone', 'brand');
   expect(
     await drawer.evaluate((el) => {
       const style = getComputedStyle(el);
       return {
-        mapped:
-          style.getPropertyValue('--kt-brand-tint').trim() ===
-          style.getPropertyValue('--color-admin-brand-tint').trim(),
+        background: style.backgroundColor,
         textSm: Number.parseFloat(style.getPropertyValue('--text-sm')),
       };
     }),
-  ).toEqual({ mapped: true, textSm: 0.9375 });
+  ).toEqual({ background: 'rgb(89, 19, 47)', textSm: 0.9375 });
+  await expect(nav.locator('[aria-current="page"]')).toHaveCSS(
+    'background-color',
+    'rgb(255, 228, 230)',
+  );
   await expect(nav.getByRole('link', { name: '사용자', exact: true })).toHaveCSS(
     'min-height',
     '44px',
@@ -168,38 +171,31 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
     'min-height',
     '44px',
   );
-  await expect(drawer.getByTestId('admin-me')).toHaveAttribute(
-    'aria-label',
-    '로그인 사용자 admin@example.com',
-  );
+  await expect(drawer.getByTestId('admin-me')).toContainText('admin');
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile-drawer.png') });
 
   await page.keyboard.press('Escape');
-  await expect(drawer).toHaveCount(0);
-  await expect(menuButton).toBeFocused();
+  await expectAdminDrawerClosed(drawer, 'absent', menuButton);
 
   // drawer 안 메뉴로 이동하면 drawer가 닫힌 채 새 페이지가 뜬다.
   await menuButton.click();
   await page.getByRole('dialog').getByRole('link', { name: '사용자', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/users$/);
-  await expect(page.locator(TITLE)).toHaveText('Pinvi 운영 - 사용자');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator(TITLE)).toHaveText('사용자·권한 - 사용자');
+  await expectAdminDrawerClosed(drawer, 'absent');
 
   for (const width of [320, 375, 414, 768, 1023]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.locator(MENU_BUTTON)).toBeVisible();
-    await expect(page.locator(RAIL)).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await expectAdminShellNavigation(page, 'mobile');
+    await expectAdminShellWidth(page);
   }
   // lg로 넓어지면 열린 drawer가 닫히고 rail이 돌아온다.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator(MENU_BUTTON).click();
+  await menuButton.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator(RAIL)).toBeVisible();
+  await expectAdminDrawerClosed(drawer, 'absent');
+  await expectAdminShellNavigation(page, 'desktop');
 });
 
 test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명뿐이다(PC·모바일)', async ({
@@ -214,12 +210,12 @@ test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은
     for (const route of [
       {
         path: '/admin/users',
-        title: 'Pinvi 운영 - 사용자',
+        title: '사용자·권한 - 사용자',
         description: '운영 계정 조회와 상태 관리',
       },
       {
         path: '/admin/trips',
-        title: 'Pinvi 운영 - 여행',
+        title: '여행·콘텐츠 - 여행',
         description: '여행계획 조회와 운영 상태 관리',
       },
     ]) {
@@ -238,8 +234,7 @@ test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은
       await expect(description).toHaveCSS('white-space', 'nowrap');
       await expect(page.getByRole('main')).not.toContainText(route.description);
       // 상단 바는 한 줄(약 48px)이다.
-      const box = await header.boundingBox();
-      expect(box?.height ?? 0).toBeLessThanOrEqual(56);
+      await expectAdminShellHeader(header);
       const titleBox = await title.boundingBox();
       const descriptionBox = await description.boundingBox();
       // 모바일에서도 설명이 말줄임으로 사라지지 않고 보인다.

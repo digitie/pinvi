@@ -6,7 +6,10 @@
 - **scope 주입**: operation마다 주입기가 PinVi `(code_location, repository)`를 변수에 **덮어쓴다**(호출자가 준 selector·
   tag는 무시된다). 응답의 run은 `repositoryOrigin`이 PinVi 위치가 아니면 호출자가 버린다(`run_in_scope`).
   PinVi가 자체 instance를 쓰든 공유 webserver에 실리든 같은 결과다.
-- common 브리지의 두 operation(`KtOpsRunsUpdatedSince`·`KtOpsRunEvents`)도 같은 레지스트리로 보낸다.
+- **예외 하나 — 수집 화면**(`PinviDagsterGraphQL.read_shared`): common `CollectionConsole`이 만든 읽기 질의를 그대로 보낸다. 다른 앱과
+  겹치는 시각을 보이려고 공유 Dagster의 모든 코드 위치를 읽으므로 PinVi 위치로 좁히지 않는다. `query`로 시작하는 문서만 받고
+  mutation은 거절한다. 브라우저가 문서나 변수를 정할 수 없는 것은 같다.
+- common 브리지의 세 operation(`KtOpsRunsUpdatedSince`·`KtOpsBridgeRunScope`·`KtOpsRunEvents`)도 같은 레지스트리로 보낸다.
 - 전송: common `bounded_request`(응답 4 MiB·전체 10초·redirect 금지), 연결은 lifespan 수명의 `httpx.AsyncClient` 하나.
   REST·동작 경로의 호출은 운영 호출 로그(`ops_call_log`)에 남기고, 2~5초 주기 브리지 polling은 남기지 않는다(부피).
 - native Dagster webserver에는 `launchIdempotentRun`(common `dagster_webserver` 확장)이 없다. 재실행은 native
@@ -15,28 +18,59 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from kortravelcommon.dagster_run_scope import matches_run
 from kortravelcommon.http import bounded_request
 from kortravelcommon.ops.calllog import CallSink
 from kortravelcommon.ops.dagster_bridge import OPERATIONS as BRIDGE_OPERATIONS
 from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
 
 from app.core.config import settings
-from app.services.admin_etl import (
-    PINVI_DAGSTER_REPOSITORY_NAME,
-    PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS,
-    PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS,
-)
+
+# `last_tick` 조회 창. Dagster의 `ticks(limit: N)`은 `afterTimestamp`가 없으면 그 instigator의
+# **전체** tick 이력을 읽고 정렬한 뒤 N건만 남긴다(`job_ticks`의 `selector_id IS NULL` OR 조건이
+# 인덱스 순서 탐색을 막는다). 공유 `dagster_shared`에서 `job_ticks`는 하루 ~58k건씩 쌓여
+# instigator 하나가 heap 블록 18k개를 읽었고, webserver의 statement timeout 15초와 PinVi의
+# probe timeout(2초)을 모두 넘겨 `/admin/etl/summary`가 항상 degraded였다(2026-10-13 C6c 실패).
+# 창을 두면 **읽는 행 수**가 테이블 크기와 무관하게 창 안의 tick 수에 비례한다(n150 EXPLAIN:
+# 1시간 창 heap 블록 190개/1.3 ms, 2일 창 8,199개/146 ms). 벽시계 시간은 그래도 cold cache와 호스트
+# iowait에 따른다 — n150 2026-10-13 실측: 04:11Z(iowait 21-28 %) 새 문서 첫 호출 1.92초 → 0.12초,
+# 07:47Z(load 11.5-14.7, iowait 61-65 %) tick 절반 첫 호출 7.96초 → 0.21초, 07:50Z `runsOrError`
+# 절반(시간 경계 없음) 16.3초 → HTTP 500. (옛 `admin_etl` probe 실측 — 2026-12-18 카탈로그 reader로 합쳤다.)
+#   schedule: 가장 긴 cron 주기(일 1회)의 2배 — 하루 한 번 도는 schedule도 tick 하나는 창 안에 든다.
+#   sensor: 최소 간격 30/60초의 60배 — daemon이 잠시 멈춰도 창이 비지 않는다.
+# 창은 ETL 정의에 묶인다(`apps/etl/tests/test_ops_dagster_tick_window.py`). 창 밖의 tick은
+# `last_tick=null`이다 — 창보다 오래 멈춘 schedule/sensor는 "최근 tick 없음"으로 보인다.
+# 대안으로 검토한 `dayRange`(서버가 now - N일을 계산, 변수·시계 불필요)는 하루 단위라 30초 sensor에
+# ~2,880 tick을 읽게 돼 버렸다 — 1시간 창이 실질적으로 더 좁아 명시 변수를 택했다.
+PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS = 172_800  # 2일
+PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS = 3_600  # 1시간
+
+# PinVi Dagster 조회는 **PinVi code location 하나로만** 좁힌다. 공유 Dagster plane
+# (webserver 하나가 Map·geo·weather 등의 code location을 함께 싣는다)에서
+# `repositoriesOrError`·필터 없는 `runsOrError`는 다른 테넌트의 repository와
+# run까지 돌려준다. 좁힌 조회는 지금의 PinVi 전용 webserver에서도 같은 결과를
+# 내므로 이전 전후 모두에서 맞다.
+#
+# location 이름은 설정 `pinvi_dagster_location_name`이다. 기본값의 정본은
+# `apps/etl/workspace.yaml`의 `location_name`(= `pyproject.toml
+# [tool.dagster].module_name`, code-server가 싣는 모듈)이고 테스트
+# (`tests/unit/test_ops_dagster_location.py`)로 그 파일들에 묶인다.
+# `Definitions`로 만든 code location의 repository 이름은 Dagster가 고정한다.
+PINVI_DAGSTER_REPOSITORY_NAME = "__repository__"
 
 CODE_LOCATION_TAG = "dagster/code_location"
 SOURCE_RUN_TAG = "kortravel/operator-source-run"
 RESPONSE_LIMIT = 4 * 1024 * 1024
 TOTAL_TIMEOUT_SECONDS = 10.0
+# 수집 화면은 공유 Dagster의 모든 앱 일정과 사흘 치 실행을 읽는다. PinVi만 읽는 조회보다 오래 걸린다.
+SHARED_READ_TIMEOUT_SECONDS = 30.0
 
 # 문서는 리터럴 상수다(ETL 시험이 AST로 읽는다 — f-string·연결 금지).
 OPS_DAGSTER_DOCUMENTS: dict[str, str] = {
@@ -47,6 +81,7 @@ query KtOpsLocation(
   $scheduleTicksAfter: Float!
   $sensorTicksAfter: Float!
 ) {
+  version
   workspaceLocationEntryOrError(name: $location) {
     __typename
     ... on WorkspaceLocationEntry {
@@ -90,9 +125,8 @@ query KtOpsLocation(
             status timestamp runIds error { className }
           }
         }
-        nextTick { timestamp }
       }
-      assetNodes { assetKey { path } jobNames }
+      assetNodes { assetKey { path } jobNames description }
     }
     ... on PythonError { className }
     ... on RepositoryNotFoundError { message }
@@ -166,7 +200,7 @@ query KtOpsRunLogs($runId: ID!, $afterCursor: String, $limit: Int) {
       hasMore
       events {
         __typename
-        ... on MessageEvent { message timestamp level stepKey eventType }
+        ... on MessageEvent { runId message timestamp level stepKey eventType }
         ... on ExecutionStepFailureEvent {
           error { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError } } } }
         }
@@ -317,6 +351,7 @@ class Operation:
 
 REGISTRY: Mapping[str, Operation] = {
     "KtOpsRunsUpdatedSince": Operation(BRIDGE_OPERATIONS["KtOpsRunsUpdatedSince"], _scoped_filter),
+    "KtOpsBridgeRunScope": Operation(BRIDGE_OPERATIONS["KtOpsBridgeRunScope"], _as_is),
     "KtOpsRunEvents": Operation(BRIDGE_OPERATIONS["KtOpsRunEvents"], _as_is),
     "KtOpsLocation": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsLocation"], _location),
     "KtOpsRuns": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsRuns"], _scoped_filter),
@@ -341,15 +376,13 @@ def prepare(operation: str, variables: Mapping[str, Any]) -> tuple[str, dict[str
     return entry.document, entry.inject(dict(variables))
 
 
-def run_in_scope(run: Mapping[str, Any] | None) -> bool:
-    """GraphQL run(`repositoryOrigin` 포함)이 PinVi 위치·저장소의 것인가."""
-    if not isinstance(run, Mapping):
-        return False
-    origin = run.get("repositoryOrigin")
-    return (
-        isinstance(origin, Mapping)
-        and origin.get("repositoryLocationName") == location_name()
-        and origin.get("repositoryName") == PINVI_DAGSTER_REPOSITORY_NAME
+def run_in_scope(run: object, *, expected_run_id: str | None = None) -> bool:
+    """목록은 PinVi 위치·저장소를, 단건은 요청한 실행 ID까지 확인한다."""
+    return matches_run(
+        run,
+        location=location_name(),
+        repository=PINVI_DAGSTER_REPOSITORY_NAME,
+        expected_run_id=expected_run_id,
     )
 
 
@@ -379,30 +412,50 @@ class PinviDagsterGraphQL:
 
     async def execute(self, operation: str, variables: Mapping[str, Any]) -> dict[str, Any]:
         document, scoped = prepare(operation, variables)
+        body = await self._send(
+            {"query": document, "variables": scoped, "operationName": operation},
+            total_timeout_seconds=self._timeout,
+            sink=self._sink,
+            call_target="pinvi_dagster" if self._sink else None,
+            call_operation=operation if self._sink else None,
+        )
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict) or body.get("errors"):
+            raise DagsterUnavailable("GRAPHQL_ERROR")
+        return data
+
+    async def read_shared(self, query: str, variables: Mapping[str, object]) -> dict[str, Any]:
+        """공유 Dagster 전체를 읽는 common 질의. 일부만 실패한 응답을 common이 가려내게 본문 전체를 돌려준다."""
+        if re.match(r"\s*query\b", query) is None or re.search(r"\bmutation\b", query):
+            raise ValueError("읽기 질의만 보낼 수 있다.")
+        body = await self._send(
+            {"query": query, "variables": dict(variables)},
+            total_timeout_seconds=SHARED_READ_TIMEOUT_SECONDS,
+            # client의 기본 읽기 제한(5초)이 먼저 끊지 않게 한다.
+            timeout=httpx.Timeout(SHARED_READ_TIMEOUT_SECONDS, connect=2.0),
+        )
+        if not isinstance(body, dict):
+            raise DagsterUnavailable("BAD_JSON")
+        return body
+
+    async def _send(self, payload: dict[str, Any], **options: Any) -> Any:
         try:
             response = await bounded_request(
                 self._client,
                 "POST",
                 self._url,
-                json={"query": document, "variables": scoped, "operationName": operation},
+                json=payload,
                 max_response_bytes=RESPONSE_LIMIT,
-                total_timeout_seconds=self._timeout,
-                sink=self._sink,
-                call_target="pinvi_dagster" if self._sink else None,
-                call_operation=operation if self._sink else None,
+                **options,
             )
         except httpx.HTTPError as exc:
             raise DagsterUnavailable(_code(type(exc).__name__)) from exc
         if response.status_code != 200:
             raise DagsterUnavailable(f"HTTP_{response.status_code}")
         try:
-            body = response.json()
+            return response.json()
         except ValueError as exc:
             raise DagsterUnavailable("BAD_JSON") from exc
-        data = body.get("data") if isinstance(body, dict) else None
-        if not isinstance(data, dict) or body.get("errors"):
-            raise DagsterUnavailable("GRAPHQL_ERROR")
-        return data
 
 
 def _code(name: str) -> str:

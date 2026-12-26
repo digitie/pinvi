@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,9 +24,9 @@ from app.schemas.dsr import (
     DsrRequestRecord,
     DsrRequestWithdrawRequest,
 )
+from app.services.admin_sorts import AdminDsrSort, SortOrder, admin_dsr_order
 from app.services.admin_users import mask_email
 from app.services.email_deliverability import email_hash
-from app.services.hash_chain import sha256_hex
 
 DSR_RESPONSE_SLA = timedelta(days=10)
 OPEN_STATUSES = {"received", "identity_check", "processing"}
@@ -101,6 +102,8 @@ async def list_dsr_requests(
     request_type: str | None,
     overdue: bool | None,
     page_size: int,
+    sort: AdminDsrSort | None = None,
+    order: SortOrder = "asc",
 ) -> DsrRequestListResponse:
     conditions: list[Any] = []
     if status_filter:
@@ -116,7 +119,7 @@ async def list_dsr_requests(
     stmt = (
         select(DsrRequest)
         .where(*conditions)
-        .order_by(DsrRequest.due_at.asc(), DsrRequest.created_at.desc())
+        .order_by(*admin_dsr_order(sort, order))
         .limit(page_size)
     )
     count_stmt = select(func.count()).select_from(DsrRequest).where(*conditions)

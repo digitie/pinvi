@@ -22,7 +22,7 @@ pytestmark = pytest.mark.asyncio
 
 PREFERENCES = "/users/me/telegram-notification-preferences"
 PENDING = "/internal/telegram/plan/pending"
-KEY = "owned-planner-test-key"
+KEY = "owned-planner-key-0123456789abcdef"
 # 한국 2026-11-05(목) 08:00 = UTC 11-04 23:00.
 KST_0800_NOV5 = datetime(2026, 11, 4, 23, 0, tzinfo=UTC)
 
@@ -201,6 +201,29 @@ async def test_inactive_user_is_not_pending(
         assert await db.scalar(select(TelegramPreferences.user_id)) is not None
     result = await pending_work(now=KST_0800_NOV5)
     assert result["due"] is False and result["users"] == 1
+
+
+@pytest.mark.parametrize("path", [PENDING, "/internal/telegram/plan"])
+async def test_next_key_is_accepted_and_unusable_keys_are_not(
+    client: Any, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    """다음 키도 통하고, 없거나 짧은 키는 그 값을 그대로 보내도 이 경로만 닫힌다."""
+    from app.core.config import settings
+
+    async def status(key: str) -> int:
+        method = "GET" if path == PENDING else "POST"
+        headers = {"X-Pinvi-Notification-Planner-Key": key}
+        return int((await client.request(method, path, headers=headers)).status_code)
+
+    monkeypatch.setattr(settings, "pinvi_telegram_planner_key", KEY)
+    monkeypatch.setattr(settings, "pinvi_telegram_planner_key_next", KEY[::-1])
+    assert [await status(KEY), await status(KEY[::-1])] == [200, 200]
+    monkeypatch.setattr(settings, "pinvi_telegram_planner_key_next", "")
+    assert await status(KEY[::-1]) == 404
+    for unusable in ("", "short-key", "change-me-" * 4):
+        monkeypatch.setattr(settings, "pinvi_telegram_planner_key", unusable)
+        assert await status(unusable) == 404
+    assert (await client.get("/health")).status_code == 200
 
 
 async def test_pending_route_uses_the_planner_key_only(

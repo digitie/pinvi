@@ -1,5 +1,28 @@
 # tasks.md — 활성 작업
 
+- [/] T-FOREST-DIRECT — 숲·산 장소를 kor-travel-forest에서 직접 읽는다(ADR-088). 남은 것: forest #50과 이 변경 배포 → 서비스 토큰 설정 → 휴양림·탐방로
+  상세, 저장된 여행, 검색, 지도 확인. Map에서 숲·산을 지우는 일은 그 뒤이고 앞 조건은 [연동 문서](integrations/kor-travel-forest.md) 5절에 있다.
+
+- [/] T-FOREST-SAVED-SITES — 휴양림의 저장된 번호와 지도의 대표를 같은 곳으로 알아본다(forest #58과 짝, 배포 순서는 무관). 다른 자료의 이름으로 찾아도 대표가 앞에
+  온다. 모바일 앱의 여행 정보와 장소 편집은 고치기 시작한 때의 version으로 저장한다. 운영자 화면의 계정 표시를 작업 기록과 같은 기준으로 맞춘다. 남은 것: 병합 → 배포.
+
+- [/] T-ADMIN-LOGIN-COLOR — 관리자 로그인과 첫 비밀번호 화면에 메뉴 색을 쓴다([설계](execplan/pinvi-admin-menu.md#로그인-색)). T-COMMON-114와 함께 낸다. 남은 것: 병합 → 배포.
+
+- [ ] T-FOREST-SAME-PLACE-FEE — 관광공사나 고캠핑 번호로 연 상세에도 같은 곳인 휴양림의 이용료를 보인다. 지금은 숲·산 번호로 열 때만 양쪽 정보가 함께 보인다.
+
+- [x] T-FOREST-MAP-NOTICE — forest가 답하지 않은 지도 응답(`degraded_sources`)에 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 기존 오류 자리에 보인다. 전부
+  실패했을 때의 문구는 그대로 두고, `truncated`만 참일 때는 쓰지 않는다. 화면 캡처를 남긴다.
+
+- [x] T-FOREST-CURATION-IMPORT — 추천 여행 가져오기와 새로고침이 forest의 추천 명단도 읽는다. 명단 조회가 있는 forest를 먼저 배포한다.
+
+- [x] #946 — Pinvi 좌표로 Weather에 직접 연결하고 Map 날씨 경유와 전용 작업을 종료했다(ADR-087).
+
+- [x] Map #1678(`61ee6a9d`) 서비스·전체 명세와 지문을 동기화하고 휴게소·연결 주유소의 공식 메뉴 일치 여부를 검증했다.
+
+- [x] T-REST-AREA-AI-PICKS — 상세 추천과 미확인 목록 분리, 여행 지도 사진 크기 조정 및 모바일 패치 버전 정렬.
+
+- [x] T-REST-MENU-FORWARD — 휴게소·연결 주유소의 방향별 추천명 전달과 Map #1677(`9568b601`) 계약 동기화 완료. 운영 반영은 별도다.
+
 2026-11-12 공개 UI 공통화 후속: Dialog/ConfirmDialog 자체 모달 엔진을 공통 Radix 어댑터로 이관하고 useModalDialog를 정리했다. 기존14행동cases와 추가회귀 유지, AppShell 더보기 common Popover6casesPASS. 새공통overlayProps/unstyled pack 대기 및 실제브라우저 initial-panel ShiftTab 회귀1건이 남는다. 과거전체493/1·203/6/4는 최종PASS가 아니며 새pack후전체재검증필수. 상세 docs/reports/common-unification-20261111.md.
 
 2026-11-11 공통 이관 checkpoint: 지도 source9a의 core1.0.1/web1.0.3/RN1.0.1과 Lightning CSS1.33.0+nativecss.fix.3 동일 tgz 실제 설치·lock/원장 SHA512 일치. 웹/모바일 타입·lint 및 Doctor482/45files 진단0. Android/iOS/Web export와 SDK58 N150375/1280px 로그인·글꼴 스모크PASS. 웹 unit493PASS/1FAIL은 최종 common LoginForm 자동완성 수정 pack 대기. 최종 common 정책·clean ci/build/e2e·독립2리뷰 미완료이며 push/배포 대기. 후속 N150 production buildPASS/E2E203PASS6FAIL(긴 공통Dialog)4SKIP, 별도 실제 canvas3casesPASS. ESLint도 전이까지10.14.0 하나로 정리했다. 상세는 docs/reports/common-unification-20261111.md.
@@ -17,12 +40,31 @@
 - [/] T-DAGSTER-RUN-COST — Common py dev5 채택과 공유 Dagster tick·run 줄이기(outbox 점검 job 통합·in-process, planner 5분, run failure sensor 120초, 인프라 재시도 sensor 하나 = Common T-484a) + pinvi-api Prometheus 정리 진입점 이동. 남은 것: 머지 → API→ETL 배포 → 24시간 뒤 tick/run·sensor 상태 확인(journal 2026-12-12).
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.
 - [/] T-WEATHER-DAILY-DIRECT — Map `daily_summaries` 퇴역 1단계(weather `docs/design/weather-detail-state-cache.md` §9): trip view·해석기의 세 구간 요약을 weather service 표면 직결로(PR #862). 남은 것: 머지 → PinVi 배포(pinvi-api `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN` 전제) → Map 접근 로그 `sections=daily_summaries` 0건·`sections` 없는 `/nearest` 0건 확인(`docs/integrations/kor-travel-weather.md` §10.6) → Map에 2단계(`T-STATE-WEATHER-DAILY-RETIRE`) 착수 가능 통보.
+- [/] T-PLANNER-CONNECT-RETRY — 예약 알림 planner가 API에 연결하지 못했을 때(`httpx.ConnectError`)만 op 안에서 다섯 번까지 다시 시도한다(기다리는 시간은 모두 225초, 다음 tick은 5분 뒤). 끝까지 연결되지 않으면 지금처럼 실패로 남는다. 남은 것: #971 병합 → 배포 → 다음 API 교체 때 경보가 나지 않는지 확인.
+- [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `434eecda47f167c3b7f83526cda8dadbb2bf99f7`로 바꾼다(#982). **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** CI로는 잡지 못한다. 다르면 Manager가 이미지를 바꾸기 전에 멈춘다.
+- [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
+- [/] T-COMMON-115 — kor-travel-common Python 1.15.0(제작 커밋 `7f6f163744504348d6eaf96652534814764de77f`)과 UI·tokens 1.13.1(제작 커밋 `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`)을 채택한다. PR #976 병합(`34a05598`). 남은 것: 배포 → 아이폰 Safari에서 시트를 미는 동작 확인.
+- [/] T-COMMON-116 — kor-travel-common Python 1.16.0과 UI·tokens 1.14.0(제작 커밋 `5c0c9b51655e06290fd283132fae2468b701a2de`)을 채택한다. 화면 규칙 위반과 OpenAPI 규약 차이를 함께 정리한다. PR #978 병합(`da35d493`). 남은 것: Map 배포 → PinVi 배포 → 화면 확인.
+- [/] T-COMMON-117 — kor-travel-common Python 1.17.0(제작 커밋 `0f6a57c7c04ab7e2afd30380aafa5a2bf91f8ddf`)과 UI·tokens 1.15.1(제작 커밋 `7e2c07a3f4ba627e61fadcf81a8940600516032a`)을 채택한다. 복원 창의 오류 문구, 둘러보기 지도 상세의 "닫기" 글자를 함께 바꾼다. 남은 것: #982 병합 → 배포 → 아이폰에서 상세의 닫기 단추 확인(손가락이 살짝 흔들려도 닫히는지, 길게 밀면 시트만 움직이는지).
+- [ ] T-VIEWPORT-FOUR-VALUES — 웹과 모바일이 지도 범위를 `bbox` 대신 `min_lon`, `min_lat`, `max_lon`, `max_lat`로 보내게 한다(`packages/api-client/src/viewport.ts` 한 곳). API는 #978부터 둘 다 받는다. #978이 배포되어 되돌릴 이미지도 네 값을 받게 된 다음 릴리스에서 한다.
+- [x] T-ADMIN-LIST-POLISH — PR #978 화면 리뷰에서 남긴 것 셋을 고친다. (1) 모바일 카드로 보이는 목록에서도 "새 목록을 받는 중…"을 보인다(`AdminTable.tsx`). (2) 사용량 제한 화면(`admin/abuse`)은 조회 하나가 실패하면 표 세 곳에 같은 오류가 나온다. 한 번만 보인다. (3) 관리자의 여행·날짜·장소 삭제 창에서 닫기 단추를 제목 오른쪽에 두고, 영향도의 영어 표기를 한국어로 바꾼다. `pois`, `attachments`, `comments`, `poi_policy`, `attachment_policy`와 API가 주는 까닭 문구의 "orphan", "day FK", "POI 문맥"이다. **PR #982에서 고침**.
+- [x] T-TIGHT-TIMEOUT-TESTS — 제한 시간이 짧아 부하가 큰 PC에서 실패하는 통합 시험 셋을 고친다. 느린 PC에서도 같은 것을 확인하게 하되 검사를 줄이지 않는다. `test_cache_target_causal_canary.py`의 `test_retryable_remote_failure_preserves_running_run_until_deadline`(1초), `test_api_call_logging.py`의 `test_real_loopback_http_failures_are_batched_in_owned_postgres`(0.05초), `test_dependency_pool_isolation.py`의 `test_slow_geo_with_device_consent_does_not_hold_pool_connections`. 부하 때문이라는 것은 추정이고 재현하지는 않았다. 부하가 낮을 때는 세 번 모두 통과했다. **PR #982에서 고침**: 기다리는 상한을 늘리고, 멈춘 응답을 보는 요청만 짧은 제한을 쓴다.
+- [x] T-ADMIN-SERVER-SORT — 관리 목록 20개를 서버가 전체 기준으로 정렬한다([칸과 기본 차례](api/admin.md)). 16개는 PinVi가, 4개(중복 검토, 정합성 문제와 보고서, 수집 작업)는 Map API가 정렬한다. **PR #978에서 고침(병합)**. Map #1738의 API와 이어 네 목록을 확인했다.
+- [x] T-ADMIN-POI-MAP-POPUP — 관리자 장소 지도의 휴대폰 폭에서 장소 이름 창이 "일반 지도" 선택 단추를 일부 가린다. 겹치지 않게 한다. **PR #978에서 고침(병합)**: 이름 창이 핀을 피해 지도 안에 선다.
+- [x] T-SHEET-SWIPE-TEST — `trip-list-sheet.e2e.ts`의 "상세를 미는 도중 화면이 넓어져도 X로 닫힌다"가 UI 1.13.0에서 실패하는지 확인한다. 화면을 넓히기 전에 상세의 `style.transform`이 `translateY(...)`인지도 본다. **PR #978에서 고침(병합)**: UI 1.13.0에서 실패, 1.13.1에서 통과.
+- [x] T-NOTICE-TEST-SCROLL — `expectNoticeClear`가 안내까지 화면을 내린 뒤 재는 것을 관리자 장소 창에서만 하게 한다. 다른 지도에서는 안내가 첫 화면에 있는지도 함께 확인한다. **PR #978에서 고침(병합)**: 관리자 장소 창에서만 화면을 내린다.
+- [x] T-TELEGRAM-STOP-DUPLICATE — 텔레그램이 메시지를 받은 뒤 결과를 DB에 적기 전에 API가 멈추면, 보내던 한 조각이 다시 간다(`telegram_notifications.py`의 `process_one`). 고칠 방향의 예: 멈출 때 새 조각을 집지 않고, 보내던 조각의 결과까지 적은 뒤 끝낸다. 코드로만 확인했고 재현은 하지 않았다. **PR #978에서 고침(병합)**: 멈출 때 보내던 조각의 결과까지 적는다. 강제 종료나 DB 장애는 여전히 한 조각이 다시 갈 수 있다.
+- [x] T-OPS-LEASE-DISPLAY — 결과를 적지 못하고 시한이 지난 운영 동작을 개요의 최근 동작(`ops_console_pipeline.py`)과 감사 로그(`ops_console_read.py`)에서도 동작 이력처럼 "결과 모름"으로 보인다. 지금은 개요에 나오지 않고 감사 로그에는 진행 중으로 나온다. **PR #978에서 고침(병합)**: 개요, 감사 로그, 요청 흐름이 "결과 모름"으로 보인다.
+- [ ] T-MAP-OUT-OF-AREA-HINT — 탐색 지도를 국내 밖에서 열면 나오는 "국내 서비스 범위 밖" 안내가 가끔 바로 사라진다. 원인은 아직 모른다. 지도가 자리를 잡는 움직임이 안내를 지우는지(`useExploreFilterChips`의 `dismissChipHint`)부터 본다. 채택 전 코드에서도 같다.
+- [ ] T-ADMIN-LOGIN — 관리자 로그인 분리(ADR-089, [설계](architecture/admin-login.md)). ① 공용 여러 계정 로그인 적용과 전환 ② 관리 화면을 별도 주소로: 코드는 끝났고(설계 §8) Manager 지원과 소유자의 도메인 준비가 끝나면 전환한다([runbook](runbooks/admin-login.md) §6). Claude, `claude/admin-login`.
 - [ ] **T-EXPO-RN-0882**: Expo SDK 58 patch가 `react-native` 0.88.2를 기대한다. Common `frontend-dependencies.json`이 0.88.2를 승격하면 `apps/mobile/package.json`의 `expo.install.exclude`에서 `react-native`를 빼고 root·mobile 핀·`scripts/check-mobile-styling.mjs`를 올린다(2026-12-12 Expo 정렬 PR).
 - [ ] #720 — Resend 발송 복구(소유자): Manager root `.env`에 `PINVI_RESEND_FROM_EMAIL`(Resend verified 도메인)·`PINVI_WEB_BASE_URL`(공개 origin)·(webhook을 쓰면) `PINVI_RESEND_WEBHOOK_SECRET` → Manager #648 설치 + PinVi #801 이미지를 한 번의 compose 재생성으로 적용 → 기동 로그 `pinvi.email.config_warning` 없음 → 새 메일 1통 수신 확인 뒤 #720 닫기. 실패한 초대 7통은 소유자 결정으로 재발송하지 않는다(2026-11-30, 30일 보존 뒤 정상 파기).
 - [ ] 로그인 유지(1년) 배포(소유자) — PinVi API 이미지(0110 마이그레이션은 `pinvi-admin-bootstrap` one-shot이 적용 — normal API는 schema를 바꾸지 않는다)·web 이미지를 release export로 배포 → `/login`에서 '로그인 유지' 로그인 후 `pinvi_refresh` Max-Age≈1년·관리자 세션 표 '· 로그인 유지' 확인. 새 env 없음. 모바일은 다음 앱 빌드.
 - [ ] OAuth login state 브라우저 묶기(보안 리뷰 #807 minor, 기존 문제) — 웹 start가 state nonce를 HttpOnly·SameSite=Lax 단기 cookie로 내리고 callback이 대조(모바일 딥링크 흐름 제외). 로그인 유지로 login CSRF 피해가 7일 미끄럼 → 1년 고정으로 커졌다.
 - [ ] (소유자 결정) '로그인 유지'를 끈 웹 로그인의 `pinvi_refresh`를 브라우저 세션 cookie(Max-Age 없음)로 바꿀지 — 지금은 종전대로 7일 persistent cookie이고 안내 문구가 그렇게 말한다(#807 리뷰).
 - [ ] T-TOURAPI-USECASE — #809 배포 뒤 소유자가 data.go.kr 15101578 활용사례 등록 + 운영계정 트래픽 증설 신청(화면 캡처: 지도 상세 카드 소개·출처·공공누리). 후속: ① 개인정보처리방침 외부 전송 목록에 "장소 대표 사진은 이용자 기기가 한국관광공사 이미지 서버(`tong.visitkorea.or.kr`)에서 직접 받는다(IP·User-Agent 전달, Referer 없음)" 추가(법무 검토), ② 웹 `useFeatureDetailCard`에 캐시(패널을 열 때마다 detail-card 재요청), ③ 웹 `PlaceInfoPanel` 기존 `LINK_CLASS`(`text-primary`) 대비 4.5:1 미달.
+- [ ] T-FUEL-UNOBSERVED — 90일 넘게 유가 자료에 없는 주유소 숨김과 표시(PR #955). **배포 기한 2027-01-17**. Transport #465 배포 뒤 라이브 NEAR-053을 확인하고, **2027-01-24 이후 다시 확인**한다: 서버 로그 `fuel_unobserved.refreshed`의 `status`·`reason`·`count`·`undetermined_count`, 숨긴 주유소가 지도·검색에서 빠졌는지, 저장한 주유소가 일정·상세·내 장소·공유에 표시와 함께 남는지.
+- [/] T-FERRY-PORTS — 여객선 항구와 배 시간표. 서버(항구 목록, 시간표), 지도 칩, 상세 시간표를 구현했다(`claude/ferry-ports`). 남은 것: ① transport #476이 병합되면 계약 사본을 최종 커밋과 다시 대조, ② 첫 화면의 배편 문구를 "배편 시간표"로 바꾸기, ③ 배포 뒤 라이브 시험 SRCH-059, ④ 모바일 앱 상세의 배 시간표, ⑤ transport 배포 뒤 결항이 있는 날 화면 확인.
 - [ ] T-FUEL-STATION-REF — 검색·PG 장소 카드로 연 주유소(06020000)에 교통 레이어 시트와 같은 유가 칸: Map #1639(`transport_ref.kind="fuel_station"`, `natural_key`·`state_feature_id`, #1635 위)를 PinVi가 선택으로 먼저 받는다(카드 `fuel_station_insights_available`, 웹 `FuelStationPlaceInsights` → 시트 `FuelStationBody` 재사용). ① PinVi PR #863(브랜치 `claude/fuel-station-transport-ref`) — Map보다 먼저 배포해도 안전(모르는 kind → null). ② ✅ Map `3799e0d2` user·admin/full 재vendor(브랜치 `claude/map-openapi-3799e0d2`) — 판별 union·소비 필드 표에 `fuel_station`, "vendored 밖" 단언 제거(회전 preflight admin digest 거절 해소). ③ Map 배포·PG 주유소 적재 뒤 prod에서 검색 → 주유소 상세 유가 확인.
 - [ ] T-REST-AREA-REF — 휴게소 장소 상세(#849)의 이름 매칭 폴백 걷기: Map이 휴게소 `transport_ref`(`kind="rest_area"`, `state_feature_id`)를 낸다(Map #1604에 요청·구현). ① ~~#1604 머지 뒤 Map user·admin 계약 재vendor — 판별 union·소비 필드 표에 `rest_area`~~ — 완료(Map `acf20df8` user·admin/full·service 재vendor, 2026-12-03) ② 폴백 걷기 — PR(브랜치 `claude/restarea-fallback-removal`): `/transport/rest-areas/by-place`·`rest_area_for_place`·이름 정규화·`PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`·폴백 시험 제거, 키 없는 카드는 칸 없음. 머지 조건: transport 휴게소 re-key 배포가 살아 있음. 회전 뒤 Map 상태 job → PG 휴게소 적재(`feature_place_transport_rest_areas_job`, `transport_ref`를 쓰는 것은 이 PG job이다) → 휴게소 feature 215건 모두 `transport_ref kind=rest_area` 확인.
 - [ ] T-FEATURE-MATCH — Map ADR-134 선택자 필터 소비: ① ~~Map #1593 재vendor(PR-2a) — 스냅샷·핀·M05 pair, in-bounds `match`·`exclude`·`FeatureMatchMeta` 계약 고정~~ — 완료(Map `ff54ea04`, 2026-12-01) ② PR-2b — client `features_in_bounds`가 선택자를 보내고 `meta.feature_match` echo를 보낸 집합과 대조(다르면 결과를 버림, fail-closed), 옛 `kind`·`category`와 섞지 않는다(Map 422).
@@ -147,3 +189,5 @@ run-m05-isolated-e2e-once → activation attestation`이 재실행된 기록이 
       범위·수용 기준·되돌리기는 Common 저장소 `docs/tasks/`의 두 상세 파일과 `docs/plan/commonization-plan-2026-11-17.md`이 정본이며 여기 복제하지 않는다.
       Common `T-025`(ui·tokens patch 릴리스) 전에 `T-424`가 병합되지 않으면 그날 ui·tokens를 재vendor해야 한다. Common은 `T-424` 병합을 그 릴리스의 외부 선행으로 뒀다.
       관리자 부품 묶음은 선택형 패키지(`@kor-travel/admin-kit`)로 나오므로 그 묶음 때문에 PinVi가 할 일은 없다. Manager compose의 pinvi-api healthcheck 교체(Common `T-486a`)는 Manager 저장소 작업이다.
+- [ ] T-384 — API 설정 검사 추가.
+- [ ] T-CIRCUIT-REJECT-METRIC — 회로가 열려 호출하지 않고 거절한 수를 지표로 센다(동시 호출 자리의 거절 지표와 같은 모양, 외부 호출 client 공통).

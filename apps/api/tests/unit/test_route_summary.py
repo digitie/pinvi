@@ -11,6 +11,7 @@ from app.services.place_search import feature_item_to_result
 
 _ROUTE: dict[str, Any] = {
     "route_type": "hiking_course",
+    "geometry_source": "source",
     "length_m": 23003.7,
     "duration_minutes": 775,
     "duration_basis": "source",
@@ -57,6 +58,7 @@ def test_route_summary_drops_contract_violations_instead_of_the_item() -> None:
 def test_summary_and_detail_carry_route_and_start_coordinate() -> None:
     summary = _summary_from_kor_travel_map(_course())
     assert summary.route is not None
+    assert summary.route.geometry_source == "source"
     assert summary.route.duration_minutes == 775
     assert summary.coord is not None
     assert summary.route.start is not None
@@ -131,3 +133,11 @@ def test_route_summary_drops_only_the_offending_field() -> None:
     assert summary.duration_basis is None
     assert summary.start is None
     assert summary.end is not None
+
+
+def test_route_origin_fields():
+    item = _summary_from_kor_travel_map(
+        _course(route={**_ROUTE, "mountain_name": "지리산", "route_idx": "001", "dataset_id": 45})
+    )
+    assert item.route and item.route.route_idx == "001"
+    assert item.route.mountain_name == "지리산" and item.route.dataset_id is None

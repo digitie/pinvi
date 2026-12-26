@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 
 from app.api.v1.admin.ops_proxy import parse_request_id
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.envelope import Envelope
 from app.schemas.moderation import (
     ContentModerationActionRequest,
@@ -18,6 +17,7 @@ from app.schemas.moderation import (
     ContentReportRecord,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminReportSort, SortOrder
 from app.services.moderation import (
     ContentModerationActionName,
     ContentReportNotFoundError,
@@ -33,7 +33,7 @@ router = APIRouter(prefix="/admin/moderation", tags=["admin"])
 
 @router.get("/reports", response_model=Envelope[ContentReportListResponse])
 async def list_admin_content_reports(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     status_filter: Annotated[
         str | None,
@@ -47,12 +47,16 @@ async def list_admin_content_reports(
         Query(pattern="^(trip|comment|attachment|share_link)$"),
     ] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    sort: Annotated[AdminReportSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[ContentReportListResponse]:
     result = await list_content_reports(
         db,
         status_filter=status_filter,
         target_type=target_type,
         page_size=page_size,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(result)
 
@@ -62,7 +66,7 @@ async def review_content_report_endpoint(
     report_id: uuid.UUID,
     body: ContentModerationActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[ContentReportRecord]:
@@ -82,7 +86,7 @@ async def hide_content_report_endpoint(
     report_id: uuid.UUID,
     body: ContentModerationActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[ContentReportRecord]:
@@ -102,7 +106,7 @@ async def takedown_content_report_endpoint(
     report_id: uuid.UUID,
     body: ContentModerationActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[ContentReportRecord]:
@@ -122,7 +126,7 @@ async def restore_content_report_endpoint(
     report_id: uuid.UUID,
     body: ContentModerationActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[ContentReportRecord]:
@@ -142,7 +146,7 @@ async def reject_content_report_endpoint(
     report_id: uuid.UUID,
     body: ContentModerationActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[ContentReportRecord]:
@@ -161,7 +165,7 @@ async def _mutate_content_report(
     *,
     db: DbSession,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     request_id: uuid.UUID,
     report_id: uuid.UUID,
     action: ContentModerationActionName,
@@ -173,7 +177,7 @@ async def _mutate_content_report(
         row = await moderate_content_report(
             db,
             report_id=report_id,
-            actor_user_id=actor.user_id,
+            admin_id=actor.admin_id,
             action=action,
             body=body,
         )
@@ -191,7 +195,7 @@ async def _mutate_content_report(
     after = to_content_report_record(row).model_dump(mode="json")
     await append_admin_audit(
         db,
-        actor_user_id=actor.user_id,
+        actor_user_id=actor.admin_id,
         action=f"content_moderation.{action}",
         resource_type="content_report",
         resource_id=str(row.report_id),

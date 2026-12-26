@@ -99,7 +99,7 @@ async def _auto_fire_feature_request(
     try:
         lon = float(raw_lon)  # type: ignore[arg-type]
         lat = float(raw_lat)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return
     await auto_fire_external_feature_request(
         db_session.async_session_factory,

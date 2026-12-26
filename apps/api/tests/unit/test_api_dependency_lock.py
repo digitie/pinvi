@@ -141,7 +141,10 @@ _HATCHLING_BUILD_SET = frozenset(
     {"hatchling", "editables", "packaging", "pathspec", "pluggy", "tomlkit", "trove-classifiers"}
 )
 # `uv.lock`의 git 의존성은 wheel이 없어 소스로 빌드된다 — 그 build backend.
-_GIT_DEPENDENCY_BUILD_REQUIRES = {"kor-travel-common": frozenset({"hatchling"})}
+_GIT_DEPENDENCY_BUILD_REQUIRES = {
+    "kor-travel-common": frozenset({"hatchling"}),
+    "python-enckc-api": frozenset({"setuptools", "wheel"}),
+}
 
 
 def test_the_build_environments_are_pinned() -> None:
@@ -176,5 +179,5 @@ def test_installer_and_shared_policy_consume_the_canonical_build_constraints() -
     workflow = _API_WORKFLOW.read_text(encoding="utf-8")
     assert '"$GITHUB_WORKSPACE/apps/api" --repo pinvi --strict-python-application' in workflow
     assert (
-        "--constraints build-constraints.txt --python-build-tools --python-version 3.12" in workflow
+        "--constraints build-constraints.txt --python-build-tools --python-version 3.14" in workflow
     )

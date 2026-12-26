@@ -14,6 +14,7 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
 
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 
+const kstToday = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 const rainyCard = (): TripWeatherCard => ({
   asof: new Date().toISOString(),
   latest_at: null,
@@ -35,7 +36,13 @@ afterEach(() => vi.useRealTimers());
 describe('CirclePlaceMarker(구글 지도식 원형 마커)', () => {
   it('원의 중심을 좌표에 건다 — 왼쪽 가운데 앵커를 반지름만큼 왼쪽으로', () => {
     render(
-      <CirclePlaceMarker lngLat={[127, 37]} color="#E53935" size={22} icon={<i />} label="경복궁" />,
+      <CirclePlaceMarker
+        lngLat={[127, 37]}
+        color="#E53935"
+        size={22}
+        icon={<i />}
+        label="경복궁"
+      />,
     );
     expect(markerProps.last).toMatchObject({ anchor: 'left', offset: [-11, 0] });
     const dot = screen.getByTestId('circle-place-marker-dot');
@@ -51,7 +58,7 @@ describe('CirclePlaceMarker(구글 지도식 원형 마커)', () => {
         size={22}
         icon={<i />}
         label="경복궁"
-        weather={{ poiId: 'p1', dayCard: rainyCard() }}
+        weather={{ card: rainyCard(), date: kstToday() }}
       />,
     );
     const label = screen.getByText('경복궁');
@@ -72,7 +79,7 @@ describe('CirclePlaceMarker(구글 지도식 원형 마커)', () => {
         size={22}
         icon={<i />}
         label="경복궁"
-        weather={{ poiId: 'p1', dayCard: null }}
+        weather={{ card: null, date: kstToday() }}
       />,
     );
     expect(screen.getByText('경복궁')).toBeInTheDocument();

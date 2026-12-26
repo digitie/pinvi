@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -14,6 +15,12 @@ from prometheus_client import REGISTRY
 from structlog.testing import capture_logs as structlog_capture
 
 from app.api.v1.features import features_in_bounds
+from app.clients.kor_travel_map import (
+    KorTravelMapBadRequest,
+    KorTravelMapFilterEchoMismatch,
+    KorTravelMapRateLimited,
+    KorTravelMapUnavailable,
+)
 
 FUEL = "06020000"
 
@@ -39,6 +46,7 @@ async def _call(client: _FakeClient, **kwargs: Any) -> Any:
         "cluster_unit": None,
         "limit": 500,
         "include_geometry": False,
+        "forest": None,
     }
     params.update(kwargs)
     return await features_in_bounds(
@@ -146,6 +154,120 @@ async def test_no_overfetch_no_post_filter_and_truncated_is_maps() -> None:
     assert truncated.calls[0]["max_items"] == 1
 
 
+class _SplitClient(_FakeClient):
+    """묶음 요청과 항목 요청에 다르게 답한다."""
+
+    async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(kwargs)
+        if kwargs["zoom"] < 14:
+            cluster = {"cluster_key": "11", "feature_count": 7, "lon": 129.1, "lat": 35.1}
+            return {"items": [], "clusters": [cluster], "cluster_unit": "sido"}
+        airport = {"feature_id": "a1", "kind": "place", "name": "공항", "category": "06050000"}
+        return {"items": [airport], "clusters": [], "truncated": False}
+
+
+async def test_low_zoom_counts_leave_out_stations_and_airports() -> None:
+    """낮은 확대의 전체: 역은 아예 빠지고, 공항은 묶음에서 빠져 하나씩 온다."""
+    client = _SplitClient()
+    result = await _call(
+        client,
+        zoom=10,
+        exclude_category_groups=["06030300", "06030200"],
+        unclustered_category_groups=["06050000"],
+    )
+    clustered, single = client.calls
+    assert clustered["zoom"] == 10
+    assert {"place:06030300", "place:06030200", "place:06050000"} <= set(clustered["exclude"])
+    assert single["zoom"] == 14
+    assert single["match"] == ["place:06050000"]
+    assert [item.feature_id for item in result.data.items] == ["a1"]
+    assert [cluster.feature_count for cluster in result.data.clusters] == [7]
+
+
+class _FailingSplitClient(_SplitClient):
+    """둘이 함께 떠 있어야 답한다. 하나씩 보내면 시간 초과로 실패한다."""
+
+    def __init__(
+        self, *, items: Exception | None = None, clusters: Exception | None = None
+    ) -> None:
+        super().__init__()
+        self._errors = {True: items, False: clusters}
+        self._both = asyncio.Event()
+
+    async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+        body = await super().features_in_bounds(**kwargs)
+        if len(self.calls) == 2:
+            self._both.set()
+        await asyncio.wait_for(self._both.wait(), 1)
+        error = self._errors[kwargs["zoom"] >= 14]
+        if error is not None:
+            raise error
+        return body
+
+
+def _low_zoom(client: _FakeClient) -> Any:
+    return _call(client, zoom=10, unclustered_category_groups=["06050000"])
+
+
+async def test_cluster_and_item_requests_run_together() -> None:
+    result = await _low_zoom(_FailingSplitClient())
+    assert [item.feature_id for item in result.data.items] == ["a1"]
+    assert result.data.truncated is False
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KorTravelMapUnavailable("timeout"),
+        KorTravelMapRateLimited("busy"),
+        KorTravelMapFilterEchoMismatch("echo", sent_match=[], sent_exclude=[], received=None),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+async def test_failed_item_request_keeps_the_clusters_as_truncated(error: Exception) -> None:
+    result = await _low_zoom(_FailingSplitClient(items=error))
+    assert [cluster.feature_count for cluster in result.data.clusters] == [7]
+    assert result.data.items == []
+    assert result.data.truncated is True
+
+
+@pytest.mark.parametrize(
+    ("client", "status_code"),
+    [
+        # 묶음이 실패하면 지도에 보일 것이 없다.
+        (_FailingSplitClient(clusters=KorTravelMapUnavailable("timeout")), 503),
+        # 잘못된 분류는 부른 쪽이 고칠 일이라 숨기지 않는다.
+        (_FailingSplitClient(items=KorTravelMapBadRequest("bad")), 422),
+    ],
+    ids=["clusters", "bad-request"],
+)
+async def test_other_failures_are_errors(client: _FailingSplitClient, status_code: int) -> None:
+    with pytest.raises(HTTPException) as raised:
+        await _low_zoom(client)
+    assert raised.value.status_code == status_code
+
+
+async def test_unclustered_only_selection_skips_the_cluster_request() -> None:
+    client = _SplitClient()
+    result = await _call(
+        client,
+        zoom=10,
+        category_groups=["06050000"],
+        unclustered_category_groups=["06050000"],
+    )
+    assert [call["match"] for call in client.calls] == [["place:06050000"]]
+    assert result.data.clusters == []
+
+
+async def test_item_responses_are_not_split() -> None:
+    """줌 12부터는 서버가 묶지 않으므로 한 번만 조회한다."""
+    for zoom in (12, 15):
+        client = _FakeClient()
+        await _call(client, zoom=zoom, unclustered_category_groups=["06050000"])
+        assert len(client.calls) == 1
+        assert "place:06050000" not in client.calls[0]["exclude"]
+
+
 async def test_items_over_max_items_are_trimmed_with_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -182,3 +304,97 @@ async def test_geometry_request_still_clamps_items() -> None:
     await _call(client, bbox="127,37.5,127.1,37.6", zoom=14, kinds=["route"], include_geometry=True)
     assert client.calls[0]["max_items"] == 200
     assert client.calls[0]["match"] == ["route"]
+
+
+@pytest.mark.asyncio
+async def test_official_membership_with_categories_and_duplicate_marker() -> None:
+    place = {
+        "name": "궁궐",
+        "feature_id": "f_one",
+        "kind": "place",
+        "category": "01070200",
+        "lon": 129.1,
+        "lat": 35.1,
+    }
+    campaign = {
+        "collection_key": "heritage-visit-campaign:royal-family-route:current",
+        "title": "왕가의 길",
+        "status": "included",
+        "provider": "korea-heritage-agency",
+    }
+    tourism = {
+        "collection_key": "korean-tourism-100:2025-2026",
+        "title": "한국관광 100선",
+        "status": "included",
+        "provider": "korea-tourism-organization",
+    }
+
+    class Official(_FakeClient):
+        async def public_curation_groups(self, **kwargs: Any) -> dict[str, Any]:
+            if not kwargs["cursor"]:
+                return {"items": [], "next_cursor": "more"}
+            return {
+                "items": [
+                    {"feature": place, "curations": [campaign, tourism]},
+                    {
+                        "feature": dict(place, feature_id="f_other", category="02010100"),
+                        "curations": [tourism],
+                    },
+                    {
+                        "feature": dict(place, feature_id="f_hidden"),
+                        "curations": [dict(campaign, status="excluded")],
+                    },
+                    {
+                        "feature": dict(place, feature_id="f_old"),
+                        "curations": [dict(tourism, collection_key="korean-tourism-100:2023-2024")],
+                    },
+                ]
+            }
+
+    client = Official({"items": [place], "clusters": []})
+    official = await _call(
+        client, recommendations=["campaign", "tourism100"], category_groups=["01000000"]
+    )
+    assert [i.feature_id for i in official.data.items] == ["f_one", "f_old"]
+    assert not client.calls
+    mixed = await _call(client, recommendations=["campaign", "heritage"], zoom=10)
+    assert len(mixed.data.items) == 1
+    assert client.calls[0]["zoom"] == 14
+    assert client.calls[0]["providers"] == ["python-krheritage-api"]
+    limited = await _call(client, recommendations=["tourism100"], limit=1)
+    assert len(limited.data.items) == 1 and limited.data.truncated
+
+
+def test_stamp_tours_are_distinct_and_require_the_official_provider() -> None:
+    from app.services.map_recommendations import official_collections
+
+    results = official_collections(
+        [
+            {"provider": provider, "collection_key": key, "status": "included", "title": name}
+            for provider, key, name in [
+                (
+                    "korea-heritage-agency",
+                    "heritage-visit-campaign:modern:passport-2",
+                    "근대유산의 길",
+                ),
+                (
+                    "korea-institute-of-aids-to-navigation",
+                    "lighthouse-stamp-tour:beautiful-lighthouses:season-1",
+                    "등대",
+                ),
+                (
+                    "korea-arboreta-and-gardens-institute",
+                    "arboretum-garden-stamp-tour:2026",
+                    "정원",
+                ),
+                ("korea-tourism-organization", "korean-tourism-100:2013-2014", "첫 회"),
+                ("other", "korean-tourism-100:2013-2014", "제외"),
+            ]
+        ]
+    )
+    assert results == {
+        "passport2": ["근대유산의 길"],
+        "lighthouse": ["등대"],
+        "arboretum": ["정원"],
+        "tourism100": ["첫 회"],
+    }

@@ -25,13 +25,11 @@
  */
 
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
+import { WORKER_FILES, maplibreDist } from '@kor-travel/ui/copy-maplibre-worker.mjs';
 
-const WORKER_FILES = ['maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs'];
-
-const require = createRequire(import.meta.url);
-const dist = path.join(path.dirname(require.resolve('maplibre-gl/package.json')), 'dist');
+// 공개 경로에는 기존처럼 worker와 shared만 복사한다(선택적 소스맵 제외).
+const dist = maplibreDist(path.resolve(import.meta.dirname, '..'));
 const dest = path.join(process.cwd(), 'public', 'maplibre');
 
 const checkOnly = process.argv.includes('--check');

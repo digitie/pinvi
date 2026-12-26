@@ -32,6 +32,8 @@ export function VWorldMapView({ markers = [], onFeaturePress, ...props }: Platfo
             label={marker.label}
             selected={marker.selected}
             compact={marker.compact}
+            ordinal={marker.ordinal}
+            labelColor={marker.labelColor}
             icon={marker.icon}
             weather={marker.weather}
           />

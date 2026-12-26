@@ -4,8 +4,6 @@ import {
   DEFAULT_GRAFANA_URL,
   GRAFANA_DASHBOARDS,
   buildGrafanaEmbedUrl,
-  buildGrafanaHealthUrl,
-  buildGrafanaHealthUrlFromEnv,
   getGrafanaOrigin,
 } from '../lib/admin/grafana';
 
@@ -51,27 +49,5 @@ describe('Grafana admin embed config', () => {
     expect(GRAFANA_DASHBOARDS.map((dashboard) => dashboard.path).join('\n')).not.toMatch(
       /secret|token|password|api[_-]?key/i,
     );
-  });
-
-  it('Grafana health probe URL은 origin만 사용한다', () => {
-    expect(
-      buildGrafanaHealthUrl('https://grafana.example.com/d/pinvi/overview?orgId=1&kiosk=tv'),
-    ).toBe('https://grafana.example.com/api/health');
-  });
-
-  it('server-side Grafana health probe는 내부 origin env를 우선한다', () => {
-    const previous = process.env.PINVI_GRAFANA_HEALTH_URL;
-    process.env.PINVI_GRAFANA_HEALTH_URL = 'http://grafana:3000';
-    try {
-      expect(buildGrafanaHealthUrlFromEnv('https://grafana.example.com/d/pinvi')).toBe(
-        'http://grafana:3000/api/health',
-      );
-    } finally {
-      if (previous === undefined) {
-        delete process.env.PINVI_GRAFANA_HEALTH_URL;
-      } else {
-        process.env.PINVI_GRAFANA_HEALTH_URL = previous;
-      }
-    }
   });
 });

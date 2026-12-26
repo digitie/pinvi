@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from kortravelcommon.ops.action_store import ACTION_VISIBLE_SQL
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
 from kortravelcommon.ops.events import read_live_position
 from kortravelcommon.ops.log_query import log_keyset, merge_timeline
@@ -34,11 +35,12 @@ from kortravelcommon.ops.models import (
 )
 from kortravelcommon.ops.redaction import redact_text
 from kortravelcommon.ops.request_id import is_valid_request_id
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import settings
 from app.core.ops_console import APP_NAME, SCHEMA
+from app.core.redaction import REDACTED
 from app.db import session as db_session
 from app.models.audit import AdminAuditLog, LocationAccessLog
 from app.models.email_queue import EmailQueue
@@ -109,6 +111,21 @@ def _level_for_status(status: int) -> LogLevel:
     return "INFO"
 
 
+def own_accounts[T: (OpsLogRecord, OpsInboundRequestRecord)](
+    record: T, audit_actor: str | None
+) -> T:
+    """계정 표시도 작업 기록과 같은 기준을 쓴다. `audit_actor`가 None이면 모두, 아니면 그 계정만 남긴다."""
+    if audit_actor is None:
+        return record
+    changed: dict[str, Any] = {}
+    if record.actor != audit_actor:
+        changed["actor"] = None
+    if isinstance(record, OpsLogRecord) and record.detail:
+        if record.detail.get("user_id", audit_actor) != audit_actor:
+            changed["detail"] = {**record.detail, "user_id": REDACTED}
+    return record.model_copy(update=changed)
+
+
 async def list_logs(
     *,
     source: str,
@@ -117,8 +134,12 @@ async def list_logs(
     request_id: str | None,
     page_size: int,
     cursor: str | None,
+    audit_actor: str | None = None,
 ) -> Page[OpsLogRecord]:
-    """`GET {ops}/logs` — system(`ops_log`)·request(`ops_request_log`)·audit(`ops_action`)."""
+    """`GET {ops}/logs` — system(`ops_log`)·request(`ops_request_log`)·audit(`ops_action`).
+
+    `audit_actor`를 주면 audit는 그 계정의 작업 기록만, 나머지는 그 계정의 표시만 준다(`ActionAccess.audit_actor`).
+    """
     if source not in ("system", "request", "audit"):
         raise BadQuery("UNSUPPORTED_SOURCE")  # run 로그는 Dagster 브리지 채택 PR에서 연다
     fp = query_fingerprint(
@@ -137,13 +158,15 @@ async def list_logs(
             elif source == "request":
                 items = await _request_logs(conn, rank, q, request_id, page_size + 1, after)
             else:
-                items = await _audit_logs(conn, rank, q, request_id, page_size + 1, after)
+                items = await _audit_logs(
+                    conn, rank, q, request_id, page_size + 1, after, audit_actor=audit_actor
+                )
     next_cursor = None
     if len(items) > page_size:
         items = items[:page_size]
         last = items[-1]
         next_cursor = _encode(last.at, last.log_id, kind=kind, fingerprint=fp)
-    return Page(items, next_cursor, live, ledger_id)
+    return Page([own_accounts(x, audit_actor) for x in items], next_cursor, live, ledger_id)
 
 
 async def _system_logs(
@@ -236,6 +259,14 @@ async def _request_logs(
     ]
 
 
+#: 관리자는 모든 작업 기록을, 운영자는 자기 기록만 본다.
+_VISIBLE_ACTION = text(ACTION_VISIBLE_SQL)
+#: 결과를 적지 못하고 시한이 지난 작업. 작업 이력(`action_record_model`)처럼 "결과 모름"으로 보인다.
+ACTION_LOST_SQL = "(state = 'in_progress' AND lease_until < now())"
+_LOST_ACTION = text(ACTION_LOST_SQL)
+_SHOWN_RESULT = case((_LOST_ACTION, "unknown"), else_=ops_action.c.result).label("shown_result")
+
+
 async def _audit_logs(
     conn: AsyncConnection,
     rank: int,
@@ -243,13 +274,15 @@ async def _audit_logs(
     request_id: str | None,
     n: int,
     after: tuple[datetime, str] | None,
+    *,
+    audit_actor: str | None,
 ) -> list[OpsLogRecord]:
     if rank > LOG_LEVELS.index("WARNING"):
         return []  # 동작 감사의 최대 수준은 WARNING이다.
     c = ops_action.c
-    stmt = select(ops_action)
+    stmt = select(ops_action, _SHOWN_RESULT).where(_VISIBLE_ACTION).params(audit_actor=audit_actor)
     if rank >= LOG_LEVELS.index("WARNING"):
-        stmt = stmt.where(c.result.in_(("blocked", "unknown")))
+        stmt = stmt.where(or_(c.result.in_(("blocked", "unknown")), _LOST_ACTION))
     if q:
         pattern = _like(q)
         stmt = stmt.where(
@@ -269,13 +302,13 @@ async def _audit_logs(
         OpsLogRecord(
             log_id=str(r["id"]),
             source="audit",
-            level="WARNING" if r["result"] in ("blocked", "unknown") else "INFO",
+            level="WARNING" if r["shown_result"] in ("blocked", "unknown") else "INFO",
             at=r["created_at"],
             app=APP_NAME,
             logger="ops.action",
             event="ops.action",
             message=(
-                f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['result'] or r['state']}"
+                f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['shown_result'] or r['state']}"
             ),
             request_id=r["request_id"],
             actor=r["actor"],
@@ -407,6 +440,7 @@ async def get_call(call_id: str) -> OpsCallRecord | None:
 
 async def list_inbound(
     *,
+    audit_actor: str | None,
     min_status: int | None,
     route: str | None,
     request_id: str | None,
@@ -451,7 +485,7 @@ async def list_inbound(
         next_cursor = _encode(
             items[-1].at, items[-1].request_log_id, kind="calls.inbound", fingerprint=fp
         )
-    return Page(items, next_cursor)
+    return Page([own_accounts(x, audit_actor) for x in items], next_cursor)
 
 
 # 타임라인 -----------------------------------------------------------------------
@@ -465,7 +499,9 @@ def _summary(text_value: str) -> str:
     return redact_text(text_value)[:300]
 
 
-async def _local_timeline(request_id: str) -> tuple[list[OpsTimelineItem], bool]:
+async def _local_timeline(
+    request_id: str, *, audit_actor: str | None = None
+) -> tuple[list[OpsTimelineItem], bool]:
     """PinVi 표에서 request_id 항목을 모은다. 둘째 값: Map으로 간 호출이 있었는가."""
     items: list[OpsTimelineItem] = []
     calls_map = False
@@ -519,7 +555,11 @@ async def _local_timeline(request_id: str) -> tuple[list[OpsTimelineItem], bool]
                 )
             )
         for r in (
-            await conn.execute(select(ops_action).where(ops_action.c.request_id == request_id))
+            await conn.execute(
+                select(ops_action, _SHOWN_RESULT)
+                .where(ops_action.c.request_id == request_id, _VISIBLE_ACTION)
+                .params(audit_actor=audit_actor)
+            )
         ).mappings():
             items.append(
                 OpsTimelineItem(
@@ -528,16 +568,18 @@ async def _local_timeline(request_id: str) -> tuple[list[OpsTimelineItem], bool]
                     kind="action",
                     ref=str(r["action_id"]),
                     summary=_summary(
-                        f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['result'] or r['state']}"
+                        f"{r['action']} {r['target_kind']}:{r['target_id']} → {r['shown_result'] or r['state']}"
                     ),
-                    level="WARNING" if r["result"] in ("blocked", "unknown") else "INFO",
+                    level="WARNING" if r["shown_result"] in ("blocked", "unknown") else "INFO",
                 )
             )
-        items.extend(await _pinvi_audit_items(conn, request_id))
+        items.extend(await _pinvi_audit_items(conn, request_id, audit_actor=audit_actor))
     return items, calls_map
 
 
-async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[OpsTimelineItem]:
+async def _pinvi_audit_items(
+    conn: AsyncConnection, request_id: str, *, audit_actor: str | None = None
+) -> list[OpsTimelineItem]:
     """PinVi 고유 원천(관리자 감사·위치 접근 감사·메일 대기열) — 옛 요청 타임라인의 로컬 원천을 잇는다."""
     try:
         rid = uuid.UUID(request_id)
@@ -550,7 +592,10 @@ async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[Ops
             AdminAuditLog.log_id,
             AdminAuditLog.action,
             AdminAuditLog.resource_type,
-        ).where(AdminAuditLog.request_id == rid)
+        ).where(
+            AdminAuditLog.request_id == rid,
+            *(() if audit_actor is None else (AdminAuditLog.actor_user_id == audit_actor,)),
+        )
     ):
         items.append(
             OpsTimelineItem(
@@ -612,11 +657,12 @@ async def build_timeline(
     local_only: bool,
     map_client: Any | None,
     include_map: bool = False,
+    audit_actor: str | None = None,
 ) -> Timeline:
     if not is_valid_request_id(request_id):
         raise BadQuery("BAD_REQUEST_ID")
     started = time.monotonic()
-    items, calls_map = await _local_timeline(request_id)
+    items, calls_map = await _local_timeline(request_id, audit_actor=audit_actor)
     now = datetime.now(UTC)
     sources = [OpsSourceStatus(name=APP_NAME, status="ok", checked_at=now)]
     if (calls_map or include_map) and not local_only:

@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+from fastapi import Request
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -29,6 +30,8 @@ pytestmark = pytest.mark.asyncio
 
 _POOL_SIZE = 2
 _HELD_REQUESTS = 6  # 풀 크기의 세 배 — 하나라도 커넥션을 쥐면 풀이 고갈된다.
+# 느린 PC에서도 넘지 않을 상한이다. 풀이 고갈되면 `pool_timeout`(0.5초)이 먼저 오류를 낸다.
+_WAIT_SECONDS = 30
 
 
 class _Gate:
@@ -75,11 +78,13 @@ async def pooled_app(session_factory, monkeypatch) -> AsyncIterator[AsyncEngine]
 async def _assert_pool_free_and_unrelated_endpoint_fast(
     client: Any, engine: AsyncEngine, cookies: dict[str, str], gate: _Gate
 ) -> None:
-    await asyncio.wait_for(gate.all_entered.wait(), 5)
+    await asyncio.wait_for(gate.all_entered.wait(), _WAIT_SECONDS)
     # 모든 요청이 느린 의존 안에서 기다리는 중이다 — 어느 것도 풀 커넥션을 쥐지 않는다.
     assert engine.pool.checkedout() == 0
     # DB만 쓰는 상관없는 엔드포인트는 풀 대기 없이 바로 응답한다.
-    unrelated = await asyncio.wait_for(client.get("/users/me/telegram-targets", cookies=cookies), 3)
+    unrelated = await asyncio.wait_for(
+        client.get("/users/me/telegram-targets", cookies=cookies), _WAIT_SECONDS
+    )
     assert unrelated.status_code == 200, unrelated.text
 
 
@@ -114,7 +119,7 @@ async def test_slow_geo_with_device_consent_does_not_hold_pool_connections(
     try:
         await _assert_pool_free_and_unrelated_endpoint_fast(client, pooled_app, cookies, gate)
         gate.release.set()
-        responses = await asyncio.wait_for(asyncio.gather(*held), 5)
+        responses = await asyncio.wait_for(asyncio.gather(*held), _WAIT_SECONDS)
         assert [r.status_code for r in responses] == [200] * _HELD_REQUESTS
     finally:
         gate.release.set()
@@ -154,7 +159,7 @@ async def test_slow_map_nearby_does_not_hold_consent_dependency_connection(
     try:
         await _assert_pool_free_and_unrelated_endpoint_fast(client, pooled_app, cookies, gate)
         gate.release.set()
-        responses = await asyncio.wait_for(asyncio.gather(*held), 5)
+        responses = await asyncio.wait_for(asyncio.gather(*held), _WAIT_SECONDS)
         assert [r.status_code for r in responses] == [200] * _HELD_REQUESTS
     finally:
         gate.release.set()
@@ -214,7 +219,7 @@ async def test_slow_search_dependency_does_not_hold_pool_connections(
     try:
         await _assert_pool_free_and_unrelated_endpoint_fast(client, pooled_app, cookies, gate)
         gate.release.set()
-        responses = await asyncio.wait_for(asyncio.gather(*held), 5)
+        responses = await asyncio.wait_for(asyncio.gather(*held), _WAIT_SECONDS)
         assert [r.status_code for r in responses] == [200] * _HELD_REQUESTS
     finally:
         gate.release.set()
@@ -243,8 +248,8 @@ async def test_admin_role_dependency_ends_read_transaction(session_factory) -> N
         await db.commit()
 
     async with session_factory() as db:
-        user = await require_role("admin")(str(user_id), db)
-        assert user.user_id == user_id
+        request = Request({"type": "http", "state": {"admin_proxy": True, "admin_id": user_id}})
+        actor = await require_role("admin")(request, db)
+        assert actor.admin_id == user_id
         assert db.in_transaction() is False
-        # expire_on_commit=False — 이미 읽은 사용자 객체는 그대로 쓸 수 있다.
-        assert user.roles == ["admin"]
+        assert actor.roles == {"admin"}

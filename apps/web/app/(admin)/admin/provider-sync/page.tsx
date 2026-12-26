@@ -1,21 +1,28 @@
 'use client';
 
+import { withRequestId } from '@kor-travel/ui/request-id';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminFixedErrorText } from '@/lib/errorText';
+import { MapEtlSummary } from '@/components/admin/MapEtlSummary';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { canReadOps, isAdmin, useAdminIdentity } from '@/lib/admin-identity';
 import {
-  ApiClient,
   ApiError,
   adminApi,
-  authApi,
   queryKeys,
   type AdminProviderImportJobListParams,
   type AdminProviderSyncListParams,
 } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@kor-travel/ui/pending';
 import type { AdminProviderDatasetSummary, AdminProviderImportJobRecord } from '@pinvi/schemas';
 import {
   keepPreviousData,
@@ -27,13 +34,10 @@ import {
 } from '@tanstack/react-query';
 import { Ban, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
+import { PendingIcon } from '@/components/PendingIcon';
 
 const IMPORT_JOB_STATUS_OPTIONS = [
-  { value: 'all', label: 'job 전체' },
+  { value: 'all', label: '작업 전체' },
   { value: 'queued', label: '대기' },
   { value: 'running', label: '실행 중' },
   { value: 'done', label: '완료' },
@@ -114,18 +118,21 @@ function cancellationWarning(error: ApiError) {
     : [];
   const retryAfter =
     error.retryAfterSeconds === undefined ? null : `${error.retryAfterSeconds}초 후 조회 가능`;
-  return [
-    `HTTP ${error.status}`,
-    error.code,
-    error.message,
-    detailStatus ? `취소 상태=${detailStatus}` : null,
-    unresolved === null ? null : `미해결=${unresolved}`,
-    retryAfter,
-    ...warnings,
-    'canonical 상세 상태를 확인하기 전에는 취소를 재시도할 수 없습니다.',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  return withRequestId(
+    [
+      `HTTP ${error.status}`,
+      error.code,
+      error.message,
+      detailStatus ? `취소 상태=${detailStatus}` : null,
+      unresolved === null ? null : `미해결=${unresolved}`,
+      retryAfter,
+      ...warnings,
+      'canonical 상세 상태를 확인하기 전에는 취소를 재시도할 수 없습니다.',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    error.requestId,
+  );
 }
 
 function isDeterministicCancelRejection(error: unknown): error is ApiError {
@@ -139,9 +146,10 @@ function isDeterministicCancelRejection(error: unknown): error is ApiError {
 function cancellationRejection(error: ApiError) {
   const retryAfter =
     error.retryAfterSeconds === undefined ? null : `${error.retryAfterSeconds}초 후 재시도 가능`;
-  return [`HTTP ${error.status}`, error.code, error.message, retryAfter]
-    .filter(Boolean)
-    .join(' · ');
+  return withRequestId(
+    [`HTTP ${error.status}`, error.code, error.message, retryAfter].filter(Boolean).join(' · '),
+    error.requestId,
+  );
 }
 
 function ErrorBox({ message }: { message: string }) {
@@ -151,7 +159,7 @@ function ErrorBox({ message }: { message: string }) {
       className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
       data-testid="admin-provider-sync-error"
     >
-      {message}
+      <ErrorText>{message}</ErrorText>
     </p>
   );
 }
@@ -182,12 +190,12 @@ function useAdminProviderSyncPageModel() {
   >({});
   const [reconciliationJobIds, setReconciliationJobIds] = useState<string[]>([]);
 
-  const meQuery = useQuery({
-    queryKey: queryKeys.admin.me(),
-    queryFn: () => authApi(apiClient).me(),
-    staleTime: 60_000,
-  });
-  const canCancel = meQuery.data?.roles.includes('admin') ?? false;
+  const { roles } = useAdminIdentity();
+  const canCancel = isAdmin(roles);
+  // 합친 ETL 화면과 같은 권한에서만 요약을 읽는다.
+  const showSummary = canReadOps(roles);
+  const refreshSummary = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin.etlSummary() });
 
   const providerParams = useMemo<AdminProviderSyncListParams>(
     () => ({
@@ -195,13 +203,18 @@ function useAdminProviderSyncPageModel() {
     }),
     [submittedKey],
   );
+  const jobSort = useServerSort('providerImportJobs', { key: 'created_at', order: 'desc' }, () => {
+    setJobCursor(null);
+    setJobCursorHistory([]);
+  });
   const importJobParams = useMemo<AdminProviderImportJobListParams>(
     () => ({
       status: jobStatus === 'all' ? undefined : jobStatus,
       pageSize: 50,
       cursor: jobCursor ?? undefined,
+      ...jobSort.params,
     }),
-    [jobCursor, jobStatus],
+    [jobCursor, jobSort.params, jobStatus],
   );
 
   const providersQuery = useQuery({
@@ -263,17 +276,6 @@ function useAdminProviderSyncPageModel() {
   );
   const cancelJob = importJobs.find((item) => item.job_id === cancelJobId) ?? null;
 
-  const providerError = providersQuery.isError
-    ? providersQuery.error instanceof ApiError
-      ? providersQuery.error.message
-      : 'provider sync 조회에 실패했습니다.'
-    : null;
-  const jobsError = jobsQuery.isError
-    ? jobsQuery.error instanceof ApiError
-      ? jobsQuery.error.message
-      : 'import job 조회에 실패했습니다.'
-    : null;
-
   const cancelMutation = useMutation({
     mutationFn: ({ item }: { item: AdminProviderImportJobRecord }) =>
       adminApi(apiClient).cancelProviderImportJob(item.job_id, {
@@ -328,7 +330,7 @@ function useAdminProviderSyncPageModel() {
   const providerColumns: AdminTableColumn<AdminProviderDatasetSummary>[] = [
     {
       key: 'provider',
-      header: 'provider',
+      header: '제공처',
       sortable: true,
       sortValue: (item) => `${item.provider}:${item.dataset_key}`,
       cell: (item) => (
@@ -341,7 +343,7 @@ function useAdminProviderSyncPageModel() {
     },
     {
       key: 'scope',
-      header: 'scope',
+      header: '범위',
       sortable: true,
       sortValue: (item) => `${item.sync_scope}:${item.operation_key ?? ''}`,
       cell: (item) => (
@@ -395,9 +397,7 @@ function useAdminProviderSyncPageModel() {
   const jobColumns: AdminTableColumn<AdminProviderImportJobRecord>[] = [
     {
       key: 'job',
-      header: 'job',
-      sortable: true,
-      sortValue: (item) => item.job_id,
+      header: '작업',
       cell: (item) => (
         <div>
           <div className="break-all font-mono text-xs">{item.job_id}</div>
@@ -411,7 +411,6 @@ function useAdminProviderSyncPageModel() {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (item) => item.status,
       cell: (item) => (
         <div>
           <div>{statusLabel(item.status)}</div>
@@ -425,7 +424,6 @@ function useAdminProviderSyncPageModel() {
       key: 'progress',
       header: '진행',
       sortable: true,
-      sortValue: (item) => item.progress ?? 0,
       cell: (item) => (
         <div>
           <div>{progressLabel(item.progress)}</div>
@@ -438,17 +436,22 @@ function useAdminProviderSyncPageModel() {
     },
     {
       key: 'stage',
-      header: 'stage',
+      header: '단계',
       sortable: true,
-      sortValue: (item) => item.current_stage ?? '',
+      sortKey: 'current_stage',
       cell: (item) => item.current_stage ?? '—',
     },
     {
       key: 'created_at',
       header: '생성',
       sortable: true,
-      sortValue: (item) => new Date(item.created_at).getTime(),
       cell: (item) => formatDateTime(item.created_at),
+    },
+    {
+      key: 'finished_at',
+      header: '완료',
+      sortable: true,
+      cell: (item) => formatDateTime(item.finished_at),
     },
     {
       key: 'actions',
@@ -520,22 +523,22 @@ function useAdminProviderSyncPageModel() {
     cancelReason,
     importJobs,
     jobColumns,
+    jobSort,
     jobCursor,
     jobCursorHistory,
     jobPaginationLocked,
     jobStatus,
-    jobsError,
     jobsQuery,
     keyInput,
     mutationError,
     onSearch,
     providerColumns,
-    providerError,
     providers,
     providersQuery,
     reconciliationByJobId,
     reconciliationJobIds,
     reconciliationMessages,
+    refreshSummary,
     setCancelJobId,
     setCancelMapReason,
     setCancelReason,
@@ -543,6 +546,7 @@ function useAdminProviderSyncPageModel() {
     setJobCursorHistory,
     setJobStatus,
     setKeyInput,
+    showSummary,
     submitCancel,
   };
 }
@@ -555,15 +559,15 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
   const {
     cancelJob,
     jobStatus,
-    jobsError,
     jobsQuery,
     keyInput,
     mutationError,
     onSearch,
     providerColumns,
-    providerError,
     providers,
     providersQuery,
+    refreshSummary,
+    showSummary,
     reconciliationByJobId,
     reconciliationJobIds,
     reconciliationMessages,
@@ -575,14 +579,15 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
   } = viewModel;
   return (
     <AdminPage
-      title="Provider sync"
-      description="kor-travel-map provider/dataset 수집 상태와 import job 실행 이력"
+      title="지도 수집 상태"
+      description="지도 서비스의 데이터셋별 수집 상태와 실행 이력"
       actions={
         <button
           type="button"
           onClick={() => {
             void providersQuery.refetch();
             void jobsQuery.refetch();
+            void refreshSummary();
           }}
           className="inline-flex items-center gap-1 rounded-sm border border-hairline px-3 py-1 text-sm"
           data-testid="admin-provider-sync-refresh"
@@ -592,11 +597,17 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         </button>
       }
     >
+      {showSummary && <MapEtlSummary />}
+
       <FilterBar>
         {/* provider/dataset 키만 제출로 적용된다 — job 상태 select는 전환 전과 같이 즉시
             반영이라 form 밖에 둔다. */}
         <form onSubmit={onSearch} className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
-          <FilterField className="w-56" htmlFor="admin-provider-sync-key" label="provider/dataset">
+          <FilterField
+            className="w-56"
+            htmlFor="admin-provider-sync-key"
+            label="제공처/데이터 묶음"
+          >
             <div className="relative">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
@@ -618,7 +629,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
             </Button>
           </FilterActions>
         </form>
-        <FilterField htmlFor="admin-provider-sync-job-status" label="job">
+        <FilterField htmlFor="admin-provider-sync-job-status" label="작업">
           <NativeSelect
             id="admin-provider-sync-job-status"
             value={jobStatus}
@@ -640,7 +651,6 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         <span className="ml-auto text-xs text-muted">{providers.length} datasets</span>
       </FilterBar>
 
-      {providerError && <ErrorBox message={providerError} />}
       {providersQuery.data && providersQuery.data.schedule_source_status !== 'ok' && (
         <p
           role="status"
@@ -654,11 +664,12 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         </p>
       )}
 
-      <Section title="Provider datasets">
+      <Section title="데이터셋별 상태">
         <AdminTable
           columns={providerColumns}
+          allRows
           rows={providers}
-          loading={providersQuery.isLoading}
+          {...tableLoad(providersQuery, '제공자 동기화 상태를 불러오지 못했습니다')}
           rowKey={(item) =>
             JSON.stringify([item.provider_dataset_id, item.sync_scope, item.operation_key])
           }
@@ -669,11 +680,10 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
                 : `value-${encodeURIComponent(item.operation_key)}`
             }`
           }
-          empty="provider sync 상태가 없습니다."
+          empty="제공자 동기화 상태가 없습니다."
         />
       </Section>
 
-      {jobsError && <ErrorBox message={jobsError} />}
       {mutationError && <ErrorBox message={mutationError} />}
       {Object.entries(reconciliationMessages).map(([messageJobId, message]) => {
         const reconciliation = reconciliationByJobId.get(messageJobId);
@@ -685,7 +695,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
                 className="rounded-sm border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
                 data-testid="admin-provider-cancel-warning"
               >
-                {message.warning}
+                <ErrorText>{message.warning}</ErrorText>
                 {reconciliation?.data?.cancellation?.status === 'retryable' &&
                   ' canonical 상세 재조회에서 retryable 상태가 확인되어 재시도할 수 있습니다.'}
               </p>
@@ -705,7 +715,12 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         .filter((reconciliationJobId) => reconciliationByJobId.get(reconciliationJobId)?.isError)
         .map((reconciliationJobId) => (
           <div key={reconciliationJobId} data-reconciliation-job-id={reconciliationJobId}>
-            <ErrorBox message="취소 결과 상세 조회에 실패했습니다. 안전을 위해 재시도는 계속 잠겨 있습니다." />
+            <ErrorBox
+              message={adminFixedErrorText(
+                reconciliationByJobId.get(reconciliationJobId)?.error,
+                '취소 결과 상세 조회에 실패했습니다. 안전을 위해 재시도는 계속 잠겨 있습니다.',
+              )}
+            />
           </div>
         ))}
 
@@ -724,6 +739,7 @@ function AdminProviderSyncPageSection0_0({
   const {
     importJobs,
     jobColumns,
+    jobSort,
     jobCursor,
     jobCursorHistory,
     jobPaginationLocked,
@@ -733,14 +749,15 @@ function AdminProviderSyncPageSection0_0({
     setJobCursorHistory,
   } = viewModel;
   return (
-    <Section title="Import jobs">
+    <Section title="실행 이력">
       <AdminTable
         columns={jobColumns}
+        serverSort={jobSort.serverSort}
         rows={importJobs}
-        loading={jobsQuery.isLoading}
+        {...tableLoad(jobsQuery, '가져오기 작업을 불러오지 못했습니다')}
         rowKey={(item) => item.job_id}
         rowTestId={(item) => `admin-provider-job-row-${item.job_id}`}
-        empty="조회된 import job이 없습니다."
+        empty="조회된 가져오기 작업이 없습니다."
       />
       <div className="flex items-center justify-end gap-2 text-xs text-muted">
         <button
@@ -803,7 +820,7 @@ function AdminProviderSyncPageSection0_1({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-ink">Import job 취소</h2>
+          <h2 className="text-sm font-semibold text-ink">가져오기 작업 취소</h2>
           <p className="break-all font-mono text-xs text-muted">{cancelJob.job_id}</p>
         </div>
         <button
@@ -822,7 +839,7 @@ function AdminProviderSyncPageSection0_1({
           <textarea
             value={cancelReason}
             onChange={(event) => setCancelReason(event.target.value)}
-            className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+            className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
             rows={2}
             maxLength={CANCEL_REASON_MAX_LENGTH}
             data-testid="admin-provider-job-cancel-reason"
@@ -839,7 +856,7 @@ function AdminProviderSyncPageSection0_1({
           <textarea
             value={cancelMapReason}
             onChange={(event) => setCancelMapReason(event.target.value)}
-            className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+            className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
             rows={2}
             maxLength={CANCEL_REASON_MAX_LENGTH}
             data-testid="admin-provider-job-cancel-map-reason"
@@ -862,11 +879,12 @@ function AdminProviderSyncPageSection0_1({
           </button>
           <button
             type="submit"
-            disabled={cancelMutation.isPending || jobPaginationLocked}
-            className="inline-flex items-center gap-1 rounded-sm border border-ink bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+            disabled={!cancelMutation.isPending && jobPaginationLocked}
+            {...pendingProps(cancelMutation.isPending)}
+            className="inline-flex items-center gap-1 rounded-sm border border-ink bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:cursor-wait"
             data-testid="admin-provider-job-cancel-submit"
           >
-            <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+            <PendingIcon pending={cancelMutation.isPending} icon={Ban} className="h-3.5 w-3.5" />
             취소 요청
           </button>
         </div>

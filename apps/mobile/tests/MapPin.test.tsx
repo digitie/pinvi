@@ -47,3 +47,8 @@ describe('MapPin — 원 안 아이콘·이름 옆 날씨', () => {
     expect(unknown.queryByTestId('map-pin-weather')).toBeNull();
   });
 });
+
+it('여행 순번에는 전달받은 팔레트 글자색을 적용한다', () => {
+  const { getByText } = render(<MapPin color="#FDD835" ordinal={3} labelColor="#222222" />);
+  expect(getComputedStyle(getByText('3')).color).toBe('rgb(34, 34, 34)');
+});

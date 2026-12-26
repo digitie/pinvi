@@ -24,6 +24,7 @@ import {
   searchAndAddPlace,
   shot,
   waitForMapIdle,
+  choosePoiMenu,
 } from '../../helpers/live';
 import { isMobileViewport, PLACES, tripPins, waitForMapCanvas, type Box } from '../../helpers/core';
 
@@ -102,7 +103,7 @@ test.describe('CORE map markers', () => {
       const pin = pins.filter({ hasText: name }).first();
       const dot = pin.getByTestId('circle-place-marker-dot');
       const box = (await dot.boundingBox()) as Box;
-      expect(Math.round(box.width), `${name} 원 지름`).toBeLessThanOrEqual(24);
+      await expect(dot).toHaveCSS("width", "33px");
       expect(Math.abs(box.width - box.height)).toBeLessThan(1);
       const label = pin.getByTestId('circle-place-marker-label');
       await expect(label).toContainText(name.slice(0, 4));
@@ -123,7 +124,7 @@ test.describe('CORE map markers', () => {
   test('CORE-041 마커 아이콘을 아이콘 칩으로 골라 저장한다', async ({ page }) => {
     await openPanel(page);
     const row = poiRows(page).filter({ hasText: names[0]! }).first();
-    await row.getByRole('button', { name: '마커 편집' }).click();
+    await choosePoiMenu(page, row, '장소 편집');
     const editor = page.getByTestId('poi-editor');
     await editor.getByRole('button', { name: '아이콘', exact: true }).click();
     await expect(editor.getByLabel('maki 아이콘')).toHaveCount(0);

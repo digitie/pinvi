@@ -9,9 +9,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
-from app.models.user import User
 from app.schemas.envelope import Envelope
 from app.schemas.mcp import (
     AdminMcpTokenIssueRequest,
@@ -20,6 +19,7 @@ from app.schemas.mcp import (
     McpTokenRevokeRequest,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminMcpTokenSort, SortOrder
 from app.services.mcp_tokens import (
     McpTokenNotFoundError,
     default_mcp_expires_at,
@@ -61,7 +61,7 @@ def _to_response(row) -> McpTokenResponse:  # type: ignore[no-untyped-def]
 
 @router.get("", response_model=Envelope[list[McpTokenResponse]])
 async def list_mcp_tokens_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     db: DbSession,
     user_id: uuid.UUID | None = None,
     status_filter: Annotated[
@@ -69,6 +69,8 @@ async def list_mcp_tokens_endpoint(
     ] = None,
     q: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    sort: Annotated[AdminMcpTokenSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[McpTokenResponse]]:
     rows = await list_admin_mcp_tokens(
         db,
@@ -76,6 +78,8 @@ async def list_mcp_tokens_endpoint(
         status_filter=status_filter,
         q=q,
         limit=limit,
+        sort=sort,
+        order=order,
     )
     return Envelope.of([_to_response(row) for row in rows])
 
@@ -84,7 +88,7 @@ async def list_mcp_tokens_endpoint(
 async def issue_mcp_token_endpoint(
     body: AdminMcpTokenIssueRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[McpTokenIssueResponse]:
@@ -103,7 +107,7 @@ async def issue_mcp_token_endpoint(
         ) from exc
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="mcp_token.issue",
         resource_type="mcp_token",
         resource_id=str(row.token_id),
@@ -126,7 +130,7 @@ async def revoke_mcp_token_endpoint(
     token_id: uuid.UUID,
     body: McpTokenRevokeRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[McpTokenResponse]:
@@ -139,7 +143,7 @@ async def revoke_mcp_token_endpoint(
         ) from exc
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="mcp_token.revoke",
         resource_type="mcp_token",
         resource_id=str(row.token_id),

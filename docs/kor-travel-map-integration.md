@@ -119,7 +119,7 @@ reconciliation/cutover와 sync enable은 deployment control plane이 별도 성�
 
 ## 3. Pinvi/user-facing OpenAPI
 
-최신 `openapi.user.json`의 Pinvi 사용 표면:
+Map 사용자·서비스 OpenAPI의 Pinvi 사용 표면:
 
 | 메서드     | 경로                                  | Pinvi 용도                                                                  |
 | ---------- | ------------------------------------- | --------------------------------------------------------------------------- |
@@ -127,9 +127,7 @@ reconciliation/cutover와 sync enable은 deployment control plane이 별도 성�
 | `GET`      | `/v1/features/search`                 | feature 텍스트 검색                                                         |
 | `GET`      | `/v1/features/nearby` (+`/by-target`) | 반경/기준 feature 주변 조회                                                 |
 | `GET`      | `/v1/features/{feature_id}`           | feature 상세 조회                                                           |
-| `GET`      | `/v1/features/{feature_id}/weather`   | 날씨 카드 *(이관 예정 → `kor-travel-weather`, ADR-068)*                     |
 | `POST`     | `/v1/features/batch`                  | POI/일정 응답 조립용 batch 조회 (응답 `data.found`+`missing`, ServiceToken) |
-| `POST`     | `/v1/features/weather/batch`          | Trip 전체 날짜의 sparse 날씨 batch 조회 (ServiceToken) *(이관 예정, ADR-068)* |
 | `GET`      | `/v1/categories`                      | 카테고리 카탈로그                                                           |
 | `GET`      | `/v1/public/beaches*`                 | Pinvi `/public/beaches*` 공개 해수욕장 목록·상세·marker                     |
 | `GET`      | `/v1/public/festivals*`               | Pinvi `/public/festivals*` 공개 축제 월별 목록·상세·marker                  |
@@ -192,22 +190,18 @@ T-214h clean cut으로 제거됨). **admin/ops/debug API도 전부 :12701**이�
 | reconciliation snapshot         | `GET /v1/service/cache-target-reconciliations/{request_id}/snapshot`     | active request에 고정된 paged snapshot                                |
 | reconciliation completion       | `POST /v1/service/cache-target-reconciliations/{request_id}/completions` | local snapshot commit 뒤 완료 보고                                    |
 
-T-VN-41 source byte 계약은 Map commit
-`2aa4e4bb121995612f7df9396b1639a52496a145`의
+T-VN-41 source byte 계약은 서비스와 같은 Map 릴리스의
 `contracts/cache-target-source-v1-golden.json`을 exact bytes로 vendor한다. PinVi snapshot SHA-256은
 `4408ea19ab4853e91ff2c3e2d62920369f01f35e5b262955ab354909702b94a5`다. PinVi는 Map 구현을 import하거나
 복제하지 않고 별도 Python/SQL serializer를 구현하며, source canonical UTF-8/fingerprint와 Merkle
 leaf/empty/odd-promotion root를 shared vector 전부에 대조한다. 향후 Map artifact를 바꿀 때는 producer
 commit과 artifact hash를 함께 갱신하고 양쪽 vector gate를 먼저 통과해야 한다.
 
-서비스 계약은 Map `e0131ec16547a403e7527e6af369465b5611512b`(ADR-114 transport T4 가격 추이 #1365·2단계 weather
-`/v1/service/weather/*` #1367 머지 커밋)의 `packages/kor-travel-map-api/openapi.service.json` exact bytes를
-vendor한다. SHA-256은 `3b8503a31d725cc1e6d033ac02edaba5c5fe9539ac448fb37dafb6f8fc51c26b`다
-(직전: Map #1355 `e9d0e53c…`, `14f56255…`; 그 전: Map #1293 merge `11b811d9…`, `6677d41f…`; 그 전: Map PR #1051 merge `db319a47…`, `99ba6c17…`). artifact owner/functional
-owner 이중 provenance는 control-plane 정본이 아니다. PinVi의
-`contracts/kor-travel-map-service-provenance-v1.json`은 위 Map release·SHA-256과 capability
-`cache_target=7`, `c6c_cancel_probe=2`를 비밀값 없이 한 번만 기록한다. cache-target runtime 상수와
-sync enable 설정의 source revision은 이 일반 provenance의 `cache_target`에서만 파생한다. C6c fixture의
+서비스 계약은 Map의 `packages/kor-travel-map-api/openapi.service.json` 원본과 바이트 단위로 일치해야 한다.
+Map 릴리스와 SHA-256, capability 세대의 정본은 `contracts/kor-travel-map-service-provenance-v1.json`이다.
+관리자·전체·서비스·사용자 표면을 함께 갱신하고 `scripts/generate_m05_pair_contract.py --write`로
+M05 계약을 재생성한다. 날씨와 교통 상태는 각각 Weather와 Transport에서 직접 조회한다.
+C6c fixture의
 `ops:fixture` token·route는 Manager만 사용하며 PinVi ordinary runtime에는 주입하지 않는다. Manager는
 trusted PinVi worktree에서 일반 provenance와 vendor artifact를 읽어 Map worktree/image의 artifact와
 capability를 대조한 뒤에만 격리 rehearsal을 실행한다. startup에서 stream control에
@@ -281,6 +275,15 @@ fence를 보유한 동안 recovery begin(`preparing`) → pending PUT drain → 
 ETag(없으면 `If-None-Match: *`)이고 seal의 precondition은 별도 reconciliation ETag다. 두 ETag를 혼용하지
 않으며 source count/Merkle와 cutover/request ID를 durable하게 저장해 응답 유실 뒤 같은 ledger command를
 재생한다. ordinary API 컨테이너에는 recovery token을 주입하지 않고 sync flag도 완료 전까지 off다.
+
+### 여행에 저장한 장소 조사
+
+`POST /v1/service/features/{feature_id}/ai-research`에 본문과 쿼리 없이 전용
+`X-Kor-Travel-Map-Service-Token`을 한 번 보낸다. 권한은 `pinvi:ai-research:submit`이다.
+신규와 중복 모두 `202`로 접수한다. `data.feature_id`는 Map의 정본 UUID이고 `data.revision`은 양의 정수다.
+`data.status`는 `queued`, `running`, `completed`, `failed` 중 하나이며 `meta`가 함께 온다.
+이미 실패한 조사도 접수 이력이다. 재조사와 결과 관리는 Map에서 담당한다.
+[전용 자격 설정과 기존 여행 한 건의 등록 절차](execplan/trip-place-research.md)를 따른다.
 
 ## 6. HTTP client 패턴
 

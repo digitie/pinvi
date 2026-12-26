@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import {
   BEACH_GUIDE_TITLE,
@@ -7,6 +7,7 @@ import {
   hasAccessibilityBadge,
   safeExternalUrl,
   sourceAttributionLine,
+  visitGuideHasContent,
   visitGuideRows,
   withDisplayKeys,
   type BeachGuideRow,
@@ -183,6 +184,19 @@ export function VisitGuide({
       <Text className="text-xs text-muted" testID="place-sheet-visit-guide-attribution">
         {sourceAttributionLine(guide)}
       </Text>
+    </View>
+  );
+}
+
+/** 원천마다 하나씩 이어 보이는 이용 안내. 보일 것이 없으면 자리도 차지하지 않는다. */
+export function VisitGuides({ guides }: { guides: readonly ComponentProps<typeof VisitGuide>[] }) {
+  const shown = guides.filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
+  if (shown.length === 0) return null;
+  return (
+    <View className="gap-3">
+      {shown.map((props) => (
+        <VisitGuide key={props.guide.provider} {...props} />
+      ))}
     </View>
   );
 }

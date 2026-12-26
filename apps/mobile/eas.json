@@ -15,7 +15,7 @@
       "env": {
         "EXPO_PUBLIC_PINVI_BUILD_PROFILE": "development"
       },
-      "node": "26.13.1"
+      "node": "26.15.1"
     },
     "preview": {
       "environment": "preview",
@@ -27,7 +27,7 @@
       "env": {
         "EXPO_PUBLIC_PINVI_BUILD_PROFILE": "preview"
       },
-      "node": "26.13.1"
+      "node": "26.15.1"
     },
     "production": {
       "environment": "production",
@@ -35,7 +35,7 @@
       "env": {
         "EXPO_PUBLIC_PINVI_BUILD_PROFILE": "production"
       },
-      "node": "26.13.1"
+      "node": "26.15.1"
     }
   }
 }

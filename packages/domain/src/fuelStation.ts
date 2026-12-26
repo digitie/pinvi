@@ -12,7 +12,7 @@
  * - 편의시설은 셀프·24시간·세차·정비·편의점 순서로, 값이 `true`인 것만.
  * - 상표는 오피넷 상표 코드가 이름보다 우선하고, 모르는 코드를 다른 정유사로 추측하지 않는다.
  *
- * 품질인증·전산보고 표시, 시군구 가격 등급, 30일 그래프는 Map 상태 표면이 싣지 않는다 — PinVi 서버가
+ * 품질인증·전산보고 표시, 시군구 가격 등급, 30일 그래프는 Transport 상태 API가 싣지 않는다 — PinVi 서버가
  * kor-travel-transport service export를 직접 읽어 준다(ADR-086). 그 기능이 꺼져 있으면 지어내지 않고 그리지 않는다.
  */
 
@@ -90,7 +90,7 @@ export interface FuelPriceRow {
   price: number;
   /**
    * 관측 시각(ISO) — transport `observed_at`과 같은 뜻: 제공기관이 이 가격을 마지막으로 바꾼 시각이 있으면 그것,
-   * 없으면 transport가 이 가격을 수집한 시각. Map 상태 표면은 `observed_at`을 싣지 않아 같은 규칙으로 다시 만든다.
+   * 없으면 transport가 이 가격을 수집한 시각. Transport 상태 API는 `observed_at`을 싣지 않아 같은 규칙으로 다시 만든다.
    */
   observedAt: string | null;
   /** 제공기관(오피넷·도로공사)이 이 가격을 마지막으로 바꾼 시각(ISO). 원천이 주지 않으면 null. */

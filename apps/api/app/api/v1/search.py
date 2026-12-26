@@ -21,9 +21,13 @@ from sqlalchemy import or_, select
 
 from app.clients.kakao_local import KakaoLocalClientDep, KakaoLocalError
 from app.clients.kor_travel_geo import KorTravelGeoClientDep, KorTravelGeoError
-from app.clients.kor_travel_map import KorTravelMapError, KorTravelMapHttpClientDep
+from app.clients.kor_travel_map import (
+    MAP_SEARCH_MAX_PAGE_SIZE,
+    KorTravelMapError,
+    KorTravelMapHttpClientDep,
+)
 from app.clients.naver_local import NaverLocalClientDep, NaverLocalError
-from app.core.bbox import parse_bbox_numbers
+from app.core.bbox import OptionalViewportQuery, parse_bbox_numbers
 from app.core.config import settings
 from app.core.consent_deps import assert_location_consent
 from app.core.deps import CurrentUserId, DbSession
@@ -36,6 +40,9 @@ from app.schemas.feature import BBox
 from app.schemas.search import PlaceSearchResponse, PlaceSearchResult
 from app.services.admin_pois import extract_feature_coord
 from app.services.category_labels import get_category_labels
+from app.services.direct_places import OptionalDirectPlacesDep
+from app.services.forest_places import merge_search
+from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
 from app.services.place_search import (
     address_candidate_to_result,
     feature_item_to_result,
@@ -43,6 +50,7 @@ from app.services.place_search import (
     my_poi_to_result,
     naver_item_to_result,
 )
+from app.services.transport_place_overlap import overfetch_limit
 
 router = APIRouter(tags=["search"])
 
@@ -146,26 +154,22 @@ async def unified_search(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map: KorTravelMapHttpClientDep,
+    forest: OptionalDirectPlacesDep,
     kor_travel_geo: KorTravelGeoClientDep,
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
+    unobserved: UnobservedFuelStationsDep,
+    bbox: OptionalViewportQuery,
     q: Annotated[str, Query(min_length=2, max_length=120)],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
     lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
-    bbox: Annotated[
-        str | None,
-        Query(
-            max_length=100,
-            description=(
-                "지역 편향 `lng_min,lat_min,lng_max,lat_max` — 여행 장소 범위 또는 지금 지도 화면(웹은 "
-                "소수 2자리로 거칠게 보낸다). Map `/v1/features/search`에 bbox로 넘겨 Map이 일치 단계 안에서만 "
-                "범위 안을 앞에 둔다(필터 아님 — 범위 밖 이름 일치는 범위 안 유사도만 결과보다 앞). 외부 provider(Kakao/Naver)에는 보내지 않는다. 탐색 지도 화면은 동의 후 "
-                "기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다."
-            ),
-        ),
-    ] = None,
 ) -> Envelope[PlaceSearchResponse]:
+    """장소 검색. 지도 범위(`min_lon`…`max_lat` 또는 `bbox`)는 거르지 않고 순서만 앞으로 당긴다.
+
+    여행 장소 범위나 지금 지도 화면이다(웹은 소수 2자리로 거칠게 보낸다). Map이 일치 단계 안에서만 범위 안을
+    앞에 두므로, 범위 밖 이름 일치가 범위 안 유사도 결과보다 앞이다. 외부 provider(Kakao, Naver)에는 보내지 않는다.
+    """
     user_id = uuid.UUID(current_user_id)
     bias = _parse_bias_bbox(bbox)
     degraded: list[str] = []
@@ -195,22 +199,43 @@ async def unified_search(
         # `test_bbox_never_lifts_a_similarity_only_row_over_a_name_match`). 예전에는 bbox 없이 전국 40건을
         # 받아 화면 안 행을 클라이언트에서 앞으로 당겼는데, 일치 단계를 몰라 서울 화면의 "안동하회마을"
         # 검색에서 서울 식당 "안동장"(유사도만)이 안동하회마을(이름 일치)보다 먼저 나왔다(live e2e SRCH-002).
-        try:
-            feature_data, labels = await asyncio.gather(
-                kor_travel_map.search_features(
+        async def _from_map() -> list[dict[str, Any]] | None:
+            try:
+                data = await kor_travel_map.search_features(
                     q=q,
-                    page_size=limit,
+                    # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
+                    page_size=(
+                        overfetch_limit(limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
+                        if unobserved.current()
+                        else limit
+                    ),
                     min_lon=bias.lng_min if bias is not None else None,
                     min_lat=bias.lat_min if bias is not None else None,
                     max_lon=bias.lng_max if bias is not None else None,
                     max_lat=bias.lat_max if bias is not None else None,
-                ),
-                get_category_labels(kor_travel_map),
-            )
-        except KorTravelMapError:
+                )
+            except KorTravelMapError:
+                return None
+            return [item for item in data.get("items") or [] if isinstance(item, dict)]
+
+        async def _from_sources() -> tuple[list[dict[str, Any]], bool]:
+            return await forest.search(q, limit=limit) if forest is not None else ([], True)
+
+        map_items, (direct_items, all_answered), labels = await asyncio.gather(
+            _from_map(), _from_sources(), get_category_labels(kor_travel_map)
+        )
+        # 한쪽이 멈추면 다른 쪽만 보여 준다. 빠진 것이 있다고 알린다.
+        if map_items is None or not all_answered:
+            degraded.append("features")
+        if map_items is None and not direct_items:
             return None
-        items = [item for item in feature_data.get("items") or [] if isinstance(item, dict)][:limit]
-        return [r for item in items if (r := feature_item_to_result(item, labels)) is not None]
+        items = merge_search(q, map_items or [], direct_items)
+        found = [r for item in items if (r := feature_item_to_result(item, labels)) is not None]
+        # 90일 넘게 유가 자료에 없는 주유소는 뺀다(지도 레이어와 같은 목록).
+        hidden = await unobserved.places(
+            kor_travel_map, [PlaceCandidate(r.feature_id, r.name, r.category) for r in found]
+        )
+        return [r for r in found if r.feature_id not in hidden][:limit]
 
     async def _address_results() -> list[PlaceSearchResult] | None:
         try:
@@ -223,7 +248,7 @@ async def unified_search(
                     max_attempts=1,
                     attempt_timeout_seconds=_ADDRESS_SEARCH_TIMEOUT_SECONDS,
                 )
-        except (KorTravelGeoError, TimeoutError):
+        except KorTravelGeoError, TimeoutError:
             return None
         return [
             r
@@ -232,9 +257,7 @@ async def unified_search(
         ]
 
     feature_results, address_results = await asyncio.gather(_feature_results(), _address_results())
-    if feature_results is None:
-        degraded.append("features")
-    else:
+    if feature_results is not None:
         results.extend(feature_results)
     if address_results is None:
         degraded.append("addresses")
@@ -242,9 +265,15 @@ async def unified_search(
         results.extend(address_results)
 
     my_pois = [my_poi_to_result(poi) for poi in await _search_my_pois(db, user_id=user_id, q=q)]
-    results.extend(my_pois)
-    # 내 POI 조회의 읽기 트랜잭션을 Kakao·Naver 호출 전에 닫는다(#621).
+    # 내 POI 조회의 읽기 트랜잭션을 Map·Kakao·Naver 호출 전에 닫는다(#621).
     await db_session.release_read_connection(db)
+    # 저장한 주유소는 빼지 않고 표시만 한다.
+    unconfirmed = await unobserved.places(
+        kor_travel_map, [PlaceCandidate(r.feature_id, r.name, r.category) for r in my_pois]
+    )
+    for result in my_pois:
+        result.operation_unconfirmed = result.feature_id in unconfirmed
+    results.extend(my_pois)
 
     # ── internal-first short-circuit: 내부 **장소** 결과 ≥ K면 provider 미호출(§10) ──
     # 주소 후보는 세지 않는다 — "하회…길"처럼 도로명만 여러 개 맞는 검색어가 장소 0건인데도

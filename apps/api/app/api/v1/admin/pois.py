@@ -6,14 +6,13 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.models.audit import AdminAuditLog
-from app.models.user import User
 from app.schemas.admin import (
     AdminAuditEntry,
     AdminOperationImpact,
@@ -40,6 +39,7 @@ from app.services.admin_pois import (
     list_recent_poi_audit,
     update_admin_poi_link_status,
 )
+from app.services.admin_sorts import AdminPoiSort, SortOrder
 from app.services.admin_trip_operations import (
     AdminTripOperationConflictError,
     AdminTripOperationNotFoundError,
@@ -142,7 +142,7 @@ async def _append_operation_audit(
     db: AsyncSession,
     *,
     request: Request,
-    admin: User,
+    admin: AdminActor,
     action: str,
     resource_id: str,
     before_state: dict[str, object],
@@ -152,7 +152,7 @@ async def _append_operation_audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action=action,
         resource_type="poi",
         resource_id=resource_id,
@@ -168,13 +168,15 @@ async def _append_operation_audit(
 
 @router.get("", response_model=Envelope[AdminPoiPagedResponse])
 async def list_pois_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     page: int = 1,
     limit: int = 50,
     trip_id: uuid.UUID | None = None,
     has_broken_link: bool | None = None,
     q: str | None = None,
+    sort: Annotated[AdminPoiSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminPoiPagedResponse]:
     page = max(1, page)
     limit = min(100, max(1, limit))
@@ -185,6 +187,8 @@ async def list_pois_endpoint(
         trip_id=trip_id,
         has_broken_link=has_broken_link,
         q=q,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(
         AdminPoiPagedResponse(
@@ -200,7 +204,7 @@ async def list_pois_endpoint(
 async def create_poi_endpoint(
     body: AdminPoiCreateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminPoiDetail]:
@@ -212,7 +216,6 @@ async def create_poi_endpoint(
             sort_order=body.sort_order,
             feature_id=body.feature_id,
             feature_snapshot=body.feature_snapshot,
-            added_by_user_id=admin.user_id,
             custom_marker_color=body.custom_marker_color,
             custom_marker_icon=body.custom_marker_icon,
             planned_arrival_at=body.planned_arrival_at,
@@ -242,7 +245,7 @@ async def create_poi_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="poi.create",
         resource_type="poi",
         resource_id=str(poi.attachment_id),
@@ -269,7 +272,7 @@ async def create_poi_endpoint(
 @router.get("/{poi_id}", response_model=Envelope[AdminPoiDetail])
 async def get_poi_endpoint(
     poi_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminPoiDetail]:
     try:
@@ -285,7 +288,7 @@ async def get_poi_endpoint(
 @router.get("/{poi_id}/operation-impact", response_model=Envelope[AdminOperationImpact])
 async def get_poi_operation_impact_endpoint(
     poi_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminOperationImpact]:
     try:
@@ -300,7 +303,7 @@ async def copy_poi_admin_endpoint(
     poi_id: uuid.UUID,
     body: AdminPoiCopyRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -310,7 +313,6 @@ async def copy_poi_admin_endpoint(
             poi_id=poi_id,
             target_trip_id=body.target_trip_id,
             target_day_index=body.target_day_index,
-            admin_user_id=admin.user_id,
             include_attachments=body.include_attachments,
         )
     except (AdminTripOperationNotFoundError, AdminTripOperationConflictError) as exc:
@@ -335,7 +337,7 @@ async def move_poi_admin_endpoint(
     poi_id: uuid.UUID,
     body: AdminPoiMoveRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -370,7 +372,7 @@ async def delete_poi_admin_endpoint(
     poi_id: uuid.UUID,
     body: AdminPoiDeleteRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -398,7 +400,7 @@ async def update_poi_link_status_endpoint(
     poi_id: uuid.UUID,
     body: AdminPoiLinkStatusRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminPoiDetail]:
@@ -416,7 +418,7 @@ async def update_poi_link_status_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="poi.update_link_status",
         resource_type="poi",
         resource_id=str(poi.attachment_id),

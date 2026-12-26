@@ -15,7 +15,6 @@ writer는 매번 `app.db.session.engine`을 읽는다(시험이 엔진을 바꿔
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import contextvars
 import hashlib
 import hmac
@@ -30,14 +29,14 @@ from fastapi import FastAPI
 from kortravelcommon.ops.calllog import QueueCallSink, record_error_count
 from kortravelcommon.ops.events import LedgerConfig
 from kortravelcommon.ops.log_handler import OpsLogHandler, _cut_utf8, ops_log_writer
-from kortravelcommon.ops.redaction import Redactor
+from kortravelcommon.ops.purge import wait_and_purge
 from kortravelcommon.ops.request_log import request_log_writer
 from kortravelcommon.ops.store import call_log_writer
 from prometheus_client import Counter
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.core.redaction import SecretRedactingFilter
+from app.core.redaction import PINVI_REDACTOR, SecretRedactingFilter
 from app.db import session as db_session
 
 SCHEMA = "ops_console"
@@ -47,24 +46,8 @@ APP_NAME = settings.kt_ops_app  # canonical env `KT_OPS_APP`(기본 pinvi)
 
 _log = logging.getLogger("pinvi.ops_console")
 
-# PinVi가 common 가림 규칙(`redaction.json`, 앱은 더할 수만 있다 — 설계 §10)에 더하는 것: query `sig`(서명 URL),
-# PinVi 자체 자격 증명이 실린 경로 — 여행 공유 링크(API `/trips/{id}/shared/{token}`·웹 `/shared/{id}/{token}`)와
-# 서명 저장소 토큰(`/storage/{uploads,downloads}/{token}`). `/`가 `%2F`(이중 `%252F`)로 인코딩된 꼴도 잡는다.
-_SLASH = "(?:/|%2[Ff]|%252[Ff])"
-_SEG = r"[^/?%&;\s\"'<>#\\]+"
-# API 공유·저장소 token은 percent-escape를 담을 수 있다 — `%`에서 멈추면 꼬리가 샌다(옛 PinVi `_PATH_TOKEN_RE`와 같게).
-_TOKEN = r"[^/?&;\s\"'<>#\\]+"  # noqa: S105 - 정규식(비밀 아님)
-OPS_REDACTOR = Redactor(
-    extra_query_params=("sig",),
-    extra_value_patterns=(
-        (rf"({_SLASH}trips{_SLASH}{_SEG}{_SLASH}shared{_SLASH}){_TOKEN}", "{1}[REDACTED]"),
-        (rf"({_SLASH}storage{_SLASH}(?:uploads|downloads){_SLASH}){_TOKEN}", "{1}[REDACTED]"),
-        (
-            rf"((?<!trips){_SLASH}shared{_SLASH}(?!\[REDACTED\]){_SEG}{_SLASH}){_SEG}",
-            "{1}[REDACTED]",
-        ),
-    ),
-)
+# PinVi가 common 가림 규칙에 더한 것(query `sig`, 공유 링크·저장소 토큰 경로)은 `app.core.redaction`이 정본이다.
+OPS_REDACTOR = PINVI_REDACTOR
 
 TELEMETRY_RECORDS = Counter(
     "pinvi_ops_telemetry_records_total",
@@ -321,6 +304,13 @@ async def purge_once(
             more = more or int(deleted) >= batch
         if not more:
             break
+    while loop.time() < deadline:
+        async with engine.begin() as conn:
+            load_sql = text(f"SELECT {SCHEMA}.purge_collection_loads(:b)")
+            deleted = int((await conn.execute(load_sql, {"b": batch})).scalar_one())
+        totals["collection_run_load"] = totals.get("collection_run_load", 0) + deleted
+        if deleted < batch:
+            break
     async with engine.begin() as conn:
         await conn.execute(text(f"SELECT {SCHEMA}.advance_ledger_watermark()"))
     while loop.time() < deadline:
@@ -338,16 +328,29 @@ async def purge_once(
     return totals
 
 
+async def _purge_cycle() -> None:
+    totals = await purge_once()
+    if any(totals.values()):
+        _log.info("ops_console.purged %s", totals)
+
+
+def _purge_failed(exc: Exception) -> None:
+    # 보존 삭제 실패가 API를 멈추지 않는다 — 다음 주기에 다시(예외 원문은 남기지 않는다)
+    _log.warning("ops_console.purge_failed %s", type(exc).__name__)
+
+
 async def _purge_loop(stop: asyncio.Event, interval: float) -> None:
-    while not stop.is_set():
-        try:
-            totals = await purge_once()
-            if any(totals.values()):
-                _log.info("ops_console.purged %s", totals)
-        except Exception as exc:  # 보존 삭제 실패가 API를 멈추지 않는다 — 다음 주기에 다시
-            _log.warning("ops_console.purge_failed %s", type(exc).__name__)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=interval)
+    """기동 직후 한 번 지우고, 그 뒤는 common `wait_and_purge` 주기(interval마다).
+
+    기동 직후 한 번은 남긴다 — interval보다 자주 재시작하면 `wait_and_purge`만으로는 한 번도 돌지 않는다.
+    삭제 자체는 migration의 `SECURITY DEFINER` 함수다: PinVi는 정비 login이 없어 runtime 역할에 DELETE를
+    주지 않으므로 common `purge_older_than`(직접 DELETE)을 쓰지 않는다.
+    """
+    try:
+        await _purge_cycle()
+    except Exception as exc:
+        _purge_failed(exc)
+    await wait_and_purge(stop, interval, _purge_cycle, _purge_failed)
 
 
 @asynccontextmanager

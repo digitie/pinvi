@@ -57,12 +57,27 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 `PINVI_MAP_CONTAINING_AREAS_ENABLED`(기본 false)가 꺼져 있으면 Map을 부르지 않고 빈 목록이다 — Map 국립공원 경계
 재적재 배포 뒤에 켠다. 화면은 `hazard_zone`만 경고 스타일이다.
 
+## 산사태 예보 (2026-12-23)
+
+`GET /features/{feature_id}/landslide-notice`는 장소의 시군구에 발효 중인 산사태 예보를 준다. 카드의 `landslide_notice_available`이 `true`일 때만 부른다.
+카드는 예보를 읽지 않으므로 이 조회가 느려도 상세는 늦지 않는다. 규칙은 [설계](../design/landslide-notice.md)에 있다.
+
+| `status`  | 뜻                                                                       |
+| --------- | ------------------------------------------------------------------------ |
+| `ok`      | 모두 읽었다. `notices`가 비면 발효 중인 것이 없다                        |
+| `partial` | 읽지 못한 예보가 있다. `notices`가 비어도 없다는 뜻이 아니다             |
+| `stale`   | 새 자료를 받지 못했다. `notices`는 앞서 받은 것 가운데 아직 발효 중인 것 |
+| `unknown` | 발효 중인 것이 있는지 알 수 없다                                         |
+
+`notices[]`는 높은 것부터이고 `kind`와 `issuer`는 원본 이름 그대로다. `as_of`는 산림청 자료를 마지막으로 받은 시각이다. `PINVI_LANDSLIDE_NOTICE_ENABLED`가
+꺼져 있으면 카드에 `landslide_notice_available`이 없고 이 경로는 404 `LANDSLIDE_NOTICE_DISABLED`다.
+
 ## 상세 카드의 transport 조회 키 (2026-12-02, ADR-086)
 
 place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·지하철역·여객선터미널만, Map #1602)를 typed로 싣고, 서버가 정한
-`airport_insights_available`·`station_timetable_available`(transport 설정 + 쓸 키)을 더한다. 역 노선마다 `timetable_supported`
+`airport_insights_available`·`station_timetable_available`·`ferry_timetable_available`(transport 설정 + 쓸 키)을 더한다. 역 노선마다 `timetable_supported`
 (일반철도·KTX `kric_general_portal`이면 false)도 서버가 더한다. 카드 경로는 transport를 부르지 않는다 — 웹이 그 칸을 열 때
-`/transport/airports/iata/{iata}/…`·`/transport/rail-stations/timetable`을 부른다. 모양·오류는 [`docs/api/transport.md`](transport.md)
+`/transport/airports/iata/{iata}/…`·`/transport/rail-stations/timetable`·`/transport/rail-stations/detail`을 부른다. 모양·오류는 [`docs/api/transport.md`](transport.md)
 "공항·지하철역 상세".
 
 고속도로 휴게소(분류 `06040101`, 2026-12-02 소유자 결정)는 Map #1604의 `transport_ref.kind="rest_area"`(`state_feature_id`)로 연다 —
@@ -77,6 +92,8 @@ T-REST-AREA-REF ②로 걷었다). [`docs/api/transport.md`](transport.md) "휴�
 카드로 연 주유소에도 유가가 보인다. 키가 없으면(Map #1639 배포 전) 칸 없이 기본 카드다. [`docs/api/transport.md`](transport.md)
 "주유소 장소 상세".
 
+카드의 `operation_unconfirmed`는 90일 넘게 유가 자료에 나오지 않은 주유소에서만 `true`다. 화면은 "운영 여부 확인 필요"를 보인다.
+
 ## 2. Endpoint
 
 ### 2.1 `GET /features/in-bounds`
@@ -86,11 +103,12 @@ viewport 안 feature 조회 + zoom별 클러스터링. 필터는 **OR**다 — `
 (Map 선택자 계약은 Map ADR-134·`docs/architecture/feature-match-selectors.md`).
 
 ```http
-GET /features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=12&kinds=event&category_groups=02010000&category_groups=02020000
+GET /features/in-bounds?min_lon=129.0&min_lat=35.0&max_lon=129.2&max_lat=35.2&zoom=12&kinds=event&category_groups=02010000&category_groups=02020000
 Cookie: pinvi_access=...
 ```
 
-- `bbox`: `lng_min,lat_min,lng_max,lat_max` (EPSG:4326)
+- `min_lon`, `min_lat`, `max_lon`, `max_lat`: 지도 범위(EPSG:4326). 네 값을 모두 보낸다. 옛 `bbox=min_lon,min_lat,max_lon,max_lat`도 받는다.
+  둘을 섞거나 하나가 빠지면 400이다. 응답의 `bbox`에도 같은 이름이 있고, 옛 `lng_min`…`lat_max`는 같은 값으로 남는다.
 - `zoom`: 5~19 (`apps/api/app/api/v1/features.py`와
   `packages/schemas/src/feature.ts` 기준. Satellite/Hybrid는 z18까지)
 - `kinds`: `place,event,notice,price,weather,route,area` 중 반복 파라미터 (`kinds=a&kinds=b`)
@@ -99,6 +117,11 @@ Cookie: pinvi_access=...
   서버는 칩을 모른다 — 웹 칩 하나가 코드 여럿일 수 있다('역' 칩 = `06030300` 기차역 + `06030200` 지하철역, 부모
   `06030000`은 버스 정류장·택시 승강장까지 포함해 쓰지 않는다. '공항' = `06050000`. '휴게소' = 고속도로 휴게소 `06040100`
   — Map이 적재하는 `06040101`이 그 하위, 2026-12-02).
+- `exclude_category_groups`: 결과에서 뺄 장소 분류 반복 파라미터(8자리 코드, 하위 분류 전체). 고른 것보다 우선하고
+  묶음 개수에도 들지 않는다. 웹은 낮은 확대에서 역·공항·여객선터미널을 뺄 때 쓴다.
+- `unclustered_category_groups`: 묶음에 넣지 않고 하나씩 받을 장소 분류 반복 파라미터. 묶음으로 답할 때만 효과가 있다 — 그 분류를 묶음에서
+  빼고 개별 항목으로 한 번 더 조회해 `items`에 합친다. 웹은 공항과 여객선터미널에 쓴다. 두 파라미터는 중복 제거 뒤 합쳐 9개 이하다(넘으면 422
+  `details={"max_items":9,"received":n}`).
 - 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 3 kind(`place·event·notice`). 아니면 `kinds ∪ (place 중 각 그룹)`.
   `price`는 2026-12-02에 기본에서 뺐다 — Map migration 419가 PG 유가 price feature를 모두 퇴역시켰다(휴게소 유가는 휴게소 장소
   상세, `docs/api/transport.md`). `kinds=price`를 직접 보내면 그대로 전달한다(빈 결과).
@@ -110,9 +133,10 @@ Cookie: pinvi_access=...
 - `cluster_unit`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items` 그대로)
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.
-- truncated는 Map의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
-- zoom별 클러스터링은 **kor_travel_map 서버 책임**(`cluster_unit`/`zoom`). granularity는
-  `cluster_unit`(`sido | sigungu | eupmyeondong | individual`)으로 응답에 실린다.
+- truncated는 Map과 숲 정보 서버(forest)의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
+- degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 항구 목록(transport)은 서버가 미리 읽어 두고, 서버가 뜬 뒤 한 번도 읽지 못했을 때만 여기에 든다. 화면은 받은 장소를 보이고 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 띄우며, 이 응답을 기억하지 않는다. `truncated`만 참이면 알리지 않는다.
+- `recommendations`는 `concierge`, `heritage`, `forest` 중 최대 세 값을 반복해서 보낸다. Map의 대표 원천 필터로 합집합을 구하고, 별도 분류 조건이 없으면 장소만 조회한다. 국가유산투어는 국가유산청 등록 장소를 가리킨다.
+- 단위를 지정하지 않으면 줌 12·13에서도 개별 항목을 조회하며 응답은 원래 줌을 유지한다. 지도는 줌 12까지만 인접한 항목을 다시 묶는다. 더 낮은 줌의 지역 집계도 `singleton`이 있으면 직접 선택할 수 있는 마커로 반환한다. 단위는 `cluster_unit`에 담긴다.
 
 응답 200 — 개별 feature(`items`) + 서버 cluster(`clusters`) 분리:
 
@@ -140,6 +164,7 @@ Cookie: pinvi_access=...
     ],
     "cluster_unit": "sigungu",
     "truncated": false,
+    "degraded_sources": [],
     "zoom": 12,
     "bbox": { "lng_min": 129.0, "lat_min": 35.0, "lng_max": 129.2, "lat_max": 35.2 },
   },
@@ -148,13 +173,13 @@ Cookie: pinvi_access=...
 
 kor-travel-map 호출: `GET /v1/features/in-bounds` (평면 `lon`/`lat`, `cluster_key`, `max_items`) — 필터는 선택자
 `match`(OR)·`exclude`(제외 우선)로만 보낸다(옛 `kind`·`category`는 보내지 않는다). `match = kinds + ["place:" + g]`(둘 다
-비면 기본 4 kind), `exclude = [<실효 kind>:06020000 …]`.
+비면 기본 4 kind), `exclude = [<실효 kind>:06020000 …] + ["place:" + 제외 분류 …]`.
 
 **주유소 제외(2026-12-01, Map ADR-134)**: 주유소 계층(`06020000` = Map `TRANSPORT_FUEL` 하위 전체)은 **실효 kind마다** Map
 `exclude`로 Map 술어 안에서 뺀다 — 그래서 묶음(`clusters[]`) 개수와 `items`가 같은 술어에서 나온다(예전에는 PinVi가 응답에서
 걸러 묶음에만 주유소가 남았다). 주유소는 transport 레이어("주유소" 토글)만 그린다. 예외 규칙이 없어 `category_groups=06020000`도
 빈 결과다. PinVi는 응답을 거르지 않으므로 여유분을 더 청하지 않고, `truncated`는 Map 값 그대로다. 통합 검색(`GET /search`)과
-여행 장소(POI)는 사용자가 고른 것이라 거르지 않는다(nearby의 주유소 거르기는 후속 PR-4b까지 남는다).
+여행 장소(POI)는 사용자가 고른 것이라 이 규칙으로 거르지 않는다(nearby의 주유소 거르기는 후속 PR-4b까지 남는다).
 
 **필터 확인(fail closed)**: Map 응답 `meta.feature_match`(적용한 선택자 echo)가 보낸 선택자와 집합으로 다르거나 없으면 결과를
 쓰지 않고 **503 `FEATURE_FILTER_UNVERIFIED`**를 낸다 — Map 장애(`FEATURE_SERVICE_UNAVAILABLE`)와 구분된다. 옛 Map이 모르는
@@ -203,35 +228,17 @@ kor-travel-map 호출: `GET /v1/features/{feature_id}` (`name`, 구조화 `addre
 
 ### 2.3 `GET /features/{feature_id}/weather`
 
-해당 좌표/지점의 날씨 (관측 + 예보 + 특보). 소스는 `kor-travel-weather`다(ADR-068 —
-T-362~T-365로 `kor-travel-map`에서 완전히 이관했다. 구 소스·flag는 더 남아있지 않다).
-설계는 [`docs/integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md).
+선택한 장소의 좌표를 함께 보낸다. feature_id는 응답 연결용이다. lat 또는 lon이 빠지면 빈 카드다. Map에서 좌표를 다시 찾지 않는다.
 
 ```http
-GET /features/{feature_id}/weather?asof=2026-06-02T14:00:00+09:00
+GET /features/{feature_id}/weather?lat=35.155&lon=129.118&asof=2026-06-02T14:00:00%2B09:00
 ```
 
 `asof`(선택): 보고 싶은 **관측/예보 시각**(valid time). 생략하면 최신 카드.
 offset을 붙인 KST 값(`+09:00`)을 권장한다 — offset 없이 보내면 서버가 **KST(Asia/Seoul)로
 해석**하고(`app/api/v1/features.py normalize_asof_query`), offset이 있으면 그대로 존중한다.
 
-`kor-travel-weather`에는 시점 재현(snapshot) 엔드포인트가 없고 보존이 7일이다
-(ADR-068, 2026-10-13 ADR-073으로 15일 → 7일). `asof`가 **어제(KST) 이전**이면 —
-보존 7일 안이든 밖이든 — location 해석조차 시도하지 않고 빈 카드(`metrics: []`)를
-준다. 404/422가 아니라 조용한 no_data다(이 단건 경로는 현재값을 함께 합치므로 과거
-날짜 카드를 만들지 않는다. 지난 여행 일자 날씨는 trip view가 보존 7일 안에서 준다). 그 외(오늘~예보
-가능 범위)는 그 날짜 하루 구간의 예보로 좁혀 응답한다. `asof` 없음(기본, 가장 흔한
-경로)은 현재값 + 가까운 며칠 예보를 합친다.
-
-`kor-travel-weather` client가 (설정 오류 등으로) 주입되지 않은 경우 `503
-WEATHER_SERVICE_UNAVAILABLE`을 반환한다.
-
-**Map 경유(ADR-077)**: `PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED`(기본 off)가 켜지면 관측·예보를 kor-travel-map
-`/v1/service/weather/*`(위치 해석 `/nearest`, 값 `POST /locations/batch`)에서 읽고 특보만 `kor-travel-weather`에서 합친다.
-응답 셰입·`asof` 규칙은 같다. 이때는 `kor-travel-weather` client가 없어도 503이 아니고(특보만 빠진다), 대신 Map service
-token이 없으면 같은 503 `WEATHER_SERVICE_UNAVAILABLE`이다. Map이 부분을 못 읽으면 그 부분만 빠지고, Map 전체 장애·요청 예산(5초)
-초과는 빈 카드다. `asof`=오늘이어도 Map은 지난 예보 시각을 주지 않는다(그날의 지난 시간대는 관측만). 상세 —
-[`kor-travel-weather.md`](../integrations/kor-travel-weather.md) §9.
+서버가 Weather 서비스에서 직접 읽는다(ADR-087). 서비스 클라이언트 미설정 시 503 WEATHER_SERVICE_UNAVAILABLE이다. 지난 KST 날짜는 빈 카드다. 오늘 이후에는 확인 가능한 부분만 반환하며 읽지 못한 경우 빈 카드다. 과거 요약은 여행 일자와 POI 상세에서 제공한다.
 
 응답 200 — **평탄한 metric 목록 + `forecast_style` 태그**를 준다(KMA 시간축 그룹핑은
 프런트 표현 계층):
@@ -367,7 +374,7 @@ Cookie: pinvi_access=...
 ```
 
 - `q`: 2자 이상
-- `bbox` (선택): bias용 bbox (`lng_min,lat_min,lng_max,lat_max`)
+- `bbox` (선택): bias용 bbox (`min_lon,min_lat,max_lon,max_lat`)
 - `kinds` (선택): `place,event,notice,price,weather,route,area`
 - `limit`: 기본 50, 최대 200
 
@@ -472,6 +479,7 @@ Cookie: pinvi_access=...
   Pinvi는 UUID나 특정 prefix 구조로 파싱하지 않고 그대로 저장·전달한다(ADR-028).
 - `marker_color` / `marker_icon`은 라이브러리가 카테고리 마스터로 부여한 값.
   사용자가 POI에서 override한 값은 별도 (`docs/api/pois.md`)
+- `same_feature_ids`는 이 표시가 대신하는 같은 곳의 다른 번호다. 지도 범위 조회에만 채운다. 그 번호로 담은 곳도 이미 담은 곳이다.
 
 ## 4. 캐싱
 
@@ -495,6 +503,26 @@ Cookie: pinvi_access=...
 
 ### 날씨 카드의 오래된 정보 표시
 
-Map 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
+Weather 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
 
-이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. 직접 weather 경로와 freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
+이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
+
+## 장소 카드의 백과사전과 교통 정보
+
+`GET /features/{feature_id}/detail-card`의 장소 응답에서 아래 항목은 선택 사항이다. 원천별 근거는 기존 소개나 저장한 메모와 분리해 표시한다.
+
+- `enckc`는 한국학중앙연구원 한국민족문화대백과사전의 `eid`, `headword`, `field`, `url`, `description`, `keywords[]`, `media_title`을 담는다. 간단히 보기에는 분야·짧은 설명·원문 링크를, 상세에는 키워드와 미디어 제목을 함께 표시한다. 설명은 미디어 자료의 설명이며 항목 본문과 다르다. 지역·분류 단서가 맞는 유일한 항목만 싣는다. 분류명이나 색인이 없으면 생략한다.
+- `parking_lot`은 Map 주차장의 `capacity`(면수), `classification`(구분), `fee`(요금 안내)다. 빈 값은 미상이다. 여유 면수는 [교통 검색](transport.md)에서 별도로 조회한다.
+- `facility_type`은 휴게소 `service_area`와 졸음쉼터 `rest_area`를 구분한다. 쉼터의 `shelter`에는 노선 번호·이름, 방향, 주차 면수, 화장실 여부, 편의시설, 기준일, CCTV 수가 들어간다. 쉼터에는 휴게소 유가·음식 정보를 연결하지 않는다.
+
+경로 요약 `route`에는 Map이 제공하는 경우 `route_idx`, `route_name`, `mountain_name`, `dataset_id` 문자열도 전달한다. 앞자리 0을 보존한다.
+
+### 백과사전 원본 교체
+
+`python-enckc-api`의 `ReferenceIndex` 지원 버전을 설치한 API 환경에서 `apps/api`를 기준으로 실행한다.
+
+```sh
+python -m app.commands.enckc_snapshot /data/enckc-v1
+```
+
+부모 디렉터리에는 쓰기 권한이 필요하다. 대상은 새 경로여야 한다. 공개 파일 3059498과 3059514를 내려받아 함께 검증한 뒤 디렉터리를 교체한다. API 실행 계정에 읽기 권한을 주고 `PINVI_ENCKC_DIR`을 그 경로로 지정한다. 각 워커는 시작 시 한 번 색인을 만든다. 요청 중 다운로드나 인증 API 호출은 없다. 이전 원본으로 되돌릴 때는 설정을 이전 경로로 바꿔 다시 시작한다.

@@ -810,8 +810,19 @@ def _ledger_records(path: Path, *, require_root_owned: bool) -> list[dict[str, o
     return records
 
 
+def _is_absent(path: Path) -> bool:
+    """정말 없을 때만 True. 볼 권한이 없으면 되돌리기 방지 기록을 '처음'으로 보지 않도록 오류로 끝낸다."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError as exc:
+        raise ReceiptError("activation state file is unavailable") from exc
+    return False
+
+
 def _read_high_watermark(path: Path, *, require_root_owned: bool) -> tuple[int, str] | None:
-    if not path.exists():
+    if _is_absent(path):
         return None
     if path.is_symlink() or not path.is_file():
         raise ReceiptError("activation high-watermark is not a regular file")
@@ -905,7 +916,7 @@ def _write_high_watermark(
 
 
 def _read_durable_floor(path: Path, *, require_root_owned: bool) -> int | None:
-    if not path.exists():
+    if _is_absent(path):
         return None
     if path.is_symlink() or not path.is_file():
         raise ReceiptError("activation durable floor is not a regular file")
@@ -926,7 +937,7 @@ def _read_durable_floor(path: Path, *, require_root_owned: bool) -> int | None:
 
 
 def _durable_history_records(path: Path, *, require_root_owned: bool) -> list[dict[str, object]]:
-    if not path.exists():
+    if _is_absent(path):
         return []
     raw = _read_secure_bytes(
         path,

@@ -17,6 +17,7 @@ from app.models.poi import TripDayPoi
 from app.models.storage_settings import StorageSettings
 from app.models.trip import Trip
 from app.models.user import User
+from app.services.admin_sorts import AdminFileSort, SortOrder, admin_file_order
 
 DEFAULT_AVATAR_MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 DEFAULT_ATTACHMENT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -288,7 +289,12 @@ def attachment_state(attachment: CuratedPlanAttachment) -> dict[str, Any]:
         "original_filename": attachment.original_filename,
         "content_type": attachment.content_type,
         "byte_size": attachment.byte_size,
-        "uploaded_by_user_id": str(attachment.uploaded_by_user_id),
+        "uploaded_by_user_id": (
+            str(attachment.uploaded_by_user_id) if attachment.uploaded_by_user_id else None
+        ),
+        "uploaded_by_admin_id": (
+            str(attachment.uploaded_by_admin_id) if attachment.uploaded_by_admin_id else None
+        ),
         "deleted_at": attachment.deleted_at.isoformat() if attachment.deleted_at else None,
     }
 
@@ -369,7 +375,9 @@ async def list_admin_file_library(
     trip_id: uuid.UUID | None,
     limit: int,
     offset: int,
-) -> tuple[list[tuple[CuratedPlanAttachment, str | None, str | None, str]], int]:
+    sort: AdminFileSort | None = None,
+    order: SortOrder = "asc",
+) -> tuple[list[tuple[CuratedPlanAttachment, str | None, str | None, str | None]], int]:
     filters: list[Any] = [
         CuratedPlanAttachment.deleted_at.is_(None),
         CuratedPlanAttachment.purged_at.is_(None),
@@ -426,19 +434,19 @@ async def list_admin_file_library(
         )
         .outerjoin(Trip, Trip.trip_id == CuratedPlanAttachment.trip_id)
         .outerjoin(TripDayPoi, TripDayPoi.attachment_id == CuratedPlanAttachment.trip_poi_id)
-        .join(User, User.user_id == CuratedPlanAttachment.uploaded_by_user_id)
+        .outerjoin(User, User.user_id == CuratedPlanAttachment.uploaded_by_user_id)
         .where(*filters)
     )
     count_base = (
         select(func.count(CuratedPlanAttachment.attachment_id))
         .outerjoin(Trip, Trip.trip_id == CuratedPlanAttachment.trip_id)
         .outerjoin(TripDayPoi, TripDayPoi.attachment_id == CuratedPlanAttachment.trip_poi_id)
-        .join(User, User.user_id == CuratedPlanAttachment.uploaded_by_user_id)
+        .outerjoin(User, User.user_id == CuratedPlanAttachment.uploaded_by_user_id)
         .where(*filters)
     )
     total = int(await db.scalar(count_base) or 0)
     result = await db.execute(
-        base.order_by(CuratedPlanAttachment.created_at.desc()).offset(offset).limit(limit)
+        base.order_by(*admin_file_order(sort, order)).offset(offset).limit(limit)
     )
     return [
         (attachment, trip_title, poi_name, uploaded_by_email)

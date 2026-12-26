@@ -1,4 +1,4 @@
-"""보존기한 파기의 추가 범주 — 탈퇴 회원 콘텐츠·메일 발송 기록·동의/권리 요청 기록·위치 아카이브(ADR-083).
+"""보존기한 파기의 추가 범주 — 탈퇴 회원 콘텐츠·메일 발송 기록·동의/권리 요청 기록·관리자 로그인 기록·위치 아카이브(ADR-083).
 
 `admin_retention`의 PII 익명화와 **같은 트랜잭션**에서 돈다. 후보 기준은 PII 익명화와 같다 — 탈퇴 신청
 (`users.status IN ('pending_delete', 'deleted')`) 뒤 유예 30일이 지난 일반 회원(운영 권한 역할 제외).
@@ -20,12 +20,14 @@
 
 기록 보존기간(소유자 결정 2026-11-30): 메일 발송 기록 마지막 발송·전달 이벤트 뒤 30일(DSR 결과 통지로 참조되는 메일은
 그 DSR이 남아 있는 동안 보존), 동의 이력 그 동의가 끝난 뒤 3년(탈퇴자는 탈퇴 신청 뒤 3년), DSR 종결 뒤 3년.
+관리자 로그인 기록(`admin_auth_events`)은 1년(소유자 결정 2026-12-24). 한국 달력으로도 1년을 채우게 기준을 하루 늦춘다.
 메일 기준 시각은 `updated_at`이 아니라 발송·전달 시각이다 — 토큰 링크 제거 UPDATE가 `updated_at`을 밀어 파기를 늦추지 않게.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -52,6 +54,11 @@ _EMAIL_LAST_EVENT = (
 _EMAIL_NOT_DSR_EVIDENCE = (
     "NOT EXISTS (SELECT 1 FROM app.dsr_requests dsr "
     "WHERE dsr.result_notice_email_id = email_queue.email_id)"
+)
+
+#: 앱이 준 기준 시각이 틀려도 1년이 안 된 기록은 고르지 않는다(DB 시계). 급증 규칙 대신 이 조건이 막는다.
+_EXPIRED_ADMIN_AUTH_EVENT = (
+    "occurred_at <= :admin_auth_event_cutoff AND occurred_at <= now() - interval '12 months'"
 )
 
 _WITHDRAWN_CTE = """
@@ -116,6 +123,11 @@ def record_retention_params(*, now: datetime, user_pii_cutoff: datetime) -> dict
         "token_keys": token_keys,
         "consent_cutoff": _subtract_months(now, settings.pinvi_consent_record_retention_months),
         "dsr_cutoff": _subtract_months(now, settings.pinvi_dsr_record_retention_months),
+        # 하루를 더 둔다. UTC로 뺀 1년은 윤년 2월 29일(한국 시각)에 한국 달력의 1년보다 하루 짧을 수 있다.
+        "admin_auth_event_cutoff": _subtract_months(
+            now, settings.pinvi_admin_auth_event_retention_months
+        )
+        - timedelta(days=1),
         "location_purge_cutoff": _subtract_months(now, settings.pinvi_location_log_purge_months),
     }
 
@@ -234,13 +246,20 @@ _SUMMARY_SQL = text(
           AND COALESCE(completed_at, rejected_at, withdrawn_at, updated_at) <= :dsr_cutoff
       )::int AS expired_dsr_requests,
       (
+        SELECT count(*) FROM app.admin_auth_events WHERE {_EXPIRED_ADMIN_AUTH_EVENT}
+      )::int AS expired_admin_auth_events,
+      (
         -- 같은 실행이 먼저 6개월 지난 원본을 아카이브로 옮긴 뒤 파기하므로, 원본과 아카이브를 함께 센다.
         (SELECT count(*) FROM app.location_access_log WHERE occurred_at <= :location_purge_cutoff)
         + (
           SELECT count(*) FROM app.location_access_log_archive
           WHERE occurred_at <= :location_purge_cutoff
         )
-      )::int AS expired_location_archive
+      )::int AS expired_location_archive,
+      (
+        SELECT count(*) FROM app.location_audit_outbox
+        WHERE processed_at IS NOT NULL AND occurred_at <= :location_purge_cutoff
+      )::int AS expired_location_outbox
     """  # noqa: S608 - 고정 SQL 조각만 끼운다(사용자 입력 없음).
 )
 
@@ -264,7 +283,9 @@ _COUNT_KEYS = (
     "expired_consent_events",
     "expired_user_consents",
     "expired_dsr_requests",
+    "expired_admin_auth_events",
     "expired_location_archive",
+    "expired_location_outbox",
 )
 #: 보존되는 것(지우지 않는 것)의 건수 — 승인 판단 근거로 보이되 파기 후보 합계에는 넣지 않는다.
 _INFORMATIONAL_KEYS = frozenset(
@@ -292,10 +313,12 @@ async def build_record_retention_summary(
         email_cutoff=params["email_cutoff"],
         consent_cutoff=params["consent_cutoff"],
         dsr_cutoff=params["dsr_cutoff"],
+        admin_auth_event_cutoff=params["admin_auth_event_cutoff"],
         location_purge_cutoff=params["location_purge_cutoff"],
         email_retention_days=settings.pinvi_email_queue_retention_days,
         consent_retention_months=settings.pinvi_consent_record_retention_months,
         dsr_retention_months=settings.pinvi_dsr_record_retention_months,
+        admin_auth_event_retention_months=settings.pinvi_admin_auth_event_retention_months,
         location_purge_months=settings.pinvi_location_log_purge_months,
         total_candidates=sum(v for k, v in counts.items() if k not in _INFORMATIONAL_KEYS),
         **counts,
@@ -458,13 +481,19 @@ _RECORDS_SQL = text(
       WHERE status IN ('completed', 'rejected', 'withdrawn')
         AND COALESCE(completed_at, rejected_at, withdrawn_at, updated_at) <= :dsr_cutoff
       RETURNING request_id
+    ),
+    admin_auth_events AS (
+      DELETE FROM app.admin_auth_events
+      WHERE {_EXPIRED_ADMIN_AUTH_EVENT}
+      RETURNING event_id
     )
     SELECT
       (SELECT count(*) FROM minimized)::int AS email_token_links_removed,
       (SELECT count(*) FROM emails)::int AS email_queue_deleted,
       (SELECT count(*) FROM consent_events)::int AS consent_events_deleted,
       (SELECT count(*) FROM consents)::int AS user_consents_deleted,
-      (SELECT count(*) FROM dsr)::int AS dsr_requests_deleted
+      (SELECT count(*) FROM dsr)::int AS dsr_requests_deleted,
+      (SELECT count(*) FROM admin_auth_events)::int AS admin_auth_events_deleted
     """  # noqa: S608 - 고정 SQL 조각만 끼운다(사용자 입력 없음).
 )
 
@@ -510,6 +539,36 @@ _LOCATION_ARCHIVE_PURGE_SQL = text(
     )
     SELECT (SELECT count(*) FROM purged)::int AS archive_rows_purged,
            (SELECT count(*) FROM anchored)::int AS anchors_added
+    """
+)
+
+
+#: 처리 끝난 위치 감사 대기열 행(`location_access_log`에 옮긴 사본)의 파기 묶음 크기와 한 실행의 묶음 상한. 남은 것은
+#: 다음 실행이 이어 지운다.
+LOCATION_OUTBOX_PURGE_BATCH_SIZE = 5_000
+LOCATION_OUTBOX_PURGE_MAX_BATCHES = 200
+
+#: 아직 처리하지 못한 행(`processed_at IS NULL`)은 확인자료의 유일한 원본이라 나이와 상관없이 남긴다. 대기열은 hash chain
+#: 밖에 있어 지워도 검증값이 바뀌지 않는다. PK 순서로 훑고 지난 묶음 뒤부터 이어 본다.
+_LOCATION_OUTBOX_PURGE_SQL = text(
+    """
+    WITH doomed AS (
+      SELECT outbox_id
+      FROM app.location_audit_outbox
+      WHERE outbox_id > :after
+        AND processed_at IS NOT NULL
+        AND occurred_at <= :location_purge_cutoff
+      ORDER BY outbox_id
+      LIMIT :batch_size
+      FOR UPDATE SKIP LOCKED
+    ),
+    purged AS (
+      DELETE FROM app.location_audit_outbox queue
+      USING doomed
+      WHERE queue.outbox_id = doomed.outbox_id
+      RETURNING queue.outbox_id
+    )
+    SELECT count(*)::int AS deleted, max(outbox_id) AS last_id FROM purged
     """
 )
 
@@ -624,3 +683,28 @@ async def execute_location_archive_purge(
         text("SELECT set_config('app.retention_location_archive_purge_allowed', 'off', true)")
     )
     return _ints(row)
+
+
+async def purge_processed_location_outbox(db: AsyncSession, *, now: datetime) -> AsyncIterator[int]:
+    """처리 끝난 대기열 사본을 원본과 같은 기한(`location_purge_cutoff`)으로 나눠 지우고, 묶음마다 지운 수를 낸다.
+
+    **호출자가 받을 때마다 commit한다** — 지운 수의 기록을 삭제와 같은 트랜잭션에 넣기 위해서다. 원본 파기 트랜잭션이 확정된
+    뒤에 부른다. 도중에 멈춰도 commit한 묶음은 남고 다음 실행이 이어 한다.
+    """
+    cutoff = _subtract_months(now, settings.pinvi_location_log_purge_months)
+    after = 0
+    for _ in range(LOCATION_OUTBOX_PURGE_MAX_BATCHES):
+        row = (
+            await db.execute(
+                _LOCATION_OUTBOX_PURGE_SQL,
+                {
+                    "after": after,
+                    "location_purge_cutoff": cutoff,
+                    "batch_size": LOCATION_OUTBOX_PURGE_BATCH_SIZE,
+                },
+            )
+        ).one()
+        if not row.deleted:
+            return
+        after = row.last_id
+        yield row.deleted

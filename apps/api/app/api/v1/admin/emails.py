@@ -6,16 +6,16 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.email_queue import EmailQueue
-from app.models.user import User
 from app.schemas.admin import AdminEmailDeliverability
 from app.schemas.envelope import Envelope
+from app.services.admin_sorts import AdminEmailSort, SortOrder, admin_email_order
 from app.services.email_deliverability import build_email_deliverability_summary
 from app.services.email_service import token_link_removed
 
@@ -46,12 +46,14 @@ class EmailQueueEntry(BaseModel):
 
 @router.get("", response_model=Envelope[list[EmailQueueEntry]])
 async def list_emails(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     status_filter: str | None = None,
     limit: int = 50,
+    sort: Annotated[AdminEmailSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[EmailQueueEntry]]:
-    q = select(EmailQueue).order_by(EmailQueue.scheduled_at.desc()).limit(limit)
+    q = select(EmailQueue).order_by(*admin_email_order(sort, order)).limit(limit)
     if status_filter:
         q = q.where(EmailQueue.status == status_filter)
     result = await db.execute(q)
@@ -61,7 +63,7 @@ async def list_emails(
 
 @router.get("/deliverability", response_model=Envelope[AdminEmailDeliverability])
 async def get_email_deliverability(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminEmailDeliverability]:
     return Envelope.of(await build_email_deliverability_summary(db))
@@ -70,7 +72,7 @@ async def get_email_deliverability(
 @router.post("/{email_id}/resend", response_model=Envelope[EmailQueueEntry])
 async def resend_email(
     email_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
 ) -> Envelope[EmailQueueEntry]:
     row = await db.scalar(select(EmailQueue).where(EmailQueue.email_id == email_id))

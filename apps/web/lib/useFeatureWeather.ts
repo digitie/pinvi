@@ -19,7 +19,11 @@ export function __clearFeatureWeatherCacheForTest(): void {
  * 지도 팝업 한 줄 날씨용 `GET /features/{id}/weather`. id가 바뀌면 직전 요청을 취소하고 카드를 비운다.
  * 실패는 조용히 null(팝업은 날씨 줄 없이 degrade)이다 — 탐색 지도 팝업과 같은 규칙.
  */
-export function useFeatureWeather(featureId: string | null): FeatureWeatherCard | null {
+export function useFeatureWeather(
+  id: string | null,
+  coord?: { lat: number; lon: number } | null,
+): FeatureWeatherCard | null {
+  const featureId = id && coord ? JSON.stringify([id, coord.lat, coord.lon]) : null;
   const [weather, setWeather] = useState<FeatureWeatherCard | null>(() =>
     featureId ? (weatherCache.get(featureId) ?? null) : null,
   );
@@ -31,11 +35,11 @@ export function useFeatureWeather(featureId: string | null): FeatureWeatherCard 
   }
   useAbortableLoad(
     featureId && !weatherCache.get(featureId) ? featureId : null,
-    (id, signal) =>
+    (key, signal) =>
       featureApi(apiClient)
-        .weather(id, {}, { signal })
+        .weather(id!, { coord }, { signal })
         .then((card) => {
-          weatherCache.set(id, card);
+          weatherCache.set(key, card);
           return card;
         }),
     setWeather,

@@ -360,6 +360,8 @@ def test_place_card_renders_structured_business_hours() -> None:
     )
     assert isinstance(card, PlaceDetailCard)
     assert card.business_hours is not None
+    assert card.hours_summary is not None
+    assert card.hours_summary.week == card.business_hours.splitlines()
     lines = card.business_hours.split("\n")
     assert lines[0] == "월요일: 09:00~18:00"
     assert lines[-1] == "일요일: 휴무"
@@ -419,14 +421,14 @@ _REST_AREA_REF = {
 
 
 @pytest.mark.parametrize(
-    ("overrides", "map_transport_enabled", "expected"),
+    ("overrides", "state_enabled", "expected"),
     [
         # Map #1604 transport_ref가 있으면 켠다(상태 id로 바로 부른다) — 좌표와 무관하다.
         ({"transport_ref": _REST_AREA_REF}, True, True),
         ({"transport_ref": _REST_AREA_REF, "lon": None, "lat": None}, True, True),
         # T-REST-AREA-REF ②: 키가 없으면 이름·좌표가 있어도 칸이 없다(이름 매칭 폴백 없음 — 기본 카드만).
         ({}, True, False),
-        # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client) — 칸도 요청도 없다.
+        # Transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client) — 칸도 요청도 없다.
         ({}, False, False),
         ({"transport_ref": _REST_AREA_REF}, False, False),
         # 고속도로 휴게소가 아닌 장소(음식점).
@@ -436,20 +438,21 @@ _REST_AREA_REF = {
     ],
 )
 def test_rest_area_availability(
-    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+    overrides: dict[str, Any], state_enabled: bool, expected: bool
 ) -> None:
     from app.schemas.feature import PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
 
     card = build_detail_card(_rest_area_dto(**overrides))
     assert isinstance(card, PlaceDetailCard)
-    # transport 직결 설정(exports)과는 무관하다 — 휴게소 값은 Map에서 읽는다(ADR-086 기본 화면 값).
     apply_transport_availability(
         card,
-        exports_enabled=False,
-        map_transport_enabled=map_transport_enabled,
+        exports_enabled=True,
+        state_enabled=state_enabled,
     )
     assert card.rest_area_insights_available is expected
+    apply_transport_availability(card, exports_enabled=False, state_enabled=True)
+    assert card.rest_area_insights_available is False
     assert card.airport_insights_available is False
 
 
@@ -491,14 +494,14 @@ _FUEL_STATION_REF = {
 
 
 @pytest.mark.parametrize(
-    ("overrides", "map_transport_enabled", "expected"),
+    ("overrides", "state_enabled", "expected"),
     [
         # 검색·PG 장소 카드로 연 주유소 — Map 주유소 상태 id로 유가 칸을 켠다(좌표와 무관).
         ({"transport_ref": _FUEL_STATION_REF}, True, True),
         ({"transport_ref": _FUEL_STATION_REF, "lon": None, "lat": None}, True, True),
         # 키가 없으면(Map #1639 전 배포) 칸이 없다 — PG place id(UUID)로는 부르지 않는다.
         ({}, True, False),
-        # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client).
+        # Transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client).
         ({"transport_ref": _FUEL_STATION_REF}, False, False),
         # 주유소가 아닌 장소에 주유소 키가 붙어 와도 켜지 않는다.
         ({"category": "02010000", "transport_ref": _FUEL_STATION_REF}, True, False),
@@ -509,20 +512,21 @@ _FUEL_STATION_REF = {
     ],
 )
 def test_fuel_station_availability(
-    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+    overrides: dict[str, Any], state_enabled: bool, expected: bool
 ) -> None:
     from app.schemas.feature import PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
 
     card = build_detail_card(_fuel_station_dto(**overrides))
     assert isinstance(card, PlaceDetailCard)
-    # transport 직결 설정(exports)과는 무관하다 — 유가 칸의 값은 Map에서 읽는다(ADR-086 기본 화면 값).
     apply_transport_availability(
         card,
-        exports_enabled=False,
-        map_transport_enabled=map_transport_enabled,
+        exports_enabled=True,
+        state_enabled=state_enabled,
     )
     assert card.fuel_station_insights_available is expected
+    apply_transport_availability(card, exports_enabled=False, state_enabled=True)
+    assert card.fuel_station_insights_available is False
     assert card.rest_area_insights_available is False
     assert card.airport_insights_available is False
 
@@ -550,7 +554,7 @@ def test_fuel_station_transport_ref_bad_keys_are_dropped(bad_ref: dict[str, Any]
     card = build_detail_card(_fuel_station_dto(transport_ref=bad_ref))
     assert isinstance(card, PlaceDetailCard)
     assert card.transport_ref is None
-    apply_transport_availability(card, exports_enabled=True, map_transport_enabled=True)
+    apply_transport_availability(card, exports_enabled=True, state_enabled=True)
     assert card.fuel_station_insights_available is False
 
 
@@ -578,7 +582,7 @@ def test_transport_ref_digit_iata_is_kept_but_not_callable() -> None:
     assert card.airport_insights_available is False
 
 
-def test_transport_ref_ferry_port_is_passed_through_without_insights() -> None:
+def test_transport_ref_ferry_port_opens_only_its_timetable() -> None:
     from app.schemas.feature import FerryPortTransportRef, PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
 
@@ -586,7 +590,9 @@ def test_transport_ref_ferry_port_is_passed_through_without_insights() -> None:
     card = build_detail_card(_transport_dto(ref))
     assert isinstance(card, PlaceDetailCard)
     assert isinstance(card.transport_ref, FerryPortTransportRef)
-    apply_transport_availability(card, exports_enabled=True)
+    for state_enabled in (False, True):
+        apply_transport_availability(card, exports_enabled=True, state_enabled=state_enabled)
+        assert card.ferry_timetable_available is state_enabled
     assert card.airport_insights_available is False
     assert card.station_timetable_available is False
 
@@ -601,3 +607,60 @@ def test_transport_ref_is_only_for_place_cards() -> None:
         }
     )
     assert "transport_ref" not in card.model_dump()
+
+
+def test_fuel_keeps_original_hours_without_new_projection() -> None:
+    raw = {"periods": [{"open": {"day": 5, "time": "2000"}, "close": {"day": 6, "time": "0200"}}]}
+    card = build_detail_card(_place_dto(category="06020000", detail={"business_hours": raw}))
+    assert isinstance(card, PlaceDetailCard)
+    assert "hours_summary" not in card.model_dump()
+    assert card.business_hours and card.business_hours.splitlines()[4:6] == [
+        "금요일: 20:00~02:00",
+        "토요일: 휴무",
+    ]
+
+
+def test_venue_versus_record_and_video_time_links() -> None:
+    from app.services.feature_detail import build_detail_card
+
+    card = build_detail_card(
+        {
+            "feature_id": "sample",
+            "name": "도서",
+            "kind": "place",
+            "detail": {
+                "place_kind": "heritage_site",
+                "videos": [
+                    {
+                        "video_id": "abcdefgh_12",
+                        "starts": ["00:01:10", "01:10", "00:00", "not-a-time"],
+                    },
+                    {"video_id": "https://example.com"},
+                ],
+            },
+            "curations": [
+                {
+                    "status": "included",
+                    "title": "왕가의 길",
+                    "collection_key": "heritage-visit-campaign:royal-family-route:current",
+                    "provider": "korea-heritage-agency",
+                    "source_name": "국가유산진흥원",
+                    "source_url": "javascript:alert(1)",
+                },
+                {
+                    "status": "included",
+                    "title": "우리끼리 명단",
+                    "collection_key": "private:1",
+                    "provider": "someone",
+                    "source_name": "개인",
+                    "source_url": "https://example.test/",
+                },
+            ],
+        }
+    )
+    assert card.kind == "place" and card.heritage_record
+    assert card.official_collections == ["왕가의 길"]
+    assert [(source.name, source.url) for source in card.collection_sources] == [
+        ("국가유산진흥원", None)
+    ]
+    assert [video.starts for video in card.videos] == [[0, 70]]

@@ -11,13 +11,20 @@
 import { currentWeather, type CurrentWeather } from './weatherNow';
 import type { FeatureWeatherCard, TripViewDay, TripWeatherCard } from '@pinvi/schemas';
 
+/** 동일한 장소 ID에 서로 다른 저장 좌표가 있으면 해당 POI의 개별 해석이 우선이다. */
+export function dayWeatherForPoi(
+  byId: TripViewDay['weather_by_feature_id'],
+  poi: { poi_id: string; feature_id: string | null },
+) {
+  return byId[`poi:${poi.poi_id}`] ?? (poi.feature_id ? byId[poi.feature_id] : undefined) ?? null;
+}
+
 /** 여행의 모든 일자에서 POI별 일자 날씨 카드(카드가 없는 장소는 뺀다). */
 export function placeWeatherCards(days: readonly TripViewDay[]): Record<string, TripWeatherCard> {
   const result: Record<string, TripWeatherCard> = {};
   for (const day of days) {
     for (const poi of day.pois) {
-      if (!poi.feature_id) continue;
-      const resolution = day.weather_by_feature_id[poi.feature_id];
+      const resolution = dayWeatherForPoi(day.weather_by_feature_id, poi);
       if (resolution?.state !== 'found') continue;
       const card = day.weather_cards[resolution.card_key];
       if (card && card.metrics.length > 0) result[poi.poi_id] = card;

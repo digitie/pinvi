@@ -8,6 +8,7 @@ import type {
 import {
   SOURCE_IMAGE_FIT,
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardWikipedia,
   KTO_SOURCE_SITES,
@@ -394,6 +395,11 @@ describe('sourceIntroduction', () => {
     expect(cardTemporarilyClosed({ ...place, operating_status: 'closed_forever' })).toBe(false);
     expect(cardTemporarilyClosed({ ...place, operating_status: null })).toBe(false);
     expect(cardTemporarilyClosed(place)).toBe(false);
+    // 유가 자료에 오래 없는 주유소 — true일 때만(옛 서버는 필드가 없다).
+    expect(cardOperationUnconfirmed({ ...place, operation_unconfirmed: true })).toBe(true);
+    expect(cardOperationUnconfirmed({ ...place, operation_unconfirmed: false })).toBe(false);
+    expect(cardOperationUnconfirmed(place)).toBe(false);
+    expect(cardOperationUnconfirmed(null)).toBe(false);
     // 배지 기준일(Map이 기록한 날) — 휴장일 때만, 날을 모르면 없다.
     expect(
       closureAsOfLabel({

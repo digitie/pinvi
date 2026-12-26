@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
+from kortravelcommon.pii_masking import MASKED_IP, AccessLogIpMaskingFilter, mask_email, mask_ip
 
 from app.core.config import Settings
-from app.core.pii_masking import MASKED_IP, AccessLogIpMaskingFilter, mask_email, mask_ip
 from app.services.email_service import (
     TOKEN_LINK_REMOVED_MARKER,
     minimized_token_payload,
 )
+from app.services.record_retention import record_retention_params
 
 
 def test_retention_defaults_follow_owner_decision() -> None:
@@ -26,9 +29,37 @@ def test_retention_defaults_follow_owner_decision() -> None:
     assert fields["pinvi_email_queue_retention_days"].default == 30
     assert fields["pinvi_consent_record_retention_months"].default == 36
     assert fields["pinvi_dsr_record_retention_months"].default == 36
+    assert fields["pinvi_admin_auth_event_retention_months"].default == 12
+    # 처리방침이 관리자 접근 기록을 "1년 이상" 둔다고 했다. 설정 실수로 더 짧아지지 않는다.
+    assert any(
+        getattr(rule, "ge", None) == 12
+        for rule in fields["pinvi_admin_auth_event_retention_months"].metadata
+    )
     assert fields["pinvi_location_log_purge_months"].default == 6
     assert fields["pinvi_naver_oauth_enabled"].default is False
     assert fields["pinvi_kakao_oauth_enabled"].default is False
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2028, 2, 28, 20, 0, tzinfo=UTC),  # 한국 2월 29일 05시
+        datetime(2028, 2, 29, 10, 0, tzinfo=UTC),  # 한국 2월 29일 19시
+        datetime(2028, 2, 29, 20, 0, tzinfo=UTC),  # 한국 3월 1일
+        datetime(2029, 2, 28, 20, 0, tzinfo=UTC),  # 윤년 다음 해 3월 1일
+        datetime(2027, 6, 1, 0, 0, tzinfo=UTC),
+    ],
+)
+def test_admin_auth_event_is_kept_a_full_korean_calendar_year(now: datetime) -> None:
+    kst = ZoneInfo("Asia/Seoul")
+    params = record_retention_params(now=now, user_pii_cutoff=now)
+    newest = params["admin_auth_event_cutoff"].astimezone(kst).date()
+    today = now.astimezone(kst).date()
+    try:
+        anniversary = newest.replace(year=newest.year + 1)
+    except ValueError:  # 2월 29일의 1년은 다음 해 2월 28일에 찬다
+        anniversary = date(newest.year + 1, 2, 28)
+    assert anniversary < today
 
 
 def test_mask_email_keeps_first_letter_and_domain() -> None:
@@ -171,7 +202,7 @@ def test_privacy_policy_periods_match_settings_on_both_copies() -> None:
         "consent": [f"철회·변경으로 끝난 뒤 {consent}", f"처리 완료(거절·철회 포함) 후 {dsr}"],
         "location": [f"기록 후 {location_months}개월이 지나면 파기", "보존 기간 문구가 없다"],
         "log": ["a***@example.com", "크기 기준 순환", "[공개 전 확정: 90일 시간 기준 자동 삭제]"],
-        "backup": ["최근 7개", "[공개 전 확정: 외부 보관 사본의 30일 정리]"],
+        "backup": ["하루 1회", "최근 7개"],
         "trip": [
             "활성 계정에서 먼저",
             "메일을 받을 수 있는 경우에만",
@@ -240,6 +271,22 @@ _BEHAVIOR_CHANGES = (
         "app.services.admin_retention",
         "async def finalize_avatar_purge(",
         "async def finalize_avatar_purge2(",
+    ),
+    # 처리 끝난 위치 대기열 사본 — 대상 조건, 묶음 크기, 후속 단계
+    (
+        "app.services.record_retention",
+        "        AND processed_at IS NOT NULL\n",
+        "",
+    ),
+    (
+        "app.services.record_retention",
+        "LOCATION_OUTBOX_PURGE_BATCH_SIZE = 5_000",
+        "LOCATION_OUTBOX_PURGE_BATCH_SIZE = 50_000",
+    ),
+    (
+        "app.services.admin_retention",
+        'if run.scope == "pii" or run.started_at is None:',
+        "if run.started_at is None:",
     ),
     # 파기 기준 시각 — 유예일 0, 기준 시각 계산, 후보 수집, 예약 범위 순서(운영 재리뷰 R1)
     (
@@ -341,6 +388,36 @@ def test_retention_logic_digest_covers_each_destructive_behavior() -> None:
                 logic_digest(changed)
             continue
         assert logic_digest(changed) != base, (module_name, old)
+
+
+def test_normalized_logic_does_not_depend_on_the_python_version() -> None:
+    """Python 3.12가 낸 글자 그대로다. 달라지면 Python만 바꾼 배포에서 살아 있는 승인이 풀린다."""
+    from app.services.retention_guard import normalized_logic
+
+    source = """
+import os as o
+
+
+def purge(limit=1):
+    rows = []
+    return run(rows, o.sep)
+
+
+def run(*args):
+    return {}
+"""
+    assert normalized_logic(source, ("purge",)) == (
+        "import os as o\n"
+        "FunctionDef(name='purge', args=arguments(posonlyargs=[], args=[arg(arg='limit')], "
+        "kwonlyargs=[], kw_defaults=[], defaults=[Constant(value=1)]), "
+        "body=[Assign(targets=[Name(id='rows', ctx=Store())], value=List(elts=[], ctx=Load())), "
+        "Return(value=Call(func=Name(id='run', ctx=Load()), args=[Name(id='rows', ctx=Load()), "
+        "Attribute(value=Name(id='o', ctx=Load()), attr='sep', ctx=Load())], keywords=[]))], "
+        "decorator_list=[], type_params=[])\n"
+        "FunctionDef(name='run', args=arguments(posonlyargs=[], args=[], vararg=arg(arg='args'), "
+        "kwonlyargs=[], kw_defaults=[], defaults=[]), body=[Return(value=Dict(keys=[], values=[]))], "
+        "decorator_list=[], type_params=[])"
+    )
 
 
 def test_retention_logic_digest_ignores_comments_docstrings_and_unrelated_code() -> None:

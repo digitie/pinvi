@@ -80,6 +80,18 @@ Content-Type: application/json
 }
 ```
 
+#### 여행 장소 AI 조사 접수
+
+웹의 쿠키 인증과 모바일의 Bearer 인증 모두 같은 POI 생성 경로를 쓴다. 요청·응답 필드는 그대로다.
+여행에 Map 장소가 새로 저장될 때 서버가 [조사 요청 원장](../execplan/trip-place-research.md)에 장소 키를 기록한다.
+관리자의 여행 장소 추가와 여행·일자·장소·추천 코스를 실제 여행으로 복사하는 경우도 포함한다.
+검색, 미리보기, 추천 코스 편집, 장소 조회, 메모 수정, 이동·정렬은 등록하지 않는다.
+수동 입력과 외부 제공자 선택은 제외한다. 기존 외부 장소 등록 제안 절차와는 독립적이다.
+
+조사 접수에는 사용자·여행·일자·POI 식별자, 일정, 이름, 좌표, 사진, 메모, 비용, 스냅샷을 보내지 않는다.
+저장 전에 네트워크를 기다리지 않으며 저장이 취소되면 요청도 취소된다.
+Map이 응답하지 않거나 조사 원장을 쓸 수 없어도 여행 저장은 유지된다.
+
 ### 2.2 `PATCH /trips/{trip_id}/pois/{poi_id}`
 
 ```http
@@ -271,17 +283,13 @@ viewer는 POI 생성·수정·삭제·정렬을 할 수 없다.
   가까운 3일 예보 + 특보(`forecast_style="advisory"`).
 - 좌표는 Map feature를 다시 조회하지 않고 POI snapshot 좌표(`cache_target_lon/lat`)를 쓴다. 그래서 지도
   feature가 없는 직접 추가 장소(manual/kakao/naver)도 날씨가 나온다. snapshot에 좌표가 없으면 빈 카드다.
-- 위치 해석 캐시(`weather_location_links`) 키는 feature가 있으면 `feature_id`(trip view와 공유), 없으면
-  `poi:{poi_id}`다. 응답의 `feature_id`가 이 키다.
-- 소스 선택(Map 경로/kor-travel-weather 직접)과 `503 WEATHER_SERVICE_UNAVAILABLE` 정책은 feature
-  weather와 같다. 첫 조회(캐시 미스)는 배경 해석 동안 빈 카드일 수 있다.
-- 웹은 장소별 카드를 공유 캐시(`apps/web/lib/usePoiWeather.ts`, 동시 2건·성공 10분/실패 1분)로 받아
-  배지·팝업·장소 정보 패널이 나눠 쓴다. 화면 표시 규칙(제공자 우선순위, 상태 판정)은
-  `apps/web/lib/weatherNow.ts`가 정본이다.
+- 응답 키는 feature_id 또는 ID가 없는 경우 poi:{poi_id}다. Weather 조회는 저장 좌표와 반경을 기준으로 공유한다.
+- 서버에 서비스 클라이언트가 없으면 503 WEATHER_SERVICE_UNAVAILABLE이다. 기본 카드는 확인한 부분만 표시하고, 읽지 못하면 빈 카드다.
+- 웹 공유 캐시는 apps/web/lib/usePoiWeather.ts, 표시 규칙은 packages/domain/src/weatherNow.ts를 따른다.
 
 ## 장소 날씨 상세 (`GET /trips/{trip_id}/pois/{poi_id}/weather/detail`, ADR-086)
 
-사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 "날씨·예보" 항목, 날짜 칩 팝업, 날짜 날씨의 "+N" 펼침과
+사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 날씨 칸이 화면에 들어왔을 때, 날짜 칩 팝업, 날짜 날씨의 "+N" 펼침과
 지난 날 시간대별)가 쓴다. PinVi 서버가 kor-travel-weather service 표면에서 직접 읽는다(설계
 [`integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md) §10). 늘 보이는 배지·요약 줄은 위 기본 카드다.
 
@@ -434,6 +442,9 @@ infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문). 
 반려동물 동반 안내 묶음(`pet_policy`)은 없다 — Map이 TourAPI 반려동물 상세(`detailPetTour2`)를 받지 않는다(Map ADR-126
 개정 2026-11-30, 소유자 결정). 반려동물 동반 여부는 `pet_note` 원문 한 줄뿐이다.
 
+`hours_apply`가 `false`면 `usage_hours`와 `rest_days`가 장소 일부만의 것이다(휴양림 상세에 붙은 야영장 자료). 상세에는 보이고, 지도의 작은 카드와 여행
+목록은 쓰지 않는다. 없으면 `true`로 본다.
+
 `beach`(ADR-085, `provider == "mof_beach"`일 때만 — 해양수산부 해수욕장정보, Map ADR-129 `visitor_info.beach`)는
 `characteristics`(특징 원문)·`width_m`·`length_m`(미터, 0 초과 100,000 이하)·`related_site_name`·`related_site_url`(원천이 단 연결 —
 해수욕장 홈페이지가 아니다, http(s)만·https로 올리지 않음, 링크가 없으면 이름도 없음)·`emergency_contact`(보건지소 등 원문 — 대표
@@ -531,10 +542,10 @@ fail-closed: Map 값의 `source != "wikipedia"`, `language != "ko"`, `license.ki
 `cardWikipedia`·`wikipediaPlacement`):
 
 - 원천 소개문(`introduction.overview`)이 있으면 그것이 소개다. 위키백과는 섞지 않는 별도 칸 — 지도 상세 카드는 이용 안내
-  뒤 `위키백과` 구역, 여행 장소 정보 패널·장소 시트는 `소개` 뒤 `위키백과` 항목(패널 항목 버튼은 다른 항목과 같은 아이콘
-  전용 규칙 — 아이콘 `h-5 w-5`, 이름은 aria-label·title).
+  뒤 `위키백과` 구역, 여행 장소 정보 패널은 `소개`와 `이용 안내` 뒤에
+  접지 않고, 모바일 앱 장소 시트는 `소개` 뒤 `위키백과` 항목.
 - 원천 소개문이 없으면 위키백과를 소개 자리에 둔다 — 지도 상세 카드는 주소 위(원천 이미지가 있으면 그 아래), 패널·시트는
-  `소개` 항목 안. 어느 쪽이든 제목 `위키백과 · 도입부 발췌`(`WIKIPEDIA_EXCERPT_LABEL`, 웹 `h3`·모바일
+  `소개` 안. 어느 쪽이든 제목 `위키백과 · 도입부 발췌`(`WIKIPEDIA_EXCERPT_LABEL`, 웹 `h3`·모바일
   `accessibilityRole="header"`)를 붙여 원천 소개와 구분하고 발췌임을 보이며, 두 글을 한 문단으로 합치지 않는다.
 - CC BY-SA 4.0 의무로 본문과 함께 `출처: {attribution}`(**보여 준 판** `revision_url` 링크)·`CC BY-SA 4.0 라이선스`(라이선스
   링크)를 늘 보인다. 공공누리가 아니므로 공공누리 표시를 붙이지 않는다. 본문은 텍스트로만 그리고 4줄·140자를 넘으면 접는다.

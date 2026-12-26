@@ -12,7 +12,7 @@
   읽고, 실제 도메인·호스트·접속 정보는 tracked 문서에 남기지 않는다.
 - 최신 Alembic head가 적용되어 `app.retention_runs`와
   `app.location_access_log_archive`가 있어야 한다.
-- `/admin/etl` 또는 `/admin/retention`에서 `location_audit_outbox` cutoff 이전 pending row와
+- `/admin/ops` 또는 `/admin/retention`에서 `location_audit_outbox` cutoff 이전 pending row와
   hash-chain bridge mismatch가 없는지 확인한다.
 - 실행자는 `admin` 또는 `cpo` role이어야 하며, 실행 사유를 남긴다.
 
@@ -50,7 +50,8 @@ PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 2. KST 04:45 전에 켰으면 그날 04:45 뒤, 04:45 뒤에 켰으면 기동 약 10분 뒤(worker 첫 점검)에 `/admin/retention`의 "예약 파기
    승인"에 그날 dry-run 영수증이 보인다. 건수를 확인한다 —
    `withdrawn_users`(과거 탈퇴자 포함 이번에 처리할 인원), 이전·휴지통 여행 수, 휴지통에 들어갈 첨부, 다른 회원 여행에 남는
-   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·위치 파기 건수. 처음 켤 때는 과거 데이터가 한꺼번에 처리된다.
+   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·관리자 로그인 기록(`expired_admin_auth_events`)·위치 파기 건수, 처리 끝난 위치 대기열(`expired_location_outbox`)과
+   처리 못 한 대기열. 처음 켤 때는 과거 데이터가 한꺼번에 처리된다.
 3. 사유를 적고 승인한다(admin·cpo, 감사 `retention.schedule_approve`). 가장 최근 예약 dry-run만 승인할 수 있다.
 4. 승인 24시간 뒤 첫 예약 실행부터 실제로 지운다. 그 실행의 감사 행위자는 승인자다.
 
@@ -74,7 +75,8 @@ PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 승인은 다음 때 자동으로 `revoked`가 되고 예약 실행은 다시 dry-run만 남긴다(재승인 필요): kill switch나 예약 실행을 내린 채
 API가 뜸, 예약 영수증이 하루 넘게 빠짐, 기간 파라미터(신고 증거 보존일·토큰 링크 정리 지연 포함)·파기 코드·파기 범주가 승인
 때와 다름, 실행 시점 후보가 항목별
-`max(2 × 승인 건수, 승인 건수 + 100)`을 넘음, 승인자가 admin·cpo 권한을 잃음. 손으로 멈추려면 관리 화면의 "승인 해제"
+`max(2 × 승인 건수, 승인 건수 + 100)`을 넘음(관리자 로그인 기록은 건수 대신 1년이 지났는지로 막으므로 늘어도 승인이 풀리지
+않고 API 로그에 `retention.age_guarded_scope_grew`가 남는다), 승인자가 admin·cpo 권한을 잃음. 손으로 멈추려면 관리 화면의 "승인 해제"
 (`POST /admin/retention/runs/{id}/revoke`, 감사 `retention.schedule_revoke`)를 누른다. 승인은 KST 어제 이후의 가장 최근 예약
 dry-run에만 할 수 있다.
 
@@ -247,6 +249,8 @@ WHERE run_id = '<run_id>' AND status = 'executing';
 ## 6. 중지 기준
 
 - `RETENTION_PRECHECK_FAILED`: cutoff 이전 pending outbox 또는 chain bridge mismatch를 먼저 해결한다.
+- `result.location.outbox_error`: 위치 원본 파기는 끝났고 처리 끝난 대기열 사본의 정리만 멈춘 것이다. 지운 만큼은 그대로이고
+  다음 실행이 이어 지운다. 이틀 이상 이어지면 API 로그에서 오류 종류를 본다. 한 실행은 최대 100만 행까지 지운다.
 - `RETENTION_KILL_SWITCH_DISABLED`: 환경변수와 재기동 상태를 확인한다.
 - `RETENTION_CONFIRM_PHRASE_INVALID`: 요청 body의 confirm phrase를 확인한다.
 - execute 중 DB 오류가 발생하면 추가 실행을 멈추고 `retention_runs`, API 로그, DB 트랜잭션 상태를

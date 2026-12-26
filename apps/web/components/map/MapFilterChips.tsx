@@ -1,12 +1,15 @@
 'use client';
 
+import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
+  RECOMMENDATIONS,
+  recommendationIds,
+  type Recommendation,
   CATEGORY_GROUP_INCLUDED_DESCRIPTION,
   EXPLORE_CATEGORY_GROUPS,
   EXPLORE_KIND_FILTERS,
   TRANSPORT_CHIP_COLOR,
   isCategoryGroupIncluded,
-  isExploreFilterEmpty,
   markerTextClass,
   type ExploreCategoryGroup,
   type ExploreFilterState,
@@ -17,8 +20,8 @@ import type { ChipStatus } from '@/lib/useExploreFilterChips';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 import { TRANSPORT_LAYER_META } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
-import { Check, Fuel, LayoutGrid, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useId, useRef, type CSSProperties } from 'react';
+import { Check, Compass, Fuel, LayoutGrid, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { useId, useRef, useState, type CSSProperties } from 'react';
 
 const TRANSPORT_ICON: Record<TransportLayer, LucideIcon | undefined> = {
   fuel_station: Fuel,
@@ -65,7 +68,7 @@ function FilterChip({
       onClick={onToggle}
       data-testid={testId}
       data-included={included ? 'true' : undefined}
-      className={`focus-ring inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-colors duration-100 ease-pinvi ${
+      className={`focus-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-[color,background-color,border-color,outline-color] duration-100 ease-pinvi ${
         pressed
           ? 'border-ink bg-ink text-canvas'
           : included
@@ -110,15 +113,23 @@ function edgeMask(start: boolean, end: boolean): CSSProperties | undefined {
 }
 
 export interface MapFilterChipsProps {
-  /** 고른 kind·분류. 둘 다 비어 있으면 전체(서버 기본 kind)를 보이고 '전체' 칩이 눌린다. */
+  onMobilitySearch?: () => void;
+  shelters?: import('@/lib/mobility').Shelters;
+  /** 고른 kind·분류·추천, 또는 '전체'(`all`). */
   filters: ExploreFilterState;
   onToggleKind: (kind: ExploreKindFilter) => void;
   /** 분류 칩. 장소가 켜져 있으면 상태를 바꾸지 않고 부모가 안내를 낸다(죽은 탭). */
   onToggleGroup: (group: ExploreCategoryGroup) => void;
-  /** '전체' 칩 — kind와 분류 선택을 모두 푼다. */
-  onClear: () => void;
+  /** '전체'를 켬 — 종류·분류·추천 선택을 푼다. */
+  onSelectAll: () => void;
+  /** 장소 선택을 모두 품 — 눌린 '전체'를 다시 누르거나, 졸음쉼터·교통만 볼 때. */
+  onSelectNone: () => void;
+  savedRecommendations?: readonly Recommendation[];
+  onRecommendations?: (ids: readonly Recommendation[]) => void;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
+  /** 교통 칩을 눌렀을 때. 생략하면 `transport.toggle`만 부른다. */
+  onToggleLayer?: (layer: TransportLayer) => void;
   /**
    * '전체'·kind·분류 칩을 그린다(기본). 장소 레이어를 그리지 않는 지도(여행 지도 `showFeatures=false`)는 끄고 교통
    * 칩만 둔다 — 거를 마커가 없는 칩은 눌러도 아무 일이 없다.
@@ -136,26 +147,42 @@ export interface MapFilterChipsProps {
  * 순서: [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 13개.
  * 고른 칩 중 하나라도 맞으면 보인다(OR, `docs/architecture/explore-map-category-chips.md`).
  *
- * - '전체' 칩: kind도 분류도 고르지 않은 상태(= 전체)를 눈과 낭독기에 드러낸다(aria-pressed). 누르면 둘 다 푼다.
+ * - '전체' 칩: 처음 눌려 있다. 다른 칩을 켜면 풀리고, 누르면 나머지 선택을 모두 푼다. 눌린 채 다시 누르거나 마지막 칩을 끄면
+ *   아무것도 고르지 않은 상태가 되어 장소를 그리지 않는다.
  * - kind 칩: 고른 kind를 보인다. in-bounds `kinds`를 바꾼다 — 묶음(서버 클러스터)까지 같은 술어로 다시 센다.
  * - 분류 칩(장소 세부 분류, 중첩 `role="group"`): 장소 중 그 분류를 보인다. 장소가 켜져 있으면 "장소에 포함" 상태다.
- * - 레이어 칩: 기존 교통 레이어 토글(`TransportLayersState.toggle`)을 그대로 부른다.
+ * - 레이어 칩: 교통 레이어 토글(`TransportLayersState.toggle`)을 부른다. '전체'에서 켜면 교통만 보인다.
  *
  * 칩 상태는 URL에 싣지 않는다(의도) — 탐색 지도는 화면 범위도 URL에 없고, 새로 열면 늘 '전체'에서 시작한다.
  *
  * `data-map-overlay`: 선택 popup이 이 줄(실제로 칩이 있는 상자)을 덮지 않게 지도를 민다(popupClearance).
  */
 export function MapFilterChips({
+  shelters,
+  onMobilitySearch,
   filters,
-  onToggleKind,
-  onToggleGroup,
-  onClear,
+  onToggleKind: toggleKind,
+  onToggleGroup: toggleGroup,
+  onSelectAll,
+  onSelectNone,
+  savedRecommendations,
+  onRecommendations,
   transport,
+  onToggleLayer = transport?.toggle,
   categories = true,
   className = '',
 }: MapFilterChipsProps) {
+  const onToggleKind: MapFilterChipsProps['onToggleKind'] = (value) => {
+    if (shelters?.active) shelters.toggle();
+    toggleKind(value);
+  };
+  const onToggleGroup: MapFilterChipsProps['onToggleGroup'] = (value) => {
+    if (shelters?.active) shelters.toggle();
+    toggleGroup(value);
+  };
   const showTransport = transport?.visible === true;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const dragHandlers = useChipDrag();
   const cue = useScrollCue(scrollerRef);
   const includedDescriptionId = useId();
   const included = isCategoryGroupIncluded(filters);
@@ -177,7 +204,8 @@ export function MapFilterChips({
     >
       <div
         ref={scrollerRef}
-        className="pointer-events-auto -my-1 flex snap-x scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain px-2 py-1 [scrollbar-width:none] sm:scroll-px-1 sm:px-1"
+        {...dragHandlers}
+        className="pointer-events-auto -my-1 flex touch-pan-x select-none scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain px-2 py-1 [scrollbar-width:none] sm:scroll-px-1 sm:px-1"
         style={edgeMask(cue.start, cue.end)}
         data-map-overlay=""
         data-testid="map-filter-chips"
@@ -191,10 +219,26 @@ export function MapFilterChips({
                 icon={LayoutGrid}
                 color={undefined}
                 label="전체"
-                pressed={isExploreFilterEmpty(filters)}
-                onToggle={onClear}
+                pressed={filters.all === true}
+                onToggle={() => {
+                  if (filters.all) {
+                    onSelectNone();
+                    return;
+                  }
+                  if (shelters?.active) shelters.toggle();
+                  if (showTransport) transport.enabled.forEach((layer) => transport.toggle(layer));
+                  onSelectAll();
+                }}
                 testId="map-kind-chip-all"
               />
+              {onRecommendations && (
+                <RecommendationPicker
+                  filters={filters}
+                  savedRecommendations={savedRecommendations}
+                  onRecommendations={onRecommendations}
+                  shelters={shelters}
+                />
+              )}
               {kindChip(EXPLORE_KIND_FILTERS[0])}
               {/* 장소의 자식 — 구분선과 들여쓰기로 부모·자식 관계를 보인다. */}
               <div
@@ -227,6 +271,28 @@ export function MapFilterChips({
         )}
         {showTransport && (
           <div className="flex gap-2" role="group" aria-label="지도 레이어 표시">
+            {shelters && (
+              <FilterChip
+                icon={undefined}
+                color={undefined}
+                label="졸음쉼터"
+                pressed={shelters.active}
+                onToggle={() => {
+                  if (!shelters.active) onSelectNone();
+                  shelters.toggle();
+                }}
+                testId="shelter-layer"
+              />
+            )}
+            {shelters && onMobilitySearch && (
+              <button
+                type="button"
+                className="focus-ring min-h-11 shrink-0 whitespace-nowrap rounded-full border border-hairline bg-canvas px-4 text-sm font-semibold text-ink"
+                onClick={onMobilitySearch}
+              >
+                주차·충전 검색
+              </button>
+            )}
             {TRANSPORT_LAYER_META.map((meta) => (
               <FilterChip
                 key={meta.layer}
@@ -234,7 +300,10 @@ export function MapFilterChips({
                 color={TRANSPORT_CHIP_COLOR[meta.layer]}
                 label={meta.label}
                 pressed={transport.enabled.has(meta.layer)}
-                onToggle={() => transport.toggle(meta.layer)}
+                onToggle={() => {
+                  if (filters.all) onSelectNone();
+                  onToggleLayer?.(meta.layer);
+                }}
                 testId={`transport-layer-toggle-${meta.layer}`}
               />
             ))}
@@ -262,7 +331,7 @@ export function MapFilterChips({
 
 /**
  * 칩 상태 줄(`docs/architecture/explore-map-category-chips.md` §2.2) — 영역은 늘 두고 문구 노드만 `seq`로 다시 붙여 같은
- * 문구도 다시 낭독되게 한다. 죽은 탭 안내는 보이고, 장소 칩 토글 알림은 낭독기만 읽는다.
+ * 문구도 다시 낭독되게 한다. 잠깐 뜨는 안내는 보이고, 장소 칩 토글 알림은 낭독기만 읽는다.
  */
 export function MapChipStatusLine({
   status,
@@ -278,7 +347,7 @@ export function MapChipStatusLine({
           key={status.seq}
           className={
             status.visible
-              ? `pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${className}`
+              ? `pointer-events-auto mt-2 self-start rounded-full border border-hairline bg-canvas px-3 py-1 text-xs text-body shadow-card ${className}`
               : 'sr-only'
           }
           data-map-overlay={status.visible ? '' : undefined}
@@ -290,5 +359,146 @@ export function MapChipStatusLine({
         </p>
       )}
     </div>
+  );
+}
+
+export function MapLimitNotice({ sources = 0, count = 0 }: { sources?: number; count?: number }) {
+  const hasCount = sources > 0 && count > 0;
+  if (!hasCount) return null;
+  return (
+    <p
+      data-map-overlay
+      role="status"
+      data-testid="map-result-summary"
+      className="mt-2 self-start rounded-full border border-hairline bg-canvas px-3 py-1 text-xs text-body shadow-card max-sm:mr-12"
+    >
+      추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
+    </p>
+  );
+}
+
+function useChipDrag(): React.DOMAttributes<HTMLDivElement> {
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
+  return {
+    onPointerDown: (event) => {
+      drag.current = null;
+      // 터치는 브라우저의 관성 스크롤과 탭 판정에 맡긴다.
+      if (
+        !event.isPrimary ||
+        event.button !== 0 ||
+        event.pointerType === 'touch' ||
+        !event.currentTarget.contains(event.target as Node)
+      )
+        return;
+      drag.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        left: event.currentTarget.scrollLeft,
+        moved: false,
+      };
+    },
+    onPointerMove: (event) => {
+      const start = drag.current;
+      if (!start || start.id !== event.pointerId || !(event.buttons & 1)) return;
+      const delta = start.x - event.clientX;
+      if (!start.moved && Math.abs(delta) < 6) return;
+      if (!start.moved) event.currentTarget.setPointerCapture(start.id);
+      start.moved = true;
+      event.currentTarget.scrollLeft = start.left + delta;
+    },
+    onPointerCancel: () => {
+      drag.current = null;
+    },
+    onClickCapture: (event) => {
+      if (drag.current?.moved && event.detail > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      drag.current = null;
+    },
+    onKeyDownCapture: (event) => {
+      if (event.key === 'Enter' || event.key === ' ') drag.current = null;
+    },
+  };
+}
+
+function RecommendationPicker({
+  filters,
+  savedRecommendations,
+  onRecommendations,
+  shelters,
+}: {
+  filters: ExploreFilterState;
+  savedRecommendations: MapFilterChipsProps['savedRecommendations'];
+  onRecommendations: NonNullable<MapFilterChipsProps['onRecommendations']>;
+  shelters: MapFilterChipsProps['shelters'];
+}) {
+  const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
+  return (
+    <>
+      <FilterChip
+        icon={Compass}
+        color={undefined}
+        label={
+          filters.recommendations?.length
+            ? '추천여행지 ' + filters.recommendations.length
+            : '추천여행지'
+        }
+        pressed={!!filters.recommendations?.length}
+        testId="map-recommendations"
+        onToggle={() => setDraft(filters.recommendations ?? savedRecommendations ?? [])}
+      />
+      {draft && (
+        <FeatureDetailModal
+          open
+          title="추천여행지"
+          onClose={() => setDraft(null)}
+          testId="map-recommendation-picker"
+        >
+          <p className="text-sm text-muted">
+            여러 항목을 함께 고르고 음식점 등으로 좁혀 보세요. 공개된 장소만 표시됩니다. 전체로
+            돌아가도 선택은 계정에 남습니다.
+          </p>
+          <div className="my-3 divide-y divide-hairline">
+            {RECOMMENDATIONS.map(({ id, label, description }) => (
+              <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-primary"
+                  checked={draft.includes(id)}
+                  onChange={() =>
+                    setDraft(draft.includes(id) ? draft.filter((k) => k !== id) : [...draft, id])
+                  }
+                />
+                <span className="text-base font-semibold text-ink">
+                  {label}
+                  <span className="mt-1 block text-sm font-normal text-muted">{description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className="focus-ring min-h-11 px-3 text-sm"
+              onClick={() => setDraft([])}
+            >
+              초기화
+            </button>
+            <button
+              type="button"
+              className="focus-ring min-h-11 flex-1 rounded-sm bg-primary font-semibold text-on-primary"
+              onClick={() => {
+                if (shelters?.active) shelters.toggle();
+                onRecommendations(recommendationIds(draft));
+                setDraft(null);
+              }}
+            >
+              {draft.length ? '지도에 적용' : '선택 지우기'}
+            </button>
+          </div>
+        </FeatureDetailModal>
+      )}
+    </>
   );
 }

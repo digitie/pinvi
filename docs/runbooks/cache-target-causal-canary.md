@@ -97,7 +97,7 @@ writer registry digest canonical bytes는 ASCII
 연결한 값이며 SHA-256은 `526240609e2919357699b90244eb8cc8b9505f37db6c60552a98c7a37ed22d7c`다.
 
 Pin app queue는 같은 DB snapshot에서 `email_queue.status='pending'`,
-`telegram_system_notification_outbox.status='pending'`, `location_audit_outbox.processed_at IS NULL`을 각각
+시스템 Telegram outbox 대기 행(0116부터 `ops_console.ops_outbox` channel `telegram` + 옛 표 잔여), `location_audit_outbox.processed_at IS NULL`을 각각
 직접 세어 receipt와 final audit에 저장한다. 이 backlog는 backup/restore 대상이므로 0을 요구하지 않는다.
 세 worker는 durable `processing`/lease 상태 없이 pending row를 `FOR UPDATE SKIP LOCKED` transaction에서
 처리한다. 따라서 active worker가 없다는 증명은 상수 count가 아니라 manager의 exact writer stop/fence와

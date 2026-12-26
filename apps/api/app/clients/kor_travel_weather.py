@@ -43,6 +43,7 @@ from pydantic import ValidationError
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.clients.weather_alert_events import RegionalAlertEvents
 from app.core.config import Settings, settings
+from app.core.time import parse_iso_datetime
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 logger = logging.getLogger(__name__)
@@ -376,7 +377,7 @@ _MEASUREMENT_POINT_OPTIONAL = {"station_id", "address", "network"}
 _MEASUREMENT_POINT_FIELDS = _MEASUREMENT_POINT_REQUIRED | _MEASUREMENT_POINT_OPTIONAL
 
 _LOCATION_REQUIRED = {"location_id", "name", "latitude", "longitude", "enabled"}
-_LOCATION_OPTIONAL = {"nx", "ny", "region_code", "metadata"}
+_LOCATION_OPTIONAL = {"sido_name", "sigungu_name", "nx", "ny", "region_code", "metadata"}
 _LOCATION_FIELDS = _LOCATION_REQUIRED | _LOCATION_OPTIONAL
 
 _WEATHER_VALUE_REQUIRED = {
@@ -459,7 +460,7 @@ def _decode_datetime(raw: object, *, field_name: str, what: str) -> datetime:
             f"kor-travel-weather {what}.{field_name}가 문자열이 아닙니다."
         )
     try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return parse_iso_datetime(raw.replace("Z", "+00:00"))
     except ValueError as exc:
         raise KorTravelWeatherContractError(
             f"kor-travel-weather {what}.{field_name}가 ISO 8601 datetime이 아닙니다."
@@ -560,12 +561,15 @@ def _decode_weather_value_list(raw: object, *, what: str) -> tuple[WeatherValueO
 def _decode_resolved_weather(raw: object) -> ResolvedWeatherOut:
     obj = _require_mapping(raw, what="resolve 응답")
     required = {"requested", "location", "distance_km"}
-    # `alert_scope_unverified`(weather c712956, resolve·markers·nearby): weather가 지역을 확인하지
-    # 못한 특보를 뺐다는 표시다. 허용 집합은 vendored weather OpenAPI 스냅샷과 등호로 묶여 있어
-    # (`test_kor_travel_weather_contract.py`) 여기 넣지 않는다 — 재vendor 전까지는 "더해진 필드"로
-    # 무시된다(프로세스당 1회 warning). PinVi는 아직 이 표시를 쓰지 않아 그런 지점은 "특보 없음"처럼
-    # 보인다(weather 자체 UI도 소유자 지시로 숨긴다). 2026-11-02 결정.
-    optional = {"measurement_point", "source_locations", "latest", "forecast", "alerts"}
+    # 범위 미확인 표시는 알려진 선택 필드다. 기존 공개 투영에는 노출하지 않는다.
+    optional = {
+        "alert_scope_unverified",
+        "measurement_point",
+        "source_locations",
+        "latest",
+        "forecast",
+        "alerts",
+    }
     _check_fields(obj, required=required, allowed=required | optional, what="resolve 응답")
     source_locations = obj.get("source_locations", [])
     if not isinstance(source_locations, list):
@@ -587,7 +591,7 @@ def _decode_resolved_weather(raw: object) -> ResolvedWeatherOut:
 def _decode_marker(raw: object) -> WeatherMarkerOut:
     obj = _require_mapping(raw, what="marker")
     required = {"location_id"}
-    optional = {"measurement_point", "latest", "alerts"}
+    optional = {"alert_scope_unverified", "measurement_point", "latest", "alerts"}
     _check_fields(obj, required=required, allowed=required | optional, what="marker")
     return WeatherMarkerOut(
         location_id=obj["location_id"],
@@ -605,6 +609,9 @@ def _decode_marker_list(raw: object) -> tuple[WeatherMarkerOut, ...]:
 
 _NEARBY_REQUIRED = {"location_id", "name", "latitude", "longitude", "enabled", "distance_km"}
 _NEARBY_OPTIONAL = {
+    "sido_name",
+    "sigungu_name",
+    "alert_scope_unverified",
     "nx",
     "ny",
     "region_code",
@@ -1286,17 +1293,8 @@ async def kor_travel_weather_client_lifespan(app: FastAPI) -> AsyncIterator[None
     try:
         yield
     finally:
-        # worker가 client 타입을 참조하므로 순환 import를 피하고, 전송 종료 전에 작업을 회수한다.
-        from app.services.weather_markers_cache import reset_weather_markers_cache
-        from app.services.weather_resolve_worker import close_weather_resolve_worker
-
-        try:
-            await close_weather_resolve_worker(client)
-        finally:
-            # #621 markers 캐시의 진행 중 공유 조회를 취소하고 비운다(닫힌 전송을 쓰지 않게).
-            reset_weather_markers_cache()
-            await client.aclose()
-            app.state.kor_travel_weather_client = None
+        await client.aclose()
+        app.state.kor_travel_weather_client = None
 
 
 def get_kor_travel_weather_client(request: Request) -> KorTravelWeatherClient:

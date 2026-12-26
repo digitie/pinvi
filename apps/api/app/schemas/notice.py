@@ -149,6 +149,9 @@ class KorTravelMapCurationCollectionImportResponse(BaseModel):
     source_curation_item_set_hash_version: Literal["ktm-db-item-set-v1"]
     source_curation_item_set_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     source_curation_item_count: StrictInt = Field(ge=0, le=2_000)
+    source_forest_item_count: StrictInt = Field(
+        default=0, ge=0, le=2_000, description="Map 명단에 없어 forest 명단에서 더한 항목 수"
+    )
     copied_poi_count: StrictInt = Field(ge=0, le=2_000)
     removed_poi_count: StrictInt = Field(ge=0, le=2_000)
 

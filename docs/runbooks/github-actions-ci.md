@@ -16,6 +16,7 @@
 - **amendment (2026-06-02)**: 프론트엔드 실행(`next dev`), lint/typecheck/build,
   Vitest는 WSL ext4 테스트 미러에서 수행한다. Playwright 기반 브라우저 e2e만
   Windows Node/브라우저에서 실행한다. e2e 대상 dev server는 WSL에서 띄운다.
+- **amendment (2026-12-23)**: 필수 검사는 `gate` 하나다. 아래 2026-06-05의 `Aggregate CI gate`를 대신한다.
 - **amendment (2026-06-05)**: required status check는 `Aggregate CI gate` 하나로
   강제한다. `api` / `web` / `etl` workflow는 path-filtered 상태를 유지하고,
   aggregate gate가 PR 변경 파일을 기준으로 필요한 check(`lint-typecheck-test`,

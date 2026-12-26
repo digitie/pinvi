@@ -7,7 +7,7 @@
 
 - 상태: accepted (2026-11-30 소유자 결정 — "권장대로 진행". 네이버·카카오 로그인은 "지금은 쓰지 않는다". #720 실패
   초대 메일 7통은 재발송하지 않는다). 같은 날 적대 리뷰 2인 반영(안전장치 강화).
-- 근거 문서: `docs/compliance/pipa.md` §9.2, 처리방침 draft-0.3, `docs/runbooks/retention-execution.md`
+- 근거 문서: `docs/compliance/pipa.md` §9.2, 처리방침 draft-0.4, `docs/runbooks/retention-execution.md`
 
 ### 배경
 
@@ -43,6 +43,7 @@
 3. **기간**: 메일 발송 기록은 마지막 발송·전달 시각 + 30일(`updated_at` 아님 — 토큰 제거 UPDATE가 밀지 않게). DSR 결과 통지
    메일은 그 DSR이 있는 동안 보존. 인증·재설정 메일의 토큰 링크는 발송 직후 지운다(그 메일은 재발송 불가 409 — 설정을 고친
    뒤 일괄 재발송할 수 없다). 동의·철회 이력은 그 동의가 다음 이벤트로 끝난 뒤 3년(탈퇴자는 탈퇴 신청 + 3년), DSR은 종결 + 3년.
+   관리자 로그인 기록은 1년이다(소유자 결정 2026-12-24).
 4. **위치 확인자료**: 6개월에 아카이브로 옮긴 뒤 같은 실행에서 `occurred_at`이 6개월 지난 행**만** 지운다. 체인이 끊기지 않게
    지운 행 중 바로 다음 행이 남는 행과 마지막 행의 `log_id`·`content_hash`만 `location_access_log_purge_anchor`에 남긴다.
    아카이브 DELETE는 GUC `app.retention_location_archive_purge_allowed`가 켜지고 그 행이 6개월 지났을 때만 트리거가 연다.
@@ -95,13 +96,13 @@
      포함)이 없으면 실패. 승인과 상관없이 마지막 예약 영수증이 2일 넘게 없거나 하나도 없으면 실패(worker 멈춤 — 승인 전에도
      매일 dry-run을 남긴다). 승인이 없으면 dry-run만 3일 연속 쌓였을 때 실패(자동 무효화 뒤 방치). 최근 7일 자동
      무효화는 영수증마다 한 번 관리자 정보성 알림(system outbox). 실패는 `Failure(allow_retries=False)`로 재시도하지 않는다.
-   - 접근 로그의 요청 경로·쿼리 이메일도 가린다. 보존기간 env는 의도적으로 배선하지 않는다(코드 기본값이 정본).
+   - 접근 로그의 요청 경로·쿼리 이메일도 가린다. 접근 로그와 외부 호출 기록의 URL에서 위치와 검색어 매개변수도 가린다. 보존기간 env는 의도적으로 배선하지 않는다(코드 기본값이 정본).
 
 ### 재검토 조건
 
 - 변호사 검토에서 동의·DSR 3년, 확인자료 6개월의 근거가 달라지면 기본값을 바꾼다(설정값).
 - 컨테이너 로그를 시간 기준으로 잘라야 하면 Manager 쪽 수단(journald + `MaxRetentionSec` 등)을 따로 결정한다.
-- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, off-box 백업 사본 30일 정리(Manager), `email_suppressions` 보존기한·
+- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, 서버 밖 백업 사본을 두게 될 때의 30일 정리(Manager), `email_suppressions` 보존기한·
   처리방침 서술은 후속.
 - 탈퇴 회원 여행을 편집자·보기 동행이 넘겨받는 처리는 변호사 검토와 §15 30일 사전 고지 대상이다(처리방침 표시).
 
@@ -110,4 +111,4 @@
 - 0111: `retention_runs.trigger`·`schedule_date`·`approved_by_user_id`·`approved_at`·`approval_revoked_*`(status `revoked`,
   CHECK·`(schedule_date, scope)` 부분 unique), `location_access_log_purge_anchor`(log_id PK, append-only),
   `audit_log_append_only()` 아카이브 파기 예외(GUC + 6개월 하한).
-- 처리방침 draft-0.3.
+- 처리방침 draft-0.3(백업 문구는 draft-0.4).

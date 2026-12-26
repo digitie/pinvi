@@ -20,6 +20,7 @@ from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.services.poi_region import carry_geo_region
+from app.services.poi_research import enqueue_research, research_reference
 from app.services.sun_times import snapshot_coord, sun_rise_set_dict
 from app.services.trip import TripNotFoundError, validate_trip_day_payload
 
@@ -173,6 +174,7 @@ async def create_poi(
     )
     try:
         await db.flush()
+        await enqueue_research(db, [research_reference(poi)])
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -408,7 +410,7 @@ def rank_between(prev: str | None, next_: str | None) -> str | None:
         return even_ranks(1)[0]
     try:
         key = _midpoint(prev or "", next_)
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         return None
     if not key or len(key) > _RANK_MAX_LENGTH:
         return None

@@ -47,11 +47,7 @@ export function MakiIcon({
       color: tone === 'light' ? '#fff' : 'currentColor',
       className: 'block shrink-0',
     };
-    return createElement(
-      bundled,
-      props as LucideProps,
-      title ? <title>{title}</title> : null,
-    );
+    return createElement(bundled, props as LucideProps, title ? <title>{title}</title> : null);
   }
 
   return (

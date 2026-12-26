@@ -1,8 +1,9 @@
 'use client';
 
+import { publicErrorText } from '@/lib/errorText';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
-import { ApiError, featureApi } from '@pinvi/api-client';
+import { featureApi } from '@pinvi/api-client';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import { createTtlCache } from '@/lib/ttlCache';
 import { useEffect, useState } from 'react';
@@ -73,12 +74,15 @@ export function useFeatureDetailCard(
           { signal: controller.signal },
         );
         if (!active) return;
-        if (useCache) popupCardCache.set(featureId, result);
+        // 조회 시각의 영업 상태는 팝업 재진입 시 다시 받는다.
+        if (useCache && !(result.kind === 'place' && result.hours_summary)) {
+          popupCardCache.set(featureId, result);
+        }
         setCard(result);
       } catch (err) {
         if (!active) return;
         if (isAbortError(err)) return;
-        setError(err instanceof ApiError ? err.message : '상세 정보를 불러오지 못했습니다.');
+        setError(publicErrorText(err, '상세 정보를 불러오지 못했습니다.'));
       } finally {
         if (active) setLoading(false);
       }

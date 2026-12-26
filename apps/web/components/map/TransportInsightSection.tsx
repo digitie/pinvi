@@ -43,7 +43,7 @@ export function InsightSection<T>({
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
-        className="mb-2 text-sm font-semibold text-ink focus:outline-none"
+        className="mb-2 text-sm font-semibold text-ink focus:outline-hidden"
       >
         {title}
       </h3>

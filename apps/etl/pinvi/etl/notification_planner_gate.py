@@ -46,7 +46,7 @@ def _ask(context: Any, planner: PinviNotificationPlannerResource) -> bool:
     with planner.create_gate_client() as client:
         response = client.get(
             PENDING_PATH,
-            headers={"X-Pinvi-Notification-Planner-Key": planner.planner_key},
+            headers=planner.headers,
         )
     if response.status_code != 200:
         context.log.warning("알림 planner 점검 HTTP %s — run을 띄운다", response.status_code)

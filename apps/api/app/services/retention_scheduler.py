@@ -46,6 +46,7 @@ from app.services.admin_retention import (
     destroyed_total,
     execute_retention,
     finalize_avatar_purge,
+    finalize_location_outbox_purge,
     patch_retention_run_result,
     record_retention_run_failure,
     record_scheduled_retention_refusal,
@@ -310,6 +311,7 @@ async def _execute(
             log.error("retention.schedule_attachment_failed", error=type(exc).__name__)
         updates["attachments"] = attachments
         updates["destroyed_total"] = destroyed_total({**run.result, "attachments": attachments})
+    run = await finalize_location_outbox_purge(db, run=run)
     run = await patch_retention_run_result(db, run=run, updates=updates)
     log.info(
         "retention.schedule_executed",

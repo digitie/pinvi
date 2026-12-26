@@ -1,23 +1,8 @@
 name: mobile
 
 on:
-  pull_request:
-    paths:
-      - 'apps/mobile/**'
-      - 'apps/web/vendor/**'
-      - 'packages/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.base.json'
-      - '.github/workflows/mobile.yml'
-      - '.github/workflows/common-frontend-policy.yml'
-      - '.npmrc'
-      - '.nvmrc'
-      - 'scripts/check-mobile-styling.mjs'
-      - 'scripts/check-lockfile-integrity.mjs'
-      - 'scripts/mobile-web-smoke.mjs'
-      - 'scripts/serve-mobile-export.py'
-      - 'scripts/mobile-eas-pre-install.sh'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -28,6 +13,8 @@ on:
       - 'package-lock.json'
       - 'tsconfig.base.json'
       - '.github/workflows/mobile.yml'
+      - '.github/workflows/aggregate-ci.yml'
+      - 'scripts/ci_scope.py'
       - '.github/workflows/common-frontend-policy.yml'
       - '.npmrc'
       - '.nvmrc'
@@ -38,8 +25,10 @@ on:
       - 'scripts/mobile-eas-pre-install.sh'
 
 concurrency:
-  group: mobile-${{ github.ref }}
-  cancel-in-progress: true
+  # PR에서는 같은 PR의 이전 run을 취소한다(계정 동시 실행 한도가 찬 시간에 superseded run이 큐를 차지한다).
+  # main push·schedule·dispatch는 run_id로 그룹을 따로 둬 진행 중이든 대기 중이든 취소되지 않는다.
+  group: mobile-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   mobile-typecheck:
@@ -48,11 +37,11 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       - name: Check lockfile integrity coverage
@@ -67,12 +56,12 @@ jobs:
         run: node scripts/check-mobile-styling.mjs
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: Check mobile common dependencies
         run: npm --workspace @pinvi/mobile run check:dependencies
@@ -91,18 +80,18 @@ jobs:
   mobile-export:
     needs: [mobile-typecheck, mobile-lint, mobile-doctor]
     name: mobile-export
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
       - name: Export Expo Web
         run: npm --workspace @pinvi/mobile run export:web
       - name: Export Android bundle
@@ -131,15 +120,15 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
       - name: Check mobile styling contract
         run: npm --workspace @pinvi/mobile run check:styling
       - name: Export iOS using bundled patched WASM
@@ -154,20 +143,20 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: Lint (@pinvi/mobile)
         run: npm --workspace @pinvi/mobile run lint
@@ -180,20 +169,20 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: expo-doctor (@pinvi/mobile)
         working-directory: apps/mobile

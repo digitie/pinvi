@@ -79,7 +79,10 @@ const SHARED = {
       weather_by_feature_id: { 'feature-poi-a': { state: 'found', card_key: 'c1' } },
       pois: [
         poi('poi-a', '경포대', { lon: 128.9, lat: 37.8 }),
-        poi('poi-b', '안목해변', { lon: 128.95, lat: 37.77 }),
+        {
+          ...poi('poi-b', '안목해변', { lon: 128.95, lat: 37.77 }),
+          operation_unconfirmed: true,
+        },
         poi('poi-c', '좌표 없음', null),
       ],
     },
@@ -141,6 +144,15 @@ describe('모바일 공유 화면 지도', () => {
     expect(screen.queryByTestId('weather-badge')).toBeNull();
     // 공유 화면은 메모를 보이지 않는다(기존 화면과 같다).
     expect(screen.queryByText('비공개 메모')).toBeNull();
+  });
+
+  it('유가 자료에 오래 없는 주유소는 목록에 "운영 여부 확인 필요"를 보인다', async () => {
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    expect(screen.getByTestId('trip-poi-unconfirmed-poi-b').textContent).toBe(
+      '운영 여부 확인 필요',
+    );
+    expect(screen.queryByTestId('trip-poi-unconfirmed-poi-a')).toBeNull();
   });
 
   it('목록 ↔ 지도: 줄을 누르면 그 장소로, 마커를 누르면 그 줄이 강조된다', async () => {

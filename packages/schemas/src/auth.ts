@@ -129,6 +129,7 @@ export const AuthUserSchema = z.object({
   oauth_identities: z.array(AuthUserOAuthIdentitySchema).default([]),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
+
 export type AuthUserOAuthIdentity = z.infer<typeof AuthUserOAuthIdentitySchema>;
 
 /** OAuth provider 목록. */

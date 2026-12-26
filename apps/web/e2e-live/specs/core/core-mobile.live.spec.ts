@@ -1,8 +1,7 @@
 /**
  * CORE — mobile UX (runs under the 390x844 project; desktop project skips where noted).
- * Selectors verified against PinVi origin/main b1cef056: components/ui/Dialog.tsx (variant="sheet"),
- * 공통 Radix Dialog(#732, scroll lock = body[data-scroll-locked] → overflow hidden), components/trips/TripDetail.tsx
- * (mobile header '패널 열기/닫기', aside#trip-detail-panel, day tabs), components/app/AppShell.tsx.
+ * Selectors: components/map/DetailPanel.tsx(공용 DetailSheet, 지도를 막지 않는다), components/trips/TripDetail.tsx
+ * (mobile header '목록/지도', aside#trip-detail-panel, day tabs), components/app/AppShell.tsx.
  * 2026-12-12: the mobile trip sheet starts open + expanded (list first) — map checks close it first
  * (`revealTripMap`).
  */
@@ -18,19 +17,13 @@ import {
   type Box,
 } from '../../helpers/core';
 
-/** 배경 스크롤 잠금 상태 — Radix(react-remove-scroll)의 표식과 그 계산된 효과. */
-const bodyScrollLock = () => ({
-  locked: document.body.hasAttribute('data-scroll-locked'),
-  overflowY: getComputedStyle(document.body).overflowY,
-});
-
 test.describe('CORE mobile', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!isMobileViewport(page), 'mobile project only (390x844)');
     await loginAsUser(page);
   });
 
-  test('CORE-019 상세 바텀시트 — 본문 스크롤, 배경 스크롤 잠금, 닫기 경로 3종', async ({ page }) => {
+  test('CORE-019 상세 바텀시트 — 요약과 전체 높이, 본문 스크롤, 닫기 경로 3종', async ({ page }) => {
     const inBounds = page.waitForResponse((r) => r.url().includes('/features/in-bounds') && r.status() === 200, { timeout: 45_000 });
     await page.goto('/map');
     await waitForMapCanvas(page);
@@ -44,15 +37,15 @@ test.describe('CORE mobile', () => {
     await openFeatureDetailFromPopup(page);
     const modal = page.getByTestId('feature-detail-modal');
     await expect(modal).toHaveAttribute('role', 'dialog');
-    // body scroll lock (#732 공통 Radix Dialog → react-remove-scroll): body에 data-scroll-locked가
-    // 붙고 그 스타일 규칙이 실제로 배경 스크롤을 막는다(계산된 overflow-y=hidden). 표식만이 아니라 효과를 본다.
-    await expect.poll(() => page.evaluate(bodyScrollLock)).toEqual({ locked: true, overflowY: 'hidden' });
+    // 요약 높이로 열려 위쪽 지도를 계속 쓸 수 있다.
+    await expect(modal).toHaveAttribute('data-expanded', 'false');
+    expect(await page.evaluate(() => document.body.hasAttribute('data-scroll-locked'))).toBe(false);
     // sheet body is the scroll container; it must not overflow the viewport
     const sheet = (await modal.boundingBox()) as Box;
     const vp = page.viewportSize()!;
     expect(sheet.y + sheet.height).toBeLessThanOrEqual(vp.height + 1);
     expect(sheet.width).toBeLessThanOrEqual(vp.width + 1);
-    const body = modal.locator('.overflow-auto').first();
+    const body = page.getByTestId('feature-detail-modal-scroll');
     const scrollable = await body.evaluate((el) => el.scrollHeight > el.clientHeight);
     if (scrollable) {
       await body.evaluate((el) => el.scrollBy(0, 200));
@@ -62,8 +55,6 @@ test.describe('CORE mobile', () => {
     // 1) Escape
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
-    await expect.poll(async () => (await page.evaluate(bodyScrollLock)).locked).toBe(false);
-    expect((await page.evaluate(bodyScrollLock)).overflowY).not.toBe('hidden');
     // 2) close button — the camera flies to the selected pin; wait for it to settle and re-pick a tappable pin
     const retap = async () => {
       await dismissFeaturePopup(page); // no-op: closing the sheet ends the selection on mobile
@@ -77,11 +68,15 @@ test.describe('CORE mobile', () => {
     await expect(modal).toBeVisible();
     await page.getByTestId('feature-detail-modal-close').tap();
     await expect(modal).toHaveCount(0);
-    // 3) backdrop
+    // 3) 뒤로 가기 — 전체 높이는 요약으로, 요약은 닫힘으로. 지도 화면은 그대로다.
     await retap();
-    await expect(modal).toBeVisible();
-    await page.getByTestId('feature-detail-modal-backdrop').click({ position: { x: 10, y: 10 } });
+    await modal.getByRole('button', { name: '상세 크게 보기' }).tap();
+    await expect(modal).toHaveAttribute('data-expanded', 'true');
+    await page.goBack();
+    await expect(modal).toHaveAttribute('data-expanded', 'false');
+    await page.goBack();
     await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(/\/map$/);
   });
 
   test.describe('with a seeded [e2e] trip', () => {
@@ -104,19 +99,19 @@ test.describe('CORE mobile', () => {
       tripId = null;
     });
 
-    test('CORE-020 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환 (스와이프 미구현 → 버튼 경로)', async ({ page }, testInfo) => {
+    test('CORE-020 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환 (단추 경로)', async ({ page }, testInfo) => {
       await page.goto(`/trips/${tripId}`);
       await waitForMapCanvas(page);
-      // 2026-12-12: the sheet starts open and expanded (list first); the header toggle is the only close control
+      // 2026-12-12: the sheet starts open and expanded (list first)
       const panel = page.getByTestId('trip-detail-panel');
       await expect(panel).toBeVisible();
-      const closeToggle = page.getByRole('button', { name: '패널 닫기' });
-      await expect(closeToggle).toHaveCount(1); // the sheet's own X was removed
+      const closeToggle = page.getByRole('button', { name: '지도 보기' });
+      await expect(closeToggle).toHaveCount(1);
       await expect(closeToggle).toHaveAttribute('aria-expanded', 'true');
       await expect(page.getByTestId('trip-panel-expand')).toHaveAccessibleName('패널 줄이기');
       await closeToggle.tap();
       await expect(panel).toBeHidden();
-      const toggle = page.getByRole('button', { name: '패널 열기' });
+      const toggle = page.getByRole('button', { name: '일정 목록 보기' });
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await toggle.tap();
       await expect(panel).toBeVisible();
@@ -127,13 +122,12 @@ test.describe('CORE mobile', () => {
       await day2.tap();
       await expect(day2).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tab', { name: /(?:^|\s)1일차$/ })).toHaveAttribute('aria-selected', 'false');
-      // swipe gesture on the drawer should NOT break anything (no handler exists — documented gap)
       // 패널은 아래 시트다(처음엔 헤더 아래까지 펼친 상태) — 시트 안쪽을 누른다.
       await page.touchscreen.tap(10, 700);
       await shot(page, 'CORE-020', 'day2');
       await page.locator('button[aria-controls="trip-detail-panel"][aria-expanded="true"]:visible').first().tap();
       await expect(panel).toBeHidden();
-      annotate(testInfo, 'gap', 'TripDetail.tsx에 스와이프 제스처 핸들러 없음 — 버튼 경로만 검증');
+      annotate(testInfo, 'scope', '밀어서 여닫기는 로컬 e2e(trip-list-sheet)가 확인한다 — 여기서는 단추 경로만');
     });
 
     test('CORE-021 통계 칩이 남쪽 핀을 가리지 않는다(#623)', async ({ page }) => {

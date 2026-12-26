@@ -16,16 +16,15 @@ import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, cast
-from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI
-from kortravelcommon.ops.live import DEFAULT_TOPICS, LiveHub, Principal, build_live_router
+from kortravelcommon.ops.live import LiveHub, Principal, build_live_router
+from kortravelcommon.origins import normalize_origin
 
 from app.core.config import settings
 from app.core.ops_console import APP_NAME, SCHEMA
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.db import session as db_session
-from app.models.user import User
 
 AUDIENCE = f"{APP_NAME}-ops-live"
 # 관리자 역할 → scope(§10.1). admin·operator는 운영 콘솔 전체(읽기·로그·지표)를 본다. 동작 권한은 REST가 판정한다.
@@ -37,10 +36,10 @@ ops_user = require_role("admin", "operator")
 
 
 async def ops_principal(
-    user: Annotated[User, Depends(ops_user)],
+    user: Annotated[AdminActor, Depends(ops_user)],
 ) -> Principal:
     """관리자 세션 → common `Principal`(sub = 불투명 user id, 이메일 아님)."""
-    return Principal(sub=str(user.user_id), scopes=OPS_SCOPES)
+    return Principal(sub=str(user.admin_id), scopes=OPS_SCOPES)
 
 
 def ticket_key() -> bytes:
@@ -55,12 +54,10 @@ def allowed_origins() -> frozenset[str]:
     """`{ops}/live`·ticket 발급을 허용할 관리자 화면 origin(scheme://host[:port], 끝 `/` 없음)."""
     raw = [value for value in settings.kt_ops_live_allowed_origins.split(",") if value.strip()]
     configured = raw or [settings.pinvi_web_base_url]
-    origins: set[str] = set()
-    for value in configured:
-        parts = urlsplit(value.strip())
-        if parts.scheme in ("http", "https") and parts.netloc:
-            origins.add(f"{parts.scheme}://{parts.netloc}")
-    return frozenset(origins)
+    # Pinvi의 명시적 HTTP 설정은 유지한다. 잘못된 설정을 웹 기본 주소로 대체하지 않는다.
+    return frozenset(
+        origin for value in configured if (origin := normalize_origin(value, http="allow"))
+    )
 
 
 class _HubProxy:
@@ -79,10 +76,6 @@ class _HubProxy:
 
 hub_proxy = _HubProxy()
 live_router = build_live_router(cast(LiveHub, hub_proxy), authenticate=ops_principal)
-
-
-def topic_names(scopes: frozenset[str]) -> list[str]:
-    return sorted(spec.name for spec in DEFAULT_TOPICS if spec.permits(scopes))
 
 
 @asynccontextmanager

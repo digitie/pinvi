@@ -7,12 +7,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.models.audit import AdminAuditLog
 from app.models.email_queue import EmailQueue
 from app.models.security import SecurityIncident
-from app.models.telegram_outbox import TelegramNotificationOutbox
 from app.models.user import User
 
 pytestmark = pytest.mark.asyncio
@@ -144,13 +143,12 @@ async def test_cpo_incident_workflow_writes_audit_notification_and_email(
 
     async with session_factory() as db:
         telegram_rows = list(
-            (
-                await db.scalars(
-                    select(TelegramNotificationOutbox).where(
-                        TelegramNotificationOutbox.category == "security_incident"
-                    )
+            await db.execute(
+                text(
+                    "SELECT recipient, payload FROM ops_console.ops_outbox "
+                    "WHERE channel = 'telegram' AND category = 'security_incident'"
                 )
-            ).all()
+            )
         )
         email = await db.scalar(
             select(EmailQueue).where(EmailQueue.template == "security_incident_notice")
@@ -160,6 +158,7 @@ async def test_cpo_incident_workflow_writes_audit_notification_and_email(
         )
 
     assert len(telegram_rows) == 1
+    assert telegram_rows[0].recipient == "admin"
     assert telegram_rows[0].payload["audience"] == "admin"
     assert email is not None
     assert email.to_email == "subject@example.com"

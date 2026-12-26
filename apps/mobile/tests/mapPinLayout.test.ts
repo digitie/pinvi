@@ -25,3 +25,8 @@ describe('mapPinLayout', () => {
     expect(mapPinPlacement({})).toBeNull();
   });
 });
+
+it('선택 날짜의 번호 마커는 아이콘보다 크고 좌표에 중심을 맞춘다', () => {
+  expect(mapPinSize({ ordinal: 1 })).toBe(32);
+  expect(mapPinPlacement({ label: '서울', ordinal: 2, selected: true })?.offset).toEqual([0, -19]);
+});

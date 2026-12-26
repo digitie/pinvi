@@ -22,6 +22,7 @@ import {
   poiRows,
   revealCreateForm,
   tripIdFromUrl,
+  choosePoiMenu,
 } from './live';
 
 export {
@@ -213,7 +214,7 @@ export async function dragPoiToDay(page: Page, from: number, dayIndex: number): 
 /** Opens the inline PoiEditor for row `index` and sets the 메모 field. */
 export async function setPoiNote(page: Page, index: number, note: string): Promise<void> {
   const row = poiRows(page).nth(index);
-  await row.getByRole('button', { name: '마커 편집' }).click();
+  await choosePoiMenu(page, row, '장소 편집');
   const editor = page.getByTestId('poi-editor');
   await expect(editor).toBeVisible();
   await editor.locator('#poi-edit-note').fill(note);
@@ -223,7 +224,8 @@ export async function setPoiNote(page: Page, index: number, note: string): Promi
 
 export async function deletePoi(page: Page, index: number): Promise<void> {
   const before = await poiRows(page).count();
-  await poiRows(page).nth(index).getByRole('button', { name: '장소 삭제' }).click();
+  await choosePoiMenu(page, poiRows(page).nth(index), '장소 삭제');
+  await page.getByTestId('poi-delete-confirm-confirm').click();
   await expect(poiRows(page)).toHaveCount(before - 1);
 }
 
@@ -257,11 +259,11 @@ export async function copyTripViaUi(page: Page, sourceId: string): Promise<strin
   return tripIdFromUrl(page);
 }
 
-/** ⋯ → '여행 삭제' → '삭제 확인' → back on /trips. */
+/** ⋯ → '여행 삭제' → 확인 창 → back on /trips. */
 export async function deleteTripViaUi(page: Page): Promise<void> {
   const menu = await openTripMenu(page);
   await menu.getByRole('button', { name: '여행 삭제', exact: true }).click();
-  await menu.getByTestId('trip-delete-confirm').click();
+  await page.getByTestId('trip-delete-confirm').click();
   await expect(page).toHaveURL(/\/trips(?:[?#].*)?$/);
 }
 

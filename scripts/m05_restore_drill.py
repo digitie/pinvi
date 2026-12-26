@@ -825,7 +825,9 @@ SELECT
     FROM pg_constraint constraint_row
     WHERE constraint_row.conrelid = '{schema}.admin_audit_log'::regclass
       AND constraint_row.contype = 'f'
-      AND constraint_row.confrelid = '{schema}.users'::regclass
+      -- 0118 뒤에는 admin_accounts, 그 전 백업에서는 users를 가리킨다.
+      AND constraint_row.confrelid = COALESCE(
+        to_regclass('{schema}.admin_accounts'), '{schema}.users'::regclass)
       AND constraint_row.confdeltype = 'r'
       AND constraint_row.conkey = ARRAY[
         (SELECT attribute.attnum
@@ -837,8 +839,9 @@ SELECT
       AND constraint_row.confkey = ARRAY[
         (SELECT attribute.attnum
          FROM pg_attribute attribute
-         WHERE attribute.attrelid = '{schema}.users'::regclass
-           AND attribute.attname = 'user_id'
+         WHERE attribute.attrelid = constraint_row.confrelid
+           AND attribute.attname = CASE
+             WHEN to_regclass('{schema}.admin_accounts') IS NULL THEN 'user_id' ELSE 'admin_id' END
            AND NOT attribute.attisdropped)
       ]::smallint[]
   )

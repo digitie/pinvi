@@ -22,9 +22,25 @@ function tripDates(trip: Pick<HomeTripCard, 'start_date' | 'end_date'>): string 
   return formatTripDateRange(trip.start_date, trip.end_date);
 }
 
-function tripMeta(trip: HomeTripCard): string {
+/** 날짜 · 지역 · 장소 수. 자리가 모자라면 지역부터 다음 줄로 내린다. 줄 앞에 오는 가운뎃점은 왼쪽으로 빼서 가린다. */
+function TripMeta({ trip }: { trip: HomeTripCard }) {
   const region = trip.region_name ?? trip.region_hint;
-  return [tripDates(trip), region, `장소 ${trip.place_count}곳`].filter(Boolean).join(' · ');
+  const parts = [
+    tripDates(trip),
+    [region, `장소 ${trip.place_count}곳`].filter(Boolean).join(' · '),
+  ];
+  return (
+    <span className="block overflow-hidden">
+      <span className="-ml-3 flex flex-wrap">
+        {parts.filter(Boolean).map((part, index) => (
+          <span key={part} className="relative min-w-0 pl-3 [overflow-wrap:anywhere]">
+            {index > 0 ? <span className="absolute left-0 w-3 text-center">{' · '}</span> : null}
+            {part}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
 }
 
 export function PersonalHome() {
@@ -221,11 +237,11 @@ function NextTrip({ trip }: { trip: HomeTripCard }) {
         className="focus-ring block rounded-sm border border-hairline bg-canvas p-5 hover:shadow-card"
       >
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-muted">
-          <CalendarDays className="size-4" aria-hidden="true" />
+          <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
           {trip.phase === 'ongoing' ? '지금 여행 중' : '다음 여행'}
           {badge ? (
             <span
-              className="ml-auto rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-on-primary tabular-nums"
+              className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-on-primary tabular-nums"
               data-testid="home-next-trip-badge"
             >
               {badge}
@@ -236,7 +252,9 @@ function NextTrip({ trip }: { trip: HomeTripCard }) {
           <span className="min-w-0 truncate">{trip.title}</span>
           {trip.joined ? <JoinedBadge /> : null}
         </p>
-        <p className="mt-1 text-sm text-body">{tripMeta(trip)}</p>
+        <p className="mt-1 text-sm text-body">
+          <TripMeta trip={trip} />
+        </p>
       </Link>
     </section>
   );
@@ -308,7 +326,9 @@ function TripList({
                     <span className="min-w-0 truncate font-semibold text-ink">{trip.title}</span>
                     {trip.joined ? <JoinedBadge /> : null}
                   </span>
-                  <span className="block truncate text-sm text-muted">{tripMeta(trip)}</span>
+                  <span className="block text-sm text-muted">
+                    <TripMeta trip={trip} />
+                  </span>
                 </span>
                 {trip.phase === 'upcoming' && trip.days_until != null ? (
                   <span className="shrink-0 text-sm font-semibold text-ink tabular-nums">

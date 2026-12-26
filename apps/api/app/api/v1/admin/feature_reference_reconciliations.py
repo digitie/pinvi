@@ -11,13 +11,12 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.sql import Subquery
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.feature_reference_reconciliation import (
     KtmFeatureReferenceReconciliationAppliedReceipt,
     KtmFeatureReferenceReconciliationDeliveryAttempt,
     KtmFeatureReferenceReconciliationImpact,
 )
-from app.models.user import User
 from app.schemas.admin_feature_reference_reconciliation import (
     AdminFeatureReferenceReconciliationAttempt,
     AdminFeatureReferenceReconciliationDetail,
@@ -29,6 +28,7 @@ from app.schemas.admin_feature_reference_reconciliation import (
     AdminFeatureReferenceReconciliationImpact as AdminImpact,
 )
 from app.schemas.envelope import Envelope
+from app.services.admin_sorts import AdminReconciliationSort, SortOrder, admin_reconciliation_order
 
 router = APIRouter(prefix="/admin/feature-reference-reconciliations", tags=["admin"])
 
@@ -107,11 +107,13 @@ def _latest_attempts_subquery() -> Subquery:
 
 @router.get("", response_model=Envelope[AdminFeatureReferenceReconciliationPagedResponse])
 async def list_feature_reference_reconciliations(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     status_filter: Annotated[Literal["blocked", "applied", "all"], Query(alias="status")] = "all",
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    sort: Annotated[AdminReconciliationSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminFeatureReferenceReconciliationPagedResponse]:
     """terminal receipt와 아직 ACK하지 않은 마지막 blocked 관측만 조회한다."""
 
@@ -161,7 +163,7 @@ async def list_feature_reference_reconciliations(
         (
             await db.execute(
                 select(candidates)
-                .order_by(candidates.c.observed_at.desc(), candidates.c.event_id.desc())
+                .order_by(*admin_reconciliation_order(candidates, sort, order))
                 .offset(start)
                 .limit(limit)
             )
@@ -229,7 +231,7 @@ async def list_feature_reference_reconciliations(
 @router.get("/{event_id}", response_model=Envelope[AdminFeatureReferenceReconciliationDetail])
 async def get_feature_reference_reconciliation(
     event_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminFeatureReferenceReconciliationDetail]:
     """append-only local receipt, attempts, impacts를 원문 hash와 함께 반환한다."""

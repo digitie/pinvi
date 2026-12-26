@@ -17,10 +17,14 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { ApiError } from '@pinvi/api-client';
-import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
+import { PlaceInfoPanel, type PlaceInfoPanelProps } from '@/components/trips/PlaceInfoPanel';
+import { useStationTrail } from '@/lib/useStationTrail';
 import { __clearKakaoPhoneCacheForTest } from '@/lib/usePlaceDetails';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
-import { __resetPoiWeatherDetailForTest } from '@/lib/usePoiWeatherDetail';
+import {
+  __resetPoiWeatherDetailForTest,
+  WeatherDetailAvailableContext,
+} from '@/lib/usePoiWeatherDetail';
 
 const NOW = Date.parse('2026-11-16T03:00:00Z'); // 월요일 12:00 KST
 const POI_ID = '11111111-1111-4111-8111-111111111111';
@@ -127,19 +131,26 @@ function placeCard(introduction: unknown, visitGuide: unknown = null, supplement
   };
 }
 
-function renderPanel(onClose = vi.fn()) {
+function Panel(props: Omit<PlaceInfoPanelProps, 'trail'>) {
+  return <PlaceInfoPanel {...props} trail={useStationTrail(props.poi.poi_id)} />;
+}
+
+function renderPanel(onClose = vi.fn(), item = poi) {
   render(
-    <PlaceInfoPanel
-      tripId="t1"
-      poi={poi}
-      coord={{ lon: 128.5181, lat: 36.5397 }}
-      onClose={onClose}
-    />,
+    <Panel tripId="t1" poi={item} coord={{ lon: 128.5181, lat: 36.5397 }} onClose={onClose} />,
   );
   return onClose;
 }
 
 describe('PlaceInfoPanel', () => {
+  it('여행의 장소 상세는 닫기를 글자 없이 그린다', () => {
+    api.placeDetails.mockResolvedValue(details());
+    renderPanel();
+    const close = screen.getByRole('button', { name: '장소 정보 닫기' });
+    expect(close.textContent).toBe('');
+    expect(close.querySelector('svg')).not.toBeNull();
+  });
+
   const INTRO_IMAGE = 'https://tong.visitkorea.or.kr/cms/resource/a.jpg';
   function hahoeIntro(overview: string | null) {
     return {
@@ -160,34 +171,18 @@ describe('PlaceInfoPanel', () => {
     };
   }
 
-  it('TourAPI 소개가 있으면 고정 항목 뒤(지도 앱 앞)에 소개 항목을 두고 이미지·소개문·출처를 보인다', async () => {
+  it('TourAPI 소개가 있으면 접지 않고 이미지·소개문·출처를 보인다', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(
       placeCard(hahoeIntro('하회마을은 풍산 류씨가 600여 년간 대대로 살아온 동성마을이다.')),
     );
     renderPanel();
-    const toggle = await screen.findByTestId('place-info-about-toggle');
+    const section = await screen.findByTestId('place-info-about');
     expect(features.detailCard).toHaveBeenCalledWith(
       'f_hahoe',
       expect.anything(),
       expect.anything(),
     );
-    // 늦게 생겨도 앞 항목 버튼은 밀리지 않는다 — 날씨·영업 정보·메모·링크 다음, 지도 앱 앞.
-    const keys = within(screen.getByTestId('place-info-sections'))
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('data-testid'));
-    expect(keys).toEqual([
-      'place-info-weather-toggle',
-      'place-info-hours-toggle',
-      'place-info-memo-toggle',
-      'place-info-links-toggle',
-      'place-info-about-toggle',
-      'place-info-maps-toggle',
-    ]);
-    expect(toggle).toHaveAccessibleName('소개');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(toggle);
-    const section = screen.getByTestId('place-info-about');
     expect(section).toHaveAttribute('aria-label', '소개');
     expect(within(section).getByTestId('place-info-introduction-image')).toHaveAttribute(
       'alt',
@@ -201,7 +196,7 @@ describe('PlaceInfoPanel', () => {
     );
   });
 
-  it('고캠핑 휴장 장소는 요약에 "현재 휴장" 배지를 늘 보인다(ADR-085)', async () => {
+  it('고캠핑 휴장 장소는 머리글에 "현재 휴장" 배지를 늘 보인다(ADR-085)', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue({
       ...placeCard(null, {
@@ -231,8 +226,20 @@ describe('PlaceInfoPanel', () => {
     const badge = await screen.findByTestId('place-info-closed');
     expect(badge).toHaveTextContent('현재 휴장');
     expect(badge).toHaveTextContent('2026-11-21 기준');
-    expect(within(screen.getByTestId('place-info-summary')).getByTestId('place-info-closed')).toBe(
-      badge,
+  });
+
+  it.each([
+    ['054-853-0109', '90일 넘게 유가 정보가 없습니다. 가기 전에 전화로 확인하세요.'],
+    [null, '90일 넘게 유가 정보가 없습니다. 가기 전에 확인하세요.'],
+  ])('유가 자료에 오래 없는 주유소는 표시와 이유를 보인다(전화 %s)', async (phone, reason) => {
+    api.placeDetails.mockResolvedValue(details({ phone }));
+    features.detailCard.mockResolvedValue({ ...placeCard(null), operation_unconfirmed: true });
+    renderPanel();
+    expect(await screen.findByTestId('place-info-unconfirmed')).toHaveTextContent(
+      '운영 여부 확인 필요',
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('place-info-unconfirmed-reason')).toHaveTextContent(reason),
     );
   });
 
@@ -260,8 +267,7 @@ describe('PlaceInfoPanel', () => {
       }),
     );
     renderPanel();
-    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
-    const section = screen.getByTestId('place-info-about');
+    const section = await screen.findByTestId('place-info-about');
     expect(within(section).getByTestId('place-info-introduction-image-work')).toHaveTextContent(
       "'하회마을 전경'(작성자: 김지호)",
     );
@@ -272,20 +278,12 @@ describe('PlaceInfoPanel', () => {
     expect(screen.queryByTestId('place-info-closed')).toBeNull();
   });
 
-  it('이미지만 있는 소개는 이미지가 깨지면 항목째 사라지고 펼침도 풀린다(빈 항목 없음)', async () => {
+  it('이미지만 있는 소개는 이미지가 깨지면 칸째 사라진다(빈 칸 없음)', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(placeCard(hahoeIntro(null)));
     renderPanel();
-    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
-    fireEvent.error(screen.getByTestId('place-info-introduction-image'));
-    expect(screen.queryByTestId('place-info-about-toggle')).toBeNull();
+    fireEvent.error(await screen.findByTestId('place-info-introduction-image'));
     expect(screen.queryByTestId('place-info-about')).toBeNull();
-    for (const key of ['weather', 'hours', 'memo', 'links', 'maps']) {
-      expect(screen.getByTestId(`place-info-${key}-toggle`)).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
-    }
   });
 
   const WIKI = {
@@ -306,9 +304,8 @@ describe('PlaceInfoPanel', () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(placeCard(hahoeIntro(null), null, [WIKI]));
     renderPanel();
-    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
-    expect(screen.queryByTestId('place-info-wikipedia-toggle')).toBeNull();
-    const section = screen.getByTestId('place-info-about');
+    const section = await screen.findByTestId('place-info-about');
+    expect(screen.queryByTestId('place-info-wikipedia')).toBeNull();
     expect(within(section).getByTestId('place-info-introduction-image')).toBeVisible();
     expect(within(section).getByTestId('place-info-wiki-text')).toHaveTextContent('민속 마을');
     // 패널 제목(h2) 아래 h3 — 발췌 표시.
@@ -326,41 +323,16 @@ describe('PlaceInfoPanel', () => {
     );
   });
 
-  it('원천 소개문이 있으면 소개 항목은 원천 그대로이고 위키백과는 소개 뒤 별도 항목이다', async () => {
+  it('원천 소개문이 있으면 소개는 원천 그대로이고 위키백과는 별도 칸이다', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(
       placeCard(hahoeIntro('풍산 류씨 동성마을'), null, [WIKI]),
     );
     renderPanel();
-    await screen.findByTestId('place-info-wikipedia-toggle');
-    const keys = within(screen.getByTestId('place-info-sections'))
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('data-testid'));
-    expect(keys).toEqual([
-      'place-info-weather-toggle',
-      'place-info-hours-toggle',
-      'place-info-memo-toggle',
-      'place-info-links-toggle',
-      'place-info-about-toggle',
-      'place-info-wikipedia-toggle',
-      'place-info-maps-toggle',
-    ]);
-    // 위키백과 항목 버튼도 다른 항목과 같은 아이콘 전용 규칙(#820) — 이름은 aria-label·title, 글자 없음, 같은 크기.
-    const toggle = screen.getByTestId('place-info-wikipedia-toggle');
-    expect(toggle).toHaveAccessibleName('위키백과');
-    expect(toggle).toHaveAttribute('title', '위키백과');
-    expect(toggle.textContent).toBe('');
-    expect(toggle).toHaveClass('size-11', 'focus-ring', 'bg-surface-soft');
-    for (const key of ['hours', 'about', 'wikipedia']) {
-      const icon = screen.getByTestId(`place-info-${key}-toggle`).querySelector('svg');
-      expect(icon).toHaveClass('h-5', 'w-5');
-    }
-    fireEvent.click(screen.getByTestId('place-info-about-toggle'));
-    expect(screen.queryByTestId('place-info-wikipedia')).toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveClass('bg-ink', 'text-canvas');
-    const section = screen.getByTestId('place-info-wikipedia');
+    const section = await screen.findByTestId('place-info-wikipedia');
+    expect(
+      within(screen.getByTestId('place-info-about')).queryByTestId('place-info-wiki'),
+    ).toBeNull();
     expect(section).toHaveAttribute('aria-label', '위키백과');
     expect(within(section).getByTestId('place-info-wiki-text')).toHaveTextContent('민속 마을');
     expect(within(section).getByRole('heading', { level: 3 })).toHaveTextContent(
@@ -368,7 +340,7 @@ describe('PlaceInfoPanel', () => {
     );
   });
 
-  it('항목 순서 — 고정 항목 뒤 소개 → 위키백과 → 이용 안내 → 지도 앱', async () => {
+  it('순서 — 동작 줄 → 메모·주소·영업 → 소개 → 이용 안내 → 위키백과 → 날씨', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(
       placeCard(
@@ -397,30 +369,28 @@ describe('PlaceInfoPanel', () => {
       ),
     );
     renderPanel();
-    await screen.findByTestId('place-info-guide-toggle');
-    const toggles = within(screen.getByTestId('place-info-sections')).getAllByRole('button');
-    expect(toggles.map((button) => button.getAttribute('data-testid'))).toEqual([
-      'place-info-weather-toggle',
+    await screen.findByTestId('place-info-guide');
+    const order = [...screen.getByTestId('place-info-panel').querySelectorAll('[data-testid]')]
+      .map((element) => element.getAttribute('data-testid'))
+      .filter((id) =>
+        /^place-(actions|info-(memo|hours-toggle|about|guide|wikipedia|weather))$/.test(id ?? ''),
+      );
+    expect(order).toEqual([
+      'place-actions',
+      'place-info-memo',
       'place-info-hours-toggle',
-      'place-info-memo-toggle',
-      'place-info-links-toggle',
-      'place-info-about-toggle',
-      'place-info-wikipedia-toggle',
-      'place-info-guide-toggle',
-      'place-info-maps-toggle',
+      'place-info-about',
+      'place-info-guide',
+      'place-info-wikipedia',
+      'place-info-weather',
     ]);
-    // 모든 항목이 같은 아이콘 전용 규칙이다(글자 없음, 이름은 aria-label = title).
-    for (const toggle of toggles) {
-      expect(toggle.textContent).toBe('');
-      expect(toggle.getAttribute('title')).toBe(toggle.getAttribute('aria-label'));
-    }
   });
 
   it('위키백과만 있으면(원천 소개 없음) 소개 항목에 위키백과만 둔다', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(placeCard(null, null, [WIKI]));
     renderPanel();
-    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
+    await screen.findByTestId('place-info-about');
     expect(screen.queryByTestId('place-info-introduction')).toBeNull();
     expect(screen.getByTestId('place-info-wiki-attribution')).toHaveTextContent(
       "위키백과 '안동 하회마을' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
@@ -439,11 +409,11 @@ describe('PlaceInfoPanel', () => {
     await act(async () => {
       await features.detailCard.mock.results[0]?.value?.catch(() => undefined);
     });
-    expect(screen.queryByTestId('place-info-about-toggle')).toBeNull();
-    expect(screen.queryByTestId('place-info-guide-toggle')).toBeNull();
+    expect(screen.queryByTestId('place-info-about')).toBeNull();
+    expect(screen.queryByTestId('place-info-guide')).toBeNull();
   });
 
-  it('이용 안내가 있으면 소개 뒤·지도 앱 앞에 이용 안내 항목을 두고 무장애 배지를 펼친다', async () => {
+  it('이용 안내가 있으면 소개 뒤에 두고 무장애 배지를 펼친다', async () => {
     // 저장된 영업시간이 이 이용 안내와 같은 원천(tourapi)에서 왔다 — 이용 안내에서는 겹치지 않게 뺀다.
     api.placeDetails.mockResolvedValue(
       details({ sources: { opening_hours: 'tourapi', phone: 'kor_travel_map' } }),
@@ -473,18 +443,7 @@ describe('PlaceInfoPanel', () => {
       }),
     );
     renderPanel();
-    const toggle = await screen.findByTestId('place-info-guide-toggle');
-    const keys = within(screen.getByTestId('place-info-sections'))
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('data-testid'));
-    expect(keys.slice(-3)).toEqual([
-      'place-info-about-toggle',
-      'place-info-guide-toggle',
-      'place-info-maps-toggle',
-    ]);
-    expect(toggle).toHaveAccessibleName('이용 안내');
-    fireEvent.click(toggle);
-    const section = screen.getByTestId('place-info-guide');
+    const section = await screen.findByTestId('place-info-guide');
     expect(within(section).getByTestId('place-info-visit-guide-fees')).toHaveTextContent(
       '성인 5,000원',
     );
@@ -525,75 +484,91 @@ describe('PlaceInfoPanel', () => {
       }),
     );
     renderPanel();
-    fireEvent.click(await screen.findByTestId('place-info-guide-toggle'));
-    expect(screen.getByTestId('place-info-visit-guide-usage_hours')).toHaveTextContent(
+    expect(await screen.findByTestId('place-info-visit-guide-usage_hours')).toHaveTextContent(
       '입장마감 17:00',
     );
   });
 
-  it('shows a brief summary and keeps every section collapsed by default', async () => {
+  it('머리글에 이름·일정 자리·날씨 버튼·특보를, 그 아래에 저장·길찾기·전화를 둔다', async () => {
     api.placeDetails.mockResolvedValue(details());
-    const onClose = renderPanel();
-    const panel = screen.getByTestId('place-info-panel');
-    expect(within(panel).getByTestId('place-info-title')).toHaveTextContent('하회마을');
-    expect(await within(panel).findByTestId('weather-badge')).toBeInTheDocument();
-    expect(await within(panel).findByTestId('place-info-today-hours')).toHaveTextContent(
+    features.detailCard.mockResolvedValue({ ...placeCard(null), category_label: '관광' });
+    const onClose = vi.fn();
+    render(
+      <Panel
+        tripId="t1"
+        poi={poi}
+        coord={{ lon: 128.5181, lat: 36.5397 }}
+        visit={{ day: 2, stop: 3 }}
+        onClose={onClose}
+      />,
+    );
+    const panel = within(screen.getByTestId('place-info-panel'));
+    expect(panel.getByTestId('place-info-title')).toHaveTextContent('하회마을');
+    await waitFor(() =>
+      expect(panel.getByTestId('place-info-subtitle')).toHaveTextContent('관광 · 2일차 3번째'),
+    );
+    expect(
+      await panel.findByRole('button', { name: /기상 특보 1건\s*— 날씨 예보 보기/ }),
+    ).toHaveClass('min-h-11', 'border');
+    expect(panel.getByTestId('place-info-alert')).toHaveTextContent('건조주의보');
+    // 저장은 누르는 버튼이 아니라 상태다 — 화면에는 "저장", 낭독기에는 "일정에 저장됨".
+    const saved = panel.getByTestId('saved-mark');
+    expect(saved).not.toHaveClass('border');
+    expect(within(saved).getByText('저장')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(saved).getByText('일정에 저장됨')).toHaveClass('sr-only');
+    expect(panel.queryByRole('button', { name: /저장/ })).toBeNull();
+    expect(await panel.findByTestId('place-info-call')).toHaveAttribute('href', 'tel:0548530109');
+    expect(await panel.findByTestId('place-info-today-hours')).toHaveTextContent(
       '월요일: 09:00~18:00',
     );
-    expect(within(panel).getByTestId('place-info-alert')).toHaveTextContent('건조주의보');
-    for (const key of ['weather', 'hours', 'memo', 'links', 'maps']) {
-      expect(within(panel).getByTestId(`place-info-${key}-toggle`)).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
-      expect(within(panel).queryByTestId(`place-info-${key}`)).toBeNull();
-    }
-    expect(api.placeDetails).toHaveBeenCalledWith('t1', POI_ID, expect.anything());
-    fireEvent.click(within(panel).getByTestId('place-info-close'));
+    expect(panel.getByTestId('place-info-memo')).toHaveTextContent('입장권 현장 구매');
+    expect(panel.getByRole('link', { name: 'https://blog.example/hahoe' })).toBeVisible();
+    fireEvent.click(panel.getByTestId('place-info-close'));
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('항목 버튼은 아이콘만 — 이름은 aria-label·title(툴팁)로, 펼친 항목은 반전 색으로 구분한다', async () => {
+  it('길찾기는 누른 뒤에만 도착지 링크와 지도 앱을 펼친다', async () => {
     api.placeDetails.mockResolvedValue(details());
     renderPanel();
-    const sections = screen.getByTestId('place-info-sections');
-    const expected: Record<string, string> = {
-      weather: '날씨·예보 (특보 있음)',
-      hours: '영업 정보',
-      memo: '메모',
-      links: '링크',
-      maps: '지도 앱',
-    };
-    // 특보 이름은 날씨가 도착한 뒤에 붙는다.
-    await waitFor(() =>
-      expect(within(sections).getByTestId('place-info-weather-toggle')).toHaveAccessibleName(
-        expected.weather,
-      ),
+    const toggle = screen.getByTestId('place-info-maps-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('place-info-maps')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const maps = within(screen.getByTestId('place-info-maps'));
+    expect(maps.getByText('장소가 도착지로 지정됩니다.')).toBeVisible();
+    expect(maps.getByRole('link', { name: 'Google 지도' }).getAttribute('href')).toContain(
+      'destination=36.5397%2C128.5181',
     );
-    for (const [key, name] of Object.entries(expected)) {
-      const toggle = within(sections).getByTestId(`place-info-${key}-toggle`);
-      expect(toggle).toHaveAccessibleName(name);
-      expect(toggle).toHaveAttribute('title', name);
-      // 글자 없이 아이콘만.
-      expect(toggle.textContent).toBe('');
-      expect(toggle).toHaveClass('size-11', 'focus-ring');
-      expect(toggle).toHaveClass('bg-surface-soft');
-    }
-    const hours = within(sections).getByTestId('place-info-hours-toggle');
-    fireEvent.click(hours);
-    expect(hours).toHaveAttribute('aria-expanded', 'true');
-    expect(hours).toHaveClass('bg-ink', 'text-canvas');
-    expect(hours).not.toHaveClass('bg-surface-soft');
+    expect(maps.getByTestId('place-info-map-naver').getAttribute('href')).toContain(
+      'map.naver.com',
+    );
+    expect(maps.getByTestId('place-info-map-kakao').getAttribute('href')).toContain(
+      'map.kakao.com/link/map/',
+    );
+    expect(maps.getByTestId('place-info-map-google').getAttribute('href')).toContain(
+      'query=36.5397,128.5181',
+    );
   });
 
-  it('expands one section at a time: weather, hours, memo, links, map links', async () => {
+  it('http(s)가 아닌 주소와 번호가 없는 전화는 링크 없이 원문만 보인다', async () => {
+    api.placeDetails.mockResolvedValue(details({ website: 'www.hahoe.or.kr', phone: '현장 문의' }));
+    renderPanel(vi.fn(), { ...poi, user_url: 'javascript:alert(1)' });
+    const links = await screen.findByTestId('place-info-links');
+    await waitFor(() => expect(links).toHaveTextContent('www.hahoe.or.kr'));
+    expect(links).toHaveTextContent('javascript:alert(1)');
+    expect(within(links).queryByRole('link')).toBeNull();
+    fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+    const hours = await screen.findByTestId('place-info-hours');
+    expect(await within(hours).findByTestId('place-info-phone')).toHaveTextContent('현장 문의');
+    expect(within(hours).queryByRole('link')).toBeNull();
+    expect(screen.queryByTestId('place-info-call')).toBeNull();
+  });
+
+  it('영업 정보를 펼치면 원문 시간·휴무·전화·웹사이트와 출처를 보인다', async () => {
     api.placeDetails.mockResolvedValue(details());
     renderPanel();
-    fireEvent.click(screen.getByTestId('place-info-weather-toggle'));
-    expect(await screen.findByTestId('weather-alerts')).toHaveTextContent('건조주의보');
-
     fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
-    expect(screen.queryByTestId('place-info-weather')).toBeNull();
     const hours = await screen.findByTestId('place-info-hours');
     expect(await within(hours).findByTestId('place-info-opening-hours')).toHaveTextContent(
       '화요일: 휴무',
@@ -607,27 +582,75 @@ describe('PlaceInfoPanel', () => {
     expect(within(hours).getByTestId('place-info-hours-source')).toHaveTextContent(
       '출처: 공공데이터',
     );
+  });
 
-    fireEvent.click(screen.getByTestId('place-info-memo-toggle'));
-    expect(screen.queryByTestId('place-info-hours')).toBeNull();
-    expect(screen.getByTestId('place-info-memo')).toHaveTextContent('입장권 현장 구매');
+  it('날씨는 제목 없이 펼쳐 두고, 날씨 버튼은 새 창 없이 그 자리로 옮긴다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    renderPanel();
+    const weather = screen.getByRole('region', { name: '날씨·예보' });
+    expect(await within(weather).findByTestId('weather-alerts')).toHaveTextContent('건조주의보');
+    expect(screen.queryByText('날씨·예보')).toBeNull();
+    fireEvent.click(await screen.findByTestId('weather-badge'));
+    expect(weather).toHaveFocus();
+    expect(screen.queryByTestId('weather-forecast-popup')).toBeNull();
+  });
 
-    fireEvent.click(screen.getByTestId('place-info-links-toggle'));
-    expect(screen.getByTestId('place-info-user-url')).toHaveAttribute(
-      'href',
-      'https://blog.example/hahoe',
-    );
+  it('날씨 닫기는 상세를 닫지 않고 맨 위로 돌아가며 초점을 날씨 버튼에 돌려준다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    renderPanel();
+    const scroller = screen.getByTestId('place-info-scroll');
+    scroller.style.overflowY = 'auto';
+    const scrollTo = vi.fn();
+    scroller.scrollTo = scrollTo;
+    const badge = await screen.findByTestId('weather-badge');
+    fireEvent.click(badge);
+    fireEvent.click(await screen.findByRole('button', { name: '날씨 닫기' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect(badge).toHaveFocus();
+    expect(screen.getByTestId('place-info-panel')).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByTestId('place-info-maps-toggle'));
-    expect(screen.getByTestId('place-info-map-naver').getAttribute('href')).toContain(
-      'map.naver.com',
+  it('날씨 상세는 장소 카드가 온 뒤 날씨 칸이 화면에 들어왔을 때 한 번만 읽는다', async () => {
+    const detail = vi.fn(async () => ({
+      feature_id: 'f_hahoe',
+      is_stale: false,
+      source_styles: ['nowcast' as const],
+      metrics: [],
+    }));
+    __resetPoiWeatherDetailForTest(detail);
+    let enter: () => void = () => {};
+    const observe = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          enter = () => callback([{ isIntersecting: true }]);
+        }
+        observe = observe;
+        disconnect = vi.fn();
+      },
     );
-    expect(screen.getByTestId('place-info-map-kakao').getAttribute('href')).toContain(
-      'map.kakao.com/link/map/',
-    );
-    expect(screen.getByTestId('place-info-map-google').getAttribute('href')).toContain(
-      'query=36.5397,128.5181',
-    );
+    let arrive: (card: unknown) => void = () => {};
+    features.detailCard.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    api.placeDetails.mockResolvedValue(details());
+    try {
+      render(
+        <WeatherDetailAvailableContext.Provider value>
+          <Panel tripId="t1" poi={poi} coord={null} onClose={() => {}} />
+        </WeatherDetailAvailableContext.Provider>,
+      );
+      expect(await screen.findByTestId('weather-alerts')).toBeInTheDocument();
+      expect(observe).not.toHaveBeenCalled();
+      await act(async () => arrive(placeCard(null)));
+      expect(observe).toHaveBeenCalledOnce();
+      expect(detail).not.toHaveBeenCalled();
+      await act(async () => enter());
+      expect(detail).toHaveBeenCalledOnce();
+      // 값 없는 상세는 기본 카드(특보 포함)를 지우지 않는다.
+      expect(screen.getByTestId('weather-alerts')).toHaveTextContent('건조주의보');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows nothing alarming when details are unavailable', async () => {
@@ -664,7 +687,7 @@ describe('PlaceInfoPanel', () => {
     expect(await screen.findByTestId('place-info-phone')).toHaveTextContent('054-000-0000');
     const button = screen.getByTestId('place-info-refetch');
     fireEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
     resolveRefresh(details({ phone: '054-111-2222' }));
     expect(await screen.findByTestId('place-info-refetch-done')).toBeInTheDocument();
     expect(screen.getByTestId('place-info-phone')).toHaveTextContent('054-111-2222');
@@ -735,4 +758,74 @@ describe('PlaceInfoPanel', () => {
     await waitFor(() => expect(api.kakaoPhone).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('place-info-kakao-phone')).toBeNull();
   });
+});
+
+it('여행 장소는 상세 카드 영업시간과 저장한 전화만 함께 보인다', async () => {
+  api.placeDetails.mockResolvedValue(
+    details({
+      sources: {
+        opening_hours: 'kor_travel_map',
+        closed_days: 'kor_travel_map',
+        phone: 'kor_travel_map',
+      },
+    }),
+  );
+  features.detailCard.mockResolvedValue({
+    ...placeCard(null),
+    hours_summary: {
+      as_of: '2026-11-16 12:00',
+      status: 'open',
+      text: '10:30~14:30',
+      carry_until: null,
+      week: ['월요일: 휴무'],
+      exceptions: ['2026-11-16: 10:30~14:30'],
+      source_text: ['임시 개관'],
+    },
+  });
+  renderPanel();
+  await waitFor(() =>
+    expect(screen.getByTestId('place-info-today-hours')).toHaveTextContent(
+      '조회 당시 영업 중 · 10:30~14:30',
+    ),
+  );
+  fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+  const panel = await screen.findByTestId('place-info-hours');
+  expect(screen.getByText('2026-11-16 12:00 기준')).toBeVisible();
+  expect(within(panel).getByRole('list', { name: '주간 영업시간' })).toHaveTextContent(
+    '월요일휴무',
+  );
+  expect(panel).toHaveTextContent('2026-11-16: 10:30~14:30');
+  expect(panel).toHaveTextContent('임시 개관');
+  expect(panel).not.toHaveTextContent('매주 화요일');
+  expect(panel).not.toHaveTextContent('09:00~18:00');
+  expect(await within(panel).findByText('054-853-0109')).toBeVisible();
+});
+
+it('상세 카드에 Map 이용시간 원문이 있어도 별도 관광공사 휴무 안내를 보존한다', async () => {
+  api.placeDetails.mockResolvedValue(
+    details({
+      opening_hours: ['상시 이용'],
+      closed_days: '매월 둘째 화요일',
+      sources: { opening_hours: 'kor_travel_map', closed_days: 'tourapi' },
+    }),
+  );
+  features.detailCard.mockResolvedValue({
+    ...placeCard(null),
+    hours_summary: {
+      as_of: '2026-11-16 12:00',
+      status: 'unknown',
+      text: '정보 없음',
+      carry_until: null,
+      week: [],
+      exceptions: [],
+      source_text: ['상시 이용'],
+    },
+  });
+  renderPanel();
+  await screen.findByText('영업 여부 미확인');
+  fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+  const panel = within(await screen.findByTestId('place-info-hours'));
+  expect(await panel.findByText('매월 둘째 화요일')).toBeVisible();
+  expect(panel.getAllByText('상시 이용')).toHaveLength(1);
+  expect(panel.getByTestId('place-info-hours-source')).toHaveTextContent('한국관광공사');
 });

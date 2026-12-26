@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
+import { expectControlsInside } from './controls-inside';
 
 const adminUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -87,9 +89,7 @@ function summary(overrides: Record<string, unknown> = {}) {
 }
 
 async function mockAdminAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await fulfillJson(route, { data: adminUser });
-  });
+  await mockAdminSession(page, adminUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -102,7 +102,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }
@@ -149,9 +149,9 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
 
   await page.goto('/admin/abuse');
 
-  await expect(page.getByRole('heading', { name: 'Rate-limit abuse' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '신뢰·안전 - 어뷰징' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-abuse')).toBeVisible();
-  await expect(page.getByTestId('admin-abuse-store-status')).toContainText('ok');
+  await expect(page.getByTestId('admin-abuse-store-status')).toContainText('정상');
   await expect(page.getByTestId('admin-abuse-bucket-auth_low-abcdef1234567890')).toContainText(
     'auth_low',
   );
@@ -159,6 +159,10 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
     '9/5',
   );
 
+  await expectControlsInside(
+    page,
+    page.locator('form').filter({ has: page.getByTestId('admin-abuse-create') }),
+  );
   await page.getByTestId('admin-abuse-filter').selectOption('auth_low');
   await expect
     .poll(() =>
@@ -182,7 +186,7 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
 
   await page.getByTestId('admin-abuse-rollback-reason').fill('false positive');
   await page.getByTestId(`admin-abuse-rollback-${createdOverrideId}`).click();
-  await expect(page.getByTestId('admin-abuse-notice')).toContainText('rollback했습니다');
+  await expect(page.getByTestId('admin-abuse-notice')).toContainText('예외를 되돌렸습니다');
   expect(rollbackBody).toMatchObject({
     access_reason: 'false positive',
     rollback_reason: 'false positive',

@@ -32,7 +32,7 @@ export default async function VerifyPendingPage({
       </div>
 
       {!wasDispatched ? (
-        <p className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-body" role="status">
+        <p className="rounded-sm bg-canvas px-3 py-2 text-sm text-body" role="status">
           {isDev
             ? '이메일 발송이 보류되었습니다(개발 모드). API 콘솔 로그의 verify URL로 인증할 수 있습니다.'
             : email

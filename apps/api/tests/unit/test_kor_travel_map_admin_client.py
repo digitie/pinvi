@@ -25,6 +25,7 @@ from app.clients.kor_travel_map_admin import (
     _OPS_OBSERVABILITY_READ_PATHS,
     KorTravelMapAdminClient,
 )
+from app.services.kor_travel_map_ops_projection import pipeline_executions_canonical_url
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -681,6 +682,42 @@ async def test_list_ops_pipeline_executions_pins_import_job_kind() -> None:
     assert payload["data"]["items"][0]["status"] == "running"
     assert payload["meta"]["page"]["next_cursor"] == "cursor-2"
     await client.aclose()
+
+
+async def test_map_lists_send_order_only_with_sort() -> None:
+    queries: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        queries.append(dict(request.url.params))
+        return httpx.Response(
+            200, json={"data": {"items": []}, "meta": {**_ops_meta(), "page": {}}}
+        )
+
+    client = _client(handler)
+    for method in (
+        client.list_ops_pipeline_executions,
+        client.list_dedup_reviews,
+        client.list_integrity_issues,
+        client.list_consistency_reports,
+    ):
+        await method(sort="status", order="desc")
+        await method(sort="status")
+        await method(order="desc")
+        chosen, ascending, none = queries[-3:]
+        assert (chosen["sort"], chosen["order"]) == ("status", "desc")
+        assert (ascending["sort"], ascending["order"]) == ("status", "asc")
+        assert "sort" not in none and "order" not in none
+    await client.aclose()
+
+
+def test_pipeline_canonical_url_ends_with_the_chosen_sort() -> None:
+    base = {"status_filter": "failed", "load_batch_id": None, "parent_job_id": None}
+    plain = "/v1/ops/pipeline/executions?kind=import_job&status=failed"
+    assert pipeline_executions_canonical_url(**base, order="asc") == plain
+    assert (
+        pipeline_executions_canonical_url(**base, sort="finished_at", order="asc")
+        == f"{plain}&sort=finished_at&order=asc"
+    )
 
 
 async def test_cancel_ops_pipeline_execution_uses_cancel_principal() -> None:
@@ -1382,6 +1419,45 @@ async def test_ops_consistency_and_log_methods_use_ops_paths() -> None:
     assert all(request["service_token"] == "" for request in seen)
     assert all(request["proxy_secret"] == "" for request in seen)
     assert all(request["actor"] == "" for request in seen)
+    await client.aclose()
+
+
+async def test_relay_ops_reads_use_common_paths_without_legacy_fallback() -> None:
+    """`{ops}/map/*` 중계는 Map 공용 경로만 부르고 응답 모양을 바꾸지 않는다(옛 경로로 내려가지 않는다)."""
+    seen: list[tuple[str, str, dict[str, str]]] = []
+    item = {"log_id": "l1", "logger": "kortravelmap.api"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.path,
+                request.headers.get("X-Kor-Travel-Map-Ops-Scope", ""),
+                dict(request.url.params),
+            )
+        )
+        if request.url.path == "/v1/ops/calls/inbound":
+            return httpx.Response(404, json={"code": "NOT_FOUND"})
+        return httpx.Response(
+            200, json={"data": {"items": [item]}, "meta": {"page": {"next_cursor": "n"}}}
+        )
+
+    client = _client(handler, ops_logs_token="ops-logs-tok")
+    payload = await client.relay_ops_logs(min_level="ERROR", q="kortravelmap", page_size=5)
+    assert payload["data"]["items"] == [item]
+    with pytest.raises(KorTravelMapFeatureNotFound):
+        await client.relay_ops_inbound(method="GET", route="/v1", min_status=500, page_size=5)
+    assert seen == [
+        (
+            "/v1/ops/logs",
+            "ops:logs",
+            {"source": "system", "page_size": "5", "min_level": "ERROR", "q": "kortravelmap"},
+        ),
+        (
+            "/v1/ops/calls/inbound",
+            "ops:read",
+            {"page_size": "5", "method": "GET", "route": "/v1", "min_status": "500"},
+        ),
+    ]
     await client.aclose()
 
 

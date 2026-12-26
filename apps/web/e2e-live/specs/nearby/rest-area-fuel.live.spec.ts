@@ -48,7 +48,7 @@ const MIN_FUEL_PRICE_RATIO_PCT = 90;
 /** 비율을 믿을 수 있는 최소 표본(세 구간 합계, feature_id 중복 제거). */
 const MIN_REST_AREA_SAMPLE = 10;
 
-/** 주요 고속도로 구간 — `lng_min,lat_min,lng_max,lat_max`. rest_area 최소 zoom은 8이다(packages/domain transport). */
+/** 주요 고속도로 구간 — `min_lon,min_lat,max_lon,max_lat`. rest_area 최소 zoom은 8이다(packages/domain transport). */
 const CORRIDORS = [
   { name: '경부선 서울만남의광장~기흥~안성', bbox: '126.98,36.95,127.30,37.50', zoom: 10 },
   { name: '경부선 천안~옥천', bbox: '127.10,36.25,127.65,36.90', zoom: 10 },

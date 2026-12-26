@@ -9,15 +9,15 @@ const webBaseUrl =
   process.env.PLAYWRIGHT_BASE_URL ??
   'http://127.0.0.1:12805';
 const initialApiBaseUrl = process.env.PINVI_LIVE_API_URL ?? null;
-const liveEmail = process.env.PINVI_LIVE_EMAIL ?? process.env.PINVI_ADMIN_LIVE_EMAIL;
-const livePassword = process.env.PINVI_LIVE_PASSWORD ?? process.env.PINVI_ADMIN_LIVE_PASSWORD;
+const liveEmail = process.env.PINVI_LIVE_EMAIL;
+const livePassword = process.env.PINVI_LIVE_PASSWORD;
 const testPrefix = process.env.PINVI_LIVE_TRIP_PREFIX ?? '[codex-live-upload]';
 
 function assertLiveEnv() {
   const missing = [
     ['PINVI_LIVE_WEB_URL 또는 PINVI_ADMIN_LIVE_WEB_URL', webBaseUrl],
-    ['PINVI_LIVE_EMAIL 또는 PINVI_ADMIN_LIVE_EMAIL', liveEmail],
-    ['PINVI_LIVE_PASSWORD 또는 PINVI_ADMIN_LIVE_PASSWORD', livePassword],
+    ['PINVI_LIVE_EMAIL', liveEmail],
+    ['PINVI_LIVE_PASSWORD', livePassword],
   ].filter(([, value]) => !value);
   if (missing.length > 0) {
     throw new Error(`${missing.map(([name]) => name).join(', ')} 환경변수가 필요합니다.`);
@@ -138,7 +138,7 @@ test.describe('Trip upload and mobile map layout live mutating smoke', () => {
         timeout: 20_000,
       });
 
-      await page.getByRole('button', { name: '패널 열기' }).click();
+      await page.getByRole('button', { name: '일정 목록 보기' }).click();
       await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
       await page.getByRole('tab', { name: '파일' }).click();
       await expect(page.getByRole('heading', { name: '첨부', exact: true })).toBeVisible();
@@ -183,6 +183,7 @@ test.describe('Trip upload and mobile map layout live mutating smoke', () => {
       expect(openedUrl).not.toContain('localhost');
 
       await uploadedItem.getByRole('button', { name: '삭제' }).click();
+      await page.getByTestId('trip-attachment-delete-confirm').click();
       await expect(uploadedItem).toHaveCount(0);
     } finally {
       if (tripId) {

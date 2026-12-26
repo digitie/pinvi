@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 interface BackupSnapshotResponse {
   data?: {
@@ -7,6 +8,7 @@ interface BackupSnapshotResponse {
     path: string;
     size_bytes: number;
     checksum_sha256: string | null;
+    // 영어 엔진 값(데이터). 화면 표시는 PinVi 표 `lib/admin/backupStateLabels`가 한국어로 바꾼다.
     status: 'available' | 'verified';
     created_at: string;
   };
@@ -14,7 +16,7 @@ interface BackupSnapshotResponse {
 
 const liveEnabled = process.env.PINVI_BACKUP_LIVE_MUTATING_E2E === '1';
 const stagingEnabled = process.env.PINVI_BACKUP_LIVE_STAGING === '1';
-const adminEmail = process.env.PINVI_BACKUP_LIVE_EMAIL ?? process.env.PINVI_ADMIN_LIVE_EMAIL;
+const adminEmail = process.env.PINVI_BACKUP_LIVE_USERNAME ?? process.env.PINVI_ADMIN_LIVE_USERNAME;
 const adminPassword =
   process.env.PINVI_BACKUP_LIVE_PASSWORD ?? process.env.PINVI_ADMIN_LIVE_PASSWORD;
 const adminStorageState =
@@ -46,7 +48,7 @@ async function throttle() {
 
 async function loginViaUi(page: Page) {
   if (!adminEmail || !adminPassword) {
-    throw new Error('PINVI_BACKUP_LIVE_EMAIL/PINVI_BACKUP_LIVE_PASSWORD가 필요합니다.');
+    throw new Error('PINVI_BACKUP_LIVE_USERNAME/PINVI_BACKUP_LIVE_PASSWORD가 필요합니다.');
   }
   await page.goto('/admin/login');
   await page.locator('[data-slot="login-username"]').fill(adminEmail);
@@ -68,7 +70,7 @@ async function ensureAdminAuth(page: Page) {
 
 function pathnameOf(value: string) {
   try {
-    return new URL(value).pathname;
+    return adminPath(new URL(value));
   } catch {
     return '';
   }
@@ -95,7 +97,7 @@ test.describe('admin backup staging live mutating e2e', () => {
   );
   test.skip(
     !adminStorageState && (!adminEmail || !adminPassword),
-    'PINVI_BACKUP_LIVE_EMAIL/PINVI_BACKUP_LIVE_PASSWORD 또는 PINVI_BACKUP_LIVE_STORAGE_STATE가 필요합니다.',
+    'PINVI_BACKUP_LIVE_USERNAME/PINVI_BACKUP_LIVE_PASSWORD 또는 PINVI_BACKUP_LIVE_STORAGE_STATE가 필요합니다.',
   );
   if (adminStorageState) {
     test.use({ storageState: adminStorageState });
@@ -118,7 +120,7 @@ test.describe('admin backup staging live mutating e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/backup');
-    await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '백업', level: 1 })).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 
@@ -141,18 +143,19 @@ test.describe('admin backup staging live mutating e2e', () => {
     expect(created!.path).toMatch(/^backup:\/\/[^/]+\.dump$/);
     expectNoRawBackupLeaksInText(JSON.stringify(created));
 
-    await expect(page.getByText('수동 백업 snapshot을 생성했습니다.')).toBeVisible();
+    await expect(page.getByText('수동 백업을 만들었습니다.')).toBeVisible();
     await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
       created!.filename,
     );
     await expectNoRawBackupLeaks(page);
 
-    const rows = page.locator('[data-testid^="admin-backup-row-"]');
+    // 공용 이력 표(`@kor-travel/ui/backup-restore`)의 행 testid는 `admin-backup-row-<파일 이름>`이다(consumers §13).
+    const rows = page.locator('[data-slot="backup-history"] [data-testid^="admin-backup-row-"]');
     expect(await rows.count()).toBeLessThanOrEqual(50);
 
     await throttle();
     await page.goto('/admin/audit');
-    await expect(page.getByRole('heading', { name: '감사 로그' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '로그인·관리자 감사' })).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByText('backup.snapshot').first()).toBeVisible();
     await expect(page.getByText(reason).first()).toBeVisible();

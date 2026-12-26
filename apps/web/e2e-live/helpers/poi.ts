@@ -7,7 +7,7 @@
  *  - apps/web/components/trips/TripMapView.tsx       trip-map-surface, trip-map-marker-style, trip-map-detail-open
  *  - apps/web/components/trips/TripManualPoiDialog.tsx manual-poi-dialog, manual-poi-address, manual-poi-submit, label '이름'
  *  - apps/web/components/trips/TripDetail.tsx         trip-detail-panel, trip-map-place-search, trip-map-stats, poi-mutation-error, poi-add-notice, tabs '일정/파일/…', day tabs 'N일차'
- *  - apps/web/components/trips/TripPoiList.tsx        trip-poi-list, '마커 편집', '장소 삭제'
+ *  - apps/web/components/trips/TripPoiList.tsx        trip-poi-list, trip-poi-menu(장소 편집·삭제·파일)
  *  - apps/web/components/trips/TripAttachments.tsx    attachment-input, trip-attachment-list, trip-attachment-toggle, '다운로드', '삭제', '파일 없음'
  *  - apps/web/components/map/MapSearchBox.tsx         map-search, label '장소·주소 검색', map-search-result-<source>, alert '검색 결과가 없습니다.'
  *  - apps/web/app/(app)/files/page.tsx                my-file-list, file-delete-confirm, '다운로드', '삭제'
@@ -59,7 +59,10 @@ export async function closePanelIfMobile(page: Page): Promise<void> {
 export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   await openPanelIfMobile(page);
   const planTab = page.getByRole('tab', { name: '일정' });
-  if ((await planTab.count()) > 0 && (await planTab.first().getAttribute('aria-selected')) !== 'true') {
+  if (
+    (await planTab.count()) > 0 &&
+    (await planTab.first().getAttribute('aria-selected')) !== 'true'
+  ) {
     await planTab.first().click();
   }
   const dayTab = page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${dayIndex}일차$`) });
@@ -84,7 +87,9 @@ export function markerLegend(page: Page): Locator {
 }
 
 export function poiList(page: Page): Locator {
-  return page.getByTestId('trip-poi-list');
+  return page.locator(
+    '[data-testid="trip-day-row"]:has([role="tab"][aria-selected="true"]) [data-testid="trip-poi-list"]',
+  );
 }
 
 export function poiRow(page: Page, title: string): Locator {
@@ -132,7 +137,14 @@ export async function longPressMap(page: Page, dx = 0, dy = 0, holdMs = 900): Pr
         const el = document.elementFromPoint(x, y) as HTMLElement | null;
         if (!el) throw new Error('no element under long-press point');
         const mk = (type: string, withTouches: boolean) => {
-          const touch = new Touch({ identifier: 7, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+          const touch = new Touch({
+            identifier: 7,
+            target: el,
+            clientX: x,
+            clientY: y,
+            pageX: x,
+            pageY: y,
+          });
           return new TouchEvent(type, {
             bubbles: true,
             cancelable: true,
@@ -209,9 +221,11 @@ export async function createManualPoi(
 /** Delete every POI row still visible in the selected day (only used on `[e2e]` trips). */
 export async function deleteAllPoisInDay(page: Page): Promise<void> {
   await openPanelIfMobile(page);
-  const buttons = page.getByRole('button', { name: '장소 삭제' });
+  const buttons = poiList(page).getByTestId('trip-poi-menu');
   for (let guard = 0; guard < 50 && (await buttons.count()) > 0; guard += 1) {
     await buttons.first().click();
+    await page.getByRole('button', { name: '장소 삭제', exact: true }).click();
+    await page.getByTestId('poi-delete-confirm-confirm').click();
     await page.waitForTimeout(250);
   }
   await expect(buttons).toHaveCount(0);
@@ -278,6 +292,7 @@ export async function uploadTo(
 
 export async function deleteAttachmentRow(row: Locator): Promise<void> {
   await row.getByRole('button', { name: '삭제' }).click();
+  await row.page().getByTestId('trip-attachment-delete-confirm').click();
   await expect(row).toHaveCount(0);
 }
 
@@ -295,7 +310,9 @@ export async function stubWindowOpen(page: Page): Promise<void> {
 
 export async function lastOpenedUrl(page: Page): Promise<string> {
   await expect
-    .poll(() => page.evaluate(() => (window as Window & { __e2eOpenedUrl?: string }).__e2eOpenedUrl ?? ''))
+    .poll(() =>
+      page.evaluate(() => (window as Window & { __e2eOpenedUrl?: string }).__e2eOpenedUrl ?? ''),
+    )
     .not.toBe('');
   return page.evaluate(() => (window as Window & { __e2eOpenedUrl?: string }).__e2eOpenedUrl ?? '');
 }
@@ -320,8 +337,11 @@ export async function sweepE2eFiles(page: Page): Promise<number> {
     if (count === 0) return removed;
     for (let i = 0; i < count; i += 1) {
       const row = rows.first();
-      const fileName = ((await row.locator('span.font-semibold').first().textContent()) ?? '').trim();
-      if (!fileName.startsWith(e2ePrefix)) throw new Error('sweepE2eFiles: refusing to delete a non-[e2e] file');
+      const fileName = (
+        (await row.locator('span.font-semibold').first().textContent()) ?? ''
+      ).trim();
+      if (!fileName.startsWith(e2ePrefix))
+        throw new Error('sweepE2eFiles: refusing to delete a non-[e2e] file');
       await row.getByRole('button', { name: '삭제' }).click();
       const dialog = page.getByTestId('file-delete-confirm');
       await expect(dialog).toBeVisible();

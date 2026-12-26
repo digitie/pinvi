@@ -1,4 +1,6 @@
 'use client';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { adminErrorText } from '@/lib/errorText';
 import { createStore, useStore } from 'zustand';
 // T-356 배선 단계 — 이 화면의 **수제 상태 배지**와 **수제 JSON `<pre>`**를 KTM admin idiom으로
 // 갈아끼웠다. (KTM `src/components/status-badge.tsx` / `src/components/json-viewer.tsx` 이식본 소비처)
@@ -25,13 +27,16 @@ import { createStore, useStore } from 'zustand';
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
+import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormField } from '@/components/forms/FormField';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import {
   AdminFeatureRequestApproveSchema,
   AdminFeatureRequestReconcileSchema,
@@ -78,10 +83,6 @@ import {
   type StatusTone,
 } from '@/lib/admin/status-label';
 import { isRestorableFocusTarget } from '@/lib/focusTarget';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const STATUS_FILTERS = [
   { value: 'pending', label: '대기' },
@@ -130,7 +131,7 @@ const statusText = (status: string) => STATUS_LABEL[status] ?? sharedStatusLabel
 
 const MAP_REF_LABEL: Record<string, string> = {
   review_mode: '검토 경로',
-  request_id: '요청 ID',
+  request_id: '요청 번호',
   state: 'Map 상태',
   action: 'Map 액션',
   feature_id: 'Feature ID',
@@ -179,7 +180,7 @@ function DetailGrid({ items }: { items: Array<{ label: string; value: ReactNode 
     <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-sm border border-hairline bg-surface-soft p-3 text-sm sm:grid-cols-2">
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
-          <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{item.label}</dt>
+          <dt className="text-xs font-semibold text-muted">{item.label}</dt>
           <dd className="mt-1 min-w-0 text-ink [overflow-wrap:anywhere]">{item.value}</dd>
         </div>
       ))}
@@ -227,9 +228,7 @@ function MapReferencePanel({ request }: { request: AdminFeatureRequestSummary })
         <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 border-t border-hairline pt-3 sm:grid-cols-2">
           {entries.map(([key, value]) => (
             <div key={key} className="min-w-0">
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
-                {MAP_REF_LABEL[key] ?? key}
-              </dt>
+              <dt className="text-xs font-semibold text-muted">{MAP_REF_LABEL[key] ?? key}</dt>
               <dd className="mt-1 break-all text-sm text-ink">{textFromUnknown(value)}</dd>
             </div>
           ))}
@@ -273,7 +272,7 @@ function FeatureRequestMobileCard({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+          <p className="text-xs font-semibold text-muted">
             {TYPE_LABEL[request.type] ?? request.type}
           </p>
           <h2 className="mt-1 text-base font-semibold text-ink [overflow-wrap:anywhere]">
@@ -530,7 +529,7 @@ function useReviewDialogModel({
       if (!isNewPlace) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.admin.featureRequestsAll() });
       }
-      setErr(error instanceof ApiError ? error.message : '승인에 실패했습니다.');
+      setErr(adminErrorText(error, '승인에 실패했습니다.'));
     },
   });
 
@@ -555,11 +554,7 @@ function useReviewDialogModel({
       setReconcileConfirmOpen(false);
       setResolutionNotice(null);
       setCommandPending(true);
-      setErr(
-        error instanceof ApiError
-          ? error.message
-          : 'Map 처리 결과를 확인하지 못했습니다. 대기 상태를 유지합니다.',
-      );
+      setErr(adminErrorText(error, 'Map 처리 결과를 확인하지 못했습니다. 대기 상태를 유지합니다.'));
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.featureRequestsAll() });
     },
   });
@@ -572,7 +567,7 @@ function useReviewDialogModel({
     onSuccess: () => onDone('제안을 거절했습니다.'),
     onError: (error) => {
       setRejectConfirmOpen(false);
-      setErr(error instanceof ApiError ? error.message : '거절에 실패했습니다.');
+      setErr(adminErrorText(error, '거절에 실패했습니다.'));
     },
   });
 
@@ -591,7 +586,7 @@ function useReviewDialogModel({
     },
     onError: (error) => {
       setDryRunNotice(null);
-      setErr(error instanceof ApiError ? error.message : '검증에 실패했습니다.');
+      setErr(adminErrorText(error, '검증에 실패했습니다.'));
     },
   });
   const deleteMutation = useMutation({
@@ -603,7 +598,7 @@ function useReviewDialogModel({
       onDone('처리 완료된 제안을 삭제했습니다. 감사 기록과 Map·여행 데이터는 보존됩니다.'),
     onError: (error) => {
       setDeleteConfirmOpen(false);
-      setErr(error instanceof ApiError ? error.message : '삭제에 실패했습니다.');
+      setErr(adminErrorText(error, '삭제에 실패했습니다.'));
     },
   });
   const busy =
@@ -838,7 +833,7 @@ function ReviewDialogView0({ viewModel }: { viewModel: ReviewDialogView0Model })
         initialFocus={reasonRef}
         finalFocus={returnFocusRef}
       >
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>
               {request.name}{' '}
@@ -900,7 +895,7 @@ function ReviewDialogView0({ viewModel }: { viewModel: ReviewDialogView0Model })
                   tabIndex={-1}
                   data-testid="admin-fr-panel-error"
                 >
-                  {err}
+                  <ErrorText>{err}</ErrorText>
                 </p>
               )}
             </div>
@@ -1119,7 +1114,7 @@ function ReviewDialogSection0_0({ viewModel }: { viewModel: ReviewDialogView0Mod
           className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
           data-testid="admin-fr-panel-error"
         >
-          {err}
+          <ErrorText>{err}</ErrorText>
         </p>
       )}
     </form>
@@ -1170,6 +1165,7 @@ function ReviewDialogSection0_1({ viewModel }: { viewModel: ReviewDialogView0Mod
           <AdminButton
             type="button"
             disabled={busy}
+            loading={reconcileMutation.isPending}
             data-testid="admin-fr-reconcile-confirm-confirm"
             onClick={() => {
               if (reconcileIntent) reconcileMutation.mutate(reconcileIntent);
@@ -1210,6 +1206,7 @@ function ReviewDialogSection0_2({ viewModel }: { viewModel: ReviewDialogView0Mod
           </Button>
           <Button
             type="button"
+            variant="danger"
             disabled={busy}
             loading={deleteMutation.isPending}
             data-testid="admin-fr-delete-confirm"
@@ -1278,7 +1275,7 @@ function ReviewDialogSection0_3({ viewModel }: { viewModel: ReviewDialogView0Mod
           <AdminButton
             type="button"
             variant="destructive-solid"
-            disabled={rejectMutation.isPending}
+            loading={rejectMutation.isPending}
             onClick={confirmReject}
             data-testid="admin-fr-reject-confirm-confirm"
           >
@@ -1294,6 +1291,9 @@ export default function AdminFeatureRequestsPage() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [page, setPage] = useState(1);
+  const sort = useServerSort('featureRequests', { key: 'created_at', order: 'asc' }, () =>
+    setPage(1),
+  );
   const [selected, setSelected] = useState<AdminFeatureRequestSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const reviewReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -1331,22 +1331,18 @@ export default function AdminFeatureRequestsPage() {
   }, [focusAfterDialogTeardown, notice]);
 
   const featureRequestsQuery = useQuery({
-    queryKey: queryKeys.admin.featureRequests({ status: statusFilter, page }),
+    queryKey: queryKeys.admin.featureRequests({ status: statusFilter, page, ...sort.params }),
     queryFn: () =>
       adminApi(apiClient).listFeatureRequests({
         status: statusFilter || undefined,
         page,
         limit: 50,
+        ...sort.params,
       }),
     placeholderData: keepPreviousData,
   });
 
   const data = featureRequestsQuery.data ?? null;
-  const error = featureRequestsQuery.isError
-    ? featureRequestsQuery.error instanceof ApiError
-      ? featureRequestsQuery.error.message
-      : '조회에 실패했습니다.'
-    : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -1368,10 +1364,9 @@ export default function AdminFeatureRequestsPage() {
       key: 'type',
       header: '유형',
       sortable: true,
-      sortValue: (r) => TYPE_LABEL[r.type] ?? r.type,
       cell: (r) => TYPE_LABEL[r.type] ?? r.type,
     },
-    { key: 'name', header: '이름', sortable: true, sortValue: (r) => r.name, cell: (r) => r.name },
+    { key: 'name', header: '이름', sortable: true, cell: (r) => r.name },
     { key: 'kind', header: '종류', cell: (r) => KIND_LABEL[r.kind] ?? r.kind },
     {
       key: 'coord',
@@ -1383,14 +1378,12 @@ export default function AdminFeatureRequestsPage() {
       key: 'status',
       header: '상태',
       sortable: true,
-      sortValue: (r) => statusText(r.status),
       cell: (r) => <StatusBadge status={r.status} />,
     },
     {
       key: 'created_at',
       header: '등록',
       sortable: true,
-      sortValue: (r) => new Date(r.created_at).getTime(),
       cell: (r) => formatDateTime(r.created_at),
     },
     {
@@ -1415,7 +1408,7 @@ export default function AdminFeatureRequestsPage() {
 
   return (
     <AdminPage
-      title="Feature 제안 검토"
+      title="Feature 제안"
       description="사용자 feature 제안을 검토해 Map 요청 큐 또는 변경 API에 전달하거나 거절"
     >
       {/*
@@ -1447,7 +1440,7 @@ export default function AdminFeatureRequestsPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}건</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
 
       {notice && (
@@ -1461,29 +1454,11 @@ export default function AdminFeatureRequestsPage() {
           {notice}
         </p>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-fr-error"
-        >
-          <span>{error}</span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() => void featureRequestsQuery.refetch()}
-            data-testid="admin-fr-retry"
-          >
-            다시 시도
-          </Button>
-        </div>
-      )}
-
       <AdminTable
         columns={columns}
+        serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={featureRequestsQuery.isLoading}
+        {...tableLoad(featureRequestsQuery, 'Feature 제안을 불러오지 못했습니다')}
         empty="선택한 상태의 Feature 제안이 없습니다. 상태를 전체로 바꿔 처리 이력을 확인하세요."
         rowKey={(r) => r.request_id}
         rowTestId={(r) => `admin-fr-row-${r.request_id}`}

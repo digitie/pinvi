@@ -25,7 +25,7 @@ const LINK_CLASS = 'text-ink underline underline-offset-2 hover:text-body';
  * 원본 이미지 1장 + 그 이미지의 출처·공공누리 표시. 원본 URL을 그대로 보이고 원본으로 연결한다. 변경금지
  * (제3·4유형)를 지키려고 유형과 상관없이 모든 이미지를 크롭·필터·오버레이·모서리 깎기 없이 원본 비율
  * (`SOURCE_IMAGE_FIT` = `object-contain`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다.
- * 자리는 고정 높이 틀로 미리 잡아 이미지가 늦게 떠도 아래 내용이 밀리지 않는다. 불러오지 못하면 부모가
+ * 너비를 채워 표시하고 세로 사진만 화면 높이에 맞춰 제한한다. 불러오지 못하면 부모가
  * 틀과 표시를 함께 뺀다. 출처(관광사진은 촬영자까지 — ADR-085)와 공공누리 유형은 이미지마다 다를 수 있어
  * 이미지마다 붙인다.
  */
@@ -49,7 +49,7 @@ function OriginalImage({
         target="_blank"
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
-        className="flex h-56 items-center justify-center border border-hairline bg-surface-soft p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="flex min-h-28 items-center justify-center border border-hairline bg-surface-soft p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         aria-label={`${image.alt} — 원본 이미지 새 창으로 보기`}
         data-testid={`${testId}-image-link`}
       >
@@ -61,7 +61,7 @@ function OriginalImage({
           decoding="async"
           referrerPolicy="no-referrer"
           onError={onError}
-          className="block max-h-full max-w-full object-contain"
+          className="block h-auto max-h-[clamp(14rem,42svh,28rem)] w-full object-contain"
           style={{ objectFit: SOURCE_IMAGE_FIT }}
           data-testid={`${testId}-image`}
           data-no-derivatives={image.no_derivatives ? 'true' : 'false'}
@@ -103,7 +103,7 @@ function UnverifiedImage({
         target="_blank"
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
-        className="flex h-56 items-center justify-center border border-hairline bg-surface-soft p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="flex min-h-28 items-center justify-center border border-hairline bg-surface-soft p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         aria-label={`${image.alt} — 원본 이미지 새 창으로 보기`}
         data-testid={`${testId}-unverified-image-link`}
       >
@@ -115,7 +115,7 @@ function UnverifiedImage({
           decoding="async"
           referrerPolicy="no-referrer"
           onError={onError}
-          className="block max-h-full max-w-full object-contain"
+          className="block h-auto max-h-[clamp(14rem,42svh,28rem)] w-full object-contain"
           style={{ objectFit: SOURCE_IMAGE_FIT }}
           data-testid={`${testId}-unverified-image`}
           data-no-derivatives="true"
@@ -185,7 +185,7 @@ function IntroductionImages({
       data-testid={`${testId}-gallery`}
     >
       {images.map((image) => (
-        <li key={image.url} className="w-[85%] shrink-0 snap-start">
+        <li key={image.url} className="w-[94%] shrink-0 snap-start">
           <OriginalImage
             image={image}
             introduction={introduction}
@@ -195,7 +195,7 @@ function IntroductionImages({
         </li>
       ))}
       {unverified.map((image) => (
-        <li key={image.url} className="w-[85%] shrink-0 snap-start">
+        <li key={image.url} className="w-[94%] shrink-0 snap-start">
           <UnverifiedImage image={image} testId={testId} onError={() => onError(image.url)} />
         </li>
       ))}

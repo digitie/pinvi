@@ -1,5 +1,6 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { useEffect, useRef, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import type { TripView } from '@pinvi/schemas';
@@ -67,13 +68,13 @@ export function TripExportButton({
     <>
       <Button
         ref={triggerRef}
-        variant="secondary"
+        variant={compact ? 'ghost' : 'secondary'}
         size="sm"
         aria-label="여행 내보내기"
         title="여행 내보내기"
         leadingIcon={compact ? undefined : <Download className="h-4 w-4" aria-hidden="true" />}
         data-testid="trip-export-open"
-        className={compact ? 'min-h-11 w-11 shrink-0 px-0' : undefined}
+        className={compact ? 'min-h-[44px] w-[44px] shrink-0 rounded-full! px-0!' : undefined}
         onClick={() => {
           setModel(buildTripExport(view));
           setError(null);
@@ -96,7 +97,8 @@ export function TripExportButton({
             <Button
               variant="secondary"
               size="sm"
-              disabled={!calendar?.events || busy}
+              disabled={!calendar?.events}
+              loading={busy}
               onClick={download}
               data-testid="trip-export-ics"
             >
@@ -116,7 +118,7 @@ export function TripExportButton({
       >
         {error && (
           <p role="alert" className="mb-3 rounded-sm bg-error-bg p-3 text-sm text-error-text">
-            {error}
+            <ErrorText>{error}</ErrorText>
           </p>
         )}
         {calendar && (

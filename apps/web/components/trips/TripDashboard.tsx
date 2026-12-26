@@ -1,12 +1,15 @@
 'use client';
 
+import { ErrorText } from '@kor-travel/ui/request-id-note';
+import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
 import { TripMapView } from '@/components/trips/TripMapView';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { formatTripDateRange } from '@/lib/tripDateLabels';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { ApiError, tripApi, type TripBucket } from '@pinvi/api-client';
+import { pendingProps } from '@kor-travel/ui/pending';
+import { tripApi, type TripBucket } from '@pinvi/api-client';
 import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
@@ -24,6 +27,7 @@ import {
   Save,
   SlidersHorizontal,
 } from 'lucide-react';
+import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -239,7 +243,7 @@ function useTripDashboardModel() {
       setTrips([]);
       setMapPointsByTripId({});
       setMapLoading(false);
-      setListError(err instanceof ApiError ? err.message : '여행 목록을 불러오지 못했습니다.');
+      setListError(publicErrorText(err, '여행 목록을 불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
@@ -300,7 +304,7 @@ function useTripDashboardModel() {
       setEndDate('');
       setMessage('초안 여행을 저장했습니다.');
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : '여행을 저장하지 못했습니다.');
+      setFormError(publicErrorText(err, '여행을 저장하지 못했습니다.'));
     } finally {
       setCreating(false);
     }
@@ -403,7 +407,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
               void loadTrips();
             }}
             className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-            disabled={loading}
+            {...pendingProps(loading)}
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -424,7 +428,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
           className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text"
           data-testid="trips-error"
         >
-          {formError}
+          <ErrorText>{formError}</ErrorText>
         </p>
       )}
       <div
@@ -453,6 +457,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
     selectedPoiId,
     setSelectedPoiId,
   } = viewModel;
+  const basemap = useMapBasemap();
   return (
     <section
       className={
@@ -464,23 +469,32 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
     >
       <TripMapView
         apiKey={VWORLD_API_KEY}
+        onBasemapStatus={basemap.onBasemapStatus}
         points={filteredMapPoints}
         selectedPoiId={selectedPoiId}
         onSelectPoi={setSelectedPoiId}
         className="h-[calc(100svh-14rem)] min-h-[520px] lg:h-[calc(100svh-14rem)]"
       />
 
-      <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-2">
-        <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-          {filteredTrips.length}개 여행
-        </span>
-        <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-          {mapLoading ? '장소 불러오는 중' : `${filteredMapPoints.length}개 장소`}
-        </span>
+      {/* 바탕지도 중단 안내는 글자 줄 아래에 둔다. 왼쪽 아래는 고른 장소의 카드 자리다. */}
+      <div className="pointer-events-none absolute left-3 right-16 top-3 z-10">
+        <div className="flex flex-wrap gap-2">
+          <span className="rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card">
+            {filteredTrips.length}개 여행
+          </span>
+          <span className="rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card">
+            {mapLoading ? '장소 불러오는 중' : `${filteredMapPoints.length}개 장소`}
+          </span>
+        </div>
+        {basemap.notice && (
+          <div className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem]">
+            {basemap.notice}
+          </div>
+        )}
       </div>
 
       {(mapError || selectedMapPoint) && (
-        <div className="pointer-events-auto absolute bottom-3 left-3 right-3 max-w-md rounded-sm border border-hairline bg-canvas/95 p-3 shadow-card">
+        <div className="pointer-events-auto absolute bottom-3 left-3 right-3 max-w-md rounded-sm border border-hairline bg-canvas-veil p-3 shadow-card">
           {mapError && <p className="text-xs text-error-text">{mapError}</p>}
           {selectedMapPoint && (
             <div className={mapError ? 'mt-2 border-t border-hairline pt-2' : ''}>
@@ -586,8 +600,8 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
         </div>
         <button
           type="submit"
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
-          disabled={creating}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+          {...pendingProps(creating)}
           data-testid="trip-create-submit"
         >
           {creating ? (
@@ -726,7 +740,7 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
             className={
               selected
                 ? 'block rounded-sm border border-primary bg-canvas p-4 shadow-card'
-                : 'block rounded-sm border border-hairline bg-canvas p-4 transition hover:border-primary hover:bg-surface-soft'
+                : 'block rounded-sm border border-hairline bg-canvas p-4 transition-[background-color,border-color,outline-color] hover:border-primary hover:bg-surface-soft'
             }
           >
             <div className="flex items-start justify-between gap-3">

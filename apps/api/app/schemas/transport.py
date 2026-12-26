@@ -1,19 +1,35 @@
-"""지도 transport 레이어 응답 schema — Map `/v1/service/transport/*` 투영 (ADR-076).
+"""지도 transport 레이어 응답 schema — Transport `/v1/service/transport/*` 투영 (ADR-076).
 
-feature가 아니다. 항목의 ``feature_id``는 Map `make_feature_id` 값이라 PinVi POI·feature 상세가 쓰는 Map
+feature가 아니다. 항목의 ``feature_id``는 기존 `make_feature_id` 값이라 PinVi POI·feature 상세가 쓰는 Map
 PG feature UUID와 **다른 이름공간**이다(ADR-076 D7) — POI 추가·`/features/{id}`로 흘려보내지 않는다.
 
-항목 모델은 Map 응답 해석에도 그대로 쓴다. **소비하는 필드만** 두고 나머지는 무시한다(``extra="ignore"``)
-— Map의 additive 변경에 깨지지 않게 하고, 필드 이름·필수성 드리프트는 계약 게이트
-(`tests/unit/test_kor_travel_map_transport_contract.py`)가 vendored OpenAPI와 대조해 잡는다.
+항목 모델은 Transport 응답 해석에도 그대로 쓴다. **소비하는 필드만** 두고 나머지는 무시한다(``extra="ignore"``)
+— Transport의 additive 변경에 깨지지 않게 하고, 필드 이름·필수성 드리프트는 계약 게이트
+(`tests/unit/test_kor_travel_transport_state_contract.py`)가 기존 소비자 계약와 대조해 잡는다.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Final, Literal, get_args
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationError,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from app.schemas.feature import BBox
 
@@ -25,7 +41,7 @@ TRANSPORT_LAYERS: tuple[TransportLayer, ...] = (
     "airport",
 )
 
-#: 레이어를 읽을 수 없는 이유. 사용자 문구는 하나로 묶고 운영 진단에만 쓴다(ADR-076 D6). Map의 원문
+#: 레이어를 읽을 수 없는 이유. 사용자 문구는 하나로 묶고 운영 진단에만 쓴다(ADR-076 D6). Transport의 원문
 #: 오류 메시지는 넘기지 않는다 — 이 enum만 노출한다.
 TransportUnavailableReason = Literal[
     "NOT_LOADED",
@@ -38,13 +54,13 @@ TransportUnavailableReason = Literal[
 
 
 class _Upstream(BaseModel):
-    """Map 응답 해석용 — 소비하지 않는 필드는 버린다."""
+    """Transport 응답 해석용 — 소비하지 않는 필드는 버린다."""
 
     model_config = ConfigDict(extra="ignore")
 
 
 class TransportCoord(_Upstream):
-    """WGS84 경위도(Map `StateCoordinate`). Map이 한국 주변 범위만 실어 보낸다."""
+    """WGS84 경위도(Transport `StateCoordinate`). Transport가 한국 주변 범위만 실어 보낸다."""
 
     lon: float = Field(ge=-180.0, le=180.0, allow_inf_nan=False)
     lat: float = Field(ge=-90.0, le=90.0, allow_inf_nan=False)
@@ -56,7 +72,7 @@ class TransportAddress(_Upstream):
 
 
 class TransportFreshness(_Upstream):
-    """데이터셋 세대 하나의 신선도(Map `TransportFreshness`)."""
+    """데이터셋 세대 하나의 신선도(Transport `TransportFreshness`)."""
 
     source_collected_at: AwareDatetime | None
     loaded_at: AwareDatetime
@@ -96,7 +112,7 @@ class RestAreaFuelPrices(_Upstream):
 
 
 def _fuel_prices_as_list(value: Any) -> Any:
-    """Map `RestAreaOut.fuel_prices` 전환기 — 옛 단일 객체·null과 새 목록(Map #1604, ADR-136)을 모두 받는다.
+    """Transport `RestAreaOut.fuel_prices` 전환기 — 옛 단일 객체·null과 새 목록(Map #1604, ADR-136)을 모두 받는다.
 
     null → 빈 목록, 객체 → 한 행 목록, 목록 → 그대로. 그 밖의 값은 그대로 넘겨 목록 검증이 거부하게 한다(항목
     하나만 계약 위반으로 건너뛰고, 대량이면 레이어가 강등된다 — `transport_layers._items`).
@@ -109,7 +125,7 @@ def _fuel_prices_as_list(value: Any) -> Any:
 
 
 #: PinVi 안에서는 늘 목록이다. 입력 schema는 세 모양(목록·객체·null)을 다 받는다고 적는다 — transport 계약 게이트가
-#: "Map이 보낼 수 있는 타입 ⊆ PinVi가 받는 타입"을 옛·새 vendored 스냅샷 모두에서 통과하게.
+#: "Transport가 보낼 수 있는 타입 ⊆ PinVi가 받는 타입"을 옛·새 vendored 스냅샷 모두에서 통과하게.
 RestAreaFuelPriceList = Annotated[
     list[RestAreaFuelPrices],
     BeforeValidator(
@@ -145,12 +161,17 @@ class FuelStationItem(_TransportItem):
     prices: list[FuelPrice]
     #: transport가 이 주유소(기준정보)를 원천에서 마지막으로 본 시각("기준정보 반영").
     source_last_seen_at: AwareDatetime | None = None
-    #: 오피넷 주유소 ID(uni_id, Map `natural_key`). 상세 시트가 transport 가격 비교·이력(ADR-086)을
-    #: 이 키로 묻는다. Map은 필수로 싣지만 옛 응답에 대비해 선택으로 받는다.
+    #: 오피넷 주유소 ID(uni_id, Transport `natural_key`). 상세 시트가 transport 가격 비교·이력(ADR-086)을
+    #: 이 키로 묻는다. Transport는 필수로 싣지만 옛 응답에 대비해 선택으로 받는다.
     natural_key: str | None = Field(default=None, max_length=64)
 
 
 class RestAreaItem(_TransportItem):
+    @computed_field  # type: ignore[prop-decorator]  # mypy는 property 위의 데코레이터를 지원하지 않는다.
+    @property
+    def facility_type(self) -> Literal["service_area"]:
+        return "service_area"
+
     layer: Literal["rest_area"] = "rest_area"
     name: str
     address: TransportAddress
@@ -239,7 +260,7 @@ class TransportStatusResponse(BaseModel):
 
 
 class RestAreaMenuItem(_Upstream):
-    """휴게소 메뉴 하나(한국도로공사 0502 — Map `RestAreaMenuItemState`)."""
+    """휴게소 메뉴 하나(한국도로공사 0502 — Transport `RestAreaMenuItemState`)."""
 
     name: str
     price: int | None = None
@@ -247,10 +268,15 @@ class RestAreaMenuItem(_Upstream):
     season: Literal["all_year", "summer", "winter"] | None = None
 
 
-class RestAreaFood(_Upstream):
-    """휴게소 먹거리 요약(Map `RestAreaFoodState`, Map ADR-127). LLM 요약이 아니라 원천 데이터다.
+class MenuRecommendation(_Upstream):
+    name: str
+    matched: StrictBool
 
-    주유소 상세에서는 같은 방향 휴게소(400 m 안, Map 규칙의 신뢰도 0.8 이상 짝)의 값이고
+
+class RestAreaFood(_Upstream):
+    """휴게소 먹거리 요약(Transport `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.
+
+    주유소 상세에서는 같은 방향 휴게소(400 m 안, 기존 규칙의 신뢰도 0.8 이상 짝)의 값이고
     ``paired_distance_m``이 채워진다.
     """
 
@@ -261,12 +287,78 @@ class RestAreaFood(_Upstream):
     price_min: int | None = None
     price_median: int | None = None
     price_max: int | None = None
+    menus: list[RestAreaMenuItem] = Field(default_factory=list)
+    menu_recommendations: list[MenuRecommendation] = Field(default_factory=list, max_length=3)
+    recommended_menus: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description="해당 방향의 판매 메뉴 중 추천 순서대로 최대 3개",
+    )
     featured: list[RestAreaMenuItem] = Field(default_factory=list)
     seasonal: list[RestAreaMenuItem] = Field(default_factory=list)
     menu_updated_on: date | None = None
     source_collected_at: AwareDatetime
     attribution: str = "한국도로공사"
     paired_distance_m: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        rows = value.get("menu_recommendations")
+        legacy = value.get("recommended_menus")
+        if "menu_recommendations" not in value and isinstance(legacy, list):
+            rows = [{"name": name, "matched": True} for name in legacy]
+        return {**value, "menu_recommendations": rows, "recommended_menus": []}
+
+    @field_validator("menu_recommendations", mode="before")
+    @classmethod
+    def _ranked(cls, value: object, info: ValidationInfo) -> list[MenuRecommendation]:
+        menus = info.data.get("menus", [])
+        if not menus or not isinstance(value, list) or not info.data.get("menu_count"):
+            return []
+        # menu_count에는 0원 매장 안내도 포함된다. 가격 미상은 판매 후보로 유지한다.
+        listed: set[str] = set()
+        available: dict[str, str] = {}
+        for menu in menus:
+            official = menu.name.strip()
+            if not official:
+                continue
+            key = unicodedata.normalize("NFC", official)
+            listed.add(key)
+            if menu.price != 0:
+                available[key] = official
+        if not available:
+            return []
+        ranked: dict[str, MenuRecommendation] = {}
+        for item in value:
+            if isinstance(item, MenuRecommendation):
+                item = item.model_dump()
+            if not isinstance(item, dict) or item.keys() != {"name", "matched"}:
+                continue
+            name, matched = item["name"], item["matched"]
+            if not isinstance(name, str) or not name.isprintable() or not isinstance(matched, bool):
+                continue
+            name = name.strip()
+            key = unicodedata.normalize("NFC", name)
+            if not key or key in ranked:
+                continue
+            if matched:
+                if key not in available:
+                    continue
+                name = available[key]
+            elif key in listed or len(name) > 200:
+                continue
+            ranked[key] = MenuRecommendation(name=name, matched=matched)
+            if len(ranked) == 3:
+                break
+        return list(ranked.values())
+
+    @field_validator("recommended_menus", mode="before")
+    @classmethod
+    def _current_recommendations(cls, value: object, info: ValidationInfo) -> list[str]:
+        return [item.name for item in info.data.get("menu_recommendations", []) if item.matched]
 
 
 class TransportDetailResponse(BaseModel):
@@ -280,9 +372,11 @@ class TransportDetailResponse(BaseModel):
     #: 주유소만 — 가격 비교·30일 이력(ADR-086, transport export 직접)을 쓸 수 있다(서버 설정 + `natural_key`).
     #: false면 웹은 예전 시트를 그리고 `/fuel-stations/opinet/…`을 부르지 않는다.
     fuel_insights_available: bool = False
+    #: 주유소만 — 90일 넘게 유가 자료에 나오지 않았다. 화면은 "운영 여부 확인 필요"를 붙인다.
+    operation_unconfirmed: bool = False
 
 
-#: Map `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).
+#: Transport `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).
 #: cursor 만료는 이유가 아니라 HTTP 409 ``TRANSPORT_PRICE_HISTORY_CURSOR_EXPIRED``다(PinVi는 cursor를 보내지 않는다).
 PriceHistoryUnavailableReason = Literal[
     "disabled",
@@ -309,7 +403,7 @@ class FuelPriceHistoryPoint(_Upstream):
 class FuelPriceHistoryResponse(BaseModel):
     """`GET /transport/fuel-stations/{feature_id}/price-history`.
 
-    ``status=unavailable``은 오류가 아니다 — Map이 추이를 지금 주지 못한다는 뜻이고 ``reason``이 이유다
+    ``status=unavailable``은 오류가 아니다 — Transport가 추이를 지금 주지 못한다는 뜻이고 ``reason``이 이유다
     (`disabled`면 transport가 아직 추이를 내보내지 않는다).
     """
 
@@ -324,7 +418,7 @@ class FuelPriceHistoryResponse(BaseModel):
 
 # ── 주유소 가격 비교·이력 — kor-travel-transport service export 직접 (ADR-086) ──────────────────
 # transport `FuelPriceDistributionExport`·`FuelPriceHistoryExportPage` 투영. 읽는 필드만 두고 나머지는 버린다.
-# 주유소 행의 transport 내부 정수 id(`distribution.station.station_id`)는 싣지 않는다 — 키는 오피넷 uni_id다.
+# 조회 키는 오피넷 uni_id다. Fuel 공개 상세 링크에서만 public_station_key를 쓴다.
 
 FuelProductCode = Literal["B027", "D047", "B034", "K015", "C004"]
 
@@ -424,6 +518,7 @@ class FuelStationPriceDistributionResponse(BaseModel):
 
     station_id: str
     station: FuelStationSummary
+    public_station_key: str | None = Field(default=None, description="Fuel 공개 상세 링크 전용 키")
     #: 계산에 쓴 공개 세대가 24시간을 넘었다(transport ``meta.source_status=stale``).
     stale: bool
     distribution: FuelPriceDistribution
@@ -606,9 +701,160 @@ class RailStationTimetableResponse(BaseModel):
     status: RailTimetableStatus
     #: 최근 수집 결과 ``stored``·``no_data``·``error``·``pending``. ``no_data``는 "제공기관이 시간표를 주지 않음".
     collection_status: str | None = None
-    #: 저장본이 24시간을 넘었다.
+    #: 저장본이 오래됐다. 기준은 transport가 정하고 PinVi는 이 값만 따른다.
     stale: bool
     collected_at: AwareDatetime | None = None
     source_name: str | None = None
+    #: 다음 열차를 계산했다. 최근 수집이 실패했어도 저장본이 쓸 만하면 true다.
     next_departures_available: bool
     groups: list[RailDestinationGroup] = Field(default_factory=list)
+
+
+class FerryDestination(_Upstream):
+    #: 원천 이름의 밑줄("하조_창유")은 띄어쓰기로 바꾼다.
+    port_name: Annotated[str, AfterValidator(lambda name: " ".join(name.replace("_", " ").split()))]
+    #: 원천이 주지 않으면 null이다. 무료라는 뜻이 아니다.
+    fare_krw: int | None
+
+
+FerryForecastStatus = Literal["not_operating", "operating", "unknown"]
+_FERRY_REASON_MAX: Final = 100
+
+
+def _known_forecast(value: Any) -> Any:
+    return value if value in get_args(FerryForecastStatus) else "unknown"
+
+
+def _forecast_reason(value: Any) -> str | None:
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    return text[:_FERRY_REASON_MAX] or None
+
+
+def _time_or_none(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+    try:
+        return handler(value)
+    except ValidationError:
+        return None
+
+
+class FerryDeparture(_Upstream):
+    departure_time: AwareDatetime
+    vessel_name: str | None
+    #: 이름순이다. 들르는 순서가 아니다.
+    destinations: list[FerryDestination]
+    #: 그날 운항예보가 말한 운항 여부. ``unknown``은 모른다는 뜻이고 정상 운항이 아니다. 옛 transport나 모르는 값도 ``unknown``이다.
+    #: 덧붙은 정보라, 값이 이상해도 시간표까지 버리지 않는다.
+    forecast_status: Annotated[FerryForecastStatus, BeforeValidator(_known_forecast)] = "unknown"
+    #: 결항 사유 원문. ``not_operating``일 때만 있고, 원천이 주지 않으면 null이다.
+    forecast_reason: Annotated[str | None, BeforeValidator(_forecast_reason)] = None
+
+    @model_validator(mode="after")
+    def _reason_only_when_cancelled(self) -> FerryDeparture:
+        if self.forecast_status != "not_operating":
+            self.forecast_reason = None
+        return self
+
+
+class FerryTimetableResponse(_Upstream):
+    """`GET /transport/ferry-ports/timetable?port_key=&date=` — 항구 하나의 하루 계획 출발편.
+
+    결항은 그날 아침에 받은 운항예보로만 안다. 실시간이 아니다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.
+    """
+
+    port_key: str
+    service_date: date
+    status: Literal["available", "no_departures", "not_collected"]
+    collected_at: AwareDatetime | None
+    #: 받은 지 오래됐다. 기준은 transport가 정한다.
+    stale: bool
+    source_name: str | None
+    #: 그날의 운항예보를 받은 시각. 예보가 없거나 옛 transport면 null이다.
+    forecast_collected_at: Annotated[AwareDatetime | None, WrapValidator(_time_or_none)] = None
+    departures: list[FerryDeparture]
+
+
+RailRouteStatus = Literal["stored", "not_collected", "no_data", "not_listed", "unlinked"]
+RailNeighborStatus = Literal["known", "list_end", "branched", "sequence_gap", "unverified"]
+
+
+class RailStationPlace(BaseModel):
+    feature_id: str
+    #: 지도를 이 역으로 옮길 자리. 좌표가 없는 장소면 null이다.
+    coord: TransportCoord | None = None
+
+
+class RailStationStop(BaseModel):
+    station_name: str
+    #: transport 철도역 키. 철도역 목록에 없는 역이면 null이다.
+    identity_key: str | None = None
+    #: 이 역의 Map 장소. 없거나 찾지 못했으면 null이고 화면은 이름만 보인다.
+    place: RailStationPlace | None = None
+
+
+class RailStationNeighbor(BaseModel):
+    """노선 순번으로 바로 옆인 역. 확인된 이웃만 담는다 — ``known``은 한 곳, 노선이 실제로 갈라지는 ``branched``는 두 곳
+    이상이고 나머지는 비어 있다."""
+
+    status: RailNeighborStatus
+    stops: list[RailStationStop] = Field(default_factory=list)
+
+
+class RailStationRoute(BaseModel):
+    route_code: str
+    route_name: str | None = None
+    #: 원천 순번이 하나 작은 역. 상행·하행이나 열차가 가는 쪽을 뜻하지 않는다.
+    previous: RailStationNeighbor
+    #: 원천 순번이 하나 큰 역.
+    next: RailStationNeighbor
+
+
+class RailStationAmenityItem(BaseModel):
+    """시설 하나. 값은 원문 그대로이고 없으면 null이다."""
+
+    #: 금융기관명·환승주차장명.
+    facility_name: str | None = None
+    kind: str | None = None
+    #: 지상·지하와 층. 승강기류는 시작 쪽이고 ``end_*``가 끝 쪽이다.
+    ground: str | None = None
+    floor: str | None = None
+    exit_number: str | None = None
+    location: str | None = None
+    end_ground: str | None = None
+    end_floor: str | None = None
+    end_location: str | None = None
+    direction: str | None = None
+    #: 화장실이 개찰구 안(``내부``)인지 밖(``외부``)인지.
+    gate: str | None = None
+    quantity: str | None = None
+    capacity: str | None = None
+    operating_hours: str | None = None
+    fee: str | None = None
+    phone_number: str | None = None
+    #: 기준일의 운행 상태 원문.
+    operation_status: str | None = None
+
+
+class RailStationAmenity(BaseModel):
+    code: str
+    name: str
+    #: ``no_data``는 자료에서 이 역을 찾지 못한 것이다. 시설이 없다는 뜻이 아니다.
+    status: Literal["listed", "no_data", "not_collected"]
+    items: list[RailStationAmenityItem] = Field(default_factory=list)
+    #: 이 역 자료의 기준일 가운데 가장 이른 날.
+    reference_date: date | None = None
+
+
+class RailStationDetailResponse(BaseModel):
+    """`GET /transport/rail-stations/detail?identity_key=` — 도시철도 역(노선 하나)의 앞뒤 역."""
+
+    identity_key: str
+    station_name: str
+    #: ``stored``가 아니면 노선 순서가 없다(``routes=[]``). 이것도 200이다.
+    status: RailRouteStatus
+    #: 저장본이 14일을 넘었다.
+    stale: bool
+    collected_at: AwareDatetime | None = None
+    source_name: str | None = None
+    routes: list[RailStationRoute] = Field(default_factory=list)
+    #: KRIC 편의시설 공개 파일의 시설 종류들. 아직 주지 않는 transport면 비어 있다.
+    amenities: list[RailStationAmenity] = Field(default_factory=list)

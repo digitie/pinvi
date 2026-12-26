@@ -59,6 +59,7 @@ KST 04:45 뒤 하루 한 번 돈다. kill-switch `pinvi_retention_execute_enable
   `location_access_log_purge_anchor`에 남김)
 - `email_queue` 마지막 발송·전달 + 30일 → 삭제(DSR 결과 통지 메일은 그 DSR 동안 보존, 토큰 링크는 발송 직후 제거)
 - `user_consent_events` 다음 이벤트로 끝난 뒤 3년(탈퇴자는 탈퇴 신청 + 3년), `dsr_requests` 종결 + 3년 → 삭제
+- `admin_auth_events`(관리자 로그인·로그아웃) 기록 + 1년 → 삭제. 관리자 작업 기록(`admin_audit_log`)은 지우지 않는다
 - `user_sessions` `revoked_at` + 30일, 또는 폐기 없이 `expires_at` + 30일 → hard delete
 
 자세히는 `docs/data-model.md` §8 보존 정책.
@@ -144,8 +145,8 @@ KST 04:45 뒤 하루 한 번 돈다. kill-switch `pinvi_retention_execute_enable
 - 방법:
   - 전자 파일: `UPDATE ... SET email = NULL` (PII) + `DELETE FROM` (id row)
   - RustFS object: `DELETE` (강제 삭제)
-  - 백업: Manager `run-standalone-backup.sh pinvi 7`(하루 1회, 최근 7개) 순환 — 결정 상한 30일. off-box rsync는 `--delete`가
-    없어 원격 사본이 누적된다(Manager 후속)
+  - 백업: Manager `run-standalone-backup.sh pinvi 7`(하루 1회, 최근 7개) 순환 — 결정 상한 30일. 서버 밖 사본을 두게 되면
+    30일 정리를 함께 정하고 처리방침에 적는다
 
 ### 4.6 정보주체 권리
 
@@ -181,14 +182,15 @@ ADR 필요 — Sprint 6 또는 v2.
 
 ## 6. Admin 접근 통제 (O-6)
 
-`app.users.roles` 4종 (`user` / `admin` / `operator` / `cpo`) — 자세히는
+관리자 전용 계정 `app.admin_accounts`의 권한 3종 (`admin` / `operator` / `cpo`, ADR-089) — 자세히는
 [`lbs-act.md`](./lbs-act.md) + `docs/api/admin.md`.
 
 - 최소 권한 원칙
 - 마스킹 default (`a***@gmail.com`)
 - 사유 입력 후에만 원본 reveal
 - Admin 로그인 2FA (v2 후보)
-- 세션 1시간 (admin 별도) — `PINVI_ADMIN_SESSION_TTL=3600`
+- 관리자 세션 8시간(`pinvi_admin_session`). 일반 사용자 세션과 서로 열지 못한다
+- 관리자 로그인과 로그아웃은 `app.admin_auth_events`에 남긴다. 접속 주소는 hash로만 둔다. 1년 보관한다
 - "로그인 유지"(365일) 미적용 — `admin`/`operator`/`cpo` 역할 계정은 `remember_me`를 보내도 서버가
   일반(7일 미끄럼) 세션으로 발급한다(`docs/api/auth.md` §3.5)
 - IP 화이트리스트 옵션
@@ -269,7 +271,7 @@ ADR 필요 — Sprint 6 또는 v2.
 3. ~~`email_queue` 파기 없음~~ → 30일, 토큰 링크는 발송 직후 제거(재발송 409)
 4. ~~`location_access_log_archive` 파기 없음~~ → 6개월 뒤 파기 + 체인 앵커. **남은 것**: 현행 위치정보법 제16조 제2항
    (2025-10-01 시행본)에 보존 기간 문구가 없다 — 6개월 근거는 변호사 검토
-5. 백업: Manager가 소유(하루 1회 7개 순환 — 30일 이내). **남은 것**: n150 crontab 실측 확인, off-box 사본 30일 정리(Manager)
+5. 백업: Manager가 소유(하루 1회 7개 순환 — 30일 이내). 예약은 2026-12-23에 확인했다. 서버 밖 사본을 두게 되면 30일 정리를 함께 정한다
 6. ~~로그의 이메일·IP 원문~~ → 이메일 `a***@domain`, 접근 기록 IP `/24`·`/48`. 컨테이너 로그는 Manager `x-logging`
    (json-file 50 MB x 5, 2026-11-03부터 — 종전 "회전 없음" 기록은 낡은 정보)으로 크기 순환. **남은 것**: 90일 시간 기준 보장
 7. ~~동의·철회 이력, DSR 기록 보관 기간 미정~~ → 각 3년

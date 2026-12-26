@@ -1,7 +1,7 @@
 /**
  * 지도 viewport → `/features/in-bounds` bbox 파라미터 변환.
  *
- * bbox 포맷은 api-client `featureApi.inBounds` 가 기대하는 `"lng_min,lat_min,lng_max,lat_max"`.
+ * bbox 포맷은 api-client `featureApi.inBounds` 가 기대하는 `"min_lon,min_lat,max_lon,max_lat"`.
  * 백엔드 `BBox` 는 한국 범위(경도 124~132 / 위도 33~43, ADR-018)만 허용하므로, 바다·국경
  * 밖까지 늘어난 viewport 는 한국 범위로 clamp 해서 422 를 피한다.
  */
