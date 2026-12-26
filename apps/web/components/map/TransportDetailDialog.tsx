@@ -745,6 +745,8 @@ function phoneOf(item: TransportItem): string | null {
 
 export interface TransportDetailDialogProps {
   target: TransportDetailTarget | null;
+  /** 닫기에 글자를 적는다(`DetailPanelHeader`). */
+  labeledClose?: boolean;
   onClose: () => void;
 }
 
@@ -757,7 +759,11 @@ export function TransportDetailDialog(...args: Parameters<typeof useTransportDet
   return null;
 }
 
-function useTransportDetailDialogModel({ target, onClose }: TransportDetailDialogProps) {
+function useTransportDetailDialogModel({
+  target,
+  labeledClose,
+  onClose,
+}: TransportDetailDialogProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const key = target ? `${target.layer}:${target.featureId}` : null;
@@ -789,7 +795,17 @@ function useTransportDetailDialogModel({ target, onClose }: TransportDetailDialo
   const item = loaded?.data.item ?? null;
   const address = item ? addressOf(item) : null;
   const phone = item ? phoneOf(item) : null;
-  return { renderBranch: 'render1' as const, address, error, item, loaded, onClose, phone, target };
+  return {
+    renderBranch: 'render1' as const,
+    address,
+    error,
+    item,
+    labeledClose,
+    loaded,
+    onClose,
+    phone,
+    target,
+  };
 }
 function TransportDetailDialogView0() {
   return null;
@@ -830,7 +846,7 @@ function Contact({ address, phone }: Pick<TransportDetailDialogView1Model, 'addr
   );
 }
 function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailDialogView1Model }) {
-  const { address, error, item, loaded, onClose, phone, target } = viewModel;
+  const { address, error, item, labeledClose, loaded, onClose, phone, target } = viewModel;
   const source = loaded && <TransportSource loaded={loaded} />;
   const station = item?.layer === 'fuel_station';
   const steps = useDetailSteps(`${target.layer}:${target.featureId}`);
@@ -842,6 +858,7 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
       loading={!loaded && !error}
       error={error ?? undefined}
       onClose={onClose}
+      labeledClose={labeledClose}
       testId="transport-detail"
       footer={station ? null : source}
     >

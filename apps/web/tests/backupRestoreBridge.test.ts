@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RestoreRejectedError, type RestorePlan } from '@kor-travel/ui/backup-restore-model';
 import type { AdminBackupRestoreRun } from '@pinvi/schemas';
+import { ApiError } from '@pinvi/api-client';
 import { createSyncRestoreBridge, toCommonRestoreRun } from '@/lib/admin/backupRestoreBridge';
 
 const plan: RestorePlan = {
@@ -61,6 +62,13 @@ describe('backupRestoreBridge', () => {
       ['validating', 'done', 'SKIPPED'],
       ['switching', 'running', null],
     ]);
+    // 서버의 문장은 화면에 보이지 않는다. 실패한 단계만 정해 둔 글로 알린다.
+    expect(converted.phases.map((phase) => phase.message)).toEqual([
+      '',
+      '이 단계에서 실패했습니다. 감사 기록에서 까닭을 확인하세요.',
+      '',
+      '',
+    ]);
     expect(converted.staging?.name).toBe(plan.staging);
   });
 
@@ -79,23 +87,33 @@ describe('backupRestoreBridge', () => {
     expect(onFinished).toHaveBeenCalledWith(loaded);
   });
 
-  it('4xx는 실행 전 거절(RestoreRejectedError)로 바꾼다', async () => {
+  it.each([
+    [
+      'RESTORE_PLAN_MISMATCH',
+      409,
+      '계획을 확인한 뒤 백업이나 DB의 상태가 바뀌었습니다. (요청 번호 req-1)',
+    ],
+    ['SOMETHING_NEW', 422, '서버가 복원 요청을 받지 않았습니다. (요청 번호 req-1)'],
+    ['constructor', 400, '서버가 복원 요청을 받지 않았습니다. (요청 번호 req-1)'],
+  ])('4xx(%s)는 정해 둔 글로 실행 전 거절한다', async (code, status, message) => {
     const bridge = createSyncRestoreBridge({
       loadPlan: async () => plan,
       run: async () => {
-        throw { code: 'RESTORE_PLAN_MISMATCH', message: 'changed', status: 409 };
+        throw new ApiError(code, '서버 문장', status, undefined, undefined, 'req-1');
       },
     });
 
     await bridge.loadPlan();
-    await expect(bridge.execute(request)).rejects.toBeInstanceOf(RestoreRejectedError);
+    const error = await bridge.execute(request).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(RestoreRejectedError);
+    expect(error).toMatchObject({ code, message });
   });
 
   it('5xx는 실패 기록으로 남겨 성공으로 표시하지 않는다', async () => {
     const bridge = createSyncRestoreBridge({
       loadPlan: async () => plan,
       run: async () => {
-        throw { code: 'BACKUP_FAILED', message: 'schema-swap failed', status: 503 };
+        throw new ApiError('BACKUP_FAILED', '서버 문장', 503, undefined, undefined, 'req-2');
       },
       now: () => new Date('2026-06-06T00:33:00Z'),
     });
@@ -108,6 +126,7 @@ describe('backupRestoreBridge', () => {
       name: 'preflight',
       status: 'failed',
       code: 'BACKUP_FAILED',
+      message: '복원이 실패했습니다. 감사 기록에서 까닭을 확인하세요. (요청 번호 req-2)',
     });
   });
 

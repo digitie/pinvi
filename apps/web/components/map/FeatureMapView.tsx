@@ -1256,6 +1256,7 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
         featureId={detailFeatureId}
         fallbackTitle={detailPlace?.point?.title}
         weatherForAnyKind
+        labeledClose
         trail={stationTrail}
         onClose={() => {
           viewModel.setDetailPlace(null);
@@ -1266,7 +1267,11 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
       {shelter && !searchingMobility && (
         <MobilityPanel item={shelter} onClose={() => selectShelter(null)} />
       )}
-      <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
+      <TransportDetailDialog
+        target={transport.detail}
+        labeledClose
+        onClose={transport.closeDetail}
+      />
     </>
   );
 }

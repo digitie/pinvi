@@ -16,6 +16,7 @@ import type {
   AdminBackupRestorePlan,
   AdminBackupRestoreRun,
 } from '@pinvi/schemas';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 /** PinVi 단계 → 공용 단계 이름. */
 export const PINVI_RESTORE_PHASE_TO_COMMON: Record<
@@ -27,6 +28,17 @@ export const PINVI_RESTORE_PHASE_TO_COMMON: Record<
   validating: 'validating',
   draining: 'draining',
   switching: 'switching',
+};
+
+/** 화면에 보일 글. 서버가 준 문장은 쓰지 않는다. */
+const PHASE_FAILED_MESSAGE = '이 단계에서 실패했습니다. 감사 기록에서 까닭을 확인하세요.';
+const RUN_FAILED_MESSAGE = '복원이 실패했습니다. 감사 기록에서 까닭을 확인하세요.';
+const REJECTED_FALLBACK = '서버가 복원 요청을 받지 않았습니다.';
+const REJECTED_MESSAGES: Record<string, string> = {
+  RESTORE_PLAN_BLOCKED: '지금은 이 백업으로 복원할 수 없습니다.',
+  RESTORE_PLAN_MISMATCH: '계획을 확인한 뒤 백업이나 DB의 상태가 바뀌었습니다.',
+  RESTORE_CONFIRM_MISMATCH: '확인 문구가 계획의 문구와 다릅니다.',
+  BACKUP_SNAPSHOT_NOT_FOUND: '이 백업을 찾을 수 없습니다.',
 };
 
 export const BACKUP_RECORD_ROLE = 'pinvi_app';
@@ -50,7 +62,7 @@ function toCommonPhase(phase: AdminBackupRestorePhase, at: string): RestorePhase
     started_at: null,
     finished_at: status === 'running' ? null : at,
     code: phase.status === 'skipped' ? 'SKIPPED' : null,
-    message: phase.message ?? '',
+    message: status === 'failed' ? PHASE_FAILED_MESSAGE : '',
   };
 }
 
@@ -115,7 +127,7 @@ export function failedRestoreRun(
   };
 }
 
-type ApiErrorLike = { code: string; message: string; status: number };
+type ApiErrorLike = { code: string; status: number };
 
 function isApiErrorLike(error: unknown): error is ApiErrorLike {
   return (
@@ -167,14 +179,17 @@ export function createSyncRestoreBridge(deps: {
         );
       } catch (error) {
         if (isApiErrorLike(error) && error.status >= 400 && error.status < 500) {
-          throw new RestoreRejectedError(error.code, error.message);
+          const message =
+            (Object.hasOwn(REJECTED_MESSAGES, error.code) && REJECTED_MESSAGES[error.code]) ||
+            REJECTED_FALLBACK;
+          throw new RestoreRejectedError(error.code, adminFixedErrorText(error, message));
         }
         if (isApiErrorLike(error) && error.status >= 500 && plan !== null) {
           return remember(
             failedRestoreRun(
               plan,
               request,
-              { code: error.code, message: error.message },
+              { code: error.code, message: adminFixedErrorText(error, RUN_FAILED_MESSAGE) },
               now().toISOString(),
             ),
           );
