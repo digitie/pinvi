@@ -41,8 +41,7 @@ it('unwraps reads and refreshes, polls only GET and preserves published content'
     fetcher.mock.calls.map(([url, init]) => init.method + ' ' + new URL(url).pathname),
   ).toEqual(
     ['GET', 'GET', 'POST', 'GET'].map(
-      (method) =>
-        method + ' /api/v1/trips/trip/pois/poi/ai-info' + (method === 'POST' ? '/refresh' : ''),
+      (method) => method + ' /trips/trip/pois/poi/ai-info' + (method === 'POST' ? '/refresh' : ''),
     ),
   );
 });
@@ -76,12 +75,12 @@ it('includes the last day and recalculates notices and exhibitions without fetch
 it('reads the direct router when the gateway is absent and hides refresh for viewers', async () => {
   const fetcher = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ detail: 'Not Found' }, { status: 404 }))
+
     .mockResolvedValueOnce(response(cafe, { refreshable: ['menus'] }));
   vi.stubGlobal('fetch', fetcher);
   render(<AiPlaceInfo {...props} canRefresh={false} />);
   expect(await screen.findByText('차')).toBeTruthy();
-  expect(new URL(fetcher.mock.calls[1]?.[0]).pathname).toBe('/trips/trip/pois/poi/ai-info');
+  expect(new URL(fetcher.mock.calls[0]?.[0]).pathname).toBe('/trips/trip/pois/poi/ai-info');
   expect(screen.queryByText('장소 정보 업데이트')).toBeNull();
 });
 
@@ -174,7 +173,7 @@ it('allows a viewer to report each field using the unchanged publication timesta
       true,
     );
     const [url, init] = fetcher.mock.calls.at(-1) ?? [];
-    expect(new URL(url).pathname).toBe('/api/v1/trips/trip/pois/poi/ai-info/report');
+    expect(new URL(url).pathname).toBe('/trips/trip/pois/poi/ai-info/report');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ field, checked_at: cafe.checked_at });
   }

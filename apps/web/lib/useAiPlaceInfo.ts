@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { apiClient, API_BASE_URL } from './api';
+import { apiClient } from './api';
 
 const str = z.string();
 const optional = str.nullish();
@@ -132,11 +132,10 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
   }
   const refresh = useRef<() => void>(() => {});
   useEffect(() => {
-    const directPath =
+    const path =
       '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
-    let path = API_BASE_URL?.endsWith('/api/v1') ? directPath : '/api/v1' + directPath;
     let disposed = false;
-    let connected = false;
+
     let active: AbortController | undefined;
     let timer: number | undefined;
     let updating = false;
@@ -158,25 +157,10 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
             schema,
             signal: controller.signal,
           });
-        // The standalone FastAPI router is mounted directly, without the gateway prefix.
-        const next = await request().catch((error: unknown) => {
-          if (
-            !post &&
-            !connected &&
-            path !== directPath &&
-            !controller.signal.aborted &&
-            error instanceof Error &&
-            'status' in error &&
-            error.status === 404
-          ) {
-            path = directPath;
-            return request();
-          }
-          throw error;
-        });
+        const next = await request();
         if (disposed) return;
         if (controller.signal.aborted) return;
-        connected = true;
+
         reportPath.current = path;
         setResult((prev) =>
           next.refreshing && !next.data && prev?.data ? { ...next, data: prev.data } : next,
