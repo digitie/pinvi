@@ -48,6 +48,25 @@ def freshness(dataset: str, *, stale: bool = False, served_from: str = "valkey")
     }
 
 
+def delay(dataset: str | None = None) -> dict[str, Any]:
+    """위치별 지연(weather #435). 값이 없으면 받은 시각을 몰라 `unknown`이다."""
+    if dataset is None:
+        return {"status": "unknown", "sources": []}
+    return {
+        "status": "ok",
+        "sources": [
+            {
+                "provider": "python-kma-api",
+                "dataset_key": dataset,
+                "collected_at": "2026-12-02T09:00:00+09:00",
+                "data_revision_at": "2026-12-02T09:00:00+09:00",
+                "max_age_seconds": 10800,
+                "status": "ok",
+            }
+        ],
+    }
+
+
 def location_freshness() -> dict[str, Any]:
     out = freshness("locations")
     out["source_status"] = None
@@ -121,6 +140,7 @@ def service_marker(
         "name": "서울 중구",
         "coord": None if lon is None or lat is None else {"lon": lon, "lat": lat},
         "observations": observations or [],
+        "delay": delay("current" if observations else None),
     }
 
 
@@ -148,6 +168,7 @@ def current_section(
         "source": source(location_id) if ok else None,
         "freshness": freshness("current") if status != "not_loaded" else None,
         "observations": (observations or []) if ok else [],
+        "delay": delay("current" if ok and observations else None),
     }
 
 
@@ -182,6 +203,7 @@ def forecast_section(
         "source": source(location_id) if ok else None,
         "freshness": freshness(f"forecast_{style}") if status != "not_loaded" else None,
         "groups": (groups or []) if ok else [],
+        "delay": delay("forecasts" if ok and groups else None),
     }
 
 
@@ -224,6 +246,7 @@ def daily_section(
         "source": source(location_id) if ok else None,
         "freshness": freshness("daily_summaries") if status != "not_loaded" else None,
         "slots": (slots or []) if ok else [],
+        "delay": delay("daily_summaries" if ok and slots else None),
     }
 
 
