@@ -490,7 +490,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
           }}
         >
           <DialogContent
-            className="max-w-3xl sm:scroll-pb-36"
+            className="max-w-3xl sm:scroll-pb-44"
             data-testid="admin-poi-operation-dialog"
           >
             <DialogHeader className="flex-row items-start justify-between gap-3">

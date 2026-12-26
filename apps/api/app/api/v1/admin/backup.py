@@ -6,13 +6,13 @@
 
 from __future__ import annotations
 
-import logging
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.core.deps import DbSession
+from app.core.logging import get_logger
 from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.schemas.admin import (
@@ -45,7 +45,7 @@ from app.services.backup_service import (
     sanitize_backup_message,
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 router = APIRouter(prefix="/admin/backup", tags=["admin"])
 
 
@@ -294,7 +294,7 @@ async def restore_backup_hotswap_endpoint(
     except BackupServiceError as exc:
         message = sanitize_backup_message(str(exc))
         # 화면은 요청 번호만 보인다. 까닭은 그 번호로 로그에서 찾는다.
-        logger.warning("복원 실패 code=%s message=%s", exc.code, message)
+        logger.warning("backup.restore_failed", error_code=exc.code, reason=message)
         await append_admin_audit(
             db,
             actor_user_id=admin.admin_id,

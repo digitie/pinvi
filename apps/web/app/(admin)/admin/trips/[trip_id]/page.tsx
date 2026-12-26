@@ -1054,7 +1054,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
           }}
         >
           <DialogContent
-            className="max-w-3xl sm:scroll-pb-36"
+            className="max-w-3xl sm:scroll-pb-44"
             data-testid="admin-trip-operation-dialog"
           >
             <DialogHeader className="flex-row items-start justify-between gap-3">
