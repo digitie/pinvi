@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from './fixtures';
 import { adminPath, mockAdminSession } from './admin-session';
+import { expectControlsInside } from './controls-inside';
 
 const adminUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -158,6 +159,10 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
     '9/5',
   );
 
+  await expectControlsInside(
+    page,
+    page.locator('form').filter({ has: page.getByTestId('admin-abuse-create') }),
+  );
   await page.getByTestId('admin-abuse-filter').selectOption('auth_low');
   await expect
     .poll(() =>

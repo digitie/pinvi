@@ -833,7 +833,7 @@ function ReviewDialogView0({ viewModel }: { viewModel: ReviewDialogView0Model })
         initialFocus={reasonRef}
         finalFocus={returnFocusRef}
       >
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>
               {request.name}{' '}

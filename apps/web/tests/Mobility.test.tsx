@@ -278,6 +278,8 @@ it('졸음쉼터의 지도 이동과 닫기를 주유소 상세와 같은 영역
   expect(screen.getByText('주차 0면 · 화장실 없음')).toBeTruthy();
   expect(screen.getByText('길찾기')).toBeTruthy();
   expect(screen.queryByText('주소 공유')).toBeNull();
+  // 둘러보기 지도의 상세는 닫기에 글자를 적는다.
+  expect(screen.getByRole('button', { name: '닫기' })).toHaveTextContent('닫기');
   fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(close).toHaveBeenCalledOnce();
 });

@@ -507,7 +507,7 @@ function AdminFilesPageSection0_1({ viewModel }: { viewModel: AdminFilesPageView
         initialFocus={deleteReasonRef}
         finalFocus={deleteTriggerRef}
       >
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>파일을 삭제할까요?</DialogTitle>
             <DialogDescription className="mt-1">

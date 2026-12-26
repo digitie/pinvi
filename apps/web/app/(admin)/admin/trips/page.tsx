@@ -263,7 +263,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <DialogContent className="max-w-3xl" data-testid="admin-trip-create-dialog">
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>여행계획 생성</DialogTitle>
             <DialogDescription className="mt-1">소유자와 기본 정보를 지정합니다.</DialogDescription>

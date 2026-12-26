@@ -9,6 +9,7 @@ import type {
   AdminTripSummary,
   AdminUserSummary,
 } from '@pinvi/schemas';
+import { expectControlsInside, expectNotCovered } from './controls-inside';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -483,9 +484,9 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
         { value: 'delete', label: '함께 삭제', allowed: true, reason: null },
         {
           value: 'orphan',
-          label: 'orphan으로 유지',
+          label: '연결 없이 남기기',
           allowed: false,
-          reason: 'POI와 날짜 첨부는 day FK가 필수입니다.',
+          reason: '장소와 파일은 날짜에 속해야 합니다.',
         },
       ],
     },
@@ -536,6 +537,17 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   await page.route(
     (url) => adminPath(url) === `/admin/trips/${tripId}/days/1/move`,
     async (route) => {
+      if (moveBody === null) {
+        moveBody = {};
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'CONFLICT', message: '시험 실패', request_id: 'req-move' },
+          }),
+        });
+        return;
+      }
       moveBody = route.request().postDataJSON() as Record<string, unknown>;
       currentTrip = {
         ...currentTrip,
@@ -565,7 +577,33 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   await page.goto(`/admin/trips/${tripId}`);
   await page.getByTestId('admin-day-move-open').click();
   await expect(page.getByTestId('admin-trip-operation-dialog')).toBeVisible();
-  await expect(page.getByTestId('admin-trip-operation-dialog')).toContainText('orphan');
+  await expect(page.getByTestId('admin-operation-impact')).toContainText(
+    '장소와 파일은 날짜에 속해야 합니다.',
+  );
+  await expect(page.getByTestId('admin-operation-impact')).not.toContainText(/[a-z]{3,}/);
+  // 닫기는 제목 오른쪽에 있다.
+  const operationDialog = page.getByTestId('admin-trip-operation-dialog');
+  const title = await operationDialog.locator('[data-slot="dialog-title"]').boundingBox();
+  const close = await operationDialog.getByRole('button', { name: '닫기' }).boundingBox();
+  expect(close!.x).toBeGreaterThan(title!.x + title!.width);
+  expect(close!.y).toBeLessThan(title!.y + title!.height);
+  // 좁은 화면에서도 입력 칸이 창 밖으로 잘리지 않는다.
+  await expectControlsInside(page, operationDialog);
+  // 내용이 길어도 실행 단추는 스크롤하지 않고 온전히 보인다.
+  await page.setViewportSize({ width: 1440, height: 640 });
+  const confirm = operationDialog.locator('[data-slot="dialog-footer"] button').last();
+  await expect
+    .poll(() => operationDialog.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(0);
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      operationDialog.evaluate((el) => {
+        const footer = el.querySelector('[data-slot="dialog-footer"]')!;
+        return Math.abs(el.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom);
+      }),
+    )
+    .toBeLessThanOrEqual(1.5);
 
   await page.getByTestId('admin-operation-target-search').fill('부산');
   await page.getByTestId('admin-operation-target-trip').selectOption(tripId);
@@ -573,8 +611,13 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   await page.getByTestId('admin-operation-move-policy').selectOption('move');
   await page.getByTestId('admin-trip-operation-reason').fill('일정 통합');
   await page.getByTestId('admin-trip-operation-confirm').click();
+  // 실패도 내용을 내리지 않고 단추 바로 위에서 보인다.
+  await expect(page.getByTestId('admin-trip-operation-error')).toContainText('req-move');
+  await expectNotCovered(page.getByTestId('admin-trip-operation-error'));
+  await page.getByTestId('admin-trip-operation-confirm').click();
 
-  await expect(page.getByTestId('admin-trip-operation-result')).toContainText('move 완료');
+  await expect(page.getByTestId('admin-trip-operation-result')).toContainText('이동 완료');
+  await expectNotCovered(page.getByTestId('admin-trip-operation-result'));
   await expect(page.getByTestId('admin-trip-audit-list')).toContainText('trip_day.move');
   expect(moveBody).toMatchObject({
     target_trip_id: tripId,

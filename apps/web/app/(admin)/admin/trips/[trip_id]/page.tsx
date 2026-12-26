@@ -3,6 +3,10 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { BasemapPicker, useMapBasemap, type BasemapLayer } from '@kor-travel/ui/map-engine';
+import {
+  OperationDialogFooter,
+  OperationImpactPanel,
+} from '@/components/admin/OperationImpactPanel';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -95,11 +99,6 @@ const formatBytes = (bytes: number) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
-
-const formatAffected = (affected: Record<string, number>) =>
-  Object.entries(affected)
-    .map(([key, value]) => `${key} ${value}`)
-    .join(' / ');
 
 const attachmentScopeLabel: Record<AttachmentLibraryItem['target_scope'], string> = {
   trip: '여행',
@@ -445,7 +444,7 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
       }}
     >
       <DialogContent className="max-w-5xl" data-testid="admin-trip-poi-dialog">
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>{title}</DialogTitle>
             <p className="mt-1 font-mono text-xs text-muted">{poi.attachment_id}</p>
@@ -603,48 +602,6 @@ function OperationConfirmButton({
     >
       {acting ? (deleting ? '삭제 중…' : '처리 중…') : deleting ? '삭제' : '실행'}
     </Button>
-  );
-}
-
-function OperationImpactPanel({ impact }: { impact: AdminOperationImpact | null }) {
-  if (!impact) {
-    return <p className="text-sm text-muted">영향도를 불러오는 중…</p>;
-  }
-
-  return (
-    <div className="space-y-3 rounded-sm border border-hairline bg-surface-soft p-3 text-sm">
-      <div>
-        <p className="text-xs text-muted">영향도</p>
-        <p className="mt-1 text-ink">
-          {Object.entries(impact.counts)
-            .map(([key, value]) => `${key} ${value}`)
-            .join(' / ') || '하위 항목 없음'}
-        </p>
-      </div>
-      {Object.entries(impact.policy_options).map(([key, options]) => (
-        <div key={key}>
-          <p className="font-mono text-xs text-muted">{key}</p>
-          <div className="mt-1 grid gap-1">
-            {options.map((option) => (
-              <p
-                key={`${key}-${option.value}`}
-                className={option.allowed ? 'text-ink' : 'text-muted'}
-              >
-                {option.allowed ? '허용' : '불가'} · {option.label}
-                {option.reason ? ` · ${option.reason}` : ''}
-              </p>
-            ))}
-          </div>
-        </div>
-      ))}
-      {impact.warnings.length > 0 && (
-        <div className="text-xs text-muted">
-          {impact.warnings.map((warning) => (
-            <p key={warning}>{warning}</p>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -981,6 +938,8 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
     acting,
     onOperationSave,
     operationConfirmDisabled,
+    operationError,
+    operationResult,
     operationMode,
     selectedPoi,
     setSelectedPoi,
@@ -1094,8 +1053,11 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
             if (!open) setShowOperationDialog(false);
           }}
         >
-          <DialogContent className="max-w-3xl" data-testid="admin-trip-operation-dialog">
-            <DialogHeader>
+          <DialogContent
+            className="max-w-3xl sm:scroll-pb-44"
+            data-testid="admin-trip-operation-dialog"
+          >
+            <DialogHeader className="flex-row items-start justify-between gap-3">
               <div className="min-w-0">
                 <DialogTitle>{TRIP_OPERATION_LABELS[operationMode]}</DialogTitle>
                 <p className="mt-1 font-mono text-xs text-muted">{trip.trip_id}</p>
@@ -1113,7 +1075,11 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
 
             <TripOperationPanel viewModel={viewModel} />
 
-            <DialogFooter>
+            <OperationDialogFooter
+              error={operationError}
+              result={operationResult}
+              testId="admin-trip-operation"
+            >
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>
@@ -1123,7 +1089,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
                 acting={acting}
                 onConfirm={onOperationSave}
               />
-            </DialogFooter>
+            </OperationDialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -1366,7 +1332,7 @@ function TripOperationTarget({ viewModel }: { viewModel: AdminTripDetailPageView
           />
         </span>
       </label>
-      <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_8rem]">
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_8rem]">
         <label className="space-y-1 text-sm">
           <span className="block text-xs text-muted">대상 여행</span>
           <select
@@ -1428,12 +1394,10 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
     operationReason,
     setOperationReason,
     operationImpact,
-    operationError,
-    operationResult,
   } = viewModel;
   return (
     <div className="p-4">
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="space-y-1 text-sm">
           <span className="block text-xs text-muted">작업</span>
           <select
@@ -1565,23 +1529,6 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
       <div className="mt-4">
         <OperationImpactPanel impact={operationImpact} />
       </div>
-
-      {operationError && (
-        <p
-          className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-trip-operation-error"
-        >
-          <ErrorText>{operationError}</ErrorText>
-        </p>
-      )}
-      {operationResult && (
-        <p
-          className="mt-4 rounded-sm bg-success-bg p-3 text-sm text-success-text"
-          data-testid="admin-trip-operation-result"
-        >
-          {operationResult.action} 완료 · {formatAffected(operationResult.affected)}
-        </p>
-      )}
     </div>
   );
 }

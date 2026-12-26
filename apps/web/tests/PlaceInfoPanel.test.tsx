@@ -143,6 +143,14 @@ function renderPanel(onClose = vi.fn(), item = poi) {
 }
 
 describe('PlaceInfoPanel', () => {
+  it('여행의 장소 상세는 닫기를 글자 없이 그린다', () => {
+    api.placeDetails.mockResolvedValue(details());
+    renderPanel();
+    const close = screen.getByRole('button', { name: '장소 정보 닫기' });
+    expect(close.textContent).toBe('');
+    expect(close.querySelector('svg')).not.toBeNull();
+  });
+
   const INTRO_IMAGE = 'https://tong.visitkorea.or.kr/cms/resource/a.jpg';
   function hahoeIntro(overview: string | null) {
     return {

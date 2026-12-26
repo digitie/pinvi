@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@pinvi/api-client';
 import type { NoticePlan } from '@pinvi/schemas';
+import AdminAbusePage from '@/app/(admin)/admin/abuse/page';
 import AdminFilesPage from '@/app/(admin)/admin/files/page';
 import AdminPoisPage from '@/app/(admin)/admin/pois/page';
 import AdminProviderSyncPage from '@/app/(admin)/admin/provider-sync/page';
@@ -40,6 +41,7 @@ const api = vi.hoisted(() => ({
   getFileSettings: vi.fn(),
   listProviderSync: vi.fn(),
   listProviderImportJobs: vi.fn(),
+  getRateLimitAbuseSummary: vi.fn(),
 }));
 vi.mock('@pinvi/api-client', async (original) => ({
   ...(await original<typeof import('@pinvi/api-client')>()),
@@ -107,6 +109,22 @@ it.each([
   fireEvent.click(screen.getByTestId(`${field}-submit`));
   await waitFor(() => expect(screen.getByText('req-7')).toBeInTheDocument());
   expect(screen.queryByText('검색 결과 없음')).toBeNull();
+});
+
+it('어뷰징 화면은 조회 하나가 실패하면 한 번만 알리고 빈 목록을 보이지 않는다', async () => {
+  api.getRateLimitAbuseSummary.mockRejectedValue(failure);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <AdminAbusePage />
+    </QueryClientProvider>,
+  );
+  await waitFor(() =>
+    expect(screen.getAllByText(/요청 제한 정보를 불러오지 못했습니다/)).toHaveLength(1),
+  );
+  expect(screen.getAllByRole('button', { name: '다시 시도' })).toHaveLength(1);
+  expect(screen.queryByText('예외가 없습니다.')).toBeNull();
+  expect(screen.queryByRole('heading', { name: '의심 신호' })).toBeNull();
 });
 
 const agreed = {

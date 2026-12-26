@@ -14,6 +14,8 @@ type InBoundsParams = {
 };
 
 const h = vi.hoisted(() => ({
+  /** 상세 부품이 마지막으로 받은 `labeledClose`. */
+  labeledClose: {} as Record<string, boolean | undefined>,
   map: null as unknown,
   onMoveEnd: null as ((event: unknown) => void) | null,
   requests: [] as InBoundsParams[],
@@ -177,9 +179,17 @@ vi.mock('@/components/map/TransportMarkers', () => ({
   ),
   TransportMarkerLegend: () => null,
 }));
-vi.mock('@/components/map/TransportDetailDialog', () => ({ TransportDetailDialog: () => null }));
+vi.mock('@/components/map/TransportDetailDialog', () => ({
+  TransportDetailDialog: (props: { labeledClose?: boolean }) => {
+    h.labeledClose.TransportDetailDialog = props.labeledClose;
+    return null;
+  },
+}));
 vi.mock('@/components/map/FeatureDetailModalController', () => ({
-  FeatureDetailModalController: () => null,
+  FeatureDetailModalController: (props: { labeledClose?: boolean }) => {
+    h.labeledClose.FeatureDetailModalController = props.labeledClose;
+    return null;
+  },
 }));
 vi.mock('@/components/map/MyLocationControl', () => ({
   useMyLocationControl: () => ({
@@ -809,5 +819,13 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     expect(marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(link);
     expect(document.activeElement).toBe(target);
+  });
+
+  it('여행 지도는 장소와 교통 상세의 닫기를 글자 없이 둔다', async () => {
+    await renderSettled();
+    expect(h.labeledClose).toEqual({
+      FeatureDetailModalController: undefined,
+      TransportDetailDialog: undefined,
+    });
   });
 });

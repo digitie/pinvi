@@ -115,6 +115,7 @@ export function DetailPanelHeader({
   subtitle,
   action,
   closeLabel = '닫기',
+  labeledClose = false,
   testId,
   children,
 }: {
@@ -124,6 +125,8 @@ export function DetailPanelHeader({
   subtitle?: ReactNode;
   action?: ReactNode;
   closeLabel?: string;
+  /** X 옆에 "닫기"를 적는다. 둘러보기 지도의 상세에서만 켠다. */
+  labeledClose?: boolean;
   testId: string;
   children?: ReactNode;
 }) {
@@ -160,11 +163,17 @@ export function DetailPanelHeader({
           </div>
           <DetailSheetClose
             onClick={steps.onCloseClick}
-            className="focus-ring -mr-2 rounded-sm text-ink hover:bg-surface-soft"
+            labeled={labeledClose}
+            className={
+              labeledClose
+                ? undefined
+                : 'focus-ring -mr-2 rounded-sm text-ink hover:bg-surface-soft'
+            }
             aria-label={closeLabel}
             data-testid={`${testId}-close`}
           >
-            <X aria-hidden="true" />
+            {/* 비우면 공용이 X와 글자를 그린다. */}
+            {labeledClose ? undefined : <X aria-hidden="true" />}
           </DetailSheetClose>
         </div>
         {children}
@@ -206,6 +215,7 @@ interface MapDetailContentProps {
   loading?: boolean;
   error?: ReactNode;
   footer?: ReactNode;
+  labeledClose?: boolean;
   testId?: string;
   children?: ReactNode;
 }
@@ -236,6 +246,7 @@ export function MapDetailContent({
   loading,
   error,
   footer,
+  labeledClose,
   testId = 'feature-detail-modal',
   children,
 }: MapDetailContentProps) {
@@ -247,6 +258,7 @@ export function MapDetailContent({
         titleMark={titleMark}
         subtitle={subtitle}
         action={headerAction}
+        labeledClose={labeledClose}
         testId={testId}
       />
       <DetailPanelBody steps={steps} testId={`${testId}-scroll`}>

@@ -23,6 +23,7 @@ export function MobilityPanel({ item, onClose }: { item: MobilityDetail; onClose
       steps={useDetailSteps(item.id)}
       title={item.name}
       onClose={onClose}
+      labeledClose
       testId="mobility-detail"
     >
       <MobilityDetailContent item={item} />

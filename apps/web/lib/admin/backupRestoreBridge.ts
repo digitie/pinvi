@@ -16,6 +16,7 @@ import type {
   AdminBackupRestorePlan,
   AdminBackupRestoreRun,
 } from '@pinvi/schemas';
+import { adminFixedErrorText } from '@/lib/errorText';
 
 /** PinVi 단계 → 공용 단계 이름. */
 export const PINVI_RESTORE_PHASE_TO_COMMON: Record<
@@ -28,6 +29,23 @@ export const PINVI_RESTORE_PHASE_TO_COMMON: Record<
   draining: 'draining',
   switching: 'switching',
 };
+
+/** 화면에 보일 글. 서버가 준 문장은 쓰지 않는다. */
+const PHASE_FAILED_MESSAGE = '이 단계에서 실패했습니다.';
+const RUN_FAILED_MESSAGE = '복원이 실패했습니다. 요청 번호로 서버 로그를 확인하세요.';
+const REJECTED_MESSAGE = '서버가 복원 요청을 받지 않았습니다.';
+const MESSAGES: Record<string, string> = {
+  API_RESTORE_FORBIDDEN: '이 환경에서는 화면으로 복원할 수 없습니다.',
+  BACKUP_SNAPSHOT_UNVERIFIED: '검증되지 않은 백업이라 복원할 수 없습니다.',
+  BACKUP_SNAPSHOT_NOT_FOUND: '이 백업을 찾을 수 없습니다.',
+  RESTORE_PLAN_MISMATCH: '계획이 만료됐거나, 백업이나 설정이 바뀌었습니다.',
+  RESTORE_CONFIRM_MISMATCH: '확인 문구가 계획의 문구와 다릅니다.',
+};
+
+function restoreErrorText(error: ApiErrorLike, fallback: string): string {
+  const message = Object.hasOwn(MESSAGES, error.code) ? MESSAGES[error.code] : undefined;
+  return adminFixedErrorText(error, message ?? fallback);
+}
 
 export const BACKUP_RECORD_ROLE = 'pinvi_app';
 
@@ -50,7 +68,7 @@ function toCommonPhase(phase: AdminBackupRestorePhase, at: string): RestorePhase
     started_at: null,
     finished_at: status === 'running' ? null : at,
     code: phase.status === 'skipped' ? 'SKIPPED' : null,
-    message: phase.message ?? '',
+    message: status === 'failed' ? PHASE_FAILED_MESSAGE : '',
   };
 }
 
@@ -115,7 +133,7 @@ export function failedRestoreRun(
   };
 }
 
-type ApiErrorLike = { code: string; message: string; status: number };
+type ApiErrorLike = { code: string; status: number };
 
 function isApiErrorLike(error: unknown): error is ApiErrorLike {
   return (
@@ -167,14 +185,14 @@ export function createSyncRestoreBridge(deps: {
         );
       } catch (error) {
         if (isApiErrorLike(error) && error.status >= 400 && error.status < 500) {
-          throw new RestoreRejectedError(error.code, error.message);
+          throw new RestoreRejectedError(error.code, restoreErrorText(error, REJECTED_MESSAGE));
         }
         if (isApiErrorLike(error) && error.status >= 500 && plan !== null) {
           return remember(
             failedRestoreRun(
               plan,
               request,
-              { code: error.code, message: error.message },
+              { code: error.code, message: restoreErrorText(error, RUN_FAILED_MESSAGE) },
               now().toISOString(),
             ),
           );

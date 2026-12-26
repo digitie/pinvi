@@ -368,6 +368,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
     suspiciousColumns,
     suspiciousSort,
   } = viewModel;
+  const hasLists = summary !== null || !summaryQuery.isError;
   return (
     <AdminPage
       title="어뷰징"
@@ -429,29 +430,38 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
 
       <AdminAbusePageSection0_1 viewModel={viewModel} />
 
-      <Section title="의심 신호">
-        <AdminTable
-          columns={suspiciousColumns}
-          serverSort={suspiciousSort.serverSort}
-          rows={summary?.suspicious ?? []}
-          {...tableLoad(summaryQuery, '의심 신호를 불러오지 못했습니다')}
-          rowKey={(row) => `${row.signal}:${row.bucket.bucket_hash_prefix}`}
-          rowTestId={(row) => `admin-abuse-suspicious-${row.signal}`}
-          empty="의심 신호가 없습니다."
-        />
-      </Section>
+      {/* 세 표는 조회 하나를 나눠 쓴다. 실패는 위의 제한 단위에서 한 번만 알린다. */}
+      {hasLists && (
+        <>
+          <Section title="의심 신호">
+            <AdminTable
+              columns={suspiciousColumns}
+              serverSort={suspiciousSort.serverSort}
+              rows={summary?.suspicious ?? []}
+              received
+              loading={summaryQuery.isLoading}
+              updating={summaryQuery.isPlaceholderData}
+              rowKey={(row) => `${row.signal}:${row.bucket.bucket_hash_prefix}`}
+              rowTestId={(row) => `admin-abuse-suspicious-${row.signal}`}
+              empty="의심 신호가 없습니다."
+            />
+          </Section>
 
-      <Section title="예외">
-        <AdminTable
-          columns={overrideColumns}
-          serverSort={overrideSort.serverSort}
-          rows={summary?.overrides ?? []}
-          {...tableLoad(summaryQuery, '예외 목록을 불러오지 못했습니다')}
-          rowKey={(row) => row.override_id}
-          rowTestId={(row) => `admin-abuse-override-${row.override_id}`}
-          empty="예외가 없습니다."
-        />
-      </Section>
+          <Section title="예외">
+            <AdminTable
+              columns={overrideColumns}
+              serverSort={overrideSort.serverSort}
+              rows={summary?.overrides ?? []}
+              received
+              loading={summaryQuery.isLoading}
+              updating={summaryQuery.isPlaceholderData}
+              rowKey={(row) => row.override_id}
+              rowTestId={(row) => `admin-abuse-override-${row.override_id}`}
+              empty="예외가 없습니다."
+            />
+          </Section>
+        </>
+      )}
     </AdminPage>
   );
 }
@@ -483,7 +493,7 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
   } = viewModel;
   return (
     <Section title="예외 추가">
-      <form className="grid gap-3 lg:grid-cols-6" onSubmit={submitOverride}>
+      <form className="grid grid-cols-1 gap-3 lg:grid-cols-6" onSubmit={submitOverride}>
         <select
           value={limitName}
           onChange={(event) => onLimitNameChange(event.target.value)}
@@ -632,7 +642,7 @@ function AdminAbusePageSection0_1({ viewModel }: { viewModel: AdminAbusePageView
         columns={bucketColumns}
         serverSort={bucketSort.serverSort}
         rows={summary?.buckets ?? []}
-        {...tableLoad(summaryQuery, '제한 단위를 불러오지 못했습니다')}
+        {...tableLoad(summaryQuery, '요청 제한 정보를 불러오지 못했습니다')}
         rowKey={(row) => `${row.limit_name}:${row.bucket_hash_prefix}`}
         rowTestId={(row) => `admin-abuse-bucket-${row.limit_name}-${row.bucket_hash_prefix}`}
         empty="제한 단위가 없습니다."

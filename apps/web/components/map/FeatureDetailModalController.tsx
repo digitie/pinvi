@@ -26,6 +26,8 @@ export interface FeatureDetailModalControllerProps {
   fallbackTitle?: string;
   /** 장소(place)가 아닌 종류도 날씨를 보인다. */
   weatherForAnyKind?: boolean;
+  /** 닫기에 글자를 적는다(`DetailPanelHeader`). */
+  labeledClose?: boolean;
   /** 옆 역으로 옮겨 간 길(`useStationTrail(featureId)`). */
   trail: StationTrail;
   onClose: () => void;
@@ -37,6 +39,7 @@ export function FeatureDetailModalController({
   featureId: rootId,
   fallbackTitle,
   weatherForAnyKind = false,
+  labeledClose,
   trail,
   onClose,
 }: FeatureDetailModalControllerProps) {
@@ -50,6 +53,7 @@ export function FeatureDetailModalController({
         featureId={featureId}
         fallbackTitle={trail.current?.name ?? fallbackTitle}
         weatherForAnyKind={weatherForAnyKind}
+        labeledClose={labeledClose}
         steps={steps}
         trail={trail}
       />
@@ -62,9 +66,13 @@ export function FeatureDetailContent({
   featureId,
   fallbackTitle,
   weatherForAnyKind = false,
+  labeledClose,
   steps,
   trail,
-}: Pick<FeatureDetailModalControllerProps, 'fallbackTitle' | 'weatherForAnyKind'> & {
+}: Pick<
+  FeatureDetailModalControllerProps,
+  'fallbackTitle' | 'weatherForAnyKind' | 'labeledClose'
+> & {
   featureId: string;
   steps: DetailSteps;
   trail: StationTrail;
@@ -93,6 +101,7 @@ export function FeatureDetailContent({
       }
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
+      labeledClose={labeledClose}
     >
       <LandslideNotice card={card} className="mb-3" />
       {card && (
