@@ -491,7 +491,10 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
             if (!open) setShowOperationDialog(false);
           }}
         >
-          <DialogContent className="max-w-3xl" data-testid="admin-poi-operation-dialog">
+          <DialogContent
+            className="max-w-3xl sm:scroll-pb-20"
+            data-testid="admin-poi-operation-dialog"
+          >
             <DialogHeader className="flex-row items-start justify-between gap-3">
               <div className="min-w-0">
                 <DialogTitle>{POI_OPERATION_LABELS[operationMode]}</DialogTitle>
@@ -651,7 +654,8 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
               )}
             </div>
 
-            <DialogFooter>
+            {/* 내용이 길어도 단추가 늘 보이게 창 아래에 붙인다. */}
+            <DialogFooter className="sm:sticky sm:-bottom-4">
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>

@@ -9,6 +9,7 @@ import type {
   AdminTripSummary,
   AdminUserSummary,
 } from '@pinvi/schemas';
+import { expectControlsInside } from './controls-inside';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -576,12 +577,22 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   expect(close!.x).toBeGreaterThan(title!.x + title!.width);
   expect(close!.y).toBeLessThan(title!.y + title!.height);
   // 좁은 화면에서도 입력 칸이 창 밖으로 잘리지 않는다.
-  const viewport = page.viewportSize()!;
-  await page.setViewportSize({ width: 320, height: 640 });
+  await expectControlsInside(page, operationDialog);
+  // 내용이 길어도 실행 단추는 스크롤하지 않고 온전히 보인다.
+  await page.setViewportSize({ width: 1440, height: 640 });
+  const confirm = operationDialog.locator('[data-slot="dialog-footer"] button').last();
   await expect
-    .poll(() => operationDialog.evaluate((el) => el.scrollWidth - el.clientWidth))
-    .toBeLessThanOrEqual(0);
-  await page.setViewportSize(viewport);
+    .poll(() => operationDialog.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(0);
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      operationDialog.evaluate((el) => {
+        const footer = el.querySelector('[data-slot="dialog-footer"]')!;
+        return Math.abs(el.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom);
+      }),
+    )
+    .toBeLessThanOrEqual(1.5);
 
   await page.getByTestId('admin-operation-target-search').fill('부산');
   await page.getByTestId('admin-operation-target-trip').selectOption(tripId);
