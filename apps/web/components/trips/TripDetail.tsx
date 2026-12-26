@@ -2159,8 +2159,15 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
   const { selectedPoi, mapPoints, tripId, stationTrail } = viewModel;
   if (!selectedPoi) return null;
   const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
+  const day = viewModel.view.days.find((item) =>
+    item.pois.some((poi) => poi.poi_id === selectedPoi.poi_id),
+  );
   return (
     <PlaceInfoPanel
+      canRefreshAi={viewModel.canEdit}
+      visitDate={
+        day && (day.effective_date ?? day.date ?? plannedDateForDay(viewModel.view, day.day_index))
+      }
       tripId={tripId}
       poi={selectedPoi}
       coord={
@@ -2173,9 +2180,6 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
       onClose={viewModel.closePoiDetail}
       closeDirect={viewModel.listOrigin != null}
       onShowInPlan={() => {
-        const day = viewModel.view.days.find((item) =>
-          item.pois.some((poi) => poi.poi_id === selectedPoi.poi_id),
-        );
         if (day) viewModel.showInPlan(selectedPoi.poi_id, day.day_index);
       }}
     />

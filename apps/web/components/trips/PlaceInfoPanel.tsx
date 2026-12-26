@@ -1,5 +1,6 @@
 'use client';
 
+import { AiPlaceInfo } from './AiPlaceInfo';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
@@ -524,6 +525,8 @@ export interface PlaceInfoPanelProps {
   tripId: string;
   poi: TripViewPoi;
   coord: { lon: number; lat: number } | null;
+  visitDate?: string | null;
+  canRefreshAi?: boolean;
   /** 일정에서의 자리 — "2일차 3번째". */
   visit?: { day: number; stop: number } | null;
   /** 옆 역으로 옮겨 간 길(`useStationTrail(poi_id)`). */
@@ -570,6 +573,8 @@ function PlaceInfoContent({
   poi,
   coord,
   visit,
+  visitDate,
+  canRefreshAi,
   steps,
   trail,
   onShowInPlan,
@@ -650,6 +655,15 @@ function PlaceInfoContent({
           {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
         </div>
         <IntroductionSections card={card} details={details} />
+        <AiPlaceInfo
+          key={tripId}
+          tripId={tripId}
+          poiId={poi.poi_id}
+          date={visitDate}
+          canRefresh={canRefreshAi}
+          details={details}
+          userUrl={poi.user_url}
+        />
         <WeatherSection
           target={{ tripId, poiId: poi.poi_id }}
           weather={weather}

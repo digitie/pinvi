@@ -183,6 +183,8 @@ vi.mock('../lib/api', () => ({
           ],
         };
       }
+      if (path.endsWith('/ai-info'))
+        return { status: 'empty', data: null, refreshable: [], refreshing: false };
       if (path.endsWith('/place-details/kakao-phone')) {
         return {
           provider: 'kakao',
@@ -556,6 +558,7 @@ describe('모바일 여행 상세 지도', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
     expect(within(sheet).getByTestId('place-sheet-title').textContent).toBe('경포대');
+    expect(server.paths).toContain('/trips/trip-1/pois/poi-a/ai-info');
     expect(within(sheet).queryByTestId('place-sheet-hours')).toBeNull();
     expect(within(sheet).queryByTestId('place-sheet-memo')).toBeNull();
     // 저장된 영업시간 요약(오늘 줄)은 요약에 늘 보인다.

@@ -815,6 +815,12 @@ class Settings(BaseSettings):
     pinvi_kor_travel_map_admin_features_read_token: SecretStr | None = None
     # Map 장소 조사 전용 서비스 자격. 미설정 시 원장만 유지하고 전송을 중단한다.
     pinvi_kor_travel_map_ai_research_token: SecretStr | None = None
+    place_ai_enabled: bool = Field(False, validation_alias="PINVI_PLACE_AI_ENABLED")
+    place_ai_api_key: SecretStr | None = Field(None, validation_alias="PINVI_PLACE_AI_API_KEY")
+    place_ai_model: str = Field("gpt-6-luna", validation_alias="PINVI_PLACE_AI_MODEL")
+    place_ai_monthly_limit: int = Field(
+        300, ge=0, le=300, validation_alias="PINVI_PLACE_AI_MONTHLY_LIMIT"
+    )
     # 범용 Feature 요청 큐 write 전용 principal. admin/public/general service token fallback 금지.
     kor_travel_map_feature_request_token: SecretStr | None = None
     # canonical /v1/ops/datasets*·/v1/ops/pipeline* 전용 server principal.

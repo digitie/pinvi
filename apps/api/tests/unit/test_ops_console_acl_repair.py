@@ -212,7 +212,9 @@ def test_repair_runs_for_ops_console_heads() -> None:
         "20261223_0118",
         "20261223_0119",
         "20261223_0120",
+        "20261227_0121",
     ):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]
+        assert "apply_runtime_acl_repair" in block, revision
         assert "apply_ops_console_acl_repair" in block, revision

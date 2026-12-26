@@ -105,6 +105,7 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
     title: '지도 연동',
     items: [
       { href: '/admin/features', label: 'Feature 목록', icon: Database },
+      { href: '/admin/ai-places', label: 'AI 추가 정보', icon: FileCheck },
       { href: '/admin/dedup-review', label: '중복 검토', icon: GitCompareArrows },
       { href: '/admin/integrity', label: '정합성 점검', icon: ShieldCheck },
       { href: '/admin/category-mapping', label: '카테고리 매핑', icon: Tags },

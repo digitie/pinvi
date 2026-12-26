@@ -82,6 +82,11 @@ async def insert_requests(db: AsyncSession, ids: list[str]) -> int:
 
 async def enqueue_research(db: AsyncSession, feature_ids: Iterable[str | None]) -> None:
     """저장 성공 시에만 보이는 요청. 별도 저장점으로 원장 장애를 격리한다."""
+    if settings.place_ai_enabled:
+        from app.services.place_ai import enqueue
+
+        await enqueue(db, feature_ids)
+        return
     ids = [ref for ref in feature_ids if ref and valid_reference(ref)]
     if not ids:
         return
@@ -184,6 +189,12 @@ async def _worker(client: MapResearchClient) -> None:
 
 @asynccontextmanager
 async def poi_research_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if settings.place_ai_enabled:
+        from app.services.place_ai import place_ai_lifespan
+
+        async with place_ai_lifespan(app):
+            yield
+        return
     token = settings.pinvi_kor_travel_map_ai_research_token
     if token is None:
         yield

@@ -100,10 +100,10 @@ export default function TripDetailScreen() {
   const { user } = useAuth();
   // 읽기 전용 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
-  const sheetPoi = useMemo(
-    () => days?.flatMap((day) => day.pois).find((p) => p.poi_id === sheetPoiId) ?? null,
-    [days, sheetPoiId],
-  );
+  const sheetDay = sheetPoiId
+    ? days?.find((day) => day.pois.some((p) => p.poi_id === sheetPoiId))
+    : undefined;
+  const sheetPoi = sheetDay?.pois.find((p) => p.poi_id === sheetPoiId);
   const vworldToken = useVWorldToken();
 
   const createShareMutation = useMutation({
@@ -312,6 +312,7 @@ export default function TripDetailScreen() {
           key={sheetPoi.poi_id}
           tripId={tripId}
           poi={sheetPoi}
+          visitDate={sheetDay?.effective_date ?? sheetDay?.date ?? null}
           coord={
             linking.pointById.get(sheetPoi.poi_id)
               ? {

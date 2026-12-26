@@ -1,3 +1,4 @@
+import { AiPlaceInfo } from './AiPlaceInfo';
 import { Forecast, MapLinkButton } from './PlaceExtras';
 import { PlaceTransport } from './TransportInsights';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -46,6 +47,7 @@ type SectionKey =
   'forecast' | 'about' | 'wikipedia' | 'guide' | 'hours' | 'memo' | 'links' | 'maps';
 
 export interface PlaceSheetProps {
+  visitDate?: string | null;
   tripId: string;
   poi: TripViewPoi;
   coord: { lon: number; lat: number } | null;
@@ -61,7 +63,7 @@ export interface PlaceSheetProps {
  * 없을 때 카카오 전화 #758)·메모·링크·지도 앱 열기는 접힌 항목 버튼으로 둔다(한 번에 하나만 펼친다). 편집은
  * 기존 장소 편집 화면에서 한다.
  */
-export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetProps) {
+export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: PlaceSheetProps) {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
   const name = poi.title ?? '장소';
@@ -171,6 +173,15 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
                 onImageError={onImageError}
               />
             ) : null}
+            <AiPlaceInfo
+              canEdit={canEdit}
+              key={tripId + ':' + poi.poi_id}
+              tripId={tripId}
+              poiId={poi.poi_id}
+              date={visitDate}
+              hasHours={Boolean(hours || query.data?.opening_hours.length)}
+              hasWebsite={Boolean(query.data?.website)}
+            />
           </ScrollView>
           {canEdit ? (
             <Button label="장소 편집" variant="secondary" className="mt-3" onPress={openEditor} />
