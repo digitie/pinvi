@@ -1075,7 +1075,8 @@ async def test_retryable_remote_failure_preserves_running_run_until_deadline(
             consumer_client=_RemoteFailureClient(session_factory, failure),  # type: ignore[arg-type]
             consumer_id=CONSUMER_ID,
             run_id=run_id,
-            timeout_seconds=1,
+            # 부하가 있어도 아래 두 명령을 적을 수 있어야 한다. 이 시간이 지나야 끝난다.
+            timeout_seconds=5,
             poll_seconds=0.01,
         )
     )
