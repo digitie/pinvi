@@ -142,7 +142,9 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
     domains: DOMAIN_GROUPS.map((group) => ({
       id: group.id,
       label: group.title,
-      items: group.items.map(menuItem),
+      items: group.items
+        .filter((item) => withOps || item.href !== '/admin/ai-places')
+        .map(menuItem),
     })),
     ops: withOps ? OPS_GROUPS : [],
     security: {
