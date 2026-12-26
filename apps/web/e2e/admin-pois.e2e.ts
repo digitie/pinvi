@@ -387,9 +387,9 @@ test('Admin POI 상세에서 POI 이동 운영 작업을 실행한다', async ({
         { value: 'delete', label: '함께 삭제', allowed: true, reason: null },
         {
           value: 'orphan',
-          label: 'orphan으로 유지',
+          label: '연결 없이 남기기',
           allowed: false,
-          reason: 'POI 첨부와 댓글은 POI 문맥이 필요합니다.',
+          reason: '파일과 댓글은 장소에 속해야 합니다.',
         },
       ],
     },
@@ -469,7 +469,23 @@ test('Admin POI 상세에서 POI 이동 운영 작업을 실행한다', async ({
   await page.goto(`/admin/pois/${poiId}`);
   await page.getByTestId('admin-poi-move-open').click();
   await expect(page.getByTestId('admin-poi-operation-dialog')).toBeVisible();
-  await expect(page.getByTestId('admin-poi-operation-dialog')).toContainText('orphan');
+  await expect(page.getByTestId('admin-operation-impact')).toContainText(
+    '파일과 댓글은 장소에 속해야 합니다.',
+  );
+  await expect(page.getByTestId('admin-operation-impact')).not.toContainText(/[a-z]{3,}/);
+  // 닫기는 제목 오른쪽에 있다.
+  const operationDialog = page.getByTestId('admin-poi-operation-dialog');
+  const title = await operationDialog.locator('[data-slot="dialog-title"]').boundingBox();
+  const close = await operationDialog.getByRole('button', { name: '닫기' }).boundingBox();
+  expect(close!.x).toBeGreaterThan(title!.x + title!.width);
+  expect(close!.y).toBeLessThan(title!.y + title!.height);
+  // 좁은 화면에서도 입력 칸이 창 밖으로 잘리지 않는다.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect
+    .poll(() => operationDialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(0);
+  await page.setViewportSize(viewport);
 
   await page.getByTestId('admin-poi-operation-target-search').fill('부산');
   await page.getByTestId('admin-poi-operation-target-trip').selectOption(tripId);

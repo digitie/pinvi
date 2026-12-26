@@ -841,7 +841,7 @@ function AdminFeatureReferenceReconciliationsPageSection0_0({
         data-testid="admin-frr-detail-dialog"
         initialFocus={detailInitialFocusRef}
       >
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>Feature 변경 반영 상세</DialogTitle>
             <DialogDescription className="mt-1">

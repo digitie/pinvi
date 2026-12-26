@@ -483,9 +483,9 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
         { value: 'delete', label: '함께 삭제', allowed: true, reason: null },
         {
           value: 'orphan',
-          label: 'orphan으로 유지',
+          label: '연결 없이 남기기',
           allowed: false,
-          reason: 'POI와 날짜 첨부는 day FK가 필수입니다.',
+          reason: '장소와 파일은 날짜에 속해야 합니다.',
         },
       ],
     },
@@ -565,7 +565,23 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   await page.goto(`/admin/trips/${tripId}`);
   await page.getByTestId('admin-day-move-open').click();
   await expect(page.getByTestId('admin-trip-operation-dialog')).toBeVisible();
-  await expect(page.getByTestId('admin-trip-operation-dialog')).toContainText('orphan');
+  await expect(page.getByTestId('admin-operation-impact')).toContainText(
+    '장소와 파일은 날짜에 속해야 합니다.',
+  );
+  await expect(page.getByTestId('admin-operation-impact')).not.toContainText(/[a-z]{3,}/);
+  // 닫기는 제목 오른쪽에 있다.
+  const operationDialog = page.getByTestId('admin-trip-operation-dialog');
+  const title = await operationDialog.locator('[data-slot="dialog-title"]').boundingBox();
+  const close = await operationDialog.getByRole('button', { name: '닫기' }).boundingBox();
+  expect(close!.x).toBeGreaterThan(title!.x + title!.width);
+  expect(close!.y).toBeLessThan(title!.y + title!.height);
+  // 좁은 화면에서도 입력 칸이 창 밖으로 잘리지 않는다.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect
+    .poll(() => operationDialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(0);
+  await page.setViewportSize(viewport);
 
   await page.getByTestId('admin-operation-target-search').fill('부산');
   await page.getByTestId('admin-operation-target-trip').selectOption(tripId);

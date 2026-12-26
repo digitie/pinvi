@@ -49,6 +49,26 @@ describe('AdminTable', () => {
     expect(screen.getByText('불러오는 중…')).toBeInTheDocument();
   });
 
+  it('새 목록을 받는 중임을 모바일 카드에서도 보인다', () => {
+    render(
+      <AdminTable
+        received
+        columns={COLUMNS}
+        rows={ROWS}
+        rowKey={(r) => r.id}
+        mobileCard={(r) => <p>{r.name}</p>}
+        updating
+      />,
+    );
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('새 목록을 받는 중…');
+    // 화면 폭에 따라 숨는 상자 안에 두지 않는다.
+    expect(status.closest('.hidden')).toBeNull();
+    expect(status.closest('[aria-busy="true"]')).toContainElement(
+      screen.getByTestId('admin-mobile-cards'),
+    );
+  });
+
   it('빈 상태 메시지를 표시한다', () => {
     render(<AdminTable received columns={COLUMNS} rows={[]} rowKey={(r) => r.id} empty="없음" />);
     expect(screen.getByText('없음')).toBeInTheDocument();

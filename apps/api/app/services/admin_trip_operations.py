@@ -70,17 +70,17 @@ async def trip_impact(db: AsyncSession, *, trip_id: uuid.UUID) -> AdminOperation
                     "move",
                     "다른 여행으로 이동",
                     False,
-                    "여행계획 전체 이동은 owner 이전으로 처리합니다.",
+                    "여행 전체는 소유자를 바꿔서 옮깁니다.",
                 ),
                 _option(
                     "orphan",
-                    "orphan으로 유지",
+                    "연결 없이 남기기",
                     False,
-                    "trip_id FK 때문에 orphan 여행 하위 항목은 허용하지 않습니다.",
+                    "날짜, 장소, 파일, 댓글은 여행에 속해야 합니다.",
                 ),
             ]
         },
-        warnings=["여행계획 삭제는 soft delete이며, RustFS object는 즉시 삭제하지 않습니다."],
+        warnings=["저장소에 올린 파일은 바로 지워지지 않습니다."],
     )
 
 
@@ -92,7 +92,7 @@ async def day_impact(
     policy = [
         _option("move", "대상 여행/날짜로 이동", True),
         _option("delete", "함께 삭제", True),
-        _option("orphan", "orphan으로 유지", False, "POI와 날짜 첨부는 day FK가 필수입니다."),
+        _option("orphan", "연결 없이 남기기", False, "장소와 파일은 날짜에 속해야 합니다."),
     ]
     return AdminOperationImpact(
         target_type="day",
@@ -107,9 +107,9 @@ async def day_impact(
                 _option("delete", "함께 삭제", True),
                 _option(
                     "orphan",
-                    "orphan으로 유지",
+                    "연결 없이 남기기",
                     False,
-                    "day comment는 화면/조회 정합성을 위해 orphan을 허용하지 않습니다.",
+                    "댓글은 날짜에 속해야 합니다.",
                 ),
             ],
         },
@@ -122,7 +122,7 @@ async def poi_impact(db: AsyncSession, *, poi_id: uuid.UUID) -> AdminOperationIm
     policy = [
         _option("move", "대상 날짜로 이동", True),
         _option("delete", "함께 삭제", True),
-        _option("orphan", "orphan으로 유지", False, "POI 첨부와 댓글은 POI 문맥이 필요합니다."),
+        _option("orphan", "연결 없이 남기기", False, "파일과 댓글은 장소에 속해야 합니다."),
     ]
     return AdminOperationImpact(
         target_type="poi",

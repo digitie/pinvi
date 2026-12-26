@@ -24,6 +24,7 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
+import { OperationImpactPanel } from '@/components/admin/OperationImpactPanel';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -121,41 +122,6 @@ function OperationConfirmButton({
     >
       {acting ? (deleting ? '삭제 중…' : '처리 중…') : deleting ? '삭제' : '실행'}
     </Button>
-  );
-}
-
-function OperationImpactPanel({ impact }: { impact: AdminOperationImpact | null }) {
-  if (!impact) {
-    return <p className="text-sm text-muted">영향도를 불러오는 중…</p>;
-  }
-
-  return (
-    <div className="space-y-3 rounded-sm border border-hairline bg-surface-soft p-3 text-sm">
-      <div>
-        <p className="text-xs text-muted">영향도</p>
-        <p className="mt-1 text-ink">
-          {Object.entries(impact.counts)
-            .map(([key, value]) => `${key} ${value}`)
-            .join(' / ') || '하위 항목 없음'}
-        </p>
-      </div>
-      {Object.entries(impact.policy_options).map(([key, options]) => (
-        <div key={key}>
-          <p className="font-mono text-xs text-muted">{key}</p>
-          <div className="mt-1 grid gap-1">
-            {options.map((option) => (
-              <p
-                key={`${key}-${option.value}`}
-                className={option.allowed ? 'text-ink' : 'text-muted'}
-              >
-                {option.allowed ? '허용' : '불가'} · {option.label}
-                {option.reason ? ` · ${option.reason}` : ''}
-              </p>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -526,7 +492,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
           }}
         >
           <DialogContent className="max-w-3xl" data-testid="admin-poi-operation-dialog">
-            <DialogHeader>
+            <DialogHeader className="flex-row items-start justify-between gap-3">
               <div className="min-w-0">
                 <DialogTitle>{POI_OPERATION_LABELS[operationMode]}</DialogTitle>
                 <p className="mt-1 font-mono text-xs text-muted">{poi.attachment_id}</p>
@@ -543,7 +509,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
             </DialogHeader>
 
             <div className="p-4">
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="space-y-1 text-sm">
                   <span className="block text-xs text-muted">작업</span>
                   <select

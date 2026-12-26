@@ -654,7 +654,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
     >
       <DialogContent data-testid="admin-integrity-action-dialog" initialFocus={accessReasonRef}>
         <form onSubmit={submitIssueAction}>
-          <DialogHeader>
+          <DialogHeader className="flex-row items-start justify-between gap-3">
             <div className="min-w-0">
               <DialogTitle>이 정합성 문제를 {ACTION_LABEL[selectedAction]} 처리할까요?</DialogTitle>
               <p className="font-mono text-xs text-muted">{selectedIssue.issue_id}</p>

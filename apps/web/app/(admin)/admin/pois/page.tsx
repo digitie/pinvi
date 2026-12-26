@@ -314,7 +314,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
       }}
     >
       <DialogContent className="max-w-3xl" data-testid="admin-poi-create-dialog">
-        <DialogHeader>
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle>POI 생성</DialogTitle>
             <DialogDescription className="mt-1">여행계획과 일차를 지정합니다.</DialogDescription>

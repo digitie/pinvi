@@ -301,7 +301,7 @@ export function AdminTable<R extends RowData>({
 function AdminTableProgress({ loading, updating }: { loading: boolean; updating: boolean }) {
   if (loading) return <span className="sr-only">불러오는 중…</span>;
   if (!updating) return null;
-  // 표가 밀리지 않게 머리글 위에 띄운다.
+  // 목록이 밀리지 않게 위에 띄운다. 모바일 카드에서도 보인다.
   return (
     <p
       role="status"
@@ -355,7 +355,8 @@ function AdminTableBody<R extends RowData>({
   );
 
   return (
-    <>
+    <div className="relative" aria-busy={updating || undefined}>
+      <AdminTableProgress loading={loading} updating={updating} />
       {showMobileCards && (
         <div className="space-y-2 md:hidden" data-testid="admin-mobile-cards">
           {mobileRows.map((row) => (
@@ -363,11 +364,7 @@ function AdminTableBody<R extends RowData>({
           ))}
         </div>
       )}
-      <div
-        className={showMobileCards ? 'relative hidden md:block' : 'relative'}
-        aria-busy={updating || undefined}
-      >
-        <AdminTableProgress loading={loading} updating={updating} />
+      <div className={showMobileCards ? 'hidden md:block' : undefined}>
         <DataTable<R>
           columns={tableColumns}
           data={rows}
@@ -403,6 +400,6 @@ function AdminTableBody<R extends RowData>({
           }
         />
       </div>
-    </>
+    </div>
   );
 }
