@@ -93,3 +93,33 @@ async def test_publish_once_report_and_budget(
         assert not await ai._reserve(db, ai.now())
         assert (await db.get(PlaceAIBudget, ai.now().strftime("%Y-%m"))).calls == 1
     search.assert_awaited_once()
+    from tests.integration.test_admin_feature_requests_api import _create_user
+
+    operator = auth_cookies(
+        str(
+            await _create_user(
+                session_factory, email="reviewer@example.com", roles=["user", "operator"]
+            )
+        )
+    )
+    admin = auth_cookies(
+        str(
+            await _create_user(
+                session_factory, email="publisher@example.com", roles=["user", "admin"]
+            )
+        )
+    )
+    review = "/admin/ai-places"
+    listed = await client.get(review, cookies=operator)
+    assert listed.status_code == 200, listed.text
+    row = listed.json()["data"]["items"][0]
+    assert "publish" not in row["allowed_actions"]
+    assert row["error"] == "reported"
+    action = review + "/" + fid + "/action"
+    body = dict(action="refresh", revision=row["revision"], reason="운영자 재검토")
+    assert (await client.post(action, cookies=operator, json=body)).status_code == 403
+    body["action"] = "hide"
+    hidden = await client.post(action, cookies=admin, json=body)
+    assert hidden.status_code == 200, hidden.text
+    assert (await client.get(url, cookies=cookies)).json()["data"]["status"] == "empty"
+    assert (await client.post(action, cookies=admin, json=body)).status_code == 409

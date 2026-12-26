@@ -96,14 +96,10 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
   const matches = (x: Period) =>
     (!x.start_date || x.start_date <= day) && (!x.end_date || day <= x.end_date);
   const museum = ['museum', 'gallery'].includes(data.category);
-  const exhibits = data.exhibitions.filter(matches);
-  const confirmed = exhibits.filter((x) => x.permanent || (x.start_date && x.end_date));
-  const uncertain = exhibits.filter((x) => !confirmed.includes(x));
-  const future = data.exhibitions.filter((x) => x.start_date && x.start_date > day);
-  const ordered = [...confirmed, ...uncertain, ...future];
   function sources(ids: string[]) {
+    const wanted = new Set(ids);
     return data?.sources
-      .filter((s) => ids.includes(s.id))
+      .filter((s) => wanted.has(s.id))
       .map((s) => (
         <small key={s.id} className="block text-xs">
           {link(s.url, '출처 · ' + s.title)}
@@ -134,26 +130,18 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
       </figure>
     );
   }
-  const images = (ids: string[]) => data.photos.filter((p) => ids.includes(p.id));
-  const lead = confirmed.find((x) => images(x.photo_ids).length) ?? confirmed[0];
-  const cover = lead && images(lead.photo_ids)[0];
+  const byPhoto = new Map(data.photos.map((p) => [p.id, p]));
+  const images = (ids: string[]) => ids.flatMap((id) => byPhoto.get(id) ?? []);
+  const menuNames = new Map(data.menus.map((m) => [m.id, m.name]));
+  const menuPhotos = new Set(data.menus.flatMap((m) => m.photo_ids));
   const board = data.photos.filter(
     (p) =>
-      ['menu_board', 'menu-board', 'menu_photo', 'menu'].includes(p.kind) &&
-      !data.menus.some((m) => m.photo_ids.includes(p.id)),
+      ['menu_board', 'menu-board', 'menu_photo', 'menu'].includes(p.kind) && !menuPhotos.has(p.id),
   );
   const featured = data.menus.filter((m) => m.featured);
   const menus = featured.length ? featured : data.menus;
   const { visit, homepage } = data;
-  const facts = [
-    ['운영시간', !details?.opening_hours.length && visit.hours],
-    ['휴무일', !details?.closed_days && visit.closed_days],
-    ['브레이크타임', visit.break_time],
-    ['마지막 주문', visit.last_order],
-    ['입장 마감', visit.last_entry],
-    ['입장료', visit.admission],
-    ['주차', visit.parking],
-  ].filter((row) => row[1]);
+  const facts = visitFacts(visit, details);
   const notices = data.notices.filter(matches);
   const closed = notices.some((n) => n.closure_scope === 'full');
   const sectionActions = (key: ReportField) => {
@@ -192,19 +180,17 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
       </div>
     );
   };
-  if (
-    !museum &&
-    !menus.length &&
-    !board.length &&
-    !facts.length &&
-    !homepage &&
-    !notices.length &&
-    !data.reservations.length &&
-    !data.family.length &&
-    !data.reviews.length &&
-    !result.refreshable.length
-  )
-    return null;
+  const content = [
+    menus,
+    board,
+    facts,
+    notices,
+    data.reservations,
+    data.family,
+    data.reviews,
+    result.refreshable,
+  ];
+  if (!museum && !homepage && !content.some((items) => items.length)) return null;
   return (
     <section
       aria-label="AI 추가 정보"
@@ -217,106 +203,26 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
           {koreanDate(new Date(data.checked_at))} 확인
         </span>
       </header>
-      {notices.length > 0 && sectionActions('notices')}
-      {notices.map((n, i) => (
-        <div key={i} className="rounded-md border border-current p-3">
-          <strong>{n.text}</strong>
-          <p>
-            {period(n)} {!n.end_date && '공식 안내 확인'}
-          </p>
-          {sources(n.source_ids)}
-        </div>
-      ))}
-      {homepage && !details?.website && homepage.url !== userUrl && (
-        <div>
-          {link(
-            homepage.url,
-            (homepage.scope === 'brand' ? '브랜드 홈페이지' : '공식 홈페이지') +
-              ' · ' +
-              homepage.title,
-          )}
-          {homepage.operator}
-          {sectionActions('homepage')}
-          {sources(homepage.source_ids)}
-        </div>
-      )}
-      {data.reservations.length > 0 && sectionActions('reservations')}
-      {data.reservations.map((r, i) => (
-        <div key={i}>
-          <strong>
-            {r.target} · 예약{' '}
-            {
-              { required: '필수', optional: '가능', unavailable: '불가', unknown: '여부 미확인' }[
-                r.status
-              ]
-            }
-          </strong>
-          <p>{[r.deadline, r.method, r.notes].filter(Boolean).join(' · ')}</p>
-          {['required', 'optional'].includes(r.status) && link(r.url, '예약처')}
-          {sources(r.source_ids)}
-        </div>
-      ))}
-      {facts.length > 0 && (
-        <div>
-          {facts.map(([name, value]) => (
-            <p key={String(name)}>
-              <b>{name}</b> {value}
-            </p>
-          ))}
-          {sectionActions('visit')}
-          {sources(visit.source_ids)}
-        </div>
-      )}
+      <VisitSummary
+        data={data}
+        details={details}
+        userUrl={userUrl}
+        notices={notices}
+        facts={facts}
+        sources={sources}
+        sectionActions={sectionActions}
+      />
       {museum ? (
-        closed ? null : (
-          <div className="space-y-2">
-            <h4 className="font-bold">
-              {day} ·{' '}
-              {confirmed.length ? '전시·행사 ' + confirmed.length + '건' : '확인된 전시 없음'}
-            </h4>
-            {sectionActions('exhibitions')}
-            {cover && photo(cover)}
-            {lead && (
-              <p>
-                {lead.title} · {lead.permanent ? '상설' : period(lead)}
-              </p>
-            )}
-            {ordered.length > 0 && (
-              <Popup title="전시·행사" trigger="전시·행사 전체 보기">
-                {ordered.map((x) => (
-                  <article key={x.id} className="border-t border-hairline pt-3">
-                    <Popup title={x.title} back="목록으로" trigger={x.title}>
-                      {images(x.photo_ids).map((p) => photo(p, true))}
-                      <p>{x.description}</p>
-                      <p>{x.permanent ? '상설' : period(x) || '일정 확인 필요'}</p>
-                      <p>
-                        {[x.venue, x.hours, x.admission, x.age, x.duration]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                      {x.artists && (
-                        <p>작가 · {Array.isArray(x.artists) ? x.artists.join(', ') : x.artists}</p>
-                      )}
-                      {link(x.url, '공식 안내')}
-                      {link(x.booking_url, '예매')}
-                      {sources(x.source_ids)}
-                    </Popup>
-                    <p>
-                      {future.includes(x) && '예정 · '}
-                      {uncertain.includes(x) && '일정 확인 필요 '}
-                      {x.permanent ? '상설' : period(x)}
-                    </p>
-                    <p>
-                      {[x.venue, x.admission, x.booking_url && '예매처 있음']
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    {sources(x.source_ids)}
-                  </article>
-                ))}
-              </Popup>
-            )}
-          </div>
+        !closed && (
+          <Exhibitions
+            exhibitions={data.exhibitions}
+            day={day}
+            matches={matches}
+            images={images}
+            photo={photo}
+            sources={sources}
+            sectionActions={sectionActions}
+          />
         )
       ) : (
         <>
@@ -351,9 +257,9 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
             <div key={key}>
               <h4 className="font-bold">{key === 'family' ? '아이와 함께' : '후기 요약'}</h4>
               {sectionActions(key)}
-              {data[key].slice(0, key === 'reviews' ? 3 : undefined).map((item, i) => (
-                <div key={i}>
-                  {[data.menus.find((m) => m.id === item.menu_id)?.name, item.text]
+              {data[key].slice(0, key === 'reviews' ? 3 : undefined).map((item) => (
+                <div key={JSON.stringify(item)}>
+                  {[item.menu_id && menuNames.get(item.menu_id), item.text]
                     .filter(Boolean)
                     .join(' · ')}
                   {sources(item.source_ids)}
@@ -362,23 +268,202 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
             </div>
           ),
       )}
-      <div role="status">
-        {sending || result.refreshing
-          ? '업데이트 중'
-          : canRefresh &&
-            result.refreshable.length > 0 && (
-              <>
-                <p className="mb-1 text-xs text-muted">
-                  확인 후 3개월 경과 또는 전시 종료 ·{' '}
-                  {result.refreshable.map((k) => labels[k] ?? k).join(', ')}
-                </p>
-                <button type="button" className={button} onClick={refresh}>
-                  장소 정보 업데이트
-                </button>
-              </>
-            )}
-        {error && <p>업데이트 요청을 확인하지 못했습니다.</p>}
-      </div>
+      <RefreshStatus
+        pending={sending || result.refreshing}
+        canRefresh={canRefresh}
+        fields={result.refreshable}
+        error={error}
+        refresh={refresh}
+      />
     </section>
   );
+}
+
+function Exhibitions({
+  exhibitions,
+  day,
+  matches,
+  images,
+  photo,
+  sources,
+  sectionActions,
+}: {
+  exhibitions: PlaceInfo['exhibitions'];
+  day: string;
+  matches: (item: Period) => boolean;
+  images: (ids: string[]) => PlaceInfo['photos'];
+  photo: (item: PlaceInfo['photos'][number], large?: boolean) => ReactNode;
+  sources: (ids: string[]) => ReactNode;
+  sectionActions: (field: ReportField) => ReactNode;
+}) {
+  const exhibits = exhibitions.filter(matches);
+  const confirmed = exhibits.filter((x) => x.permanent || (x.start_date && x.end_date));
+  const uncertain = exhibits.filter((x) => !x.permanent && !(x.start_date && x.end_date));
+  const future = exhibitions.filter((x) => x.start_date && x.start_date > day);
+  const ordered = [...confirmed, ...uncertain, ...future];
+  const lead = confirmed.find((x) => images(x.photo_ids).length) ?? confirmed[0];
+  const cover = lead && images(lead.photo_ids)[0];
+  const unknownDates = new Set(uncertain.map((x) => x.id));
+  return (
+    <div className="space-y-2">
+      <h4 className="font-bold">
+        {day} · {confirmed.length ? '전시·행사 ' + confirmed.length + '건' : '확인된 전시 없음'}
+      </h4>
+      {sectionActions('exhibitions')}
+      {cover && photo(cover)}
+      {lead && (
+        <p>
+          {lead.title} · {lead.permanent ? '상설' : period(lead)}
+        </p>
+      )}
+      {ordered.length > 0 && (
+        <Popup title="전시·행사" trigger="전시·행사 전체 보기">
+          {ordered.map((x) => (
+            <article key={x.id} className="border-t border-hairline pt-3">
+              <Popup title={x.title} back="목록으로" trigger={x.title}>
+                {images(x.photo_ids).map((p) => photo(p, true))}
+                <p>{x.description}</p>
+                <p>{x.permanent ? '상설' : period(x) || '일정 확인 필요'}</p>
+                <p>
+                  {[x.venue, x.hours, x.admission, x.age, x.duration].filter(Boolean).join(' · ')}
+                </p>
+                {x.artists && (
+                  <p>작가 · {Array.isArray(x.artists) ? x.artists.join(', ') : x.artists}</p>
+                )}
+                {link(x.url, '공식 안내')}
+                {link(x.booking_url, '예매')}
+                {sources(x.source_ids)}
+              </Popup>
+              <p>
+                {x.start_date && x.start_date > day && '예정 · '}
+                {unknownDates.has(x.id) && '일정 확인 필요 '}
+                {x.permanent ? '상설' : period(x)}
+              </p>
+              <p>
+                {[x.venue, x.admission, x.booking_url && '예매처 있음'].filter(Boolean).join(' · ')}
+              </p>
+              {sources(x.source_ids)}
+            </article>
+          ))}
+        </Popup>
+      )}
+    </div>
+  );
+}
+
+function RefreshStatus({
+  pending,
+  canRefresh,
+  fields,
+  error,
+  refresh,
+}: {
+  pending: boolean;
+  canRefresh: boolean;
+  fields: string[];
+  error: boolean;
+  refresh: () => void;
+}) {
+  return (
+    <div role="status">
+      {pending
+        ? '업데이트 중'
+        : canRefresh &&
+          fields.length > 0 && (
+            <>
+              <p className="mb-1 text-xs text-muted">
+                확인 후 3개월 경과 또는 전시 종료 · {fields.map((k) => labels[k] ?? k).join(', ')}
+              </p>
+              <button type="button" className={button} onClick={refresh}>
+                장소 정보 업데이트
+              </button>
+            </>
+          )}
+      {error && <p>업데이트 요청을 확인하지 못했습니다.</p>}
+    </div>
+  );
+}
+
+function VisitSummary({
+  data,
+  details,
+  userUrl,
+  notices,
+  facts,
+  sources,
+  sectionActions,
+}: Pick<Props, 'details' | 'userUrl'> & {
+  data: PlaceInfo;
+  notices: PlaceInfo['notices'];
+  facts: ReturnType<typeof visitFacts>;
+  sources: (ids: string[]) => ReactNode;
+  sectionActions: (field: ReportField) => ReactNode;
+}) {
+  const { homepage, visit, reservations } = data;
+  return (
+    <>
+      {' '}
+      {notices.length > 0 && sectionActions('notices')}
+      {notices.map((n) => (
+        <div key={JSON.stringify(n)} className="rounded-md border border-current p-3">
+          <strong>{n.text}</strong>
+          <p>
+            {period(n)} {!n.end_date && '공식 안내 확인'}
+          </p>
+          {sources(n.source_ids)}
+        </div>
+      ))}
+      {homepage && !details?.website && homepage.url !== userUrl && (
+        <div>
+          {link(
+            homepage.url,
+            (homepage.scope === 'brand' ? '브랜드 홈페이지' : '공식 홈페이지') +
+              ' · ' +
+              homepage.title,
+          )}
+          {homepage.operator}
+          {sectionActions('homepage')}
+          {sources(homepage.source_ids)}
+        </div>
+      )}
+      {reservations.length > 0 && sectionActions('reservations')}
+      {reservations.map((r) => (
+        <div key={JSON.stringify(r)}>
+          <strong>
+            {r.target} · 예약{' '}
+            {
+              { required: '필수', optional: '가능', unavailable: '불가', unknown: '여부 미확인' }[
+                r.status
+              ]
+            }
+          </strong>
+          <p>{[r.deadline, r.method, r.notes].filter(Boolean).join(' · ')}</p>
+          {['required', 'optional'].includes(r.status) && link(r.url, '예약처')}
+          {sources(r.source_ids)}
+        </div>
+      ))}
+      {facts.length > 0 && (
+        <div>
+          {facts.map(([name, value]) => (
+            <p key={String(name)}>
+              <b>{name}</b> {value}
+            </p>
+          ))}
+          {sectionActions('visit')}
+          {sources(visit.source_ids)}
+        </div>
+      )}
+    </>
+  );
+}
+function visitFacts(visit: PlaceInfo['visit'], details: Props['details']) {
+  return [
+    ['운영시간', !details?.opening_hours.length && visit.hours],
+    ['휴무일', !details?.closed_days && visit.closed_days],
+    ['브레이크타임', visit.break_time],
+    ['마지막 주문', visit.last_order],
+    ['입장 마감', visit.last_entry],
+    ['입장료', visit.admission],
+    ['주차', visit.parking],
+  ].filter((row) => row[1]);
 }

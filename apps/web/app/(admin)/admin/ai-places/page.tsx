@@ -71,28 +71,27 @@ const date = (value: string) => new Date(value).toLocaleString('ko-KR', { timeZo
 const format = (value: unknown) => JSON.stringify(value, null, 2);
 
 const evidence = z.object({ id: z.string(), title: z.string(), url: z.string() });
+function factPeriod(fact: Record<string, unknown>, day: string) {
+  const start = typeof fact.start_date === 'string' ? fact.start_date : '';
+  const end = typeof fact.end_date === 'string' ? fact.end_date : '';
+  if (!day || (!start && !end)) return null;
+  if (start && day < start) return '시작 전';
+  if (end && day > end) return '종료';
+  return start && end ? '기간 내' : '기간 확인 필요';
+}
 function Fact({ value, sources, day }: { value: unknown; sources: unknown; day: string }) {
   const parsed = documentSchema.safeParse(value);
   if (!parsed.success) return <span>{String(value ?? '—')}</span>;
   const fact = parsed.data;
   const ids = Array.isArray(fact.source_ids) ? fact.source_ids : [fact.source_id];
+  const wanted = new Set(ids);
   const links = z
     .array(evidence)
     .catch([])
     .parse(sources)
-    .filter((source) => ids.includes(source.id));
-  const start = typeof fact.start_date === 'string' ? fact.start_date : '';
-  const end = typeof fact.end_date === 'string' ? fact.end_date : '';
-  const period =
-    day && (start || end)
-      ? start && day < start
-        ? '시작 전'
-        : end && day > end
-          ? '종료'
-          : start && end
-            ? '기간 내'
-            : '기간 확인 필요'
-      : null;
+    .filter((source) => wanted.has(source.id));
+  const period = factPeriod(fact, day);
+  const linked = new Set(links.map((link) => link.id));
   return (
     <div className="space-y-1 py-2">
       {period && <strong>{period}</strong>}
@@ -152,7 +151,7 @@ function Fact({ value, sources, day }: { value: unknown; sources: unknown; day: 
           ),
       )}
       {ids
-        .filter((id) => id != null && !links.some((link) => link.id === id))
+        .filter((id) => id != null && !linked.has(id))
         .map((id) => (
           <p key={String(id)}>근거 확인 필요 · {String(id)}</p>
         ))}
@@ -234,8 +233,8 @@ function Comparison({ row }: { row: Row }) {
                   {Array.isArray(value) ? (
                     value.length ? (
                       <ol className="divide-y">
-                        {value.map((item, index) => (
-                          <li key={index}>
+                        {value.map((item) => (
+                          <li key={format(item)}>
                             <Fact
                               value={item}
                               day={day}
@@ -266,6 +265,148 @@ function Comparison({ row }: { row: Row }) {
   );
 }
 
+function ReviewForm({
+  row,
+  action,
+  busy,
+  apply,
+  previous,
+  cancel,
+}: {
+  row: Row;
+  action: Action;
+  busy: boolean;
+  apply: (payload: Record<string, unknown>) => void;
+  previous: number[];
+  cancel: () => void;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [reason, setReason] = useState('');
+  const [draft, setDraft] = useState(() => format(row.data));
+  const [restore, setRestore] = useState('');
+  const [invalid, setInvalid] = useState(false);
+
+  const category = row.data?.category ?? row.candidate?.category;
+  const selectedFields = new Set(selected);
+  return (
+    <form
+      className="space-y-3 rounded-md border p-4"
+      action={() => {
+        if (busy || !reason.trim()) return;
+        const payload: Record<string, unknown> = {
+          action,
+          revision: row.revision,
+          reason: reason.trim(),
+        };
+        if (action === 'refresh' || action === 'publish') payload.fields = selected;
+        if (action === 'restore') payload.restore_revision = Number(restore);
+        if (action === 'edit') {
+          try {
+            payload.data = documentSchema.parse(JSON.parse(draft));
+          } catch {
+            setInvalid(true);
+            return;
+          }
+        }
+        apply(payload);
+      }}
+    >
+      <h3 className="font-semibold">
+        {row.name} · {actions[action]} · v{row.revision}
+      </h3>
+      {action === 'publish' && (
+        <p>
+          선택한 분야만 공개하고 나머지 후보는 폐기합니다. 사진과 출처는 관련 항목에 함께
+          반영됩니다.
+        </p>
+      )}
+      {action === 'refresh' && (
+        <p>선택한 분야를 다시 조사하면 비용이 발생할 수 있습니다. 이전 요청과 비용을 확인하세요.</p>
+      )}
+      {(action === 'refresh' || action === 'publish') && (
+        <fieldset className="flex flex-wrap gap-3">
+          <legend>대상 분야</legend>
+          {Object.entries(fields)
+            .filter(
+              ([key]) =>
+                key !== 'photos' &&
+                key !== 'sources' &&
+                !(key === 'menus' && (category === 'museum' || category === 'gallery')) &&
+                !(key === 'exhibitions' && (category === 'restaurant' || category === 'cafe')),
+            )
+            .filter(([key]) => action === 'refresh' || row.candidate?.[key] != null)
+            .map(([key, label]) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={selectedFields.has(key)}
+                  onChange={(e) =>
+                    setSelected(
+                      e.target.checked ? [...selected, key] : selected.filter((k) => k !== key),
+                    )
+                  }
+                />{' '}
+                {label}
+              </label>
+            ))}
+        </fieldset>
+      )}
+      {action === 'edit' && (
+        <label className="block">
+          공개본 수정 (JSON, 재조사 없음)
+          <textarea
+            className="block w-full rounded border p-2 font-mono text-xs"
+            rows={16}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setInvalid(false);
+            }}
+          />
+        </label>
+      )}
+      {invalid && <p role="alert">올바른 JSON 객체를 입력하세요.</p>}
+      {action === 'restore' && (
+        <label>
+          복원할 판{' '}
+          <select required value={restore} onChange={(e) => setRestore(e.target.value)}>
+            <option value="">선택</option>
+            {previous.map((v) => (
+              <option key={v} value={v}>
+                v{v}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Input
+        required
+        maxLength={500}
+        aria-label="처리 사유"
+        placeholder="처리 사유"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button
+          type="submit"
+          disabled={
+            busy ||
+            !reason.trim() ||
+            ((action === 'refresh' || action === 'publish') && !selected.length) ||
+            (action === 'restore' && !restore)
+          }
+        >
+          {actions[action]} 확인
+        </Button>
+        <Button type="button" variant="outline" onClick={() => cancel()}>
+          취소
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function Review({
   row,
   busy,
@@ -276,19 +417,6 @@ function Review({
   apply: (payload: Record<string, unknown>) => void;
 }) {
   const [requested, setAction] = useState<Action | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [reason, setReason] = useState('');
-  const [draft, setDraft] = useState(format(row.data));
-  const [restore, setRestore] = useState('');
-  const [invalid, setInvalid] = useState(false);
-  function choose(next: Action | null) {
-    setAction(next);
-    setSelected([]);
-    setReason('');
-    setRestore('');
-    setInvalid(false);
-    setDraft(format(row.data));
-  }
   const available: Action[] = row.candidate ? [] : ['refresh'];
   if (row.candidate) available.push('publish', 'reject');
   if (row.data) available.push('edit');
@@ -297,13 +425,12 @@ function Review({
     ...new Set(row.history.map((h) => h.revision).filter((v) => v > 0 && v < row.revision)),
   ];
   if (previous.length) available.push('restore');
+  const allowed = new Set(row.allowed_actions);
   const permitted = available.filter(
-    (key) =>
-      row.allowed_actions.includes(key) &&
-      (row.status !== 'pending' || key === 'hide' || key === 'show'),
+    (key) => allowed.has(key) && (row.status !== 'pending' || key === 'hide' || key === 'show'),
   );
   const action = requested && permitted.includes(requested) ? requested : null;
-  const category = row.data?.category ?? row.candidate?.category;
+
   return (
     <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
       <div>
@@ -334,131 +461,22 @@ function Review({
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={() => choose(key)}
+            onClick={() => setAction(key)}
           >
             {actions[key]}
           </Button>
         ))}
       </div>
       {action && (
-        <form
-          className="space-y-3 rounded-md border p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (busy || !reason.trim()) return;
-            const payload: Record<string, unknown> = {
-              action,
-              revision: row.revision,
-              reason: reason.trim(),
-            };
-            if (action === 'refresh' || action === 'publish') payload.fields = selected;
-            if (action === 'restore') payload.restore_revision = Number(restore);
-            if (action === 'edit') {
-              try {
-                payload.data = documentSchema.parse(JSON.parse(draft));
-              } catch {
-                setInvalid(true);
-                return;
-              }
-            }
-            apply(payload);
-          }}
-        >
-          <h3 className="font-semibold">
-            {row.name} · {actions[action]} · v{row.revision}
-          </h3>
-          {action === 'publish' && (
-            <p>
-              선택한 분야만 공개하고 나머지 후보는 폐기합니다. 사진과 출처는 관련 항목에 함께
-              반영됩니다.
-            </p>
-          )}
-          {action === 'refresh' && (
-            <p>
-              선택한 분야를 다시 조사하면 비용이 발생할 수 있습니다. 이전 요청과 비용을 확인하세요.
-            </p>
-          )}
-          {(action === 'refresh' || action === 'publish') && (
-            <fieldset className="flex flex-wrap gap-3">
-              <legend>대상 분야</legend>
-              {Object.entries(fields)
-                .filter(
-                  ([key]) =>
-                    key !== 'photos' &&
-                    key !== 'sources' &&
-                    !(key === 'menus' && (category === 'museum' || category === 'gallery')) &&
-                    !(key === 'exhibitions' && (category === 'restaurant' || category === 'cafe')),
-                )
-                .filter(([key]) => action === 'refresh' || row.candidate?.[key] != null)
-                .map(([key, label]) => (
-                  <label key={key}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(key)}
-                      onChange={(e) =>
-                        setSelected(
-                          e.target.checked ? [...selected, key] : selected.filter((k) => k !== key),
-                        )
-                      }
-                    />{' '}
-                    {label}
-                  </label>
-                ))}
-            </fieldset>
-          )}
-          {action === 'edit' && (
-            <label className="block">
-              공개본 수정 (JSON, 재조사 없음)
-              <textarea
-                className="block w-full rounded border p-2 font-mono text-xs"
-                rows={16}
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setInvalid(false);
-                }}
-              />
-            </label>
-          )}
-          {invalid && <p role="alert">올바른 JSON 객체를 입력하세요.</p>}
-          {action === 'restore' && (
-            <label>
-              복원할 판{' '}
-              <select required value={restore} onChange={(e) => setRestore(e.target.value)}>
-                <option value="">선택</option>
-                {previous.map((v) => (
-                  <option key={v} value={v}>
-                    v{v}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <Input
-            required
-            maxLength={500}
-            aria-label="처리 사유"
-            placeholder="처리 사유"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button
-              type="submit"
-              disabled={
-                busy ||
-                !reason.trim() ||
-                ((action === 'refresh' || action === 'publish') && !selected.length) ||
-                (action === 'restore' && !restore)
-              }
-            >
-              {actions[action]} 확인
-            </Button>
-            <Button type="button" variant="outline" onClick={() => choose(null)}>
-              취소
-            </Button>
-          </div>
-        </form>
+        <ReviewForm
+          key={action}
+          action={action}
+          row={row}
+          busy={busy}
+          apply={apply}
+          previous={previous}
+          cancel={() => setAction(null)}
+        />
       )}
       <h3 className="font-semibold">처리 이력</h3>
       <ol className="divide-y">
@@ -529,9 +547,7 @@ export default function AiPlacesPage() {
       <fieldset disabled={mutation.isPending} className="min-w-0 space-y-4 text-sm">
         <form
           className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = new FormData(e.currentTarget);
+          action={(form) => {
             const next = {
               q: String(form.get('q')).trim(),
               status: String(form.get('status')),
@@ -544,8 +560,19 @@ export default function AiPlacesPage() {
             setFilter(next);
           }}
         >
-          <Input className="max-w-xs" name="q" aria-label="장소 검색" placeholder="장소명·주소" />
-          <select className="rounded border p-2" name="status" aria-label="검토 상태">
+          <Input
+            defaultValue={filter.q}
+            className="max-w-xs"
+            name="q"
+            aria-label="장소 검색"
+            placeholder="장소명·주소"
+          />
+          <select
+            className="rounded border p-2"
+            defaultValue={filter.status}
+            name="status"
+            aria-label="검토 상태"
+          >
             <option value="">전체 상태</option>
             {Object.entries(statuses).map(([key, label]) => (
               <option key={key} value={key}>

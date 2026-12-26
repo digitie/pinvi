@@ -104,10 +104,6 @@ def test_bulk_updates_that_set_one_axis_are_enumerated() -> None:
     known = {
         ("feature_request.py", "feature_id"),
         ("weather_refresh.py", "feature_id"),
-        (
-            "place_ai.py",
-            "feature_id",
-        ),  # 조사 원장의 독립 PK. trip_day_pois의 두 식별자를 변경하지 않는다.
     }
     found: set[tuple[str, str]] = set()
     for filename in sorted(p.name for p in _SERVICES.glob("*.py")):

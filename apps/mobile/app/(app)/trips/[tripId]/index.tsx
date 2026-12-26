@@ -1,3 +1,4 @@
+import type { TripView } from '@pinvi/schemas';
 import { useMemo, useState } from 'react';
 import { ChipButton, ChipStrip } from '../../../../components/ChipStrip';
 import { Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -52,6 +53,15 @@ function tripMapHeight(windowHeight: number): number {
   return Math.round(Math.min(560, Math.max(240, windowHeight * 0.5)));
 }
 
+function findSheetPlace(days: TripView['days'] | undefined, id: string | null) {
+  if (id && days)
+    for (const day of days) {
+      const poi = day.pois.find((item) => item.poi_id === id);
+      if (poi) return { poi, date: day.effective_date ?? day.date ?? null };
+    }
+  return null;
+}
+
 function dateRange(start: string | null, end: string | null): string {
   if (!start && !end) return '날짜 미정';
   if (start && end) return start === end ? start : `${start} ~ ${end}`;
@@ -100,10 +110,7 @@ export default function TripDetailScreen() {
   const { user } = useAuth();
   // 읽기 전용 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
-  const sheetDay = sheetPoiId
-    ? days?.find((day) => day.pois.some((p) => p.poi_id === sheetPoiId))
-    : undefined;
-  const sheetPoi = sheetDay?.pois.find((p) => p.poi_id === sheetPoiId);
+  const sheet = findSheetPlace(days, sheetPoiId);
   const vworldToken = useVWorldToken();
 
   const createShareMutation = useMutation({
@@ -307,17 +314,17 @@ export default function TripDetailScreen() {
           </Card>
         </View>
       </ScrollView>
-      {sheetPoi ? (
+      {sheet ? (
         <PlaceSheet
-          key={sheetPoi.poi_id}
+          key={sheet.poi.poi_id}
           tripId={tripId}
-          poi={sheetPoi}
-          visitDate={sheetDay?.effective_date ?? sheetDay?.date ?? null}
+          poi={sheet.poi}
+          visitDate={sheet.date}
           coord={
-            linking.pointById.get(sheetPoi.poi_id)
+            linking.pointById.get(sheet.poi.poi_id)
               ? {
-                  lon: linking.pointById.get(sheetPoi.poi_id)!.lon,
-                  lat: linking.pointById.get(sheetPoi.poi_id)!.lat,
+                  lon: linking.pointById.get(sheet.poi.poi_id)!.lon,
+                  lat: linking.pointById.get(sheet.poi.poi_id)!.lat,
                 }
               : null
           }

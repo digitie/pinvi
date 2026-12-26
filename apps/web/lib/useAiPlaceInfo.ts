@@ -107,8 +107,7 @@ type ReportState = 'pending' | 'done' | 'failed';
 // Mounted per trip/POI. A manual request supersedes any outstanding read.
 export function useAiPlaceInfo(tripId: string, poiId: string) {
   const [result, setResult] = useState<Result>();
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<'idle' | 'sending' | 'error'>('idle');
   const [reports, setReports] = useState<Record<string, ReportState>>({});
   const reportPath = useRef('');
   const published = result?.data?.checked_at;
@@ -136,6 +135,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     const directPath =
       '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
     let path = API_BASE_URL?.endsWith('/api/v1') ? directPath : '/api/v1' + directPath;
+    let disposed = false;
     let connected = false;
     let active: AbortController | undefined;
     let timer: number | undefined;
@@ -149,8 +149,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
       active = controller;
       updating = post;
       if (post) {
-        setSending(true);
-        setError(false);
+        setRefreshStatus('sending');
       }
       try {
         const request = (): Promise<Result> =>
@@ -175,6 +174,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
           }
           throw error;
         });
+        if (disposed) return;
         if (controller.signal.aborted) return;
         connected = true;
         reportPath.current = path;
@@ -184,20 +184,23 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
         delay = 5000;
         if (next.refreshing || next.status === 'pending') timer = window.setTimeout(resume, delay);
       } catch (e) {
+        if (disposed) return;
         if (controller.signal.aborted) return;
         const status = e && typeof e === 'object' && 'status' in e ? Number(e.status) : 0;
         if ([401, 403, 404, 410].includes(status)) {
           setResult(undefined);
           return;
         }
-        if (post) setError(true);
+        if (post) setRefreshStatus('error');
         delay = Math.min(delay * 2, 60000);
         timer = window.setTimeout(resume, delay);
       } finally {
-        if (!controller.signal.aborted) {
-          active = undefined;
-          updating = false;
-          setSending(false);
+        if (!disposed) {
+          if (!controller.signal.aborted) {
+            active = undefined;
+            updating = false;
+            if (post) setRefreshStatus((current) => (current === 'sending' ? 'idle' : current));
+          }
         }
       }
     }
@@ -209,11 +212,19 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('focus', resume);
     return () => {
+      disposed = true;
       active?.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('focus', resume);
     };
   }, [tripId, poiId]);
-  return { result, sending, error, report, reportState, refresh: () => refresh.current() };
+  return {
+    result,
+    sending: refreshStatus === 'sending',
+    error: refreshStatus === 'error',
+    report,
+    reportState,
+    refresh: () => refresh.current(),
+  };
 }
