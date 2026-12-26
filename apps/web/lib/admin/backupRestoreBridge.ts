@@ -31,15 +31,21 @@ export const PINVI_RESTORE_PHASE_TO_COMMON: Record<
 };
 
 /** 화면에 보일 글. 서버가 준 문장은 쓰지 않는다. */
-const PHASE_FAILED_MESSAGE = '이 단계에서 실패했습니다. 감사 기록에서 까닭을 확인하세요.';
-const RUN_FAILED_MESSAGE = '복원이 실패했습니다. 감사 기록에서 까닭을 확인하세요.';
-const REJECTED_FALLBACK = '서버가 복원 요청을 받지 않았습니다.';
-const REJECTED_MESSAGES: Record<string, string> = {
-  RESTORE_PLAN_BLOCKED: '지금은 이 백업으로 복원할 수 없습니다.',
-  RESTORE_PLAN_MISMATCH: '계획을 확인한 뒤 백업이나 DB의 상태가 바뀌었습니다.',
-  RESTORE_CONFIRM_MISMATCH: '확인 문구가 계획의 문구와 다릅니다.',
+const PHASE_FAILED_MESSAGE = '이 단계에서 실패했습니다.';
+const RUN_FAILED_MESSAGE = '복원이 실패했습니다. 요청 번호로 서버 로그를 확인하세요.';
+const REJECTED_MESSAGE = '서버가 복원 요청을 받지 않았습니다.';
+const MESSAGES: Record<string, string> = {
+  API_RESTORE_FORBIDDEN: '이 환경에서는 화면으로 복원할 수 없습니다.',
+  BACKUP_SNAPSHOT_UNVERIFIED: '검증되지 않은 백업이라 복원할 수 없습니다.',
   BACKUP_SNAPSHOT_NOT_FOUND: '이 백업을 찾을 수 없습니다.',
+  RESTORE_PLAN_MISMATCH: '계획이 만료됐거나, 백업이나 설정이 바뀌었습니다.',
+  RESTORE_CONFIRM_MISMATCH: '확인 문구가 계획의 문구와 다릅니다.',
 };
+
+function restoreErrorText(error: ApiErrorLike, fallback: string): string {
+  const message = Object.hasOwn(MESSAGES, error.code) ? MESSAGES[error.code] : undefined;
+  return adminFixedErrorText(error, message ?? fallback);
+}
 
 export const BACKUP_RECORD_ROLE = 'pinvi_app';
 
@@ -179,17 +185,14 @@ export function createSyncRestoreBridge(deps: {
         );
       } catch (error) {
         if (isApiErrorLike(error) && error.status >= 400 && error.status < 500) {
-          const message =
-            (Object.hasOwn(REJECTED_MESSAGES, error.code) && REJECTED_MESSAGES[error.code]) ||
-            REJECTED_FALLBACK;
-          throw new RestoreRejectedError(error.code, adminFixedErrorText(error, message));
+          throw new RestoreRejectedError(error.code, restoreErrorText(error, REJECTED_MESSAGE));
         }
         if (isApiErrorLike(error) && error.status >= 500 && plan !== null) {
           return remember(
             failedRestoreRun(
               plan,
               request,
-              { code: error.code, message: adminFixedErrorText(error, RUN_FAILED_MESSAGE) },
+              { code: error.code, message: restoreErrorText(error, RUN_FAILED_MESSAGE) },
               now().toISOString(),
             ),
           );

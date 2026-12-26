@@ -8,7 +8,7 @@ import type {
   AdminPoiSummary,
   AdminTripSummary,
 } from '@pinvi/schemas';
-import { expectControlsInside } from './controls-inside';
+import { expectControlsInside, expectNotCovered } from './controls-inside';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -441,6 +441,17 @@ test('Admin POI 상세에서 POI 이동 운영 작업을 실행한다', async ({
   await page.route(
     (url) => adminPath(url) === `/admin/pois/${poiId}/move`,
     async (route) => {
+      if (moveBody === null) {
+        moveBody = {};
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'CONFLICT', message: '시험 실패', request_id: 'req-move' },
+          }),
+        });
+        return;
+      }
       moveBody = route.request().postDataJSON() as Record<string, unknown>;
       currentPoi = {
         ...currentPoi,
@@ -504,8 +515,13 @@ test('Admin POI 상세에서 POI 이동 운영 작업을 실행한다', async ({
   await page.getByTestId('admin-poi-operation-policy').selectOption('move');
   await page.getByTestId('admin-poi-operation-reason').fill('POI 일정 조정');
   await page.getByTestId('admin-poi-operation-confirm').click();
+  // 실패도 내용을 내리지 않고 단추 바로 위에서 보인다.
+  await expect(page.getByTestId('admin-poi-operation-error')).toContainText('req-move');
+  await expectNotCovered(page.getByTestId('admin-poi-operation-error'));
+  await page.getByTestId('admin-poi-operation-confirm').click();
 
-  await expect(page.getByTestId('admin-poi-operation-result')).toContainText('move 완료');
+  await expect(page.getByTestId('admin-poi-operation-result')).toContainText('이동 완료');
+  await expectNotCovered(page.getByTestId('admin-poi-operation-result'));
   await expect(page.getByTestId('admin-poi-audit-list')).toContainText('poi.move');
   expect(moveBody).toMatchObject({
     target_trip_id: tripId,

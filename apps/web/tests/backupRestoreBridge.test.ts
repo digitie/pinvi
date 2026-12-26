@@ -65,7 +65,7 @@ describe('backupRestoreBridge', () => {
     // 서버의 문장은 화면에 보이지 않는다. 실패한 단계만 정해 둔 글로 알린다.
     expect(converted.phases.map((phase) => phase.message)).toEqual([
       '',
-      '이 단계에서 실패했습니다. 감사 기록에서 까닭을 확인하세요.',
+      '이 단계에서 실패했습니다.',
       '',
       '',
     ]);
@@ -91,7 +91,13 @@ describe('backupRestoreBridge', () => {
     [
       'RESTORE_PLAN_MISMATCH',
       409,
-      '계획을 확인한 뒤 백업이나 DB의 상태가 바뀌었습니다. (요청 번호 req-1)',
+      '계획이 만료됐거나, 백업이나 설정이 바뀌었습니다. (요청 번호 req-1)',
+    ],
+    ['API_RESTORE_FORBIDDEN', 409, '이 환경에서는 화면으로 복원할 수 없습니다. (요청 번호 req-1)'],
+    [
+      'BACKUP_SNAPSHOT_UNVERIFIED',
+      409,
+      '검증되지 않은 백업이라 복원할 수 없습니다. (요청 번호 req-1)',
     ],
     ['SOMETHING_NEW', 422, '서버가 복원 요청을 받지 않았습니다. (요청 번호 req-1)'],
     ['constructor', 400, '서버가 복원 요청을 받지 않았습니다. (요청 번호 req-1)'],
@@ -126,7 +132,7 @@ describe('backupRestoreBridge', () => {
       name: 'preflight',
       status: 'failed',
       code: 'BACKUP_FAILED',
-      message: '복원이 실패했습니다. 감사 기록에서 까닭을 확인하세요. (요청 번호 req-2)',
+      message: '복원이 실패했습니다. 요청 번호로 서버 로그를 확인하세요. (요청 번호 req-2)',
     });
   });
 

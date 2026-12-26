@@ -16,6 +16,8 @@ type InBoundsParams = {
 };
 
 const h = vi.hoisted(() => ({
+  /** 상세 부품이 마지막으로 받은 `labeledClose`. */
+  labeledClose: {} as Record<string, boolean | undefined>,
   map: null as unknown,
   transport: false,
   closeTransport: vi.fn(),
@@ -109,9 +111,17 @@ vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,
   TransportMarkerLegend: () => null,
 }));
-vi.mock('@/components/map/TransportDetailDialog', () => ({ TransportDetailDialog: () => null }));
+vi.mock('@/components/map/TransportDetailDialog', () => ({
+  TransportDetailDialog: (props: { labeledClose?: boolean }) => {
+    h.labeledClose.TransportDetailDialog = props.labeledClose;
+    return null;
+  },
+}));
 vi.mock('@/components/map/FeatureDetailModalController', () => ({
-  FeatureDetailModalController: () => null,
+  FeatureDetailModalController: (props: { labeledClose?: boolean }) => {
+    h.labeledClose.FeatureDetailModalController = props.labeledClose;
+    return null;
+  },
 }));
 vi.mock('@/components/map/FeatureRequestDialog', () => ({ FeatureRequestDialog: () => null }));
 vi.mock('@/lib/useTransportLayers', () => ({
@@ -239,6 +249,14 @@ afterEach(() => {
 });
 
 describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
+  it('둘러보기 지도는 장소와 교통 상세의 닫기에 글자를 적는다', async () => {
+    await renderSettled();
+    expect(h.labeledClose).toEqual({
+      FeatureDetailModalController: true,
+      TransportDetailDialog: true,
+    });
+  });
+
   it('① 장소가 켜진 채 음식점 탭: 상태 불변, 보이는 안내, 다시 누르면 다시 알린다 — 요청 0건', async () => {
     await renderSettled();
     expect(await tap(kind('place'))).toEqual([{ kinds: ['place'] }]);

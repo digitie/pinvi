@@ -3,7 +3,10 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { BasemapPicker, useMapBasemap, type BasemapLayer } from '@kor-travel/ui/map-engine';
-import { OperationImpactPanel } from '@/components/admin/OperationImpactPanel';
+import {
+  OperationDialogFooter,
+  OperationImpactPanel,
+} from '@/components/admin/OperationImpactPanel';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -96,11 +99,6 @@ const formatBytes = (bytes: number) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
-
-const formatAffected = (affected: Record<string, number>) =>
-  Object.entries(affected)
-    .map(([key, value]) => `${key} ${value}`)
-    .join(' / ');
 
 const attachmentScopeLabel: Record<AttachmentLibraryItem['target_scope'], string> = {
   trip: '여행',
@@ -940,6 +938,8 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
     acting,
     onOperationSave,
     operationConfirmDisabled,
+    operationError,
+    operationResult,
     operationMode,
     selectedPoi,
     setSelectedPoi,
@@ -1054,7 +1054,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
           }}
         >
           <DialogContent
-            className="max-w-3xl sm:scroll-pb-20"
+            className="max-w-3xl sm:scroll-pb-36"
             data-testid="admin-trip-operation-dialog"
           >
             <DialogHeader className="flex-row items-start justify-between gap-3">
@@ -1075,8 +1075,11 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
 
             <TripOperationPanel viewModel={viewModel} />
 
-            {/* 내용이 길어도 단추가 늘 보이게 창 아래에 붙인다. */}
-            <DialogFooter className="sm:sticky sm:-bottom-4">
+            <OperationDialogFooter
+              error={operationError}
+              result={operationResult}
+              testId="admin-trip-operation"
+            >
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>
@@ -1086,7 +1089,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
                 acting={acting}
                 onConfirm={onOperationSave}
               />
-            </DialogFooter>
+            </OperationDialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -1391,8 +1394,6 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
     operationReason,
     setOperationReason,
     operationImpact,
-    operationError,
-    operationResult,
   } = viewModel;
   return (
     <div className="p-4">
@@ -1528,23 +1529,6 @@ function TripOperationPanel({ viewModel }: { viewModel: AdminTripDetailPageView2
       <div className="mt-4">
         <OperationImpactPanel impact={operationImpact} />
       </div>
-
-      {operationError && (
-        <p
-          className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-trip-operation-error"
-        >
-          <ErrorText>{operationError}</ErrorText>
-        </p>
-      )}
-      {operationResult && (
-        <p
-          className="mt-4 rounded-sm bg-success-bg p-3 text-sm text-success-text"
-          data-testid="admin-trip-operation-result"
-        >
-          {operationResult.action} 완료 · {formatAffected(operationResult.affected)}
-        </p>
-      )}
     </div>
   );
 }

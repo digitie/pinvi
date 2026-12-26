@@ -27,3 +27,17 @@ export async function expectControlsInside(page: Page, box: Locator) {
   }
   await page.setViewportSize(before);
 }
+
+/** `target`이 화면 안에 있고 붙어 있는 단추 줄 같은 것에 가려지지 않았는지 네 귀퉁이로 잰다. */
+export async function expectNotCovered(target: Locator) {
+  await expect
+    .poll(() =>
+      target.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return [box.left + 6, box.right - 6].every((x) =>
+          [box.top + 6, box.bottom - 6].every((y) => el.contains(document.elementFromPoint(x, y))),
+        );
+      }),
+    )
+    .toBe(true);
+}

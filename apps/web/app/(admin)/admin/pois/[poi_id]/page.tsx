@@ -24,7 +24,10 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
-import { OperationImpactPanel } from '@/components/admin/OperationImpactPanel';
+import {
+  OperationDialogFooter,
+  OperationImpactPanel,
+} from '@/components/admin/OperationImpactPanel';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -75,11 +78,6 @@ const POI_OPERATION_MODES: { value: PoiOperationMode; label: string }[] = [
   { value: 'poi_move', label: POI_OPERATION_LABELS.poi_move },
   { value: 'poi_delete', label: POI_OPERATION_LABELS.poi_delete },
 ];
-
-const formatAffected = (affected: Record<string, number>) =>
-  Object.entries(affected)
-    .map(([key, value]) => `${key} ${value}`)
-    .join(' / ');
 
 const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   {
@@ -492,7 +490,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
           }}
         >
           <DialogContent
-            className="max-w-3xl sm:scroll-pb-20"
+            className="max-w-3xl sm:scroll-pb-36"
             data-testid="admin-poi-operation-dialog"
           >
             <DialogHeader className="flex-row items-start justify-between gap-3">
@@ -635,27 +633,13 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
               <div className="mt-4">
                 <OperationImpactPanel impact={operationImpact} />
               </div>
-
-              {operationError && (
-                <p
-                  className="mt-4 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-                  data-testid="admin-poi-operation-error"
-                >
-                  <ErrorText>{operationError}</ErrorText>
-                </p>
-              )}
-              {operationResult && (
-                <p
-                  className="mt-4 rounded-sm bg-success-bg p-3 text-sm text-success-text"
-                  data-testid="admin-poi-operation-result"
-                >
-                  {operationResult.action} 완료 · {formatAffected(operationResult.affected)}
-                </p>
-              )}
             </div>
 
-            {/* 내용이 길어도 단추가 늘 보이게 창 아래에 붙인다. */}
-            <DialogFooter className="sm:sticky sm:-bottom-4">
+            <OperationDialogFooter
+              error={operationError}
+              result={operationResult}
+              testId="admin-poi-operation"
+            >
               <Button type="button" variant="outline" onClick={() => setShowOperationDialog(false)}>
                 취소
               </Button>
@@ -665,7 +649,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                 acting={acting}
                 onConfirm={onOperationSave}
               />
-            </DialogFooter>
+            </OperationDialogFooter>
           </DialogContent>
         </Dialog>
       )}
