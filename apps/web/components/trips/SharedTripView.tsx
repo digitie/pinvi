@@ -11,7 +11,7 @@ import { tripDayDates } from '@/lib/weatherDay';
 import { placeWeatherCards } from '@pinvi/domain';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { ButtonLink } from '@/components/ui/Button';
-import { apiClient } from '@/lib/api';
+import { sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { formatTripDateRange, holidayLabel, holidaysByDate } from '@/lib/tripDateLabels';
 import { tripApi } from '@pinvi/api-client';
@@ -22,9 +22,16 @@ import { useEffect, useMemo, useState } from 'react';
 
 const VWORLD_API_KEY = process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? '';
 
+export interface SharedViewer {
+  viewerId: string | null;
+  draftOwnerId?: string;
+  authRevision: number;
+}
+
 export interface SharedTripViewProps {
   tripId: string;
   token: string;
+  viewer?: SharedViewer;
 }
 
 export function SharedTripView(props: SharedTripViewProps) {
@@ -49,7 +56,7 @@ function SharedTripContent(...args: Parameters<typeof useSharedTripContentModel>
   return null;
 }
 
-function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
+function useSharedTripContentModel({ tripId, token, viewer }: SharedTripViewProps) {
   const [view, setView] = useState<TripSharedView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +65,7 @@ function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
 
   useEffect(() => {
     let cancelled = false;
-    tripApi(apiClient)
+    tripApi(sharedApiClient)
       .getShared(tripId, token)
       .then((res) => {
         if (cancelled) return;
@@ -103,7 +110,7 @@ function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
 
   if (error || !view) {
     // 오류는 dead end가 아니라 원인 + 다음 행동(홈/로그인) — 404 페이지와 같은 구조·언어.
-    return { renderBranch: 'render1' as const, error, tripId };
+    return { renderBranch: 'render1' as const, error, tripId, viewerId: viewer?.viewerId };
   }
 
   const { trip } = view;
@@ -123,6 +130,7 @@ function useSharedTripContentModel({ tripId, token }: SharedTripViewProps) {
     token,
     trip,
     tripId,
+    viewer,
     view,
   };
 }
@@ -144,7 +152,7 @@ type SharedTripContentView1Model = Extract<
   { renderBranch: 'render1' }
 >;
 function SharedTripContentView1({ viewModel }: { viewModel: SharedTripContentView1Model }) {
-  const { error, tripId } = viewModel;
+  const { error, tripId, viewerId } = viewModel;
   return (
     <section
       className="max-w-md space-y-6 border-t-2 border-ink pt-6"
@@ -164,9 +172,11 @@ function SharedTripContentView1({ viewModel }: { viewModel: SharedTripContentVie
         <ButtonLink href="/" variant="primary">
           홈으로
         </ButtonLink>
-        <ButtonLink href={sharedLoginHref(tripId)} prefetch={false} variant="secondary">
-          로그인
-        </ButtonLink>
+        {viewerId === null && (
+          <ButtonLink href={sharedLoginHref(tripId)} prefetch={false} variant="secondary">
+            로그인
+          </ButtonLink>
+        )}
       </div>
     </section>
   );
@@ -176,6 +186,50 @@ type SharedTripContentView2Model = Extract<
   ReturnType<typeof useSharedTripContentModel>,
   { renderBranch: 'render2' }
 >;
+function SharedTripParticipation({ viewModel }: { viewModel: SharedTripContentView2Model }) {
+  const { viewer, view, tripId, token, trip, setView } = viewModel;
+  const viewerId = viewer?.viewerId;
+  const owner = viewer?.draftOwnerId;
+  return (
+    <>
+      {viewerId === null && (
+        <p className="text-sm text-muted">
+          댓글 작성·삭제와 여행 정보 편집에는 로그인이 필요합니다.
+          {owner && (
+            <a
+              className="focus-ring ml-1 underline"
+              href={sharedLoginHref(tripId)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              새 탭에서 로그인
+            </a>
+          )}
+        </p>
+      )}
+      {owner && view.visibility === 'edit' && (
+        <SharedTripEditor
+          active={viewerId === owner}
+          authRevision={viewer?.authRevision}
+          tripId={tripId}
+          token={token}
+          trip={trip}
+          onSaved={(updated) =>
+            setView((current) => (current ? { ...current, trip: updated } : current))
+          }
+        />
+      )}
+      <TripComments
+        tripId={tripId}
+        ownerUserId={trip.owner_user_id}
+        sharedToken={token}
+        sharedViewerId={viewerId ?? null}
+        authRevision={viewer?.authRevision}
+      />
+    </>
+  );
+}
+
 function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentView2Model }) {
   const {
     handleSelectPoi,
@@ -187,10 +241,7 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
     selectedDayIndex,
     selectedPoiId,
     setSelectedDayIndex,
-    setView,
-    token,
     trip,
-    tripId,
     view,
   } = viewModel;
   return (
@@ -220,24 +271,8 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
         <TripExportButton view={view} />
       </header>
 
-      {view.visibility === 'edit' && (
-        <SharedTripEditor
-          key={tripId + token}
-          tripId={tripId}
-          token={token}
-          trip={trip}
-          onSaved={(updated) =>
-            setView((current) => (current ? { ...current, trip: updated } : current))
-          }
-        />
-      )}
       {view.visibility !== 'view_only' && (
-        <>
-          <p className="text-sm text-muted">
-            댓글 작성·삭제와 여행 정보 편집에는 로그인이 필요합니다.
-          </p>
-          <TripComments tripId={tripId} ownerUserId={trip.owner_user_id} sharedToken={token} />
-        </>
+        <SharedTripParticipation key={viewModel.viewer?.draftOwnerId} viewModel={viewModel} />
       )}
 
       {view.days.length > 0 && (

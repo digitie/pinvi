@@ -137,6 +137,13 @@ async def test_refresh_rotation_is_single_use_under_race(client, session_factory
         assert rows[0].revoked_at is not None
 
 
+async def test_refresh_invalid_cookie_is_still_cleared(client) -> None:
+    response = await client.post("/auth/refresh", cookies={"pinvi_refresh": "unknown"})
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "TOKEN_INVALID"
+    assert sum("Max-Age=0" in h for h in response.headers.get_list("set-cookie")) == 2
+
+
 async def test_refresh_rejects_expired_session_and_revokes_it(client, session_factory) -> None:
     user_id, _email, _password = await _seed_active_user(session_factory)
     expired_refresh = "expired-refresh-token"
@@ -154,6 +161,7 @@ async def test_refresh_rejects_expired_session_and_revokes_it(client, session_fa
 
     assert resp.status_code == 401
     assert resp.json()["error"]["code"] == "TOKEN_EXPIRED"
+    assert sum("Max-Age=0" in h for h in resp.headers.get_list("set-cookie")) == 2
     async with session_factory() as db:
         session = await db.scalar(
             select(UserSession).where(

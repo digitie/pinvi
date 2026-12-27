@@ -109,6 +109,7 @@ export function useMobileTransport(camera: MapCamera | null) {
   };
 
   return {
+    settled,
     bbox,
     visible,
     enabled,

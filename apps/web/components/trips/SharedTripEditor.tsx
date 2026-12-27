@@ -14,7 +14,11 @@ export function SharedTripEditor({
   token,
   trip,
   onSaved,
+  active = true,
+  authRevision = 0,
 }: {
+  active?: boolean;
+  authRevision?: number;
   tripId: string;
   token: string;
   trip: TripResponse;
@@ -26,8 +30,10 @@ export function SharedTripEditor({
   const [saving, setSaving] = useState(false);
   const requestPending = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [loginRequiredAt, setLoginRequiredAt] = useState<number | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
+  if (!active) return null;
   return (
     <form
       aria-label="공유 여행 정보 편집"
@@ -46,6 +52,7 @@ export function SharedTripEditor({
         setError(null);
         setSaved(false);
         setConflict(false);
+        setLoginRequiredAt(null);
         if (Object.keys(patch).length === 0) {
           setSaved(true);
           return;
@@ -62,7 +69,8 @@ export function SharedTripEditor({
           onSaved(result);
           setSaved(true);
         } catch (err) {
-          setError(publicErrorText(err, '여행 정보를 저장하지 못했습니다.'));
+          if (err instanceof ApiError && err.status === 401) setLoginRequiredAt(authRevision);
+          else setError(publicErrorText(err, '여행 정보를 저장하지 못했습니다.'));
           setConflict(err instanceof ApiError && err.status === 409);
         } finally {
           requestPending.current = false;
@@ -71,18 +79,20 @@ export function SharedTripEditor({
       }}
     >
       <h2 className="font-semibold">여행 정보 편집</h2>
-      <p className="text-sm text-muted">
-        여행 제목·설명·지역을 편집할 수 있습니다. 로그인이 필요하면{' '}
-        <a
-          className="focus-ring underline"
-          target="_blank"
-          rel="noopener noreferrer"
-          href={sharedLoginHref(tripId)}
-        >
-          새 탭에서 로그인
-        </a>
-        한 뒤 이 화면에서 다시 저장해 주세요. 입력은 유지됩니다.
-      </p>
+      <p className="text-sm text-muted">여행 제목·설명·지역을 편집할 수 있습니다.</p>
+      {loginRequiredAt === authRevision && (
+        <p role="alert" className="text-sm text-muted">
+          <a
+            className="focus-ring underline"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={sharedLoginHref(tripId)}
+          >
+            새 탭에서 로그인
+          </a>
+          한 뒤 이 화면에서 다시 저장해 주세요. 입력은 유지됩니다.
+        </p>
+      )}
       <label className="block text-sm">
         여행 제목
         <input

@@ -33,6 +33,7 @@ from app.schemas.auth import (
 from app.schemas.envelope import Envelope
 from app.services.auth_session import (
     IssuedAuthSession,
+    RefreshRotationConflictError,
     RefreshTokenExpiredError,
     RefreshTokenInvalidError,
     issue_user_session,
@@ -318,6 +319,12 @@ async def refresh_session(
             refresh_token=pinvi_refresh,
             user_agent=_request_user_agent(request),
             ip_address=_request_ip_address(request),
+        )
+    except RefreshRotationConflictError as exc:
+        # 다른 탭에서 먼저 받은 새 쿠키를 지우지 않는다. 기존 토큰은 여전히 거부한다.
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content=build_error(exc.code, str(exc), details={"rotation_conflict": True}),
         )
     except RefreshTokenExpiredError as exc:
         return _auth_error_with_cleared_cookies(

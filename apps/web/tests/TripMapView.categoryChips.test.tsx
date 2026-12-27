@@ -340,12 +340,12 @@ const search = <div data-testid="search-slot">검색</div>;
 const kind = (k: string) => screen.getByTestId(`map-kind-chip-${k}`);
 const group = (code: string) => screen.getByTestId(`map-group-chip-${code}`);
 
-async function renderSettled(props: Partial<Parameters<typeof TripMapView>[0]> = {}) {
+async function renderSettled(props: Partial<Parameters<typeof TripMapView>[0]> = {}, limit = 2000) {
   const view = render(
     <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} {...props} />,
   );
   await waitFor(() => expect(h.requests).toHaveLength(1));
-  expect(h.requests[0]).toEqual({ limit: 2000 });
+  expect(h.requests[0]).toEqual({ limit });
   return view;
 }
 
@@ -673,6 +673,44 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     { cluster_key: '43150', coord: { lon: 127.53, lat: 36.98 }, feature_count: 3 },
   ];
 
+  it.each([
+    [300, 0, 650, 300],
+    [0, 240, 500, 180],
+    [300, 240, 650, 180],
+  ])(
+    '휴게소를 켜면 왼쪽 %i·아래 %i 픽셀을 뺀 화면 가운데를 유지한다',
+    async (left, bottom, x, y) => {
+      const map = h.map as ReturnType<typeof fakeMap>;
+      let zoom = 8;
+      map.getZoom = () => zoom;
+      map.easeTo.mockImplementation((options) => {
+        zoom = options.zoom;
+      });
+      const unproject = vi.fn(() => ({ lng: 127.1, lat: 37.4 }));
+      Object.assign(map, { unproject });
+      const container = map.getContainer();
+      const boundary = document.createElement('div');
+      boundary.dataset.mapFitBoundary = '';
+      const area = document.createElement('div');
+      area.dataset.mapFitArea = '';
+      const sheet = document.createElement('div');
+      sheet.dataset.mapFitBottom = '';
+      boundary.append(container, area, sheet);
+      container.getBoundingClientRect = () => new DOMRect(10, 60, 1000, 600);
+      area.getBoundingClientRect = () => new DOMRect(10 + left, 60, 1000 - left, 600);
+      sheet.getBoundingClientRect = () => new DOMRect(10, 660 - bottom, 1000, bottom);
+      await renderSettled({ points: [] }, 300);
+      await tap(group(REST_AREA));
+      expect(unproject).toHaveBeenCalledWith([x, y]);
+      expect(map.easeTo).toHaveBeenCalledExactlyOnceWith({
+        around: { lng: 127.1, lat: 37.4 },
+        zoom: 13,
+        duration: 0,
+      });
+      expect(h.requests.at(-1)).toEqual({ limit: 2000, categoryGroups: [REST_AREA] });
+    },
+  );
+
   it('묶음만 온 범위는 비었다고 하지 않고 묶음 거품을 그린다', async () => {
     await renderSettled();
     h.clusters = CLUSTERS;
@@ -715,16 +753,21 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     await waitFor(() => expect(screen.getAllByTestId('trip-map-feature-cluster')).toHaveLength(2));
   });
 
-  it('묶음 거품을 누르면 그 자리로 세 단계 확대한다', async () => {
+  it.each([
+    [8, 13],
+    [12, 15],
+    [18, 18],
+  ])('줌 %i의 묶음을 누르면 그 자리로 이동하고 줌 %i을 적용한다', async (current, target) => {
     await renderSettled();
     h.clusters = CLUSTERS;
     await tap(group(REST_AREA));
     const bubble = await screen.findByRole('button', { name: '묶음 휴게소 3곳 — 눌러 확대' });
     const map = h.map as ReturnType<typeof fakeMap>;
+    map.getZoom = () => current;
     map.flyTo.mockClear();
     fireEvent.click(bubble);
     expect(map.stop).toHaveBeenCalledBefore(map.flyTo);
-    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 15 });
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: target });
   });
 
   it('칩을 바꾸면 낡은 묶음을 바로 내리고, 새 응답에도 장소·묶음이 없을 때만 비었다고 알린다', async () => {
@@ -792,7 +835,7 @@ describe('TripMapView — 상세에서 옮겨 간 역', () => {
 
 // #860: 일정 핀·지도 장소의 클라이언트 묶음도 라이브러리 기본 확대(따라가기 해제 없음) 대신 같은 확대 길을 탄다.
 describe('TripMapView — 클라이언트 묶음 거품', () => {
-  it('일정 핀 묶음을 누르면 max(+2, 풀림 줌)으로 확대하고, 거품은 보통 층(z)이다', async () => {
+  it('일정 핀 묶음을 누르면 풀림 줌으로 확대하고, 거품은 보통 층(z)이다', async () => {
     h.mergeClient = true;
     await renderSettled();
     const bubble = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
@@ -801,7 +844,7 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     map.flyTo.mockClear();
     fireEvent.click(bubble);
     expect(map.stop).toHaveBeenCalledBefore(map.flyTo);
-    // 지금 줌 12 → +2는 14, 묶음이 풀리는 줌 15가 더 크다.
+    // 개별 마커 줌보다 더 확대해야 묶음이 풀리면 그 단계까지 간다.
     expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.0, 37.5], zoom: 15 });
   });
 

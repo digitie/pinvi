@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { parseTransportMarkerId } from '@pinvi/domain';
-import type { VWorldMapHandle } from './VWorldMap.types';
 import type { Shelters } from '../lib/mobility';
 import type { ExploreState } from './ExplorePlaces';
 import type { MobileTransportState } from './TransportLayers';
@@ -38,11 +37,11 @@ export function useMapSelection(
     reset();
     setSearching(true);
   }
-  function press(id: unknown, map: VWorldMapHandle | null) {
+  function press(id: unknown) {
     if (typeof id !== 'string') return;
     setSearching(false);
     shelters.select(id.startsWith('shelters:') ? id : null);
-    places.press(id, map);
+    places.press(id);
     setSelectedTransportId(transport.itemForMarker(id) ? id : null);
   }
   return {

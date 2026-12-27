@@ -63,7 +63,12 @@ import {
 import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
 import { syncMapSize, useMapBasemap } from '@kor-travel/ui/map-engine';
-import { MAP_MARKERS, clusterFlyZoom } from '@kor-travel/ui/map-markers';
+import { MAP_MARKERS } from '@kor-travel/ui/map-markers';
+import {
+  MARKER_CLUSTER_MAX_ZOOM,
+  markerClusterZoom,
+  revealIndividualMarkers,
+} from '@/lib/mapMarkerZoom';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
   fitBottomRect,
@@ -73,7 +78,6 @@ import {
   pinBoxIntersects,
   fitBoundsClear,
   fitLeftInset,
-  insetOffset,
   withLeftInset,
 } from '@/lib/mapFitPadding';
 import { makiIconName } from '@pinvi/domain';
@@ -803,10 +807,6 @@ function useTripMapViewModel({
     (kind: ExploreKindFilter) => handleFilterQueryChange(toggleKind(kind)),
     [handleFilterQueryChange, toggleKind],
   );
-  const toggleGroupFilter = useCallback(
-    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group)),
-    [handleFilterQueryChange, toggleGroup],
-  );
   const selectAllPlaces = useCallback(
     () => handleFilterQueryChange(selectAll()),
     [handleFilterQueryChange, selectAll],
@@ -868,6 +868,19 @@ function useTripMapViewModel({
     [restAreaClusters, shownFeatureClusters],
   );
 
+  const beginMarkerMove = useCallback(() => {
+    notifyUserMove();
+    userMovedRef.current = true;
+  }, [notifyUserMove]);
+  const revealMarkers = useCallback(
+    () => revealIndividualMarkers(mapRef.current, beginMarkerMove),
+    [beginMarkerMove],
+  );
+  const toggleGroupFilter = useCallback(
+    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group, revealMarkers)),
+    [handleFilterQueryChange, toggleGroup, revealMarkers],
+  );
+
   /**
    * 묶음 거품(서버 묶음·일정 핀·지도 장소 클라이언트 묶음) → 그 자리로 확대(사용자가 고른 이동이라 따라가기를 끄고, 늦은 재맞춤이
    * 되돌리지 않게 한다). 누른 거품은 사라지므로 포커스는 지도 캔버스로, 새 상태를 알린다 — 지도 장소 층이 있으면 다음 조회에서,
@@ -877,14 +890,12 @@ function useTripMapViewModel({
     (lngLat: [number, number], expansionZoom: number | null) => {
       const map = mapRef.current;
       if (!map) return;
-      notifyUserMove();
-      userMovedRef.current = true;
+      beginMarkerMove();
       setSelectedFeature(null);
-      const zoom = clusterFlyZoom(map.getZoom(), expansionZoom);
-      beginClusterZoom(map, lngLat, zoom, !includeFeatures, true);
-      map.flyTo({ center: lngLat, zoom, ...insetOffset(map.getContainer()) });
+      const zoom = markerClusterZoom(map.getZoom(), expansionZoom);
+      map.flyTo(beginClusterZoom(map, lngLat, zoom, !includeFeatures));
     },
-    [beginClusterZoom, notifyUserMove, includeFeatures, setSelectedFeature],
+    [beginClusterZoom, beginMarkerMove, includeFeatures, setSelectedFeature],
   );
 
   const selected = useMemo(
@@ -1327,7 +1338,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           <ClusterLayer
             points={clusteredPois}
             radius={28}
-            maxZoom={12}
+            maxZoom={MARKER_CLUSTER_MAX_ZOOM}
             renderCluster={(cluster, count, index) => (
               <ClientClusterBubble
                 cluster={cluster}
@@ -1361,7 +1372,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
             <ClusterLayer
               points={clusteredFeaturePoints}
               radius={36}
-              maxZoom={12}
+              maxZoom={MARKER_CLUSTER_MAX_ZOOM}
               renderCluster={(cluster, count, index) => (
                 <ClientClusterBubble
                   cluster={cluster}

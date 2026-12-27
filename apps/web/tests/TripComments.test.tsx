@@ -99,7 +99,7 @@ describe('댓글 권한과 갱신', () => {
     api.createSharedComment.mockRejectedValueOnce(
       new ApiError('TOKEN_INVALID', '로그인 필요', 401),
     );
-    render(<TripComments tripId="t1" sharedToken="share" />);
+    render(<TripComments tripId="t1" sharedViewerId="author" sharedToken="share" />);
     await screen.findByText('첫 의견');
     fireEvent.change(screen.getByLabelText('댓글 입력'), { target: { value: '댓글 초안' } });
     fireEvent.click(screen.getByRole('button', { name: '작성' }));
@@ -111,7 +111,7 @@ describe('댓글 권한과 갱신', () => {
     );
   });
   it('공유 댓글은 토큰 범위 API로 읽고 작성한다', async () => {
-    render(<TripComments tripId="t1" sharedToken="share-token" />);
+    render(<TripComments tripId="t1" sharedViewerId="author" sharedToken="share-token" />);
     await screen.findByText('첫 의견');
     fireEvent.change(screen.getByLabelText('댓글 입력'), { target: { value: '공유 의견' } });
     fireEvent.click(screen.getByRole('button', { name: '작성' }));

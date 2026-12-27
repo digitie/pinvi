@@ -1,7 +1,7 @@
 import { useClusterZoom } from '@kor-travel/ui/cluster-zoom';
 import { useCallback } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
-import { insetOffset } from '@/lib/mapFitPadding';
+import { markerZoomOffset } from '@/lib/mapMarkerZoom';
 
 const MARKERS = {
   // 서버에서 센 원본 수 대신 화면에서 합쳐진 거품 하나를 한 묶음으로 센다.
@@ -11,7 +11,7 @@ const MARKERS = {
 /** MapLibre의 타일 한 장(px). */
 const TILE = 512;
 
-/** 왼쪽 패널만큼 비켜 옮긴 뒤의 지도 가운데. 공용 훅은 지도가 여기에 멈췄는지 본다. */
+/** 왼쪽 패널과 아래 시트를 비켜 옮긴 뒤의 지도 가운데. 공용 훅은 지도가 여기에 멈췄는지 본다. */
 export function shiftedCenter(
   [lng, lat]: [number, number],
   zoom: number,
@@ -32,11 +32,14 @@ export function shiftedCenter(
 export function useClusterZoomAnnouncement() {
   const { begin, status, token, settle, cancel, clear } = useClusterZoom('pinvi', MARKERS);
   const beginZoom = useCallback(
-    (map: MapLibreMap, center: [number, number], zoom: number, local = false, inset = false) => {
+    (map: MapLibreMap, center: [number, number], zoom: number, local = false) => {
       map.getCanvas().focus({ preventScroll: true });
-      const { offset } = inset ? insetOffset(map.getContainer()) : {};
+      const inset = markerZoomOffset(map.getContainer());
+      const { offset } = inset;
       const goal = offset ? shiftedCenter(center, zoom, offset, map.getBearing()) : center;
       begin(map, { center: goal, zoom }, { local });
+      // 안내의 도착 판정과 실제 카메라 이동에는 같은 시점에 잰 여백을 쓴다.
+      return { center, zoom, ...inset };
     },
     [begin],
   );

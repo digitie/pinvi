@@ -1,5 +1,5 @@
 /**
- * NEAR-048 — 여행 지도를 줄인 화면(z8, 수도권~충청)에서 '휴게소' 칩 → 서버 묶음이 보이고 "장소가 없습니다"가 뜨지 않는다.
+ * NEAR-048 — 여행 지도에서 휴게소 칩으로 개별 장소까지 확대하고 다시 줄여 서버 묶음을 확인한다.
  *
  * 2026-12-03 prod(모바일 Samsung 브라우저): 여행 지도(`/trips/{id}`)를 50 km 축척까지 줄이고 '휴게소' 칩
  * (`map-group-chip-06040100`)을 누르면 "이 범위에 고른 분류(휴게소)의 장소가 없습니다"가 떴다. 같은 범위의 Map in-bounds는
@@ -81,7 +81,18 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
       const first = page.waitForResponse(restAreaOnly, { timeout: 45_000 });
       await chip.click();
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
-      const res = await first;
+      const detail = await first;
+      expect(detail.status()).toBe(200);
+      expect(zoomOf(detail)).toBe(13);
+      expect((await readInBounds(detail)).clusters).toBe(0);
+
+      // 직접 축소한 뒤에도 휴게소 칩은 켜져 있고 자동으로 다시 확대하지 않는다.
+      const overview = page.waitForResponse((r) => restAreaOnly(r) && zoomOf(r) === VIEW.zoom, {
+        timeout: 45_000,
+      });
+      await map.evaluate((m, view) => m.jumpTo(view), VIEW);
+      await waitForCamera(map);
+      const res = await overview;
       expect(res.status(), "'휴게소' 칩 in-bounds HTTP").toBe(200);
       const zoom = zoomOf(res);
       const body = await readInBounds(res);
@@ -132,6 +143,8 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
         const nextRes = await next;
         expect(nextRes.status()).toBe(200);
         const after = await readInBounds(nextRes);
+        expect(zoomOf(nextRes)).toBeGreaterThanOrEqual(13);
+        expect(after.clusters).toBe(0);
         await expectZoomAnnouncement(surface(page));
         ti.annotations.push({
           type: 'trip-rest-area-zoom-in',

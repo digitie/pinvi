@@ -286,6 +286,32 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     expect(map.flyTo).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [360, 0, 180, 0],
+    [0, 300, 0, -150],
+    [360, 300, 180, -150],
+  ])('묶음을 누르면 왼쪽 %i·아래 %i 픽셀을 피해 확대한다', async (left, bottom, x, y) => {
+    const map = fakeMap();
+    const boundary = document.createElement('div');
+    boundary.dataset.mapFitBoundary = '';
+    const container = map.getContainer();
+    const area = document.createElement('div');
+    const panel = document.createElement('div');
+    area.dataset.mapFitArea = '';
+    panel.dataset.mapFitBottom = '';
+    boundary.append(container, area, panel);
+    container.getBoundingClientRect = () => new DOMRect(0, 64, 900, 800);
+    area.getBoundingClientRect = () => new DOMRect(left, 64, 900 - left, 800);
+    // 시트가 없을 때 바닥에서 떨어진 작은 통계 칩은 확대 중심을 바꾸지 않는다.
+    panel.getBoundingClientRect = () =>
+      bottom ? new DOMRect(0, 864 - bottom, 900, bottom) : new DOMRect(12, 780, 100, 30);
+    h.map = { ...map, getContainer: () => container, getBearing: () => 0 };
+    fireEvent.click(await renderSettled());
+    expectNotifiedBeforeFly(map);
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 13, offset: [x, y] });
+    expect(document.activeElement).toBe(h.canvas);
+  });
+
   it('서버 묶음 마커', async () => {
     const map = fakeMap();
     h.map = map;
@@ -294,7 +320,7 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     expect(cluster).toHaveTextContent('12곳');
     fireEvent.click(cluster);
     expectNotifiedBeforeFly(map);
-    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 12 });
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 13 });
   });
 
   it('"여기서 주변 보기"', async () => {
@@ -351,7 +377,7 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     ).toEqual(['4', '3']);
   });
 
-  it('거품을 누르면 그 묶음 자리로 세 단계 확대하고, 옮기기 직전에 따라가기에 알린다', async () => {
+  it('거품을 누르면 그 묶음 자리로 개별 마커까지 확대하고, 옮기기 직전에 따라가기에 알린다', async () => {
     const map = fakeMap();
     h.map = map;
     h.inBoundsClusters = NEIGHBORS;
@@ -359,10 +385,10 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     await waitFor(() => expect(bubbles()).toHaveLength(2));
     fireEvent.click(bubbles()[1]!);
     expectNotifiedBeforeFly(map);
-    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.13, 37.29], zoom: 12 });
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.13, 37.29], zoom: 13 });
   });
 
-  it('화면에서 겹쳐 합친 거품은 장소 수 합을 달고, 누르면 따라가기를 끈 뒤 max(+3, 풀림 줌)으로 간다', async () => {
+  it('화면에서 겹쳐 합친 거품은 장소 수 합을 달고, 누르면 따라가기를 끈 뒤 개별 마커까지 확대한다', async () => {
     const map = fakeMap();
     h.map = map;
     h.inBoundsClusters = NEIGHBORS;
@@ -373,8 +399,8 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     expect(bubbles()).toHaveLength(1);
     fireEvent.click(merged);
     expectNotifiedBeforeFly(map);
-    // 지금 줌 9 → +2는 11, 합침이 풀리는 줌 12가 더 크다.
-    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.12, 37.28], zoom: 12 });
+    // 줌 12에서 서버 거품이 풀려도 장소가 다시 묶이므로 줌 13까지 간다.
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.12, 37.28], zoom: 13 });
   });
 
   it('묶음만 온 범위에서는 빈 결과 문구가 없다', async () => {
@@ -404,7 +430,7 @@ describe('FeatureMapView — 장소 묶음 거품', () => {
     bubble.focus();
     fireEvent.click(bubble);
     expectNotifiedBeforeFly(map);
-    // 지금 줌 9 → +2는 11, 묶음이 풀리는 줌 13이 더 크다.
+    // 지금 줌 9 → +3은 12, 묶음이 풀리는 줌 13이 더 크다.
     expect(map.flyTo).toHaveBeenCalledWith({ center: [127.05, 37.3], zoom: 13 });
     expect(document.activeElement).toBe(h.canvas);
   });

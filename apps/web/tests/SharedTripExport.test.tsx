@@ -9,7 +9,7 @@ vi.mock('@pinvi/api-client', async (original) => ({
   ...(await original<typeof import('@pinvi/api-client')>()),
   tripApi: () => mocks,
 }));
-vi.mock('@/lib/api', () => ({ apiClient: {} }));
+vi.mock('@/lib/api', () => ({ sharedApiClient: {} }));
 vi.mock('@/components/trips/TripMapView', () => ({ TripMapView: () => <div /> }));
 vi.mock('@/components/trips/TripPoiList', () => ({ TripPoiList: () => <div /> }));
 vi.mock('@/components/trips/TripDayHeader', () => ({ TripDayHeader: () => <div /> }));

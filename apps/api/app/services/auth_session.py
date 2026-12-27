@@ -66,6 +66,10 @@ class RefreshTokenExpiredError(AuthSessionError):
     code = "TOKEN_EXPIRED"
 
 
+class RefreshRotationConflictError(RefreshTokenExpiredError):
+    """동시 갱신에서 다른 요청이 먼저 회전시킨 토큰이다."""
+
+
 class RefreshTokenInvalidError(AuthSessionError):
     code = "TOKEN_INVALID"
 
@@ -263,7 +267,21 @@ async def refresh_user_session(
         if await _is_reuse(db, session=session, now=now):
             await _revoke_family_after_reuse(db, session=session, now=now)
         else:
+            # 유예 시간 안이라도 로그아웃 등으로 후속 세션이 끊겼으면 일반 폐기로 처리한다.
+            successor = None
+            if session.rotated_at is not None:
+                successor = await db.scalar(
+                    select(UserSession.session_id)
+                    .where(
+                        UserSession.family_id == session.family_id,
+                        UserSession.revoked_at.is_(None),
+                        UserSession.expires_at > now,
+                    )
+                    .limit(1)
+                )
             await db.rollback()
+            if successor is not None:
+                raise RefreshRotationConflictError("refresh token이 폐기되었습니다.")
         raise RefreshTokenExpiredError("refresh token이 폐기되었습니다.")
     if session.expires_at <= now:
         session.revoked_at = now

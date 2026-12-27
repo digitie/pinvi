@@ -264,6 +264,10 @@ async def test_reuse_within_grace_does_not_revoke_family(client, session_factory
     replay = await client.post("/auth/refresh", cookies={"pinvi_refresh": old})
 
     assert replay.status_code == 401
+    assert replay.json()["error"]["code"] == "TOKEN_EXPIRED"
+    # 다른 탭에서 먼저 받은 새 쿠키를 늦은 응답이 지우면 안 된다.
+    assert replay.json()["error"]["details"] == {"rotation_conflict": True}
+    assert "set-cookie" not in replay.headers
     assert (await _session_for(session_factory, current)).revoked_at is None
 
 
@@ -455,6 +459,7 @@ async def test_reuse_within_grace_after_family_moved_on_revokes_family(
     replay = await client.post("/auth/refresh", cookies={"pinvi_refresh": first})
 
     assert replay.status_code == 401
+    assert sum("Max-Age=0" in h for h in replay.headers.get_list("set-cookie")) == 2
     assert (await _session_for(session_factory, third)).revoked_at is not None
 
 
@@ -509,6 +514,10 @@ async def test_logout_with_just_rotated_token_revokes_its_successor(
     assert out.status_code == 204
     assert (await _session_for(session_factory, successor)).revoked_at is not None
     assert (await _session_for(session_factory, other)).revoked_at is None
+    # 방금 회전한 토큰이어도 로그아웃으로 후속 세션이 끊겼으면 쿠키를 지운다.
+    denied = await client.post("/auth/refresh", cookies={"pinvi_refresh": old})
+    assert denied.status_code == 401
+    assert sum("Max-Age=0" in h for h in denied.headers.get_list("set-cookie")) == 2
 
 
 async def test_rotation_waits_for_concurrent_revoke_all(client, session_factory) -> None:  # type: ignore[no-untyped-def]

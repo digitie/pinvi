@@ -68,7 +68,11 @@ export async function expectSharedError(page: Page, messagePart: string | RegExp
 }
 
 /** 읽기 전용 공유 뷰의 골격 + 편집 UI 부재를 단언한다. */
-export async function expectSharedReadOnly(page: Page, title: string): Promise<void> {
+export async function expectSharedReadOnly(
+  page: Page,
+  title: string,
+  session: 'guest' | 'signedIn' = 'guest',
+): Promise<void> {
   await expect(page.getByText('공유된 여행 · 읽기 전용')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('region', { name: '여행 지도' })).toBeVisible();
@@ -77,6 +81,11 @@ export async function expectSharedReadOnly(page: Page, title: string): Promise<v
   await expect(page.getByRole('button', { name: '링크 만들기' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '공유' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: '댓글' })).toHaveCount(0);
+  if (session === 'signedIn') {
+    await expect(page.getByRole('banner').getByRole('link', { name: '내 홈' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '로그인' })).toHaveCount(0);
+    return;
+  }
   await expect(page.getByRole('link', { name: '로그인' }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: '시작하기' }).first()).toBeVisible();
 }

@@ -77,7 +77,13 @@ export default function MapScreen() {
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const transport = useMobileTransport(camera);
   const shelters = useShelters(transport.visible, transport.bbox);
-  const places = useExplorePlaces(transport.bbox, transport.zoom, true);
+  const places = useExplorePlaces({
+    mapRef,
+    initialZoom: autoCenter.zoom,
+    current: camera,
+    settled: transport.settled,
+    startWithAll: true,
+  });
   const selection = useMapSelection(transport, shelters, places);
   const { selectedTransport } = selection;
 
@@ -194,9 +200,7 @@ export default function MapScreen() {
             onCameraChanged={(next) =>
               setCamera({ center: next.center, zoom: next.zoom, bounds: next.bounds })
             }
-            onFeaturePress={(marker) =>
-              selection.press((marker as { id?: unknown }).id, mapRef.current)
-            }
+            onFeaturePress={(marker) => selection.press((marker as { id?: unknown }).id)}
             style={{ flex: 1 }}
           />
         ) : (

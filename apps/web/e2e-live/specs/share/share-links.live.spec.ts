@@ -242,15 +242,14 @@ test.describe('SHR 공유 링크 (desktop)', () => {
         await expect(
           fresh.page.getByText('댓글 작성·삭제와 여행 정보 편집에는 로그인이 필요합니다.'),
         ).toBeVisible();
-        await expect(fresh.page.getByRole('form', { name: '공유 여행 정보 편집' })).toHaveCount(
-          label === '편집 가능' ? 1 : 0,
-        );
+        await expect(fresh.page.getByRole('form', { name: '공유 여행 정보 편집' })).toHaveCount(0);
+        await expect(fresh.page.getByLabel('댓글 입력')).toHaveCount(0);
       } finally {
         await fresh.context.close();
       }
     }
 
-    // logged in (owner session): the edit link saves trip info, the comment link posts a comment
+    // 로그인한 소유자는 편집 링크로 여행 정보를 저장하고 댓글 링크로 댓글을 남긴다.
     await page.goto(sharedPath(id, editLink.token));
     const editor = page.getByRole('form', { name: '공유 여행 정보 편집' });
     const renamed = `${title} 편집`;
@@ -290,7 +289,7 @@ test.describe('SHR 공유 링크 (desktop)', () => {
       new URL(popup.url()).pathname === sharedPath(id, link.token),
       'popup opened the share path',
     ).toBe(true);
-    await expectSharedReadOnly(popup, title);
+    await expectSharedReadOnly(popup, title, 'signedIn');
     await popup.close();
   });
 

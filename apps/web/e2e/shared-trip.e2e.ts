@@ -4,9 +4,34 @@ import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notic
 const tripId = '11111111-1111-4111-8111-111111111111';
 const token = 'share-token-abc';
 
+const authUser = {
+  user_id: '88888888-8888-4888-8888-888888888888',
+  email: 'viewer@example.com',
+  nickname: '보는 사람',
+  avatar_url: null,
+  status: 'active',
+  roles: ['user'],
+  email_verified_at: '2026-06-01T09:00:00+09:00',
+  has_password: true,
+  oauth_identities: [],
+};
+
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
 
-async function routeSharedView(page: Page): Promise<void> {
+async function routeSharedView(page: Page, signedIn = false): Promise<void> {
+  const unauthorized = { error: { code: 'TOKEN_INVALID', message: '인증 정보가 없습니다.' } };
+  await page.route('**/auth/me', (route) =>
+    signedIn
+      ? route.fulfill({ json: { data: authUser } })
+      : route.fulfill({ status: 401, json: unauthorized }),
+  );
+  await page.route('**/auth/refresh', (route) =>
+    route.fulfill({ status: 401, json: unauthorized }),
+  );
+  await page.route('**/auth/login', (route) => {
+    signedIn = true;
+    return route.fulfill({ json: { data: authUser } });
+  });
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/shared\/[^/]+$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({
@@ -113,30 +138,33 @@ test('공유 링크로 읽기전용 여행 뷰가 로그인 없이 렌더링된�
   expect(transportRequests).toEqual([]);
 });
 
+test('로그인한 사용자가 보기 전용 공유 링크를 열면 내 홈을 표시하고 로그인 안내를 숨긴다', async ({
+  page,
+}) => {
+  await routeSharedView(page, true);
+  await page.goto(`/shared/${tripId}/${token}`);
+
+  await expect(page.getByRole('heading', { name: '공유된 부산 여행' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: '내 홈' })).toHaveAttribute(
+    'href',
+    '/home',
+  );
+  await expect(page.getByRole('link', { name: '로그인' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '시작하기' })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: '공유 여행 정보 편집' })).toHaveCount(0);
+  await expect(page.getByLabel('댓글 입력')).toHaveCount(0);
+});
+
 // #671 — 공유 토큰은 페이지 URL과 공유 API 호출 밖으로 나가면 안 된다(로그인 링크·prefetch·OAuth return_to).
 test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 같은 탭이 공유 화면으로 돌아온다', async ({
   page,
 }) => {
   await routeSharedView(page);
-  const authUser = {
-    user_id: '88888888-8888-4888-8888-888888888888',
-    email: 'viewer@example.com',
-    nickname: '보는 사람',
-    avatar_url: null,
-    status: 'active',
-    roles: ['user'],
-    email_verified_at: '2026-06-01T09:00:00+09:00',
-    has_password: true,
-    oauth_identities: [],
-  };
   await page.route(/.*\/auth\/oauth\/providers$/, (route) =>
     route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({ data: { providers: [] } }),
     }),
-  );
-  await page.route(/.*\/auth\/login$/, (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: authUser }) }),
   );
 
   const leaks: string[] = [];
@@ -156,6 +184,7 @@ test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 �
   await page.goto(`/shared/${tripId}/${token}`);
   await expect(page.getByRole('heading', { name: '공유된 부산 여행' })).toBeVisible();
 
+  await expect(page.getByRole('banner').getByRole('link', { name: '로그인' })).toBeVisible();
   const loginLinks = page.locator('a[href^="/login"]');
   expect(await loginLinks.count()).toBeGreaterThan(0);
   for (const href of await loginLinks.evaluateAll((els) =>
@@ -175,6 +204,8 @@ test('공유 화면 로그인 링크는 토큰을 싣지 않고, 로그인 뒤 �
 
   await expect(page).toHaveURL(new RegExp(`/shared/${tripId}/${token}$`));
   await expect(page.getByRole('heading', { name: '공유된 부산 여행' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: '내 홈' })).toBeVisible();
+  await expect(loginLinks).toHaveCount(0);
   expect(leaks).toEqual([]);
 });
 

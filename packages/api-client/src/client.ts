@@ -227,14 +227,13 @@ function requestTimeoutError(): ApiError {
  * cookie 세션 갱신 single-flight — **같은 API(baseUrl)를 쓰는 모든 ApiClient 인스턴스와**
  * 웹소켓 재인증이 진행 중인 갱신 하나를 공유한다.
  *
- * refresh token은 갱신마다 회전되고 옛 토큰은 즉시 폐기된다(`refresh_user_session`). 폐기된 토큰으로
- * 갱신하면 서버는 401과 함께 **두 cookie를 지운다**(`_auth_error_with_cleared_cookies`) — 늦게 도착한
- * 그 응답이 먼저 받은 새 cookie까지 지워 사용자를 로그아웃시킨다. 그래서
+ * 갱신마다 토큰이 회전한다. 같은 토큰으로 경쟁하면 한 요청만 성공한다.
  * - 한 탭 안의 동시 갱신은 진행 중 Promise 하나를 공유하고(single-flight),
  * - 여러 탭의 갱신은 Web Locks(`navigator.locks`)로 줄 세운다. 뒤 탭은 앞 탭이 회전시킨 새 refresh
  *   cookie로 갱신하므로 성공한다(Web Locks가 없는 런타임은 탭 안 single-flight만 한다).
  */
-const cookieRefreshInFlight = new Map<string, Promise<boolean>>();
+type RefreshResult = 'success' | 'conflict' | 'failed';
+const cookieRefreshInFlight = new Map<string, Promise<RefreshResult>>();
 /** baseUrl별 마지막 **성공한** 갱신 완료 시각(ms) — 갱신 전에 보낸 요청의 늦은 401은 갱신 없이 재시도. */
 const cookieRefreshSucceededAt = new Map<string, number>();
 
@@ -304,9 +303,13 @@ export function refreshCookieSession(
   baseUrl: string,
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
+  return refreshCookieSessionResult(baseUrl, fetcher).then((result) => result === 'success');
+}
+
+function refreshCookieSessionResult(baseUrl: string, fetcher: typeof fetch): Promise<RefreshResult> {
   const pending = cookieRefreshInFlight.get(baseUrl);
   if (pending) return pending;
-  const run = async (): Promise<boolean> => {
+  const run = async (): Promise<RefreshResult> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), COOKIE_REFRESH_TIMEOUT_MS);
     try {
@@ -316,9 +319,16 @@ export function refreshCookieSession(
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
       });
-      return res.ok;
+      if (res.ok) return 'success';
+      if (res.status === 401) {
+        const parsed = ErrorEnvelopeSchema.safeParse(await res.json());
+        const error = parsed.success ? parsed.data.error : null;
+        if (error?.code === 'TOKEN_EXPIRED' && error.details?.rotation_conflict === true)
+          return 'conflict';
+      }
+      return 'failed';
     } catch {
-      return false;
+      return 'failed';
     } finally {
       clearTimeout(timer);
     }
@@ -326,11 +336,11 @@ export function refreshCookieSession(
   const locks = webLocks();
   const refresh = (locks ? locks.request(`pinvi-auth-refresh:${baseUrl}`, run) : run())
     .then(
-      (ok) => {
-        if (ok) cookieRefreshSucceededAt.set(baseUrl, Date.now());
-        return ok;
+      (result) => {
+        if (result === 'success') cookieRefreshSucceededAt.set(baseUrl, Date.now());
+        return result;
       },
-      () => false,
+      (): RefreshResult => 'failed',
     )
     .finally(() => {
       cookieRefreshInFlight.delete(baseUrl);
@@ -377,11 +387,14 @@ export class ApiClient {
     const baseUrl = this.opts.baseUrl;
     const refreshedAfterSend = (cookieRefreshSucceededAt.get(baseUrl) ?? 0) >= sentAt;
     if (!refreshedAfterSend) {
-      const ok = await untilSettledOrAborted(
-        refreshCookieSession(baseUrl, this.opts.fetcher ?? fetch),
+      const result = await untilSettledOrAborted(
+        refreshCookieSessionResult(baseUrl, this.opts.fetcher ?? fetch),
         link.signal,
       );
-      if (!ok) return res;
+      // 다른 탭이 회전한 쿠키로 현재 사용자만 확인한다. 쓰기 요청은 재전송하지 않는다.
+      if (result === 'failed') return res;
+      if (result === 'conflict' && (path !== '/auth/me' || (init.method ?? 'GET') !== 'GET'))
+        return res;
     }
     if (link.signal?.aborted) throw abortError();
     return this.fetch(path, init, link);

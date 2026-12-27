@@ -92,7 +92,7 @@ const SHARED = {
 
 vi.mock('../lib/api', () => ({
   api: { trips: { getShared: async () => SHARED } },
-  apiClient: {
+  sharedApiClient: {
     request: async (path: string) => {
       server.paths.push(path);
       if (path === '/mobile/shared/trip-1/tok-1/vworld/token') {

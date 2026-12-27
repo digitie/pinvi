@@ -185,3 +185,50 @@ def test_no_snapshot_or_external_reference_is_a_public_identity() -> None:
     assert ai._reference(TripDayPoi(feature_id="alias", feature_uuid=key, source="feature")) == str(
         key
     )
+
+
+async def test_schedule_public_view_and_merge():
+    schedule = dict(
+        timezone="Asia/Seoul",
+        periods=[dict(open=dict(day=1, time="0900"), close=dict(day=1, time="1800"))],
+        partial=True,
+        special_days=[dict(date="2099-01-02", is_closed=True)],
+    )
+    show = {
+        **_show(),
+        "opening_hours": dict(
+            timezone="Asia/Seoul", partial=False, periods=[dict(open=dict(day=0, time="0000"))]
+        ),
+    }
+    p = _place()
+    p.data = _data(
+        visit=dict(hours="과거 운영시간", closed_days="월요일", break_time="13시", source_ids=["s"])
+    )
+    assert (await ai._info(p))["data"]["visit"]["hours"] == "과거 운영시간"
+    fresh = _data(visit=dict(opening_hours=schedule, source_ids=["s"]), exhibitions=[show])
+    p.data = ai._merge(p.data, fresh, ["visit", "exhibitions"], AT)
+    info = (await ai._info(p))["data"]
+    assert info["visit"]["opening_hours"] == schedule
+    assert "월요일: 09:00~18:00" in info["visit"]["hours"]
+    assert "화요일: 정보 없음" in info["visit"]["hours"]
+    assert info["visit"]["hours_exceptions"] == ["2099-01-02: 휴무"]
+    assert not info["visit"]["closed_days"] and not info["visit"]["break_time"]
+    assert ai._conflicts({"detail": {"opening_hours": {**schedule, "timezone": "UTC"}}}, fresh) == {
+        "visit"
+    }
+    assert (
+        ai._conflicts(
+            {"detail": {"opening_hours": {**schedule, "weekday_text": ["월 9시~18시"]}}}, fresh
+        )
+        == set()
+    )
+    revised = ai._merge(p.data, _data(exhibitions=[_show()]), ["exhibitions"], AT)
+    assert revised["exhibitions"][0]["opening_hours"] == show["opening_hours"]
+    assert info["exhibitions"][0]["hours"] == "매일 24시간 영업"
+    assert p.data["visit"]["hours"] is None
+    assert ai._conflicts({"detail": {"opening_hours": schedule}}, fresh) == set()
+    assert ai._conflicts(
+        {"detail": {"opening_hours": {**schedule, "special_days": []}}}, fresh
+    ) == {"visit"}
+    extra = _data(visit=dict(parking="주차", source_ids=["s"]))
+    assert ai._merge(p.data, extra, ["visit"], AT)["visit"]["opening_hours"] == schedule
