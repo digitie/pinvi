@@ -292,7 +292,7 @@ export function TripInvites({ tripId, companions }: Props) {
       <InviteForm onIssue={create.mutate} busy={busy} />
       {issued ? (
         <Modal transparent onRequestClose={() => create.reset()}>
-          <View className="flex-1 justify-center bg-black/50 px-6">
+          <View className="flex-1 justify-center bg-scrim-sheet px-6">
             <Card className="gap-2">
               <Subheading>새 동행 초대 링크</Subheading>
               <Body>
@@ -421,7 +421,7 @@ export function TripInvites({ tripId, companions }: Props) {
       <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
       {change ? (
         <Modal transparent onRequestClose={() => setChange(null)}>
-          <View className="flex-1 justify-center bg-black/50 px-6">
+          <View className="flex-1 justify-center bg-scrim-sheet px-6">
             <Card className="gap-2">
               <Body>{change.prompt}</Body>
               <Button label="확인" disabled={busy} onPress={() => update.mutate(change)} />
