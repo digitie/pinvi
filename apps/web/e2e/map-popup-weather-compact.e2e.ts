@@ -475,12 +475,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
       await expect.poll(() => requests.length).toBe(1);
       await expect(page.getByTestId('weather-forecast-popup')).toHaveCount(0);
-      // 날씨 닫기 — 상세는 남고 맨 위 요약으로 돌아가며 초점은 날씨 버튼에 있다.
-      const close = weather.getByRole('button', { name: '날씨 닫기' });
-      await expect(close).toBeInViewport({ ratio: 1 });
-      const size = (await close.boundingBox())!;
-      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
-      await close.click();
+      await expect(weather.getByRole('button', { name: '날씨 닫기' })).toHaveCount(0);
+      await page.goBack();
       await expect(panel.getByTestId('weather-badge')).toBeFocused();
       await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
       await panel.getByTestId('place-info-close').click();
@@ -1138,7 +1134,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await panel.getByTestId('weather-badge').click();
     await expect(panel).toHaveAttribute('data-expanded', 'true');
     await expect(panel.getByRole('region', { name: '날씨·예보' })).toBeFocused();
-    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByTestId('place-info-weather')).toBeInViewport();
 
     await page.goBack();
     await expect(panel).toHaveAttribute('data-expanded', 'false');
@@ -1325,7 +1321,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
         .click();
       await panel.getByTestId('weather-badge').click();
       await expect(panel.getByRole('region', { name: '날씨·예보' })).toBeFocused();
-      await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+      await expect(panel.getByTestId('place-info-weather')).toBeInViewport();
       // 이 시험의 전제 — 넘치는 내용이 없다.
       const over = await panel
         .getByTestId('place-info-scroll')
@@ -1378,7 +1374,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     const panel = page.getByTestId('place-info-panel');
     const scroll = panel.getByTestId('place-info-scroll');
     await panel.getByTestId('weather-badge').click();
-    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByTestId('place-info-weather')).toBeInViewport();
     await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     // scroll 이벤트가 한 번만 나는 이동(Home 키, 큰 휠).
     await scroll.evaluate((el) => {
@@ -1401,7 +1397,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     const scroll = panel.getByTestId('place-info-scroll');
     const badge = panel.getByTestId('weather-badge');
     await badge.click();
-    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByTestId('place-info-weather')).toBeInViewport();
     await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
     await scroll.hover();
     const before = await scroll.evaluate((el) => el.scrollTop);
@@ -1445,8 +1441,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     const panel = page.getByTestId('place-info-panel');
     const scroll = panel.getByTestId('place-info-scroll');
     await panel.getByTestId('weather-badge').click();
-    const close = panel.getByRole('button', { name: '날씨 닫기' });
-    await expect(close).toBeInViewport({ ratio: 1 });
+    const forecast = panel.getByTestId('place-info-weather');
+    await expect(forecast).toBeInViewport();
     expect(await scroll.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await scroll.hover();
     await page.mouse.wheel(0, 200);
@@ -1454,7 +1450,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     release();
     await expect(panel.getByTestId('place-info-introduction-image')).toBeAttached();
     await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect(forecast).toBeInViewport();
     // 직접 올린 뒤에는 그 자리를 둔다.
     await page.mouse.wheel(0, -2000);
     await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
@@ -1683,11 +1679,11 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       const badge = panel.getByTestId('weather-badge');
       await badge.click();
       await badge.click();
-      const close = panel.getByRole('button', { name: '날씨 닫기' });
-      await expect(close).toBeInViewport({ ratio: 1 });
+      const forecast = panel.getByTestId('place-info-weather');
+      await expect(forecast).toBeInViewport();
       release();
       await expect(panel.getByTestId('place-info-introduction-image')).toBeAttached();
-      await expect(close).toBeInViewport({ ratio: 1 });
+      await expect(forecast).toBeInViewport();
       // 내용이 넘치는 높이에서는 날씨가 이름 바로 아래까지 올라온다.
       const scroll = panel.getByTestId('place-info-scroll');
       await expect

@@ -626,19 +626,13 @@ describe('PlaceInfoPanel', () => {
     expect(screen.queryByTestId('weather-forecast-popup')).toBeNull();
   });
 
-  it('날씨 닫기는 상세를 닫지 않고 맨 위로 돌아가며 초점을 날씨 버튼에 돌려준다', async () => {
+  it('상세의 날씨에는 별도 닫기 버튼이 없다', async () => {
     api.placeDetails.mockResolvedValue(details());
     renderPanel();
-    const scroller = screen.getByTestId('place-info-scroll');
-    scroller.style.overflowY = 'auto';
-    const scrollTo = vi.fn();
-    scroller.scrollTo = scrollTo;
-    const badge = await screen.findByTestId('weather-badge');
-    fireEvent.click(badge);
-    fireEvent.click(await screen.findByRole('button', { name: '날씨 닫기' }));
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
-    expect(badge).toHaveFocus();
-    expect(screen.getByTestId('place-info-panel')).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('weather-badge'));
+    expect(await screen.findByTestId('place-info-weather')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '날씨 닫기' })).toBeNull();
+    expect(screen.getByTestId('place-info-close')).toBeInTheDocument();
   });
 
   it('날씨 상세는 장소 카드가 온 뒤 날씨 칸이 화면에 들어왔을 때 한 번만 읽는다', async () => {

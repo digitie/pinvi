@@ -446,13 +446,11 @@ function WeatherSection({
   weather,
   ready,
   sectionRef,
-  onClose,
 }: {
   target: { tripId: string; poiId: string };
   weather: ReturnType<typeof usePoiWeather>;
   ready: boolean;
   sectionRef: RefObject<HTMLElement | null>;
-  onClose: () => void;
 }) {
   const opened = useOpenedPoiWeather(weather, target, useSeen(sectionRef, ready));
   return (
@@ -468,7 +466,6 @@ function WeatherSection({
         loading={opened.loading}
         failed={opened.failed}
         onRefresh={opened.refresh}
-        onClose={onClose}
       />
     </section>
   );
@@ -669,7 +666,6 @@ function PlaceInfoContent({
           weather={weather}
           ready={!loading}
           sectionRef={steps.weatherRef}
-          onClose={steps.closeWeather}
         />
       </DetailPanelBody>
     </>
