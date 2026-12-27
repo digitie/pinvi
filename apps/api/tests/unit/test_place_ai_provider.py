@@ -1,6 +1,5 @@
 import asyncio
 import json
-from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -61,11 +60,11 @@ def test_search(monkeypatch):
     monkeypatch.setattr(
         provider,
         "settings",
-        SimpleNamespace(place_ai_model="gpt-6-luna", place_ai_api_key=SecretStr("dummy")),
+        SimpleNamespace(place_ai_model="claude-haiku-5-5", place_ai_api_key=SecretStr("dummy")),
     )
     result = SimpleNamespace(
         detailed_research_content=json.dumps(
-            {"sources": [{**SOURCE, "url": "s1"}], "menus": [MENU]}
+            {"sources": [{**SOURCE, "url": "example.org/store"}], "menus": [MENU]}
         ),
         source_notes=(SOURCE["url"] + "?utm_source=test",),
     )
@@ -104,8 +103,17 @@ def test_managed_photo_reference():
         provider.validate_result(data)
 
 
-@pytest.mark.parametrize("model", ["gpt-6-luna", "claude-haiku-5-5"])
-def test_installed_common_search(monkeypatch, model):
+@pytest.mark.parametrize(
+    "model,case",
+    [
+        ("claude-haiku-5-5", "ok"),
+        *[
+            ("gpt-6-luna", case)
+            for case in ("ok", "mixed", "searching", "annotation", "large", "secret")
+        ],
+    ],
+)
+def test_installed_common_search(monkeypatch, model, case):
     monkeypatch.setattr(
         provider,
         "settings",
@@ -119,7 +127,7 @@ def test_installed_common_search(monkeypatch, model):
         inner.update(
             homepage=None,
             visit={"hours": "10~18시", "source_ids": ["s1"]},
-            sources=[{**SOURCE, "url": "s1"}],
+            sources=[{**SOURCE, "url": "example.org/store"}],
         )
         body = json.dumps(
             dict(
@@ -129,15 +137,37 @@ def test_installed_common_search(monkeypatch, model):
             )
         )
         if model == "gpt-6-luna":
+            assert requests[-1]["include"] == ["web_search_call.action.sources"]
+            assert requests[-1]["reasoning"] == {"effort": "low"}
+            if case == "secret":
+                body = body.replace("example.org/store", r"example.org/offline-\u0070laceholder")
+
+            def search_call(status, url):
+                return dict(
+                    type="web_search_call",
+                    status=status,
+                    action={"type": "search", "sources": [{"type": "url", "url": url}]},
+                )
+
+            other = "https://example.org/other"
+            completed = other if case in ("searching", "annotation") else SOURCE["url"]
+            calls = [search_call("completed", completed)]
+            if case in ("mixed", "searching"):
+                calls.append(
+                    search_call("searching", SOURCE["url"] if case == "searching" else other)
+                )
             block = dict(
                 type="output_text",
                 text=body,
-                annotations=[dict(type="url_citation", url=SOURCE["url"])],
+                annotations=[dict(type="url_citation", url=SOURCE["url"])]
+                if case == "annotation"
+                else [],
             )
             payload = dict(
                 status="completed",
                 output=[
-                    dict(type="message", status="completed", role="assistant", content=[block])
+                    *calls,
+                    dict(type="message", status="completed", role="assistant", content=[block]),
                 ],
             )
         else:
@@ -149,11 +179,39 @@ def test_installed_common_search(monkeypatch, model):
             payload = dict(
                 type="message", role="assistant", stop_reason="end_turn", content=[block]
             )
+        if case == "large":
+            return httpx.Response(200, content=json.dumps(payload).encode().ljust(1024 * 1024 + 1))
         return httpx.Response(200, json=payload)
 
-    offline = partial(provider.ai_search.search, transport=httpx.MockTransport(respond))
+    common_search = provider.ai_search.search
+
+    async def offline(**kwargs):
+        mock = httpx.MockTransport(respond)
+        if model == "gpt-6-luna":
+            assert isinstance(kwargs["transport"], provider.EvidenceTransport)
+            kwargs["transport"].inner = mock
+        else:
+            assert "transport" not in kwargs
+            kwargs["transport"] = mock
+        return await common_search(**kwargs)
+
     monkeypatch.setattr(provider.ai_search, "search", offline)
-    result = asyncio.run(provider.research_place("본점", "서울", "cafe", sorted(provider._FIELDS)))
+
+    def run():
+        return asyncio.run(
+            provider.research_place("본점", "서울", "cafe", sorted(provider._FIELDS))
+        )
+
+    if case in ("annotation", "searching"):
+        with pytest.raises(ValueError, match="Unknown citation"):
+            run()
+        return
+    if case in ("large", "secret"):
+        with pytest.raises(provider.ai_search.SearchError) as exc:
+            run()
+        assert "offline-placeholder" not in str(exc.value)
+        return
+    result = run()
     assert len(requests) == 1
     req = requests[0]
     prompt = req["input"] if "input" in req else req["messages"][0]["content"]

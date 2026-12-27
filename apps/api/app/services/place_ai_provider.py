@@ -13,6 +13,7 @@ from kortravelcommon import ai_search
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.core.config import settings
+from app.services.place_ai_evidence import EvidenceTransport
 from app.services.source_introduction import source_image_url
 
 Category = Literal["restaurant", "cafe", "museum", "gallery"]
@@ -245,12 +246,10 @@ notices의 closure_scope는 전체 휴관·휴업이 명시되면 full, 일부 �
 detailed_research_content 문자열 안에 아래 스키마의 JSON 객체 하나를 직렬화한다.
 category, checked_at, photos는 서버가 넣는다. 요청 키와 sources만 반드시 포함한다.
 근거 없으면 배열 [], homepage null, visit {}. 날짜 YYYY-MM-DD. photo_ids는 비운다.
-URL 원문 대신 검색 도구 인용 메타데이터의 등장 순서(중복 제외, 1부터)를 사용한다.
-sources의 id와 url 모두 "s1","s2" 같은 해당 인용 번호로 쓰고 title은 실제 출처명이다.
-모든 url과 booking_url에도 해당 source_ids에 속한 인용 번호 문자열만 쓴다.
-바깥 응답의 source_notes는 []로 두고 검색 도구 인용을 첨부한다.
-visit만 요청한 경우의 내부 JSON 예시(값을 복사하지 않는다):
-{"sources":[{"id":"s1","title":"공식 안내","url":"s1"}],"visit":{"hours":"10~18시","source_ids":["s1"]}}
+sources의 id는 s1,s2 등이다. sources의 url에는 웹 검색 결과의 실제 도메인과 경로 및 쿼리를 스킴 없이 정확히 적는다.
+예를 들어 www.example.org/info?no=7 형식이다. 추측한 주소, 단축 주소, 인용 기호는 쓰지 않는다.
+다른 항목의 url과 booking_url에는 source_ids에 속한 s1 같은 출처 ID만 쓴다. 인용 가능한 정보만 적는다.
+출처 최대 6개, 전시 최대 5개. 내부 JSON은 간결하게 2500자 내외, 바깥 source_notes는 []로 둔다.
 """
 
 
@@ -292,32 +291,57 @@ async def research_place(
     model = settings.place_ai_model
     if not key or not model:
         raise ai_search.SearchError("장소 검색 모델과 인증 설정이 필요합니다.")
+    evidence = EvidenceTransport() if model == "gpt-6-luna" else None
     response = await ai_search.search(
+        **({"transport": evidence} if evidence else {}),
         model=model,
         api_key=key.get_secret_value(),
         prompt=prompt,
         max_sources=20,
     )
     data = json.loads(response.detailed_research_content, object_pairs_hook=_unique)
+    if key.get_secret_value() in json.dumps(data, ensure_ascii=False):
+        raise ValueError("Invalid research content")
     if (
         not isinstance(data, dict)
         or set(data) != {*fields, "sources"}
         or not isinstance(data["sources"], list)
     ):
         raise ValueError("Incomplete research")
-    citations = {f"s{i}": url for i, url in enumerate(response.source_notes, 1)}
+    verified = {}
+    for raw in evidence.urls if evidence else response.source_notes:
+        if key.get_secret_value() in raw:
+            continue
+        try:
+            verified[_link(raw)] = raw
+        except ValueError:
+            continue
+    citations = {}
+    for source in data["sources"]:
+        ref = source["url"]
+        if not isinstance(ref, str) or not isinstance(source["id"], str):
+            raise ValueError("Invalid citation")
+        url = _link(ref if ref.startswith("https://") else "https://" + ref)
+        if url not in verified:
+            raise ValueError("Unknown citation")
+        citations[source["id"]] = url
+        source["url"] = url
     for field, items in data.items():
+        if field == "sources":
+            continue
         for item in items if isinstance(items, list) else [items]:
             if not isinstance(item, dict):
                 continue
-            if field == "sources" and item.get("id") != item.get("url"):
-                raise ValueError("Mismatched source")
             for key_name in ("url", "booking_url"):
                 ref = item.get(key_name)
                 if ref is not None:
-                    if not isinstance(ref, str) or ref not in citations:
+                    if not isinstance(ref, str):
                         raise ValueError("Unknown citation")
-                    item[key_name] = citations[ref]
+                    item[key_name] = (
+                        citations[ref]
+                        if ref in citations
+                        else _link(ref if ref.startswith("https://") else "https://" + ref)
+                    )
     return validate_result(
         dict(data, category=category_value, checked_at=datetime.now(KST).isoformat())
     )
