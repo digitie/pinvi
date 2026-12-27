@@ -415,10 +415,13 @@ async def test_attachment_revalidates_poi_after_admin_moves_it_to_private_trip(
     resume = asyncio.Event()
     real_create = routes.create_attachment
 
-    async def pause_after_route_validation(*args, **kwargs):
+    async def pause_after_route_validation(db, **kwargs):
+        # 권한 검사가 잡은 여행 잠금을 시험에서만 풀어 과금 직전의
+        # 부모 재검증도 독립적으로 확인한다. 실제 요청은 잠금을 유지한다.
+        await db.commit()
         validated.set()
         await resume.wait()
-        return await real_create(*args, **kwargs)
+        return await real_create(db, **kwargs)
 
     monkeypatch.setattr(routes, "create_attachment", pause_after_route_validation)
     upload = asyncio.create_task(
