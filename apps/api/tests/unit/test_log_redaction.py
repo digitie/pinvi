@@ -433,3 +433,11 @@ def test_event_dict_common_key_rule_skips_counts() -> None:
         "session_id": "[REDACTED]",
         "token": "[REDACTED]",
     }
+
+
+def test_join_invitation_redacts_link_in_request_and_return_url() -> None:
+    trip = "11111111-1111-4111-8111-111111111111"
+    for slash in ("/", "%2F", "%252F"):
+        path = slash.join(("", "join", trip, "invite_example"))
+        assert "invite_example" not in redact_secrets(path)
+    assert redact_secrets(f"/trips/{trip}/join-preview") == f"/trips/{trip}/join-preview"

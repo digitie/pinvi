@@ -50,6 +50,15 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/join/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+      {
+        source: '/trips/:tripId',
+        has: [{ type: 'query', key: 'invite' }],
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+      {
         source: '/admin/grafana',
         headers: [
           {

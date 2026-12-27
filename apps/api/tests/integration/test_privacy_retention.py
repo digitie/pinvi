@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -94,6 +95,46 @@ async def _execute(session_factory: Any, *, scope: str, actor: uuid.UUID | None)
         )
         await db.commit()
     return run
+
+
+async def test_link_members_are_excluded_from_inheritance_and_grace_hold(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models.companion import TripCompanion
+    from app.models.trip import Trip
+
+    _enable(monkeypatch)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    withdrawn = await _user(session_factory, status="pending_delete", deleted_days_ago=31)
+    recent = await _user(session_factory, status="pending_delete", deleted_days_ago=5)
+    editor = await _user(session_factory)
+    viewer = await _user(session_factory)
+    async with session_factory() as db:
+        mixed = await _trip(db, withdrawn, "이메일 동행과 링크 동행")
+        links_only = await _trip(db, withdrawn, "링크로만 참여")
+        await _companion(db, mixed, viewer, "viewer")
+        now = datetime.now(UTC)
+        for trip_id, member in ((mixed, editor), (links_only, editor), (links_only, recent)):
+            db.add(
+                TripCompanion(
+                    trip_id=trip_id,
+                    user_id=member,
+                    role="editor",
+                    joined_at=now,
+                    invited_at=now,
+                    joined_by_link=True,
+                )
+            )
+        await db.commit()
+
+    run = await _execute(session_factory, scope="pii", actor=admin)
+    snapshot = run.candidate_snapshot["record_retention"]
+    assert snapshot["withdrawn_trips_to_transfer"] == 1
+    assert snapshot["withdrawn_trips_to_trash"] == 1
+    assert snapshot["withdrawn_trips_held"] == 0
+    async with session_factory() as db:
+        assert (await db.get(Trip, mixed)).owner_user_id == viewer
+        assert (await db.get(Trip, links_only)).deleted_at is not None
 
 
 async def test_withdrawn_owner_trips_go_to_best_member_and_only_solo_trips_are_trashed(
@@ -733,3 +774,87 @@ async def test_withdrawal_removes_telegram_chat_id_immediately(
         ).one()
     assert row.telegram_chat_id.startswith("deleted:")
     assert row.is_enabled is False and row.deleted_at is not None
+
+
+async def test_inheritance_reselects_after_waiting_for_member_removal(session_factory: Any) -> None:
+    from app.models.trip import Trip
+    from app.services.record_retention import execute_withdrawn_content
+    from tests.integration.test_trips_api import _wait_for_trip_lock
+
+    withdrawn = await _user(session_factory, status="pending_delete", deleted_days_ago=31)
+    removed = await _user(session_factory)
+    remaining = await _user(session_factory)
+    async with session_factory() as db:
+        trip_id = await _trip(db, withdrawn, "승계 직전 제외")
+        await _companion(db, trip_id, removed, "editor")
+        await _companion(db, trip_id, remaining, "viewer")
+        await db.commit()
+
+    async def transfer() -> None:
+        now = datetime.now(UTC)
+        async with session_factory() as db:
+            await execute_withdrawn_content(
+                db, now=now, user_pii_cutoff=now - timedelta(days=30), audit_actor_user_id=None
+            )
+            await db.commit()
+
+    async with asyncio.TaskGroup() as group, session_factory() as db:
+        await db.get(Trip, trip_id, with_for_update=True)
+        await db.execute(
+            text("DELETE FROM app.trip_companions WHERE trip_id = :trip AND user_id = :user"),
+            {"trip": trip_id, "user": removed},
+        )
+        group.create_task(transfer())
+        await _wait_for_trip_lock(db)
+        await db.commit()
+    async with session_factory() as db:
+        assert (await db.get(Trip, trip_id)).owner_user_id == remaining
+
+
+async def test_anonymization_removes_only_withdrawn_invites_and_requests(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models.trip_join import TripJoinInvite, TripJoinRequest
+
+    _enable(monkeypatch)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    gone = await _user(session_factory, status="pending_delete", deleted_days_ago=31)
+    owner = await _user(session_factory)
+    guest = await _user(session_factory)
+    async with session_factory() as db:
+        invites = []
+        for user_id in (gone, owner):
+            trip_id = await _trip(db, user_id, "탈퇴자 초대 정리")
+            invite = TripJoinInvite(
+                trip_id=trip_id,
+                created_by_user_id=user_id,
+                token_hash=uuid.uuid4().hex,
+                role="viewer",
+                mode="group",
+                max_uses=5,
+                used_count=1,
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+            )
+            db.add(invite)
+            await db.flush()
+            invites.append(invite.invite_id)
+        for invite_id, user_id, status in (
+            (invites[0], guest, "approved"),
+            (invites[1], gone, "approved"),
+            (invites[1], gone, "pending"),
+            (invites[1], guest, "pending"),
+        ):
+            db.add(TripJoinRequest(invite_id=invite_id, user_id=user_id, status=status))
+        await db.commit()
+
+    run = await _execute(session_factory, scope="pii", actor=admin)
+    snapshot = run.candidate_snapshot["record_retention"]
+    content = run.result["withdrawn_content"]
+    assert snapshot["withdrawn_join_invites"] == content["join_invites_deleted"] == 1
+    assert snapshot["withdrawn_join_requests"] == content["join_requests_deleted"] == 3
+    async with session_factory() as db:
+        [kept] = (await db.scalars(select(TripJoinInvite))).all()
+        [request] = (await db.scalars(select(TripJoinRequest))).all()
+        assert kept.invite_id == request.invite_id == invites[1]
+        assert kept.used_count == 1
+        assert request.user_id == guest and request.status == "pending"

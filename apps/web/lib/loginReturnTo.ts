@@ -20,6 +20,8 @@ const SECRET_QUERY_KEYS = new Set([
   'code',
   'id_token',
   'key',
+  'invite',
+  'join_token',
   'password',
   'refresh_token',
   'secret',
@@ -33,8 +35,8 @@ const SECRET_QUERY_KEYS = new Set([
   'x-amz-signature',
 ]);
 
-/** 공유 링크 화면 `/shared/{tripId}/{token}` — 두 번째 segment가 공유 토큰(비밀)이다. */
-const SHARED_PATH_RE = /^\/shared\/([^/]+)(?:\/|$)/;
+/** 공유·동행 초대는 여행 ID까지만 복귀 경로로 허용한다. */
+const LINK_PATH_RE = /^\/(shared|join)\/([^/]+)(?:\/|$)/;
 /** 서명된 저장소 토큰이 path에 실리는 경로 — 복귀 대상이 될 화면이 아니다. */
 const STORAGE_PATH_RE = /^\/(?:api\/v1\/)?storage(?:\/|$)/;
 
@@ -56,9 +58,11 @@ export function safeLoginReturnTo(value: string | null): string {
   const url = parseLocalUrl(value);
   if (!url || url.pathname.includes('//') || /^\/(?:admin|login|register)(?:\/|$)/.test(url.pathname)) return DEFAULT_LOGIN_LANDING;
   if (STORAGE_PATH_RE.test(url.pathname)) return DEFAULT_LOGIN_LANDING;
-  const shared = SHARED_PATH_RE.exec(url.pathname);
-  // 공유 화면은 tripId까지만 — 토큰 segment·query·hash는 버린다.
-  if (shared) return `/shared/${shared[1]}`.length <= LOGIN_RETURN_TO_MAX_LENGTH ? `/shared/${shared[1]}` : DEFAULT_LOGIN_LANDING;
+  const link = LINK_PATH_RE.exec(url.pathname);
+  if (link) {
+    const path = `/${link[1]}/${link[2]}`;
+    return path.length <= LOGIN_RETURN_TO_MAX_LENGTH ? path : DEFAULT_LOGIN_LANDING;
+  }
   // 비밀 query가 있을 때만 다시 쓴다(다시 쓰면 나머지 query의 인코딩이 바뀐다).
   const secretNames = [...url.searchParams.keys()].filter((name) => SECRET_QUERY_KEYS.has(name.toLowerCase()));
   for (const name of secretNames) url.searchParams.delete(name);

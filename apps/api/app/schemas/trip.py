@@ -8,7 +8,15 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.schemas.feature import (
     FeatureWeatherMissing,
@@ -50,6 +58,21 @@ class TripCompanionInvite(BaseModel):
     email: EmailStr
     display_name: str | None = Field(default=None, max_length=80)
     role: Literal["co_owner", "editor", "viewer"] = "editor"
+
+
+class EmailInvitePreview(BaseModel):
+    trip_id: uuid.UUID
+    title: str
+    start_date: Date | None
+    end_date: Date | None
+    role: Literal["viewer", "editor", "co_owner"]
+    status: Literal["available", "joined"]
+
+
+class TripCompanionRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["viewer", "editor"]
 
 
 class TripCompanionResponse(BaseModel):

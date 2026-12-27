@@ -74,7 +74,7 @@ PINVI_REDACTOR = Redactor(
         (rf"({_SLASH}trips{_SLASH}{_SEG}{_SLASH}shared{_SLASH}){_TOKEN}", "{1}[REDACTED]"),
         (rf"({_SLASH}storage{_SLASH}(?:uploads|downloads){_SLASH}){_TOKEN}", "{1}[REDACTED]"),
         (
-            rf"((?<!trips){_SLASH}shared{_SLASH}(?!\[REDACTED\]){_SEG}{_SLASH}){_SEG}",
+            rf"((?<!trips){_SLASH}(?:shared|join){_SLASH}(?!\[REDACTED\]){_SEG}{_SLASH}){_SEG}",
             "{1}[REDACTED]",
         ),
     ),

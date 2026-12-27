@@ -41,7 +41,7 @@ describe('휴지통', () => {
     await screen.findByText('복원할 여행');
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     await screen.findByText('둘째 여행');
-    expect(api.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'page2', trashed: true }));
+    expect(api.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'page2', scope: 'owned', trashed: true }));
     fireEvent.click(screen.getByRole('button', { name: '이전' }));
     await screen.findByText('복원할 여행');
     expect(api.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined }));

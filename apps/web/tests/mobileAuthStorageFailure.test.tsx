@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { AuthProvider, useAuth } from '../../mobile/lib/auth';
@@ -33,9 +34,11 @@ function Status() {
 describe('mobile auth boot storage failure', () => {
   it('저장소가 실패해도 부팅 상태를 끝내고 기존 세션은 폐기하지 않는다', async () => {
     render(
-      <AuthProvider>
-        <Status />
-      </AuthProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Status />
+        </AuthProvider>
+      </QueryClientProvider>,
     );
     expect(await screen.findByText('unauthenticated')).toBeInTheDocument();
     expect(api.me).not.toHaveBeenCalled();

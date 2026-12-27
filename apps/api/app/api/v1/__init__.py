@@ -20,6 +20,7 @@ from app.api.v1 import (
     telegram_planner,
     telegram_targets,
     transport,
+    trip_join,
     trip_telegram_targets,
     trip_weather,
     trips,
@@ -42,6 +43,7 @@ api_router.include_router(telegram_notifications.router)
 api_router.include_router(telegram_planner.router)
 api_router.include_router(trip_telegram_targets.router)
 api_router.include_router(trips.router)
+api_router.include_router(trip_join.router)
 api_router.include_router(trip_weather.router)
 api_router.include_router(pois.router)
 api_router.include_router(poi_weather.router)

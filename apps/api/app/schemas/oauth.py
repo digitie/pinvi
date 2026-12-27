@@ -22,8 +22,8 @@ class OAuthProvidersResponse(BaseModel):
     providers: list[OAuthProviderInfo]
 
 
-# 웹 공유 화면 `/shared/{tripId}/{token}` — 두 번째 segment가 공유 토큰이다(#671).
-_SHARED_RETURN_RE = re.compile(r"^/shared/([^/?#]+)(?:[/?#]|$)")
+# 웹 공유·초대 화면 `/{shared|join}/{tripId}/{token}` — 두 번째 segment가 공유 토큰이다(#671).
+_SHARED_RETURN_RE = re.compile(r"^/(shared|join)/([^/?#]+)(?:[/?#]|$)")
 _STORAGE_RETURN_RE = re.compile(r"^/(?:api/v1/)?storage(?:[/?#]|$)")
 #: 웹 `safeLoginReturnTo`의 비밀 query 이름 — 로그 가리기 이름에 OAuth·공유 토큰 이름을 더한 것.
 _SECRET_RETURN_QUERY_KEYS = SENSITIVE_QUERY_KEYS | {"code", "state", "share_token"}
@@ -37,7 +37,7 @@ def redact_return_path(value: str) -> str:
     """
     shared = _SHARED_RETURN_RE.match(value)
     if shared:
-        return f"/shared/{shared.group(1)}"
+        return f"/{shared.group(1)}/{shared.group(2)}"
     if _STORAGE_RETURN_RE.match(value):
         return "/"
     path, hash_sep, fragment = value.partition("#")

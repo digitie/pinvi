@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { VerifyEmailRequestSchema } from '@pinvi/schemas';
 import { ApiError } from '@pinvi/api-client';
@@ -29,7 +29,8 @@ function verifyErrorText(err: unknown): string {
 }
 
 export default function VerifyEmailScreen() {
-  const { adoptSession } = useAuth();
+  const router = useRouter();
+  const { adoptSession, pendingInvite } = useAuth();
   const params = useLocalSearchParams<{ token?: string; email?: string; dispatched?: string }>();
   const token = typeof params.token === 'string' ? params.token : undefined;
   const email = typeof params.email === 'string' ? params.email : undefined;
@@ -46,7 +47,7 @@ export default function VerifyEmailScreen() {
       }
       const result = await api.mobileAuth.verifyEmail(parsed.data);
       await adoptSession(result);
-      // 세션 확정 → `(auth)/_layout` 가드가 홈으로 이동.
+      // 세션 확정 → `(auth)/_layout` 가드가 초대 또는 홈으로 이동.
     },
     retry: false,
   });
@@ -80,9 +81,11 @@ export default function VerifyEmailScreen() {
         <View className="gap-2">
           <Heading>이메일 인증</Heading>
           <VerificationMessage state={state} error={error} email={email} dispatched={dispatched} />
-          <Muted>메일 링크를 열면 앱이 자동으로 인증을 처리합니다.</Muted>
+          <Muted>웹에서 인증을 마쳤다면 앱에서 로그인해 주세요.</Muted>
+          {pendingInvite ? <Body>로그인하면 동행 초대로 돌아갑니다.</Body> : null}
         </View>
 
+        <Button label="로그인" onPress={() => router.replace('/login')} />
         {state === 'error' && token ? (
           <Button label="다시 시도" onPress={() => verify(token)} />
         ) : null}

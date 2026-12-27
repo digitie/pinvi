@@ -18,6 +18,10 @@ class FakeSocket:
     def __init__(self) -> None:
         self.messages: list[dict[str, Any]] = []
         self.delay_seconds = 0.0
+        self.close_code: int | None = None
+
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        self.close_code = code
 
     async def send_json(self, data: Any) -> None:
         if self.delay_seconds:
@@ -242,3 +246,25 @@ async def test_broker_metrics_track_connection_cap_rejection() -> None:
         },
     ) == (rejected_before + 1)
     await broker.reset()
+
+
+async def test_revoke_member_disconnects_only_that_users_devices_in_one_trip() -> None:
+    broker = RealtimeBroker()
+    trip_id, user_id = uuid.uuid4(), uuid.uuid4()
+    first, second, owner, other = FakeSocket(), FakeSocket(), FakeSocket(), FakeSocket()
+    for socket in (first, second):
+        await broker.connect(socket, trip_id=trip_id, user_id=user_id)
+    await broker.connect(owner, trip_id=trip_id, user_id=uuid.uuid4())
+    await broker.connect(other, trip_id=uuid.uuid4(), user_id=user_id)
+    opening = broker.watch_handshake(trip_id, user_id)
+    await broker.revoke_member(trip_id=trip_id, user_id=user_id)
+    assert opening.is_set()
+    assert not broker.watch_handshake(trip_id, user_id).is_set()
+    assert first.close_code == second.close_code == 4403
+    assert owner.close_code is other.close_code is None
+    assert await broker.total_connection_count() == 2
+    await broker.publish_event(
+        trip_id=trip_id, event_type="trip.updated", actor_user_id=None, payload={}
+    )
+    assert owner.messages[-1]["type"] == "trip.updated"
+    assert all(s.messages[-1]["type"] != "trip.updated" for s in (first, second, other))

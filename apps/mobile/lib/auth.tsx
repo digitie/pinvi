@@ -7,6 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { readPendingInvite, savePendingInvite } from './pendingInvite';
+import type { InviteLink } from './invites';
 import type { AuthUser } from '@pinvi/schemas';
 import { ApiError, type MobileAuthResult } from '@pinvi/api-client';
 import { api, endSession, persistSession, setUnauthorizedHandler } from './api';
@@ -20,6 +23,8 @@ type LoginRequest = Parameters<typeof api.mobileAuth.login>[0];
 
 interface AuthContextValue {
   user: AuthUser | null;
+  pendingInvite: InviteLink | null;
+  setPendingInvite: (link: InviteLink | null) => Promise<void>;
   status: AuthStatus;
   /** 네트워크 실패로 캐시 프로필로 부팅했을 때 true(저장된 정보로 표시 중). */
   offline: boolean;
@@ -49,6 +54,12 @@ function isAuthFailure(err: unknown): boolean {
  * 토큰을 보존하고 캐시 프로필로 부팅한다(#202).
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [pendingInvite, setInvite] = useState<InviteLink | null>(null);
+  const setPendingInvite = useCallback(async (link: InviteLink | null) => {
+    setInvite(link);
+    await savePendingInvite(link);
+  }, []);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [offline, setOffline] = useState(false);
@@ -68,13 +79,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     // useState setter는 identity가 안정적이라 ref 없이 직접 써도 stale-closure가 없다.
+    queryClient.clear();
     setUser(null);
     setStatus('unauthenticated');
     setOffline(false);
     clearStoreAuth();
     // 확정 인증 실패 경로만 여기 도달 → 캐시도 비운다.
     void clearCachedUser();
-  }, [clearStoreAuth]);
+  }, [clearStoreAuth, queryClient]);
 
   // 401(refresh까지 실패) 시 전역 핸들러 → 세션 정리.
   useEffect(() => {
@@ -89,6 +101,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     void (async () => {
       try {
+        const saved = await readPendingInvite();
+        if (!active) return;
+        setInvite(saved);
         // SecureStore 미지원/잠금 오류도 네트워크 복구와 같은 실패 경로에서 처리한다.
         const token = await getAccessToken();
         if (!token) {
@@ -159,8 +174,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyUser, clearSession]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, offline, login, adoptSession, logout, refreshUser }),
-    [user, status, offline, login, adoptSession, logout, refreshUser],
+    () => ({
+      pendingInvite,
+      setPendingInvite,
+      user,
+      status,
+      offline,
+      login,
+      adoptSession,
+      logout,
+      refreshUser,
+    }),
+    [
+      pendingInvite,
+      setPendingInvite,
+      user,
+      status,
+      offline,
+      login,
+      adoptSession,
+      logout,
+      refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

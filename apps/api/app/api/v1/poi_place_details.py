@@ -108,7 +108,13 @@ async def refresh_poi_place_details(
 ) -> Envelope[PoiPlaceDetails]:
     poi = await _load_poi(db, trip_id, poi_id, current_user_id, write=True)
     try:
-        row = await refresh_place_details(db, poi=poi, map_client=map_client, forest=forest)
+        row = await refresh_place_details(
+            db, poi=poi, actor_id=uuid.UUID(current_user_id), map_client=map_client, forest=forest
+        )
+    except (TripNotFoundError, PoiNotFoundError) as exc:
+        raise HTTPException(404, detail={"code": exc.code, "message": str(exc)}) from exc
+    except TripPermissionError as exc:
+        raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
     except PlaceDetailsRefreshTooSoon as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

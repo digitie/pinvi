@@ -58,6 +58,7 @@ from app.models import (  # noqa: E402,F401
     telegram_target,
     trip,
     trip_day,
+    trip_join,
     trip_telegram_target,
     user,
     user_consent,

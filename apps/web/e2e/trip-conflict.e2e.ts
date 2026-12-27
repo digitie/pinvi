@@ -1,3 +1,4 @@
+import { mockTripDetailUser } from './tripUser';
 import { expect, test, type Page } from './fixtures';
 import { mockVisitCards, openTripMenu, choosePoiMenu } from './tripUi';
 
@@ -72,13 +73,7 @@ function tripView(title: string, tripVersion: number, note: string | null, poiVe
 
 async function commonRoutes(page: Page) {
   await mockVisitCards(page);
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripDetailUser(page, userId);
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });

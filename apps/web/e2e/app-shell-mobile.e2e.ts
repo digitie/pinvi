@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test, type Page } from './fixtures';
 
 /**
@@ -6,6 +7,11 @@ import { expect, test, type Page } from './fixtures';
  */
 
 const userId = '22222222-2222-4222-8222-222222222222';
+
+test.beforeEach(async ({ page }) => {
+  await mockTripUser(page, userId);
+});
+
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
 
 function trip(index: number) {

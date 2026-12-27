@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { coveredBy, expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 import { expect, test, type Locator, type Page } from './fixtures';
 import {
@@ -289,13 +290,7 @@ async function mockTripDetailRoutes(
     });
   });
 
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripUser(page, userId);
 
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();

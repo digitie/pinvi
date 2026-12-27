@@ -218,6 +218,9 @@ async def test_delayed_poi_write_cannot_follow_admin_move_into_another_users_tri
     resume = asyncio.Event()
 
     async def delayed_lock(db: Any, source_id: uuid.UUID) -> Any:
+        # 권한 확인 단계에서 이미 여행을 잠근다. 시험에서만 읽기 트랜잭션을
+        # 끝내 이전에 읽은 POI로 서비스가 재진입하는 경합을 만든다.
+        await db.commit()
         observed.set()
         await asyncio.wait_for(resume.wait(), timeout=10)
         return await original_lock(db, source_id)

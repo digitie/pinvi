@@ -1,3 +1,4 @@
+import { mockTripDetailUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
@@ -50,13 +51,7 @@ test('trip 상세에서 Telegram 대상을 연결하고 해제한다', async ({ 
   const linked: string[] = [targetA];
   const ALL = [target(targetA, '가족 단톡', '-100111', true), target(targetB, '친구방', '-100222')];
 
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripDetailUser(page, userId);
   for (const sub of ['comments', 'attachments']) {
     await page.route(
       new RegExp(`.*/trips/[0-9a-f-]{36}/${sub}(\\?.*)?$`),

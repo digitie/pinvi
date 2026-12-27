@@ -1,9 +1,11 @@
+import { joinAuthHref, joinNext } from '@/lib/joinReturn';
 import { ResendVerificationButton } from '@/components/forms/ResendVerificationButton';
 import { ButtonLink } from '@/components/ui/Button';
 
 interface SearchParams {
   email?: string;
   dispatched?: string;
+  next?: string;
 }
 
 export default async function VerifyPendingPage({
@@ -11,7 +13,8 @@ export default async function VerifyPendingPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { email, dispatched } = await searchParams;
+  const { email, dispatched, next } = await searchParams;
+  const join = joinNext(typeof next === 'string' ? next : null);
   const wasDispatched = dispatched === 'true';
   const isDev = process.env.NODE_ENV !== 'production';
 
@@ -48,7 +51,17 @@ export default async function VerifyPendingPage({
 
       {email ? <ResendVerificationButton email={email} /> : null}
 
-      <ButtonLink href="/login" variant="ghost" fullWidth>
+      {join && (
+        <div className="space-y-2">
+          <p className="text-sm text-body">
+            다른 탭에서 이메일을 인증했다면 이 탭으로 돌아와 초대를 확인해 주세요.
+          </p>
+          <ButtonLink href={join} prefetch={false} fullWidth>
+            인증 후 초대 확인
+          </ButtonLink>
+        </div>
+      )}
+      <ButtonLink href={joinAuthHref('/login', join)} variant="ghost" fullWidth>
         로그인 화면으로
       </ButtonLink>
     </div>

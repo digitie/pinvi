@@ -3,8 +3,7 @@
 `scripts/check-previous-image-schema.sh`가 이 파일을 **이전 커밋의** `tests/integration/`에 복사해 이전 코드로 돌린다. 그래서 이전 코드에 있는
 이름만 쓰고, 새 표와 열은 SQL로 적는다. 지금 코드의 시험으로는 모이지 않는다(파일 이름이 `test_`로 시작하지 않는다).
 
-DB 변경을 더할 때는 새 코드가 만들 줄을 SQL로 넣고 이전 코드가 그 줄을 읽는 화면을 부른다. 지금은 라벨의 커밋과 migration이 같아
-주요 화면과 쓰기만 본다.
+DB 변경을 더할 때는 새 코드가 만들 줄을 SQL로 넣고 이전 코드가 그 줄을 읽는 화면을 부른다. 링크 동행도 기존 여행 상세에서 읽고 제거할 수 있어야 한다.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
 from app.core.security import hash_password
 from app.models.user import User
@@ -58,3 +58,31 @@ async def test_previous_image_runs_on_this_schema(client: Any, session_factory: 
     response = await client.get("/admin/audit/verify-chain", headers=admin)
     assert response.status_code == 200, response.text
     assert response.json()["data"]["valid"] is True, response.text
+
+
+async def test_previous_image_reads_link_member(
+    client: Any, session_factory: Any, verified_user: Any, auth_cookies: Any
+) -> None:
+    from tests.integration.test_trips_api import _create_verified_user
+
+    owner_id, _ = verified_user
+    owner = auth_cookies(owner_id)
+    member_id = await _create_verified_user(session_factory, "link-member@example.com")
+    created = await client.post("/trips", json={"title": "초대한 여행"}, cookies=owner)
+    trip_id = created.json()["data"]["trip_id"]
+    async with session_factory() as db:
+        companion_id = await db.scalar(
+            text("""
+                INSERT INTO app.trip_companions
+                  (trip_id, user_id, role, invited_at, joined_at, joined_by_link)
+                VALUES (:trip, :member, 'viewer', now(), now(), true)
+                RETURNING companion_id
+            """),
+            {"trip": trip_id, "member": member_id},
+        )
+        await db.commit()
+    path = f"/trips/{trip_id}"
+    member = auth_cookies(member_id)
+    assert (await client.get(path, cookies=member)).status_code == 200
+    assert (await client.delete(f"{path}/members/{companion_id}", cookies=owner)).status_code == 204
+    assert (await client.get(path, cookies=member)).status_code == 403

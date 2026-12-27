@@ -25,7 +25,8 @@ import {
 import { TripMapView } from '@/components/trips/TripMapView';
 import { TripPanelHandle } from '@/components/trips/TripPanelHandle';
 import { TripPoiList } from '@/components/trips/TripPoiList';
-import { TripShareLinks } from '@/components/trips/TripShareLinks';
+import { TripSharing } from '@/components/trips/TripSharing';
+import { useTripUserId } from '@/lib/useTripUserId';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
@@ -63,7 +64,6 @@ import {
 import {
   ApiError,
   TripRealtimeClient,
-  authApi,
   isVersionConflictError,
   poiApi,
   refreshCookieSession,
@@ -427,22 +427,6 @@ export interface TripDetailProps {
   tripId: string;
 }
 
-/** 이 여행을 고칠 수 있는가. 누구인지 알기 전에는 고칠 수 있다고 본다 — 실제 권한은 서버가 지킨다. */
-function useCanEditTrip(view: TripView | null): boolean {
-  const [userId, setUserId] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void authApi(apiClient)
-      .me()
-      .then((me) => live && setUserId(me.user_id))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return view == null || userId == null || canEditTrip(view, userId);
-}
-
 export function TripDetail(...args: Parameters<typeof useTripDetailModel>) {
   const viewModel = useTripDetailModel(...args);
   if (viewModel.renderBranch === 'render0') return <TripDetailView0 />;
@@ -606,6 +590,42 @@ function useSinglePanelWhenNarrowed(mobile: boolean, detailOpen: boolean, leaveO
   if (mobile && detailOpen) leaveOne();
 }
 
+function useTripAccess(view: TripView | null, tripId: string, realtimeStatus: TripRealtimeStatus) {
+  const userId = useTripUserId();
+  const hasAccess = view?.trip.trip_id === tripId && realtimeStatus !== 'permission-denied';
+  const isOwner = hasAccess && userId != null && view.trip.owner_user_id === userId;
+  const membership =
+    hasAccess && userId && !isOwner
+      ? view.companions.find((member) => member.user_id === userId && member.joined_at != null)
+      : undefined;
+  const canEdit = hasAccess && (isOwner || !!membership) && canEditTrip(view, userId);
+
+  return { isOwner, membership, canEdit };
+}
+
+function tripPanels(requestedPanel: TripDetailPanelTab, isOwner: boolean, companionCount: number) {
+  const activePanel = requestedPanel === 'share' && !isOwner ? 'plan' : requestedPanel;
+  const panelTabs: Array<{
+    id: TripDetailPanelTab;
+    label: string;
+    count?: number;
+    icon: typeof Layers;
+  }> = [
+    // 일정 수는 목록이 이미 보이고, 동행 0명은 알릴 것이 없다 — 숫자는 의미 있을 때만(2026-12-12).
+    { id: 'plan', label: '일정', icon: Layers },
+    { id: 'files', label: '파일', icon: Paperclip },
+    ...(isOwner ? [{ id: 'share' as const, label: '공유', icon: Share2 }] : []),
+    {
+      id: 'people',
+      label: '동행',
+      count: companionCount > 0 ? companionCount : undefined,
+      icon: Users,
+    },
+    { id: 'comments', label: '댓글', icon: MessageSquare },
+  ];
+  return { panelTabs, activePanel };
+}
+
 function useTripDetailModel({ tripId }: TripDetailProps) {
   const mobileWebLayout = useMobileWebLayout();
   // 서버 조회 결과와 그 조회의 출발 순번. 화면의 `view`는 그 결과에, 이 조회가 출발한 뒤 POST로 만들어진
@@ -652,7 +672,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     /** 확인 창을 연 때의 version. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
     version: number;
   } | null>(null);
-  const [activePanel, setActivePanel] = useState<TripDetailPanelTab>('plan');
+  const [requestedPanel, setActivePanel] = useState<TripDetailPanelTab>('plan');
   const { panelScrollFocusable, setPanelScrollElement, setPanelScrollFocused } =
     usePanelScrollAccess(mobileWebLayout);
   // 첫 화면은 지도가 아니라 일정 목록이다(2026-12-12 소유자 요청) — 시트를 연 채, 헤더 아래까지 펼쳐 시작한다.
@@ -900,8 +920,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   }, [allMapPoints]);
 
   const dayDates = useMemo(() => tripDayDates(view?.days ?? []), [view]);
-  const canEdit = useCanEditTrip(view);
-
+  const { isOwner, membership, canEdit } = useTripAccess(view, tripId, realtimeStatus);
   const { selectedDay, selectedPoi } = selectedTripItems(view, selectedDayIndex, selectedPoiId);
   const onlinePresence = Array.from(presence.values()).filter((entry) => entry.isOnline);
   const holidayMap = useMemo(() => holidaysByDate(view?.days ?? []), [view?.days]);
@@ -1702,24 +1721,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   const { trip, companions } = view;
   const totalPoiCount = view.days.reduce((count, day) => count + day.pois.length, 0);
-  const panelTabs: Array<{
-    id: TripDetailPanelTab;
-    label: string;
-    count?: number;
-    icon: typeof Layers;
-  }> = [
-    // 일정 수는 목록이 이미 보이고, 동행 0명은 알릴 것이 없다 — 숫자는 의미 있을 때만(2026-12-12).
-    { id: 'plan', label: '일정', icon: Layers },
-    { id: 'files', label: '파일', icon: Paperclip },
-    { id: 'share', label: '공유', icon: Share2 },
-    {
-      id: 'people',
-      label: '동행',
-      count: companions.length > 0 ? companions.length : undefined,
-      icon: Users,
-    },
-    { id: 'comments', label: '댓글', icon: MessageSquare },
-  ];
+  const { panelTabs, activePanel } = tripPanels(requestedPanel, isOwner, companions.length);
   // 탭은 글자만 둔 밑줄 탭 — 아이콘·배경 칸을 빼 면적을 줄인다(2026-12-12 소유자 요청).
   const renderPanelTabs = () =>
     panelTabs.map((tab) => {
@@ -1765,6 +1767,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     busy,
     canAddDay,
     canEdit,
+    isOwner,
+    membership,
     planBusyRef,
     reloadQuietly,
     dayDates,
@@ -1941,15 +1945,17 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
 
-      {tripEditOpen && <TripSettingsDialog viewModel={viewModel} />}
+      {viewModel.canEdit && tripEditOpen && <TripSettingsDialog viewModel={viewModel} />}
 
-      {manualPoiCoord && selectedDay && <ManualPlaceDialog viewModel={viewModel} />}
+      {viewModel.canEdit && manualPoiCoord && selectedDay && (
+        <ManualPlaceDialog viewModel={viewModel} />
+      )}
 
-      {conflict && <TripConflictDialog viewModel={viewModel} />}
+      {viewModel.canEdit && conflict && <TripConflictDialog viewModel={viewModel} />}
 
       {/* ADR-055 F2: POI가 있는 일자 삭제 경고 — 확인 시 force로 함께 삭제. */}
-      <DeletePoiDialog viewModel={viewModel} />
-      <DeleteTripDayDialog viewModel={viewModel} />
+      {viewModel.canEdit && <DeletePoiDialog viewModel={viewModel} />}
+      {viewModel.canEdit && <DeleteTripDayDialog viewModel={viewModel} />}
     </div>
   );
 }
@@ -2013,13 +2019,43 @@ function tripMapSectionClassName(mobile: boolean): string {
   return 'relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:min-h-0 [&_.maplibregl-ctrl-bottom-right]:max-w-[calc(100%-var(--trip-map-inset))] [&_[data-testid=vworld-map-fallback]]:pl-(--trip-map-inset) [&_[data-testid=vworld-map-loading]]:pl-(--trip-map-inset) [&_.maplibregl-ctrl-top-right]:top-(--trip-controls-top,0px)!';
 }
 
+function TripMapOverlay({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const {
+    mobileWebLayout,
+    desktopPanelCollapsed,
+    trip,
+    selectedDay,
+    handleAddPlace,
+    getSearchBias,
+  } = viewModel;
+  const panelHidden = !mobileWebLayout && desktopPanelCollapsed;
+  return (
+    <>
+      <div className="flex min-h-0 gap-2">
+        {panelHidden && (
+          <>
+            <h1 className="sr-only">{trip.title}</h1>
+            <TripListButton className="size-12 self-start rounded-full shadow-card" />
+          </>
+        )}
+        {viewModel.canEdit && (
+          <TripMapPlaceSearch
+            enabled={selectedDay != null}
+            onSelect={handleAddPlace}
+            getBias={getSearchBias}
+          />
+        )}
+      </div>
+      {/* 접힌 동안의 오류와 결과 안내는 지도 위에 보인다 — 펼치면 패널 안 제자리로 돌아간다. */}
+      {panelHidden && <CollapsedPanelNotices viewModel={viewModel} />}
+    </>
+  );
+}
+
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     busy,
-    desktopPanelCollapsed,
-    getSearchBias,
     handleAddFeature,
-    handleAddPlace,
     handleCreatePoiAtCoordinate,
     handleMarkerContextMenu,
     handleSelectPoi,
@@ -2032,7 +2068,6 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     selectedDay,
     selectedPoi,
     selectedPoiId,
-    trip,
     visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
@@ -2040,7 +2075,6 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     previewPoiId,
   } = viewModel;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
-  const panelHidden = !mobileWebLayout && desktopPanelCollapsed;
   return (
     <section
       id="trip-map-canvas"
@@ -2051,25 +2085,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
       <TripMapView
         // 장소 검색과 분류·교통 칩 줄을 한 세로 스택에 둔다 — 탐색 지도와 같은 둥근 검색창 + 칩 줄(소유자 요청
         // 2026-12-01). 따로 띄우면 교통 패널이 검색창을 덮는다(2026-11-02 prod e2e).
-        overlayTopLeft={
-          <>
-            <div className="flex min-h-0 gap-2">
-              {panelHidden && (
-                <>
-                  <h1 className="sr-only">{trip.title}</h1>
-                  <TripListButton className="size-12 self-start rounded-full shadow-card" />
-                </>
-              )}
-              <TripMapPlaceSearch
-                enabled={selectedDay != null}
-                onSelect={handleAddPlace}
-                getBias={getSearchBias}
-              />
-            </div>
-            {/* 접힌 동안의 오류와 결과 안내는 지도 위에 보인다 — 펼치면 패널 안 제자리로 돌아간다. */}
-            {panelHidden && <CollapsedPanelNotices viewModel={viewModel} />}
-          </>
-        }
+        overlayTopLeft={<TripMapOverlay viewModel={viewModel} />}
         overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout)}
         apiKey={VWORLD_API_KEY}
         points={mapPoints}
@@ -2083,11 +2099,11 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         hiddenFeatureIds={plannedFeatureIds}
         transportLayers
         onViewportBboxChange={handleViewportBboxChange}
-        canAddFeature={selectedDay != null && !busy}
+        canAddFeature={viewModel.canEdit && selectedDay != null && !busy}
         onSelectPoi={handleSelectPoi}
-        onMarkerContextMenu={handleMarkerContextMenu}
-        onAddFeature={handleAddFeature}
-        onCreatePoiAtCoordinate={handleCreatePoiAtCoordinate}
+        onMarkerContextMenu={viewModel.canEdit ? handleMarkerContextMenu : undefined}
+        onAddFeature={viewModel.canEdit ? handleAddFeature : undefined}
+        onCreatePoiAtCoordinate={viewModel.canEdit ? handleCreatePoiAtCoordinate : undefined}
         showNavigationControls={!mobileWebLayout}
         onPreviewPoi={(id) => handleSelectPoi(id, true)}
         mobilePanelOpen={mobileWebLayout && mobilePanelOpen}
@@ -2426,7 +2442,15 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
+        <TripActions
+          key={tripId}
+          tripId={tripId}
+          title={trip.title}
+          menuOnEdit={openTripEdit}
+          canEdit={viewModel.canEdit}
+          isOwner={viewModel.isOwner}
+          canLeave={!!viewModel.membership}
+        />
       </div>
       <BrokenFeatureNotice count={view.broken_feature_count} className="mx-3 my-2" />
       <RealtimeNotices viewModel={viewModel} className="mx-3 my-2" />
@@ -2469,7 +2493,15 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions key={tripId} tripId={tripId} title={trip.title} menuOnEdit={openTripEdit} />
+        <TripActions
+          key={tripId}
+          tripId={tripId}
+          title={trip.title}
+          menuOnEdit={openTripEdit}
+          canEdit={viewModel.canEdit}
+          isOwner={viewModel.isOwner}
+          canLeave={!!viewModel.membership}
+        />
         <button
           type="button"
           onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
@@ -2631,6 +2663,7 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
     <div id="trip-panel-files" role="tabpanel" aria-label="파일" className="space-y-4 p-4 md:p-5">
       {selectedDay && (
         <TripAttachments
+          readOnly={!viewModel.canEdit}
           tripId={tripId}
           dayIndex={selectedDay.day_index}
           title={`${selectedDay.day_index}일차 파일`}
@@ -2638,12 +2671,13 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
       )}
       {selectedPoi && (
         <TripAttachments
+          readOnly={!viewModel.canEdit}
           tripId={tripId}
           poiId={selectedPoi.poi_id}
           title={`${selectedPoi.title ?? '선택 장소'} 파일`}
         />
       )}
-      <TripAttachments tripId={tripId} />
+      <TripAttachments readOnly={!viewModel.canEdit} tripId={tripId} />
     </div>
   );
 }
@@ -2830,13 +2864,15 @@ function TripDayHeading({
   // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
   const firstPoi = day.pois[0];
   const dayWeather = firstPoi ? dayWeatherForPoi(day.weather_by_feature_id, firstPoi) : null;
-  const refreshDayWeather = firstPoi
-    ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
-    : undefined;
+  const refreshDayWeather =
+    viewModel.canEdit && firstPoi
+      ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
+      : undefined;
   // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
   const dayWeatherDetailTarget = firstPoi ? { tripId, poiId: firstPoi.poi_id } : null;
   return (
     <TripAttachmentsDisclosure
+      readOnly={!viewModel.canEdit}
       tripId={tripId}
       dayIndex={day.day_index}
       title={`${day.day_index}일차 파일`}
@@ -3074,7 +3110,9 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         {day.note}
                       </p>
                     )}
-                    {active && <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />}
+                    {viewModel.canEdit && active && (
+                      <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
+                    )}
                     {active && <MutationNotice viewModel={viewModel} />}
                     {/* 고른 날짜와 고르지 않은 날짜의 줄은 같다 — 고른 날짜는 바탕과 검색창으로 구분한다. */}
                     <TripPoiList
@@ -3084,6 +3122,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       onSelectPoi={viewModel.openFromList}
                       tripId={tripId}
                       dayDate={day.effective_date ?? day.date}
+                      readOnlyAttachments={!viewModel.canEdit}
                       showInlineAttachments
                       loadMissingAttachments={active}
                       onAttachmentsChanged={() => void reload()}
@@ -3104,7 +3143,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       }))}
                       onDelete={handleDelete}
                       savingPoiId={savingPoiId}
-                      editingPoiId={editingPoiId}
+                      editingPoiId={viewModel.canEdit ? editingPoiId : null}
                       onEditToggle={toggleEditor}
                     />
                   </div>
@@ -3113,10 +3152,10 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
             })}
           </div>
         )}
-        <TripAddDayRow viewModel={viewModel} />
+        {viewModel.canEdit && <TripAddDayRow viewModel={viewModel} />}
       </section>
       {lift && <LiftedPoi lift={lift} drag={drag} dayOrders={dayOrders} days={view.days} />}
-      {optimizeDay && (
+      {viewModel.canEdit && optimizeDay && (
         <TripDayOptimizeDialog
           tripId={tripId}
           dayIndex={optimizeDay.day_index}
@@ -3293,9 +3332,12 @@ function TripPanelContent({ viewModel }: { viewModel: TripDetailView2Model }) {
           aria-label="공유"
           className="space-y-4 p-4 md:p-5"
         >
-          <div id="trip-share-section">
-            <TripShareLinks tripId={tripId} shareLinks={view.share_links} onChanged={reload} />
-          </div>
+          <TripSharing
+            key={tripId}
+            tripId={tripId}
+            shareLinks={view.share_links}
+            onChanged={reload}
+          />
           <TripTelegramTargets tripId={tripId} dayIndexes={view.days.map((day) => day.day_index)} />
         </div>
       )}
@@ -3307,7 +3349,14 @@ function TripPanelContent({ viewModel }: { viewModel: TripDetailView2Model }) {
           aria-label="동행"
           className="space-y-4 p-4 md:p-5"
         >
-          <TripCompanions tripId={tripId} companions={companions} onChanged={reload} />
+          <TripCompanions
+            key={tripId}
+            isOwner={viewModel.isOwner}
+            myId={viewModel.membership?.companion_id}
+            tripId={tripId}
+            companions={companions}
+            onChanged={reload}
+          />
         </div>
       )}
 

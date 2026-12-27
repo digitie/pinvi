@@ -2,7 +2,8 @@
 
 import { publicErrorText } from '@/lib/errorText';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { useRef, useState } from 'react';
+import { joinAuthHref, parseJoinReturn, rememberSignupJoin } from '@/lib/joinReturn';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { RegisterRequestSchema } from '@pinvi/schemas';
@@ -113,7 +114,14 @@ function ConsentRow({
   );
 }
 
+const subscribeNothing = () => () => undefined;
+
 export default function SignupPage() {
+  const join = useSyncExternalStore(
+    subscribeNothing,
+    () => parseJoinReturn(window.location.search),
+    () => '',
+  );
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -176,8 +184,10 @@ export default function SignupPage() {
     setLoading(true);
     try {
       const registered = await authApi(apiClient).register(result.data);
+      rememberSignupJoin(registered.user.user_id, join);
+      const suffix = join ? '&next=' + encodeURIComponent(join) : '';
       router.push(
-        `/signup/verify-pending?email=${encodeURIComponent(result.data.email)}&dispatched=${registered.verification_email_dispatched}`,
+        `/signup/verify-pending?email=${encodeURIComponent(result.data.email)}&dispatched=${registered.verification_email_dispatched}${suffix}`,
       );
     } catch (err) {
       if (err instanceof ApiError) {
@@ -311,7 +321,7 @@ export default function SignupPage() {
       <p className="text-center text-sm text-muted">
         이미 계정이 있으신가요?{' '}
         <Link
-          href="/login"
+          href={joinAuthHref('/login', join)}
           className="focus-ring rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
         >
           로그인

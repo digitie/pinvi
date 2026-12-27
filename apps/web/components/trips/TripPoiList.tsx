@@ -46,6 +46,7 @@ export interface TripPoiListProps {
   weatherByFeatureId?: Record<string, TripWeatherResolution>;
   /** 장소 파일을 `⋯`에서 열 수 있게 한다. 파일 수는 여행 응답의 `attachment_count`를 쓴다. */
   showInlineAttachments?: boolean;
+  readOnlyAttachments?: boolean;
   /** 응답에 파일 수가 없을 때(옛 서버) 장소마다 목록을 받아 셀지. 기본 true. */
   loadMissingAttachments?: boolean;
   /** 장소 파일을 올리거나 지운 뒤. */
@@ -98,12 +99,14 @@ function PoiAttachments({
   tripId,
   poi,
   eager,
+  readOnly,
   onChanged,
   children,
 }: {
   tripId: string | undefined;
   poi: TripViewPoi;
   eager: boolean;
+  readOnly: boolean;
   onChanged?: () => void;
   children: (parts: AttachmentParts) => ReactNode;
 }) {
@@ -115,6 +118,7 @@ function PoiAttachments({
       title="장소 파일"
       knownCount={poi.attachment_count}
       eager={eager}
+      readOnly={readOnly}
       onChanged={onChanged}
     >
       {children}
@@ -207,6 +211,7 @@ export function TripPoiList({
   weatherCards = EMPTY_WEATHER_CARDS,
   weatherByFeatureId = EMPTY_WEATHER_BY_FEATURE,
   showInlineAttachments = false,
+  readOnlyAttachments = false,
   loadMissingAttachments = true,
   onAttachmentsChanged,
   showVisitInfo = false,
@@ -304,6 +309,7 @@ export function TripPoiList({
               tripId={showInlineAttachments ? tripId : undefined}
               poi={poi}
               eager={loadMissingAttachments}
+              readOnly={readOnlyAttachments}
               onChanged={onAttachmentsChanged}
             >
               {({ panel: attachmentPanel, count: fileCount, toggle }) => (

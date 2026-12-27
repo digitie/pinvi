@@ -33,6 +33,7 @@ GET /trips?bucket=future&q=부산&status=planned&visibility=private&date_from=20
 Cookie: pinvi_access=...
 ```
 
+- `scope`는 `owned`(API 기본), `joined`(동행), `all`(둘 다) 중 하나다. 휴지통은 소유한 여행만 조회한다.
 - `bucket`: `future`(기본, 오늘 이후 종료 또는 기간 미정) | `past` | `all`
 - `q`: 선택. 2자 이상. `title`, `description`, `region_hint`를 대상으로 검색한다.
 - `status`: 선택. `draft` | `planned` | `in_progress` | `completed` | `archived`
@@ -365,6 +366,32 @@ Content-Type: application/json
 
 owner만. 삭제 시 `app.trip_companions` row를 제거하고
 `trip.member_changed` realtime event를 발행한다.
+
+### 6.3 동행 초대 링크
+
+모든 경로는 `/trips/{trip_id}` 뒤에 붙인다. 기존 공유 토큰은 참여에 사용할 수 없다.
+
+| 메서드와 경로 | 동작 |
+| --- | --- |
+| POST /join-invites | 소유자가 발급한다. 개인 초대는 한 명, 단체 초대는 2~50명까지 허용한다. 생성 시에만 주소를 반환한다. |
+| GET /join-invites | 소유자가 초대와 대기 중인 요청을 확인한다. |
+| DELETE /join-invites/{invite_id} | 이후 신청을 막고 대기 요청을 취소한다. 기존 동행은 남는다. |
+| POST /join-preview | 본문의 `token`으로 여행명, 기간, 역할, 계정별 참여 상태를 확인한다. 비로그인 열람도 가능하다. |
+| POST /join | 로그인 후 `token`과 동의를 확인한 계정 ID `expected_user_id`를 보내 참여를 확정한다. 개인은 바로 참여하고 단체는 승인 대기한다. |
+| POST /join-decline | 같은 두 필드를 보내 본인의 신청을 취소하거나 이메일 지정 초대를 거절한다. |
+| POST /join-requests/{request_id} | 소유자가 `decision`에 `approve` 또는 `decline`을 보낸다. |
+| GET /members/{companion_id}/preview | 초대받은 이메일을 인증한 계정에 여행명, 기간, 역할, 참여 여부를 보여준다. |
+| POST /members/{companion_id}/reissue | 소유자가 대기 중인 이메일 초대를 다시 발급한다. 이전 주소는 무효가 된다. |
+| POST /members/{companion_id}/accept | 기존 메일의 대기 초대를 동일한 인증 이메일로 수락한다. |
+| PATCH /members/{companion_id} | 소유자가 `role`을 `viewer` 또는 `editor`로 변경한다. |
+| DELETE /members/me | 동행자가 여행을 나간다. 소유자는 나가기 전에 소유권을 이전해야 한다. |
+
+개인 초대는 `mode=single`, `max_uses=1`이며 `email`을 지정하면 같은 이메일의 인증된 계정만 수락한다.
+단체 초대는 `mode=group`이며 이메일을 지정하지 않는다. 기본 `role=viewer`는 열람과 댓글을 허용하고
+`editor`는 편집도 허용한다. 링크로 공동 소유 권한을 주지 않는다. `expires_in_days`는 1~30일이며 기본은 7일이다.
+
+가입 인원은 실제 등록 시점에 센다. 승인 전에 만료·철회·인원·계정 상태를 다시 확인한다. 중복 수락으로 기존 역할이 바뀌지 않는다.
+초대 원문은 DB에 보관하지 않는다. 링크로 가입한 계정은 소유자 탈퇴 시 자동 승계에서 제외한다(ADR-090).
 
 ## 7. 공유 토큰
 

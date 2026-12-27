@@ -227,7 +227,9 @@ async def test_sources_are_read_without_holding_a_connection(
         map_client: Any = _Watching(_dto())
         first = await get_or_fetch_place_details(db, poi=poi, map_client=map_client)
         later = first.fetched_at + timedelta(hours=1)
-        await refresh_place_details(db, poi=poi, map_client=map_client, now=later)
+        await refresh_place_details(
+            db, poi=poi, actor_id=uuid.UUID(verified_user[0]), map_client=map_client, now=later
+        )
     assert held == [False, False]
 
 
@@ -265,3 +267,34 @@ async def test_refresh_without_stored_row_and_permissions(
     assert created.json()["data"]["status"] == "ready"
     assert forbidden_get.status_code == 403
     assert forbidden_refresh.status_code == 403
+
+
+async def test_refresh_rechecks_permission_after_fetch(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, session_factory: Any
+) -> None:
+    from tests.integration.test_trips_api import _create_verified_user
+
+    owner = auth_cookies(verified_user[0])
+    trip_id = await _make_trip(client, owner)
+    poi = await _add_poi(client, owner, trip_id, feature_id="f_hahoe")
+    email = "refresh@example.com"
+    guest = auth_cookies(await _create_verified_user(session_factory, email))
+    members = f"/trips/{trip_id}/members"
+    invite = await client.post(members, json={"email": email, "role": "editor"}, cookies=owner)
+    target = members + "/" + invite.json()["data"]["companion_id"]
+
+    class _DowngradeDuringFetch(_FakeMapClient):
+        async def get_feature(self, feature_id: str) -> dict[str, Any] | None:
+            changed = await client.patch(target, json={"role": "viewer"}, cookies=owner)
+            assert changed.status_code == 204
+            return await super().get_feature(feature_id)
+
+    _override(_DowngradeDuringFetch(_dto()))
+    try:
+        result = await client.post(
+            f"/trips/{trip_id}/pois/{poi['attachment_id']}/place-details/refresh", cookies=guest
+        )
+    finally:
+        _clear()
+    assert result.status_code == 403
+    assert await _row_count(session_factory, poi["attachment_id"]) == 0

@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
 import type { PoiUpdate, TripView, TripViewPoi } from '@pinvi/schemas';
 import { friendlyErrorText, validateAmountInput } from '@pinvi/domain';
+import { tripAccess } from '../../../../../lib/invites';
+import { useAuth } from '../../../../../lib/auth';
 import { api } from '../../../../../lib/api';
 import { confirmReload } from '../../../../../lib/confirm';
 import {
@@ -43,15 +45,20 @@ export default function PoiEditScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  // 단건 POI GET이 없어 trip 뷰 캐시를 쓰되, `select`로 이 POI만 구독한다(issue #215/#206 —
-  // 다른 POI/일자 변경으로는 리렌더하지 않고, 목록 화면과 캐시를 공유해 추가 요청도 없다).
+  // 단건 POI GET이 없어 trip 뷰 캐시를 쓰되, `select`로 이 POI와 편집 권한만 구독한다(issue #215/#206 —
+  // 다른 POI/일자 변경으로는 리렌더하지 않고, 진입 시 권한은 다시 확인한다).
+  const { user } = useAuth();
   const poiQuery = useQuery({
+    staleTime: 0,
     queryKey: queryKeys.trips.detail(tripId),
     queryFn: () => api.trips.get(tripId),
     enabled: Boolean(tripId),
-    select: (view) => selectPoi(view, poiId),
+    select: (view) => ({
+      poi: selectPoi(view, poiId),
+      editable: tripAccess(view, user?.user_id).editable,
+    }),
   });
-  const poi = poiQuery.data ?? null;
+  const poi = poiQuery.data?.poi ?? null;
 
   // 입력값 = 사용자 편집본(있으면) ?? 서버 값(렌더 중 파생, effect seed 없음).
   // poi.budget_amount는 decimal string이라 그대로 초기값으로 쓴다.
@@ -87,7 +94,7 @@ export default function PoiEditScreen() {
     },
   });
 
-  if (poiQuery.isLoading) {
+  if (poiQuery.isLoading || (poiQuery.isFetching && !poiQuery.isFetchedAfterMount)) {
     return (
       <Screen scroll={false}>
         <Loading />
@@ -101,6 +108,12 @@ export default function PoiEditScreen() {
       </Screen>
     );
   }
+  if (!poiQuery.data?.editable)
+    return (
+      <Screen>
+        <Muted>장소를 편집할 권한이 없습니다.</Muted>
+      </Screen>
+    );
   if (!poi) {
     return (
       <Screen>

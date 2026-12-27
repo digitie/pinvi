@@ -880,6 +880,10 @@ test.describe('여행 목록 — 장소 줄', () => {
   test('보기만 하는 동행에게는 손잡이와 편집 항목이 없고 파일만 있다', async ({ page }) => {
     await mockApi(page, guestId);
     await enter(page);
+    await expect(page.getByTestId('trip-actions-menu')).toBeVisible();
+    await expect(page.getByRole('tab', { name: '공유' })).toHaveCount(0);
+    await expect(page.getByTestId('trip-add-day')).toHaveCount(0);
+    await expect(page.getByTestId('trip-map-place-search')).toHaveCount(0);
     await expect(page.locator('[data-poi-drag-handle]')).toHaveCount(0);
     await poiRow(page, 3).getByTestId('trip-poi-menu').tap();
     await expect(page.getByRole('button', { name: '파일 2개', exact: true })).toBeVisible();

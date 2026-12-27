@@ -253,7 +253,9 @@ def summarize_home(
 
 def _in_scope(user_id: uuid.UUID) -> ColumnElement[bool]:
     """내가 소유했거나 동행으로 참여한 휴지통 밖 여행 — IN 하위 질의라 두 경로가 겹쳐도 한 행이다."""
-    joined = select(TripCompanion.trip_id).where(TripCompanion.user_id == user_id)
+    joined = select(TripCompanion.trip_id).where(
+        TripCompanion.user_id == user_id, TripCompanion.joined_at.is_not(None)
+    )
     return and_(
         or_(Trip.owner_user_id == user_id, Trip.trip_id.in_(joined)),
         Trip.deleted_at.is_(None),

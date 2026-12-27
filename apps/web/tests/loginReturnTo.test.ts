@@ -20,11 +20,15 @@ describe('로그인 복귀 경로', () => {
   });
   // #671 — 복귀 경로는 /login?next=·OAuth return_to_path·접근 로그·Referer로 퍼진다. 토큰을 싣지 않는다.
   it.each([
+    ['/join/abc/private-token?x=1#c', '/join/abc'],
+    ['/join/abc/private-token/more', '/join/abc'],
+    ['/join/abc', '/join/abc'],
+    ['/trips/abc?invite=secret', '/trips/abc'],
     ['/shared/abc/share-secret', '/shared/abc'],
     ['/shared/abc/share-secret?x=1#c', '/shared/abc'],
     ['/shared/abc/share-secret/more', '/shared/abc'],
     ['/shared/abc', '/shared/abc'],
-  ])('공유 토큰 segment %s 는 tripId까지만 남긴다', (path, expected) => {
+  ])('공유·초대 경로 %s에서 비밀을 지운다', (path, expected) => {
     expect(safeLoginReturnTo(path)).toBe(expected);
   });
   it.each(['/storage/downloads/dl-secret', '/api/v1/storage/uploads/up-secret?x=1'])(

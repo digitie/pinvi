@@ -4,6 +4,7 @@ import { publicErrorText, publicFixedErrorText } from '@/lib/errorText';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
+import { joinAuthHref, parseJoinReturn } from '@/lib/joinReturn';
 import { safeLoginReturnTo } from '@/lib/loginReturnTo';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import { validateForm, type FieldErrors } from '@pinvi/domain';
@@ -356,7 +357,7 @@ export default function LoginPage() {
       <p className="text-center text-sm text-muted">
         계정이 없으신가요?{' '}
         <Link
-          href="/signup"
+          href={joinAuthHref('/signup', parseJoinReturn(locationSearch))}
           className="focus-ring rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
         >
           회원가입

@@ -4,9 +4,11 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
 import { TripMapView } from '@/components/trips/TripMapView';
+import { Button } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { formatTripDateRange } from '@/lib/tripDateLabels';
+import { useTripUserId } from '@/lib/useTripUserId';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { tripApi, type TripBucket } from '@pinvi/api-client';
@@ -47,6 +49,13 @@ const STATUS_LABEL: Record<TripStatus, string> = {
 };
 
 type TripListTab = Exclude<TripBucket, 'all'>;
+
+const SCOPES = [
+  { value: 'all', label: '전체' },
+  { value: 'owned', label: '내가 만든 여행' },
+  { value: 'joined', label: '동행 여행' },
+] as const;
+type TripScope = (typeof SCOPES)[number]['value'];
 
 const BUCKETS: { value: TripListTab; label: string }[] = [
   { value: 'future', label: '예정' },
@@ -128,12 +137,142 @@ export function TripDashboard(...args: Parameters<typeof useTripDashboardModel>)
   return null;
 }
 
+function useTripPages() {
+  const [scope, setScope] = useState<TripScope>('all');
+  const listRequestIdRef = useRef(0);
+  const [trips, setTrips] = useState<TripResponse[]>([]);
+  const [mapPointsByTripId, setMapPointsByTripId] = useState<
+    Record<string, TripDashboardMapPoint[]>
+  >({});
+  const [phase, setPhase] = useState<'initial' | 'more' | 'ready'>('initial');
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [pendingMaps, setPendingMaps] = useState(0);
+
+  // 같은 목록의 여러 페이지가 지도 응답을 기다릴 수 있다. 범위를 바꾸면 이전 응답은 버린다.
+  const loadTripMapPoints = useCallback(async (items: TripResponse[], requestId: number) => {
+    if (!items.length) return;
+    setPendingMaps((count) => count + 1);
+    try {
+      const api = tripApi(apiClient);
+      const results = await Promise.allSettled(
+        items.map(async (trip) => {
+          const view = await api.get(trip.trip_id);
+          const points: TripDashboardMapPoint[] = tripDaysToMapPoints(view.days).map((point) => ({
+            ...point,
+            tripId: trip.trip_id,
+            tripTitle: trip.title,
+            tripRegion: tripRegion(trip),
+            tripDateRange: formatDateRange(trip),
+            tripStatus: trip.status,
+          }));
+          return [trip.trip_id, points] as const;
+        }),
+      );
+
+      if (listRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      const next: Record<string, TripDashboardMapPoint[]> = {};
+      let failed = 0;
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          next[result.value[0]] = result.value[1];
+        } else {
+          failed += 1;
+        }
+      }
+
+      setMapPointsByTripId((current) => ({ ...current, ...next }));
+      if (failed > 0) setMapError('일부 여행 장소를 지도에 표시하지 못했습니다.');
+    } finally {
+      if (requestId === listRequestIdRef.current) setPendingMaps((count) => count - 1);
+    }
+  }, []);
+
+  const loadTrips = useCallback(
+    async (after?: string) => {
+      const requestId = after ? listRequestIdRef.current : ++listRequestIdRef.current;
+      setPhase(after ? 'more' : 'initial');
+      setMoreError(null);
+      if (!after) {
+        setListError(null);
+        setCursor(null);
+        setPendingMaps(0);
+        setMapError(null);
+        setMapPointsByTripId({});
+      }
+      try {
+        const page = await tripApi(apiClient).listPage({
+          bucket: 'all',
+          limit: 50,
+          scope,
+          cursor: after,
+        });
+        if (requestId !== listRequestIdRef.current) return;
+        setCursor(page.has_more && page.cursor !== after ? page.cursor : null);
+        setTrips((current) => {
+          if (!after) return page.items;
+          const merged = new Map(current.map((item) => [item.trip_id, item]));
+          for (const item of page.items) merged.set(item.trip_id, item);
+          return [...merged.values()];
+        });
+        void loadTripMapPoints(page.items, requestId);
+      } catch (err) {
+        if (requestId !== listRequestIdRef.current) return;
+        if (after) {
+          setMoreError(publicErrorText(err, '다음 여행을 불러오지 못했습니다.'));
+        } else {
+          setTrips([]);
+          setListError(publicErrorText(err, '여행 목록을 불러오지 못했습니다.'));
+        }
+      } finally {
+        if (requestId === listRequestIdRef.current) setPhase('ready');
+      }
+    },
+    [loadTripMapPoints, scope],
+  );
+
+  function changeScope(next: TripScope) {
+    if (next === scope) return;
+    ++listRequestIdRef.current;
+    setPhase('initial');
+    setTrips([]);
+    setScope(next);
+  }
+
+  useEffect(() => {
+    void (async () => {
+      await loadTrips();
+    })();
+  }, [loadTrips]);
+
+  return {
+    scope,
+    changeScope,
+    trips,
+    setTrips,
+    listError,
+    loadTrips,
+    loading: phase === 'initial',
+    moreError,
+    cursor,
+    loadingMore: phase === 'more',
+    mapError,
+    mapLoading: pendingMaps > 0,
+    mapPointsByTripId,
+  };
+}
+
 function useTripDashboardModel() {
   const mobileWebLayout = useMobileWebLayout();
-  const [trips, setTrips] = useState<TripResponse[]>([]);
+  const userId = useTripUserId();
+  const pages = useTripPages();
+  const { trips, setTrips, mapPointsByTripId, scope, changeScope } = pages;
   const [bucket, setBucket] = useState<TripListTab>('future');
-  const [loading, setLoading] = useState(true);
-  const [mapLoading, setMapLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [regionHint, setRegionHint] = useState('');
@@ -142,22 +281,15 @@ function useTripDashboardModel() {
   const [titleError, setTitleError] = useState<string | undefined>(undefined);
   const [dateError, setDateError] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<string | null>(null);
-  // 로드 오류와 저장(쓰기) 오류를 분리한다 — 저장 실패가 정상 로드된 목록을 지우면 안 된다(T-314 리뷰 P1).
-  const [listError, setListError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [mapError, setMapError] = useState<string | null>(null);
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   // 빈 상태 CTA → 폼이 실제로 보이게 된 다음 렌더에 스크롤·포커스(같은 핸들러에서는 아직 hidden).
   // boolean을 껐다 켜는 대신 클릭마다 증가하는 토큰을 써서, effect가 자신을 리셋하는 setState 없이도
   // 같은 값이 연달아 와도(예: 폼이 이미 열려 있을 때 다시 클릭) 매번 재트리거되게 한다.
   const [revealCreateFormToken, setRevealCreateFormToken] = useState(0);
-  const [mapPointsByTripId, setMapPointsByTripId] = useState<
-    Record<string, TripDashboardMapPoint[]>
-  >({});
   const titleRef = useRef<HTMLInputElement>(null);
   const createFormRef = useRef<HTMLElement>(null);
-  const mapRequestIdRef = useRef(0);
 
   const filteredTrips = useMemo(() => visibleTrips(trips, bucket), [bucket, trips]);
   const filteredMapPoints = useMemo(
@@ -181,82 +313,6 @@ function useTripDashboardModel() {
       setSelectedPoiId(null);
     }
   }
-
-  const loadTripMapPoints = useCallback(async (items: TripResponse[]) => {
-    const requestId = ++mapRequestIdRef.current;
-    setMapError(null);
-    setMapPointsByTripId({});
-
-    if (items.length === 0) {
-      setMapLoading(false);
-      return;
-    }
-
-    setMapLoading(true);
-    try {
-      const api = tripApi(apiClient);
-      const results = await Promise.allSettled(
-        items.map(async (trip) => {
-          const view = await api.get(trip.trip_id);
-          const points: TripDashboardMapPoint[] = tripDaysToMapPoints(view.days).map((point) => ({
-            ...point,
-            tripId: trip.trip_id,
-            tripTitle: trip.title,
-            tripRegion: tripRegion(trip),
-            tripDateRange: formatDateRange(trip),
-            tripStatus: trip.status,
-          }));
-          return [trip.trip_id, points] as const;
-        }),
-      );
-
-      if (mapRequestIdRef.current !== requestId) {
-        return;
-      }
-
-      const next: Record<string, TripDashboardMapPoint[]> = {};
-      let failed = 0;
-      for (const result of results) {
-        if (result.status === 'fulfilled') {
-          next[result.value[0]] = result.value[1];
-        } else {
-          failed += 1;
-        }
-      }
-
-      setMapPointsByTripId(next);
-      setMapError(failed > 0 ? '일부 여행 장소를 지도에 표시하지 못했습니다.' : null);
-    } finally {
-      if (mapRequestIdRef.current === requestId) setMapLoading(false);
-    }
-  }, []);
-
-  const loadTrips = useCallback(async () => {
-    // loading/listError 초기값이 이미 true/null이라 마운트 시엔 별도 초기화가 필요 없다.
-    // 새로고침/재시도처럼 마운트 이후 다시 부를 때는 각 호출부에서 직접 setLoading(true)·
-    // setListError(null)을 켠다.
-    try {
-      const items = await tripApi(apiClient).list({ bucket: 'all', limit: 50 });
-      setTrips(items);
-      void loadTripMapPoints(items);
-    } catch (err) {
-      setTrips([]);
-      setMapPointsByTripId({});
-      setMapLoading(false);
-      setListError(publicErrorText(err, '여행 목록을 불러오지 못했습니다.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [loadTripMapPoints]);
-
-  useEffect(() => {
-    // loadTrips 참조를 effect 콜백 안에서 바로 호출하면 그 안의 setState 체인이 effect에
-    // 직접 노출돼 이 규칙에 걸린다 — 즉시실행 함수로 한 겹 감싸서 호출부만 분리한다
-    // (동작은 동일: 마운트 시 한 번 loadTrips를 부른다).
-    void (async () => {
-      await loadTrips();
-    })();
-  }, [loadTrips]);
 
   useEffect(() => {
     if (revealCreateFormToken === 0) return;
@@ -295,8 +351,8 @@ function useTripDashboardModel() {
     };
     try {
       const created = await tripApi(apiClient).create(body);
-      setTrips((current) => [created, ...current]);
-      setMapPointsByTripId((current) => ({ ...current, [created.trip_id]: [] }));
+      if (scope === 'joined') changeScope('owned');
+      else setTrips((current) => [created, ...current]);
       setBucket('future');
       setTitle('');
       setRegionHint('');
@@ -311,6 +367,8 @@ function useTripDashboardModel() {
   };
   return {
     renderBranch: 'render0' as const,
+    userId,
+    ...pages,
     bucket,
     createFormRef,
     creating,
@@ -320,12 +378,6 @@ function useTripDashboardModel() {
     filteredMapPoints,
     filteredTrips,
     formError,
-    listError,
-    loadTrips,
-    loading,
-    mapError,
-    mapLoading,
-    mapPointsByTripId,
     message,
     mobileToolsOpen,
     mobileWebLayout,
@@ -337,8 +389,6 @@ function useTripDashboardModel() {
     setBucket,
     setDateError,
     setEndDate,
-    setListError,
-    setLoading,
     setMobileToolsOpen,
     setRegionHint,
     setRevealCreateFormToken,
@@ -367,8 +417,6 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
     mobileToolsOpen,
     mobileWebLayout,
     pastCount,
-    setListError,
-    setLoading,
     setMobileToolsOpen,
     upcomingCount,
   } = viewModel;
@@ -382,7 +430,8 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
           <h1 className="text-2xl font-bold tracking-tight text-ink md:text-3xl">여행</h1>{' '}
           <p className="mt-2 text-sm text-muted">
             {' '}
-            예정 {upcomingCount} · 지난 여행 {pastCount} · 초안 {draftCount}{' '}
+            {viewModel.cursor && '불러온 여행 기준 · '}예정 {upcomingCount} · 지난 여행 {pastCount}{' '}
+            · 초안 {draftCount}{' '}
           </p>{' '}
         </div>{' '}
         <div className="flex flex-wrap gap-2">
@@ -402,8 +451,6 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
           <button
             type="button"
             onClick={() => {
-              setLoading(true);
-              setListError(null);
               void loadTrips();
             }}
             className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
@@ -617,18 +664,23 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
 }
 
 function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0Model }) {
-  const {
-    bucket,
-    filteredTrips,
-    listError,
-    loadTrips,
-    loading,
-    setBucket,
-    setListError,
-    setLoading,
-  } = viewModel;
+  const { bucket, filteredTrips, listError, loadTrips, loading, setBucket } = viewModel;
   return (
     <section className="space-y-3">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="여행 소유 구분">
+        {SCOPES.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={viewModel.scope === value}
+            disabled={viewModel.creating}
+            onClick={() => viewModel.changeScope(value)}
+            className="focus-ring min-h-11 rounded-sm px-2 text-sm font-semibold text-muted hover:bg-surface-soft aria-pressed:bg-surface-soft aria-pressed:text-ink"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {/* 필터는 탭이 아니라 토글 그룹 — role=tab은 tabpanel/roving tabindex 계약을 요구한다. */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="여행 필터">
         {BUCKETS.map((item) => (
@@ -679,8 +731,6 @@ function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0M
           <button
             type="button"
             onClick={() => {
-              setLoading(true);
-              setListError(null);
               void loadTrips();
             }}
             className={buttonClassName({ variant: 'secondary', className: 'mt-3' })}
@@ -693,12 +743,43 @@ function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0M
       ) : (
         <TripDashboardSection0_2Part1 viewModel={viewModel} />
       )}
+      {!loading && viewModel.cursor && (
+        <>
+          {viewModel.moreError && (
+            <p role="alert" className="text-sm text-error-text">
+              <ErrorText>{viewModel.moreError}</ErrorText>
+            </p>
+          )}
+          <Button
+            variant="secondary"
+            fullWidth
+            loading={viewModel.loadingMore}
+            onClick={() => void loadTrips(viewModel.cursor ?? undefined)}
+          >
+            여행 더 보기
+          </Button>
+        </>
+      )}
     </section>
   );
 }
 
 function TripDashboardSection0_2Part0({ viewModel }: { viewModel: TripDashboardView0Model }) {
   const { bucket, setMobileToolsOpen, setRevealCreateFormToken } = viewModel;
+  if (viewModel.cursor) {
+    return (
+      <p className="text-sm text-muted">지금까지 불러온 여행 중 이 조건에 맞는 여행이 없습니다.</p>
+    );
+  }
+  if (viewModel.scope === 'joined') {
+    return (
+      <p className="rounded-sm border border-hairline bg-canvas p-6 text-sm text-muted">
+        {bucket === 'past'
+          ? '지난 동행 여행이 없습니다.'
+          : '예정된 동행 여행이 없습니다. 초대를 수락하면 여기에 표시됩니다.'}
+      </p>
+    );
+  }
   return (
     <div className="rounded-sm border border-hairline bg-canvas p-6">
       <p className="text-sm font-semibold text-ink">
@@ -731,6 +812,11 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
   return (
     <div className="space-y-2" data-testid="trip-list">
       {filteredTrips.map((trip) => {
+        const joined =
+          viewModel.scope === 'joined' ||
+          (viewModel.scope === 'all' &&
+            viewModel.userId != null &&
+            trip.owner_user_id !== viewModel.userId);
         const tripPointCount = mapPointsByTripId[trip.trip_id]?.length ?? 0;
         const selected = selectedMapPoint?.tripId === trip.trip_id;
         return (
@@ -745,7 +831,14 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="truncate text-base font-bold text-ink">{trip.title}</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="truncate text-base font-bold text-ink">{trip.title}</h2>
+                  {joined && (
+                    <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-1 text-xs font-semibold text-primary">
+                      동행
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 flex items-center gap-1 text-sm text-muted">
                   <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="truncate">{tripRegion(trip)}</span>
@@ -767,7 +860,7 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
               <p className="mt-2 line-clamp-2 text-sm text-muted">{trip.description}</p>
             )}
             <span className="mt-3 inline-flex min-h-11 items-center rounded-sm border border-hairline px-3 text-sm font-semibold text-ink">
-              열기/업데이트
+              {joined ? '여행 열기' : '열기/업데이트'}
             </span>
           </Link>
         );

@@ -12,6 +12,8 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn(), back, replace: vi.fn() }),
 }));
 
+const auth = vi.hoisted(() => ({ userId: 'owner' }));
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: auth.userId } }) }));
 const server = vi.hoisted(() => ({
   trip: {} as Record<string, unknown>,
   poi: {} as Record<string, unknown>,
@@ -22,7 +24,12 @@ vi.mock('../lib/api', () => ({
   api: {
     trips: {
       get: async () => ({
-        trip: { ...server.trip },
+        trip: { ...server.trip, owner_user_id: 'owner' },
+        companions: [
+          { user_id: 'viewer', role: 'viewer', joined_at: '2026-11-20' },
+          { user_id: 'editor', role: 'editor', joined_at: '2026-11-20' },
+          { user_id: 'pending', role: 'editor', joined_at: null },
+        ],
         days: [{ day_index: 1, title: null, date: null, version: 1, pois: [{ ...server.poi }] }],
       }),
       update: server.updateTrip,
@@ -67,6 +74,7 @@ const reload = () =>
   );
 
 beforeEach(() => {
+  auth.userId = 'owner';
   back.mockReset();
   alert.mockReset();
   server.updateTrip.mockReset().mockResolvedValue({});
@@ -168,4 +176,29 @@ describe('장소 편집', () => {
     await waitFor(() => expect(back).toHaveBeenCalled());
     expect(server.updatePoi.mock.calls[0]?.[2]).toBe(6);
   });
+});
+
+it.each(['viewer', 'pending'])(
+  '%s 계정은 편집 주소로 직접 들어와도 여행을 편집할 수 없다',
+  async (id) => {
+    auth.userId = id;
+    open(TripEditScreen);
+    await screen.findByText('여행을 편집할 권한이 없습니다.');
+    expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
+  },
+);
+
+it('보기 동행은 장소 편집 주소로 직접 들어와도 수정할 수 없다', async () => {
+  auth.userId = 'viewer';
+  open(PoiEditScreen);
+  await screen.findByText('장소를 편집할 권한이 없습니다.');
+  expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
+});
+
+it('편집 동행은 편집만 허용하고 여행 삭제를 숨긴다', async () => {
+  auth.userId = 'editor';
+  open(TripEditScreen);
+  await screen.findByDisplayValue('강릉');
+  expect(screen.getByRole('button', { name: '저장' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '여행 삭제' })).toBeNull();
 });

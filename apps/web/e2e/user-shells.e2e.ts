@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
@@ -21,7 +22,7 @@ const tripFixture = {
   updated_at: '2026-06-01T09:00:00+09:00',
 };
 
-test('Trip 사용자 shell이 Trip API만 조회한다', async ({ page }) => {
+test('여행 목록은 로그인 계정과 여행을 조회하고 지도 API는 호출하지 않는다', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
 
@@ -56,6 +57,7 @@ test('Trip 사용자 shell이 Trip API만 조회한다', async ({ page }) => {
     });
   });
 
+  await mockTripUser(page);
   await page.goto('/trips');
 
   await expect(page.getByRole('heading', { name: '여행' })).toBeVisible();

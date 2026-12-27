@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol, cast
+from weakref import WeakValueDictionary
 
 from fastapi.encoders import jsonable_encoder
 
@@ -25,6 +26,9 @@ logger = logging.getLogger(__name__)
 
 
 class JsonWebSocket(Protocol):
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        """여행 접근 권한이 사라진 연결을 종료한다."""
+
     async def send_json(self, data: Any) -> None:
         """Send a JSON-serializable payload to a WebSocket peer."""
 
@@ -35,6 +39,7 @@ class RealtimeConnection:
     trip_id: uuid.UUID
     user_id: uuid.UUID
     viewing_day: int | None = None
+    revoked: bool = False
     last_seen_at: datetime = field(default_factory=kst_now)
     # 동시 broadcast task가 같은 소켓에 send_json을 겹쳐 호출하면 프레임이 인터리브된다.
     # 연결별 lock으로 송신을 직렬화한다(프레임 무결성 보장).
@@ -67,12 +72,20 @@ class RealtimeBroker:
         metrics_enabled: bool = False,
     ) -> None:
         self._connections: dict[uuid.UUID, set[RealtimeConnection]] = defaultdict(set)
+        # 권한 조회 중 제외된 계정이 조회 직후 연결되는 경합도 차단한다.
+        # 연결 시도가 끝나면 감시자 참조도 자동으로 사라진다.
+        self._handshakes: WeakValueDictionary[tuple[uuid.UUID, uuid.UUID], asyncio.Event] = (
+            WeakValueDictionary()
+        )
         self._lock = asyncio.Lock()
         self._max_connections_per_trip_override = max_connections_per_trip
         self._max_connections_total_override = max_connections_total
         self._send_timeout_seconds_override = send_timeout_seconds
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._metrics_enabled = metrics_enabled
+
+    def watch_handshake(self, trip_id: uuid.UUID, user_id: uuid.UUID) -> asyncio.Event:
+        return self._handshakes.setdefault((trip_id, user_id), asyncio.Event())
 
     async def connect(
         self,
@@ -103,6 +116,29 @@ class RealtimeBroker:
         removed = await self._remove(connection)
         if removed:
             await self.publish_presence(connection, is_online=False)
+
+    async def revoke_member(self, *, trip_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        """해당 여행에서 나간 사용자의 모든 기기에 대한 송수신을 차단한다."""
+        async with self._lock:
+            handshake = self._handshakes.pop((trip_id, user_id), None)
+            if handshake is not None:
+                handshake.set()
+            targets = [c for c in self._connections.get(trip_id, set()) if c.user_id == user_id]
+            for connection in targets:
+                connection.revoked = True
+        await asyncio.gather(*(self._close_revoked(c) for c in targets))
+
+    async def _close_revoked(self, connection: RealtimeConnection) -> None:
+        await self._remove(connection)
+        try:
+            async with connection.send_lock:
+                await asyncio.wait_for(
+                    connection.websocket.close(code=4403, reason="permission_denied"),
+                    timeout=self._send_timeout_seconds(),
+                )
+        except TimeoutError, RuntimeError, OSError:
+            # 전송 중 이미 닫혔어도 채널에서는 제거됐다.
+            logger.debug("동행 연결 종료 실패", exc_info=True)
 
     async def mark_seen(
         self,
@@ -182,6 +218,8 @@ class RealtimeBroker:
     ) -> None:
         try:
             async with connection.send_lock:
+                if connection.revoked:
+                    return
                 await asyncio.wait_for(
                     connection.websocket.send_json(
                         {
@@ -256,6 +294,8 @@ class RealtimeBroker:
     ) -> _StaleConnection | None:
         try:
             async with connection.send_lock:
+                if connection.revoked:
+                    return None
                 await asyncio.wait_for(
                     connection.websocket.send_json(message),
                     timeout=self._send_timeout_seconds(),

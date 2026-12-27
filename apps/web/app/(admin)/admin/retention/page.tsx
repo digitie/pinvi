@@ -396,7 +396,7 @@ function scheduledDryRunSummary(run: AdminRetentionRun): string {
     'withdrawn_trips_to_transfer',
   )} · 휴지통 ${count('withdrawn_trips_to_trash')} · 보류 ${count(
     'withdrawn_trips_held',
-  )} · 남는 공유 콘텐츠 ${formatMetric(kept)} · 관리자 로그인 기록 ${count(
+  )} · 동행 초대 ${count('withdrawn_join_invites')} · 참여 요청 ${count('withdrawn_join_requests')} · 남는 공유 콘텐츠 ${formatMetric(kept)} · 관리자 로그인 기록 ${count(
     'expired_admin_auth_events',
   )} · 처리 끝난 위치 대기열 ${count('expired_location_outbox')}`;
 }
@@ -607,6 +607,8 @@ function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetention
           <div className="mt-3 grid gap-2 text-xs text-muted sm:grid-cols-2">
             <div>만료된 로그인 시도 {formatMetric(pii?.expired_oauth_login_states)}</div>
             <div>만료된 모바일 로그인 {formatMetric(pii?.expired_mobile_oauth_exchanges)}</div>
+            <div>탈퇴자의 동행 초대 {formatMetric(record?.withdrawn_join_invites)}</div>
+            <div>탈퇴자의 참여 요청 {formatMetric(record?.withdrawn_join_requests)}</div>
             <div>제외한 관리 계정 {formatMetric(pii?.excluded_privileged_deleted_users)}</div>
           </div>
         </div>
