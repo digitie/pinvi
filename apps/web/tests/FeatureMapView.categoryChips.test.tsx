@@ -187,6 +187,10 @@ function fakeMap() {
   let shift = 0;
   return {
     getZoom: () => h.zoom,
+    easeTo: vi.fn(({ zoom }: { zoom: number }) => {
+      h.zoom = zoom;
+      h.onMoveEnd?.({ target: h.map });
+    }),
     // 조회마다 범위를 조금 옮긴다 — 같은 쿼리를 다시 보내도 viewport 캐시가 요청을 가리지 않는다.
     getBounds: () => {
       shift += 0.001;
@@ -548,6 +552,53 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
       'data-label-hidden',
       'false',
     );
+  });
+
+  it.each([
+    ['06040100', 8],
+    [CAFE, 12.5],
+    ['06060000', 8],
+  ] as const)('%s 칩을 켜면 현재 중심에서 개별 마커 줌으로 바로 조회한다', async (code, zoom) => {
+    h.zoom = zoom;
+    await renderSettled();
+    const map = h.map as ReturnType<typeof fakeMap>;
+    await tap(group(code));
+    expect(map.easeTo).toHaveBeenCalledExactlyOnceWith({ zoom: 13, duration: 0 });
+    expect(h.lastParams).toMatchObject({ zoom: 13, categoryGroups: [code] });
+    expect(hint()).toBeNull();
+
+    // 직접 축소해도 다시 확대하지 않는다. 칩을 끌 때도 마찬가지다.
+    h.zoom = 9;
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await waitFor(() => expect(h.lastParams).toMatchObject({ zoom: 9, categoryGroups: [code] }));
+    await tap(group(code));
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('칩 확대 직후 이동 종료가 같은 분류를 두 번 조회하지 않는다', async () => {
+    h.zoom = 8;
+    await renderSettled();
+    vi.useFakeTimers();
+    try {
+      await tap(group('06040100'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(h.requests).toEqual([DEFAULT, { categoryGroups: ['06040100'] }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('이미 확대한 시점과 장소에 포함돼 선택이 바뀌지 않는 탭은 그대로 둔다', async () => {
+    h.zoom = 15.75;
+    await renderSettled();
+    await tap(group('06040100'));
+    expect(h.zoom).toBe(15.75);
+    await tap(kind('place'));
+    h.zoom = 8;
+    await tap(group(CAFE));
+    expect((h.map as ReturnType<typeof fakeMap>).easeTo).not.toHaveBeenCalled();
   });
 
   it('휴게소만 고른 묶음은 개수 대신 아이콘이고, 다른 분류를 더하면 개수 거품이다', async () => {

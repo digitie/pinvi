@@ -49,6 +49,7 @@ const dataSchema = z.object({
     .object({
       ...cited,
       hours: optional,
+      hours_exceptions: z.array(str).optional(),
       closed_days: optional,
       break_time: optional,
       last_order: optional,

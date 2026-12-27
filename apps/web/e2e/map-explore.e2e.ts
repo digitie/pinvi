@@ -772,6 +772,7 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
         'e2e-cat-food',
         'e2e-cat-cafe',
         'e2e-cat-stay',
+        ...STATIONS,
         'e2e-cat-bus',
         'e2e-cat-airport',
         // 고속도로 휴게소도 장소다(2026-12-02 '휴게소' 칩 fixture).
@@ -809,7 +810,7 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect.poll(shownNames).toEqual(names('e2e-cat-event', 'e2e-cat-notice', 'e2e-cat-food'));
 
     await chipOf(page, 'map-kind-chip-place').click();
-    await expect.poll(shownNames).toEqual(names(...OVERVIEW));
+    await expect.poll(shownNames).toEqual(names(...OVERVIEW, ...STATIONS));
     for (const k of ['place', 'event', 'notice']) {
       await expect(chipOf(page, `map-kind-chip-${k}`)).toHaveAttribute('aria-pressed', 'true');
     }
@@ -843,7 +844,7 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     expect(distinct()).toEqual([q(), q([], ['02010000']), q(['place'])]);
     // '전체'로 돌아오고, 눌린 '전체'를 다시 누르면 비운다.
     await chipOf(page, 'map-kind-chip-all').click();
-    await expect.poll(shownNames).toEqual(names(...OVERVIEW));
+    await expect.poll(shownNames).toEqual(names(...OVERVIEW, ...STATIONS));
     await chipOf(page, 'map-kind-chip-all').click();
     await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(shownNames).toEqual([]);
@@ -961,6 +962,9 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect(chip).toHaveText('여객선');
     await expect(chip).toHaveAccessibleName('여객선(여객선터미널)');
     await chip.click();
+    // 칩을 켜면 바로 펼치고, 사용자가 다시 축소할 때만 묶는다.
+    await expect(page.getByRole('button', { name: '항구0 여객선터미널' })).toBeVisible();
+    await page.locator('.maplibregl-ctrl-zoom-out').click();
     const cluster = page.getByRole('button', { name: '3곳 묶음 — 눌러 확대' });
     await expect(cluster).toBeVisible();
     await expect(page.getByRole('button', { name: '항구3 여객선터미널' })).toBeVisible();
@@ -974,28 +978,40 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     page,
   }) => {
     await openCategoryMap(page);
-    await page.route(/.*\/features\/in-bounds(\?.*)?$/, (route) =>
-      route.fulfill({
+    const rest = CATEGORY_FIXTURES.find((f) => f.feature_id === 'e2e-cat-rest')!;
+    const food = CATEGORY_FIXTURES.find((f) => f.feature_id === 'e2e-cat-food')!;
+    await page.route(/.*\/features\/in-bounds(\?.*)?$/, (route, request) => {
+      const params = new URL(request.url()).searchParams;
+      const mixed = params.getAll('category_groups').includes('02010000');
+      const items = [0, 1, 2].map((i) => ({
+        ...(mixed && i === 2 ? food : rest),
+        feature_id: 'rest-group-' + i,
+        coord: { lon: 126.978 + i * 0.0025, lat: 37.5665 },
+      }));
+      return route.fulfill({
         json: {
           data: {
-            items: [],
-            clusters: [
-              { cluster_key: '11140', coord: { lon: 126.978, lat: 37.5665 }, feature_count: 3 },
-            ],
-            cluster_unit: 'sigungu',
-            zoom: 12,
+            items,
+            clusters: [],
+            cluster_unit: 'individual',
+            zoom: Number(params.get('zoom')),
             bbox: BBOX,
           },
         },
-      }),
-    );
+      });
+    });
     await chipOf(page, 'map-group-chip-06040100').click();
+    const markers = page.locator('.maplibregl-marker.explore-map-marker');
+    await expect(markers).toHaveCount(3);
+    await page.locator('.maplibregl-ctrl-zoom-out').click();
     const cluster = page.getByRole('button', { name: '휴게소 3곳 — 눌러 확대' });
     await expect(cluster).toBeVisible();
     await expect(cluster).not.toContainText('3곳');
     const box = (await cluster.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     await chipOf(page, 'map-group-chip-02010000').click();
+    await expect(page.getByRole('button', { name: food.name })).toBeVisible();
+    await page.locator('.maplibregl-ctrl-zoom-out').click();
     await expect(page.getByRole('button', { name: '3곳 묶음 — 눌러 확대' })).toContainText('3곳');
   });
 

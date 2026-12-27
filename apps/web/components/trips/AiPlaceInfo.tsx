@@ -459,6 +459,7 @@ function VisitSummary({
 function visitFacts(visit: PlaceInfo['visit'], details: Props['details']) {
   return [
     ['운영시간', !details?.opening_hours.length && visit.hours],
+    ['운영시간 변경', visit.hours_exceptions?.join(' · ')],
     ['휴무일', !details?.closed_days && visit.closed_days],
     ['브레이크타임', visit.break_time],
     ['마지막 주문', visit.last_order],

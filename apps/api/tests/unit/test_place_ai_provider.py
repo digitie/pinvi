@@ -11,6 +11,12 @@ from app.services import place_ai_provider as provider
 
 BASE = {"category": "cafe", "checked_at": "2026-12-27T12:00:00+09:00"}
 SOURCE = {"id": "s1", "title": "본점", "url": "https://example.org/store"}
+HOURS = {
+    "timezone": "Asia/Seoul",
+    "periods": [{"open": {"day": 6, "time": "2000"}, "close": {"day": 0, "time": "0100"}}],
+    "special_days": [{"date": "2027-01-02", "is_closed": True}],
+    "partial": True,
+}
 MENU = {"id": "m1", "name": "차", "featured": True, "source_ids": ["s1"]}
 
 
@@ -126,12 +132,13 @@ def test_installed_common_search(monkeypatch, model, case):
         inner = {f: [] for f in provider._FIELDS}
         inner.update(
             homepage=None,
-            visit={"hours": "10~18시", "source_ids": ["s1"]},
+            visit={"source_ids": ["s1"]},
             sources=[{**SOURCE, "url": "example.org/store"}],
         )
         body = json.dumps(
             dict(
                 detailed_research_content=json.dumps(inner),
+                opening_hours=HOURS,
                 gemini_enriched_description=None,
                 source_notes=[],
             )
@@ -217,7 +224,12 @@ def test_installed_common_search(monkeypatch, model, case):
     prompt = req["input"] if "input" in req else req["messages"][0]["content"]
     assert "source_notes" in prompt and "source_notes" in (req.get("instructions") or req["system"])
     assert result["sources"] == [SOURCE]
+    assert json.loads(prompt.splitlines()[-1])["name"] == "본점"
+    assert "최상위 opening_hours" in prompt and "special_days" in prompt
+    assert '"hours":' not in prompt and len(prompt) <= 16384
     assert result["visit"]["source_ids"] == ["s1"]
+    assert result["visit"]["opening_hours"] == HOURS
+    assert result["visit"]["hours"] is None
     assert result["photos"] == []
 
 
@@ -233,3 +245,74 @@ def test_closure_scope(scope):
             provider.validate_result(data)
     else:
         assert provider.validate_result(data)["notices"][0]["closure_scope"] == scope
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"periods": [], "special_days": []},
+        {"open_now": True},
+        {"timezone": "bad/zone"},
+        {"periods": [{"open": {"day": 1, "time": "2460"}}]},
+        {"periods": HOURS["periods"] * 2},
+        {"special_days": [{"date": "2027-01-03", "periods": HOURS["periods"]}]},
+    ],
+)
+def test_invalid_common_schedule(patch):
+    with pytest.raises(ValueError):
+        provider.validate_result(
+            {
+                **BASE,
+                "sources": [SOURCE],
+                "visit": {"source_ids": ["s1"], "opening_hours": {**HOURS, **patch}},
+            }
+        )
+
+
+def test_common_hours_from_model_only(monkeypatch):
+    monkeypatch.setattr(
+        provider,
+        "settings",
+        SimpleNamespace(place_ai_model="claude-haiku-5-5", place_ai_api_key=SecretStr("dummy")),
+    )
+    response = SimpleNamespace(source_notes=(SOURCE["url"],), opening_hours=HOURS)
+    search = AsyncMock(return_value=response)
+    monkeypatch.setattr(provider.ai_search, "search", search)
+    exhibition = dict(
+        id="one",
+        title="전시",
+        description="작품",
+        permanent=True,
+        source_ids=["s1"],
+        opening_hours={**HOURS, "periods": []},
+    )
+
+    def run(visit, show=exhibition):
+        response.detailed_research_content = json.dumps(
+            dict(visit=visit, exhibitions=[show], sources=[SOURCE])
+        )
+        return asyncio.run(
+            provider.research_place("전시장", "서울", "museum", ["visit", "exhibitions"])
+        )
+
+    cited = {"source_ids": ["s1"]}
+    data = run(cited)
+    assert data["visit"]["opening_hours"] == HOURS
+    assert data["exhibitions"][0]["opening_hours"] == exhibition["opening_hours"]
+    for visit in ({}, {**cited, "hours": "10-18"}, {**cited, "opening_hours": HOURS}):
+        with pytest.raises(ValueError):
+            run(visit)
+    with pytest.raises(ValueError):
+        run(cited, {**exhibition, "hours": "10-18"})
+    response.opening_hours = None
+    data = run({})
+    assert data["visit"]["opening_hours"] is None
+    assert data["exhibitions"][0]["opening_hours"] == exhibition["opening_hours"]
+
+
+def test_missing_partial_does_not_imply_closed():
+    hours = {k: v for k, v in HOURS.items() if k != "partial"}
+    with pytest.raises(ValueError):
+        provider.validate_result(
+            {**BASE, "sources": [SOURCE], "visit": {"source_ids": ["s1"], "opening_hours": hours}}
+        )

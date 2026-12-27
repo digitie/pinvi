@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { exploreZoomInText } from '@pinvi/domain';
+import { exploreZoomInText, isUnclusteredCategory } from '@pinvi/domain';
 
 import { readRecommendations, saveRecommendations } from '@/lib/mapRecommendations';
 import {
@@ -166,7 +166,7 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
     [switchKind],
   );
   const toggleGroup = useCallback(
-    (group: ExploreCategoryGroup) => {
+    (group: ExploreCategoryGroup, revealMarkers: () => void) => {
       const current = filtersRef.current;
       const next = toggleExploreGroup(current, group);
       if (next === current) {
@@ -176,9 +176,13 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
       }
       touched.current = true;
       const query = apply(next);
-      // 켠 칩만 알린다. 끄거나 지도를 움직일 때는 알리지 않는다.
-      const zoomIn =
-        next.groups.has(group) && mapZoom != null ? exploreZoomInText(group, mapZoom) : null;
+      // 직접 켠 분류만 한 번 펼친다. 역·공항은 묶이지 않으므로 기존 확대 안내를 유지한다.
+      if (!query || !next.groups.has(group)) return query;
+      if (!isUnclusteredCategory(group)) {
+        revealMarkers();
+        return query;
+      }
+      const zoomIn = mapZoom != null ? exploreZoomInText(group, mapZoom) : null;
       if (zoomIn) showHint(zoomIn);
       return query;
     },

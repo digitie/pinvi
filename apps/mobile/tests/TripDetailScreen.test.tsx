@@ -15,6 +15,7 @@ import { rainyDayCard, rainyPoiCard } from './fixtures/weather';
 const map = vi.hoisted(() => ({
   props: null as PlatformVWorldMapProps | null,
   flyTo: vi.fn(),
+  zoomTo: vi.fn(),
   fitBounds: vi.fn(),
   mounts: 0,
 }));
@@ -26,7 +27,7 @@ vi.mock('../components/VWorldMap', () => ({
       props.ref,
       () => {
         map.mounts += 1;
-        return { flyTo: map.flyTo, fitBounds: map.fitBounds, zoomTo: vi.fn() };
+        return { flyTo: map.flyTo, fitBounds: map.fitBounds, zoomTo: map.zoomTo };
       },
       [],
     );
@@ -172,6 +173,14 @@ vi.mock('../lib/api', () => ({
         return {
           item: { layer, feature_id: path.split('/').pop() },
           food: path.endsWith('/fuel-1') ? unmatchedFood : mixedFood,
+        };
+      }
+      if (path.startsWith('/features/in-bounds')) {
+        return {
+          items: [],
+          clusters: path.includes('zoom=7')
+            ? [{ cluster_key: 'old', feature_count: 5, coord: { lon: 128.9, lat: 37.8 } }]
+            : [],
         };
       }
       if (path === '/transport/status') {
@@ -369,6 +378,7 @@ const nearRequests = () => server.paths.filter((p) => p.startsWith('/transport/m
 beforeEach(() => {
   map.props = null;
   map.flyTo.mockReset();
+  map.zoomTo.mockReset();
   map.fitBounds.mockReset();
   map.mounts = 0;
   server.paths = [];
@@ -437,6 +447,51 @@ describe('모바일 여행 상세 지도', () => {
     expect(map.props?.initialZoom).toBeGreaterThan(10);
     // 좌표 없는 장소는 목록에만 있고 안내가 붙는다.
     expect(screen.getByText('좌표가 없어 지도에 표시하지 않습니다.')).toBeTruthy();
+  });
+
+  it('여행 지도는 조회 대기 중에도 최신 줌을 따르고 고른 여행 장소를 유지한다', async () => {
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    const row = screen.getByTestId('trip-poi-row-poi-b');
+    fireEvent.click(row);
+    const move = (zoom: number) =>
+      act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom }));
+    move(7);
+    fireEvent.click(screen.getByText('휴게소'));
+    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13);
+    move(16.5);
+    fireEvent.click(screen.getByText('카페'));
+    expect(map.zoomTo).toHaveBeenCalledOnce();
+    expect(map.flyTo).toHaveBeenCalledOnce();
+    expect(row.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('여행 지도 확대 중에는 늦게 전달된 묶음 탭을 무시하고 새 범위로만 분류를 요청한다', async () => {
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    const move = (zoom: number) =>
+      act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom }));
+    move(7);
+    fireEvent.click(within(screen.getByTestId('trip-map')).getByText('전체'));
+    await screen.findByRole('button', { name: 'marker 5곳' });
+    const oldMarker = markers().find((m) => m.id === 'cluster:old')!;
+    const latePress = map.props?.onFeaturePress;
+    move(8);
+    act(() => latePress?.(oldMarker));
+    expect(map.flyTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('휴게소'));
+    expect(markers().some((m) => m.id === 'cluster:old')).toBe(false);
+    act(() => latePress?.(oldMarker));
+    fireEvent.click(screen.getByText('카페'));
+    expect(map.flyTo).not.toHaveBeenCalled();
+    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13);
+    const requests = () => server.paths.filter((path) => path.includes('category_groups='));
+    expect(requests()).toHaveLength(0);
+    move(13);
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    const query = new URLSearchParams(requests()[0]?.split('?')[1]);
+    expect(query.get('zoom')).toBe('13');
+    expect(query.getAll('category_groups')).toEqual(['02020000', '06040100']);
   });
 
   it('목록에서 장소를 누르면 그 줄을 고르고 지도를 그 장소로 옮긴다(같은 장소를 다시 눌러도)', async () => {

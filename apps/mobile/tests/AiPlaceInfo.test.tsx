@@ -158,3 +158,12 @@ it('loads managed menu photos through the session for both sizes', async () => {
   expect(readManagedPhoto).toHaveBeenCalledWith(url, expect.any(AbortSignal));
   expect(readManagedPhoto).toHaveBeenCalledTimes(2);
 });
+
+it('지도 운영시간이 있어도 AI에서만 확인된 예외일은 유지한다', async () => {
+  request.mockResolvedValueOnce(
+    ready({ ...base, visit: { hours: '기본시간', hours_exceptions: ['2099-01-02: 휴무'] } }),
+  );
+  render(<AiPlaceInfo {...props} hasHours />);
+  expect(await screen.findByText(/2099-01-02: 휴무/)).toBeTruthy();
+  expect(screen.queryByText(/기본시간/)).toBeNull();
+});

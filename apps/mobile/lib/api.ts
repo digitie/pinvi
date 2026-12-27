@@ -101,11 +101,22 @@ export const apiClient = new ApiClient({
   onUnauthorized: () => onUnauthorized?.(),
 });
 
+// 공유 링크는 로그인 중에도 공유 토큰만 사용한다. 공유 요청의 401은 계정 세션과 무관하다.
+export const sharedApiClient = new ApiClient({
+  baseUrl: mobileConfig.apiBaseUrl,
+  timeoutMs: 60_000,
+  cookieSessionRefresh: false,
+  fetcher: (input, init) => fetch(input, { ...init, credentials: 'omit' }),
+});
+
 /** baseUrl/토큰 어댑터가 묶인 도메인 API — 화면은 이걸 그대로 호출한다. */
 export const api = {
   auth: authApi(apiClient),
   mobileAuth: mobileAuthApi(apiClient),
-  trips: tripApi(apiClient),
+  trips: {
+    ...tripApi(apiClient),
+    getShared: tripApi(sharedApiClient).getShared,
+  },
   pois: poiApi(apiClient),
   noticePlans: noticePlanApi(apiClient),
   user: userApi(apiClient),

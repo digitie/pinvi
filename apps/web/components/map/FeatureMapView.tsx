@@ -55,7 +55,11 @@ import {
 } from '@/components/map/ServerClusterBubble';
 import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
-import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
+import {
+  MARKER_CLUSTER_MAX_ZOOM,
+  markerClusterZoom,
+  revealIndividualMarkers,
+} from '@/lib/mapMarkerZoom';
 import { copyText } from '@kor-travel/ui/share-text';
 import {
   explorePointFromFeature,
@@ -462,8 +466,10 @@ function useFeatureMapViewModel({
   const scheduleFetch = useCallback(
     (map: MapLibreMap) => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      const scheduledAt = latestRequest.current;
       debounceTimer.current = setTimeout(() => {
-        void fetchInBounds(map);
+        // 칩 확대가 끝난 직후 같은 범위를 바로 조회했다면 그 요청을 취소하고 반복하지 않는다.
+        if (latestRequest.current === scheduledAt) void fetchInBounds(map);
         void fetchWeatherMarkers(map);
       }, DEBOUNCE_MS);
       transportViewportChange(map);
@@ -579,10 +585,6 @@ function useFeatureMapViewModel({
     },
     [enabledLayers, mapZoom, showHint, toggleTransport],
   );
-  const toggleGroupFilter = useCallback(
-    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group)),
-    [handleFilterQueryChange, toggleGroup],
-  );
   const selectAllPlaces = useCallback(
     () => handleFilterQueryChange(selectAll()),
     [handleFilterQueryChange, selectAll],
@@ -630,6 +632,19 @@ function useFeatureMapViewModel({
     mapRef.current?.flyTo(zoom != null ? { center: [lon, lat], zoom } : { center: [lon, lat] });
   }, []);
 
+  const beginMarkerMove = useCallback(() => {
+    notifyUserMove();
+    userInteractedRef.current = true;
+  }, [notifyUserMove]);
+  const revealMarkers = useCallback(
+    () => revealIndividualMarkers(mapRef.current, beginMarkerMove),
+    [beginMarkerMove],
+  );
+  const toggleGroupFilter = useCallback(
+    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group, revealMarkers)),
+    [handleFilterQueryChange, toggleGroup, revealMarkers],
+  );
+
   /**
    * 묶음 거품(서버 묶음·장소·날씨 클라이언트 묶음 — 합친 거품이면 풀림 줌과 함께) → 따라가기를 끄고 그 자리로 확대. 누른 거품은
    * 사라지므로 포커스는 지도 캔버스로, 새 데이터가 오면 표시 결과를 알린다(#860).
@@ -638,12 +653,11 @@ function useFeatureMapViewModel({
     (lngLat: [number, number], expansionZoom: number | null) => {
       const map = mapRef.current;
       if (!map) return;
-      notifyUserMove();
-      const zoom = clusterFlyZoom(map.getZoom(), expansionZoom);
-      beginClusterZoom(map, lngLat, zoom);
-      flyTo(lngLat[0], lngLat[1], zoom);
+      beginMarkerMove();
+      const zoom = markerClusterZoom(map.getZoom(), expansionZoom);
+      map.flyTo(beginClusterZoom(map, lngLat, zoom));
     },
-    [beginClusterZoom, flyTo, notifyUserMove],
+    [beginClusterZoom, beginMarkerMove],
   );
 
   const handlePointClick = useCallback(
@@ -1067,11 +1081,11 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               className="h-full w-full"
               unsupportedTileFallback={{ label: 'VWorld tile' }}
             >
-              {/* 장소 묶음 — 라이브러리 기본 확대 대신 같은 확대 길(따라가기 해제 + clusterFlyZoom, #860). */}
+              {/* 장소 묶음 — 라이브러리 기본 확대 대신 같은 확대 길(따라가기 해제 + 개별 마커까지 확대, #860). */}
               <ClusterLayer
                 points={clusteredPoints}
                 radius={36}
-                maxZoom={12}
+                maxZoom={MARKER_CLUSTER_MAX_ZOOM}
                 renderCluster={(cluster, count, index) => (
                   <ClientClusterBubble
                     cluster={cluster}
@@ -1092,7 +1106,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               <ClusterLayer
                 points={weatherPoints}
                 radius={36}
-                maxZoom={12}
+                maxZoom={MARKER_CLUSTER_MAX_ZOOM}
                 renderCluster={(cluster, count, index) => (
                   <ClientClusterBubble
                     cluster={cluster}

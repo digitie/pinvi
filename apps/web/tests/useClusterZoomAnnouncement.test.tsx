@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 import { shiftedCenter, useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 
-function setup() {
+function setup(bottom = 0) {
   vi.useFakeTimers();
   const root = document.createElement('div');
   document.body.append(root);
@@ -11,11 +11,22 @@ function setup() {
   canvas.tabIndex = 0;
   root.append(canvas);
   root.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+  if (bottom) {
+    root.dataset.mapFitBoundary = '';
+    const panel = document.createElement('div');
+    panel.dataset.mapFitBottom = '';
+    panel.getBoundingClientRect = () => new DOMRect(0, 100 - bottom, 100, bottom);
+    root.append(panel);
+  }
   const events = new EventTarget();
   const map = {
     getCanvas: () => canvas,
     getContainer: () => root,
-    getCenter: () => ({ lng: 127, lat: 37 }),
+    getBearing: () => 0,
+    getCenter: () => {
+      const [lng, lat] = shiftedCenter([127, 37], 12, [0, -bottom / 2], 0);
+      return { lng, lat };
+    },
     getZoom: () => 12,
     getBounds: () => ({
       getWest: () => 126,
@@ -82,6 +93,14 @@ describe('useClusterZoomAnnouncement', () => {
     view.move();
     expect(view.status().textContent).toContain('지점 1개와 묶음 2개');
     expect(view.status().getAttribute('aria-atomic')).toBe('true');
+  });
+
+  it('아래 시트를 비켜 이동한 카메라의 도착도 안내한다', () => {
+    const view = setup(40);
+    view.marker('pin');
+    view.begin().success();
+    view.move();
+    expect(view.status().textContent).toContain('지점 1개');
   });
 
   it('새 확대 전의 응답과 실패는 무시하고 같은 문구도 다시 알린다', () => {

@@ -172,3 +172,20 @@ test('compares dated evidence and limits candidate scope', async () => {
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   expect(screen.getByLabelText('전시·행사')).toBeEnabled();
 });
+
+test('새 후보의 운영시간 원본은 중첩된 Common 필드까지 확인할 수 있다', async () => {
+  await setup(false, false, {
+    candidate: {
+      visit: {
+        opening_hours: {
+          timezone: 'Asia/Seoul',
+          partial: true,
+          periods: [{ open: { day: 1, time: '0900' }, close: { day: 1, time: '1800' } }],
+        },
+      },
+    },
+  });
+  fireEvent.click(screen.getByText('운영시간 원본'));
+  expect(screen.getByText(/Asia\/Seoul/)).toHaveTextContent('0900');
+  expect(screen.queryByText(/\[object Object\]/)).toBeNull();
+});

@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiClient } from './api';
+import { apiClient, sharedApiClient } from './api';
 
 const VWorldTokenSchema = z.object({
   api_key: z.string(),
@@ -32,7 +32,7 @@ export function useSharedVWorldToken(tripId: string, token: string) {
   return useQuery({
     queryKey: ['mobile', 'vworld-token', 'shared', tripId, token],
     queryFn: () =>
-      apiClient.request(
+      sharedApiClient.request(
         `/mobile/shared/${encodeURIComponent(tripId)}/${encodeURIComponent(token)}/vworld/token`,
         { method: 'GET', schema: VWorldTokenSchema },
       ),

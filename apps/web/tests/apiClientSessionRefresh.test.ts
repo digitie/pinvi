@@ -267,3 +267,40 @@ describe('api-client cookie 세션 자동 갱신', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });
+
+it('동시 갱신에 진 탭은 현재 사용자만 다시 확인하고 함께 거절된 쓰기는 재전송하지 않는다', async () => {
+  const paths: string[] = [];
+  let rotated = false;
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const path = new URL(String(input)).pathname;
+    paths.push(path);
+    if (path === '/auth/refresh') {
+      rotated = true;
+      return json(401, {
+        error: { code: 'TOKEN_EXPIRED', message: '회전됨', details: { rotation_conflict: true } },
+      });
+    }
+    return rotated ? json(200, { data: { ok: true } }) : json(401, UNAUTHORIZED);
+  }) as typeof fetch;
+  const client = new ApiClient({ baseUrl: nextBase(), fetcher });
+  await Promise.all([
+    expect(client.request('/auth/me', { method: 'GET', schema: Item })).resolves.toEqual({
+      ok: true,
+    }),
+    expect(client.request('/trips/t1', { method: 'PATCH', schema: Item })).rejects.toMatchObject({
+      status: 401,
+    }),
+  ]);
+  expect(paths).toEqual(['/auth/me', '/trips/t1', '/auth/refresh', '/auth/me']);
+});
+
+it('일반 만료는 현재 사용자를 다시 조회하지 않는다', async () => {
+  const paths: string[] = [];
+  const fetcher = (async (input: RequestInfo | URL) => {
+    paths.push(new URL(String(input)).pathname);
+    return json(401, { error: { code: 'TOKEN_EXPIRED', message: '만료됨' } });
+  }) as typeof fetch;
+  const client = new ApiClient({ baseUrl: nextBase(), fetcher });
+  await expect(client.request('/auth/me', { schema: Item })).rejects.toMatchObject({ status: 401 });
+  expect(paths).toEqual(['/auth/me', '/auth/refresh']);
+});

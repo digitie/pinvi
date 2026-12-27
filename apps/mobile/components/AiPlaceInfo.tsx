@@ -317,6 +317,7 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
 function visitSummary(v: PlaceData['visit'], hasHours?: boolean) {
   return join(
     !hasHours ? v.hours : null,
+    v.hours_exceptions?.join(' · '),
     v.closed_days && '휴무 ' + v.closed_days,
     v.break_time && '휴게 ' + v.break_time,
     v.last_order && '마지막 주문 ' + v.last_order,

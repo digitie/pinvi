@@ -199,3 +199,33 @@ it('retries an exhibition report only on another click and validates the envelop
     checked_at: cafe.checked_at,
   });
 });
+
+it('지도 운영시간은 중복하지 않고 확인된 예외일을 보인다', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      response({
+        ...cafe,
+        visit: { hours: '기본시간', hours_exceptions: ['2099-01-02: 휴무'] },
+      }),
+    ),
+  );
+  render(
+    <AiPlaceInfo
+      {...props}
+      details={{
+        poi_id: 'poi',
+        status: 'ready',
+        opening_hours: ['기본시간'],
+        closed_days: null,
+        phone: null,
+        website: null,
+        sources: {},
+        fetched_at: null,
+        refresh_available_at: null,
+      }}
+    />,
+  );
+  expect(await screen.findByText(/2099-01-02: 휴무/)).toBeTruthy();
+  expect(screen.queryByText(/기본시간/)).toBeNull();
+});

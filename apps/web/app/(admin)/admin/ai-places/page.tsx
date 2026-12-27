@@ -121,6 +121,14 @@ function Fact({ value, sources, day }: { value: unknown; sources: unknown; day: 
               </a>
             );
         }
+        if (key === 'opening_hours') {
+          return (
+            <details key={key}>
+              <summary>운영시간 원본</summary>
+              <pre className="whitespace-pre-wrap break-all text-xs">{format(item)}</pre>
+            </details>
+          );
+        }
         return (
           <p key={key}>
             <span className="text-xs text-muted">{labels[key] ?? key} </span>

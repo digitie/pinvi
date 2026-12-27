@@ -1,10 +1,17 @@
 import { ChipButton } from './ChipStrip';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
-import { buildMapLinks, EXPLORE_CATEGORIES, exploreCategoryCodes, paletteHex } from '@pinvi/domain';
+import {
+  buildMapLinks,
+  EXPLORE_CATEGORIES,
+  INDIVIDUAL_MARKER_ZOOM,
+  exploreCategoryCodes,
+  paletteHex,
+} from '@pinvi/domain';
 import type { FeatureSummary } from '@pinvi/schemas';
+import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { apiClient } from '../lib/api';
 import { MAP_APP_NAME } from '../lib/mapApps';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
@@ -16,7 +23,18 @@ import { VisitGuides } from './VisitGuide';
 import { SourceIntroduction } from './SourceIntroduction';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { WeatherBadge } from './PoiWeatherBadge';
-import type { PlatformMarkerItem } from './VWorldMap.types';
+import type { PlatformMarkerItem, VWorldMapHandle } from './VWorldMap.types';
+
+// 이동이 취소되어 카메라 이벤트가 오지 않아도 다음 확대와 조회를 허용한다.
+const CAMERA_TIMEOUT_MS = 1500;
+
+type ExploreOptions = {
+  mapRef: RefObject<VWorldMapHandle | null>;
+  initialZoom: number;
+  current: MapCamera | null;
+  settled: MapCamera | null;
+  startWithAll: boolean;
+};
 
 const chips = [
   { label: '장소', kind: 'place' },
@@ -25,10 +43,51 @@ const chips = [
   { label: '공지', kind: 'notice' },
 ] as const;
 
+function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOptions) {
+  // 카메라 명령부터 첫 이동 알림까지도 이전 범위를 쓰지 않는다. 첫 알림 전의 카메라는 null일 수 있다.
+  const zoomFrom = useRef<MapCamera | null | undefined>(undefined);
+  const [zooming, setZooming] = useState(false);
+  function beginZoom() {
+    if (zoomFrom.current !== undefined) return false;
+    zoomFrom.current = current;
+    setZooming(true);
+    return true;
+  }
+  useEffect(() => {
+    if (!zooming) return;
+    const finish = () => {
+      zoomFrom.current = undefined;
+      setZooming(false);
+    };
+    // 목표에 못 미쳐도 사용자가 멈춘 시점에서 다시 조회한다.
+    if (current === settled && current !== zoomFrom.current) {
+      finish();
+      return;
+    }
+    const timer = setTimeout(finish, CAMERA_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [current, settled, zooming]);
+
+  const viewport = !zooming && current === settled ? settled : null;
+  const bbox = viewport ? cameraBbox(viewport) : null;
+  const zoom = viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null;
+  const liveZoom = current?.zoom ?? initialZoom;
+  function zoomForCategory() {
+    const map = mapRef.current;
+    if (map && liveZoom < INDIVIDUAL_MARKER_ZOOM && beginZoom()) map.zoomTo(INDIVIDUAL_MARKER_ZOOM);
+  }
+  function zoomToCluster(center: [number, number]) {
+    const map = mapRef.current;
+    if (map && beginZoom()) map.flyTo({ center, zoom: Math.max(INDIVIDUAL_MARKER_ZOOM, liveZoom) });
+  }
+  return { bbox, zoom, zoomForCategory, zoomToCluster };
+}
+
 /** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
-export function useExplorePlaces(bbox: string | null, zoom: number | null, startWithAll: boolean) {
+export function useExplorePlaces(options: ExploreOptions) {
+  const { bbox, zoom, zoomForCategory, zoomToCluster } = useExploreCamera(options);
   const [featureId, setFeatureId] = useState<string | null>(null);
-  const [all, setAll] = useState(startWithAll);
+  const [all, setAll] = useState(options.startWithAll);
   const [selected, setLabels] = useState<string[]>([]);
   const setSelected: typeof setLabels = (next) => {
     setAll(false);
@@ -45,7 +104,7 @@ export function useExplorePlaces(bbox: string | null, zoom: number | null, start
   const categoryGroups = exploreCategoryCodes(includesPlaces, ({ label }) =>
     selectedSet.has(label),
   );
-  const show = all || active.length > 0;
+  const show = !!bbox && zoom != null && (all || active.length > 0);
   const query = useQuery({
     queryKey: ['features', 'bounds', bbox, zoom, kinds, categoryGroups],
     queryFn: ({ signal }) =>
@@ -53,12 +112,18 @@ export function useExplorePlaces(bbox: string | null, zoom: number | null, start
         { bbox: bbox!, zoom: zoom!, kinds, categoryGroups, limit: 100 },
         { signal },
       ),
-    enabled: show && !!bbox && zoom != null,
+    enabled: show,
     staleTime: 60000,
     retry: false,
   });
   const items = show ? (query.data?.items ?? []) : [];
   const clusters = show ? (query.data?.clusters ?? []) : [];
+  // 네이티브에서 늦게 전달한 탭은 마커가 사라지기 전의 콜백으로 들어올 수 있다.
+  const activeClusters = useRef(clusters);
+  useLayoutEffect(() => {
+    activeClusters.current = clusters;
+  });
+
   const markers: PlatformMarkerItem[] = [];
   for (const item of items) {
     if (item.coord)
@@ -84,14 +149,12 @@ export function useExplorePlaces(bbox: string | null, zoom: number | null, start
   return {
     feature: items.find((item) => item.feature_id === featureId),
     closeFeature: () => setFeatureId(null),
-    press: (id: string, map: import('./VWorldMap.types').VWorldMapHandle | null) => {
+    zoomForCategory,
+    press: (id: string) => {
+      if (id.startsWith('cluster:') && activeClusters.current !== clusters) return;
       setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
       const cluster = clusters.find((c) => 'cluster:' + c.cluster_key === id);
-      if (cluster)
-        map?.flyTo({
-          center: [cluster.coord.lon, cluster.coord.lat],
-          zoom: Math.min(19, (zoom ?? 5) + 2),
-        });
+      if (cluster) zoomToCluster([cluster.coord.lon, cluster.coord.lat]);
     },
     markers,
     items,
@@ -119,11 +182,12 @@ export function PlaceChips({ state }: { state: ExploreState }) {
             accessibilityRole="button"
             aria-selected={on}
             disabled={disabled}
-            onPress={() =>
+            onPress={() => {
+              if (!on && 'codes' in c) state.zoomForCategory();
               state.setSelected((prev) =>
                 on ? prev.filter((x) => x !== c.label) : [...prev, c.label],
-              )
-            }
+              );
+            }}
             className={`min-h-11 justify-center rounded-full border px-4 ${disabled ? 'opacity-60' : ''} ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
           >
             <Text className={on ? 'text-sm text-white' : 'text-sm text-body'}>{c.label}</Text>

@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from kortravelcommon import ai_search
+from kortravelcommon.opening_hours import OpeningHours
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.core.config import settings
@@ -112,9 +113,28 @@ class Reservation(Fact):
     notes: Text | None = None
 
 
+_HOUR_KEYS = {"timezone", "periods", "special_days", "partial"}
+
+
+def _schedule(value: dict[str, Any]) -> dict[str, Any]:
+    """관리자 정정도 Common 검색 응답에 허용된 운영시간만 받는다."""
+    if (
+        value.keys() - _HOUR_KEYS
+        or "partial" not in value
+        or not value.get("timezone")
+        or not (value.get("periods") or value.get("special_days"))
+    ):
+        raise ValueError("Invalid opening hours")
+    return OpeningHours.model_validate(value).model_dump(mode="json", exclude_unset=True)
+
+
+Schedule = Annotated[dict[str, Any], AfterValidator(_schedule)]
+
+
 class Visit(Record):
     source_ids: list[Id] = []
-    hours: Text | None = None
+    opening_hours: Schedule | None = None
+    hours: Text | None = None  # 이전 저장본만 사용
     closed_days: Text | None = None
     break_time: Text | None = None
     last_order: Text | None = None
@@ -137,7 +157,8 @@ class Exhibition(Dated):
     description: Text
     permanent: bool
     venue: Text | None = None
-    hours: Text | None = None
+    opening_hours: Schedule | None = None
+    hours: Text | None = None  # 이전 저장본만 사용
     admission: Text | None = None
     booking_url: Link | None = None
     url: Link | None = None
@@ -210,6 +231,8 @@ def validate_result(data: dict[str, Any]) -> dict[str, Any]:
     if result.visit.model_dump(exclude_none=True, exclude_defaults=True):
         facts.append(result.visit)
     for fact in facts:
+        if isinstance(fact, (Visit, Exhibition)) and fact.opening_hours and fact.hours:
+            raise ValueError("Conflicting hour formats")
         if not fact.source_ids or not sources.keys() >= set(fact.source_ids):
             raise ValueError("Missing citation")
         urls = {sources[i] for i in fact.source_ids}
@@ -253,6 +276,38 @@ sources의 id는 s1,s2 등이다. sources의 url에는 웹 검색 결과의 실�
 """
 
 
+def _hours_prompt(fields: list[str]) -> str:
+    if not {"visit", "exhibitions"}.intersection(fields):
+        return ""
+    schema = OpeningHours.model_json_schema()
+    schema["properties"] = {k: v for k, v in schema["properties"].items() if k in _HOUR_KEYS}
+    schema["required"] = ["timezone", "partial"]
+    schema["$defs"].pop("_DayGroups", None)
+    instructions = []
+    if "visit" in fields:
+        instructions.append(
+            "장소의 구조화된 운영시간은 detailed_research_content와 같은 최상위 opening_hours로만 "
+            "보내고 근거는 내부 visit.source_ids에 넣는다. visit 안에 운영시간을 넣지 않는다."
+        )
+    if "exhibitions" in fields:
+        instructions.append(
+            "전시 자체의 별도 관람시간만 내부 exhibitions[].opening_hours에 같은 형식으로 넣는다. "
+            "시설 운영시간을 복사하지 않는다."
+        )
+    return "\n".join(
+        [
+            *instructions,
+            "opening_hours는 문자열이 아닌 다음 Common JSON 객체다. 확인하지 못한 경우 키를 생략한다.",
+            "현지 시간대(국내 Asia/Seoul), 일요일 0~토요일 6, 네 자리 HHMM. 자정 넘김은 종료 요일을 바꾼다.",
+            "주간 전부를 확인하지 못하면 partial=true. 휴게 시간은 구간을 나누고 예외일은 special_days로 적는다.",
+            "periods 또는 special_days가 있어야 한다. 연중무휴 24시간만 일요일 0000에 close를 생략한다.",
+            json.dumps(schema, ensure_ascii=False, separators=(",", ":")),
+            "다음은 detailed_research_content 내부 스키마다.",
+            "",
+        ]
+    )
+
+
 def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -273,6 +328,13 @@ async def research_place(
     schema["$defs"] = {
         k: v for k, v in schema["$defs"].items() if f"#/$defs/{k}" in str(schema["properties"])
     }
+    # 저장본의 구형 문자열과 내부 visit의 중복 경로는 검색 스키마에 노출하지 않는다.
+    for definition in ("Visit", "Exhibition"):
+        if definition in schema["$defs"]:
+            props = schema["$defs"][definition]["properties"]
+            props.pop("hours")
+            if definition == "Visit":
+                props.pop("opening_hours")
     schema["required"] = list(schema["properties"])
     request = dict(
         name=name,
@@ -283,6 +345,7 @@ async def research_place(
     )
     prompt = (
         _PROMPT
+        + _hours_prompt(fields)
         + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
         + "\n"
         + json.dumps(request, ensure_ascii=False)
@@ -308,6 +371,16 @@ async def research_place(
         or not isinstance(data["sources"], list)
     ):
         raise ValueError("Incomplete research")
+    if "visit" in fields:
+        visit = data["visit"]
+        if not isinstance(visit, dict) or {"hours", "opening_hours"}.intersection(visit):
+            raise ValueError("Unexpected visit hours")
+        if response.opening_hours is not None:
+            visit["opening_hours"] = response.opening_hours
+    if "exhibitions" in fields and isinstance(data["exhibitions"], list):
+        for exhibit in data["exhibitions"]:
+            if isinstance(exhibit, dict) and "hours" in exhibit:
+                raise ValueError("Unexpected exhibition hours")
     verified = {}
     for raw in evidence.urls if evidence else response.source_notes:
         if key.get_secret_value() in raw:

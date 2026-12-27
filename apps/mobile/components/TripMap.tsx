@@ -1,9 +1,9 @@
 import { ExploreSelection, useExplorePlaces } from './ExplorePlaces';
-import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
+import type { MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
-import { useMinuteNow } from '@pinvi/hooks';
+import { useDebounce, useMinuteNow } from '@pinvi/hooks';
 import {
   TRANSPORT_LAYER_META,
   isPlannedFeature,
@@ -157,7 +157,6 @@ function TripMapCanvas({
   dayWeatherCards,
 }: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
   const transportVisible = Boolean(transport && (transport.visible || tripId));
-  const { places, onViewport } = useTripPlaces(tripId);
   const lastZoomRef = useRef<number | null>(null);
   const padding = fitPadding(transportVisible);
   const size = { width, height };
@@ -165,6 +164,16 @@ function TripMapCanvas({
   // 첫 시점 — `initialCenter`/`initialZoom`은 mount 때 한 번만 읽힌다. 펼치며 장소를 골랐으면 그 장소,
   // 아니면 모든 장소를 담는다.
   const [initial] = useState<CameraTarget>(() => firstCamera(points, focus, size, padding));
+  const [viewport, setViewport] = useState<MapCamera | null>(null);
+  const settled = useDebounce(viewport, 250);
+  // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
+  const places = useExplorePlaces({
+    mapRef,
+    initialZoom: initial.zoom,
+    current: viewport,
+    settled,
+    startWithAll: false,
+  });
   // 목록에서 장소를 고르면 그 장소를 가운데로. mount 때의 요청은 첫 시점이 이미 반영했다.
   const handledFocusRef = useRef(focus?.seq ?? 0);
   useEffect(() => {
@@ -271,12 +280,12 @@ function TripMapCanvas({
           markers={markers}
           onCameraChanged={(camera) => {
             lastZoomRef.current = camera.zoom;
-            onViewport(camera);
+            if (tripId) setViewport(camera);
           }}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
-            places.press(id, mapRef.current);
+            places.press(id);
             if (id.startsWith(POI_MARKER_PREFIX)) {
               setSelectedTransportId(null);
               onSelectPoi(id.slice(POI_MARKER_PREFIX.length));
@@ -330,32 +339,6 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
       ))}
     </View>
   );
-}
-
-function useTripPlaces(tripId: string | null) {
-  const [viewport, setViewport] = useState<MapCamera | null>(null);
-  // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
-  const places = useExplorePlaces(
-    viewport ? cameraBbox(viewport) : null,
-    viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null,
-    false,
-  );
-  const cameraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (cameraTimer.current) clearTimeout(cameraTimer.current);
-    },
-    [],
-  );
-  return {
-    places,
-    onViewport: (camera: MapCamera) => {
-      if (tripId) {
-        if (cameraTimer.current) clearTimeout(cameraTimer.current);
-        cameraTimer.current = setTimeout(() => setViewport(camera), 250);
-      }
-    },
-  };
 }
 
 function usePinWeather(

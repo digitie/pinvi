@@ -206,13 +206,36 @@ async def _recheck(p: P, data: Doc) -> Doc:
     return await recheck_photos(data, p.feature_id, name=p.name, address=p.address)
 
 
+def _display_hours(data: Doc) -> Doc:
+    """사용자 응답 사본에만 Common의 주간 일정과 예외일을 표시한다."""
+    from app.services.opening_hours import hours_summary, opening_hours_text
+
+    visit = data.get("visit") or {}
+    for item in [visit, *data.get("exhibitions", [])]:
+        hours = item.get("opening_hours")
+        if not hours:
+            continue
+        summary = hours_summary(hours)
+        lines = [opening_hours_text(hours)]
+        if summary and summary.exceptions:
+            if item is visit:
+                item["hours_exceptions"] = summary.exceptions
+            else:
+                lines.extend(summary.exceptions)
+        item["hours"] = " · ".join(line.replace("\n", " · ") for line in lines if line) or None
+    return data
+
+
 async def _info(p: P | None) -> Doc:
     if not p or p.hidden:
         return dict(status="empty", data=None, refreshable=[], refreshing=False)
     status = "ready" if p.data else "pending" if p.job else "failed" if p.error else "empty"
     return dict(
         status=status,
-        data={**(await _recheck(p, p.data)), "checked_fields": dict(p.policy.get("checked", {}))}
+        data={
+            **_display_hours(await _recheck(p, p.data)),
+            "checked_fields": dict(p.policy.get("checked", {})),
+        }
         if p.data
         else None,
         refreshable=_expired(p, now()) if settings.place_ai_enabled else [],
@@ -353,6 +376,19 @@ def _merge(old: Doc | None, new: Doc, fields: list[str], at: datetime) -> Doc:
                         dict.fromkeys(item["source_ids"] + previous["source_ids"])
                     )
             value.extend(prior_items.values())
+        if field == "exhibitions":
+            # 이미 같은 전시로 확인된 항목만 이전 판의 관람시간과 근거를 유지한다.
+            previous_shows = {show["id"]: show for show in base.get(field, [])}
+            for show in value:
+                old_show = previous_shows.get(show["id"])
+                if not old_show or show.get("opening_hours") or show.get("hours"):
+                    continue
+                if old_show.get("opening_hours") or old_show.get("hours"):
+                    show["opening_hours"] = old_show.get("opening_hours")
+                    show["hours"] = old_show.get("hours")
+                    show["source_ids"] = list(
+                        dict.fromkeys(show["source_ids"] + old_show["source_ids"])
+                    )
         if field in ("exhibitions", "menus"):
             ids = {item["id"] for item in value}
             value.extend(
@@ -367,6 +403,11 @@ def _merge(old: Doc | None, new: Doc, fields: list[str], at: datetime) -> Doc:
             )
         if field == "visit" and base.get(field):
             prior = base[field]
+            if value.get("opening_hours"):
+                for key in ("hours", "closed_days", "break_time"):
+                    prior.pop(key, None)
+            elif value.get("hours"):
+                prior.pop("opening_hours", None)
             value = {**prior, **{k: v for k, v in value.items() if v}}
             value["source_ids"] = list(dict.fromkeys(prior["source_ids"] + value["source_ids"]))
         base[field] = value
@@ -467,7 +508,8 @@ async def admin_action(
         if not prior or result["category"] != prior["category"]:
             raise HTTPException(409, "No matching edition")
         result["checked_at"] = prior["checked_at"]
-        changed = {k for k in _fields(result["category"]) if result[k] != prior[k]}
+        normalized = _validate(prior)
+        changed = {k for k in _fields(result["category"]) if result[k] != normalized[k]}
         p.policy = {**p.policy, "protected": sorted(changed.union(p.policy.get("protected", [])))}
         p.data = await _recheck(p, result)
         p.candidate = None
@@ -673,13 +715,27 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
 
 def _conflicts(dto: Doc, data: Doc) -> set[str]:
     from app.services.feature_detail import _business_hours, _homepage
+    from app.services.opening_hours import hours_summary
 
     detail = dto.get("detail") or {}
     site = _homepage(dto.get("urls"), detail)
-    hours, _ = _business_hours(detail, fuel=False)
+    hours, summary = _business_hours(detail, fuel=False)
     conflicts = set()
     if site and data.get("homepage") and site.rstrip("/") != data["homepage"]["url"].rstrip("/"):
         conflicts.add("homepage")
+    schedule = data["visit"].get("opening_hours")
+    if schedule and (hours or summary):
+        candidate = hours_summary(schedule)
+        original = detail.get("business_hours") or detail.get("opening_hours")
+        if (
+            not isinstance(original, dict)
+            or original.get("timezone", "Asia/Seoul") != schedule["timezone"]
+            or not summary
+            or not candidate
+            or summary.week != candidate.week
+            or summary.exceptions != candidate.exceptions
+        ):
+            conflicts.add("visit")
     for key, value in (
         ("hours", hours),
         ("admission", detail.get("admission")),

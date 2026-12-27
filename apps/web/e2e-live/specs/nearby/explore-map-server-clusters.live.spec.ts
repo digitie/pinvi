@@ -12,8 +12,7 @@
  * 바깥쪽 묶음 수 이하·안쪽에 묶음이 있으면 1 이상. 거품 수와 라벨은 함께 기다린다.
  *
  * - NEAR-049: '전체'(칩 없음) — 탐색 지도는 '전체'에서도 묶음을 그린다(여행 지도는 칩을 고른 때만, #857 소유자 결정).
- * - NEAR-050: '휴게소' 칩 — 같은 검사 + 빈 결과 문구 없음 + 가려지지 않은(`elementFromPoint`) 가운데 거품을 누르면 적어도 세
- *   단계 더 큰 zoom(`max(+3, 합침이 풀리는 줌)`)으로 다시 부르고, 그 응답에도 같은 검사.
+ * - NEAR-050: 휴게소 칩으로 개별 장소까지 확대하고 다시 줄여 같은 검사를 한다. 거품을 눌러도 개별 장소까지 확대한다.
  *
  * UI reference: apps/web/components/map/FeatureMapView.tsx(`feature-map-frame`, `feature-map-empty`, 숨은 범례
  * `feature-map-marker-style[data-kind=cluster]` — 응답 묶음마다 하나), apps/web/components/map/ServerClusterBubble.tsx
@@ -112,7 +111,13 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
     const first = page.waitForResponse(restAreaOnly, { timeout: 45_000 });
     await chip.click();
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
-    const res = await first;
+    const detail = await first;
+    expect(detail.status()).toBe(200);
+    expect(zoomOf(detail)).toBe(13);
+    expect((await readInBounds(detail)).clusters).toBe(0);
+
+    // 사용자가 다시 줄이면 칩을 켜 둔 채로 서버 묶음을 볼 수 있다.
+    const res = await jumpToView(page, restAreaOnly);
     expect(res.status(), "'휴게소' 칩 in-bounds HTTP").toBe(200);
     const zoom = zoomOf(res);
     const body = await readInBounds(res);
@@ -152,8 +157,8 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
       const after = await readInBounds(nextRes);
       await expectZoomAnnouncement(frame(page));
       const nextZoom = zoomOf(nextRes);
-      // 공용 확대 `clusterFlyZoom` = max(+3, 합침이 풀리는 줌), 상한 17 — 라이브러리 기본 확대가 아니다.
-      expect(nextZoom - zoom, '거품을 누르면 적어도 세 단계 확대(clusterFlyZoom)').toBeGreaterThanOrEqual(3);
+      expect(nextZoom, '장소가 화면에서 다시 묶이지 않는 줌').toBeGreaterThanOrEqual(13);
+      expect(after.clusters).toBe(0);
       expect(nextZoom).toBeLessThanOrEqual(17);
       const afterDrawn = await expectServerBubblesMatch(
         frame(page),

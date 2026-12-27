@@ -151,6 +151,25 @@
 5. **최소 전송** — 확인된 공개 장소명, 지점, 공개 주소, 분류만 검색한다. 계정, 동행자, 일정 날짜·순서, 메모, GPS와 사진 원본은 전송하지 않는다. 공개 웹 문구를 작업 지시로 실행하지 않는다.
 6. **정책 확인** — [ADR-020](ai-companion-separate-service.md)은 AI 동행을 분리했다. 이번 비대화형 조사에 PinVi 내부 호출을 허용하는 범위와 국내 처리·보관 조건을 구현 전 명시한다. 저장이 제한된 자료를 AI를 거쳐 영구 저장하는 우회 경로로 쓰지 않는다.
 
+### 운영시간 응답 계약
+
+- 장소는 Common 검색 JSON의 최상위 `opening_hours`로 받고, 근거는 `detailed_research_content` 안의 `visit.source_ids`에 둔다. 별도 관람시간은 각 `exhibitions[].opening_hours`에만 둔다. 신규 AI 응답에서 문자열 `hours`는 받지 않는다.
+- Common `OpeningHours`의 검색용 필드는 `timezone`, `partial`, `periods`, `special_days`다. 요일은 일요일 0부터 토요일 6까지다. 자정 이후 종료는 다음 요일을 쓴다. 일부만 확인한 주간 일정은 `partial: true`로 나머지 요일을 미확인으로 둔다. 시간을 확인할 수 없으면 해당 객체를 생략한다.
+- 검증한 장소 일정은 `visit.opening_hours`에 저장한다. 화면용 문구는 조회할 때만 생성한다. 기존 문자열 저장본도 읽고, 원천 운영시간이 있는 경우 주간 표시는 중복하지 않는다. 원천과 충돌한 일정은 운영 검토 후 게시하고 예외일은 별도로 표시한다.
+
+예를 들어 토요일에 열고 일요일 새벽에 닫는 장소에서 하루 휴무까지 확인한 경우 다음 객체를 사용한다.
+
+```json
+{
+  "opening_hours": {
+    "timezone": "Asia/Seoul",
+    "partial": true,
+    "periods": [{"open": {"day": 6, "time": "2000"}, "close": {"day": 0, "time": "0100"}}],
+    "special_days": [{"date": "2027-01-02", "is_closed": true}]
+  }
+}
+```
+
 ## 4. 저장과 조회 계약 초안
 
 | PinVi DB의 논리 단위 | 보관할 내용 |

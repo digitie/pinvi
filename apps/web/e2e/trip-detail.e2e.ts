@@ -2269,6 +2269,51 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
   await expect(legend).toHaveAttribute('data-marker-selected', 'true');
 });
 
+test('여행 지도 분류 칩은 전국 화면에서 휴게소를 켜면 개별 장소까지 바로 확대한다', async ({
+  page,
+}) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const restName = (id: string) => (id === 'trip-rest-up' ? '상행 휴게소' : '하행 휴게소');
+  await mockTripDetailRoutes(
+    page,
+    {
+      ...TRIP_VIEW,
+      days: [{ ...BASE_MARKER_DAY, pois: [] }],
+    },
+    { detailCard: (id) => ({ name: restName(id) }) },
+  );
+  await stubTilesInCanvasMode(page);
+  const zooms: number[] = [];
+  await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
+    const params = new URL(request.url()).searchParams;
+    if (params.get('category_groups') !== '06040100') return route.fallback();
+    const zoom = Number(params.get('zoom'));
+    zooms.push(zoom);
+    // 여행 패널 폭과 관계없이 조회 범위 가운데에 가까운 두 휴게소를 둔다.
+    const [west, south, east, north] = params.get('bbox')!.split(',').map(Number);
+    const items = ['trip-rest-up', 'trip-rest-down'].map((id, index) => ({
+      feature_id: id,
+      kind: 'place',
+      name: restName(id),
+      coord: { lon: (west! + east!) / 2 + (index ? 1 : -1) * 0.002, lat: (south! + north!) / 2 },
+      category: '06040101',
+      marker_color: 'P-15',
+      marker_icon: 'restaurant',
+    }));
+    await route.fulfill({ json: { data: { ...emptyFeaturesInBounds(), items, zoom } } });
+  });
+  const initial = page.waitForResponse((r) => r.url().includes('/features/in-bounds?'));
+  await page.goto(`/trips/${tripId}`);
+  expect(Number(new URL((await initial).url()).searchParams.get('zoom'))).toBeLessThan(12);
+  await page.getByTestId('map-group-chip-06040100').click();
+  const markers = page.locator('.maplibregl-marker.trip-map-feature-marker');
+  await expect(markers).toHaveCount(2);
+  expect(zooms[0]).toBe(13);
+  await page.getByRole('button', { name: '상행 휴게소' }).click();
+  await expect(page.getByTestId('trip-map-popup-card')).toContainText('상행 휴게소');
+});
+
 test('여행 지도 묶음을 누르면 패널을 비켜 확대한 뒤 보이는 지점을 알린다', async ({ page }) => {
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
   const coords = [
@@ -2290,6 +2335,7 @@ test('여행 지도 묶음을 누르면 패널을 비켜 확대한 뒤 보이는
   const cluster = page.locator('.maplibregl-marker[data-is-cluster="true"]').first();
   await expect(cluster).toBeVisible({ timeout: 20_000 });
   await cluster.click();
+  await expect(page.locator('.maplibregl-marker.trip-map-marker')).toHaveCount(2);
   // 왼쪽 패널만큼 비켜 옮겨도 지도가 멈춘 자리를 알아본다.
   await expect(page.getByTestId('map-zoom-announcement').getByRole('status')).toContainText(
     /지점 [1-9]/,

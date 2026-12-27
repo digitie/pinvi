@@ -7,7 +7,7 @@ import { LoadFailure } from '@/components/app/LoadFailure';
 import { apiClient, sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { pendingProps } from '@kor-travel/ui/pending';
-import { authApi, tripApi } from '@pinvi/api-client';
+import { ApiError, authApi, tripApi } from '@pinvi/api-client';
 import { canDeleteComment } from '@pinvi/domain';
 import type { TripCommentResponse } from '@pinvi/schemas';
 import { Loader2, MessageSquare, Send, Trash2 } from 'lucide-react';
@@ -28,6 +28,8 @@ export interface TripCommentsProps {
   ownerUserId?: string | null;
   refreshKey?: number;
   sharedToken?: string;
+  sharedViewerId?: string | null;
+  authRevision?: number;
 }
 
 function advanceLoadRevision(sequence: { current: number }) {
@@ -39,13 +41,18 @@ export function TripComments({
   ownerUserId,
   refreshKey = 0,
   sharedToken,
+  sharedViewerId = null,
+  authRevision = 0,
 }: TripCommentsProps) {
   // 받은 댓글과 실패를 함께 바꾼다. 다시 읽기에 실패해도 받은 댓글은 남긴다.
   const [{ comments, loadError }, setList] = useState<{
     comments: TripCommentResponse[] | null;
     loadError: string | null;
   }>({ comments: null, loadError: null });
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
+  const currentUserId = sharedToken ? sharedViewerId : memberId;
+  const canWrite = !sharedToken || !!sharedViewerId;
+  const [loginRequiredAt, setLoginRequiredAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
@@ -61,7 +68,7 @@ export function TripComments({
     const revision = advanceLoadRevision(loadRevision);
     try {
       const result = await (sharedToken
-        ? tripApi(apiClient).listSharedComments(tripId, sharedToken)
+        ? tripApi(sharedApiClient).listSharedComments(tripId, sharedToken)
         : tripApi(apiClient).listComments(tripId));
       if (revision !== loadRevision.current) return;
       setList({ comments: result, loadError: null });
@@ -75,11 +82,12 @@ export function TripComments({
   }, [tripId, sharedToken]);
 
   useEffect(() => {
+    if (sharedToken) return;
     let cancelled = false;
     void (async () => {
       try {
-        const me = await authApi(sharedToken ? sharedApiClient : apiClient).me();
-        if (!cancelled) setCurrentUserId(me.user_id);
+        const me = await authApi(apiClient).me();
+        if (!cancelled) setMemberId(me.user_id);
       } catch {
         /* 비로그인/실패는 삭제 버튼만 숨김. */
       }
@@ -111,25 +119,22 @@ export function TripComments({
     if (!trimmed) return;
     setPosting(true);
     setError(null);
+    setLoginRequiredAt(null);
     try {
       if (sharedToken) {
         await tripApi(sharedApiClient).createSharedComment(tripId, sharedToken, {
           body: trimmed,
           target_type: 'trip',
         });
-        try {
-          const me = await authApi(sharedApiClient).me();
-          setCurrentUserId(me.user_id);
-        } catch {
-          /* 작성은 성공했으므로 삭제 버튼용 조회 실패는 별도로 무시한다. */
-        }
       } else {
         await tripApi(apiClient).createComment(tripId, { body: trimmed, target_type: 'trip' });
       }
       setBody('');
       await reload();
     } catch (err) {
-      setError(publicErrorText(err, '댓글 작성에 실패했습니다.'));
+      if (sharedToken && err instanceof ApiError && err.status === 401)
+        setLoginRequiredAt(authRevision);
+      else setError(publicErrorText(err, '댓글 작성에 실패했습니다.'));
     } finally {
       setPosting(false);
     }
@@ -140,6 +145,7 @@ export function TripComments({
     const commentId = pendingDelete.comment_id;
     setBusyId(commentId);
     setError(null);
+    setLoginRequiredAt(null);
     try {
       if (sharedToken) {
         await tripApi(sharedApiClient).deleteSharedComment(tripId, sharedToken, commentId);
@@ -149,7 +155,9 @@ export function TripComments({
       deleteReturnRef.current = inputRef.current;
       await reload();
     } catch (err) {
-      setError(publicErrorText(err, '삭제에 실패했습니다.'));
+      if (sharedToken && err instanceof ApiError && err.status === 401)
+        setLoginRequiredAt(authRevision);
+      else setError(publicErrorText(err, '삭제에 실패했습니다.'));
     } finally {
       setBusyId(null);
       setPendingDelete(null);
@@ -166,8 +174,8 @@ export function TripComments({
         댓글
       </h2>
 
-      {sharedToken && (
-        <p className="text-sm text-muted">
+      {canWrite && loginRequiredAt === authRevision && (
+        <p role="alert" className="text-sm text-muted">
           작성하려면{' '}
           <a
             className="focus-ring underline"
@@ -181,34 +189,36 @@ export function TripComments({
         </p>
       )}
 
-      <div className="flex items-end gap-2">
-        <textarea
-          ref={inputRef}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          maxLength={2000}
-          rows={2}
-          placeholder="여행에 대한 의견을 남겨보세요."
-          aria-label="댓글 입력"
-          className="min-w-0 flex-1 rounded-sm border border-muted px-2 py-1 text-base text-ink focus-ring"
-        />
-        <button
-          type="button"
-          onClick={() => void post()}
-          disabled={!posting && !body.trim()}
-          {...pendingProps(posting)}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
-        >
-          {posting ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Send className="h-4 w-4" aria-hidden="true" />
-          )}
-          작성
-        </button>
-      </div>
+      {canWrite && (
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={inputRef}
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            maxLength={2000}
+            rows={2}
+            placeholder="여행에 대한 의견을 남겨보세요."
+            aria-label="댓글 입력"
+            className="min-w-0 flex-1 rounded-sm border border-muted px-2 py-1 text-base text-ink focus-ring"
+          />
+          <button
+            type="button"
+            onClick={() => void post()}
+            disabled={!posting && !body.trim()}
+            {...pendingProps(posting)}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+          >
+            {posting ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Send className="h-4 w-4" aria-hidden="true" />
+            )}
+            작성
+          </button>
+        </div>
+      )}
 
-      {error && (
+      {canWrite && error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
           <ErrorText>{error}</ErrorText>
         </p>
@@ -254,7 +264,7 @@ export function TripComments({
         </ul>
       )}
       <ConfirmDialog
-        open={pendingDelete != null}
+        open={canWrite && pendingDelete != null}
         tone="danger"
         title="이 댓글을 삭제할까요?"
         description="삭제하면 되돌릴 수 없습니다."
