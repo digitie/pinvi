@@ -169,7 +169,7 @@ describe('PlaceInfoPanel', () => {
     renderPanel();
     expect(await screen.findByText(/20:15/)).toBeInTheDocument();
     expect(aiFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/trips/t1/pois/' + POI_ID + '/ai-info'),
+      expect.stringContaining('/trips/t1/pois/' + POI_ID + '/ai-info'),
       expect.objectContaining({ method: 'GET' }),
     );
   });
