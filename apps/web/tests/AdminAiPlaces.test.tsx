@@ -189,3 +189,15 @@ test('새 후보의 운영시간 원본은 중첩된 Common 필드까지 확인�
   expect(screen.getByText(/Asia\/Seoul/)).toHaveTextContent('0900');
   expect(screen.queryByText(/\[object Object\]/)).toBeNull();
 });
+
+test('공개된 저신뢰 정보도 사후 검토할 수 있다', async () => {
+  await setup(false, false, {
+    status: 'ready',
+    data: { confidence: 1, visit: { hours: '10시' } },
+    candidate: null,
+  });
+  expect(screen.getAllByText('AI 신뢰도 1/5')).toHaveLength(2);
+  expect(screen.queryByText('새 조사 후보')).toBeNull();
+  expect(screen.getByRole('button', { name: '숨기기' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '선택 반영' })).toBeNull();
+});

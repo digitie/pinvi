@@ -196,6 +196,15 @@ function FieldStatus({
   );
 }
 
+function Confidence({ score }: { score?: number | null }) {
+  return (
+    <Muted>
+      AI 신뢰도 {score == null ? '미평가' : score + '/5'} · 5점이 가장 높습니다.
+      {score === 1 ? ' 근거가 부족하거나 서로 달라요. 방문 전 공식 안내를 확인해 주세요.' : ''}
+    </Muted>
+  );
+}
+
 export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit }: Props) {
   const path =
     '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
@@ -263,10 +272,11 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
 
   const busy = posting || result.refreshing || result.status === 'pending';
   const refreshable = canEdit ? result.refreshable : [];
-  if (!visible && !refreshable.length) return null;
+  if (!visible && !refreshable.length) return <Confidence score={data.confidence} />;
   return (
     <View className="mt-4 gap-3 border-t border-hairline pt-4">
       <Heading>AI 추가 정보</Heading>
+      <Confidence score={data.confidence} />
       <Muted>
         {koreaDay(Date.parse(data.checked_at))} 확인 · {day} {date ? '방문 기준' : '기준'}
       </Muted>

@@ -88,19 +88,39 @@ function Popup({
 function koreanDate(value: Date) {
   return new Date(value.getTime() + 9 * 3600000).toISOString().slice(0, 10);
 }
+function PlaceNotice({ notice, status }: { notice?: string | null; status?: string }) {
+  const message = notice ?? (status === 'pending' ? 'AI로 장소 정보를 검색하고 있습니다.' : null);
+  return message ? (
+    <p role="status" className="text-sm text-muted">
+      {message}
+    </p>
+  ) : null;
+}
+
+function ResearchHeading({ data }: { data: PlaceInfo }) {
+  return (
+    <header className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <h3 className="font-bold">AI 추가 정보</h3>
+        <span className="text-sm font-semibold">
+          AI 신뢰도 {data.confidence == null ? '미평가' : data.confidence + '/5'}
+        </span>
+      </div>
+      <p className="text-xs text-muted">
+        {Object.keys(data.checked_fields).length > 0 && '최근 조사 · '}
+        {koreanDate(new Date(data.checked_at))} 확인 · 5점이 가장 높습니다.
+      </p>
+      {data.confidence === 1 && (
+        <p className="text-xs">근거가 부족하거나 서로 달라요. 방문 전 공식 안내를 확인해 주세요.</p>
+      )}
+    </header>
+  );
+}
+
 export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh = true }: Props) {
   const { result, sending, error, refresh, report, reportState } = useAiPlaceInfo(tripId, poiId);
   const data = result?.data;
-  if (!data) {
-    const notice =
-      result?.notice ??
-      (result?.status === 'pending' ? 'AI로 장소 정보를 검색하고 있습니다.' : null);
-    return notice ? (
-      <p role="status" className="text-sm text-muted">
-        {notice}
-      </p>
-    ) : null;
-  }
+  if (!data) return <PlaceNotice notice={result?.notice} status={result?.status} />;
   const day = date || koreanDate(new Date());
   const matches = (x: Period) =>
     (!x.start_date || x.start_date <= day) && (!x.end_date || day <= x.end_date);
@@ -199,19 +219,14 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
     data.reviews,
     result.refreshable,
   ];
-  if (!museum && !homepage && !content.some((items) => items.length)) return null;
+  if (!museum && !homepage && !content.some((items) => items.length))
+    return <ResearchHeading data={data} />;
   return (
     <section
       aria-label="AI 추가 정보"
       className="space-y-3 border-t border-hairline pt-3 text-sm [overflow-wrap:anywhere]"
     >
-      <header className="flex flex-wrap items-center justify-between gap-1">
-        <h3 className="font-bold">AI 추가 정보</h3>
-        <span className="text-xs text-muted">
-          {Object.keys(data.checked_fields).length > 0 && '최근 조사 · '}
-          {koreanDate(new Date(data.checked_at))} 확인
-        </span>
-      </header>
+      <ResearchHeading data={data} />
       <VisitSummary
         data={data}
         details={details}

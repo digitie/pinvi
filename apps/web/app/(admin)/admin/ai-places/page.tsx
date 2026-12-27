@@ -18,6 +18,7 @@ const rowSchema = z.object({
   address: z.string(),
   revision: z.number(),
   status: z.string(),
+  conflicts: z.array(z.string()).default([]),
   data: documentSchema.nullable(),
   candidate: documentSchema.nullable(),
   hidden: z.boolean(),
@@ -60,9 +61,9 @@ type Action = keyof typeof actions;
 const statuses: Record<string, string> = {
   empty: '미조사',
   pending: '조사 중',
-  ready: '조사 완료',
+  ready: '공개 중',
   failed: '실패',
-  review: '검토 대기',
+  review: '이전 버전 미공개 자료',
   hidden: '숨김',
 };
 const limit = 20;
@@ -199,6 +200,17 @@ const labels: Record<string, string> = {
   alt: '사진 설명',
   kind: '유형',
 };
+function Rating({ row }: { row: Row }) {
+  const n = row.data?.confidence;
+  if (!row.data) return null;
+  return (
+    <span className="block text-sm font-medium">
+      AI 신뢰도{' '}
+      {typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5 ? n + '/5' : '미평가'}
+    </span>
+  );
+}
+
 function Comparison({ row }: { row: Row }) {
   const [day, setDay] = useState('');
   return (
@@ -209,7 +221,17 @@ function Comparison({ row }: { row: Row }) {
       </label>
       <div className="grid grid-cols-2 gap-3 p-3 font-semibold">
         <span>현재 AI 정보 · v{row.revision}</span>
-        <span>새 조사 후보</span>
+        {row.candidate && <span>이전 버전 미공개 자료</span>}
+      </div>
+      <div className="px-3 py-2">
+        <Rating row={row} />
+        <small>5점이 가장 높습니다.</small>
+        {!!row.conflicts.length && (
+          <p>
+            기존 자료와 다른 항목 ·{' '}
+            {row.conflicts.map((key) => fields[key as keyof typeof fields] ?? key).join(', ')}
+          </p>
+        )}
       </div>
       {Object.entries({ category: '분류', checked_at: '확인일', ...fields }).map(([key, label]) => {
         const current = row.data?.[key],
@@ -234,8 +256,8 @@ function Comparison({ row }: { row: Row }) {
             <summary className="cursor-pointer p-3 font-medium">
               {label} <span className="text-xs text-muted">{change}</span>
             </summary>
-            <div className="grid sm:grid-cols-2 gap-3 px-3 pb-3">
-              {[current, candidate].map((value, i) => (
+            <div className={row.candidate ? 'grid sm:grid-cols-2 gap-3 px-3 pb-3' : 'px-3 pb-3'}>
+              {(row.candidate ? [current, candidate] : [current]).map((value, i) => (
                 <div key={i === 0 ? 'current' : 'candidate'} className="min-w-0">
                   <span className="sm:hidden">{i === 0 ? '현재' : '후보'}</span>
                   {Array.isArray(value) ? (
@@ -550,7 +572,7 @@ export default function AiPlacesPage() {
   return (
     <AdminPage
       title="AI 추가 정보"
-      description="장소별 조사 결과와 출처를 비교하고 공개 판을 관리합니다."
+      description="조사 결과는 신뢰도와 관계없이 바로 공개됩니다. 공개 후 출처를 확인하고 필요한 내용을 수정하거나 숨길 수 있습니다."
     >
       <fieldset disabled={mutation.isPending} className="min-w-0 space-y-4 text-sm">
         <form
@@ -648,6 +670,7 @@ export default function AiPlacesPage() {
               >
                 <strong>{item.name}</strong> · {statuses[item.status] ?? item.status}{' '}
                 {item.hidden && '· 숨김'}
+                <Rating row={item} />
                 <span className="block text-xs text-muted">{item.address}</span>
               </button>
             ))}

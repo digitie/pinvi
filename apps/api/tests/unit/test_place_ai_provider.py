@@ -345,3 +345,24 @@ def test_infer_and_search_share_one_request(monkeypatch):
     assert data["category"] == "cafe"
     assert data["homepage"] is None
     assert data["menus"][0]["name"] == "차"
+
+
+def test_low_confidence_is_not_a_publication_gate():
+    result = provider._supported_facts(
+        {"confidence": 1, "sources": [SOURCE], "menus": [MENU]},
+        ["menus"],
+        "cafe",
+        {SOURCE["url"]},
+        None,
+    )
+    assert result["confidence"] == 1 and result["menus"][0]["name"] == "차"
+    low = provider._supported_facts(
+        {"confidence": 1, "sources": []}, ["visit"], "museum", set(), None
+    )
+    assert low["confidence"] == 1
+
+
+@pytest.mark.parametrize("score", [0, 6, True, "3"])
+def test_invalid_score_rejected(score):
+    with pytest.raises(ValueError):
+        provider.validate_result({**BASE, "confidence": score})

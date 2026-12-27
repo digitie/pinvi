@@ -138,26 +138,18 @@ def test_identity_gate_and_missing_evidence(site: str | None) -> None:
         p, claim, _data(notices=[dict(text="closed", source_ids=["s"])]), AT + timedelta(days=100)
     )
     assert p.policy["checked"]["visit"] == old
-    if site == SITE:
-        assert action == "published" and p.data and p.data["notices"]
-    else:
-        assert action == "review" and p.candidate and p.data and not p.data["notices"]
+    assert action == "published" and p.data and p.data["notices"]
+    assert p.candidate is None
 
 
-def test_admin_research_always_stages_a_candidate() -> None:
+@pytest.mark.parametrize("score", [1, 2, 3, 4, 5])
+def test_admin_research_publishes_without_review(score: int) -> None:
     p = _place()
-    original = p.data
-    claim = dict(
-        job={"kind": "admin"},
-        dto={"urls": {"homepage": SITE}},
-        fields=["notices"],
-        category="museum",
-    )
-    assert (
-        ai._apply(p, claim, _data(notices=[dict(text="notice", source_ids=["s"])]), AT) == "review"
-    )
-    assert p.data == original
-    assert p.candidate and p.candidate["notices"]
+    claim = dict(job={"kind": "admin"}, dto={}, fields=["notices"], category="museum")
+    result = _data(confidence=score, notices=[dict(text="notice", source_ids=["s"])])
+    assert ai._apply(p, claim, result, AT) == "published"
+    assert p.data and p.data["confidence"] == score and p.data["notices"]
+    assert p.candidate is None
 
 
 def test_protected_visit_keeps_clock_while_other_fields_publish() -> None:
@@ -172,9 +164,9 @@ def test_protected_visit_keeps_clock_while_other_fields_publish() -> None:
     result = _data(
         visit=dict(hours="10-17", source_ids=["s"]), notices=[dict(text="notice", source_ids=["s"])]
     )
-    assert ai._apply(p, claim, result, AT + timedelta(days=100)) == "review"
+    assert ai._apply(p, claim, result, AT + timedelta(days=100)) == "published"
     assert p.data and p.data["notices"] and not p.data["visit"]["hours"]
-    assert p.candidate and p.candidate["visit"]["hours"] == "10-17"
+    assert p.candidate is None
     assert p.policy["checked"]["visit"] == AT.isoformat()
 
 

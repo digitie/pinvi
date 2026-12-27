@@ -19,6 +19,7 @@ const schema = z.object({
     .object({
       category: z.enum(['restaurant', 'cafe', 'museum', 'gallery']),
       checked_at: timestamp,
+      confidence: z.number().int().min(1).max(5).nullish(),
       checked_fields: z.record(str, timestamp).default({}),
       homepage: z
         .object({ ...refs, title: str, url: str, scope: str, operator: optional })

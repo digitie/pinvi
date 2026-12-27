@@ -167,3 +167,9 @@ it('지도 운영시간이 있어도 AI에서만 확인된 예외일은 유지�
   expect(await screen.findByText(/2099-01-02: 휴무/)).toBeTruthy();
   expect(screen.queryByText(/기본시간/)).toBeNull();
 });
+
+it('신뢰도 1점인 AI 결과도 표시한다', async () => {
+  request.mockResolvedValueOnce(ready({ ...base, confidence: 1 }));
+  render(<AiPlaceInfo {...props} />);
+  expect(await screen.findByText(/AI 신뢰도 1\/5/)).toBeTruthy();
+});

@@ -338,6 +338,7 @@ async def _row(db: AsyncSession, p: P, status: str) -> Doc:
         address=p.address,
         revision=p.revision,
         status=status,
+        conflicts=p.policy.get("conflicts", []),
         data=await _recheck(p, p.data) if p.data else None,
         candidate=await _recheck(p, p.candidate) if p.candidate else None,
         hidden=p.hidden,
@@ -388,6 +389,8 @@ def _merge(old: Doc | None, new: Doc, fields: list[str], at: datetime) -> Doc:
         raise ValueError("category mismatch")
     sources = {s["id"]: s for s in base["sources"]}
     incoming = deepcopy(new)
+    if new.get("confidence") is not None:
+        base["confidence"] = new["confidence"]
     renamed = {}
     for source in incoming["sources"]:
         key = source["id"]
@@ -559,6 +562,7 @@ async def admin_action(
         if not prior or result["category"] != prior["category"]:
             raise HTTPException(409, "No matching edition")
         result["checked_at"] = prior["checked_at"]
+        result["confidence"] = prior.get("confidence")
         normalized = _validate(prior)
         changed = {k for k in _fields(result["category"]) if result[k] != normalized[k]}
         p.policy = {**p.policy, "protected": sorted(changed.union(p.policy.get("protected", [])))}
@@ -811,7 +815,6 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
         raise ValueError("Incomplete response")
     from copy import deepcopy
 
-    from app.services.feature_detail import _homepage
     from app.services.place_ai_identity import stabilize
     from app.services.place_ai_photos import attach_photos
 
@@ -826,34 +829,22 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
         and (k != "visit" or any(v for key, v in result[k].items() if key != "source_ids"))
     ]
     dto = claim["dto"]
-    site = _homepage(dto.get("urls"), dto.get("detail"))
-    cited = {
-        i
-        for k in evidenced
-        for fact in (result[k] if isinstance(result[k], list) else [result[k]])
-        for i in fact["source_ids"]
-    }
-    verified = bool(
-        site
-        and site.startswith("https://")
-        and any(
-            source["id"] in cited and source["url"].rstrip("/") == site.rstrip("/")
-            for source in result["sources"]
-        )
-        and (result["homepage"] or {}).get("scope") != "brand"
-        and (not result["homepage"] or result["homepage"]["url"].rstrip("/") == site.rstrip("/"))
-    )
-    candidate = attach_photos(_merge(p.data, result, fields, at), dto, p.feature_id, at)
-    blocked = set(fields) & (
-        _conflicts(claim["dto"], candidate) | set(p.policy.get("protected", []))
-    )
-    # Never publish notes which reference a menu still awaiting review.
-    if "menus" in blocked:
-        blocked.update(
+    # Keep operator corrections across automated updates. New material goes live
+    # immediately, independent of a homepage match or confidence score.
+    protected = set(p.policy.get("protected", []))
+    if "menus" in protected:
+        protected.update(
             k
             for k in ("family", "notices", "reviews")
-            if k in fields and any(n.get("menu_id") for n in result[k])
+            if any(note.get("menu_id") for note in result[k])
         )
+    allowed = [k for k in fields if k not in protected]
+    evidenced = [k for k in evidenced if k in allowed]
+    candidate = attach_photos(_merge(p.data, result, allowed, at), dto, p.feature_id, at)
+    if p.data and not evidenced:
+        candidate["confidence"] = p.data.get("confidence")
+    p.policy = {**p.policy, "conflicts": sorted(_conflicts(dto, candidate))}
+    p.candidate = None
     kind = claim["job"]["kind"]
     if kind == "user":
         seen = set(p.policy.get("seen", []))
@@ -864,16 +855,6 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
             "attempted": {**p.policy.get("attempted", {}), **dict.fromkeys(fields, at.isoformat())},
             "seen": sorted(seen),
         }
-    if kind == "admin" or not verified:
-        blocked = set(fields)
-    if blocked:
-        safe = [k for k in evidenced if k not in blocked]
-        if safe:
-            partial = attach_photos(_merge(p.data, result, safe, at), dto, p.feature_id, at)
-            _publish(p, partial, safe, at.isoformat())
-        p.candidate = candidate
-        p.policy = {**p.policy, "proposed": sorted(blocked), "evidenced": evidenced}
-        return "review"
     _publish(p, candidate, evidenced, at.isoformat())
     if (
         claim["job"]["kind"] == "auto"

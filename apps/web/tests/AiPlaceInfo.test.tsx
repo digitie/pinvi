@@ -229,3 +229,11 @@ it('지도 운영시간은 중복하지 않고 확인된 예외일을 보인다'
   expect(await screen.findByText(/2099-01-02: 휴무/)).toBeTruthy();
   expect(screen.queryByText(/기본시간/)).toBeNull();
 });
+
+it('신뢰도 1점도 메뉴와 근거를 바로 표시한다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...cafe, confidence: 1 })));
+  render(<AiPlaceInfo {...props} />);
+  expect(await screen.findByText('AI 신뢰도 1/5')).toBeTruthy();
+  expect(screen.getByText('0원')).toBeTruthy();
+  expect(screen.getByRole('link').getAttribute('href')).toBe('https://example.org/');
+});

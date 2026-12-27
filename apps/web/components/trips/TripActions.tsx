@@ -166,31 +166,18 @@ export function TripActions({
               )}
               {isOwner ? '여행 삭제' : '여행 나가기'}
             </button>
-            {!confirming && errorNotice}
+            {!isOwner && !confirming && errorNotice}
           </div>
         )}
       </OverflowMenu>
-      {isOwner && batch && (
-        <ConfirmDialog
-          open
-          title="장소 AI 일괄 보강"
-          description={
-            batch.done
-              ? batch.count
-                ? `${batch.count}곳을 대기열에 추가했습니다. 검증이 끝난 정보는 장소 상세에 표시됩니다.`
-                : '새로 검색할 장소가 없습니다.'
-              : `미검색 장소 ${batch.count}곳을 확인합니다. 중복 장소를 제외하고 실패 시 1회 재시도를 포함해 최대 ${batch.count * 2}회의 유료 검색이 발생합니다. 지원하지 않는 장소는 제외됩니다.`
-          }
-          confirmLabel={batch.done ? '확인' : '보강 시작'}
-          busy={checking}
-          onCancel={() => setBatch(null)}
-          onConfirm={() => (batch.done ? setBatch(null) : void enrich(batch.count))}
+      {isOwner && (
+        <BatchNotice
+          batch={batch}
+          checking={checking}
+          close={() => setBatch(null)}
+          enrich={enrich}
+          error={confirming ? null : error}
         />
-      )}
-      {!batch && !confirming && error && (
-        <p role="alert" className="text-xs text-error-text">
-          <ErrorText>{error}</ErrorText>
-        </p>
       )}
       <ConfirmDialog
         open={leaving ? canLeave : confirming === 'delete' && isOwner}
@@ -213,5 +200,44 @@ export function TripActions({
         {errorNotice || undefined}
       </ConfirmDialog>
     </>
+  );
+}
+
+function BatchNotice({
+  batch,
+  checking,
+  close,
+  enrich,
+  error,
+}: {
+  batch: { count: number; done: boolean } | null;
+  checking: boolean;
+  close: () => void;
+  enrich: (n: number) => Promise<void>;
+  error: string | null;
+}) {
+  if (!batch)
+    return error ? (
+      <p role="alert" className="text-xs text-error-text">
+        <ErrorText>{error}</ErrorText>
+      </p>
+    ) : null;
+  const { count, done } = batch;
+  return (
+    <ConfirmDialog
+      open
+      title="장소 AI 일괄 보강"
+      description={
+        done
+          ? count
+            ? `${count}곳을 대기열에 추가했습니다. 조사가 끝나는 대로 장소 상세에 표시됩니다.`
+            : '새로 검색할 장소가 없습니다.'
+          : `미검색 장소 ${count}곳을 확인합니다. 중복 장소를 제외하고 실패 시 1회 재시도를 포함해 최대 ${count * 2}회의 유료 검색이 발생합니다. 지원하지 않는 장소는 제외됩니다.`
+      }
+      confirmLabel={done ? '확인' : '보강 시작'}
+      busy={checking}
+      onCancel={close}
+      onConfirm={() => (done ? close() : void enrich(count))}
+    />
   );
 }
