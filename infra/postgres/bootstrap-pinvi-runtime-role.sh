@@ -1463,5 +1463,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0121은 app에 장소 AI 정보와 변경 이력, 월별 예산 표를 더한다.
+  if [ "${applied_revision}" = "20261227_0121" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

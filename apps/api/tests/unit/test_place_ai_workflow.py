@@ -1,0 +1,187 @@
+"""KST boundaries, independent fields, publication gates and snapshot retention."""
+
+from datetime import datetime, timedelta
+from typing import Any
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from app.models.place_ai import PlaceAI
+from app.services import place_ai as ai
+
+AT = datetime(2026, 12, 27, 9, tzinfo=ai.KST)
+SITE = "https://museum.go.kr/"
+
+
+def _data(**kwargs: Any) -> ai.Doc:
+    return ai._validate(
+        dict(
+            category="museum",
+            checked_at=AT.isoformat(),
+            sources=[dict(id="s", title="Museum", url=SITE)],
+            **kwargs,
+        )
+    )
+
+
+def _show(end: str = "2026-12-29") -> ai.Doc:
+    return dict(
+        id="show",
+        title="Show",
+        description="Museum show",
+        permanent=False,
+        end_date=end,
+        source_ids=["s"],
+    )
+
+
+def _place() -> PlaceAI:
+    return PlaceAI(
+        feature_id=str(uuid4()),
+        revision=1,
+        data=_data(exhibitions=[_show()]),
+        policy={},
+        hidden=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "category"),
+    [
+        ("02010100", "restaurant"),
+        ("02020102", "cafe"),
+        ("01040103", "museum"),
+        ("01040202", "gallery"),
+        ("01040301", None),
+        ("02019999", None),
+        ("01040000", None),
+    ],
+)
+def test_catalogue(code: str, category: str | None) -> None:
+    assert ai._category({"category": code}) == category
+
+
+async def test_calendar_month_end_and_independent_clocks() -> None:
+    assert ai._expires("2026-11-30T00:00:00Z") == datetime(2027, 2, 28, 9, tzinfo=ai.KST)
+    p = _place()
+    p.policy = {"checked": {"visit": "2026-09-27T09:00:00+09:00"}}
+    assert ai._expired(p, AT - timedelta(seconds=1)) == []
+    assert ai._expired(p, AT) == ["visit"]
+    info = await ai._info(p)
+    assert info["data"]["checked_fields"] == p.policy["checked"]
+    assert p.data and "checked_fields" not in p.data
+    p.hidden = True
+    assert (await ai._info(p))["data"] is None
+
+
+def test_last_show_once_and_manual_midnight() -> None:
+    p = _place()
+    assert p.data
+    p.data["exhibitions"].extend(
+        [{**_show("2027-01-20"), "permanent": True}, {**_show("2027-01-30"), "cancelled": True}]
+    )
+    ai._schedule(p, AT)
+    assert p.due == AT + timedelta(days=1)
+    p.policy = {"cycles": ["2026-12-29"]}
+    ai._schedule(p, AT)
+    assert p.due is None
+    midnight = datetime(2026, 12, 30, tzinfo=ai.KST)
+    assert ai._expired(p, midnight - timedelta(seconds=1)) == []
+    assert ai._expired(p, midnight) == ["exhibitions"]
+    ai._publish(p, p.data, ["exhibitions"], midnight.isoformat())
+    assert ai._expired(p, midnight) == []
+
+
+@pytest.mark.parametrize("field", ["notices", "reviews", "family", "reservations"])
+def test_partial_list_retains_other_items_and_correct_sources(field: str) -> None:
+    def item(label: str) -> ai.Doc:
+        if field == "reservations":
+            return dict(target=label, status="optional", source_ids=["s"])
+        return dict(text=label, source_ids=["s"])
+
+    old = _data(**{field: [item("one"), item("two")]})
+    new = _data(**{field: [item("one")]})
+    new["sources"][0]["url"] = "https://example.org/"
+    result = ai._merge(old, new, [field], AT)
+    assert len(result[field]) == 2
+    assert result[field][1] == old[field][1]
+    assert result[field][0]["source_ids"] != ["s"]
+    assert len(result["sources"]) == 2
+    assert old[field][0]["source_ids"] == ["s"]
+
+
+def test_reserved_failure_never_replays() -> None:
+    p = _place()
+    p.job = {"paid": AT.isoformat()}
+    db = Mock()
+    ai._stop(db, p, "outcome_unknown")
+    assert p.data and p.job is None and p.due is None
+    assert ai._expired(p, AT + timedelta(days=100)) == []
+    assert db.add.call_args.args[0].snapshot["job"]["paid"] == AT.isoformat()
+
+
+@pytest.mark.parametrize("site", [None, "https://other.go.kr/", SITE])
+def test_identity_gate_and_missing_evidence(site: str | None) -> None:
+    p = _place()
+    old = AT.isoformat()
+    p.policy = {"checked": {"visit": old}}
+    claim = dict(
+        job={"kind": "user"},
+        dto={"urls": {"homepage": site}},
+        fields=["notices", "visit"],
+        category="museum",
+    )
+    action = ai._apply(
+        p, claim, _data(notices=[dict(text="closed", source_ids=["s"])]), AT + timedelta(days=100)
+    )
+    assert p.policy["checked"]["visit"] == old
+    if site == SITE:
+        assert action == "published" and p.data and p.data["notices"]
+    else:
+        assert action == "review" and p.candidate and p.data and not p.data["notices"]
+
+
+def test_admin_research_always_stages_a_candidate() -> None:
+    p = _place()
+    original = p.data
+    claim = dict(
+        job={"kind": "admin"},
+        dto={"urls": {"homepage": SITE}},
+        fields=["notices"],
+        category="museum",
+    )
+    assert (
+        ai._apply(p, claim, _data(notices=[dict(text="notice", source_ids=["s"])]), AT) == "review"
+    )
+    assert p.data == original
+    assert p.candidate and p.candidate["notices"]
+
+
+def test_protected_visit_keeps_clock_while_other_fields_publish() -> None:
+    p = _place()
+    p.policy = {"protected": ["visit"], "checked": {"visit": AT.isoformat()}}
+    claim = dict(
+        job={"kind": "user"},
+        dto={"urls": {"homepage": SITE}},
+        fields=["notices", "visit"],
+        category="museum",
+    )
+    result = _data(
+        visit=dict(hours="10-17", source_ids=["s"]), notices=[dict(text="notice", source_ids=["s"])]
+    )
+    assert ai._apply(p, claim, result, AT + timedelta(days=100)) == "review"
+    assert p.data and p.data["notices"] and not p.data["visit"]["hours"]
+    assert p.candidate and p.candidate["visit"]["hours"] == "10-17"
+    assert p.policy["checked"]["visit"] == AT.isoformat()
+
+
+def test_no_snapshot_or_external_reference_is_a_public_identity() -> None:
+    from app.models.poi import TripDayPoi
+
+    key = uuid4()
+    assert ai._reference(TripDayPoi(feature_id=str(key), source="manual")) is None
+    assert ai._reference(TripDayPoi(feature_uuid=key, external_ref={"provider": "other"})) is None
+    assert ai._reference(TripDayPoi(feature_id="alias", feature_uuid=key, source="feature")) == str(
+        key
+    )

@@ -68,7 +68,14 @@ function details(overrides: Partial<PoiPlaceDetails> = {}): PoiPlaceDetails {
   };
 }
 
+const aiFetch = vi.fn();
 beforeEach(() => {
+  aiFetch
+    .mockReset()
+    .mockImplementation(() =>
+      Promise.resolve(Response.json({ data: { status: 'empty', data: null, refreshing: false } })),
+    );
+  vi.stubGlobal('fetch', aiFetch);
   // 상세(ADR-086)는 꺼진 배포처럼 — 이 시험은 기본 카드만 다룬다(네트워크로 나가지 않게).
   __resetPoiWeatherDetailForTest();
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -104,6 +111,7 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   __resetPoiWeatherForTest();
   vi.useRealTimers();
 });
@@ -143,6 +151,29 @@ function renderPanel(onClose = vi.fn(), item = poi) {
 }
 
 describe('PlaceInfoPanel', () => {
+  it('reads published AI information for this saved trip POI', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    aiFetch.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          status: 'ready',
+          refreshing: false,
+          data: {
+            category: 'restaurant',
+            checked_at: '2026-11-16T02:00:00Z',
+            visit: { last_order: '20:15' },
+          },
+        },
+      }),
+    );
+    renderPanel();
+    expect(await screen.findByText(/20:15/)).toBeInTheDocument();
+    expect(aiFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/trips/t1/pois/' + POI_ID + '/ai-info'),
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
   it('여행의 장소 상세는 닫기를 글자 없이 그린다', () => {
     api.placeDetails.mockResolvedValue(details());
     renderPanel();

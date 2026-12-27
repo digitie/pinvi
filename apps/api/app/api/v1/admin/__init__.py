@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.admin import (
     abuse,
     accounts,
+    ai_places,
     api_checks,
     audit,
     backup,
@@ -48,6 +49,7 @@ admin_router.include_router(users.router)
 admin_router.include_router(trips.router)
 admin_router.include_router(pois.router)
 admin_router.include_router(features.router)
+admin_router.include_router(ai_places.router)
 admin_router.include_router(feature_requests.router)
 admin_router.include_router(feature_reference_reconciliations.router)
 admin_router.include_router(category_mappings.router)

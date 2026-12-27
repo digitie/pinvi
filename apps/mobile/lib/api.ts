@@ -129,3 +129,28 @@ export async function endSession(): Promise<void> {
   }
   await clearTokens();
 }
+
+// RN Web Image does not forward native source headers. Read protected images through
+// the same session refresh path and give Image only the resulting local data URI.
+export async function readManagedPhoto(path: string, signal: AbortSignal): Promise<string> {
+  if (!path.startsWith('/api/v1/')) throw new Error('Invalid photo path');
+  const base = new URL(mobileConfig.apiBaseUrl);
+  const url = new URL(path, base);
+  if (url.origin !== base.origin || !url.pathname.startsWith('/api/v1/'))
+    throw new Error('Invalid photo URL');
+  const token = await getAccessToken();
+  if (!token) throw new Error('No session');
+  const response = await refreshingFetcher(url.href, {
+    signal,
+    redirect: 'error',
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  if (!response.ok) throw new Error('Photo unavailable');
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}

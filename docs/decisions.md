@@ -1337,3 +1337,9 @@ ADR 기준(중요한 설계 결정)에 들지 않아 2026-12-01에 설계·정�
 | ADR-082 | 장소 상세의 위키백과 소개 — 원천 소개를 덮지 않는 보조 칸, 보여 준 판 출처·발췌 표시, fail-closed, kill switch | [place-wikipedia-introduction.md](architecture/place-wikipedia-introduction.md) | proposed, 2026-11-29 |
 | ADR-084 | 데이터 출처·라이선스 고지 페이지와 이용약관 제3자 콘텐츠 조항 | [data-sources-license-notice.md](compliance/data-sources-license-notice.md) | accepted, 2026-11-30 |
 | ADR-085 | Map 2차 원천의 장소 안내 표시 — 관광사진(이미지마다 공공누리 출처표시)·고캠핑(휴장 배지)·해양수산부 해수욕장(안내 칸) | [map-secondary-sources-display.md](architecture/map-secondary-sources-display.md) | proposed, 2026-12-01 |
+
+### ADR-020 보충 결정 (#900, 2026-12-27)
+
+일정에 저장한 공개 장소의 검증 가능한 방문 정보 보강에 한해 PinVi API가 Common 검색을 직접 호출한다. AI 대화와 여행 편집은 기존 분리 결정을 유지한다. 서버는 Map에서 확인한 상호·주소·분류와 조사 필드만 전송한다. 여행자·여행·위치 이력은 보내지 않는다. 국내 운영 DB에 구조화한 검토본·공개본과 근거를 저장하고 외부 처리 지역은 공급자 계약을 따른다. 국내 처리가 필수인 자료나 재저장 권리가 없는 자료는 전송·보관 대상에서 제외한다.
+
+활성화 전까지 PINVI_PLACE_AI_ENABLED는 false다. 키는 API에만 전달하고 KST 기준 월 300회 이내로 제한한다. 원격 호출 직전 예약을 커밋하고 결과가 불확실하면 운영자가 확인할 때까지 다시 과금하지 않는다. 과거 여행을 일괄 조사하지 않는다.

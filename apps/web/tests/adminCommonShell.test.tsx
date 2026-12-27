@@ -57,7 +57,7 @@ describe('PinVi 공통 관리자 셸', () => {
   it('기존 메뉴와 공통 운영 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
     const nav = await open();
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(33);
+    expect(links).toHaveLength(34);
     expect(links[0]).toHaveAttribute('href', '/admin');
     expect(links.at(-1)).toHaveAttribute('href', '/admin/mcp-tokens');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
@@ -463,6 +463,7 @@ it('일반 관리자 화면도 다른 탭에서 로그아웃하면 캐시 만료
 });
 
 const OPS_MENU = [
+  '/admin/ai-places',
   '/admin/ops',
   '/admin/ops/dagster',
   '/admin/ops/failures',

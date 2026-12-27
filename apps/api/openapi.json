@@ -39,6 +39,81 @@
         "title": "AccessibilityItem",
         "type": "object"
       },
+      "Action": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "refresh",
+              "publish",
+              "edit",
+              "hide",
+              "show",
+              "restore",
+              "reject"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "restore_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Revision"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "action",
+          "reason"
+        ],
+        "title": "Action",
+        "type": "object"
+      },
       "AdminActionRequest": {
         "description": "force-verify / disable 등 위험 액션 — 사유 필수.",
         "properties": {
@@ -15720,6 +15795,18 @@
         "title": "Envelope[PasswordResetRequestResponse]",
         "type": "object"
       },
+      "Envelope_PlaceInfo_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlaceInfo"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[PlaceInfo]",
+        "type": "object"
+      },
       "Envelope_PlaceSearchResponse_": {
         "properties": {
           "data": {
@@ -16234,6 +16321,22 @@
           "data"
         ],
         "title": "Envelope[dict[str, Union[int, bool]]]",
+        "type": "object"
+      },
+      "Envelope_dict_str__bool__": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Data",
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[dict[str, bool]]",
         "type": "object"
       },
       "Envelope_dict_str__int__": {
@@ -30500,6 +30603,80 @@
         "title": "PlaceHoursSummary",
         "type": "object"
       },
+      "PlaceInfo": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "refreshable": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refreshable",
+            "type": "array"
+          },
+          "refreshing": {
+            "title": "Refreshing",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "empty",
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "data",
+          "refreshable",
+          "refreshing"
+        ],
+        "title": "PlaceInfo",
+        "type": "object"
+      },
+      "PlaceReport": {
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "homepage",
+              "menus",
+              "visit",
+              "notices",
+              "reservations",
+              "family",
+              "reviews",
+              "exhibitions",
+              "photos"
+            ],
+            "title": "Field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "checked_at"
+        ],
+        "title": "PlaceReport",
+        "type": "object"
+      },
       "PlaceSearchResponse": {
         "description": "통합 검색 응답 — internal(feature+my_poi+address) 우선 → kakao → naver 순 정렬.",
         "properties": {
@@ -39466,6 +39643,148 @@
           }
         ],
         "summary": "Rollback Override",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ai-places": {
+      "get": {
+        "operationId": "list_places_admin_ai_places_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 16,
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_dict_str__Any__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "AdminAccount": [],
+            "AdminProxySecret": []
+          }
+        ],
+        "summary": "List Places",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ai-places/{feature_id}/action": {
+      "post": {
+        "operationId": "review_place_admin_ai_places__feature_id__action_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "title": "Feature Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_dict_str__Any__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "AdminAccount": [],
+            "AdminProxySecret": []
+          }
+        ],
+        "summary": "Review Place",
         "tags": [
           "admin"
         ]
@@ -60313,6 +60632,200 @@
           }
         ],
         "summary": "Update Poi Endpoint",
+        "tags": [
+          "pois"
+        ]
+      }
+    },
+    "/trips/{trip_id}/pois/{poi_id}/ai-info": {
+      "get": {
+        "operationId": "read_ai_place_trips__trip_id__pois__poi_id__ai_info_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "poi_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poi Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PlaceInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Read Ai Place",
+        "tags": [
+          "pois"
+        ]
+      }
+    },
+    "/trips/{trip_id}/pois/{poi_id}/ai-info/refresh": {
+      "post": {
+        "operationId": "refresh_ai_place_trips__trip_id__pois__poi_id__ai_info_refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "poi_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poi Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PlaceInfo_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Refresh Ai Place",
+        "tags": [
+          "pois"
+        ]
+      }
+    },
+    "/trips/{trip_id}/pois/{poi_id}/ai-info/report": {
+      "post": {
+        "description": "여행이나 신고자 정보를 남기지 않고 현재 공개본의 해당 항목을 검토 대상으로 보낸다.",
+        "operationId": "report_ai_place_trips__trip_id__pois__poi_id__ai_info_report_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "poi_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poi Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_dict_str__bool__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Report Ai Place",
         "tags": [
           "pois"
         ]

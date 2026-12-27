@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel
 
 from app.clients.kakao_local import KakaoLocalClientDep
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
@@ -22,6 +24,7 @@ from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.schemas.envelope import Envelope
 from app.schemas.feature import ExternalEnrichment
 from app.schemas.poi import PoiPlaceDetails
+from app.services import place_ai
 from app.services.direct_places import OptionalDirectPlacesDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.poi_kakao_phone import kakao_phone_for_poi
@@ -136,3 +139,72 @@ async def get_poi_kakao_phone(
 ) -> Envelope[ExternalEnrichment]:
     poi = await _load_poi(db, trip_id, poi_id, current_user_id, write=False)
     return Envelope.of(await kakao_phone_for_poi(db, poi=poi, kakao=kakao_local))
+
+
+class PlaceInfo(BaseModel):
+    status: Literal["empty", "pending", "ready", "failed"]
+    data: dict[str, Any] | None
+    refreshable: list[str]
+    refreshing: bool
+
+
+@router.get("/{poi_id}/ai-info")
+async def read_ai_place(
+    trip_id: uuid.UUID, poi_id: uuid.UUID, db: DbSession, current_user_id: CurrentUserId
+) -> Envelope[PlaceInfo]:
+    await _load_poi(db, trip_id, poi_id, current_user_id, write=False)
+    info = PlaceInfo.model_validate(await place_ai.get_info(db, trip_id, poi_id))
+    return Envelope.of(info)
+
+
+@router.post("/{poi_id}/ai-info/refresh")
+async def refresh_ai_place(
+    trip_id: uuid.UUID, poi_id: uuid.UUID, db: DbSession, current_user_id: CurrentUserId
+) -> Envelope[PlaceInfo]:
+    await _load_poi(db, trip_id, poi_id, current_user_id, write=True)
+    info = PlaceInfo.model_validate(
+        await place_ai.refresh_info(db, trip_id, poi_id, uuid.UUID(current_user_id))
+    )
+    await db.commit()
+    return Envelope.of(info)
+
+
+class PlaceReport(BaseModel):
+    field: Literal[
+        "homepage",
+        "menus",
+        "visit",
+        "notices",
+        "reservations",
+        "family",
+        "reviews",
+        "exhibitions",
+        "photos",
+    ]
+    checked_at: str
+
+
+@router.post("/{poi_id}/ai-info/report")
+async def report_ai_place(
+    trip_id: uuid.UUID,
+    poi_id: uuid.UUID,
+    body: PlaceReport,
+    db: DbSession,
+    current_user_id: CurrentUserId,
+) -> Envelope[dict[str, bool]]:
+    """여행이나 신고자 정보를 남기지 않고 현재 공개본의 해당 항목을 검토 대상으로 보낸다."""
+    await _load_poi(db, trip_id, poi_id, current_user_id, write=False)
+    row = await place_ai._linked(db, trip_id, poi_id, True)
+    if not row or row.hidden or not row.data or not row.data.get(body.field):
+        raise HTTPException(404, "Item unavailable")
+    if row.job or row.data["checked_at"] != body.checked_at:
+        raise HTTPException(409, "Edition changed or research in progress")
+    reports = row.policy.get("reported", {})
+    if reports.get(body.field) != body.checked_at:
+        row.policy = {**row.policy, "reported": {**reports, body.field: body.checked_at}}
+        if not row.error:
+            row.error = "reported"
+        row.due = None
+        place_ai._audit(db, row, "report", body.field)
+        await db.commit()
+    return Envelope.of({"reported": True})
