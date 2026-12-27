@@ -299,7 +299,7 @@ function MemberDialog({
   const changing = kind === 'role';
   const joined = companionJoined(companion);
 
-  async function confirm() {
+  async function applyMemberChange() {
     if (busy) return;
     onStart();
     setBusy(true);
@@ -335,7 +335,7 @@ function MemberDialog({
       }
       confirmLabel={changing ? '역할 변경' : joined ? '제거' : '초대 취소'}
       busy={busy}
-      onConfirm={() => void confirm()}
+      onConfirm={() => void applyMemberChange()}
       onCancel={close}
       returnFocusRef={headingRef}
       testId={changing ? 'companion-role' : 'companion-remove'}
