@@ -272,7 +272,7 @@ category, checked_at, photos는 서버가 넣는다. 요청 키와 sources, conf
 장소 전체에 대해 근거의 최신성·지점 일치·교차 확인 수준을 confidence 정수로 평가한다.
 5 최신 공식 지점 자료와 독립 자료 일치, 4 최신 공식 지점 자료, 3 여러 간접 자료 일치,
 2 단일 간접 자료나 오래된 근거, 1 근거 부족 또는 상충. 1점이어도 확인된 정보를 모두 반환한다.
-근거 없으면 배열 [], homepage null, visit {}. 날짜 YYYY-MM-DD. photo_ids는 비운다.
+근거 없으면 배열 [], homepage null, visit의 미확인 항목은 null. 날짜 YYYY-MM-DD. photo_ids는 비운다.
 sources의 id는 s1,s2 등이다. sources의 url에는 웹 검색 결과의 실제 도메인과 경로 및 쿼리를 스킴 없이 정확히 적는다.
 예를 들어 www.example.org/info?no=7 형식이다. 추측한 주소, 단축 주소, 인용 기호는 쓰지 않는다.
 다른 항목의 url과 booking_url에는 source_ids에 속한 s1 같은 출처 ID만 쓴다. 인용 가능한 정보만 적는다.
@@ -291,7 +291,11 @@ def _hours_prompt(fields: list[str]) -> str:
     if "visit" in fields:
         instructions.append(
             "장소의 구조화된 운영시간은 detailed_research_content와 같은 최상위 opening_hours로만 "
-            "보내고 근거는 내부 visit.source_ids에 넣는다. visit 안에 운영시간을 넣지 않는다."
+            "보내고 근거는 내부 visit.source_ids에 넣는다. visit 안에 운영시간을 넣지 않는다. "
+            "같은 검색에서 주차와 입장 마감도 반드시 조사하고 visit.parking과 visit.last_entry를 항상 반환한다. "
+            "parking에는 전용 또는 인근 주차장 이름·위치, 이용 가능 여부, 요금·무료 시간·할인 조건을 확인한 만큼만 적는다. "
+            "last_entry는 마지막 입장 시각 또는 공식 상대 기준과 요일·시즌 예외만 적는다. "
+            "폐관 시각, 매표 마감, 마지막 주문으로 추정하지 않는다. 각각 확인 불가 또는 해당 없음은 null로 둔다."
         )
     if "exhibitions" in fields:
         instructions.append(
@@ -370,6 +374,7 @@ async def research_place(
             props.pop("hours")
             if definition == "Visit":
                 props.pop("opening_hours")
+                schema["$defs"]["Visit"]["required"] = ["parking", "last_entry"]
     schema["required"] = list(schema["properties"])
     request = dict(
         name=name,

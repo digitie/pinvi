@@ -296,7 +296,15 @@ def test_common_hours_from_model_only(monkeypatch):
         )
 
     cited = {"source_ids": ["s1"]}
+    data = run({**cited, "parking": "북문 주차장 2시간 무료", "last_entry": "17:00"})
+    assert data["visit"]["parking"] == "북문 주차장 2시간 무료"
+    assert data["visit"]["last_entry"] == "17:00"
+    prompt = search.await_args.kwargs["prompt"]
+    assert "visit.parking" in prompt and "visit.last_entry" in prompt
+    assert '"required":["parking","last_entry"]' in prompt
+    assert '"confidence":{"type":"integer","minimum":1,"maximum":5}' in prompt
     data = run(cited)
+    assert data["visit"]["parking"] is None and data["visit"]["last_entry"] is None
     assert data["visit"]["opening_hours"] == HOURS
     assert data["exhibitions"][0]["opening_hours"] == exhibition["opening_hours"]
     for visit in ({}, {**cited, "hours": "10-18"}, {**cited, "opening_hours": HOURS}):

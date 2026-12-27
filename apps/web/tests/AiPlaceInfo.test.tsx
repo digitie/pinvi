@@ -237,3 +237,12 @@ it('신뢰도 1점도 메뉴와 근거를 바로 표시한다', async () => {
   expect(screen.getByText('0원')).toBeTruthy();
   expect(screen.getByRole('link').getAttribute('href')).toBe('https://example.org/');
 });
+
+it('주차와 입장 마감은 운영시간과 별도로 표시한다', async () => {
+  const visit = { parking: '북문 주차장 2시간 무료', last_entry: '17:00', source_ids: ['s'] };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...cafe, visit, confidence: 5 })));
+  render(<AiPlaceInfo {...props} />);
+  expect(await screen.findByText(/북문 주차장 2시간 무료/)).toBeTruthy();
+  expect(screen.getByText(/17:00/)).toBeTruthy();
+  expect(screen.getByText('AI 신뢰도 5/5')).toBeTruthy();
+});
