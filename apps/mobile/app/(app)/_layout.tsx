@@ -1,5 +1,6 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, usePathname, useGlobalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { invitePath, validSegment } from '../../lib/invites';
 import { useAuth } from '../../lib/auth';
 import { Loading } from '../../components/ui';
 
@@ -9,6 +10,8 @@ import { Loading } from '../../components/ui';
  * SecureStore 토큰 상태로 클라이언트 가드한다.
  */
 export default function AppLayout() {
+  const { invite } = useGlobalSearchParams();
+  const tripId = /^\/trips\/([^/]+)$/.exec(usePathname())?.[1];
   const { status } = useAuth();
 
   if (status === 'loading') {
@@ -19,6 +22,9 @@ export default function AppLayout() {
     );
   }
   if (status === 'unauthenticated') {
+    if (validSegment(tripId) && validSegment(invite)) {
+      return <Redirect href={invitePath({ tripId, invite })} />;
+    }
     return <Redirect href="/login" />;
   }
 

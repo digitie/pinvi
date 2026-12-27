@@ -11,7 +11,7 @@ from math import asin, cos, radians, sin, sqrt
 from typing import Any, Literal
 
 from kortravelcommon.hash_chain import sha256_hex
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,12 +20,13 @@ from app.core.security import generate_opaque_token
 from app.models.attachment import CuratedPlanAttachment
 from app.models.comment import TripComment
 from app.models.companion import TripCompanion
+from app.models.email_queue import EmailQueue
 from app.models.poi import TripDayPoi
 from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
-from app.schemas.trip import MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE
+from app.schemas.trip import MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE, EmailInvitePreview
 from app.services import lexorank
 from app.services.email_service import enqueue_trip_invite_email
 from app.services.poi_research import enqueue_research, research_reference
@@ -128,6 +129,7 @@ class TripOptimizeConflictError(TripError):
 _SHARE_LAST_USED_THROTTLE = timedelta(minutes=1)
 
 TripBucket = Literal["future", "past", "all"]
+TripListScope = Literal["all", "owned", "joined"]
 TripListSort = Literal["-updated_at", "start_date", "-start_date", "title"]
 TripStatus = Literal["draft", "planned", "in_progress", "completed", "archived"]
 TripVisibility = Literal["private", "unlisted", "public"]
@@ -164,17 +166,25 @@ async def create_trip(
         # effective_date를 read-path에서 파생한다.
         for offset in range((end_date - start_date).days + 1):
             db.add(TripDay(trip_id=trip.trip_id, day_index=offset + 1))
-    await db.commit()
-    await db.refresh(trip)
+    # 생성 요청에 포함된 동행과 초대 메일까지 한 번에 확정한다.
+    return trip
+
+
+async def _active_trip(db: AsyncSession, trip_id: uuid.UUID, *, lock: bool = False) -> Trip:
+    stmt = select(Trip).where(Trip.trip_id == trip_id, Trip.deleted_at.is_(None))
+    if lock:
+        # 링크 참여와 이메일 수락·나가기·역할 변경은 모두 여행 행부터 잠근다.
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    trip = await db.scalar(stmt)
+    if trip is None:
+        raise TripNotFoundError("여행을 찾을 수 없습니다.")
     return trip
 
 
 async def get_trip_owned_by_user(
-    db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID
+    db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID, lock: bool = False
 ) -> Trip:
-    trip = await db.scalar(select(Trip).where(Trip.trip_id == trip_id, Trip.deleted_at.is_(None)))
-    if trip is None:
-        raise TripNotFoundError("여행을 찾을 수 없습니다.")
+    trip = await _active_trip(db, trip_id, lock=lock)
     if trip.owner_user_id != user_id:
         raise TripPermissionError("여행 소유자만 수행할 수 있습니다.")
     return trip
@@ -192,12 +202,10 @@ _MANAGEMENT_ROLES: frozenset[str] = frozenset({"owner", "co_owner"})
 
 
 async def get_trip_access(
-    db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID
+    db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID, lock: bool = False
 ) -> tuple[Trip, TripRole]:
     """여행 + 호출자의 유효 역할을 반환. 멤버가 아니면 PermissionError."""
-    trip = await db.scalar(select(Trip).where(Trip.trip_id == trip_id, Trip.deleted_at.is_(None)))
-    if trip is None:
-        raise TripNotFoundError("여행을 찾을 수 없습니다.")
+    trip = await _active_trip(db, trip_id, lock=lock)
     if trip.owner_user_id == user_id:
         return trip, "owner"
     role = await _companion_role(db, trip_id, user_id)
@@ -210,7 +218,9 @@ async def get_trip_for_user_write(
     db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID
 ) -> Trip:
     """편집(쓰기) 권한 검증 — owner/co_owner/editor만 허용, viewer는 거부."""
-    trip, role = await get_trip_access(db, trip_id=trip_id, user_id=user_id)
+    # 강등·제외가 먼저 잠갔다면 기다린 뒤 새 문장에서 역할을 읽는다.
+    # 쓰기 전에 트랜잭션을 끝낸 호출자는 저장 직전에 이 검사를 다시 해야 한다.
+    trip, role = await get_trip_access(db, trip_id=trip_id, user_id=user_id, lock=True)
     if role not in _WRITE_ROLES:
         raise TripPermissionError("이 여행을 편집할 권한이 없습니다.")
     return trip
@@ -240,6 +250,7 @@ async def list_trips_for_owner(
     *,
     user_id: uuid.UUID,
     bucket: TripBucket = "future",
+    scope: TripListScope = "owned",
     q: str | None = None,
     status_filter: TripStatus | None = None,
     visibility_filter: TripVisibility | None = None,
@@ -252,8 +263,17 @@ async def list_trips_for_owner(
 ) -> tuple[list[Trip], bool]:
     cursor = cursor or TripListCursor()
     today = datetime.now(UTC).date()
+    owned = Trip.owner_user_id == user_id
+    access: ColumnElement[bool] = owned
+    if not trashed and scope != "owned":
+        joined = Trip.trip_id.in_(
+            select(TripCompanion.trip_id).where(
+                TripCompanion.user_id == user_id, TripCompanion.joined_at.is_not(None)
+            )
+        )
+        access = or_(owned, joined) if scope == "all" else and_(~owned, joined)
     filters = [
-        Trip.owner_user_id == user_id,
+        access,
         Trip.deleted_at.is_not(None) if trashed else Trip.deleted_at.is_(None),
     ]
     # 휴지통은 일정 버킷과 무관하다 — 지난 여행도 복원 대상이므로 bucket을 적용하지 않는다.
@@ -1185,14 +1205,17 @@ async def invite_companion(
 ) -> TripCompanion:
     normalized_email = email.strip().lower()
     matched_user = await db.scalar(
-        select(User).where(
-            func.lower(User.email) == normalized_email,
-            User.deleted_at.is_(None),
-        )
+        select(User)
+        .where(func.lower(User.email) == normalized_email, User.deleted_at.is_(None))
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
     )
     if matched_user is not None and matched_user.user_id == trip.owner_user_id:
         raise TripCompanionConflictError("여행 소유자는 동반자로 초대할 수 없습니다.")
 
+    # 인증 전 계정은 미가입자처럼 대기로 두고, 인증 후 본인 수락으로만 연결한다.
+    if matched_user is not None and matched_user.email_verified_at is None:
+        matched_user = None
     duplicate_filters = [func.lower(TripCompanion.invited_email) == normalized_email]
     if matched_user is not None:
         duplicate_filters.append(TripCompanion.user_id == matched_user.user_id)
@@ -1225,27 +1248,169 @@ async def invite_companion(
         invited_by_user_id=invited_by_user_id,
         target_user_id=None if matched_user is None else matched_user.user_id,
     )
-    await db.commit()
-    await db.refresh(companion)
     return companion
 
 
-async def remove_companion(
+async def _get_companion(
+    db: AsyncSession, *, trip_id: uuid.UUID, companion_id: uuid.UUID, lock: bool = True
+) -> TripCompanion:
+    stmt = select(TripCompanion).where(
+        TripCompanion.trip_id == trip_id, TripCompanion.companion_id == companion_id
+    )
+    companion = await db.scalar(stmt.with_for_update() if lock else stmt)
+    if companion is None:
+        raise TripNotFoundError("동반자를 찾을 수 없습니다.")
+    return companion
+
+
+async def reissue_email_invite(
+    db: AsyncSession, *, trip_id: uuid.UUID, companion_id: uuid.UUID, actor_id: uuid.UUID
+) -> uuid.UUID:
+    """대기 초대 주소를 교체하고 새 메일을 같은 트랜잭션에서 예약한다."""
+    trip = await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id, lock=True)
+    companion = await _get_companion(db, trip_id=trip_id, companion_id=companion_id)
+    if (
+        companion.user_id is not None
+        or companion.joined_at is not None
+        or not companion.invited_email
+    ):
+        raise TripCompanionConflictError("수락 대기 중인 이메일 초대만 재발급할 수 있습니다.")
+
+    # 아직 발송되지 않은 이전 주소는 발송 대기열에서도 제외한다.
+    await db.execute(
+        update(EmailQueue)
+        .where(
+            EmailQueue.template == "trip_invite",
+            EmailQueue.status == "pending",
+            EmailQueue.payload["companion_id"].astext == str(companion_id),
+        )
+        .values(status="suppressed", last_error="초대 재발급")
+    )
+    # 등록 계정을 다시 검색하면 인증 직후 사용자가 수락 없이 가입될 수 있다.
+    companion.companion_id = uuid.uuid4()
+    companion.invited_at = datetime.now(UTC)
+    await enqueue_trip_invite_email(
+        db,
+        to_email=companion.invited_email,
+        trip_id=trip_id,
+        trip_title=trip.title,
+        companion_id=companion.companion_id,
+        invited_by_user_id=actor_id,
+        target_user_id=None,
+    )
+    await db.commit()
+    return companion.companion_id
+
+
+async def _email_invite_for_user(
+    db: AsyncSession, *, trip_id: uuid.UUID, companion_id: uuid.UUID, user_id: uuid.UUID, lock: bool
+) -> tuple[Trip, TripCompanion]:
+    """미리보기와 수락 모두 요청 시점에 인증된 계정과 초대 이메일을 대조한다."""
+    trip = await _active_trip(db, trip_id, lock=lock)
+    companion = await _get_companion(db, trip_id=trip_id, companion_id=companion_id, lock=lock)
+    stmt = select(User.email).where(
+        User.user_id == user_id,
+        User.deleted_at.is_(None),
+        User.is_active.is_(True),
+        User.email_verified_at.is_not(None),
+    )
+    email = await db.scalar(stmt.with_for_update(read=True) if lock else stmt)
+    if (
+        trip.owner_user_id == user_id
+        or email is None
+        or not companion.invited_email
+        or companion.invited_email.strip().lower() != email.strip().lower()
+        or companion.user_id not in (None, user_id)
+    ):
+        raise TripPermissionError("초대받은 이메일을 인증한 계정으로 로그인해 주세요.")
+    if companion.joined_at is not None and companion.user_id != user_id:
+        raise TripNotFoundError("사용할 수 없는 초대입니다.")
+    return trip, companion
+
+
+async def preview_email_invite(
+    db: AsyncSession, *, trip_id: uuid.UUID, companion_id: uuid.UUID, user_id: uuid.UUID
+) -> EmailInvitePreview:
+    trip, companion = await _email_invite_for_user(
+        db, trip_id=trip_id, companion_id=companion_id, user_id=user_id, lock=False
+    )
+    # 이메일 대기 중 다른 경로로 먼저 가입했다면 실제 보유한 역할을 보여 준다.
+    role = await _companion_role(db, trip_id, user_id)
+    return EmailInvitePreview(
+        trip_id=trip_id,
+        title=trip.title,
+        start_date=trip.start_date,
+        end_date=trip.end_date,
+        role=role or companion.role,
+        status="joined" if role is not None else "available",
+    )
+
+
+async def accept_email_invite(
+    db: AsyncSession, *, trip_id: uuid.UUID, companion_id: uuid.UUID, user_id: uuid.UUID
+) -> bool:
+    """대기 초대를 연결한다. 이미 가입했다면 기존 역할과 가입 경로를 유지한다."""
+    _, companion = await _email_invite_for_user(
+        db, trip_id=trip_id, companion_id=companion_id, user_id=user_id, lock=True
+    )
+    if companion.joined_at is not None:
+        return False
+    existing = await db.scalar(
+        select(TripCompanion.companion_id).where(
+            TripCompanion.trip_id == trip_id,
+            TripCompanion.user_id == user_id,
+            TripCompanion.companion_id != companion_id,
+        )
+    )
+    if existing is not None:
+        # 대기 중 링크로 먼저 참여했다면 중복 초대만 없앤다.
+        await db.delete(companion)
+    else:
+        companion.user_id = user_id
+        companion.joined_at = datetime.now(UTC)
+    await db.commit()
+    return True
+
+
+async def update_companion_role(
     db: AsyncSession,
     *,
     trip_id: uuid.UUID,
     companion_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    role: Literal["viewer", "editor"],
 ) -> None:
-    companion = await db.scalar(
-        select(TripCompanion).where(
-            TripCompanion.trip_id == trip_id,
-            TripCompanion.companion_id == companion_id,
+    await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id, lock=True)
+    companion = await _get_companion(db, trip_id=trip_id, companion_id=companion_id)
+    companion.role = role
+    await db.commit()
+
+
+async def remove_companion(
+    db: AsyncSession, *, trip_id: uuid.UUID, actor_id: uuid.UUID, companion_id: uuid.UUID | None
+) -> tuple[uuid.UUID, uuid.UUID | None]:
+    if companion_id is None:
+        trip = await _active_trip(db, trip_id, lock=True)
+        if trip.owner_user_id == actor_id:
+            raise TripPermissionError("여행 소유자는 나갈 수 없습니다.")
+        companion = await db.scalar(
+            select(TripCompanion)
+            .where(
+                TripCompanion.trip_id == trip_id,
+                TripCompanion.user_id == actor_id,
+                TripCompanion.joined_at.is_not(None),
+            )
+            .with_for_update()
         )
-    )
-    if companion is None:
-        raise TripNotFoundError("동반자를 찾을 수 없습니다.")
+        if companion is None:
+            raise TripPermissionError("참여 중인 여행이 아닙니다.")
+    else:
+        await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id, lock=True)
+        companion = await _get_companion(db, trip_id=trip_id, companion_id=companion_id)
+    removed = companion.companion_id, companion.user_id
     await db.delete(companion)
     await db.commit()
+    return removed
 
 
 async def issue_share_link(
@@ -1711,6 +1876,7 @@ async def _companion_role(db: AsyncSession, trip_id: uuid.UUID, user_id: uuid.UU
         select(TripCompanion.role).where(
             TripCompanion.trip_id == trip_id,
             TripCompanion.user_id == user_id,
+            TripCompanion.joined_at.is_not(None),
         )
     )
     return role

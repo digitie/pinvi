@@ -78,6 +78,7 @@ async def trip_channel(websocket: WebSocket, trip_id: uuid.UUID) -> None:
     if user_id is None:
         return
 
+    revoked = realtime_broker.watch_handshake(trip_id, user_id)
     async with db_session.async_session_factory() as db:
         try:
             await get_trip_for_user(db, trip_id=trip_id, user_id=user_id)
@@ -92,6 +93,15 @@ async def trip_channel(websocket: WebSocket, trip_id: uuid.UUID) -> None:
             return
 
     await websocket.accept()
+    if revoked.is_set():
+        await _close_websocket(
+            websocket,
+            code=_CLOSE_PERMISSION_DENIED,
+            reason="permission_denied",
+            trip_id=trip_id,
+            user_id=user_id,
+        )
+        return
     try:
         connection = await realtime_broker.connect(websocket, trip_id=trip_id, user_id=user_id)
     except RealtimeConnectionLimitError as exc:
@@ -113,11 +123,13 @@ async def trip_channel(websocket: WebSocket, trip_id: uuid.UUID) -> None:
     active_connection: RealtimeConnection | None = connection
     rate_limiter = _ClientMessageRateLimiter()
     try:
-        while True:
+        while not connection.revoked:
             message = await asyncio.wait_for(
                 websocket.receive_json(),
                 timeout=_HEARTBEAT_TIMEOUT_SECONDS,
             )
+            if connection.revoked:
+                return
             realtime_metrics.record_ws_message(
                 direction="client",
                 event_type=message.get("type") if isinstance(message, dict) else None,

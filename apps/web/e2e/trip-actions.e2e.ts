@@ -1,3 +1,4 @@
+import { mockTripDetailUser } from './tripUser';
 import { expect, test } from './fixtures';
 import { openTripMenu } from './tripUi';
 
@@ -27,13 +28,7 @@ function tripResponse(id: string, title: string) {
 }
 
 async function commonRoutes(page: import('@playwright/test').Page) {
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripDetailUser(page, userId);
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });

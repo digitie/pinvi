@@ -1468,5 +1468,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0122는 동행 초대와 참여 요청 표를 더한다.
+  if [ "${applied_revision}" = "20261227_0122" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

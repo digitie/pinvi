@@ -1,3 +1,4 @@
+import { mockTripDetailUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
@@ -50,13 +51,7 @@ const ATTACHMENT = {
 test('첨부 업로드: presigned PUT 후 목록에 파일이 나타난다', async ({ page }) => {
   let uploaded = false;
 
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripDetailUser(page, userId);
 
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();

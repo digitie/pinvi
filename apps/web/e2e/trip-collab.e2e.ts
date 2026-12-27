@@ -1,3 +1,4 @@
+import { mockTripDetailUser } from './tripUser';
 import { expect, test, type Page } from './fixtures';
 import { mockVisitCards, openTripInfo } from './tripUi';
 
@@ -94,13 +95,7 @@ async function commonRoutes(
   } = {},
 ) {
   await mockVisitCards(page);
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripDetailUser(page, userId);
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });
@@ -215,6 +210,79 @@ async function closeServerSocket(page: Page, code: number, reason: string, socke
     { code, reason, socketIndex },
   );
 }
+
+test('소유자가 이메일 지정 링크를 재발급하고 참여 요청을 승인한다', async ({ page }) => {
+  await commonRoutes(page);
+  const expired = {
+    invite_id: 'closed',
+    mode: 'single',
+    role: 'viewer',
+    max_uses: 1,
+    used_count: 0,
+    expires_at: '2020-01-01T00:00:00Z',
+    revoked_at: null,
+    email_bound: true,
+    email: null,
+  };
+  const group = {
+    ...expired,
+    invite_id: 'group',
+    mode: 'group',
+    max_uses: 3,
+    expires_at: '2099-01-01T00:00:00Z',
+    email_bound: false,
+  };
+  const request = {
+    request_id: 'pending',
+    invite_id: 'group',
+    role: 'viewer',
+    nickname: '은지',
+    created_at: '2026-01-01T00:00:00Z',
+  };
+  const url = 'https://example.com/join/' + tripId + '/new';
+  let approved = false;
+  const issued: unknown[] = [];
+  await page.route(`**/trips/${tripId}/join-invites`, async (route, req) => {
+    if (req.method() === 'POST') {
+      issued.push(req.postDataJSON());
+      return route.fulfill({
+        status: 201,
+        json: { data: { ...expired, invite_id: 'new', expires_at: group.expires_at, url } },
+      });
+    }
+    const invites = [expired, { ...group, used_count: approved ? 1 : 0 }];
+    return route.fulfill({ json: { data: { invites, requests: approved ? [] : [request] } } });
+  });
+  await page.route(`**/trips/${tripId}/join-requests/pending`, async (route, req) => {
+    expect(req.method()).toBe('POST');
+    expect(req.postDataJSON()).toEqual({ decision: 'approve' });
+    approved = true;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto(`/trips/${tripId}`);
+  await page.getByRole('tab', { name: '공유' }).click();
+  await page.getByRole('button', { name: '동행 초대' }).click();
+  const reissue = page.getByRole('button', { name: '7일간 재발급' });
+  await reissue.click();
+  const email = page.getByLabel('초대할 인증 이메일 다시 입력');
+  await expect(email).toBeFocused();
+  expect(issued).toHaveLength(0);
+  await email.fill('invited@example.com');
+  await reissue.click();
+  await expect(page.getByLabel('새 동행 초대 주소')).toHaveValue(url);
+  expect(issued).toEqual([
+    {
+      role: 'viewer',
+      mode: 'single',
+      max_uses: 1,
+      expires_in_days: 7,
+      email: 'invited@example.com',
+    },
+  ]);
+  await page.getByRole('button', { name: '승인', exact: true }).click();
+  await expect(page.getByText('대기 중인 요청이 없습니다.')).toBeVisible();
+  await expect(page.getByText(/남은 인원 2명/)).toBeVisible();
+});
 
 test('공유 링크를 만들면 생성된 URL이 1회 표시된다', async ({ page }) => {
   await commonRoutes(page);

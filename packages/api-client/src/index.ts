@@ -101,3 +101,12 @@ export type {
   PublicMarkerParams,
   PublicPage,
 } from './endpoints/public';
+export type {
+  EmailInvitePreview,
+  JoinInviteInput,
+  JoinInvite,
+  JoinRequest,
+  JoinPreview,
+  InviteRole,
+  InviteStatus,
+} from './endpoints/tripInvites';

@@ -136,7 +136,7 @@ const TRIP_VIEW = {
     status: 'planned',
     owner_user_id: 'user-owner',
   },
-  companions: [{ user_id: 'user-viewer', role: 'viewer' }],
+  companions: [{ user_id: 'user-viewer', role: 'viewer', joined_at: '2026-11-20' }],
   days: [
     day(1, [
       poi('poi-a', '경포대', { lon: 128.9, lat: 37.8 }, 'P-01'),
@@ -871,6 +871,10 @@ describe('모바일 여행 상세 지도', () => {
   it('메모·지도 앱 항목, 보기 전용 동행에게는 편집 연결이 없다', async () => {
     auth.userId = 'user-viewer';
     renderScreen();
+    await screen.findByRole('button', { name: '동행 나가기' });
+    for (const name of ['편집', '공유 링크 만들기', '동행 초대']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
     fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
     const sheet = await screen.findByTestId('place-sheet');
     expect(within(sheet).queryByRole('button', { name: '장소 편집' })).toBeNull();

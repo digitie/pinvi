@@ -286,6 +286,8 @@ class AdminRecordRetentionSummary(BaseModel):
     withdrawn_shared_pois_kept: int = 0
     withdrawn_shared_attachments_kept: int = 0
     withdrawn_share_links: int = 0
+    withdrawn_join_invites: int = 0
+    withdrawn_join_requests: int = 0
     withdrawn_trips_to_transfer: int = 0
     withdrawn_trips_to_trash: int = 0
     withdrawn_memberships: int = 0

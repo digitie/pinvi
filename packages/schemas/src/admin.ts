@@ -327,6 +327,8 @@ export const AdminRecordRetentionSummarySchema = z.object({
   withdrawn_shared_pois_kept: z.number().int().default(0),
   withdrawn_shared_attachments_kept: z.number().int().default(0),
   withdrawn_share_links: z.number().int().default(0),
+  withdrawn_join_invites: z.number().int().default(0),
+  withdrawn_join_requests: z.number().int().default(0),
   withdrawn_trips_to_transfer: z.number().int().default(0),
   withdrawn_trips_to_trash: z.number().int().default(0),
   withdrawn_memberships: z.number().int().default(0),

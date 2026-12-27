@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, text
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -35,3 +35,6 @@ class TripCompanion(Base, TimestampMixin):
     role: Mapped[str] = mapped_column(String(16), nullable=False, server_default="editor")
     invited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    joined_by_link: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )

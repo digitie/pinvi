@@ -5,13 +5,13 @@
 
 탈퇴 회원이 소유한 여행(ADR-083, 적대 리뷰 반영):
 
-1. **가입을 마친 동반자가 한 명이라도 있으면 지우지 않고 넘긴다.** 상속 순위: 활성 계정 먼저, 그다음 역할
+1. **링크 외의 방식으로 가입한 동반자가 있으면 그중에서 승계한다.** 상속 순위: 활성 계정 먼저, 그다음 역할
    (`co_owner` > `editor` > `viewer`), 같은 등급은 먼저 합류한 사람. 상속 후보 상태: `active`, 그리고 다시 쓸 수 있는
    `disabled`·`pending_profile`·`pending_verification`(활성 후보가 없을 때만). 탈퇴 신청 중(`deleted_at` 있음)인 사람은
    후보가 아니다. 새 소유자의 동반자 행은 지우고 탈퇴자를 동반자로 남기지 않는다. 탈퇴자가 만든 공유 링크는 폐기한다.
    새 소유자에게 메일(활성·수신 가능일 때), 실시간 이벤트(`trip.member_changed`/`owner_transferred`), 감사 기록
    (`retention.trip_owner_transferred`)을 남긴다.
-2. **동반자가 없는 진짜 단독 소유 여행만** 휴지통으로 옮긴다(`deleted_at = now`, status는 그대로). 동반자가 탈퇴 유예
+2. **승계 대상이 없는 여행은** 휴지통으로 옮긴다(`deleted_at = now`, status는 그대로). 동반자가 탈퇴 유예
    중이라 상속 후보가 없는 여행은 보류한다(그 동반자의 처리가 확정된 뒤 판단). 휴지통 30일이 그대로 적용돼 30일 뒤
    휴지통 정리가 첨부·여행을 지운다(메모·댓글·공유 링크는 cascade). 이미 휴지통에 있던 여행은 건드리지 않는다.
 3. 다른 사람 여행에 남긴 기여분: 동반자 행 삭제, 댓글 작성자 NULL, 탈퇴자가 만든 공유 링크 폐기. 장소·첨부의
@@ -81,6 +81,7 @@ heirs AS (
     ON companions.trip_id = trips.trip_id
    AND companions.user_id IS NOT NULL
    AND companions.joined_at IS NOT NULL
+   AND NOT companions.joined_by_link
   JOIN app.users heir
     ON heir.user_id = companions.user_id
    AND heir.deleted_at IS NULL
@@ -102,6 +103,7 @@ held AS (
     ON companions.trip_id = trips.trip_id
    AND companions.user_id IS NOT NULL
    AND companions.joined_at IS NOT NULL
+   AND NOT companions.joined_by_link
   JOIN app.users member
     ON member.user_id = companions.user_id
    AND member.deleted_at IS NOT NULL
@@ -196,6 +198,16 @@ _SUMMARY_SQL = text(
         WHERE links.revoked_at IS NULL
       )::int AS withdrawn_share_links,
       (
+        SELECT count(*) FROM app.trip_join_invites
+        WHERE created_by_user_id IN (SELECT user_id FROM withdrawn)
+      )::int AS withdrawn_join_invites,
+      (
+        SELECT count(*) FROM app.trip_join_requests r
+        JOIN app.trip_join_invites i ON i.invite_id = r.invite_id
+        WHERE r.user_id IN (SELECT user_id FROM withdrawn)
+           OR i.created_by_user_id IN (SELECT user_id FROM withdrawn)
+      )::int AS withdrawn_join_requests,
+      (
         SELECT count(*) FROM app.telegram_targets targets
         JOIN withdrawn ON withdrawn.user_id = targets.user_id
         WHERE targets.telegram_chat_id NOT LIKE 'deleted:%'
@@ -276,6 +288,8 @@ _COUNT_KEYS = (
     "withdrawn_shared_pois_kept",
     "withdrawn_shared_attachments_kept",
     "withdrawn_share_links",
+    "withdrawn_join_invites",
+    "withdrawn_join_requests",
     "withdrawn_telegram_targets",
     "withdrawn_mcp_tokens",
     "expired_email_queue",
@@ -327,6 +341,35 @@ async def build_record_retention_summary(
 
 # 순서가 결과를 바꾼다 — 소유권 이전이 휴지통 이동보다 먼저다(이전된 여행은 더 이상 탈퇴자 소유가 아니다).
 # 데이터 변경 CTE는 서로의 결과를 보지 못하므로 문장을 나눈다.
+# READ COMMITTED에서는 잠금을 기다린 문장도 시작 시점의 동행을 볼 수 있다.
+# 변경 API와 같은 순서로 여행을 먼저 잠그고, 다음 문장에서 승계 후보를 다시 고른다.
+_LOCK_WITHDRAWN_TRIPS_SQL = text(
+    f"""
+    WITH {_WITHDRAWN_CTE}
+    SELECT t.trip_id FROM app.trips t
+    JOIN withdrawn w ON w.user_id = t.owner_user_id
+    WHERE t.deleted_at IS NULL
+    ORDER BY t.trip_id FOR UPDATE OF t
+    """  # noqa: S608 - 고정 CTE
+)
+
+_LOCK_INHERITANCE_USERS_SQL = text(
+    """
+    WITH members AS (
+      SELECT user_id FROM app.trip_companions
+      WHERE trip_id = ANY(CAST(:trip_ids AS uuid[])) AND joined_at IS NOT NULL AND NOT joined_by_link
+      ORDER BY trip_id, companion_id FOR UPDATE
+    )
+    SELECT u.user_id FROM app.users u
+    WHERE u.user_id IN (
+      SELECT owner_user_id FROM app.trips WHERE trip_id = ANY(CAST(:trip_ids AS uuid[]))
+      UNION ALL
+      SELECT user_id FROM members
+    )
+    ORDER BY u.user_id FOR SHARE
+    """
+)
+
 _TRANSFER_SQL = text(
     f"""
     WITH {_WITHDRAWN_CTE},
@@ -336,12 +379,14 @@ _TRANSFER_SQL = text(
           version = trips.version + 1
       FROM heirs
       WHERE trips.trip_id = heirs.trip_id
+        AND trips.trip_id = ANY(CAST(:trip_ids AS uuid[]))
       RETURNING trips.trip_id
     ),
     promoted AS (
       DELETE FROM app.trip_companions companions
       USING heirs
       WHERE companions.companion_id = heirs.companion_id
+        AND heirs.trip_id IN (SELECT trip_id FROM transferred)
       RETURNING companions.companion_id
     )
     SELECT heirs.trip_id, heirs.title, heirs.previous_owner_user_id, heirs.heir_user_id,
@@ -365,11 +410,27 @@ _WITHDRAWN_CONTENT_SQL = text(
           version = trips.version + 1
       FROM withdrawn
       WHERE trips.owner_user_id = withdrawn.user_id
+        AND trips.trip_id = ANY(CAST(:trip_ids AS uuid[]))
         AND trips.deleted_at IS NULL
         -- 이전 문장 뒤라 상속 후보가 있던 여행은 이미 남의 소유다. 여기 남은 것은 상속 후보가 없는 여행뿐이다.
         AND NOT EXISTS (SELECT 1 FROM heirs WHERE heirs.trip_id = trips.trip_id)
         AND trips.trip_id NOT IN (SELECT trip_id FROM held)
       RETURNING trips.trip_id
+    ),
+    join_requests AS (
+      -- 발급자 탈퇴로 함께 사라질 요청도 한 번씩 집계한다.
+      DELETE FROM app.trip_join_requests r
+      USING app.trip_join_invites i
+      WHERE r.invite_id = i.invite_id
+        AND (r.user_id IN (SELECT user_id FROM withdrawn)
+             OR i.created_by_user_id IN (SELECT user_id FROM withdrawn))
+      RETURNING r.request_id
+    ),
+    join_invites AS (
+      DELETE FROM app.trip_join_invites i
+      USING withdrawn
+      WHERE i.created_by_user_id = withdrawn.user_id
+      RETURNING i.invite_id
     ),
     memberships AS (
       DELETE FROM app.trip_companions companions
@@ -423,6 +484,8 @@ _WITHDRAWN_CONTENT_SQL = text(
     SELECT
       (SELECT count(*) FROM trashed)::int AS trips_trashed,
       (SELECT count(*) FROM memberships)::int AS memberships_removed,
+      (SELECT count(*) FROM join_invites)::int AS join_invites_deleted,
+      (SELECT count(*) FROM join_requests)::int AS join_requests_deleted,
       (SELECT count(*) FROM comments)::int AS comments_anonymized,
       (SELECT count(*) FROM share_links)::int AS share_links_revoked,
       (SELECT count(*) FROM telegram_targets)::int AS telegram_targets_removed,
@@ -592,7 +655,10 @@ async def execute_withdrawn_content(
     from app.services.admin_audit import append_admin_audit
     from app.services.realtime_broker import realtime_broker
 
-    params = {"now": now, "user_pii_cutoff": user_pii_cutoff}
+    params: dict[str, Any] = {"now": now, "user_pii_cutoff": user_pii_cutoff}
+    params["trip_ids"] = list(await db.scalars(_LOCK_WITHDRAWN_TRIPS_SQL, params))
+    if params["trip_ids"]:
+        await db.execute(_LOCK_INHERITANCE_USERS_SQL, params)
     transfers = list((await db.execute(_TRANSFER_SQL, params)).mappings())
     notified = 0
     for row in transfers:

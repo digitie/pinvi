@@ -233,6 +233,7 @@ def test_next_window_recovers_and_secret_rotation_keeps_uuid_membership(
     "path,field",
     [
         ("/public/ping", "pinvi_rate_limit_public_per_minute"),
+        ("/trips/t/join-preview", "pinvi_rate_limit_public_per_minute"),
         ("/auth/oauth/google/start", "pinvi_rate_limit_oauth_per_minute"),
         ("/trips/t/shared/fixture-token", "pinvi_rate_limit_shared_token_per_minute"),
     ],

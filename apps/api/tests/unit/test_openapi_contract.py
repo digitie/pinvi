@@ -49,6 +49,7 @@ PUBLIC = {
     "GET /public/festivals/{feature_id}",
     "GET /storage/downloads/{token}",
     "PUT /storage/uploads/{token}",
+    "POST /trips/{trip_id}/join-preview",
     "GET /trips/{trip_id}/shared/{token}",
     "GET /trips/{trip_id}/shared/{token}/comments",
 }

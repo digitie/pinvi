@@ -1011,6 +1011,8 @@ _DESTROYED_KEYS = frozenset(
         "memberships_removed",
         "comments_anonymized",
         "share_links_revoked",
+        "join_invites_deleted",
+        "join_requests_deleted",
         "telegram_targets_removed",
         "mcp_tokens_revoked",
         "email_token_links_removed",

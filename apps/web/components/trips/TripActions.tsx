@@ -4,7 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Copy, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { Copy, Loader2, LogOut, Pencil, Trash2 } from 'lucide-react';
 import { tripApi } from '@pinvi/api-client';
 import { OverflowMenu } from '@/components/trips/OverflowMenu';
 import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
@@ -15,6 +15,9 @@ import { pendingProps } from '@kor-travel/ui/pending';
 
 export interface TripActionsProps {
   tripId: string;
+  isOwner: boolean;
+  canLeave: boolean;
+  canEdit: boolean;
   /** 삭제 확인 창에 보이는 이름. */
   title?: string | null;
   /**
@@ -24,10 +27,18 @@ export interface TripActionsProps {
   menuOnEdit: () => void;
 }
 
-export function TripActions({ tripId, title, menuOnEdit }: TripActionsProps) {
+export function TripActions({
+  tripId,
+  title,
+  menuOnEdit,
+  canEdit,
+  isOwner,
+  canLeave,
+}: TripActionsProps) {
   const router = useRouter();
   const [busy, setBusy] = useState<'copy' | 'delete' | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
+  const leaving = confirming === 'leave';
   const [error, setError] = useState<string | null>(null);
 
   const copy = async () => {
@@ -43,16 +54,26 @@ export function TripActions({ tripId, title, menuOnEdit }: TripActionsProps) {
   };
 
   const remove = async () => {
+    if (leaving ? !canLeave : !isOwner) return;
     setBusy('delete');
     setError(null);
     try {
-      await tripApi(apiClient).delete(tripId);
-      router.push('/trips');
+      if (leaving) {
+        await tripApi(apiClient).leaveTrip(tripId);
+        router.replace('/trips');
+      } else {
+        await tripApi(apiClient).delete(tripId);
+        router.push('/trips');
+      }
     } catch (err) {
-      setError(publicErrorText(err, '삭제에 실패했습니다.'));
+      setError(
+        publicErrorText(err, leaving ? '여행에서 나가지 못했습니다.' : '삭제에 실패했습니다.'),
+      );
       setBusy(null);
     }
   };
+
+  if (!isOwner && !canLeave) return null;
 
   const errorNotice = error && (
     <p role="alert" className="m-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
@@ -72,15 +93,17 @@ export function TripActions({ tripId, title, menuOnEdit }: TripActionsProps) {
       >
         {({ closeThen }) => (
           <div className="flex flex-col" data-testid="trip-actions">
-            <button
-              type="button"
-              onClick={() => closeThen(menuOnEdit)}
-              className={overflowMenuItemClass()}
-              data-testid="trip-edit"
-            >
-              <Pencil className="h-4 w-4" aria-hidden="true" />
-              여행 편집
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => closeThen(menuOnEdit)}
+                className={overflowMenuItemClass()}
+                data-testid="trip-edit"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                여행 편집
+              </button>
+            )}
             <button
               type="button"
               onClick={() => leaveUnsaved(() => void copy())}
@@ -97,30 +120,38 @@ export function TripActions({ tripId, title, menuOnEdit }: TripActionsProps) {
             </button>
             <button
               type="button"
-              onClick={() => closeThen(() => setConfirming(true))}
+              onClick={() => closeThen(() => setConfirming(isOwner ? 'delete' : 'leave'))}
               disabled={busy !== null}
               className={overflowMenuItemClass(true)}
             >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              여행 삭제
+              {isOwner ? (
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isOwner ? '여행 삭제' : '여행 나가기'}
             </button>
             {!confirming && errorNotice}
           </div>
         )}
       </OverflowMenu>
       <ConfirmDialog
-        open={confirming}
+        open={leaving ? canLeave : confirming === 'delete' && isOwner}
         tone="danger"
-        title="이 여행을 삭제할까요?"
-        description={`${title ? `${title} · ` : ''}30일 동안 휴지통에 남고, 그 안에 되살릴 수 있습니다.`}
-        confirmLabel="여행 삭제"
+        title={leaving ? '이 여행에서 나갈까요?' : '이 여행을 삭제할까요?'}
+        description={
+          leaving
+            ? '동행 목록에서 빠지고 여행에 접근할 수 없게 됩니다. 다시 참여하려면 새 초대가 필요합니다.'
+            : `${title ? `${title} · ` : ''}30일 동안 휴지통에 남고, 그 안에 되살릴 수 있습니다.`
+        }
+        confirmLabel={leaving ? '여행 나가기' : '여행 삭제'}
         busy={busy === 'delete'}
         onConfirm={() => void remove()}
         onCancel={() => {
-          setConfirming(false);
+          setConfirming(null);
           setError(null);
         }}
-        testId="trip-delete"
+        testId={leaving ? 'trip-leave' : 'trip-delete'}
       >
         {errorNotice || undefined}
       </ConfirmDialog>

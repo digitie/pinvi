@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from json import JSONDecodeError, dumps, loads
 from typing import Annotated, NoReturn
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.request_url import public_api_base_url
@@ -29,11 +29,13 @@ from app.schemas.storage import (
     DownloadUrlResponse,
 )
 from app.schemas.trip import (
+    EmailInvitePreview,
     TripAttachmentResponse,
     TripCommentCreate,
     TripCommentResponse,
     TripCompanionInvite,
     TripCompanionResponse,
+    TripCompanionRoleUpdate,
     TripCopyRequest,
     TripCopyResponse,
     TripCreate,
@@ -76,6 +78,7 @@ from app.services.trip import (
     TripDayNotFoundError,
     TripDayValidationError,
     TripListCursor,
+    TripListScope,
     TripListSort,
     TripNotFoundError,
     TripOptimizeConflictError,
@@ -86,6 +89,7 @@ from app.services.trip import (
     TripValidationError,
     TripVersionConflictError,
     TripVisibility,
+    accept_email_invite,
     build_distance_matrix,
     can_manage_trip,
     copy_trip,
@@ -111,10 +115,13 @@ from app.services.trip import (
     list_trips_for_owner,
     next_available_trip_day_index,
     optimize_trip_day,
+    preview_email_invite,
+    reissue_email_invite,
     remove_companion,
     restore_trip,
     revoke_share_link,
     update_attachment,
+    update_companion_role,
     update_trip,
     update_trip_day,
     validate_trip_day_payload,
@@ -292,6 +299,7 @@ async def list_trips(
     current_user_id: CurrentUserId,
     db: DbSession,
     bucket: Annotated[TripBucket, Query()] = "future",
+    scope: Annotated[TripListScope, Query()] = "owned",
     trashed: bool = False,
     q: Annotated[str | None, Query(min_length=2, max_length=120)] = None,
     status_filter: Annotated[TripStatus | None, Query(alias="status")] = None,
@@ -315,6 +323,7 @@ async def list_trips(
         db,
         user_id=uuid.UUID(current_user_id),
         bucket=bucket,
+        scope=scope,
         q=q,
         status_filter=status_filter,
         visibility_filter=visibility_filter,
@@ -406,15 +415,21 @@ async def create_trip_endpoint(
         end_date=body.end_date,
         visibility=body.visibility,
     )
-    for companion in body.companions:
-        await invite_companion(
-            db,
-            trip=trip,
-            invited_by_user_id=owner_id,
-            email=str(companion.email),
-            display_name=companion.display_name,
-            role=companion.role,
-        )
+    try:
+        for companion in body.companions:
+            await invite_companion(
+                db,
+                trip=trip,
+                invited_by_user_id=owner_id,
+                email=str(companion.email),
+                display_name=companion.display_name,
+                role=companion.role,
+            )
+    except TripCompanionConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
     # T-106 §8 — outbox에 적재만, 전송은 drain worker(재시도 포함).
     await enqueue_user_notification(
         db,
@@ -573,7 +588,7 @@ async def delete_trip_endpoint(
 ) -> None:
     actor_id = uuid.UUID(current_user_id)
     try:
-        trip = await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id)
+        trip = await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id, lock=True)
         updated = await delete_or_transfer_trip(
             db,
             trip=trip,
@@ -1514,7 +1529,7 @@ async def invite_trip_member(
 ) -> Envelope[TripCompanionResponse]:
     actor_id = uuid.UUID(current_user_id)
     try:
-        trip = await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id)
+        trip = await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id, lock=True)
         companion = await invite_companion(
             db,
             trip=trip,
@@ -1541,22 +1556,19 @@ async def invite_trip_member(
                 display_name=companion.invited_nickname,
             ),
         )
-        await db.commit()
+    await db.commit()
     response = _to_companion_response(companion)
     realtime_broker.publish_event_nowait(
         trip_id=trip_id,
         event_type="trip.member_changed",
         actor_user_id=actor_id,
-        payload={"action": "added", "companion": response.model_dump(mode="json")},
+        payload={"action": "added", "companion_id": str(companion.companion_id)},
     )
     return Envelope.of(response)
 
 
-@router.delete(
-    "/{trip_id}/members/{companion_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-async def remove_trip_member(
+@router.post("/{trip_id}/members/{companion_id}/reissue", status_code=status.HTTP_204_NO_CONTENT)
+async def reissue_trip_member_invite(
     trip_id: uuid.UUID,
     companion_id: uuid.UUID,
     current_user_id: CurrentUserId,
@@ -1564,15 +1576,121 @@ async def remove_trip_member(
 ) -> None:
     actor_id = uuid.UUID(current_user_id)
     try:
-        await get_trip_owned_by_user(db, trip_id=trip_id, user_id=actor_id)
-        await remove_companion(db, trip_id=trip_id, companion_id=companion_id)
+        new_id = await reissue_email_invite(
+            db, trip_id=trip_id, companion_id=companion_id, actor_id=actor_id
+        )
+    except (TripNotFoundError, TripPermissionError) as exc:
+        _raise_trip_http(exc)
+    except TripCompanionConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    realtime_broker.publish_event_nowait(
+        trip_id=trip_id,
+        event_type="trip.member_changed",
+        actor_user_id=actor_id,
+        payload={"action": "reissued", "companion_id": str(new_id)},
+    )
+
+
+@router.get(
+    "/{trip_id}/members/{companion_id}/preview", response_model=Envelope[EmailInvitePreview]
+)
+async def preview_trip_member_invite(
+    trip_id: uuid.UUID,
+    companion_id: uuid.UUID,
+    current_user_id: CurrentUserId,
+    db: DbSession,
+    response: Response,
+) -> Envelope[EmailInvitePreview]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        preview = await preview_email_invite(
+            db, trip_id=trip_id, companion_id=companion_id, user_id=uuid.UUID(current_user_id)
+        )
+    except (TripNotFoundError, TripPermissionError) as exc:
+        _raise_trip_http(exc)
+    return Envelope.of(preview)
+
+
+@router.post("/{trip_id}/members/{companion_id}/accept", status_code=status.HTTP_204_NO_CONTENT)
+async def accept_trip_member(
+    trip_id: uuid.UUID,
+    companion_id: uuid.UUID,
+    current_user_id: CurrentUserId,
+    db: DbSession,
+) -> None:
+    actor_id = uuid.UUID(current_user_id)
+    try:
+        changed = await accept_email_invite(
+            db, trip_id=trip_id, companion_id=companion_id, user_id=actor_id
+        )
+    except (TripNotFoundError, TripPermissionError) as exc:
+        _raise_trip_http(exc)
+    if changed:
+        realtime_broker.publish_event_nowait(
+            trip_id=trip_id,
+            event_type="trip.member_changed",
+            actor_user_id=actor_id,
+            payload={"action": "accepted", "companion_id": str(companion_id)},
+        )
+
+
+@router.patch("/{trip_id}/members/{companion_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def update_trip_member_role(
+    trip_id: uuid.UUID,
+    companion_id: uuid.UUID,
+    body: TripCompanionRoleUpdate,
+    current_user_id: CurrentUserId,
+    db: DbSession,
+) -> None:
+    actor_id = uuid.UUID(current_user_id)
+    try:
+        await update_companion_role(
+            db, trip_id=trip_id, companion_id=companion_id, actor_id=actor_id, role=body.role
+        )
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
     realtime_broker.publish_event_nowait(
         trip_id=trip_id,
         event_type="trip.member_changed",
         actor_user_id=actor_id,
-        payload={"action": "removed", "companion_id": str(companion_id)},
+        payload={"action": "role_changed", "companion_id": str(companion_id), "role": body.role},
+    )
+
+
+@router.delete("/{trip_id}/members/me", status_code=status.HTTP_204_NO_CONTENT)
+async def leave_trip(trip_id: uuid.UUID, current_user_id: CurrentUserId, db: DbSession) -> None:
+    await _remove_trip_member(db, trip_id, uuid.UUID(current_user_id), None)
+
+
+@router.delete("/{trip_id}/members/{companion_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_trip_member(
+    trip_id: uuid.UUID,
+    companion_id: uuid.UUID,
+    current_user_id: CurrentUserId,
+    db: DbSession,
+) -> None:
+    await _remove_trip_member(db, trip_id, uuid.UUID(current_user_id), companion_id)
+
+
+async def _remove_trip_member(
+    db: AsyncSession, trip_id: uuid.UUID, actor_id: uuid.UUID, companion_id: uuid.UUID | None
+) -> None:
+    try:
+        removed_id, user_id = await remove_companion(
+            db, trip_id=trip_id, actor_id=actor_id, companion_id=companion_id
+        )
+    except (TripNotFoundError, TripPermissionError) as exc:
+        _raise_trip_http(exc)
+    if user_id is not None:
+        await realtime_broker.revoke_member(trip_id=trip_id, user_id=user_id)
+    realtime_broker.publish_event_nowait(
+        trip_id=trip_id,
+        event_type="trip.member_changed",
+        actor_user_id=actor_id,
+        payload={"action": "removed", "companion_id": str(removed_id)},
     )
 
 
@@ -1607,7 +1725,7 @@ async def create_trip_comment(
 ) -> Envelope[TripCommentResponse]:
     actor_id = uuid.UUID(current_user_id)
     try:
-        await get_trip_for_user(db, trip_id=trip_id, user_id=actor_id)
+        await get_trip_access(db, trip_id=trip_id, user_id=actor_id, lock=True)
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
     comment = await create_comment(
@@ -1641,7 +1759,7 @@ async def delete_trip_comment(
 ) -> None:
     actor_id = uuid.UUID(current_user_id)
     try:
-        trip = await get_trip_for_user(db, trip_id=trip_id, user_id=actor_id)
+        trip, _ = await get_trip_access(db, trip_id=trip_id, user_id=actor_id, lock=True)
         await delete_comment(db, trip=trip, comment_id=comment_id, actor_user_id=actor_id)
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
@@ -1674,6 +1792,7 @@ async def create_share_token(
             db,
             trip_id=trip_id,
             user_id=uuid.UUID(current_user_id),
+            lock=True,
         )
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
@@ -1712,7 +1831,9 @@ async def revoke_share_token(
     db: DbSession,
 ) -> None:
     try:
-        await get_trip_owned_by_user(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
+        await get_trip_owned_by_user(
+            db, trip_id=trip_id, user_id=uuid.UUID(current_user_id), lock=True
+        )
         await revoke_share_link(db, share_id=share_id, trip_id=trip_id)
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)

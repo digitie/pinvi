@@ -1,8 +1,14 @@
+import { mockTripUser } from './tripUser';
 import { expect, test, type Page } from './fixtures';
 import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
+
+test.beforeEach(async ({ page }) => {
+  await mockTripUser(page, userId);
+});
+
 const poiId = '44444444-4444-4444-8444-444444444444';
 
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
@@ -278,3 +284,33 @@ for (const viewport of NOTICE_VIEWPORTS.filter(({ width }) => width >= 1024)) {
     await expectNoticeClear(page, scope, '여행목록-장소');
   });
 }
+
+test('여행 더 보기는 다음 커서로 동행을 찾고 범위를 바꾸면 첫 페이지부터 조회한다', async ({ page }) => {
+  const other = trip('부산 동행', {
+    trip_id: '55555555-5555-4555-8555-555555555555',
+    owner_user_id: '33333333-3333-4333-8333-333333333333',
+  });
+  await mockTripDetail(page);
+  await page.route(/.*\/trips\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const query = new URL(request.url()).searchParams;
+    const joined = query.get('scope') === 'joined';
+    const first = !joined && query.get('cursor') === null;
+    if (joined) expect(query.has('cursor')).toBe(false);
+    else if (!first) expect(query.get('cursor')).toBe('next');
+    await route.fulfill({
+      json: {
+        data: [first ? trip() : other],
+        meta: { has_more: first, cursor: first ? 'next' : null },
+      },
+    });
+  });
+
+  await page.goto('/trips');
+  await page.getByRole('button', { name: '여행 더 보기' }).click();
+  await expect(page.getByTestId('trip-list').locator('h2')).toHaveCount(2);
+  await expect(page.getByText('동행', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '여행 더 보기' })).toHaveCount(0);
+  await page.getByRole('button', { name: '동행 여행' }).click();
+  await expect(page.getByTestId('trip-list').locator('h2')).toHaveText(['부산 동행']);
+});

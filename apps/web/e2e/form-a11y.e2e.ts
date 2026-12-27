@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
@@ -8,6 +9,7 @@ test('여행 생성 폼: 제목 없이 제출하면 제목 필드 오류 + aria-
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });
   });
 
+  await mockTripUser(page);
   await page.goto('/trips');
   await expect(page.getByRole('heading', { name: '여행' })).toBeVisible();
 
@@ -27,6 +29,7 @@ test('여행 생성 폼: label↔input 연결(제목 클릭 시 포커스)', asy
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });
   });
 
+  await mockTripUser(page);
   await page.goto('/trips');
   await page.getByText('제목', { exact: true }).click();
   await expect(page.getByTestId('trip-create-title')).toBeFocused();

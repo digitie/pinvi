@@ -44,6 +44,7 @@ export interface TripAttachmentsProps {
   poiId?: string;
   title?: string;
   compact?: boolean;
+  readOnly?: boolean;
   /** 여행 응답에 온 파일 수. 있으면 목록은 펼칠 때만 받는다. */
   knownCount?: number | null;
   /** 파일 수를 모를 때 펼치기 전에 목록을 받을지. 기본 true. */
@@ -99,6 +100,7 @@ function useTripAttachmentsModel({
   poiId,
   title = '첨부',
   compact = false,
+  readOnly = false,
   knownCount = null,
   eager = true,
   onChanged,
@@ -245,6 +247,7 @@ function useTripAttachmentsModel({
   return {
     renderBranch: 'render0' as const,
     busyId,
+    readOnly,
     compact,
     deleteReturnRef,
     // 펼치기 전이거나 목록을 받지 못했으면 여행 응답의 수를 쓴다.
@@ -342,29 +345,31 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           )}
         </button>
-        <label
-          aria-label={`${title} 올리기`}
-          title="파일 올리기"
-          className={
-            compact
-              ? 'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
-              : 'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
-          }
-        >
-          <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ATTACHMENT_ACCEPT}
-            className="sr-only"
-            data-testid="attachment-input"
-            disabled={uploading}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void onPick(file);
-            }}
-          />
-        </label>
+        {!viewModel.readOnly && (
+          <label
+            aria-label={`${title} 올리기`}
+            title="파일 올리기"
+            className={
+              compact
+                ? 'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
+                : 'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
+            }
+          >
+            <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ATTACHMENT_ACCEPT}
+              className="sr-only"
+              data-testid="attachment-input"
+              disabled={uploading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void onPick(file);
+              }}
+            />
+          </label>
+        )}
       </div>
     </div>
   );
@@ -411,25 +416,27 @@ function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Mo
           <Paperclip className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           {title}
         </h2>
-        <label
-          aria-label={`${title} 올리기`}
-          title="파일 올리기"
-          className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover"
-        >
-          <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ATTACHMENT_ACCEPT}
-            className="sr-only"
-            data-testid="attachment-input"
-            disabled={uploading}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void onPick(file);
-            }}
-          />
-        </label>
+        {!viewModel.readOnly && (
+          <label
+            aria-label={`${title} 올리기`}
+            title="파일 올리기"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover"
+          >
+            <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ATTACHMENT_ACCEPT}
+              className="sr-only"
+              data-testid="attachment-input"
+              disabled={uploading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void onPick(file);
+              }}
+            />
+          </label>
+        )}
       </div>
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text">
@@ -500,21 +507,23 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                     className="h-4 w-4"
                   />
                 </button>
-                <button
-                  type="button"
-                  onClick={(event) => requestRemove(item, event.currentTarget)}
-                  disabled={busyId === item.attachment_id}
-                  aria-label="삭제"
-                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {!viewModel.readOnly && (
+                  <button
+                    type="button"
+                    onClick={(event) => requestRemove(item, event.currentTarget)}
+                    disabled={busyId === item.attachment_id}
+                    aria-label="삭제"
+                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </span>
             </li>
           ))}
         </ul>
       )}
-      <TripAttachmentDeleteDialog viewModel={viewModel} />
+      {!viewModel.readOnly && <TripAttachmentDeleteDialog viewModel={viewModel} />}
     </div>
   );
 }

@@ -23,7 +23,13 @@ export function TripTrash() {
   useEffect(() => {
     let cancelled = false;
     tripApi(apiClient)
-      .listPage({ bucket: 'all', trashed: true, limit: 20, cursor: cursor ?? undefined })
+      .listPage({
+        bucket: 'all',
+        scope: 'owned',
+        trashed: true,
+        limit: 20,
+        cursor: cursor ?? undefined,
+      })
       .then((page) => {
         if (!cancelled) setResult({ key, page });
       })

@@ -53,6 +53,7 @@ def test_oauth_return_to_accepts_column_sized_path() -> None:
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
+        ("/join/trip-1/example-invite?x=1#c", "/join/trip-1"),
         ("/shared/trip-1/share-secret", "/shared/trip-1"),
         ("/shared/trip-1/share-secret?x=1#c", "/shared/trip-1"),
         ("/shared/trip-1", "/shared/trip-1"),

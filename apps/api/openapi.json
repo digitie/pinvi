@@ -8149,6 +8149,16 @@
             "title": "Withdrawn Comments",
             "type": "integer"
           },
+          "withdrawn_join_invites": {
+            "default": 0,
+            "title": "Withdrawn Join Invites",
+            "type": "integer"
+          },
+          "withdrawn_join_requests": {
+            "default": 0,
+            "title": "Withdrawn Join Requests",
+            "type": "integer"
+          },
           "withdrawn_mcp_tokens": {
             "default": 0,
             "title": "Withdrawn Mcp Tokens",
@@ -14384,6 +14394,70 @@
         "title": "DsrRequestWithdrawRequest",
         "type": "object"
       },
+      "EmailInvitePreview": {
+        "properties": {
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "editor",
+              "co_owner"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "joined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "trip_id": {
+            "format": "uuid",
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip_id",
+          "title",
+          "start_date",
+          "end_date",
+          "role",
+          "status"
+        ],
+        "title": "EmailInvitePreview",
+        "type": "object"
+      },
       "EmailQueueEntry": {
         "properties": {
           "attempts": {
@@ -15447,6 +15521,18 @@
         "title": "Envelope[DsrRequestRecord]",
         "type": "object"
       },
+      "Envelope_EmailInvitePreview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EmailInvitePreview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[EmailInvitePreview]",
+        "type": "object"
+      },
       "Envelope_EmailQueueEntry_": {
         "properties": {
           "data": {
@@ -15577,6 +15663,42 @@
           "data"
         ],
         "title": "Envelope[GeoCandidateList]",
+        "type": "object"
+      },
+      "Envelope_JoinInviteCreated_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JoinInviteCreated"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[JoinInviteCreated]",
+        "type": "object"
+      },
+      "Envelope_JoinInvites_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JoinInvites"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[JoinInvites]",
+        "type": "object"
+      },
+      "Envelope_JoinPreview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JoinPreview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[JoinPreview]",
         "type": "object"
       },
       "Envelope_KorTravelMapCurationCollectionImportResponse_": {
@@ -19718,6 +19840,422 @@
           "license_url"
         ],
         "title": "IntroductionSupplement",
+        "type": "object"
+      },
+      "JoinDecision": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "decline"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "JoinDecision",
+        "type": "object"
+      },
+      "JoinInvite": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "email_bound": {
+            "title": "Email Bound",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "invite_id": {
+            "format": "uuid",
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "max_uses": {
+            "title": "Max Uses",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "single",
+              "group"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "editor"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "used_count": {
+            "title": "Used Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invite_id",
+          "role",
+          "mode",
+          "max_uses",
+          "used_count",
+          "expires_at",
+          "revoked_at",
+          "email_bound"
+        ],
+        "title": "JoinInvite",
+        "type": "object"
+      },
+      "JoinInviteCreated": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "email_bound": {
+            "title": "Email Bound",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "invite_id": {
+            "format": "uuid",
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "max_uses": {
+            "title": "Max Uses",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "single",
+              "group"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "editor"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "used_count": {
+            "title": "Used Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invite_id",
+          "role",
+          "mode",
+          "max_uses",
+          "used_count",
+          "expires_at",
+          "revoked_at",
+          "email_bound",
+          "url"
+        ],
+        "title": "JoinInviteCreated",
+        "type": "object"
+      },
+      "JoinInviteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "expires_in_days": {
+            "default": 7,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "max_uses": {
+            "default": 1,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Max Uses",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "single",
+            "enum": [
+              "single",
+              "group"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "role": {
+            "default": "viewer",
+            "enum": [
+              "viewer",
+              "editor"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "title": "JoinInviteInput",
+        "type": "object"
+      },
+      "JoinInvites": {
+        "properties": {
+          "invites": {
+            "items": {
+              "$ref": "#/components/schemas/JoinInvite"
+            },
+            "title": "Invites",
+            "type": "array"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/JoinRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invites",
+          "requests"
+        ],
+        "title": "JoinInvites",
+        "type": "object"
+      },
+      "JoinMutation": {
+        "properties": {
+          "expected_user_id": {
+            "format": "uuid",
+            "title": "Expected User Id",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expected_user_id"
+        ],
+        "title": "JoinMutation",
+        "type": "object"
+      },
+      "JoinPreview": {
+        "properties": {
+          "email_bound": {
+            "title": "Email Bound",
+            "type": "boolean"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "single",
+              "group"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "editor"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "pending",
+              "joined",
+              "owner",
+              "declined",
+              "wrong_account",
+              "full",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "trip_id": {
+            "format": "uuid",
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email_bound",
+          "trip_id",
+          "title",
+          "start_date",
+          "end_date",
+          "role",
+          "mode",
+          "status",
+          "expires_at"
+        ],
+        "title": "JoinPreview",
+        "type": "object"
+      },
+      "JoinRequest": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "invite_id": {
+            "format": "uuid",
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "nickname": {
+            "title": "Nickname",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "editor"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "invite_id",
+          "nickname",
+          "role",
+          "created_at"
+        ],
+        "title": "JoinRequest",
+        "type": "object"
+      },
+      "JoinToken": {
+        "properties": {
+          "token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "JoinToken",
         "type": "object"
       },
       "KorTravelMapCurationCollectionImportRequest": {
@@ -36632,6 +37170,24 @@
           "updated_at"
         ],
         "title": "TripCompanionResponse",
+        "type": "object"
+      },
+      "TripCompanionRoleUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "viewer",
+              "editor"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "TripCompanionRoleUpdate",
         "type": "object"
       },
       "TripCopyRequest": {
@@ -58584,6 +59140,21 @@
           },
           {
             "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "owned",
+              "enum": [
+                "all",
+                "owned",
+                "joined"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "trashed",
             "required": false,
             "schema": {
@@ -60268,6 +60839,402 @@
         ]
       }
     },
+    "/trips/{trip_id}/join": {
+      "post": {
+        "operationId": "accept_join_trips__trip_id__join_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinMutation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JoinPreview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Accept Join",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/join-decline": {
+      "post": {
+        "operationId": "decline_join_trips__trip_id__join_decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinMutation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Decline Join",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/join-invites": {
+      "get": {
+        "operationId": "list_join_invites_trips__trip_id__join_invites_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JoinInvites_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "List Join Invites",
+        "tags": [
+          "trips"
+        ]
+      },
+      "post": {
+        "operationId": "create_join_invite_trips__trip_id__join_invites_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinInviteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JoinInviteCreated_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Create Join Invite",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/join-invites/{invite_id}": {
+      "delete": {
+        "operationId": "revoke_join_invite_trips__trip_id__join_invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Revoke Join Invite",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/join-preview": {
+      "post": {
+        "operationId": "preview_join_trips__trip_id__join_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JoinPreview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Join",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/join-requests/{request_id}": {
+      "post": {
+        "operationId": "decide_join_request_trips__trip_id__join_requests__request_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Decide Join Request",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
     "/trips/{trip_id}/members": {
       "post": {
         "operationId": "invite_trip_member_trips__trip_id__members_post",
@@ -60329,6 +61296,50 @@
         ]
       }
     },
+    "/trips/{trip_id}/members/me": {
+      "delete": {
+        "operationId": "leave_trip_trips__trip_id__members_me_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Leave Trip",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
     "/trips/{trip_id}/members/{companion_id}": {
       "delete": {
         "operationId": "remove_trip_member_trips__trip_id__members__companion_id__delete",
@@ -60378,6 +61389,237 @@
           }
         ],
         "summary": "Remove Trip Member",
+        "tags": [
+          "trips"
+        ]
+      },
+      "patch": {
+        "operationId": "update_trip_member_role_trips__trip_id__members__companion_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "companion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Companion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripCompanionRoleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Update Trip Member Role",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/members/{companion_id}/accept": {
+      "post": {
+        "operationId": "accept_trip_member_trips__trip_id__members__companion_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "companion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Companion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Accept Trip Member",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/members/{companion_id}/preview": {
+      "get": {
+        "operationId": "preview_trip_member_invite_trips__trip_id__members__companion_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "companion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Companion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EmailInvitePreview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Preview Trip Member Invite",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/members/{companion_id}/reissue": {
+      "post": {
+        "operationId": "reissue_trip_member_invite_trips__trip_id__members__companion_id__reissue_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "companion_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Companion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Reissue Trip Member Invite",
         "tags": [
           "trips"
         ]

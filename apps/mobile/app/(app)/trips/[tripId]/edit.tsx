@@ -25,6 +25,8 @@ import {
   type TripDateRangeError,
   type TripEditForm,
 } from '@pinvi/domain';
+import { tripAccess } from '../../../../lib/invites';
+import { useAuth } from '../../../../lib/auth';
 import { api } from '../../../../lib/api';
 import { confirmDestructive, confirmReload } from '../../../../lib/confirm';
 import {
@@ -147,7 +149,9 @@ export default function TripEditScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
+  const { user } = useAuth();
   const tripQuery = useQuery({
+    staleTime: 0,
     queryKey: queryKeys.trips.detail(tripId),
     queryFn: () => api.trips.get(tripId),
     enabled: Boolean(tripId),
@@ -240,7 +244,7 @@ export default function TripEditScreen() {
       </Screen>
     );
   }
-  if (!tripQuery.data || !info.form) {
+  if (!tripQuery.data || !info.form || (tripQuery.isFetching && !tripQuery.isFetchedAfterMount)) {
     return (
       <Screen scroll={false}>
         <Loading />
@@ -248,6 +252,14 @@ export default function TripEditScreen() {
     );
   }
 
+  const { owner, editable } = tripAccess(tripQuery.data, user?.user_id);
+  if (!editable) {
+    return (
+      <Screen>
+        <Muted>여행을 편집할 권한이 없습니다.</Muted>
+      </Screen>
+    );
+  }
   const { days } = tripQuery.data;
   const poiById = new Map<string, TripViewPoi>();
   for (const day of days) {
@@ -376,15 +388,17 @@ export default function TripEditScreen() {
           onPress={() => addDayMutation.mutate(nextDayIndex)}
         />
 
-        <View className="mt-4 gap-2 border-t border-hairline-soft pt-4">
-          <Subheading>위험 구역</Subheading>
-          <Button
-            label="여행 삭제"
-            variant="danger"
-            loading={deleteTripMutation.isPending}
-            onPress={onDeleteTrip}
-          />
-        </View>
+        {owner ? (
+          <View className="mt-4 gap-2 border-t border-hairline-soft pt-4">
+            <Subheading>위험 구역</Subheading>
+            <Button
+              label="여행 삭제"
+              variant="danger"
+              loading={deleteTripMutation.isPending}
+              onPress={onDeleteTrip}
+            />
+          </View>
+        ) : null}
       </View>
     </Screen>
   );

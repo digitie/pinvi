@@ -530,7 +530,9 @@ def rate_limit_policies() -> list[RateLimitPolicy]:
 
 def _policy_for_request(path: str) -> RateLimitPolicy:
     normalized_path = _normalize_path(path)
-    if normalized_path.startswith("/public/"):
+    if normalized_path.startswith("/public/") or re.fullmatch(
+        r"/trips/[^/]+/join-preview", normalized_path
+    ):
         return rate_limit_policy_for_name("public")
     if normalized_path in AUTH_LOW_PATHS:
         return rate_limit_policy_for_name("auth_low")

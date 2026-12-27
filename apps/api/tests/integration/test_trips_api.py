@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
@@ -1409,3 +1410,379 @@ async def test_trip_patch_dates_merge_existing_and_accept_same_day(
         cookies=cookies,
     )
     assert stale.status_code == 409, stale.text
+
+
+async def test_pending_email_requires_verified_match_and_accepts_once(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    from app.models.user import User
+
+    owner = auth_cookies(verified_user[0])
+    created = await client.post("/trips", json={"title": "가입 전 초대"}, cookies=owner)
+    path = "/trips/" + created.json()["data"]["trip_id"]
+    email = "invitee@example.com"
+    invite = await client.post(
+        f"{path}/members", json={"email": email.upper(), "role": "viewer"}, cookies=owner
+    )
+    pending = invite.json()["data"]
+    assert pending["user_id"] is pending["joined_at"] is None
+    member = f"{path}/members/{pending['companion_id']}"
+    accept = member + "/accept"
+    assert (await client.post(accept)).status_code == 401
+    other = auth_cookies(await _create_verified_user(session_factory, "other@example.com"))
+    assert (await client.post(accept, cookies=other)).status_code == 403
+    async with session_factory() as db:
+        user = User(email=email, status="active")
+        db.add(user)
+        await db.commit()
+        guest = auth_cookies(str(user.user_id))
+        assert (await client.post(accept, cookies=guest)).status_code == 403
+        user.email_verified_at = datetime.now(UTC)
+        await db.commit()
+
+    assert (await client.get(path, cookies=guest)).status_code == 403
+    results = await asyncio.gather(
+        client.post(accept, cookies=guest), client.post(accept, cookies=guest)
+    )
+    assert [r.status_code for r in results] == [204, 204]
+    detail = (await client.get(path, cookies=owner)).json()["data"]
+    [joined] = detail["companions"]
+    assert joined["companion_id"] == pending["companion_id"]
+    assert joined["user_id"] == str(user.user_id)
+    assert joined["joined_at"] and joined["role"] == "viewer"
+    assert (await client.delete(member, cookies=owner)).status_code == 204
+    assert (await client.post(accept, cookies=guest)).status_code == 404
+    assert (await client.get(path, cookies=guest)).status_code == 403
+
+
+async def test_unverified_existing_account_and_cancelled_invite(
+    client, auth_cookies, session_factory
+) -> None:
+    from app.models.user import User
+
+    owner_email = "owner@example.com"
+    owner = auth_cookies(await _create_verified_user(session_factory, owner_email))
+    email = "unverified@example.com"
+    async with session_factory() as db:
+        user = User(email=email, status="pending_verification")
+        db.add(user)
+        await db.commit()
+    guest = auth_cookies(str(user.user_id))
+    # 두 번째 자기 초대가 실패하면 첫 번째 대기 초대와 여행 생성도 함께 취소한다.
+    payload = {"title": "초대 취소", "companions": [{"email": email}, {"email": owner_email}]}
+    assert (await client.post("/trips", json=payload, cookies=owner)).status_code == 409
+    assert (await client.get("/trips", cookies=owner)).json()["data"] == []
+    created = await client.post("/trips", json={"title": "초대 취소"}, cookies=owner)
+    path = "/trips/" + created.json()["data"]["trip_id"]
+    invite = await client.post(f"{path}/members", json={"email": email}, cookies=owner)
+    pending = invite.json()["data"]
+    assert pending["user_id"] is pending["joined_at"] is None
+    assert (await client.get(path, cookies=guest)).status_code == 403
+    member = f"{path}/members/{pending['companion_id']}"
+    assert (await client.delete(member, cookies=owner)).status_code == 204
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 404
+
+
+async def test_member_scope_role_change_and_leave(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    owner = auth_cookies(verified_user[0])
+    email = "member@example.com"
+    guest = auth_cookies(await _create_verified_user(session_factory, email))
+    mine = await client.post("/trips", json={"title": "내 여행"}, cookies=guest)
+    mine_id = mine.json()["data"]["trip_id"]
+    created = await client.post("/trips", json={"title": "함께 여행"}, cookies=owner)
+    trip_id = created.json()["data"]["trip_id"]
+    path = f"/trips/{trip_id}"
+    invite = await client.post(
+        f"{path}/members", json={"email": email, "role": "viewer"}, cookies=owner
+    )
+    member = f"{path}/members/{invite.json()['data']['companion_id']}"
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 204
+    for params, ids in (
+        ({}, {mine_id}),
+        ({"scope": "owned"}, {mine_id}),
+        ({"scope": "joined"}, {trip_id}),
+        ({"scope": "all"}, {mine_id, trip_id}),
+        ({"scope": "all", "q": "함께"}, {trip_id}),
+    ):
+        response = await client.get("/trips", params=params, cookies=guest)
+        assert {row["trip_id"] for row in response.json()["data"]} == ids
+    assert (await client.delete(path + "/members/me", cookies=owner)).status_code == 403
+    assert (await client.delete(member, cookies=guest)).status_code == 403
+    assert (await client.patch(member, json={"role": "editor"}, cookies=guest)).status_code == 403
+    assert (await client.patch(member, json={"role": "co_owner"}, cookies=owner)).status_code == 422
+    assert (await client.patch(member, json={"role": "editor"}, cookies=owner)).status_code == 204
+    assert (
+        await client.post(path + "/days", json={"day_index": 1}, cookies=guest)
+    ).status_code == 201
+    assert (await client.patch(member, json={"role": "viewer"}, cookies=owner)).status_code == 204
+    assert (
+        await client.post(path + "/days", json={"day_index": 2}, cookies=guest)
+    ).status_code == 403
+    assert (await client.delete(path + "/members/me", cookies=guest)).status_code == 204
+    assert (await client.get(path, cookies=guest)).status_code == 403
+    assert (await client.get("/trips?scope=joined", cookies=guest)).json()["data"] == []
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 404
+
+
+async def test_trashed_trip_excludes_members_and_pending_acceptance(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    owner = auth_cookies(verified_user[0])
+    guest = auth_cookies(await _create_verified_user(session_factory, "joined@example.com"))
+    created = await client.post("/trips", json={"title": "휴지통 여행"}, cookies=owner)
+    path = "/trips/" + created.json()["data"]["trip_id"]
+    for email in ("joined@example.com", "waiting@example.com"):
+        response = await client.post(f"{path}/members", json={"email": email}, cookies=owner)
+        assert response.status_code == 201
+    pending = response.json()["data"]["companion_id"]
+    waiting = auth_cookies(await _create_verified_user(session_factory, "waiting@example.com"))
+    assert (
+        await client.request("DELETE", path, json={"mode": "soft_delete"}, cookies=owner)
+    ).status_code == 204
+    assert (
+        await client.post(f"{path}/members/{pending}/accept", cookies=waiting)
+    ).status_code == 404
+    for params in ("scope=joined", "scope=all&trashed=true", "scope=joined&trashed=true"):
+        assert (await client.get(f"/trips?{params}", cookies=guest)).json()["data"] == []
+    assert (
+        len((await client.get("/trips?trashed=true&scope=all", cookies=owner)).json()["data"]) == 1
+    )
+
+
+async def test_pending_email_does_not_upgrade_or_duplicate_existing_link_member(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    from app.models.companion import TripCompanion
+
+    owner = auth_cookies(verified_user[0])
+    email = "linked@example.com"
+    created = await client.post("/trips", json={"title": "중복 초대"}, cookies=owner)
+    trip_id = created.json()["data"]["trip_id"]
+    path = f"/trips/{trip_id}"
+    invite = await client.post(
+        path + "/members", json={"email": email, "role": "co_owner"}, cookies=owner
+    )
+    accept = f"{path}/members/{invite.json()['data']['companion_id']}/accept"
+    user_id = await _create_verified_user(session_factory, email)
+    guest = auth_cookies(user_id)
+    # 과거 초대와 별도 가입 행이 공존하는 경우를 재현한다.
+    async with session_factory() as db:
+        now = datetime.now(UTC)
+        linked = TripCompanion(
+            trip_id=uuid.UUID(trip_id),
+            user_id=uuid.UUID(user_id),
+            role="viewer",
+            joined_by_link=True,
+            invited_at=now,
+            joined_at=now,
+        )
+        db.add(linked)
+        await db.commit()
+    preview = await client.get(accept.removesuffix("/accept") + "/preview", cookies=guest)
+    assert preview.json()["data"]["status"] == "joined"
+    assert preview.json()["data"]["role"] == "viewer"
+    assert (await client.post(accept, cookies=guest)).status_code == 204
+    [member] = (await client.get(path, cookies=owner)).json()["data"]["companions"]
+    assert member["companion_id"] == str(linked.companion_id)
+    assert member["role"] == "viewer"
+    target = f"{path}/members/{member['companion_id']}"
+    assert (await client.patch(target, json={"role": "editor"}, cookies=owner)).status_code == 204
+    async with session_factory() as db:
+        row = await db.get(TripCompanion, linked.companion_id)
+        assert row.joined_by_link and row.role == "editor"
+    assert (await client.delete(target, cookies=owner)).status_code == 204
+    assert (await client.post(accept, cookies=guest)).status_code == 404
+
+
+async def test_reissue_pending_email_invite_rotates_once_without_auto_join(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    from sqlalchemy import select
+
+    from app.models.email_queue import EmailQueue
+
+    owner = auth_cookies(verified_user[0])
+    email = "reissue@example.com"
+    created = await client.post("/trips", json={"title": "재발급"}, cookies=owner)
+    path = "/trips/" + created.json()["data"]["trip_id"]
+    result = await client.post(
+        path + "/members",
+        json={"email": email, "role": "viewer", "display_name": "동행"},
+        cookies=owner,
+    )
+    old = result.json()["data"]["companion_id"]
+    guest = auth_cookies(await _create_verified_user(session_factory, email))
+    reissue = f"{path}/members/{old}/reissue"
+    assert (await client.post(reissue, cookies=guest)).status_code == 403
+    results = await asyncio.gather(
+        client.post(reissue, cookies=owner), client.post(reissue, cookies=owner)
+    )
+    assert sorted(r.status_code for r in results) == [204, 404]
+    [new] = (await client.get(path, cookies=owner)).json()["data"]["companions"]
+    assert new["companion_id"] != old
+    assert new["user_id"] is new["joined_at"] is None
+    assert new["invited_nickname"] == "동행" and new["role"] == "viewer"
+    assert new["invited_email"] == email
+    async with session_factory() as db:
+        queued = await db.scalars(select(EmailQueue).where(EmailQueue.template == "trip_invite"))
+        assert {(r.payload["companion_id"], r.status) for r in queued} == {
+            (old, "suppressed"),
+            (new["companion_id"], "pending"),
+        }
+    assert (await client.post(f"{path}/members/{old}/accept", cookies=guest)).status_code == 404
+    member = f"{path}/members/{new['companion_id']}"
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 204
+    assert (await client.post(member + "/reissue", cookies=owner)).status_code == 409
+
+
+async def _wait_for_trip_lock(db) -> None:
+    from sqlalchemy import text
+
+    # 다른 세션이 실제로 이 트랜잭션의 잠금을 기다리는 시점까지 동기화한다.
+    blocked = text(
+        "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted "
+        "AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+    )
+    async with asyncio.timeout(5):
+        while not await db.scalar(blocked):  # noqa: ASYNC110 - PostgreSQL 잠금 대기는 이벤트가 없다.
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize("remove", [False, True])
+async def test_waiting_edit_rechecks_membership_after_role_change(
+    client, verified_user, auth_cookies, session_factory, remove
+) -> None:
+    from app.models.companion import TripCompanion
+    from app.models.trip import Trip
+
+    owner = auth_cookies(verified_user[0])
+    email = "writer@example.com"
+    guest = auth_cookies(await _create_verified_user(session_factory, email))
+    created = await client.post("/trips", json={"title": "편집 전"}, cookies=owner)
+    trip_id = uuid.UUID(created.json()["data"]["trip_id"])
+    path = f"/trips/{trip_id}"
+    invite = await client.post(
+        path + "/members", json={"email": email, "role": "editor"}, cookies=owner
+    )
+    member_id = uuid.UUID(invite.json()["data"]["companion_id"])
+    async with asyncio.TaskGroup() as group, session_factory() as db:
+        await db.get(Trip, trip_id, with_for_update=True)
+        member = await db.get(TripCompanion, member_id)
+        if remove:
+            await db.delete(member)
+        else:
+            member.role = "viewer"
+        await db.flush()
+        edit = group.create_task(
+            client.patch(path, json={"title": "편집 후"}, headers={"If-Match": "1"}, cookies=guest)
+        )
+        await _wait_for_trip_lock(db)
+        await db.commit()
+    assert edit.result().status_code == 403
+    assert (await client.get(path, cookies=owner)).json()["data"]["trip"]["title"] == "편집 전"
+
+
+async def test_reissue_mail_queue_failure_keeps_previous_invite(
+    client, verified_user, auth_cookies, session_factory, monkeypatch
+) -> None:
+    from sqlalchemy import select
+
+    from app.models.email_queue import EmailQueue
+    from app.services import trip
+
+    owner = auth_cookies(verified_user[0])
+    created = await client.post("/trips", json={"title": "재발급 취소"}, cookies=owner)
+    trip_id = uuid.UUID(created.json()["data"]["trip_id"])
+    path = f"/trips/{trip_id}"
+    result = await client.post(
+        path + "/members", json={"email": "retry@example.com"}, cookies=owner
+    )
+    old = result.json()["data"]["companion_id"]
+
+    async def fail_enqueue(db, **kwargs):
+        await db.flush()
+        raise RuntimeError("대기열 오류")
+
+    monkeypatch.setattr(trip, "enqueue_trip_invite_email", fail_enqueue)
+    with pytest.raises(RuntimeError, match="대기열 오류"):
+        async with session_factory() as db:
+            await trip.reissue_email_invite(
+                db,
+                trip_id=trip_id,
+                companion_id=uuid.UUID(old),
+                actor_id=uuid.UUID(verified_user[0]),
+            )
+    [member] = (await client.get(path, cookies=owner)).json()["data"]["companions"]
+    assert member["companion_id"] == old
+    async with session_factory() as db:
+        [mail] = (
+            await db.scalars(select(EmailQueue).where(EmailQueue.template == "trip_invite"))
+        ).all()
+        assert mail.status == "pending" and mail.payload["companion_id"] == old
+
+
+async def test_email_preview_requires_verified_match_and_does_not_accept(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    from app.models.user import User
+
+    owner = auth_cookies(verified_user[0])
+    email = "preview@example.com"
+    trip = {"title": "동행 미리보기", "start_date": "2027-01-01", "end_date": "2027-01-03"}
+    created = await client.post("/trips", json=trip, cookies=owner)
+    trip_id = created.json()["data"]["trip_id"]
+    path = f"/trips/{trip_id}"
+    invited = await client.post(
+        path + "/members", json={"email": email.upper(), "role": "co_owner"}, cookies=owner
+    )
+    member = f"{path}/members/{invited.json()['data']['companion_id']}"
+    url = member + "/preview"
+    assert (await client.get(url)).status_code == 401
+    other = auth_cookies(await _create_verified_user(session_factory, "other@example.com"))
+    denied = await client.get(url, cookies=other)
+    assert denied.status_code == 403 and trip["title"] not in denied.text
+    async with session_factory() as db:
+        user = User(email=email, status="active")
+        db.add(user)
+        await db.commit()
+        guest = auth_cookies(str(user.user_id))
+        assert (await client.get(url, cookies=guest)).status_code == 403
+        user.email_verified_at = datetime.now(UTC)
+        await db.commit()
+
+    expected = {**trip, "trip_id": trip_id, "role": "co_owner", "status": "available"}
+    for _ in range(2):
+        preview = await client.get(url, cookies=guest)
+        assert preview.status_code == 200, preview.text
+        assert preview.headers["cache-control"] == "no-store"
+        assert preview.json()["data"] == expected
+    assert (await client.get(path, cookies=guest)).status_code == 403
+    assert (await client.post(member + "/accept", cookies=other)).status_code == 403
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 204
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 204
+    joined = await client.get(url, cookies=guest)
+    assert joined.json()["data"] == {**expected, "status": "joined"}
+    assert (await client.delete(member, cookies=owner)).status_code == 204
+    assert (await client.get(url, cookies=guest)).status_code == 404
+
+
+async def test_email_preview_for_existing_user_and_deleted_trip(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    owner = auth_cookies(verified_user[0])
+    email = "joined-preview@example.com"
+    guest = auth_cookies(await _create_verified_user(session_factory, email))
+    created = await client.post("/trips", json={"title": "날짜 미정"}, cookies=owner)
+    path = "/trips/" + created.json()["data"]["trip_id"]
+    invited = await client.post(path + "/members", json={"email": email}, cookies=owner)
+    member = f"{path}/members/{invited.json()['data']['companion_id']}"
+    url = member + "/preview"
+    data = (await client.get(url, cookies=guest)).json()["data"]
+    assert data["start_date"] is data["end_date"] is None
+    assert data["status"] == "joined" and data["role"] == "editor"
+    assert (await client.post(member + "/accept", cookies=guest)).status_code == 204
+    deleted = await client.request("DELETE", path, json={"mode": "soft_delete"}, cookies=owner)
+    assert deleted.status_code == 204
+    assert (await client.get(url, cookies=guest)).status_code == 404

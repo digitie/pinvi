@@ -3,7 +3,9 @@
 import { publicErrorText } from '@/lib/errorText';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { ButtonLink } from '@/components/ui/Button';
-import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
+import { takeSignupJoin } from '@/lib/joinReturn';
+import { AuthUserSchema, VerifyEmailRequestSchema } from '@pinvi/schemas';
+import { ApiClient, ApiError } from '@pinvi/api-client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
@@ -39,6 +41,7 @@ function VerifyEmailContent() {
   const [status, setStatus] = useState<'pending' | 'success' | 'error'>(
     token ? 'pending' : 'error',
   );
+  const [join, setJoin] = useState('');
   const [error, setError] = useState<string | null>(token ? null : '인증 토큰이 없습니다.');
 
   useEffect(() => {
@@ -49,10 +52,18 @@ function VerifyEmailContent() {
     let active = true;
     void (async () => {
       try {
-        await authApi(apiClient).verifyEmail({ token });
+        // 개발 모드에서 첫 effect가 즉시 해제되면 일회용 인증을 중복 요청하지 않는다.
+        await Promise.resolve();
         if (!active) return;
+        // 웹 인증은 세션 쿠키와 함께 AuthUser를 직접 반환한다.
+        const user = await apiClient.request('/auth/verify-email', {
+          method: 'POST',
+          body: JSON.stringify(VerifyEmailRequestSchema.parse({ token })),
+          schema: AuthUserSchema,
+        });
+        if (!active) return;
+        setJoin(takeSignupJoin(user.user_id));
         setStatus('success');
-        // 인증 완료 3초 후 홈으로(로그인은 별도) — 안내 문구와 동일.
       } catch (err) {
         if (!active) return;
         setStatus('error');
@@ -74,9 +85,9 @@ function VerifyEmailContent() {
 
   useEffect(() => {
     if (status !== 'success') return;
-    const timer = setTimeout(() => router.push('/'), 3000);
+    const timer = setTimeout(() => router.replace(join || '/'), 3000);
     return () => clearTimeout(timer);
-  }, [status, router]);
+  }, [status, router, join]);
 
   return (
     <div className="space-y-6">
@@ -89,7 +100,8 @@ function VerifyEmailContent() {
       )}
       {status === 'success' && (
         <p className="text-base text-ink" role="status" data-testid="verify-success">
-          인증이 완료되었습니다. 잠시 후 메인으로 이동합니다.
+          인증이 완료되었습니다.{' '}
+          {join ? '잠시 후 동행 초대로 돌아갑니다.' : '잠시 후 메인으로 이동합니다.'}
         </p>
       )}
       {status === 'error' && (

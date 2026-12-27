@@ -102,6 +102,7 @@ describe('되돌릴 수 없는 일은 묻고 한다', () => {
     trip.removeMember.mockRejectedValue(new Error('x'));
     render(
       <TripCompanions
+        isOwner
         tripId={tripId}
         companions={[
           {
@@ -121,7 +122,7 @@ describe('되돌릴 수 없는 일은 묻고 한다', () => {
       />,
     );
     await expectAsked(
-      () => screen.getByRole('button', { name: '동반자 제거' }),
+      () => screen.getByRole('button', { name: '초대 취소' }),
       'companion-remove',
       trip.removeMember,
     );

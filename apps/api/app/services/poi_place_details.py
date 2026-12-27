@@ -19,6 +19,7 @@ Places 호환 `FeatureOpeningHours` — `weekday_text`/`periods`/`special_days`)
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -38,12 +39,14 @@ from app.services.forest_places import read_feature
 from app.services.opening_hours import DISPLAY_ORDER as _DISPLAY_ORDER
 from app.services.opening_hours import WEEKDAYS as _WEEKDAYS
 from app.services.opening_hours import hours_from_structured as _hours_from_structured
+from app.services.poi import get_poi
 from app.services.source_introduction import (
     guide_text,
     strip_temporarily_closed,
     visitor_info_of,
     visitor_info_source,
 )
+from app.services.trip import get_trip_for_user_write
 
 MAP_SOURCE = "kor_travel_map"
 REFRESH_INTERVAL = timedelta(seconds=60)
@@ -258,6 +261,7 @@ async def refresh_place_details(
     db: AsyncSession,
     *,
     poi: TripDayPoi,
+    actor_id: uuid.UUID,
     map_client: KorTravelMapClient | None,
     forest: DirectPlaces | None = None,
     now: datetime | None = None,
@@ -273,6 +277,9 @@ async def refresh_place_details(
             )
     await release_read_connection(db)
     extracted = await _fetch(poi, map_client, forest, now=moment)
+    # 외부 조회 중에는 연결을 반납하므로 편집 권한과 장소 소속을 저장 직전에 다시 확인한다.
+    await get_trip_for_user_write(db, trip_id=poi.trip_id, user_id=actor_id)
+    await get_poi(db, attachment_id=poi.attachment_id, trip_id=poi.trip_id)
     values = _values(extracted, moment)
     await db.execute(
         pg_insert(TripPoiPlaceDetail)

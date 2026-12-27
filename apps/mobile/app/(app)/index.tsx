@@ -1,7 +1,9 @@
 import { Pressable, View } from 'react-native';
-import { useRouter, type Href } from 'expo-router';
+import { Redirect, useRouter, type Href } from 'expo-router';
 import { useAuth } from '../../lib/auth';
-import { Body, Heading, Muted, Screen, Subheading } from '../../components/ui';
+import { invitePath } from '../../lib/invites';
+import { tripScopes } from '../../lib/tripScope';
+import { Body, Button, Heading, Muted, Screen, Subheading } from '../../components/ui';
 
 /**
  * 홈(`/`) — 인증 후 진입점. 주요 화면으로의 네비게이션 타일.
@@ -9,7 +11,6 @@ import { Body, Heading, Muted, Screen, Subheading } from '../../components/ui';
  * 네이티브는 RN, 웹은 SSR 로딩을 분리한 web 어댑터로 연결한다.
  */
 const TILES: { href: Href; title: string; description: string }[] = [
-  { href: '/trips', title: '내 여행', description: '여행 계획을 보고 편집' },
   { href: '/notice-plans', title: '추천 여행', description: '큐레이션 일정 둘러보기' },
   { href: '/map', title: '지도', description: '주변 장소 탐색' },
   { href: '/settings', title: '설정', description: '알림·동의·토큰' },
@@ -18,7 +19,8 @@ const TILES: { href: Href; title: string; description: string }[] = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, offline } = useAuth();
+  const { user, offline, pendingInvite } = useAuth();
+  if (pendingInvite) return <Redirect href={invitePath(pendingInvite)} />;
 
   return (
     <Screen>
@@ -30,6 +32,17 @@ export default function HomeScreen() {
         </View>
 
         <View className="gap-3">
+          <Subheading>내 여행</Subheading>
+          <View className="flex-row flex-wrap gap-2">
+            {tripScopes.map(({ value, label }) => (
+              <Button
+                key={value}
+                label={label}
+                variant={value === 'all' ? 'primary' : 'secondary'}
+                onPress={() => router.push({ pathname: '/trips', params: { scope: value } })}
+              />
+            ))}
+          </View>
           {TILES.map((tile) => (
             <Pressable
               key={String(tile.href)}

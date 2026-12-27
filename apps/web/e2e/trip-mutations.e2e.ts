@@ -1,3 +1,4 @@
+import { mockTripDetailUser } from './tripUser';
 import { expect, test } from './fixtures';
 import { mockVisitCards, clickDayDelete, clickDayRename, choosePoiMenu } from './tripUi';
 
@@ -106,13 +107,7 @@ function companion() {
 
 async function commonRoutes(page: import('@playwright/test').Page) {
   await mockVisitCards(page);
-  await page.route(/.*\/auth\/me$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: { user_id: userId } }),
-    });
-  });
+  await mockTripDetailUser(page, userId);
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });
@@ -123,7 +118,7 @@ async function commonRoutes(page: import('@playwright/test').Page) {
   });
 }
 
-test('동반자를 초대하면 목록에 나타난다', async ({ page }) => {
+test('동반자를 초대하고 대기 중인 메일을 재발급한다', async ({ page }) => {
   let invited = false;
   await commonRoutes(page);
 
@@ -160,6 +155,15 @@ test('동반자를 초대하면 목록에 나타난다', async ({ page }) => {
   await page.getByRole('button', { name: '초대' }).click();
 
   await expect(page.getByTestId('companion-list')).toContainText('friend@example.com');
+  let reissued = 0;
+  await page.route(`**/trips/${tripId}/members/${companionId}/reissue`, async (route, request) => {
+    expect(request.method()).toBe('POST');
+    reissued++;
+    await route.fulfill({ status: 204 });
+  });
+  await page.getByRole('button', { name: '초대 메일 재발급' }).click();
+  await expect(page.getByText(/초대 메일을 재발급했습니다/)).toBeVisible();
+  expect(reissued).toBe(1);
 });
 
 test('POI를 삭제하면 장소 목록에서 제거된다', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
 import {
@@ -237,7 +238,7 @@ async function mockRoutes(page: Page) {
     route.fulfill({ contentType: 'image/png', body: PNG }),
   );
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
-  await json(page, /.*\/auth\/me$/, () => ({ user_id: userId }));
+  await mockTripUser(page, userId);
   await json(page, /.*\/trips\/[0-9a-f-]{36}\/comments(\?.*)?$/, () => []);
   await json(page, /.*\/features\/[^/]+\/weather(\?.*)?$/, (url) =>
     featureWeather(featureIdOf(url)),

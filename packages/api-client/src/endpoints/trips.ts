@@ -1,3 +1,4 @@
+import { tripInvites } from './tripInvites';
 import {
   DownloadUrlResponseSchema,
   AttachmentLibraryPageSchema,
@@ -47,6 +48,7 @@ export type TripBucket = 'future' | 'past' | 'all';
 export type TripListSort = '-updated_at' | 'start_date' | '-start_date' | 'title';
 
 export interface TripListParams {
+  scope?: 'all' | 'owned' | 'joined';
   bucket?: TripBucket;
   trashed?: boolean;
   q?: string;
@@ -68,6 +70,7 @@ export interface TripListPage {
 function buildTripListPath(params: TripListParams): string {
   const qs = new URLSearchParams();
   if (params.trashed) qs.set('trashed', 'true');
+  if (params.scope && !params.trashed) qs.set('scope', params.scope);
   if (params.bucket) {
     qs.set('bucket', params.bucket);
   }
@@ -100,6 +103,7 @@ function buildTripListPath(params: TripListParams): string {
 
 /** `docs/api/trips.md` 사용자 Trip API. */
 export const tripApi = (client: ApiClient) => ({
+  ...tripInvites(client),
   list: (params: TripListParams = {}) =>
     client.request(buildTripListPath(params), {
       method: 'GET',
