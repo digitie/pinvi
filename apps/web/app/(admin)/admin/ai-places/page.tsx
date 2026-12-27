@@ -1,5 +1,6 @@
 'use client';
 
+import { BookOpen } from 'lucide-react';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -150,12 +151,14 @@ function Fact({ value, sources, day }: { value: unknown; sources: unknown; day: 
           /^https:\/\//i.test(source.url) && (
             <a
               key={source.id}
-              className="block underline"
+              className="inline-grid size-11 place-items-center rounded-md text-primary"
+              title={source.title}
+              aria-label={'근거 · ' + source.title}
               href={source.url}
               target="_blank"
               rel="noopener noreferrer"
             >
-              근거 · {source.title} ↗
+              <BookOpen size={18} aria-hidden="true" />
             </a>
           ),
       )}

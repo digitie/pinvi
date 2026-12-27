@@ -27,7 +27,12 @@ vi.mock('react-native-safe-area-context', async () => {
 vi.mock('lucide-react-native', async () => {
   const { createElement } = await import('react');
   const { MARKER_ICON_GLYPHS, WEATHER_GLYPH_NAMES } = await import('@pinvi/domain');
-  const names = new Set<string>([...Object.values(MARKER_ICON_GLYPHS), ...WEATHER_GLYPH_NAMES]);
+  const names = new Set<string>([
+    ...Object.values(MARKER_ICON_GLYPHS),
+    ...WEATHER_GLYPH_NAMES,
+    'BookOpen',
+    'Flag',
+  ]);
   return Object.fromEntries(
     [...names].map((name) => [
       name,

@@ -30,6 +30,8 @@ it('unwraps reads and refreshes, polls only GET and preserves published content'
   expect(screen.queryByText('AI 추가 정보')).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(screen.getByText('0원')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '출처 보기' }));
   expect(screen.getByRole('link').getAttribute('href')).toBe('https://example.org/');
   fireEvent.click(screen.getByText('장소 정보 업데이트'));
   await act(() => vi.advanceTimersByTimeAsync(0));
@@ -97,6 +99,7 @@ it('uses field-specific dates in Korea and resolves managed media against the AP
     ),
   );
   render(<AiPlaceInfo {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '정보 오류 신고' }));
   expect(await screen.findByText('메뉴 · 2026-08-12 확인')).toBeTruthy();
   expect(screen.getByText('사진 · 2026-10-01 확인')).toBeTruthy();
   const img = screen.getByRole('img', { name: '다기' }) as HTMLImageElement;
@@ -130,6 +133,7 @@ it('suppresses exhibition details only during an inclusive full closure', async 
   view.rerender(<AiPlaceInfo {...props} date="2026-12-28" />);
   expect(screen.getByText('별관 공사')).toBeTruthy();
   expect(screen.getByText('전시·행사 전체 보기')).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: '정보 오류 신고' }));
   expect(screen.getByText('전시·행사 · 2026-12-20 확인')).toBeTruthy();
 });
 
@@ -154,6 +158,7 @@ it('allows a viewer to report each field using the unchanged publication timesta
   vi.stubGlobal('fetch', fetcher);
   render(<AiPlaceInfo {...props} canRefresh={false} />);
   await screen.findByText('차');
+  fireEvent.click(await screen.findByRole('button', { name: '정보 오류 신고' }));
   const fields = {
     homepage: '홈페이지',
     menus: '메뉴',
@@ -188,6 +193,7 @@ it('retries an exhibition report only on another click and validates the envelop
     .mockResolvedValueOnce(Response.json({ data: { reported: true } }));
   vi.stubGlobal('fetch', fetcher);
   render(<AiPlaceInfo {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '정보 오류 신고' }));
   const button = await screen.findByRole('button', { name: '전시·행사 오류 신고' });
   fireEvent.click(button);
   await screen.findByText(/신고하지 못했습니다/);
@@ -235,6 +241,8 @@ it('신뢰도 1점도 메뉴와 근거를 바로 표시한다', async () => {
   render(<AiPlaceInfo {...props} />);
   expect(await screen.findByText('AI 신뢰도 1/5')).toBeTruthy();
   expect(screen.getByText('0원')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '출처 보기' }));
   expect(screen.getByRole('link').getAttribute('href')).toBe('https://example.org/');
 });
 
@@ -245,4 +253,26 @@ it('주차와 입장 마감은 운영시간과 별도로 표시한다', async ()
   expect(await screen.findByText(/북문 주차장 2시간 무료/)).toBeTruthy();
   expect(screen.getByText(/17:00/)).toBeTruthy();
   expect(screen.getByText('AI 신뢰도 5/5')).toBeTruthy();
+});
+
+it('여러 항목이 같은 출처를 가리키면 원문을 한 번만 표시한다', async () => {
+  const data = {
+    ...cafe,
+    visit: { last_entry: '17시', source_ids: ['t', 'u'] },
+    sources: [
+      ...cafe.sources,
+      { ...cafe.sources[0], id: 't' },
+      { id: 'u', url: 'javascript:alert(1)', title: '위험' },
+    ],
+  };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(data)));
+  render(<AiPlaceInfo {...props} />);
+  const toggle = await screen.findByRole('button', { name: '출처 보기' });
+  expect(screen.queryByText(/매장/)).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(screen.getByText('방문 정보 · 메뉴')).toBeTruthy();
+  expect(screen.queryByText(/위험/)).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.queryByRole('link')).toBeNull();
 });
