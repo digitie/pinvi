@@ -654,7 +654,6 @@ function PlaceInfoContent({
           />
           {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
         </div>
-        <IntroductionSections card={card} details={details} />
         <AiPlaceInfo
           key={tripId}
           tripId={tripId}
@@ -664,6 +663,7 @@ function PlaceInfoContent({
           details={details}
           userUrl={poi.user_url}
         />
+        <IntroductionSections card={card} details={details} />
         <WeatherSection
           target={{ tripId, poiId: poi.poi_id }}
           weather={weather}

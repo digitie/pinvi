@@ -55,7 +55,9 @@ def _place() -> PlaceAI:
         ("01040202", "gallery"),
         ("01040301", None),
         ("02019999", None),
-        ("01040000", None),
+        ("01040000", "infer"),
+        ("01000000", "infer"),
+        ("02000000", "infer"),
     ],
 )
 def test_catalogue(code: str, category: str | None) -> None:
@@ -232,3 +234,14 @@ async def test_schedule_public_view_and_merge():
     ) == {"visit"}
     extra = _data(visit=dict(parking="주차", source_ids=["s"]))
     assert ai._merge(p.data, extra, ["visit"], AT)["visit"]["opening_hours"] == schedule
+
+
+def test_search_failure_codes_do_not_copy_provider_content() -> None:
+    from json import JSONDecodeError
+
+    assert ai._failure_code(JSONDecodeError("input", "private", 0)) == "invalid_json"
+    assert ai._failure_code(ValueError("Unknown citation")) == "unverified_citation"
+    assert ai._failure_code(ValueError("Unexpected visit hours")) == "invalid_visit_hours"
+    assert ai._failure_code(ValueError("private response")) == "validation_failed"
+    assert ai._failure_code(TimeoutError()) == "search_timeout"
+    assert ai._failure_code(RuntimeError("private response")) == "outcome_unknown"

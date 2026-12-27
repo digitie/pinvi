@@ -44,6 +44,8 @@ def now() -> datetime:
 
 
 def _fields(category: str) -> list[str]:
+    if category == "infer":
+        return [*COMMON, "exhibitions", "menus"]
     return [*COMMON, "exhibitions" if category in ("gallery", "museum") else "menus"]
 
 
@@ -155,6 +157,46 @@ async def enqueue(db: AsyncSession, pois: Iterable[Poi | str | UUID | None]) -> 
     await db.execute(insert(P).values(rows).on_conflict_do_nothing(index_elements=[P.feature_id]))
 
 
+async def backfill(db: AsyncSession, trip_id: UUID, maximum: int | None) -> int:
+    if not settings.place_ai_enabled or not settings.place_ai_api_key:
+        raise HTTPException(503, "AI 장소 보강을 사용할 수 없습니다.")
+    pois = await db.scalars(select(Poi).where(Poi.trip_id == trip_id, Poi.deleted_at.is_(None)))
+    keys = sorted(
+        {
+            key
+            for poi in pois
+            if (key := _reference(poi))
+            and (
+                not (poi.feature_snapshot or {}).get("category")
+                or _category(poi.feature_snapshot or {})
+            )
+        }
+    )
+    if not keys:
+        return 0
+    existing = set(await db.scalars(select(P.feature_id).where(P.feature_id.in_(keys))))
+    prior = set(
+        await db.scalars(
+            select(PoiResearchRequest.feature_id).where(PoiResearchRequest.feature_id.in_(keys))
+        )
+    )
+    pending = [key for key in keys if key not in existing and key not in prior]
+    if maximum is None or not pending:
+        return len(pending)
+    if len(pending) > maximum:
+        raise HTTPException(409, "장소 수가 변경되었습니다. 다시 확인해 주세요.")
+    at = now()
+    inserted = await db.scalars(
+        insert(P)
+        .values(
+            [dict(feature_id=key, updated_at=at, job=_job("initial"), due=at) for key in pending]
+        )
+        .on_conflict_do_nothing(index_elements=[P.feature_id])
+        .returning(P.feature_id)
+    )
+    return len(inserted.all())
+
+
 def _audit(db: AsyncSession, p: P, action: str, reason: str = "", actor: object = None) -> None:
     p.revision += 1
     p.updated_at = now()
@@ -230,8 +272,17 @@ async def _info(p: P | None) -> Doc:
     if not p or p.hidden:
         return dict(status="empty", data=None, refreshable=[], refreshing=False)
     status = "ready" if p.data else "pending" if p.job else "failed" if p.error else "empty"
+    notice = None
+    if not p.data:
+        if p.candidate:
+            notice = "AI 검색을 마쳤습니다. 확인된 항목부터 공개됩니다."
+        elif p.error == "no_evidence":
+            notice = "공개 자료에서 확인할 수 있는 정보가 없습니다."
+        elif p.error and p.error not in {"unsupported", "legacy"}:
+            notice = "AI 정보를 확인하지 못했습니다. 기존 장소 정보는 그대로 볼 수 있습니다."
     return dict(
         status=status,
+        notice=notice,
         data={
             **_display_hours(await _recheck(p, p.data)),
             "checked_fields": dict(p.policy.get("checked", {})),
@@ -573,6 +624,8 @@ def _active(key: Any, due: Any = None) -> Any:
 
 def _category(dto: Doc) -> str | None:
     code = dto.get("category")
+    if code in ("01000000", "01040000", "02000000"):
+        return "infer"
     if not isinstance(code, str) or code not in PlaceCategoryCode:
         return None
     return {"010401": "museum", "010402": "gallery"}.get(code[:6]) or {
@@ -657,6 +710,8 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         _stop(db, p, "identity_unverified")
         return {}
     p.name, p.address = name, address
+    if category == "infer" and (p.data or p.candidate):
+        category = (p.data or p.candidate or {})["category"]
     fields = job["fields"] or _fields(category)
     if not set(fields) <= set(_fields(category)) or (p.data and category != p.data["category"]):
         _stop(db, p, "category_changed")
@@ -748,7 +803,9 @@ def _conflicts(dto: Doc, data: Doc) -> set[str]:
 
 def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
     fields = claim["fields"]
-    if result["category"] != claim["category"]:
+    if claim["category"] == "infer":
+        fields = [field for field in fields if field in _fields(result["category"])]
+    elif result["category"] != claim["category"]:
         raise ValueError("Wrong category")
     if not set(fields) <= result.keys():
         raise ValueError("Incomplete response")
@@ -826,6 +883,32 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
     return "published"
 
 
+def _failure_code(exc: Exception) -> str:
+    """Persist only fixed codes. Provider exceptions may contain the full response."""
+    from json import JSONDecodeError
+
+    if isinstance(exc, TimeoutError):
+        return "search_timeout"
+    if isinstance(exc, JSONDecodeError):
+        return "invalid_json"
+    if isinstance(exc, ValueError):
+        return {
+            "No supported facts": "no_evidence",
+            "Unsupported place": "unsupported",
+            "Duplicate JSON key": "duplicate_json_key",
+            "Incomplete research": "incomplete_fields",
+            "Unknown citation": "unverified_citation",
+            "Missing citation": "missing_citation",
+            "Uncited link": "uncited_link",
+            "Invalid citation": "invalid_citation",
+            "Unexpected visit hours": "invalid_visit_hours",
+            "Unexpected exhibition hours": "invalid_exhibition_hours",
+            "Invalid opening hours": "invalid_opening_hours",
+            "Invalid place request": "invalid_request",
+        }.get(str(exc), "validation_failed")
+    return "outcome_unknown"
+
+
 async def run_once(
     factory: async_sessionmaker[AsyncSession] | None = None,
     client: KorTravelMapClient | None = None,
@@ -845,18 +928,38 @@ async def run_once(
             await client.aclose()
     if not claim:
         return claim is not None
+    failure = "outcome_unknown"
     try:
         async with asyncio.timeout(480):
             result = await research_place(
                 claim["name"], claim["address"], claim["category"], claim["fields"]
             )
-    except Exception:
+    except Exception as exc:
+        failure = _failure_code(exc)
         result = None
     async with factory.begin() as db:
         p = await db.get(P, claim["key"], with_for_update=True)
         if p and p.job == claim["job"]:
             if result is None:
-                _stop(db, p, "outcome_unknown")
+                if (
+                    p.job
+                    and p.job["kind"] == "initial"
+                    and not p.job.get("retried")
+                    and failure
+                    in {
+                        "invalid_json",
+                        "incomplete_fields",
+                        "unverified_citation",
+                        "validation_failed",
+                        "no_evidence",
+                        "search_timeout",
+                    }
+                ):
+                    p.job = {**_job("initial"), "retried": True}
+                    p.due = now() + timedelta(seconds=30)
+                    _audit(db, p, "failed", failure)
+                else:
+                    _stop(db, p, failure)
             else:
                 try:
                     action = _apply(p, claim, result, now())

@@ -197,11 +197,11 @@ export function DetailPanelBody({
   return (
     <DetailSheetBody
       onScroll={(event) => steps.onBodyScroll(event.currentTarget.scrollTop)}
-      className="px-4 pb-4"
+      className="min-w-0 max-w-full overflow-x-hidden px-4 pb-4 [overflow-wrap:anywhere]"
       data-testid={testId}
     >
       {/* 내용의 높이가 바뀌는 것을 한곳에서 본다(`followSection`). */}
-      <div className={className}>{children}</div>
+      <div className={`relative -mx-4 min-w-0 overflow-x-clip px-4 ${className ?? ''}`}>{children}</div>
     </DetailSheetBody>
   );
 }

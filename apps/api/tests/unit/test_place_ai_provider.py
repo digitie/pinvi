@@ -300,10 +300,8 @@ def test_common_hours_from_model_only(monkeypatch):
     assert data["visit"]["opening_hours"] == HOURS
     assert data["exhibitions"][0]["opening_hours"] == exhibition["opening_hours"]
     for visit in ({}, {**cited, "hours": "10-18"}, {**cited, "opening_hours": HOURS}):
-        with pytest.raises(ValueError):
-            run(visit)
-    with pytest.raises(ValueError):
-        run(cited, {**exhibition, "hours": "10-18"})
+        assert run(visit)["exhibitions"][0]["title"] == "전시"
+    assert run(cited, {**exhibition, "hours": "10-18"})["exhibitions"][0]["hours"] is None
     response.opening_hours = None
     data = run({})
     assert data["visit"]["opening_hours"] is None
@@ -316,3 +314,34 @@ def test_missing_partial_does_not_imply_closed():
         provider.validate_result(
             {**BASE, "sources": [SOURCE], "visit": {"source_ids": ["s1"], "opening_hours": hours}}
         )
+
+
+def test_infer_and_search_share_one_request(monkeypatch):
+    monkeypatch.setattr(
+        provider,
+        "settings",
+        SimpleNamespace(place_ai_model="claude-haiku-5-5", place_ai_api_key=SecretStr("dummy")),
+    )
+    result = SimpleNamespace(
+        detailed_research_content=json.dumps(
+            {
+                "category": "cafe",
+                "sources": [SOURCE],
+                "menus": [MENU],
+                "exhibitions": [],
+                "homepage": dict(
+                    title="wrong", url="https://example.org/unrelated", source_ids=["s1"]
+                ),
+            }
+        ),
+        source_notes=(SOURCE["url"],),
+    )
+    search = AsyncMock(return_value=result)
+    monkeypatch.setattr(provider.ai_search, "search", search)
+    data = asyncio.run(
+        provider.research_place("본점", "서울", "infer", ["menus", "exhibitions", "homepage"])
+    )
+    search.assert_awaited_once()
+    assert data["category"] == "cafe"
+    assert data["homepage"] is None
+    assert data["menus"][0]["name"] == "차"

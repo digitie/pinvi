@@ -315,10 +315,29 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return obj
 
 
+def _omit_uncited_links(data: dict[str, Any], citations: dict[str, str]) -> None:
+    """Discard only optional links without field-level evidence, never add citations."""
+    for field in ("homepage", "reservations", "exhibitions"):
+        items = data.get(field)
+        for item in items if isinstance(items, list) else [items]:
+            if not isinstance(item, dict) or not isinstance(item.get("source_ids"), list):
+                continue
+            allowed = {
+                citations[i] for i in item["source_ids"] if isinstance(i, str) and i in citations
+            }
+            for key in ("url", "booking_url"):
+                if item.get(key) and item[key] not in allowed:
+                    if field == "homepage":
+                        data[field] = None
+                    else:
+                        item[key] = None
+
+
 async def research_place(
     name: str, address: str, category: str, fields: list[str]
 ) -> dict[str, Any]:
-    category_value = TypeAdapter(Category).validate_python(category)
+    infer = category == "infer"
+    category_value = "infer" if infer else TypeAdapter(Category).validate_python(category)
     if not fields or not set(fields) <= _FIELDS or not name.strip() or not address.strip():
         raise ValueError("Invalid place request")
     schema = Result.model_json_schema()
@@ -328,6 +347,17 @@ async def research_place(
     schema["$defs"] = {
         k: v for k, v in schema["$defs"].items() if f"#/$defs/{k}" in str(schema["properties"])
     }
+    instruction = _PROMPT
+    if infer:
+        schema["properties"]["category"] = {
+            "enum": ["restaurant", "cafe", "museum", "gallery", "unsupported"]
+        }
+        instruction = instruction.replace("category, checked_at", "checked_at").replace(
+            "요청 키와 sources만 반드시 포함한다.",
+            "동일 검색의 출처로 업종도 판정해 category와 요청 키, sources를 반환한다. "
+            "음식점·카페는 exhibitions=[], 박물관·미술관은 menus=[]로 둔다. "
+            "그 밖의 장소나 판정 근거가 부족하면 category=unsupported로 두고 내용을 만들지 않는다.",
+        )
     # 저장본의 구형 문자열과 내부 visit의 중복 경로는 검색 스키마에 노출하지 않는다.
     for definition in ("Visit", "Exhibition"):
         if definition in schema["$defs"]:
@@ -344,7 +374,7 @@ async def research_place(
         today=datetime.now(KST).date().isoformat(),
     )
     prompt = (
-        _PROMPT
+        instruction
         + _hours_prompt(fields)
         + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
         + "\n"
@@ -365,56 +395,94 @@ async def research_place(
     data = json.loads(response.detailed_research_content, object_pairs_hook=_unique)
     if key.get_secret_value() in json.dumps(data, ensure_ascii=False):
         raise ValueError("Invalid research content")
-    if (
-        not isinstance(data, dict)
-        or set(data) != {*fields, "sources"}
-        or not isinstance(data["sources"], list)
-    ):
+    if infer and isinstance(data, dict):
+        chosen = data.pop("category", None)
+        if chosen == "unsupported":
+            raise ValueError("Unsupported place")
+        category_value = TypeAdapter(Category).validate_python(chosen)
+    if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
         raise ValueError("Incomplete research")
-    if "visit" in fields:
-        visit = data["visit"]
-        if not isinstance(visit, dict) or {"hours", "opening_hours"}.intersection(visit):
-            raise ValueError("Unexpected visit hours")
-        if response.opening_hours is not None:
-            visit["opening_hours"] = response.opening_hours
-    if "exhibitions" in fields and isinstance(data["exhibitions"], list):
-        for exhibit in data["exhibitions"]:
-            if isinstance(exhibit, dict) and "hours" in exhibit:
-                raise ValueError("Unexpected exhibition hours")
-    verified = {}
+    verified = set()
     for raw in evidence.urls if evidence else response.source_notes:
         if key.get_secret_value() in raw:
             continue
         try:
-            verified[_link(raw)] = raw
+            verified.add(_link(raw))
         except ValueError:
             continue
-    citations = {}
-    for source in data["sources"]:
-        ref = source["url"]
-        if not isinstance(ref, str) or not isinstance(source["id"], str):
-            raise ValueError("Invalid citation")
-        url = _link(ref if ref.startswith("https://") else "https://" + ref)
-        if url not in verified:
-            raise ValueError("Unknown citation")
-        citations[source["id"]] = url
-        source["url"] = url
-    for field, items in data.items():
-        if field == "sources":
-            continue
-        for item in items if isinstance(items, list) else [items]:
-            if not isinstance(item, dict):
-                continue
-            for key_name in ("url", "booking_url"):
-                ref = item.get(key_name)
-                if ref is not None:
-                    if not isinstance(ref, str):
-                        raise ValueError("Unknown citation")
-                    item[key_name] = (
-                        citations[ref]
-                        if ref in citations
-                        else _link(ref if ref.startswith("https://") else "https://" + ref)
-                    )
-    return validate_result(
-        dict(data, category=category_value, checked_at=datetime.now(KST).isoformat())
+    return _supported_facts(
+        data, fields, category_value, verified, getattr(response, "opening_hours", None)
     )
+
+
+def _supported_facts(
+    data: dict[str, Any], fields: list[str], category: str, verified: set[str], hours: Any
+) -> dict[str, Any]:
+    """Keep only independently supported facts. Never infer a citation for a fact."""
+    from collections import Counter
+
+    sources = []
+    ids = Counter(
+        s["id"] for s in data["sources"] if isinstance(s, dict) and isinstance(s.get("id"), str)
+    )
+    for source in data["sources"]:
+        if not isinstance(source, dict) or not isinstance(source.get("url"), str):
+            continue
+        try:
+            url = source["url"]
+            parsed = Source.model_validate(
+                {**source, "url": url if url.startswith("https://") else "https://" + url}
+            )
+        except ValueError:
+            continue
+        if parsed.url in verified and ids[parsed.id] == 1:
+            sources.append(parsed.model_dump())
+    if not sources:
+        raise ValueError("Unknown citation")
+    citations = {s["id"]: s["url"] for s in sources}
+    accepted: dict[str, Any] = dict(
+        category=category, checked_at=datetime.now(KST).isoformat(), sources=sources
+    )
+    # Validate menus before notes that may refer to them.
+    for field in sorted(fields, key=lambda k: k != "menus"):
+        group = data.get(field)
+        single = field in {"visit", "homepage"}
+        for raw in [group] if single else group if isinstance(group, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            item = dict(raw)
+            refs = item.get("source_ids")
+            if (
+                not isinstance(refs, list)
+                or not refs
+                or any(not isinstance(i, str) or i not in citations for i in refs)
+            ):
+                continue
+            for k in ("url", "booking_url"):
+                ref = item.get(k)
+                if ref is not None:
+                    item[k] = citations.get(ref, ref) if isinstance(ref, str) else None
+            if field in ("visit", "exhibitions"):
+                item.pop("hours", None)
+                if field == "visit":
+                    item["opening_hours"] = hours
+            if field in ("menus", "exhibitions"):
+                item["photo_ids"] = []
+            next_value = item if single else [*accepted.get(field, []), item]
+            chunk = {field: next_value}
+            _omit_uncited_links(chunk, citations)
+            if chunk[field] is None:
+                continue
+            try:
+                validate_result({**accepted, **chunk})
+            except ValueError:
+                if not item.pop("opening_hours", None):
+                    continue
+                try:
+                    validate_result({**accepted, **chunk})
+                except ValueError:
+                    continue
+            accepted.update(chunk)
+    if not any(accepted.get(f) for f in fields):
+        raise ValueError("No supported facts")
+    return validate_result(accepted)

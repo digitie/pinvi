@@ -11,6 +11,7 @@ const note = z.object({ ...refs, ...period, text: str, menu_id: optional });
 const notes = z.array(note).default([]);
 const timestamp = z.iso.datetime({ offset: true });
 const schema = z.object({
+  notice: str.nullish(),
   status: z.enum(['empty', 'pending', 'ready', 'failed']),
   refreshable: z.array(str).default([]),
   refreshing: z.boolean(),

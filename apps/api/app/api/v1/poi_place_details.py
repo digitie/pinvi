@@ -14,7 +14,7 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.clients.kakao_local import KakaoLocalClientDep
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
@@ -148,10 +148,39 @@ async def get_poi_kakao_phone(
 
 
 class PlaceInfo(BaseModel):
+    notice: str | None = None
     status: Literal["empty", "pending", "ready", "failed"]
     data: dict[str, Any] | None
     refreshable: list[str]
     refreshing: bool
+
+
+class BackfillRequest(BaseModel):
+    maximum: int | None = Field(default=None, ge=1)
+
+
+class BackfillResult(BaseModel):
+    count: int
+
+
+@router.post("/ai-backfill")
+async def backfill_places(
+    trip_id: uuid.UUID, body: BackfillRequest, db: DbSession, current_user_id: CurrentUserId
+) -> Envelope[BackfillResult]:
+    try:
+        _, role = await get_trip_access(
+            db, trip_id=trip_id, user_id=uuid.UUID(current_user_id), lock=body.maximum is not None
+        )
+    except TripNotFoundError as exc:
+        raise HTTPException(404, "여행을 찾을 수 없습니다.") from exc
+    except TripPermissionError as exc:
+        raise HTTPException(403, "여행 소유자만 실행할 수 있습니다.") from exc
+    if role != "owner":
+        raise HTTPException(403, "여행 소유자만 실행할 수 있습니다.")
+    count = await place_ai.backfill(db, trip_id, body.maximum)
+    if body.maximum is not None:
+        await db.commit()
+    return Envelope.of(BackfillResult(count=count))
 
 
 @router.get("/{poi_id}/ai-info")

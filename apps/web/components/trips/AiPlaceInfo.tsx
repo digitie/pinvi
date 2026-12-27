@@ -91,7 +91,16 @@ function koreanDate(value: Date) {
 export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh = true }: Props) {
   const { result, sending, error, refresh, report, reportState } = useAiPlaceInfo(tripId, poiId);
   const data = result?.data;
-  if (!data) return null;
+  if (!data) {
+    const notice =
+      result?.notice ??
+      (result?.status === 'pending' ? 'AI로 장소 정보를 검색하고 있습니다.' : null);
+    return notice ? (
+      <p role="status" className="text-sm text-muted">
+        {notice}
+      </p>
+    ) : null;
+  }
   const day = date || koreanDate(new Date());
   const matches = (x: Period) =>
     (!x.start_date || x.start_date <= day) && (!x.end_date || day <= x.end_date);

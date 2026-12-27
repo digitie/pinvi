@@ -12996,6 +12996,37 @@
         "title": "BBox",
         "type": "object"
       },
+      "BackfillRequest": {
+        "properties": {
+          "maximum": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          }
+        },
+        "title": "BackfillRequest",
+        "type": "object"
+      },
+      "BackfillResult": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "BackfillResult",
+        "type": "object"
+      },
       "BeachGuide": {
         "description": "해수욕장 안내 — Map `visitor_info.beach`(`BeachProfile`, 해양수산부 해수욕장정보 — Map ADR-129) 투영.\n\n문장은 원천 그대로의 평문이다(해석하지 않는다). 폭·총연장은 미터(원천 포털 명세 \"해변폭(m)\"·\"해변총연장(m)\")\n이고 0 이하·비정상 값은 서버가 뺀다. 관련 사이트는 해수욕장 홈페이지가 아니라 원천이 단 연결(지자체 관광 안내\n등)이고, 비상연락처는 대표 전화가 아니라 보건지소 등의 원문이다 — 화면은 그 이름 그대로 따로 보인다.",
         "properties": {
@@ -15447,6 +15478,18 @@
           "data"
         ],
         "title": "Envelope[AvatarInfo]",
+        "type": "object"
+      },
+      "Envelope_BackfillResult_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BackfillResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[BackfillResult]",
         "type": "object"
       },
       "Envelope_CacheTargetSyncStatus_": {
@@ -31154,6 +31197,17 @@
               }
             ],
             "title": "Data"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
           },
           "refreshable": {
             "items": {
@@ -61681,6 +61735,67 @@
           }
         ],
         "summary": "Create Poi Endpoint",
+        "tags": [
+          "pois"
+        ]
+      }
+    },
+    "/trips/{trip_id}/pois/ai-backfill": {
+      "post": {
+        "operationId": "backfill_places_trips__trip_id__pois_ai_backfill_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BackfillResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Backfill Places",
         "tags": [
           "pois"
         ]

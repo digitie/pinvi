@@ -180,7 +180,7 @@ function IntroductionImages({
   }
   return (
     <ul
-      className="flex snap-x gap-2 overflow-x-auto pb-1"
+      className="flex w-full min-w-0 snap-x gap-2 overflow-x-auto overscroll-x-contain pb-1 [contain:inline-size]"
       aria-label={`사진 ${total}장`}
       data-testid={`${testId}-gallery`}
     >
