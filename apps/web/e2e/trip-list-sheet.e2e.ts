@@ -743,7 +743,7 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await enter(page);
     await openPlace(page, 4);
     const badge = detail(page).getByTestId('weather-badge').first();
-    const weather = detail(page).getByRole('button', { name: '날씨 닫기' });
+    const weather = detail(page).getByTestId('place-info-weather');
     await badge.tap();
     await expect(weather).toBeVisible();
     await back(page, 3); // 상세, 펼친 높이, 날씨. 뒤로 한 번에 날씨와 높이가 함께 돌아온다.
