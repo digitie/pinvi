@@ -55,7 +55,9 @@ def _place() -> PlaceAI:
         ("01040202", "gallery"),
         ("01040301", None),
         ("02019999", None),
-        ("01040000", None),
+        ("01040000", "infer"),
+        ("01000000", "infer"),
+        ("02000000", "infer"),
     ],
 )
 def test_catalogue(code: str, category: str | None) -> None:
@@ -136,26 +138,18 @@ def test_identity_gate_and_missing_evidence(site: str | None) -> None:
         p, claim, _data(notices=[dict(text="closed", source_ids=["s"])]), AT + timedelta(days=100)
     )
     assert p.policy["checked"]["visit"] == old
-    if site == SITE:
-        assert action == "published" and p.data and p.data["notices"]
-    else:
-        assert action == "review" and p.candidate and p.data and not p.data["notices"]
+    assert action == "published" and p.data and p.data["notices"]
+    assert p.candidate is None
 
 
-def test_admin_research_always_stages_a_candidate() -> None:
+@pytest.mark.parametrize("score", [1, 2, 3, 4, 5])
+def test_admin_research_publishes_without_review(score: int) -> None:
     p = _place()
-    original = p.data
-    claim = dict(
-        job={"kind": "admin"},
-        dto={"urls": {"homepage": SITE}},
-        fields=["notices"],
-        category="museum",
-    )
-    assert (
-        ai._apply(p, claim, _data(notices=[dict(text="notice", source_ids=["s"])]), AT) == "review"
-    )
-    assert p.data == original
-    assert p.candidate and p.candidate["notices"]
+    claim = dict(job={"kind": "admin"}, dto={}, fields=["notices"], category="museum")
+    result = _data(confidence=score, notices=[dict(text="notice", source_ids=["s"])])
+    assert ai._apply(p, claim, result, AT) == "published"
+    assert p.data and p.data["confidence"] == score and p.data["notices"]
+    assert p.candidate is None
 
 
 def test_protected_visit_keeps_clock_while_other_fields_publish() -> None:
@@ -170,9 +164,9 @@ def test_protected_visit_keeps_clock_while_other_fields_publish() -> None:
     result = _data(
         visit=dict(hours="10-17", source_ids=["s"]), notices=[dict(text="notice", source_ids=["s"])]
     )
-    assert ai._apply(p, claim, result, AT + timedelta(days=100)) == "review"
+    assert ai._apply(p, claim, result, AT + timedelta(days=100)) == "published"
     assert p.data and p.data["notices"] and not p.data["visit"]["hours"]
-    assert p.candidate and p.candidate["visit"]["hours"] == "10-17"
+    assert p.candidate is None
     assert p.policy["checked"]["visit"] == AT.isoformat()
 
 
@@ -232,3 +226,14 @@ async def test_schedule_public_view_and_merge():
     ) == {"visit"}
     extra = _data(visit=dict(parking="주차", source_ids=["s"]))
     assert ai._merge(p.data, extra, ["visit"], AT)["visit"]["opening_hours"] == schedule
+
+
+def test_search_failure_codes_do_not_copy_provider_content() -> None:
+    from json import JSONDecodeError
+
+    assert ai._failure_code(JSONDecodeError("input", "private", 0)) == "invalid_json"
+    assert ai._failure_code(ValueError("Unknown citation")) == "unverified_citation"
+    assert ai._failure_code(ValueError("Unexpected visit hours")) == "invalid_visit_hours"
+    assert ai._failure_code(ValueError("private response")) == "validation_failed"
+    assert ai._failure_code(TimeoutError()) == "search_timeout"
+    assert ai._failure_code(RuntimeError("private response")) == "outcome_unknown"

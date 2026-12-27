@@ -23,6 +23,7 @@ async def test_poi_research_route(
         assert result.status_code == 200, result.text
         assert result.json()["data"] == {
             "status": "pending",
+            "notice": None,
             "data": None,
             "refreshable": [],
             "refreshing": False,
@@ -123,3 +124,68 @@ async def test_publish_once_report_and_budget(
     assert hidden.status_code == 200, hidden.text
     assert (await client.get(url, cookies=cookies)).json()["data"]["status"] == "empty"
     assert (await client.post(action, cookies=admin, json=body)).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_backfill_preview_and_submit(
+    client, verified_user, auth_cookies, monkeypatch, session_factory
+):
+    from pydantic import SecretStr
+    from sqlalchemy import delete
+
+    from app.services import place_ai as ai
+
+    monkeypatch.setattr(settings, "place_ai_enabled", True)
+    monkeypatch.setattr(settings, "place_ai_api_key", SecretStr("test-only"))
+    cookies = auth_cookies(verified_user[0])
+    trip = await _make_trip(client, cookies)
+    key = "01912345-6789-7abc-8def-0123456789ab"
+    await _add_poi(client, cookies, trip, feature_id=key)
+    async with session_factory.begin() as db:
+        await db.execute(delete(ai.P).where(ai.P.feature_id == key))
+    url = f"/trips/{trip}/pois/ai-backfill"
+    for body, count in [({}, 1), ({}, 1), ({"maximum": 1}, 1), ({"maximum": 1}, 0)]:
+        response = await client.post(url, cookies=cookies, json=body)
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["count"] == count
+
+
+@pytest.mark.asyncio
+async def test_inferred_place_retries_only_once(
+    client, verified_user, auth_cookies, monkeypatch, session_factory
+):
+    from unittest.mock import AsyncMock
+
+    from pydantic import SecretStr
+
+    from app.services import place_ai as ai
+    from app.services import place_ai_provider
+
+    monkeypatch.setattr(settings, "place_ai_enabled", True)
+    monkeypatch.setattr(settings, "place_ai_api_key", SecretStr("test-only"))
+    monkeypatch.setattr(settings, "place_ai_monthly_limit", 5)
+    cookies = auth_cookies(verified_user[0])
+    trip = await _make_trip(client, cookies)
+    fid = "01912345-6789-7abc-8def-0123456789ab"
+    await _add_poi(client, cookies, trip, feature_id=fid)
+    source = AsyncMock()
+    source.get_feature.return_value = dict(
+        feature_uuid=fid,
+        name="Museum",
+        kind="place",
+        category="01040000",
+        address=dict(road="Road"),
+    )
+    search = AsyncMock(side_effect=ValueError("Unknown citation"))
+    monkeypatch.setattr(place_ai_provider, "research_place", search)
+    assert await ai.run_once(session_factory, source)
+    assert search.await_args.args[2] == "infer"
+    async with session_factory.begin() as db:
+        place = await db.get(ai.P, fid)
+        assert place.job["retried"]
+        place.due = ai.now()
+    assert await ai.run_once(session_factory, source)
+    assert not await ai.run_once(session_factory, source)
+    assert search.await_count == 2
+    async with session_factory.begin() as db:
+        assert (await db.get(ai.P, fid)).error == "unverified_citation"

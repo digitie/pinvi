@@ -1,6 +1,7 @@
 // @pinvi/domain — Next.js 웹 / Expo 모바일 공용 순수 도메인 로직 (ADR-011 §2.1).
 // DOM / next/* / react-native/* import 금지. 플랫폼 어댑터는 apps/{web,mobile}/lib.
 
+export * from './aiReferences';
 export * from './comments';
 export * from './companion';
 export * from './distance';

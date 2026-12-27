@@ -44,6 +44,8 @@ def now() -> datetime:
 
 
 def _fields(category: str) -> list[str]:
+    if category == "infer":
+        return [*COMMON, "exhibitions", "menus"]
     return [*COMMON, "exhibitions" if category in ("gallery", "museum") else "menus"]
 
 
@@ -155,6 +157,46 @@ async def enqueue(db: AsyncSession, pois: Iterable[Poi | str | UUID | None]) -> 
     await db.execute(insert(P).values(rows).on_conflict_do_nothing(index_elements=[P.feature_id]))
 
 
+async def backfill(db: AsyncSession, trip_id: UUID, maximum: int | None) -> int:
+    if not settings.place_ai_enabled or not settings.place_ai_api_key:
+        raise HTTPException(503, "AI 장소 보강을 사용할 수 없습니다.")
+    pois = await db.scalars(select(Poi).where(Poi.trip_id == trip_id, Poi.deleted_at.is_(None)))
+    keys = sorted(
+        {
+            key
+            for poi in pois
+            if (key := _reference(poi))
+            and (
+                not (poi.feature_snapshot or {}).get("category")
+                or _category(poi.feature_snapshot or {})
+            )
+        }
+    )
+    if not keys:
+        return 0
+    existing = set(await db.scalars(select(P.feature_id).where(P.feature_id.in_(keys))))
+    prior = set(
+        await db.scalars(
+            select(PoiResearchRequest.feature_id).where(PoiResearchRequest.feature_id.in_(keys))
+        )
+    )
+    pending = [key for key in keys if key not in existing and key not in prior]
+    if maximum is None or not pending:
+        return len(pending)
+    if len(pending) > maximum:
+        raise HTTPException(409, "장소 수가 변경되었습니다. 다시 확인해 주세요.")
+    at = now()
+    inserted = await db.scalars(
+        insert(P)
+        .values(
+            [dict(feature_id=key, updated_at=at, job=_job("initial"), due=at) for key in pending]
+        )
+        .on_conflict_do_nothing(index_elements=[P.feature_id])
+        .returning(P.feature_id)
+    )
+    return len(inserted.all())
+
+
 def _audit(db: AsyncSession, p: P, action: str, reason: str = "", actor: object = None) -> None:
     p.revision += 1
     p.updated_at = now()
@@ -230,8 +272,17 @@ async def _info(p: P | None) -> Doc:
     if not p or p.hidden:
         return dict(status="empty", data=None, refreshable=[], refreshing=False)
     status = "ready" if p.data else "pending" if p.job else "failed" if p.error else "empty"
+    notice = None
+    if not p.data:
+        if p.candidate:
+            notice = "AI 검색을 마쳤습니다. 확인된 항목부터 공개됩니다."
+        elif p.error == "no_evidence":
+            notice = "공개 자료에서 확인할 수 있는 정보가 없습니다."
+        elif p.error and p.error not in {"unsupported", "legacy"}:
+            notice = "AI 정보를 확인하지 못했습니다. 기존 장소 정보는 그대로 볼 수 있습니다."
     return dict(
         status=status,
+        notice=notice,
         data={
             **_display_hours(await _recheck(p, p.data)),
             "checked_fields": dict(p.policy.get("checked", {})),
@@ -287,6 +338,7 @@ async def _row(db: AsyncSession, p: P, status: str) -> Doc:
         address=p.address,
         revision=p.revision,
         status=status,
+        conflicts=p.policy.get("conflicts", []),
         data=await _recheck(p, p.data) if p.data else None,
         candidate=await _recheck(p, p.candidate) if p.candidate else None,
         hidden=p.hidden,
@@ -337,6 +389,8 @@ def _merge(old: Doc | None, new: Doc, fields: list[str], at: datetime) -> Doc:
         raise ValueError("category mismatch")
     sources = {s["id"]: s for s in base["sources"]}
     incoming = deepcopy(new)
+    if new.get("confidence") is not None:
+        base["confidence"] = new["confidence"]
     renamed = {}
     for source in incoming["sources"]:
         key = source["id"]
@@ -508,6 +562,7 @@ async def admin_action(
         if not prior or result["category"] != prior["category"]:
             raise HTTPException(409, "No matching edition")
         result["checked_at"] = prior["checked_at"]
+        result["confidence"] = prior.get("confidence")
         normalized = _validate(prior)
         changed = {k for k in _fields(result["category"]) if result[k] != normalized[k]}
         p.policy = {**p.policy, "protected": sorted(changed.union(p.policy.get("protected", [])))}
@@ -573,6 +628,8 @@ def _active(key: Any, due: Any = None) -> Any:
 
 def _category(dto: Doc) -> str | None:
     code = dto.get("category")
+    if code in ("01000000", "01040000", "02000000"):
+        return "infer"
     if not isinstance(code, str) or code not in PlaceCategoryCode:
         return None
     return {"010401": "museum", "010402": "gallery"}.get(code[:6]) or {
@@ -657,6 +714,8 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         _stop(db, p, "identity_unverified")
         return {}
     p.name, p.address = name, address
+    if category == "infer" and (p.data or p.candidate):
+        category = (p.data or p.candidate or {})["category"]
     fields = job["fields"] or _fields(category)
     if not set(fields) <= set(_fields(category)) or (p.data and category != p.data["category"]):
         _stop(db, p, "category_changed")
@@ -748,13 +807,14 @@ def _conflicts(dto: Doc, data: Doc) -> set[str]:
 
 def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
     fields = claim["fields"]
-    if result["category"] != claim["category"]:
+    if claim["category"] == "infer":
+        fields = [field for field in fields if field in _fields(result["category"])]
+    elif result["category"] != claim["category"]:
         raise ValueError("Wrong category")
     if not set(fields) <= result.keys():
         raise ValueError("Incomplete response")
     from copy import deepcopy
 
-    from app.services.feature_detail import _homepage
     from app.services.place_ai_identity import stabilize
     from app.services.place_ai_photos import attach_photos
 
@@ -769,34 +829,22 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
         and (k != "visit" or any(v for key, v in result[k].items() if key != "source_ids"))
     ]
     dto = claim["dto"]
-    site = _homepage(dto.get("urls"), dto.get("detail"))
-    cited = {
-        i
-        for k in evidenced
-        for fact in (result[k] if isinstance(result[k], list) else [result[k]])
-        for i in fact["source_ids"]
-    }
-    verified = bool(
-        site
-        and site.startswith("https://")
-        and any(
-            source["id"] in cited and source["url"].rstrip("/") == site.rstrip("/")
-            for source in result["sources"]
-        )
-        and (result["homepage"] or {}).get("scope") != "brand"
-        and (not result["homepage"] or result["homepage"]["url"].rstrip("/") == site.rstrip("/"))
-    )
-    candidate = attach_photos(_merge(p.data, result, fields, at), dto, p.feature_id, at)
-    blocked = set(fields) & (
-        _conflicts(claim["dto"], candidate) | set(p.policy.get("protected", []))
-    )
-    # Never publish notes which reference a menu still awaiting review.
-    if "menus" in blocked:
-        blocked.update(
+    # Keep operator corrections across automated updates. New material goes live
+    # immediately, independent of a homepage match or confidence score.
+    protected = set(p.policy.get("protected", []))
+    if "menus" in protected:
+        protected.update(
             k
             for k in ("family", "notices", "reviews")
-            if k in fields and any(n.get("menu_id") for n in result[k])
+            if any(note.get("menu_id") for note in result[k])
         )
+    allowed = [k for k in fields if k not in protected]
+    evidenced = [k for k in evidenced if k in allowed]
+    candidate = attach_photos(_merge(p.data, result, allowed, at), dto, p.feature_id, at)
+    if p.data and not evidenced:
+        candidate["confidence"] = p.data.get("confidence")
+    p.policy = {**p.policy, "conflicts": sorted(_conflicts(dto, candidate))}
+    p.candidate = None
     kind = claim["job"]["kind"]
     if kind == "user":
         seen = set(p.policy.get("seen", []))
@@ -807,16 +855,6 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
             "attempted": {**p.policy.get("attempted", {}), **dict.fromkeys(fields, at.isoformat())},
             "seen": sorted(seen),
         }
-    if kind == "admin" or not verified:
-        blocked = set(fields)
-    if blocked:
-        safe = [k for k in evidenced if k not in blocked]
-        if safe:
-            partial = attach_photos(_merge(p.data, result, safe, at), dto, p.feature_id, at)
-            _publish(p, partial, safe, at.isoformat())
-        p.candidate = candidate
-        p.policy = {**p.policy, "proposed": sorted(blocked), "evidenced": evidenced}
-        return "review"
     _publish(p, candidate, evidenced, at.isoformat())
     if (
         claim["job"]["kind"] == "auto"
@@ -824,6 +862,32 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
     ):
         return "no_successor"
     return "published"
+
+
+def _failure_code(exc: Exception) -> str:
+    """Persist only fixed codes. Provider exceptions may contain the full response."""
+    from json import JSONDecodeError
+
+    if isinstance(exc, TimeoutError):
+        return "search_timeout"
+    if isinstance(exc, JSONDecodeError):
+        return "invalid_json"
+    if isinstance(exc, ValueError):
+        return {
+            "No supported facts": "no_evidence",
+            "Unsupported place": "unsupported",
+            "Duplicate JSON key": "duplicate_json_key",
+            "Incomplete research": "incomplete_fields",
+            "Unknown citation": "unverified_citation",
+            "Missing citation": "missing_citation",
+            "Uncited link": "uncited_link",
+            "Invalid citation": "invalid_citation",
+            "Unexpected visit hours": "invalid_visit_hours",
+            "Unexpected exhibition hours": "invalid_exhibition_hours",
+            "Invalid opening hours": "invalid_opening_hours",
+            "Invalid place request": "invalid_request",
+        }.get(str(exc), "validation_failed")
+    return "outcome_unknown"
 
 
 async def run_once(
@@ -845,18 +909,38 @@ async def run_once(
             await client.aclose()
     if not claim:
         return claim is not None
+    failure = "outcome_unknown"
     try:
         async with asyncio.timeout(480):
             result = await research_place(
                 claim["name"], claim["address"], claim["category"], claim["fields"]
             )
-    except Exception:
+    except Exception as exc:
+        failure = _failure_code(exc)
         result = None
     async with factory.begin() as db:
         p = await db.get(P, claim["key"], with_for_update=True)
         if p and p.job == claim["job"]:
             if result is None:
-                _stop(db, p, "outcome_unknown")
+                if (
+                    p.job
+                    and p.job["kind"] == "initial"
+                    and not p.job.get("retried")
+                    and failure
+                    in {
+                        "invalid_json",
+                        "incomplete_fields",
+                        "unverified_citation",
+                        "validation_failed",
+                        "no_evidence",
+                        "search_timeout",
+                    }
+                ):
+                    p.job = {**_job("initial"), "retried": True}
+                    p.due = now() + timedelta(seconds=30)
+                    _audit(db, p, "failed", failure)
+                else:
+                    _stop(db, p, failure)
             else:
                 try:
                     action = _apply(p, claim, result, now())

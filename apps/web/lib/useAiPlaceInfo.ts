@@ -11,6 +11,7 @@ const note = z.object({ ...refs, ...period, text: str, menu_id: optional });
 const notes = z.array(note).default([]);
 const timestamp = z.iso.datetime({ offset: true });
 const schema = z.object({
+  notice: str.nullish(),
   status: z.enum(['empty', 'pending', 'ready', 'failed']),
   refreshable: z.array(str).default([]),
   refreshing: z.boolean(),
@@ -18,6 +19,7 @@ const schema = z.object({
     .object({
       category: z.enum(['restaurant', 'cafe', 'museum', 'gallery']),
       checked_at: timestamp,
+      confidence: z.number().int().min(1).max(5).nullish(),
       checked_fields: z.record(str, timestamp).default({}),
       homepage: z
         .object({ ...refs, title: str, url: str, scope: str, operator: optional })

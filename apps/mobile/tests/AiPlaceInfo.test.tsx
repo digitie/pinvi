@@ -99,6 +99,7 @@ it('allows a viewer to report only the field and published timestamp, without re
     )
     .mockResolvedValueOnce({ reported: true });
   render(<AiPlaceInfo {...props} canEdit={false} />);
+  fireEvent.click(await screen.findByLabelText('정보 오류 신고'));
   await screen.findByText(/2025-01-02 확인/);
   expect(screen.queryByText('장소 정보 업데이트')).toBeNull();
   fireEvent.click(screen.getByText('방문 정보 오류 신고'));
@@ -166,4 +167,28 @@ it('지도 운영시간이 있어도 AI에서만 확인된 예외일은 유지�
   render(<AiPlaceInfo {...props} hasHours />);
   expect(await screen.findByText(/2099-01-02: 휴무/)).toBeTruthy();
   expect(screen.queryByText(/기본시간/)).toBeNull();
+});
+
+it('신뢰도 1점인 AI 결과도 표시한다', async () => {
+  request.mockResolvedValueOnce(ready({ ...base, confidence: 1 }));
+  render(<AiPlaceInfo {...props} />);
+  expect(await screen.findByText(/AI 신뢰도 1\/5/)).toBeTruthy();
+});
+
+it('출처는 아이콘을 눌렀을 때 한 번만 보여준다', async () => {
+  request.mockResolvedValueOnce(
+    ready({
+      ...base,
+      visit: { parking: '무료', source_ids: ['s'] },
+      family: [{ text: '의자', source_ids: ['s'] }],
+      sources: [{ id: 's', title: '공식 안내문', url: 'https://example.org/' }],
+    }),
+  );
+  render(<AiPlaceInfo {...props} />);
+  const toggle = await screen.findByLabelText('출처 보기');
+  expect(screen.queryByText(/공식 안내문/)).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByText(/공식 안내문/)).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(screen.queryByText(/공식 안내문/)).toBeNull();
 });

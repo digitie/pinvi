@@ -493,6 +493,51 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     { width: 1280, height: 720 },
     { width: 390, height: 844 },
   ]) {
+    test(`사진만 가로로 넘기고 장소 본문과 AI 정보는 고정한다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockRoutes(page);
+      await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => {
+        const card = detailCard(featureIdOf(url));
+        const image = card.introduction.images[0]!;
+        return {
+          ...card,
+          introduction: {
+            ...card.introduction,
+            images: [image, { ...image, url: image.url.replace('1.png', '2.png') }],
+          },
+        };
+      });
+      await json(page, /.*\/ai-info$/, () => ({
+        status: 'ready',
+        refreshing: false,
+        refreshable: [],
+        data: {
+          category: 'museum',
+          checked_at: '2026-12-27T00:00:00Z',
+          sources: [],
+          exhibitions: [],
+        },
+      }));
+      await page.goto(`/trips/${tripId}`);
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      const body = page.getByTestId('place-info-scroll');
+      const gallery = body.getByTestId('place-info-introduction-gallery');
+      await expect(gallery).toBeAttached();
+      await expect(body.getByText('AI 추가 정보')).toBeAttached();
+      await gallery.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+      await expect.poll(() => gallery.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      expect(
+        await body.evaluate((el) => {
+          el.scrollLeft = el.scrollWidth;
+          return Math.max(el.scrollLeft, el.scrollWidth - el.clientWidth);
+        }),
+      ).toBeLessThanOrEqual(1);
+    });
     // 상세 안의 sr-only 글자가 스크롤 상자를 벗어나 화면 틀을 넘치게 하면, 버튼을 누를 때 화면 전체가 위로 밀린다.
     test(`긴 장소 정보가 상세 밖의 화면 틀을 넘치게 하지 않는다 (${viewport.width})`, async ({
       page,

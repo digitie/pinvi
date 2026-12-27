@@ -13,6 +13,7 @@ const link = { title: str, url: str };
 const dataSchema = z.object({
   category: z.enum(['restaurant', 'cafe', 'museum', 'gallery']),
   checked_at: str.refine((value) => Number.isFinite(Date.parse(value))),
+  confidence: z.number().int().min(1).max(5).nullish(),
   checked_fields: z.record(str, str).default({}),
   homepage: z.object({ ...link, ...cited, operator: optional, scope: optional }).nullish(),
   sources: z.array(z.object({ id: str, ...link })).default([]),

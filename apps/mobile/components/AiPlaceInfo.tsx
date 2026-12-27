@@ -11,7 +11,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { safeExternalUrl } from '@pinvi/domain';
+import { colors } from '@pinvi/design-tokens';
+import { BookOpen, Flag } from 'lucide-react-native';
+import { aiReferences, compactAiHours, safeExternalUrl } from '@pinvi/domain';
 import { useMinuteNow } from '@pinvi/hooks';
 import { readManagedPhoto } from '../lib/api';
 import {
@@ -196,6 +198,65 @@ function FieldStatus({
   );
 }
 
+function Confidence({ score }: { score?: number | null }) {
+  return <Muted>AI 신뢰도 {score == null ? '미평가' : score + '/5'}</Muted>;
+}
+function ResearchHeading({
+  data,
+  references,
+  action,
+}: {
+  data: PlaceData;
+  references: ReturnType<typeof aiReferences>;
+  action: (field: ReportField) => ReactNode;
+}) {
+  const [panel, setPanel] = useState<'sources' | 'report' | null>(null);
+  const { fields, links } = references;
+  const controls = [
+    { id: 'sources', label: '출처 보기', Icon: BookOpen, count: links.length },
+    { id: 'report', label: '정보 오류 신고', Icon: Flag, count: fields.length },
+  ] as const;
+  return (
+    <View>
+      <View className="flex-row items-center">
+        <View className="min-w-0 flex-1">
+          <Heading>AI 추가 정보</Heading>
+          <View className="flex-row flex-wrap gap-x-2">
+            <Confidence score={data.confidence} />
+            <Muted>
+              {koreaDay(Date.parse(data.checked_at)).slice(2).replaceAll('-', '.')} 확인
+            </Muted>
+          </View>
+        </View>
+        {controls.map(
+          ({ id, label, Icon, count }) =>
+            count > 0 && (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{ expanded: panel === id }}
+                className="h-11 w-11 items-center justify-center"
+                onPress={() => setPanel(panel === id ? null : id)}
+              >
+                <Icon color={panel === id ? colors.primary : colors.muted} size={18} />
+              </Pressable>
+            ),
+        )}
+      </View>
+      {data.confidence === 1 && <Muted>근거가 부족해요. 방문 전 공식 안내를 확인해 주세요.</Muted>}
+      {panel === 'sources' &&
+        links.map((source) => (
+          <View className="mt-2" key={source.url}>
+            <Muted>{Array.from(source.fields, (field) => labels[field]).join(' · ')}</Muted>
+            {external(source.title, source.url)}
+          </View>
+        ))}
+      <View style={{ display: panel === 'report' ? 'flex' : 'none' }}>{fields.map(action)}</View>
+    </View>
+  );
+}
+
 export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit }: Props) {
   const path =
     '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
@@ -231,12 +292,6 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
     else setSelected(undefined);
     requestAnimationFrame(() => trigger.current?.focus());
   };
-  const sources = (ids: string[]) => {
-    const wanted = new Set(ids);
-    return data.sources
-      .filter((s) => wanted.has(s.id))
-      .map((s) => <View key={s.id}>{external('출처 · ' + s.title, s.url)}</View>);
-  };
   const images = (ids: string[], limit?: number) => {
     const wanted = new Set(ids);
     return pictures
@@ -256,24 +311,29 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
           >
             <PlaceImage key={p.url} url={p.url} alt={p.alt} />
           </Pressable>
-          {sources([p.source_id])}
         </View>
       ));
   };
 
   const busy = posting || result.refreshing || result.status === 'pending';
   const refreshable = canEdit ? result.refreshable : [];
-  if (!visible && !refreshable.length) return null;
+  if (!visible && !refreshable.length) return <Confidence score={data.confidence} />;
   return (
     <View className="mt-4 gap-3 border-t border-hairline pt-4">
-      <Heading>AI 추가 정보</Heading>
-      <Muted>
-        {koreaDay(Date.parse(data.checked_at))} 확인 · {day} {date ? '방문 기준' : '기준'}
-      </Muted>
+      <ResearchHeading
+        key={path}
+        data={data}
+        action={status}
+        references={aiReferences(data, {
+          notices,
+          homepage: !hasWebsite,
+          visit: Boolean(visit),
+          museum,
+          closed,
+        })}
+      />
       <VisitInfo
         data={data}
-        status={status}
-        sources={sources}
         notices={notices}
         closed={closed}
         visit={visit}
@@ -284,7 +344,6 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
           <ExhibitionList
             day={day}
             events={events}
-            status={status}
             images={images}
             onSelect={(id, target) => {
               trigger.current = target;
@@ -293,30 +352,17 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
           />
         )
       ) : (
-        <FoodInfo
-          data={data}
-          status={status}
-          sources={sources}
-          pictures={pictures}
-          images={images}
-        />
+        <FoodInfo data={data} pictures={pictures} images={images} />
       )}
-      {!!pictures.length && (!museum || !closed) && status('photos')}
       <RefreshInfo failed={failed} busy={busy} refreshable={refreshable} refresh={refresh} />
-      <PlacePreview
-        preview={preview}
-        detail={detail}
-        close={close}
-        images={images}
-        sources={sources}
-      />
+      <PlacePreview preview={preview} detail={detail} close={close} images={images} />
     </View>
   );
 }
 
 function visitSummary(v: PlaceData['visit'], hasHours?: boolean) {
   return join(
-    !hasHours ? v.hours : null,
+    !hasHours ? compactAiHours(v.hours) : null,
     v.hours_exceptions?.join(' · '),
     v.closed_days && '휴무 ' + v.closed_days,
     v.break_time && '휴게 ' + v.break_time,
@@ -328,13 +374,9 @@ function visitSummary(v: PlaceData['visit'], hasHours?: boolean) {
 }
 interface SectionProps {
   data: PlaceData;
-  status: (field: ReportField) => ReactNode;
-  sources: (ids: string[]) => ReactNode;
 }
 function VisitInfo({
   data,
-  status,
-  sources,
   notices,
   closed,
   visit,
@@ -352,22 +394,14 @@ function VisitInfo({
         <View key={n.text} className="rounded-lg border border-hairline p-3">
           <Text className="font-bold text-ink">{n.text}</Text>
           <Muted>{join(n.start_date, n.end_date ? '~ ' + n.end_date : '공식 안내 확인')}</Muted>
-          {sources(n.source_ids)}
         </View>
       ))}
-      {!!notices.length && status('notices')}
       {data.homepage && !hasWebsite && (
         <View>
           {external(
-            join(
-              data.homepage.scope === 'brand' ? '브랜드 홈페이지' : '공식 홈페이지',
-              data.homepage.title,
-              data.homepage.operator,
-            ),
+            data.homepage.scope === 'brand' ? '브랜드 홈페이지' : '공식 홈페이지',
             data.homepage.url,
           )}
-          {sources(data.homepage.source_ids)}
-          {status('homepage')}
         </View>
       )}
       {!closed &&
@@ -383,15 +417,11 @@ function VisitInfo({
               )}
             </Body>
             {r.status !== 'unavailable' && external('예약처', r.url)}
-            {sources(r.source_ids)}
           </View>
         ))}
-      {!closed && !!data.reservations.length && status('reservations')}
       {visit ? (
         <View>
           <Body>{visit}</Body>
-          {sources(data.visit.source_ids)}
-          {status('visit')}
         </View>
       ) : null}
     </>
@@ -399,8 +429,6 @@ function VisitInfo({
 }
 function FoodInfo({
   data,
-  status,
-  sources,
   images,
   pictures,
 }: SectionProps & {
@@ -428,19 +456,15 @@ function FoodInfo({
             )}
           </Body>
           {index < 4 && images(m.photo_ids, 1)}
-          {sources(m.source_ids)}
         </View>
       ))}
-      {!!menus.length && status('menus')}
       {(['family', 'reviews'] as const).map((key) =>
         data[key].length ? (
           <View key={key}>
             <Heading>{key === 'family' ? '아이와 함께' : '후기 요약'}</Heading>
-            {status(key)}
             {data[key].slice(0, key === 'reviews' ? 3 : undefined).map((item) => (
               <View key={item.text}>
                 <Body>{join(names.get(item.menu_id ?? ''), item.text)}</Body>
-                {sources(item.source_ids)}
               </View>
             ))}
           </View>
@@ -454,13 +478,11 @@ function PlacePreview({
   detail,
   close,
   images,
-  sources,
 }: {
   preview?: PlaceData['photos'][number];
   detail?: Exhibition;
   close: () => void;
   images: (ids: string[]) => ReactNode;
-  sources: SectionProps['sources'];
 }) {
   if (!preview && !detail) return null;
   return (
@@ -489,7 +511,6 @@ function PlacePreview({
                 </Body>
                 {external('공식 안내', detail.url)}
                 {external('예매처', detail.booking_url)}
-                {sources(detail.source_ids)}
               </View>
             </ScrollView>
           )
@@ -502,13 +523,11 @@ function PlacePreview({
 function ExhibitionList({
   day,
   events,
-  status,
   images,
   onSelect,
 }: {
   day: string;
   events: Exhibition[];
-  status: SectionProps['status'];
   images: (ids: string[], limit?: number) => ReactNode;
   onSelect: (id: string, target: { focus(): void } | null) => void;
 }) {
@@ -522,7 +541,6 @@ function ExhibitionList({
       <Heading>
         {current.length ? '전시·행사 ' + current.length + '건' : '해당 날짜에 확인된 전시 없음'}
       </Heading>
-      {status('exhibitions')}
       {!expanded &&
         images(
           current.flatMap((e) => e.photo_ids),
