@@ -50,6 +50,7 @@ export function usePoiTouchDrag({
     const root = containerRef.current;
     if (!root) return;
     let pointer: number | null = null;
+    let handleRow: HTMLElement | null = null;
     let timer = 0;
     let frame = 0;
     let start = { x: 0, y: 0 };
@@ -61,6 +62,7 @@ export function usePoiTouchDrag({
 
     const aim = () => {
       const box = scroller.getBoundingClientRect();
+      if (at.x < box.left || at.x > box.right) return null;
       if (at.y < box.top - 28 || at.y > box.bottom + 28) return null;
       const days = [...root.querySelectorAll<HTMLElement>('[data-day-index]')];
       const day =
@@ -68,7 +70,10 @@ export function usePoiTouchDrag({
       if (!day) return null;
       const dayIndex = Number(day.dataset.dayIndex);
       const order = latest.current.dayOrders.find((item) => item.dayIndex === dayIndex);
-      const rows = day.querySelectorAll('[data-poi-row]');
+      // 날짜 머리글에 놓으면 마우스로 놓을 때와 같이 그날 맨 뒤로 보낸다.
+      const list = day.querySelector('[data-testid="trip-poi-list"]');
+      if (!list || at.y < list.getBoundingClientRect().top) return { dayIndex, beforePoiId: null };
+      const rows = list.querySelectorAll('[data-poi-row]');
       const index = rowInsertIndex(rows, at.y);
       return {
         dayIndex,
@@ -91,6 +96,7 @@ export function usePoiTouchDrag({
       window.clearTimeout(timer);
       cancelAnimationFrame(frame);
       pointer = null;
+      handleRow = null;
       if (active) quietUntil = Date.now() + 400;
       active = null;
       target = null;
@@ -120,6 +126,7 @@ export function usePoiTouchDrag({
       const handle = from.closest('[data-poi-drag-handle]');
       const row = from.closest<HTMLElement>('[data-poi-row]');
       if (!row || (!handle && !from.closest('[data-poi-press]'))) return;
+      handleRow = handle ? row : null;
       pointer = event.pointerId;
       start = at = { x: event.clientX, y: event.clientY };
       window.clearTimeout(timer);
@@ -130,13 +137,17 @@ export function usePoiTouchDrag({
       at = { x: event.clientX, y: event.clientY };
       if (active) return;
       // 줄에서는 먼저 움직이면 스크롤이다. 손잡이에서는 움직여도 들린다(touch-action: none).
-      const handle = (event.target as HTMLElement).closest('[data-poi-drag-handle]');
-      if (!handle && Math.hypot(at.x - start.x, at.y - start.y) > SLOP) reset();
+      if (Math.hypot(at.x - start.x, at.y - start.y) <= SLOP) return;
+      if (!handleRow) return reset();
+      // 손잡이는 대기 시간 안에 움직여도 처음 누른 줄을 즉시 들어 올린다.
+      window.clearTimeout(timer);
+      raise(handleRow);
     };
     const onUp = (event: PointerEvent) => {
       if (event.pointerId !== pointer) return;
+      at = { x: event.clientX, y: event.clientY };
       const source = active;
-      const to = active ? aim() : null;
+      const to = active && latest.current.enabled ? aim() : null;
       reset();
       if (source && to) {
         latest.current.onMove({ poiId: source.poiId, dayIndex: source.dayIndex }, to);

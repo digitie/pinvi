@@ -181,7 +181,6 @@ test.describe('NEAR trip map — four-place trip', () => {
     page,
   }) => {
     await openTrip(page, tripId);
-    await expect(page.getByTestId('trip-map-stats')).toContainText(`장소 ${PLACES.length}곳`);
     await expect(page.locator('[data-testid="trip-map-marker-style"]')).toHaveCount(PLACES.length);
     // #613 (vworld-map-web #29): pins are drawn on the first render, before any user interaction.
     await expect(tripMarkers(page)).toHaveCount(PLACES.length, { timeout: 30_000 });
@@ -506,7 +505,10 @@ test.describe('NEAR trip map — four-place trip', () => {
     }) => {
       const rec = new TransportRecorder(page);
       await openTrip(page, tripId);
-      await expect(page.locator('.maplibregl-ctrl-zoom-in')).toHaveCount(0);
+      await expect(page.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(
+        0,
+      );
+      await expect(page.locator('.pinvi-map-style button')).toBeVisible();
       // 2026-11-16: 공항·휴게소 레이어를 지도에서 뺐다 — 칩도 마커도 요청도 없다.
       await expect(layerGroup(page).getByRole('button')).toHaveText(PANEL_LABELS);
       for (const layer of REMOVED_LAYERS) {
@@ -550,7 +552,8 @@ test.describe('NEAR trip map — empty trip', () => {
     });
     try {
       await openTrip(page, trip.id);
-      await expect(page.getByTestId('trip-map-stats')).toContainText('장소 0곳');
+      await waitForMapIdle(page);
+      await expect(tripMarkers(page)).toHaveCount(0);
       const res = await toggleExpectingNear(page, 'fuel_station');
       expect(nearQuery(res).points).toHaveLength(0);
       const fuel = (await nearBody(res)).layers.find((l) => l.layer === 'fuel_station')!;

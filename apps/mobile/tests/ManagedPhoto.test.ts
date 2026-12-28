@@ -17,6 +17,7 @@ it('resolves managed photos against the API origin and never sends credentials t
   expect(fetcher).toHaveBeenCalledWith('https://pinvi.example/api/v1/photos/1', {
     signal,
     redirect: 'error',
+    credentials: 'omit',
     headers: { Authorization: 'Bearer mock-session' },
   });
   for (const invalid of [

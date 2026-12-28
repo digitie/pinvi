@@ -284,12 +284,11 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
     const t0 = Date.now();
     await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
     annotate(testInfo, 'metric', `pins visible after ${Date.now() - t0}ms post-canvas`);
-    await expect(page.getByTestId('trip-map-stats')).toContainText('장소 2곳');
     await expect(page.locator('[data-testid="trip-map-marker-style"]')).toHaveCount(2);
     await shot(page, 'CORE-011', 'first-render');
   });
 
-  test('CORE-012 fitBounds가 검색 카드·교통 패널 아래에 핀을 숨기지 않는다(#619, desktop+mobile)', async ({ page }, testInfo) => {
+  test('CORE-012 fitBounds가 검색 카드·교통 패널·내 위치 버튼 아래에 핀을 숨기지 않는다(#619, desktop+mobile)', async ({ page }, testInfo) => {
     tripId = await seedTwoPinTrip(page, 'CORE-012');
     await page.goto(`/trips/${tripId}`);
     await waitForMapCanvas(page);
@@ -305,7 +304,9 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
     const chips = (await chipsLoc.count()) > 0 ? ((await chipsLoc.boundingBox()) as Box) : null;
     const panelLoc = page.getByTestId('map-layer-status');
     const panel = (await panelLoc.count()) > 0 ? ((await panelLoc.boundingBox()) as Box) : null;
-    const stats = (await page.getByTestId('trip-map-stats').boundingBox()) as Box;
+    const location = page.getByTestId('map-my-location');
+    await expect(location).toBeVisible();
+    const locationBox = (await location.boundingBox()) as Box;
     const n = await pins.count();
     for (let i = 0; i < n; i++) {
       const pin = (await pins.nth(i).boundingBox()) as Box;
@@ -317,7 +318,7 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
       expect(intersects(pin, search), `pin ${label} vs search card`).toBe(false);
       if (chips) expect(intersects(pin, chips), `pin ${label} vs chip row`).toBe(false);
       if (panel) expect(intersects(pin, panel), `pin ${label} vs transport status card`).toBe(false);
-      expect(intersects(pin, stats), `pin ${label} vs stats chips`).toBe(false);
+      expect(intersects(pin, locationBox), `pin ${label} vs location button`).toBe(false);
     }
     annotate(testInfo, 'verified-against', 'origin/main mapFitPadding.ts + TripMapView.fitToPoints');
     await shot(page, 'CORE-012', isMobileViewport(page) ? 'mobile-fit' : 'desktop-fit');

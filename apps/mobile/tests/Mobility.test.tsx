@@ -253,6 +253,7 @@ it('같은 하단 카드에서 상세와 검색 조건을 오가며 뒤로 가�
   fireEvent.click(screen.getByText('솔빛'));
   expect(screen.getByText(/01번 · 100 kW · 상태 충전 중/)).toBeTruthy();
   expect(screen.getByText('24시간')).toBeTruthy();
+  fireEvent.click(screen.getByText('길찾기'));
   expect(screen.getAllByRole('link')).toHaveLength(3);
   expect(screen.getAllByText('닫기')).toHaveLength(1);
   act(() => {

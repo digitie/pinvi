@@ -3,6 +3,7 @@
  * "N일차 추가" hole-filling, end-date auto-extension and the 7-day cap.
  */
 import { expect, test } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import {
   createTrip,
   deleteTrip,
@@ -24,7 +25,6 @@ import {
   isoDate,
   koDayHeading,
   mapMarkers,
-  mapStats,
   openPanel,
   poiRows,
   preferFeature,
@@ -98,7 +98,7 @@ test('[TRIP-022] 장소가 있는 일자 삭제 — 확인 다이얼로그 후 �
   await expect(mapMarkers(page)).toHaveCount(0);
 });
 
-test('[TRIP-023] 일자 숨기기/표시 — 지도 통계와 마커가 보이는 일자만 반영, 마지막 일자는 숨길 수 없음', async ({ page }) => {
+test('[TRIP-023] 일자 숨기기/표시 — 표시한 일자의 핀만 지도에 반영, 마지막 일자는 숨길 수 없음', async ({ page }) => {
   const { id } = await createTrip(page, { title: e2eTitle('숨김'), start: isoDate(12), end: isoDate(13), region: '안동' });
   created.push(id);
   await gotoTrip(page, id);
@@ -107,13 +107,11 @@ test('[TRIP-023] 일자 숨기기/표시 — 지도 통계와 마커가 보이�
   await searchAndAddPlace(page, 2, '도산서원', preferFeature); // heritage
   await openPanel(page);
   await waitForMapIdle(page);
-  await expect(mapStats(page)).toContainText('2일 표시');
-  await expect(mapStats(page)).toContainText('장소 2곳');
+  await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
   await expect(mapMarkers(page)).toHaveCount(2);
 
   await dayVisibilityCheckbox(page, '2일차').uncheck();
-  await expect(mapStats(page)).toContainText('1일 표시');
-  await expect(mapStats(page)).toContainText('장소 1곳');
+  await expect(tripPins(page)).toHaveCount(1, { timeout: 15_000 });
   await expect(mapMarkers(page)).toHaveCount(1);
   await expect(mapMarkers(page).first()).toHaveAttribute('data-day-index', '1');
   // the '· 표시/숨김' text was removed (2026-12-12) — the checkbox state is the only signal
@@ -123,8 +121,11 @@ test('[TRIP-023] 일자 숨기기/표시 — 지도 통계와 마커가 보이�
   await shot(page, 'TRIP-023', 'hidden-day-2');
 
   await dayVisibilityCheckbox(page, '2일차').check();
-  await expect(mapStats(page)).toContainText('2일 표시');
+  await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
   await expect(mapMarkers(page)).toHaveCount(2);
+  for (const day of [1, 2]) {
+    await expect(page.locator(`[data-testid="trip-map-marker-style"][data-day-index="${day}"]`)).toHaveCount(1);
+  }
   await expect(dayVisibilityCheckbox(page, '1일차')).toBeEnabled();
 });
 

@@ -8,6 +8,11 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@kor-travel/ui/map-engine.css';
 import dynamic from 'next/dynamic';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTravelerLayer } from '@/lib/useMapStyle';
+import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { MapStyleControl } from './MapStyleControl';
 import { MapStatusOverlay, mapStatusFallback, useMapBasemap } from '@kor-travel/ui/map-engine';
 import type {
   ClusterLayerProps,
@@ -150,7 +155,32 @@ const DynamicMapContextMenu = dynamic<MapContextMenuProps>(
 );
 
 /** 지도 하나. 실패·로딩 판과 스타일 적재 마감은 공용 기본값을 쓰고, 호출자가 준 값이 있으면 그것을 쓴다. */
-export function VWorldMap({
+export function VWorldMap({ traveler, ...props }: VWorldMapViewProps & { traveler?: boolean }) {
+  return traveler ? <TravelerMap {...props} /> : <MapCanvas {...props} />;
+}
+
+function TravelerMap(props: VWorldMapViewProps) {
+  const layerType = useTravelerLayer();
+  const mobile = useMobileWebLayout();
+  const [controls, setControls] = useState<Element | null>(null);
+  return (
+    <>
+      <MapCanvas
+        {...props}
+        layerType={layerType}
+        navigation={mobile ? false : props.navigation}
+        onLoad={(map) => {
+          // 축척과 출처가 있는 지도별 컨트롤 행에 붙여 길이 변화에 맞춘다.
+          setControls(map.getContainer().querySelector('.maplibregl-ctrl-bottom-right'));
+          props.onLoad?.(map);
+        }}
+      />
+      {mobile && controls && createPortal(<MapStyleControl />, controls)}
+    </>
+  );
+}
+
+function MapCanvas({
   errorFallback = defaultErrorFallback,
   loadTimeoutMs = MAP_LOAD_TIMEOUT_MS,
   loadingSkeleton = <MapLoadingSkeleton />,

@@ -1,3 +1,4 @@
+import { loadDisplayPreferences } from '../lib/useMapStyle';
 import { usePalette } from '../lib/theme';
 import { tokens } from '@kor-travel/tokens';
 import { colors } from '@pinvi/design-tokens';
@@ -27,6 +28,9 @@ const FONT_LOAD_TIMEOUT_MS = 4000;
  * `(auth)`(비인증), `shared`(익명 공유 뷰).
  */
 export default function RootLayout() {
+  useEffect(() => {
+    void loadDisplayPreferences();
+  }, []);
   const palette = usePalette();
   const [fontsLoaded, fontError] = useFonts({
     [fontFamily + '-Regular']: require('pretendard/dist/public/static/Pretendard-Regular.otf'),

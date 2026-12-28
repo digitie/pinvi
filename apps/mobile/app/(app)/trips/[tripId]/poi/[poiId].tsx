@@ -3,43 +3,41 @@ import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
-import type { PoiUpdate, TripView, TripViewPoi } from '@pinvi/schemas';
-import { friendlyErrorText, validateAmountInput } from '@pinvi/domain';
+import type { PoiUpdate, TripView } from '@pinvi/schemas';
+import {
+  buildPoiDetailPatch,
+  friendlyErrorText,
+  poiDetailForm,
+  validatePoiDetails,
+  type PoiDetailForm,
+} from '@pinvi/domain';
 import { tripAccess } from '../../../../../lib/invites';
 import { useAuth } from '../../../../../lib/auth';
 import { api } from '../../../../../lib/api';
 import { confirmReload } from '../../../../../lib/confirm';
 import {
-  Body,
   Button,
-  Card,
+  ChipGroup,
   ErrorBanner,
   ErrorView,
-  Field,
   Heading,
   Loading,
   Muted,
   Screen,
 } from '../../../../../components/ui';
 
-/** trip 뷰에서 POI 1건만 투영 — 없으면 null(뷰는 있는데 POI가 없는 경우와 로딩을 구분). */
-function selectPoi(view: TripView, poiId: string): TripViewPoi | null {
+import { PoiDetailFields } from '../../../../../components/PoiDetailFields';
+
+type PoiForm = PoiDetailForm & { dayIndex: number };
+
+function selectPoi(view: TripView, poiId: string) {
   for (const day of view.days) {
-    const found = day.pois.find((p) => p.poi_id === poiId);
-    if (found) return found;
+    const poi = day.pois.find((p) => p.poi_id === poiId);
+    if (poi) return { poi, form: { ...poiDetailForm(poi), dayIndex: day.day_index } };
   }
   return null;
 }
 
-interface PoiForm {
-  note: string;
-  budget: string;
-}
-
-/**
- * POI 필드 편집 — 메모/비용. `poiApi.update`(If-Match version). 여행 편집 화면에서 진입.
- * 마커/시간 등 나머지 필드는 후속.
- */
 export default function PoiEditScreen() {
   const { tripId, poiId } = useLocalSearchParams<{ tripId: string; poiId: string }>();
   const router = useRouter();
@@ -54,25 +52,30 @@ export default function PoiEditScreen() {
     queryFn: () => api.trips.get(tripId),
     enabled: Boolean(tripId),
     select: (view) => ({
-      poi: selectPoi(view, poiId),
+      selected: selectPoi(view, poiId),
+      days: view.days.map((day) => ({
+        value: String(day.day_index),
+        label: day.day_index + '일차' + (day.title ? ' · ' + day.title : ''),
+      })),
       editable: tripAccess(view, user?.user_id).editable,
     }),
   });
-  const poi = poiQuery.data?.poi ?? null;
+  const poi = poiQuery.data?.selected?.poi;
+  const serverForm = poiQuery.data?.selected?.form;
 
   // 입력값 = 사용자 편집본(있으면) ?? 서버 값(렌더 중 파생, effect seed 없음).
-  // poi.budget_amount는 decimal string이라 그대로 초기값으로 쓴다.
   // 처음 고칠 때의 값(`base`)과 version을 함께 붙잡는다. 그 뒤 들어온 동행의 수정은 409로 드러난다.
   const [edit, setEdit] = useState<{ form: PoiForm; base: PoiForm; version: number } | null>(null);
-  const serverForm: PoiForm = { note: poi?.user_note ?? '', budget: poi?.budget_amount ?? '' };
-  const { note, budget } = edit?.form ?? serverForm;
-  const change = (part: Partial<PoiForm>) => {
-    if (!poi) return;
-    const opened = edit ?? { form: serverForm, base: serverForm, version: poi.version };
-    setEdit({ ...opened, form: { ...opened.form, ...part } });
-  };
+  const form = edit?.form ?? serverForm;
   const [error, setError] = useState<string | null>(null);
-  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const change = (part: Partial<PoiForm>) => {
+    if (!poi || !serverForm || saveMutation.isPending) return;
+    setError(null);
+    setEdit((previous) => {
+      const opened = previous ?? { form: serverForm, base: serverForm, version: poi.version };
+      return { ...opened, form: { ...opened.form, ...part } };
+    });
+  };
 
   const saveMutation = useMutation({
     mutationFn: ({ version, body }: { version: number; body: PoiUpdate }) =>
@@ -89,7 +92,6 @@ export default function PoiEditScreen() {
       confirmReload(() => {
         setEdit(null);
         setError(null);
-        setBudgetError(null);
       });
     },
   });
@@ -114,7 +116,7 @@ export default function PoiEditScreen() {
         <Muted>장소를 편집할 권한이 없습니다.</Muted>
       </Screen>
     );
-  if (!poi) {
+  if (!poi || !serverForm || !form) {
     return (
       <Screen>
         <Muted>장소를 찾을 수 없습니다.</Muted>
@@ -123,55 +125,37 @@ export default function PoiEditScreen() {
   }
 
   const onSave = () => {
-    // 예산 검증(issue #215/#206) — 음수/비숫자/지수는 서버 ZodError 대신 사용자 문구로 차단.
-    const amount = validateAmountInput(budget);
-    if (!amount.ok) {
-      setBudgetError(amount.message);
-      return;
-    }
-    setBudgetError(null);
-    setError(null);
-    // 순서나 날짜만 옮겨도 장소의 version이 오른다. 메모와 예산이 고치기 시작할 때와 같으면 덮을 것이 없어 새 version을 쓴다.
-    const untouched =
-      !edit || (edit.base.note === serverForm.note && edit.base.budget === serverForm.budget);
-    saveMutation.mutate({
-      version: untouched ? poi.version : edit.version,
-      body: { user_note: note.trim() || null, budget_amount: amount.value },
-    });
+    const message = validatePoiDetails(form);
+    if (message) return setError(message);
+    const base = edit?.base ?? serverForm;
+    const unchanged = (Object.keys(base) as (keyof PoiForm)[]).every(
+      (key) => base[key] === serverForm[key],
+    );
+    const body = buildPoiDetailPatch(form);
+    // 바꾸지 않은 색·아이콘은 자동 스타일을 유지하고 시간은 초 단위 정보를 보존한다.
+    if (form.color === base.color) delete body.custom_marker_color;
+    if (form.icon === base.icon) delete body.custom_marker_icon;
+    if (form.arrival === base.arrival) delete body.planned_arrival_at;
+    if (form.departure === base.departure) delete body.planned_departure_at;
+    if (form.dayIndex !== base.dayIndex) body.day_index = form.dayIndex;
+    saveMutation.mutate({ version: unchanged || !edit ? poi.version : edit.version, body });
   };
 
   return (
-    <Screen>
-      <View className="gap-5 py-2">
-        <View className="gap-1">
-          <Heading>장소 편집</Heading>
-          <Body>{poi.title ?? '제목 없는 장소'}</Body>
-        </View>
-
-        <Card className="gap-3">
-          <ErrorBanner message={error} />
-          <Field
-            label="메모"
-            value={note}
-            onChangeText={(v) => change({ note: v })}
-            multiline
-            numberOfLines={4}
-            className="min-h-24"
-            placeholder="이 장소에 대한 메모"
+    <Screen hasHeader>
+      <View className="gap-4 py-2">
+        <Heading>{poi.title ?? '제목 없는 장소'}</Heading>
+        {poiQuery.data.days.length > 1 && (
+          <ChipGroup
+            label="일자 이동"
+            value={String(form.dayIndex)}
+            options={poiQuery.data.days}
+            onChange={(day) => change({ dayIndex: Number(day) })}
           />
-          <Field
-            label={`예산 (${poi.currency})`}
-            value={budget}
-            onChangeText={(v) => {
-              change({ budget: v });
-              setBudgetError(null);
-            }}
-            error={budgetError ?? undefined}
-            keyboardType="numeric"
-            placeholder="예: 30000"
-          />
-          <Button label="저장" onPress={onSave} loading={saveMutation.isPending} />
-        </Card>
+        )}
+        <PoiDetailFields form={form} currency={poi.currency} change={change} />
+        <ErrorBanner message={error} />
+        <Button label="저장" onPress={onSave} loading={saveMutation.isPending} />
       </View>
     </Screen>
   );

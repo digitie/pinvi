@@ -51,11 +51,11 @@ export function useTripMapLinking(points: readonly TripMapPoint[]) {
     pointById,
     mapCollapsed,
     toggleMap,
-    showDay: () => {
+    showDay: (resetScroll = true) => {
       setMapCollapsed(false);
       setSelectedPoiId(null);
       setFocus(null);
-      scrollRef.current?.scrollTo({ y: 0 });
+      if (resetScroll) scrollRef.current?.scrollTo({ y: 0 });
     },
     selectedPoiId,
     focus,

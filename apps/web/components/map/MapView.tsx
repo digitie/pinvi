@@ -124,7 +124,7 @@ export function MapView({
               apiKey={apiKey}
               center={initialCenter}
               zoom={initialZoom}
-              layerType="Base"
+              traveler
               navigation
               scale
               geolocate={false}

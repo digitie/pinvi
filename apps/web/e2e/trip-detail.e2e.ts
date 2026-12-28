@@ -631,6 +631,9 @@ test('상세 지도는 왼쪽 일자 레이어 표시 상태만 반영하고 오
   await page.getByRole('tab', { name: /2일차/ }).click();
   await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(1);
   await expect(secondMarker).toHaveAttribute('data-stop-number', '1');
+  const selected = page.locator('[data-day-selected="true"]');
+  await expect(selected).toHaveAttribute('data-day-index', '2');
+  await expect(selected.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: '전체 일정 보기' }).click();
   await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(2);
   await page.getByRole('checkbox', { name: '2일차 지도 표시' }).uncheck();
@@ -1654,7 +1657,7 @@ test('교통 정보 컨트롤은 지도 장소 검색창을 덮지 않는다(데
 
 // 2026-11-16 — 여행 지도의 주유소·교통 돌발은 화면 범위가 아니라 여행 장소 반경(주유소 10 km·교통 돌발
 // 20 km)이다. 토글은 검색창 아래 칩 줄의 교통 칩이고(2026-12-01, 옛 체크박스 패널 대신) 공항·휴게소·경로·영역은 없다.
-test('여행 지도 교통 레이어는 여행 장소 반경으로 조회하고 반경을 알린다', async ({ page }) => {
+test('여행 장소 반경으로 조회하고 갱신 시각이 없는 주유소 건수는 숨긴다', async ({ page }) => {
   await mockTripDetailRoutes(page);
   await mockTransportEnabled(page);
   const nearQueries: URLSearchParams[] = [];
@@ -1696,10 +1699,9 @@ test('여행 지도 교통 레이어는 여행 장소 반경으로 조회하고 
   const fuel = page.getByTestId('transport-layer-toggle-fuel_station');
   await fuel.click();
   await expect(fuel).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('map-layer-status')).toBeVisible();
-  await expect(page.getByTestId('transport-layer-state-fuel_station')).toContainText(
-    '0곳 · 여행 장소 10km 이내',
-  );
+  await expect.poll(() => nearQueries.at(-1)?.get('layers')).toBe('fuel_station');
+  await expect(page.getByTestId('transport-layer-state-fuel_station')).toHaveCount(0);
+  await expect(page.getByTestId('map-layer-status')).toBeHidden();
   await page.getByTestId('transport-layer-toggle-highway_incident').click();
   await expect(page.getByTestId('transport-layer-state-highway_incident')).toContainText(
     '여행 장소 20km 이내',
@@ -2791,7 +2793,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = selectedDayPlaces(page).locator('> li');
+    const rows = page.locator('[data-day-index="1"] [data-poi-row]');
     await expect(rows).toHaveCount(2);
 
     const source = rows.first();
@@ -2815,6 +2817,9 @@ test.describe('장소를 다른 일자로 옮기기', () => {
       ifMatch: '1',
     });
     await expect(dayRow).not.toHaveAttribute('data-drop-target', 'true');
+    await expect(dayRow).toHaveAttribute('data-day-selected', 'true');
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('checkbox', { name: '1일차 지도 표시' })).not.toBeChecked();
     await expect(page.getByTestId('poi-add-notice')).toHaveText(
       "'해운대 해수욕장'을(를) 2일차로 옮겼어요.",
     );
@@ -2823,6 +2828,30 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await expect(page.locator('[data-testid="trip-day-row"][data-day-index="2"]')).toContainText(
       '해운대 해수욕장',
     );
+  });
+
+  test('좁은 창에서도 마우스로 손잡이를 끌어 빈 날짜에 놓을 수 있다', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1000 });
+    let view = viewWith([day(1, '2026-07-01', [haeundae]), day(2, '2026-07-02', [])]);
+    const moves: Record<string, unknown>[] = [];
+    await mockMove(page, (_, body) => {
+      moves.push(body);
+      view = viewWith([
+        day(1, '2026-07-01', []),
+        day(2, '2026-07-02', [{ ...haeundae, version: 2 }]),
+      ]);
+      return { poi: poiResponse(haeundae, 2, '002s', 2), from_day_index: 1, changed: [] };
+    });
+    await mockTripDetailRoutes(page, () => view);
+    await page.goto(`/trips/${tripId}`);
+    await expect(page.getByTestId('trip-panel-sheet-header')).toBeVisible();
+    const row = page.locator(`[data-poi-row="${poiId}"]`);
+    await expect(row).toHaveAttribute('draggable', 'true');
+    const destination = page.getByRole('tab', { name: /2일차$/ });
+    await row.locator('[data-poi-drag-handle]').dragTo(destination);
+    await expect(destination).toHaveAttribute('aria-selected', 'true');
+    await expect(selectedDayPlaces(page)).toContainText('해운대 해수욕장');
+    expect(moves).toEqual([{ day_index: 2, before_poi_id: null }]);
   });
 
   test('빈 일자와 접힌 일자 미리보기 줄 앞에도 놓을 수 있다', async ({ page }) => {
@@ -2842,7 +2871,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = selectedDayPlaces(page).locator('> li');
+    const rows = page.locator('[data-day-index="1"] [data-poi-row]');
     await expect(rows).toHaveCount(2);
 
     // 빈 3일차 줄
@@ -2855,7 +2884,8 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ day_index: 3, before_poi_id: null });
 
-    // 접힌 2일차의 미리보기 줄 위쪽 절반 → 그 장소 앞
+    await expect(empty).toHaveAttribute('aria-selected', 'true');
+    // 2일차 줄 위쪽 절반 → 그 장소 앞
     await expect(rows).toHaveCount(2);
     dataTransfer = await page.evaluateHandle(() => new DataTransfer());
     await rows.nth(1).dispatchEvent('dragstart', { dataTransfer });
@@ -3144,12 +3174,12 @@ for (const viewport of [
       expect(dot.x).toBeGreaterThan(info.x + info.width);
       expect(dot.x + dot.width).toBeLessThan(viewport.width);
 
-      // 검색창·칩·확대 버튼·통계·출처 표시·손잡이는 서로, 그리고 패널과 겹치지 않는다.
+      // 검색창·칩·확대 버튼·내 위치 버튼·출처 표시·손잡이는 서로, 그리고 패널과 겹치지 않는다.
       const free = {
         search: page.getByTestId('trip-map-place-search').locator('form'),
         chips: page.getByTestId('map-filter-chips'),
         zoom: page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group'),
-        stats: page.getByTestId('trip-map-stats'),
+        location: page.getByTestId('map-my-location'),
         attribution: page.locator('.maplibregl-ctrl-attrib'),
       };
       const expectClear = async (leftEdge: number) => {

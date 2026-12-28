@@ -48,7 +48,7 @@ Spec files: 72.
 | TRIP-020 | trip | 섬 울릉도 2박3일 — 독도박물관·나리분지·저동항 | P3 | desktop, mutating, search, poi | scripted | `specs/trip/trip-styles.live.spec.ts#TRIP-020` |
 | TRIP-021 | trip | 빈 일자 삭제 후 같은 번호로 재생성 — '1일차 추가'가 구멍을 메운다 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-021` |
 | TRIP-022 | trip | 장소가 있는 일자 삭제 — 확인 다이얼로그(취소/확인) 후 일자와 POI 함께 제거 | P1 | desktop, mutating, search | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-022` |
-| TRIP-023 | trip | 일자 숨기기/표시 — 지도 통계와 마커가 보이는 일자만 반영, 마지막 일자는 숨길 수 없음 | P2 | desktop, mutating, search | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-023` |
+| TRIP-023 | trip | 일자 숨기기/표시 — 표시한 일자의 핀만 지도에 반영, 마지막 일자는 숨길 수 없음 | P2 | desktop, mutating, search | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-023` |
 | TRIP-024 | trip | 일자 이름·색 변경 — 탭 이름이 바뀌고 색 선택이 저장되며 새로고침 후 유지 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-024` |
 | TRIP-025 | trip | 일자 날짜를 여행 기간 밖으로 — 모달 안 필드 오류, 저장 안 됨 | P2 | desktop, mobile, mutating, a11y | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-025` |
 | TRIP-026 | trip | 일자 날짜 중복 — '이미 1일차에서 쓰는 날짜입니다.' 오류 | P3 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-026` |
@@ -167,7 +167,7 @@ Spec files: 72.
 | NEAR-017 | nearby | transport 상세에는 POI 연결이 없다(일정에 추가·상세보기·feature 모달·외부 링크 없음) — ADR-076 D7 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-017` |
 | NEAR-018 | nearby | 다른 마커를 열면 내용이 바뀌고, Escape로 닫아도 마커는 남는다 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-018` |
 | NEAR-019 | nearby | 비로그인 /map → /login으로 이동, 패널 없음, markers 요청 없음 | P1 | desktop, mobile, auth, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-019` |
-| NEAR-020 | nearby | 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고(확대 버튼 자리 제외) 입력란·칩이 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
+| NEAR-020 | nearby | 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고 입력란·칩이 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
 | NEAR-021 | nearby | 모바일 돌발 행 탭 → 풀스크린 시트, 닫힘 | P2 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-021` |
 | NEAR-022 | nearby | 여행 지도 — 분류·교통 칩 줄이 둥근 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다 | P1 | desktop, mobile, mutating, nearby, search | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-022` |
 | NEAR-023 | nearby | 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·칩 줄·교통 상태 카드에 가리지 않는다(#619) | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-023` |
@@ -280,7 +280,7 @@ Spec files: 72.
 | POI-009 | poi | my-POI 와 Map feature 의 구분 — 범례 속성·마커 스타일 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-search-add.live.spec.ts#POI-009` |
 | POI-010 | poi | my-POI 장소 정보 패널에는 '상세보기'·홈페이지가 없다 | P2 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-010` |
 | POI-011 | poi | my-POI 편집 — 메모·예산·링크 저장 | P1 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-011` |
-| POI-012 | poi | my-POI 삭제 — 목록·지도·통계에서 제거 | P1 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-012` |
+| POI-012 | poi | my-POI 삭제 — 목록과 지도에서 제거 | P1 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-012` |
 | POI-013 | poi | my-POI 마커 색 변경이 지도 범례에 반영 | P2 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-013` |
 | POI-014 | poi | 카카오 검색 결과 pick → source=kakao POI + 안내 문구 | P2 | desktop, mutating, poi, search | blocked |  |
 | POI-015 | poi | 네이버 검색 결과 pick → source=naver POI | P3 | desktop, mutating, poi, search | blocked |  |
@@ -397,7 +397,7 @@ Spec files: 72.
 | CORE-009 | core | 두 계정 세션 격리 — test2는 test의 [e2e] 여행을 목록·딥링크로 볼 수 없다 | P2 | desktop, auth, mutating | scripted | `specs/core/core-auth-session.live.spec.ts#CORE-009` |
 | CORE-010 | core | 탐색 지도 첫 렌더 마커(#613) — 상호작용 없이 핀/클러스터가 그려진다 | P1 | desktop, mobile, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-010` |
 | CORE-011 | core | 여행 지도 첫 렌더 핀(#613) — 새로고침 직후 두 핀이 즉시 보인다 | P1 | desktop, mobile, mutating, poi, search | scripted | `specs/core/core-map.live.spec.ts#CORE-011` |
-| CORE-012 | core | fitBounds가 검색 카드·교통 패널·통계칩 아래에 핀을 숨기지 않는다(#619) — desktop+mobile | P1 | desktop, mobile, mutating, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-012` |
+| CORE-012 | core | fitBounds가 검색 카드·교통 패널·내 위치 버튼 아래에 핀을 숨기지 않는다(#619) — desktop+mobile | P1 | desktop, mobile, mutating, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-012` |
 | CORE-013 | core | 마커 선택/해제 — 미리보기 팝업(모바일은 팝업 → 상세보기 → 시트) | P1 | desktop, mobile, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-013` |
 | CORE-014 | core | 줌 컨트롤 — 축척 막대(m/px)가 ×2 줄었다 돌아온다 | P2 | desktop, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-014` |
 | CORE-015 | core | 내 위치 버튼 — 권한/동의 없이도 동의 다이얼로그 또는 안내 문구, 오류 없음 | P3 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-015` |
@@ -406,7 +406,7 @@ Spec files: 72.
 | CORE-018 | core | VWorld attribution '공간정보 오픈플랫폼 브이월드' 노출 | P2 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-018` |
 | CORE-019 | core | 모바일 상세 바텀시트 — 요약과 전체 높이, 본문 스크롤, Escape/닫기/뒤로 가기 | P1 | mobile, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-019` |
 | CORE-020 | core | 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로) | P2 | mobile, mutating | scripted | `specs/core/core-mobile.live.spec.ts#CORE-020` |
-| CORE-021 | core | 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정) | P2 | mobile, mutating, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-021` |
+| CORE-021 | core | 모바일 내 위치 버튼이 남쪽 핀을 가리지 않는다(#623) | P2 | mobile, mutating, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-021` |
 | CORE-022 | core | 오버레이 키보드 Tab 순서 — 검색창이 캔버스/마커보다 먼저 포커스 | P2 | mobile, a11y | scripted | `specs/core/core-mobile.live.spec.ts#CORE-022` |
 | CORE-023 | core | 상세 카드가 날씨 지연과 무관하게 3초 안에 뜬다(#622, detail-card 경로) | P1 | desktop, mobile, weather, poi | scripted | `specs/core/core-resilience.live.spec.ts#CORE-023` |
 | CORE-024 | core | 마커 팝업 상세 텍스트가 날씨 응답을 기다리지 않는다(#622, 팝업 경로) | P2 | desktop, weather, poi | scripted | `specs/core/core-resilience.live.spec.ts#CORE-024` |

@@ -342,7 +342,7 @@
   spec: specs/nearby/explore-panel.live.spec.ts#NEAR-019
 
 - id: NEAR-020
-  title: 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고(확대 버튼 자리 제외) 입력란·칩이 눌린다
+  title: 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고 입력란·칩이 눌린다
   priority: P1
   tags: [mobile, nearby]
   preconditions:
@@ -351,7 +351,7 @@
   steps:
     - 390x844 /map → 입력란 왼쪽 (12,12) 클릭 → '주유소'
   expected:
-    - 검색 박스·패널 박스 겹침 없음, 패널 y ≥ 검색 하단, 패널 너비 ≤ 312px
+    - 검색 박스·패널 박스 겹침 없음, 패널 y ≥ 검색 하단, 패널 오른쪽 끝 390px, 확대·축소 버튼 없이 지도 종류 버튼 표시
     - 입력란 포커스됨, 주유소 요청·상태 줄
   cleanup: []
   automation: scripted
@@ -404,7 +404,7 @@
   steps:
     - /trips/{id} 진입(지도 조작 없이) → 타일 idle 대기
   expected:
-    - trip-map-stats '장소 4곳', trip-map-marker-style 4, .trip-map-marker 4(첫 렌더)
+    - trip-map-marker-style 4, .trip-map-marker 4(첫 렌더)
     - 각 핀 box.y ≥ [data-map-fit-anchor](검색 입력 줄·칩 줄) 하단 − 2px
     - 각 핀 box가 칩 줄(map-filter-chips)·상태 카드(map-layer-status, 있으면) box와 겹치지 않음
   cleanup:
@@ -462,7 +462,7 @@
   steps:
     - 새 여행 생성 → /trips/{id} → '주유소'
   expected:
-    - markers-near points 0개, 응답 fuel_station ok·items 0
+    - 지도 핀 0개, markers-near points 0개, 응답 fuel_station ok·items 0
     - 상태 줄 '0곳 · 여행 장소 10km 이내', markers-in-bounds 0건
   cleanup:
     - 생성한 여행 삭제
@@ -517,7 +517,7 @@
   steps:
     - 390 /trips/{id} → '주유소'·'교통 돌발' 켜기(markers-near) → 둘 다 끄기
   expected:
-    - .maplibregl-ctrl-zoom-in 없음
+    - 확대·축소 버튼 없음, 지도 종류 버튼 표시
     - '지도 레이어 표시' 칩 [주유소, 교통 돌발], airport·rest_area 칩·legend 0개, 요청 layers에 없음
     - 켜면 상태 줄 정상, 끄면 aria-pressed=false·상태 줄·legend 사라짐
   cleanup:

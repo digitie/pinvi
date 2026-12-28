@@ -454,14 +454,13 @@ test.describe('NEAR explore map — mobile layout', () => {
     const panelBox = (await controls(page).boundingBox())!;
     expect(boxesOverlap(searchBox, panelBox)).toBe(false);
     expect(panelBox.y).toBeGreaterThanOrEqual(searchBox.y + searchBox.height);
-    // 2026-11-30: on mobile the chip row runs to the screen edge and the zoom buttons sit below it.
     expect(Math.round(panelBox.x + panelBox.width)).toBe(390);
-    const zoomCtrl = page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group').first();
-    if ((await zoomCtrl.count()) > 0) {
-      expect((await zoomCtrl.boundingBox())!.y).toBeGreaterThanOrEqual(
-        panelBox.y + panelBox.height,
-      );
-    }
+    await expect(page.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(
+      0,
+    );
+    const style = page.locator('.pinvi-map-style button');
+    await expect(style).toBeVisible();
+    expect((await style.boundingBox())!.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
     const input = search.getByRole('textbox', { name: '장소·주소 검색' });
     await input.click({ position: { x: 12, y: 12 } });
     await expect(input).toBeFocused();

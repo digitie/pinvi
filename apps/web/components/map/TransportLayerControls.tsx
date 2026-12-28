@@ -6,7 +6,7 @@ import {
   TRANSPORT_LAYER_META,
   TRANSPORT_STATUS_LOADING_TEXT,
   sortIncidentsByRecency,
-  transportLayerStatusText,
+  transportMapStatus,
   type TransportLayerOutcome,
 } from '@pinvi/domain';
 import type { TransportDetailTarget, TransportLayersState } from '@/lib/useTransportLayers';
@@ -21,10 +21,10 @@ function layerLine(
     TransportLayersState,
     'zoom' | 'results' | 'receivedAt' | 'nowMs' | 'status' | 'hasMap' | 'nearMode' | 'radiusM'
   >,
-): string | null {
+) {
   // 결과 전에도 줄을 차지한다 — 결과가 와서 줄이 새로 생기면 패널 상시 부분이 자라 여행 지도가 다시
   // 맞춰지고 같은 레이어를 다시 조회한다(#712). 문구 규칙은 모바일 여행 지도와 공용(`@pinvi/domain`).
-  return transportLayerStatusText({
+  return transportMapStatus({
     meta: { layer, minZoom },
     layerStatus: state.status?.layers.find((s) => s.layer === layer),
     result: state.results.find((r) => r.layer === layer),
@@ -76,18 +76,18 @@ export function TransportLayerStatus({
     if (!hasIncidents) setExpanded(false);
   }
   if (!state.visible) return null;
-  const enabledMeta = TRANSPORT_LAYER_META.filter(
-    (meta) => state.enabled.has(meta.layer) && layerLine(meta.layer, meta.minZoom, state),
-  );
+  const enabledMeta = TRANSPORT_LAYER_META.flatMap((meta) => {
+    if (!state.enabled.has(meta.layer)) return [];
+    const status = layerLine(meta.layer, meta.minZoom, state);
+    return status ? [{ meta, ...status }] : [];
+  });
   if (enabledMeta.length === 0) return null;
   const showList = incidents.length > 0 && (!collapseIncidents || expanded);
   return (
     <div data-testid="transport-layer-status">
       <ul className="mt-1 space-y-0.5">
-        {enabledMeta.map((meta) => {
-          const line = layerLine(meta.layer, meta.minZoom, state);
+        {enabledMeta.map(({ meta, text: line, compact }) => {
           const result = state.results.find((r) => r.layer === meta.layer);
-          if (!line) return null;
           const text = (
             <>
               <span className="font-semibold text-body">{meta.label}</span> {line}
@@ -99,6 +99,21 @@ export function TransportLayerStatus({
               result?.status ?? (line === TRANSPORT_STATUS_LOADING_TEXT ? 'loading' : ''),
             'data-reason': result?.reason ?? '',
           };
+          if (compact) {
+            return (
+              <li
+                key={meta.layer}
+                {...attrs}
+                className="min-h-11 px-3 font-semibold text-slate-900"
+                style={{
+                  textShadow:
+                    '-1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff, 0 0 3px #fff',
+                }}
+              >
+                {line}
+              </li>
+            );
+          }
           const retry = result?.status === 'unavailable' && (
             <button
               type="button"
@@ -115,7 +130,11 @@ export function TransportLayerStatus({
             return (
               // 글자는 다른 상태 줄처럼 위에 붙인다. 오른쪽엔 펼침 표시만 둬 문구 폭을 지킨다 — '오래된 정보'가
               // 잘리지 않게(#712).
-              <li key={meta.layer} className="flex min-h-11 items-start text-muted" {...attrs}>
+              <li
+                key={meta.layer}
+                className="pointer-events-auto flex min-h-11 items-start rounded-md bg-canvas px-3 pt-1 text-muted"
+                {...attrs}
+              >
                 {hasIncidents ? (
                   <button
                     type="button"
@@ -147,7 +166,7 @@ export function TransportLayerStatus({
               key={meta.layer}
               // "다시 시도" 버튼 높이로 고정 — 결과에 따라 상시 높이가 바뀌면 지도를 다시 맞춘다(#712).
               // 두 줄까지 보인다. 한 줄로 자르면 모바일 폭에서 '오래된 정보'·'일부만 표시'가 잘린다.
-              className="flex min-h-11 items-start text-muted"
+              className="pointer-events-auto flex min-h-11 items-start rounded-md bg-canvas px-3 pt-1 text-muted"
               {...attrs}
             >
               <span className="line-clamp-2 flex-1">{text}</span>
@@ -159,7 +178,7 @@ export function TransportLayerStatus({
       {showList && (
         <div
           id={listId}
-          className="mt-2 border-t border-hairline pt-1"
+          className="pointer-events-auto mt-2 rounded-md bg-canvas px-3 py-1"
           data-testid="transport-incident-list"
           data-map-fit-transient=""
         >

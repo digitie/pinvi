@@ -1,0 +1,10 @@
+import { LegalLinks } from '../../../components/settings/LegalLinks';
+import { Heading, Screen } from '../../../components/ui';
+export default function LegalScreen() {
+  return (
+    <Screen hasHeader>
+      <Heading>약관 및 정책</Heading>
+      <LegalLinks />
+    </Screen>
+  );
+}

@@ -1,14 +1,21 @@
+import { MapUtilities } from '../../components/MapUtilities';
+import { useExploreTools } from '../../components/ExploreTools';
 import { useMapSelection } from '../../components/useMapSelection';
 import { useShelters } from '../../lib/mobility';
 import { SearchResults, ShelterDetail } from '../../components/MobilitySearch';
 import { paletteHex as shelterColor } from '@pinvi/domain';
 import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
-import type { MapCamera } from '../../lib/cameraBbox';
+import { nextViewport, type MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { ProfileMenu } from '../../components/ProfileMenu';
+import { LocateFixed } from 'lucide-react-native';
+import { usePalette } from '../../lib/theme';
+import { Alert, View, Pressable, ActivityIndicator } from 'react-native';
 import { ScreenArea } from '../../components/ScreenArea';
-import { VWorldMapView, type VWorldMapHandle } from '../../components/VWorldMap';
+import { useIsFocused } from 'expo-router';
+import { MapSurface } from '../../components/MapSurface';
+import type { VWorldMapHandle } from '../../components/VWorldMap';
 import { useUserLocation } from '@pinvi/hooks';
 import {
   AUTO_CENTER_ZOOM,
@@ -26,6 +33,7 @@ import { useVWorldToken } from '../../lib/vworldToken';
 import { Body, Button, Card, Heading, Muted, Screen, Subheading } from '../../components/ui';
 import {
   TransportChips,
+  FuelFreshness,
   TransportItemCard,
   useMobileTransport,
 } from '../../components/TransportLayers';
@@ -52,6 +60,12 @@ const AUTO_CENTER_TIMEOUT_MS = 3_000;
 let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null } | null = null;
 
 export default function MapScreen() {
+  // 탭이 스택에 남아도 지도와 위치·교통 조회 구독은 함께 해제한다.
+  const focused = useIsFocused();
+  return focused ? <ActiveMapScreen /> : null;
+}
+
+function ActiveMapScreen() {
   const mapRef = useRef<VWorldMapHandle>(null);
   const { location, error, loading, refresh } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
@@ -86,6 +100,15 @@ export default function MapScreen() {
   });
   const selection = useMapSelection(transport, shelters, places);
   const { selectedTransport } = selection;
+  const interacted = useRef(false);
+  const tools = useExploreTools({
+    mapRef,
+    camera,
+    settled: transport.settled,
+    places,
+    selection,
+    interacted,
+  });
 
   // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다. 훅 콜백이 아니라 effect에서
   // 부르는 이유는 카메라 API 예외가 측위 실패로 오분류되지 않게 하기 위해서다.
@@ -100,6 +123,7 @@ export default function MapScreen() {
   // 화면이 사라졌는지만 추적한다. effect 재실행으로 취소하면 진행 중이던 측위 결과가 버려진다.
   const unmountedRef = useRef(false);
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
     };
@@ -120,6 +144,7 @@ export default function MapScreen() {
       beginAutoCenter({
         consentStatus: consent.status,
         autoCenterStartedRef,
+        interacted,
         unmountedRef,
         mapRef,
         setAutoCenter,
@@ -142,12 +167,19 @@ export default function MapScreen() {
         {
           text: '동의하고 사용',
           onPress: () => {
+            if (unmountedRef.current) return;
             setGranting(true);
             consent
               .grant()
-              .then(() => refresh())
-              .catch((err: unknown) => Alert.alert('동의 저장 실패', friendlyErrorText(err)))
-              .finally(() => setGranting(false));
+              .then(() => {
+                if (!unmountedRef.current) return refresh();
+              })
+              .catch((err: unknown) => {
+                if (!unmountedRef.current) Alert.alert('동의 저장 실패', friendlyErrorText(err));
+              })
+              .finally(() => {
+                if (!unmountedRef.current) setGranting(false);
+              });
           },
         },
       ],
@@ -172,19 +204,24 @@ export default function MapScreen() {
     );
   }
 
+  const ready = tokenQuery.isSuccess && autoCenter.resolved;
   const markers = exploreMarkers(places, transport, selectedTransport, location);
   return (
-    <ScreenArea edges={['bottom']}>
+    <ScreenArea edges={['top']}>
       <View className="flex-1">
-        {tokenQuery.isSuccess && autoCenter.resolved ? (
-          <VWorldMapView
-            ref={mapRef}
+        {ready ? (
+          <MapSurface
+            mapRef={mapRef}
             apiKey={tokenQuery.data.api_key}
-            mapType="base"
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
             markers={[
-              ...markers,
+              ...tools.markers,
+              ...markers.map((marker) =>
+                tools.selectedId && marker.id === 'feature:' + tools.selectedId
+                  ? { ...marker, selected: true }
+                  : marker,
+              ),
               ...shelters.sites.map((site) => ({
                 id: 'shelters:' + site.provider_id,
                 coordinate: [site.longitude, site.latitude] as [number, number],
@@ -194,11 +231,8 @@ export default function MapScreen() {
                 selected: shelters.selected === site,
               })),
             ]}
-            onCameraChanged={(next) =>
-              setCamera({ center: next.center, zoom: next.zoom, bounds: next.bounds })
-            }
-            onFeaturePress={(marker) => selection.press((marker as { id?: unknown }).id)}
-            style={{ flex: 1 }}
+            onCameraChanged={(next) => setCamera((previous) => nextViewport(previous, next))}
+            onFeaturePress={(marker) => tools.press((marker as { id?: unknown }).id)}
           />
         ) : (
           <View className="flex-1 items-center justify-center">
@@ -206,33 +240,30 @@ export default function MapScreen() {
           </View>
         )}
 
-        {tokenQuery.isSuccess && autoCenter.resolved ? (
-          <View className="absolute left-3 right-3 top-3">
-            <TransportChips
-              state={transport}
+        {tools.overlay}
+        <MapControls
+          ready={ready}
+          tools={tools}
+          transport={transport}
+          places={places}
+          shelters={shelters}
+          selection={selection}
+          camera={camera}
+        />
+        <View
+          className="absolute bottom-10 left-3 right-3 gap-2"
+          pointerEvents="box-none"
+          style={{ maxHeight: tools.card ? '65%' : '90%' }}
+        >
+          {tools.card ?? (
+            <MapSelection
+              selection={selection}
               shelters={shelters}
-              onReset={selection.reset}
-              onMobilitySearch={selection.openSearch}
-              places={{
-                ...places,
-                setSelected: (values) => {
-                  if (shelters.active) shelters.toggle();
-                  places.setSelected(values);
-                },
-              }}
+              places={places}
+              transport={transport}
             />
-          </View>
-        ) : null}
-
-        {/* 오버레이 컨트롤 */}
-        <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
-          <MapSelection
-            selection={selection}
-            shelters={shelters}
-            places={places}
-            transport={transport}
-          />
-          {selection.showLocation ? (
+          )}
+          {selection.showLocation && !tools.card ? (
             <MapLocationControls
               error={error}
               outOfServiceArea={autoCenter.outOfServiceArea}
@@ -249,6 +280,60 @@ export default function MapScreen() {
   );
 }
 
+function MapControls({
+  ready,
+  tools,
+  transport,
+  places,
+  shelters,
+  selection,
+  camera,
+}: {
+  ready: boolean;
+  tools: ReturnType<typeof useExploreTools>;
+  transport: ReturnType<typeof useMobileTransport>;
+  places: ReturnType<typeof useExplorePlaces>;
+  shelters: ReturnType<typeof useShelters>;
+  selection: ReturnType<typeof useMapSelection>;
+  camera: MapCamera | null;
+}) {
+  return (
+    <>
+      {ready && !tools.picking ? (
+        <View className="absolute left-2 right-2 top-2 gap-2">
+          <View className="flex-row items-start gap-2">
+            <View className="flex-1 gap-2">{tools.controls}</View>
+            <View className="h-12 w-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-md">
+              <ProfileMenu showMapStyle />
+            </View>
+          </View>
+          <TransportChips
+            state={transport}
+            shelters={shelters}
+            onReset={tools.reset}
+            onMobilitySearch={() => {
+              tools.reset();
+              selection.openSearch();
+            }}
+            places={{
+              ...places,
+              setSelected: (values) => {
+                if (shelters.active) shelters.toggle();
+                places.setSelected(values);
+              },
+            }}
+          />
+          <FuelFreshness state={transport} />
+        </View>
+      ) : null}
+
+      {camera && !tools.picking && !tools.card && selection.showLocation ? (
+        <MapUtilities camera={camera} suggest={tools.suggest} />
+      ) : null}
+    </>
+  );
+}
+
 type AutoCenterState = {
   resolved: boolean;
   center: [number, number];
@@ -260,12 +345,14 @@ type AutoCenterState = {
 function beginAutoCenter({
   consentStatus,
   autoCenterStartedRef,
+  interacted,
   unmountedRef,
   mapRef,
   setAutoCenter,
 }: {
   consentStatus: ReturnType<typeof useLocationConsent>['status'];
   autoCenterStartedRef: RefObject<boolean>;
+  interacted: RefObject<boolean>;
   unmountedRef: RefObject<boolean>;
   mapRef: RefObject<VWorldMapHandle | null>;
   setAutoCenter: (state: AutoCenterState) => void;
@@ -282,7 +369,7 @@ function beginAutoCenter({
     const outcome = resolveMapCenter({ deviceCoord: coord });
     if (resolvedOnce) {
       // 이미 지도가 떠 있다 — 늦게 온 좌표는 카메라 이동으로 반영한다.
-      if (outcome.source === 'device') {
+      if (!interacted.current && outcome.source === 'device') {
         mapRef.current?.flyTo({ center: outcome.center, zoom: AUTO_CENTER_ZOOM });
       }
       return;
@@ -366,6 +453,8 @@ function MapLocationControls({
   granting: boolean;
   onMyLocation: () => void;
 }) {
+  const ink = usePalette().ink;
+  const pending = loading || granting || consentStatus === 'loading' || !resolved;
   return (
     <>
       {error ? (
@@ -382,19 +471,18 @@ function MapLocationControls({
           <Muted>현재 위치가 국내 서비스 범위 밖이라 기본 위치(서울)를 표시합니다.</Muted>
         </Card>
       ) : null}
-      {consentStatus === 'missing' ? (
-        <Card className="gap-1">
-          <Muted>
-            위치 동의가 없어 내 위치 기능이 꺼져 있습니다. 버튼을 눌러 동의할 수 있습니다.
-          </Muted>
-        </Card>
-      ) : null}
       {/* 지도가 아직 mount되지 않았으면 `flyTo`가 무음 no-op이 된다 — 그동안은 눌리지 않게 한다. */}
-      <Button
-        label="현재 위치로"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="현재 위치로"
+        accessibilityState={{ busy: pending, disabled: pending }}
+        disabled={pending}
         onPress={onMyLocation}
-        loading={loading || granting || consentStatus === 'loading' || !resolved}
-      />
+        className="self-start items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm"
+        style={{ width: 44, height: 44 }}
+      >
+        {pending ? <ActivityIndicator color={ink} /> : <LocateFixed color={ink} size={21} />}
+      </Pressable>
     </>
   );
 }

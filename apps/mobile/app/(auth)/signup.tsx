@@ -1,3 +1,6 @@
+import { PublicScreen } from '../../components/PublicScreen';
+import { PolicyLink } from '../../components/PolicyLink';
+import { profileRequiredConsents } from '@pinvi/domain';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
@@ -9,15 +12,12 @@ import { api } from '../../lib/api';
 import {
   Body,
   Button,
-  Card,
   Checkbox,
   ErrorBanner,
   Field,
   type FieldHandle,
   Heading,
   Muted,
-  Screen,
-  Subheading,
 } from '../../components/ui';
 
 /**
@@ -27,18 +27,19 @@ import {
  */
 const CONSENT_VERSION = 'v1.0';
 
-const REQUIRED_CONSENTS: { type: ConsentType; label: string; summary: string }[] = [
-  { type: 'tos', label: '이용약관', summary: '서비스 이용 조건과 계정 운영 기준' },
-  { type: 'privacy', label: '개인정보 처리방침', summary: '계정·여행계획·첨부파일 처리 기준' },
-  { type: 'lbs_tos', label: '위치기반서비스 이용약관', summary: '여행 지도와 위치 기능 이용 조건' },
-  {
-    type: 'location_collection',
-    label: '개인위치정보 수집·이용',
-    summary: '현재 위치 기반 검색과 일정 표시',
-  },
-];
+const REQUIRED_CONSENTS = profileRequiredConsents;
+const consentSummaries = {
+  tos: '서비스 이용 조건과 계정 운영 기준',
+  privacy: '계정, 여행계획, 첨부파일 처리 기준',
+  lbs_tos: '여행 지도와 위치 기반 기능 이용 조건',
+  location_collection: '현재 위치 기반 검색과 여행 일정 표시',
+};
 const OPTIONAL_CONSENTS: { type: ConsentType; label: string; summary: string }[] = [
-  { type: 'marketing', label: '마케팅·이벤트 이메일 수신', summary: '업데이트·이벤트·베타 안내' },
+  {
+    type: 'marketing',
+    label: '마케팅·이벤트 이메일 수신',
+    summary: '업데이트, 이벤트, 베타 안내 수신',
+  },
 ];
 
 type ConsentState = Partial<Record<ConsentType, boolean>>;
@@ -100,9 +101,12 @@ export default function SignupScreen() {
   };
 
   return (
-    <Screen>
-      <View className="gap-6 py-6">
-        <Heading>회원가입</Heading>
+    <PublicScreen>
+      <View className="gap-6">
+        <View className="gap-2">
+          <Heading>회원가입</Heading>
+          <Body>이메일 인증을 마치면 바로 여행을 만들 수 있어요.</Body>
+        </View>
 
         <View className="gap-4">
           <ErrorBanner message={error} />
@@ -116,19 +120,22 @@ export default function SignupScreen() {
             inputMode="email"
             returnKeyType="next"
             onSubmitEditing={() => passwordRef.current?.focus()}
-            placeholder="you@example.com"
+            className="border-border-strong"
           />
-          <Field
-            ref={passwordRef}
-            label="비밀번호"
-            value={password}
-            onChangeText={setPassword}
-            error={fieldErrors.password}
-            secureTextEntry
-            returnKeyType="next"
-            onSubmitEditing={() => nicknameRef.current?.focus()}
-            placeholder="8자 이상"
-          />
+          <View className="mt-7 gap-2">
+            <Field
+              ref={passwordRef}
+              label="비밀번호"
+              value={password}
+              onChangeText={setPassword}
+              error={fieldErrors.password}
+              secureTextEntry
+              returnKeyType="next"
+              onSubmitEditing={() => nicknameRef.current?.focus()}
+              className="border-border-strong"
+            />
+            <Muted>8자 이상</Muted>
+          </View>
           <Field
             ref={nicknameRef}
             label="닉네임"
@@ -136,39 +143,50 @@ export default function SignupScreen() {
             onChangeText={setNickname}
             error={fieldErrors.nickname}
             returnKeyType="done"
-            placeholder="여행자 닉네임"
+            className="border-border-strong"
           />
         </View>
 
-        <Card className="gap-1">
-          <Subheading>필수 약관 동의</Subheading>
+        <View className="mt-5 gap-2 border-t border-hairline pt-4">
+          <View className="border-b border-hairline pb-2">
+            <Checkbox
+              label="필수 항목 전체 동의"
+              checked={allRequired}
+              onToggle={(next) =>
+                setConsents((current) => ({
+                  ...current,
+                  ...Object.fromEntries(REQUIRED_CONSENTS.map(({ type }) => [type, next])),
+                }))
+              }
+            />
+          </View>
           {fieldErrors.consents ? (
             <Muted className="text-error-text">{fieldErrors.consents}</Muted>
           ) : null}
           {REQUIRED_CONSENTS.map((item) => (
-            <Checkbox
-              key={item.type}
-              checked={Boolean(consents[item.type])}
-              onToggle={(next) => toggle(item.type, next)}
-              label={item.label}
-              summary={item.summary}
-            />
+            <View key={item.type} className="flex-row items-center gap-2">
+              <View className="flex-1">
+                <Checkbox
+                  checked={!!consents[item.type]}
+                  onToggle={(next) => toggle(item.type, next)}
+                  label={'(필수) ' + item.label}
+                  summary={consentSummaries[item.type]}
+                />
+              </View>
+              <PolicyLink inline="전문" slug={item.slug} label={item.label + ' 전문 보기'} />
+            </View>
           ))}
-        </Card>
-
-        <Card className="gap-1">
-          <Subheading>선택 동의</Subheading>
           {OPTIONAL_CONSENTS.map((item) => (
             <Checkbox
               key={item.type}
-              checked={Boolean(consents[item.type])}
+              checked={!!consents[item.type]}
               onToggle={(next) => toggle(item.type, next)}
-              label={item.label}
+              label={'(선택) ' + item.label}
               summary={item.summary}
             />
           ))}
-        </Card>
-
+          {!allRequired && <Muted>필수 약관 4개에 동의하면 가입할 수 있어요.</Muted>}
+        </View>
         <Button label="회원가입" onPress={onSubmit} loading={loading} disabled={!allRequired} />
 
         <View className="flex-row items-center justify-center gap-1">
@@ -178,6 +196,6 @@ export default function SignupScreen() {
           </Link>
         </View>
       </View>
-    </Screen>
+    </PublicScreen>
   );
 }

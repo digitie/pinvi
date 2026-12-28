@@ -120,7 +120,9 @@ describe('NoticePlanHighlights', () => {
     expect(within(events).getByText(/지금은 불러올 수 없습니다/)).toBeInTheDocument();
     expect(within(events).getByText(/전국/)).toBeInTheDocument();
     expect(
-      within(screen.getByTestId('notice-plan-curated')).getByText('근처에 큐레이션 장소가 없습니다.'),
+      within(screen.getByTestId('notice-plan-curated')).getByText(
+        '근처에 큐레이션 장소가 없습니다.',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -135,6 +137,21 @@ describe('NoticePlanHighlights', () => {
 });
 
 describe('NoticePlanShelf 주변 정보 펼침', () => {
+  it('제목과 출처를 함께 검색하고 초기화하면 목록을 다시 보인다', async () => {
+    api.list.mockResolvedValue([
+      { notice_plan_id: PLAN_ID, title: '해변 산책', source_name: 'Tour', category: 'festival' },
+    ]);
+    render(<NoticePlanShelf />);
+    await screen.findByText('해변 산책');
+    const input = screen.getByLabelText('추천 여행 검색');
+    fireEvent.change(input, { target: { value: '산책 tour' } });
+    expect(screen.getByText('해변 산책')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: '강릉' } });
+    expect(screen.queryByText('해변 산책')).toBeNull();
+    fireEvent.click(screen.getByText('검색 초기화'));
+    expect(screen.getByText('해변 산책')).toBeInTheDocument();
+  });
+
   it('펼칠 때만 주변 정보를 조회한다', async () => {
     api.list.mockResolvedValue([
       {

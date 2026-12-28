@@ -7,7 +7,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { apiClient } from '@/lib/api';
 import { noticePlanApi, tripApi } from '@pinvi/api-client';
-import { buildCopyRequest, canCopy, type CopyForm } from '@pinvi/domain';
+import { initialNoticeCopy, buildCopyRequest, canCopy, type CopyForm } from '@pinvi/domain';
 import type { NoticePlan, NoticePlanCopyResponse, TripResponse } from '@pinvi/schemas';
 import { CheckCircle2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -99,13 +99,7 @@ function useNoticePlanCopyDialogModel({
   onCopied,
   onCopyUncertain,
 }: NoticePlanCopyDialogProps) {
-  const [form, setForm] = useState<CopyForm>({
-    mode: 'new',
-    title: plan.title,
-    startDate: plan.starts_on ?? '',
-    endDate: plan.ends_on ?? '',
-    targetTripId: null,
-  });
+  const [form, setForm] = useState<CopyForm>(() => initialNoticeCopy(plan));
   const [trips, setTrips] = useState<TripResponse[]>([]);
   const [loadingTrips, setLoadingTrips] = useState(true);
   const [tripsError, setTripsError] = useState<string | null>(null);

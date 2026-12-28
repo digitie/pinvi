@@ -62,6 +62,13 @@ vi.mock('../lib/api', () => ({
                   coord: { lon: 127, lat: 37.5 },
                   marker_color: 'P-08',
                   name: '솔빛 주유소',
+                  brand_code: 'RTX',
+                  prices: [
+                    { product_key: 'lpg', product_code: 'K015', price: 1268 },
+                    { product_key: 'diesel', product_code: 'D047', price: 1779 },
+                    { product_key: 'gasoline', product_code: 'B027', price: 1794 },
+                    { product_key: 'kerosene', product_code: 'C004', price: 0 },
+                  ],
                 },
               ],
             },
@@ -112,7 +119,12 @@ function Harness({ camera }: { camera: MapCamera | null }) {
       ))}
       {places.feature && <span>선택한 장소 {places.feature.name}</span>}
       {state.markers.map((m) => (
-        <button key={m.id} onClick={() => selection.press(m.id)}>
+        <button
+          key={m.id}
+          title={m.ariaLabel}
+          data-prices={'fuel' in m ? m.fuel.priceLines.join('|') : ''}
+          onClick={() => selection.press(m.id)}
+        >
           주유소 마커
         </button>
       ))}
@@ -357,4 +369,25 @@ it('카메라 응답이 없어도 대기를 풀고 캐시된 묶음을 다시 �
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('탐색 주유소에는 웹과 같은 브랜드·가격 순서와 유종별 낭독 이름을 전달한다', async () => {
+  renderHarness(CAMERA);
+  fireEvent.click(await screen.findByRole('button', { name: '주유소' }));
+  const marker = await screen.findByText('주유소 마커');
+  expect(marker.dataset.prices).toBe('휘 1,794|경 1,779|LPG 1,268');
+  expect(marker.title).toContain(
+    '고속도로알뜰 (EX-OIL) 휘발유 1,794원, 경유 1,779원, LPG 1,268원 상세 보기',
+  );
+});
+
+it('추천여행지 선택은 적용 후에만 지도 조회에 들어간다', async () => {
+  renderHarness(CAMERA);
+  fireEvent.click(await screen.findByText('추천여행지'));
+  fireEvent.click(screen.getByText('한국관광 100선'));
+  expect(requests.paths.some((p) => p.includes('recommendations='))).toBe(false);
+  fireEvent.click(screen.getByText('지도에 적용'));
+  await waitFor(() =>
+    expect(requests.paths.some((p) => p.includes('recommendations=tourism100'))).toBe(true),
+  );
 });

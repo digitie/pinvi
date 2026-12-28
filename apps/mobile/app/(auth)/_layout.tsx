@@ -13,6 +13,7 @@ export default function AuthLayout() {
 
   if (status === 'loading') return <Loading />;
   if (status === 'authenticated') {
+    // 이메일 인증 이후에도 pending_profile이 유지될 수 있다. 추가 입력은 프로필에서 제공한다.
     return <Redirect href={pendingInvite ? invitePath(pendingInvite) : '/'} />;
   }
 

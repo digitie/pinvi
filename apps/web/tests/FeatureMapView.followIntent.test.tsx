@@ -302,9 +302,9 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     boundary.append(container, area, panel);
     container.getBoundingClientRect = () => new DOMRect(0, 64, 900, 800);
     area.getBoundingClientRect = () => new DOMRect(left, 64, 900 - left, 800);
-    // 시트가 없을 때 바닥에서 떨어진 작은 통계 칩은 확대 중심을 바꾸지 않는다.
+    // 시트가 없을 때 바닥에서 떨어진 내 위치 버튼은 확대 중심을 바꾸지 않는다.
     panel.getBoundingClientRect = () =>
-      bottom ? new DOMRect(0, 864 - bottom, 900, bottom) : new DOMRect(12, 780, 100, 30);
+      bottom ? new DOMRect(0, 864 - bottom, 900, bottom) : new DOMRect(844, 756, 44, 44);
     h.map = { ...map, getContainer: () => container, getBearing: () => 0 };
     fireEvent.click(await renderSettled());
     expectNotifiedBeforeFly(map);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useFerryTimetable as useSharedFerry, useRailStationDetail } from '@pinvi/hooks';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { classify, useRemote, type InsightState } from '@/lib/useFuelStationInsights';
@@ -7,8 +8,6 @@ import { transportApi } from '@pinvi/api-client';
 import type {
   AirportFlightsResponse,
   AirportParkingResponse,
-  FerryTimetableResponse,
-  RailStationDetailResponse,
   RailStationTimetableResponse,
   TransportDetailResponse,
 } from '@pinvi/schemas';
@@ -119,11 +118,7 @@ export function useStationTimetable(identityKey: string | null, epoch: number) {
 
 /** 여객선 항구 하나의 하루 시간표. 계획 시간표라 날이 바뀔 때만 다시 부른다. */
 export function useFerryTimetable(portKey: string | null, date: string) {
-  const api = transportApi(apiClient);
-  return useRemote<FerryTimetableResponse>(
-    portKey === null ? null : `ferry:${portKey}:${date}`,
-    (signal) => api.ferryTimetable(portKey ?? '', date, { signal }),
-  );
+  return useSharedFerry(apiClient, portKey, date);
 }
 
 /** 시간표가 먼저 왔을 때 앞뒤 역을 기다리는 시간. 둘을 함께 그려 방향 카드가 밀리지 않게 한다. */
@@ -135,12 +130,8 @@ export const NEIGHBORS_WAIT_MS = 500;
  * 카드가 밀린다). 노선을 바꾸거나 상세를 다시 열면 다시 함께 그린다.
  */
 export function useStationLine(identityKey: string | null, epoch: number) {
-  const api = transportApi(apiClient);
   const timetable = useStationTimetable(identityKey, epoch);
-  const [detail] = useRemote<RailStationDetailResponse>(
-    identityKey === null ? null : `station-detail:${identityKey}`,
-    (signal) => api.railStationDetail(identityKey ?? '', { signal }),
-  );
+  const [detail] = useRailStationDetail(apiClient, identityKey);
   /** 앞뒤 역 없이 카드를 그린 노선. */
   const [late, setLate] = useState<string | null>(null);
   if (late !== null && late !== identityKey) setLate(null);

@@ -17,6 +17,7 @@
  * between place adds (default 300) — keeps a 190-trip run well under the per-account API limits.
  */
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import {
   apiBaseURL,
   createShareLink,
@@ -180,7 +181,7 @@ async function expectDays(page: Page, s: TripScenario, perDay: Map<number, strin
 async function expectMap(page: Page, s: TripScenario, expectedPins: number): Promise<void> {
   await waitForMapIdle(page);
   await expect(mapMarkers(page), `${s.id} map pins`).toHaveCount(expectedPins);
-  await expect(page.getByTestId('trip-map-stats')).toContainText(`장소 ${expectedPins}곳`);
+  await expect(tripPins(page)).toHaveCount(expectedPins, { timeout: 15_000 });
   const styles = await mapMarkers(page).evaluateAll((els) =>
     els.map((el) => ({
       title: (el.textContent ?? '').trim(),

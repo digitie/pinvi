@@ -1,3 +1,4 @@
+import { WeatherIcon } from './WeatherIcon';
 import { Pressable, FlatList, Text, View } from 'react-native';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
@@ -42,10 +43,13 @@ export function Forecast({ card }: { card: FeatureWeatherCard | null }) {
         />
       ) : null}
       {days.map((d) => (
-        <Text key={d.date} className="text-sm text-body">
-          {d.date} · {conditionLabel(d.condition)} {formatTemp(d.min)} / {formatTemp(d.max)}{' '}
-          {d.popMax != null ? '강수 ' + Math.round(d.popMax) + '%' : ''}
-        </Text>
+        <View key={d.date} className="flex-row items-center gap-3 py-1" testID="daily-weather">
+          <WeatherIcon condition={d.condition} size={22} />
+          <Text className="flex-1 text-sm text-body">
+            {d.date} · {conditionLabel(d.condition)} {formatTemp(d.min)} / {formatTemp(d.max)}{' '}
+            {d.popMax != null ? '강수 ' + Math.round(d.popMax) + '%' : ''}
+          </Text>
+        </View>
       ))}
     </View>
   );
@@ -53,8 +57,9 @@ export function Forecast({ card }: { card: FeatureWeatherCard | null }) {
 
 function renderHour({ item: h }: { item: ReturnType<typeof hourlyForecast>[number] }) {
   return (
-    <View>
+    <View className="min-w-16 items-center gap-1 py-2" testID="hourly-weather">
       <Muted>{kstHour(h.at)}시</Muted>
+      <WeatherIcon condition={h.condition} night={h.night} size={26} />
       <Text className="text-sm text-body">
         {conditionLabel(h.condition)} {formatTemp(h.temp)}
       </Text>

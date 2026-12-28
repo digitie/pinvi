@@ -1,0 +1,135 @@
+import { useState } from 'react';
+import { Alert, Linking, Modal, Pressable, ScrollView, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { geoApi } from '@pinvi/api-client';
+import { useDebounce } from '@pinvi/hooks';
+import {
+  friendlyErrorText,
+  MAP_SEARCH_DELAY_MS,
+  MAP_SEARCH_MIN_CHARS,
+  MAP_SEARCH_MAX_CHARS,
+  mapSearchEmpty,
+  mapSearchParams,
+  mapSearchSources,
+  OPERATION_UNCONFIRMED_LABEL,
+  routeSummaryLine,
+  safeExternalUrl,
+  searchResultCategory,
+  withOccurrenceKeys,
+} from '@pinvi/domain';
+import type { PlaceSearchResult } from '@pinvi/schemas';
+import { apiClient } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { ScreenArea } from './ScreenArea';
+import { Body, Button, ErrorView, Field, Loading, Muted, Subheading } from './ui';
+
+export function ExploreSearch({
+  bbox,
+  choose,
+  close,
+}: {
+  bbox: string | null;
+  choose: (result: PlaceSearchResult) => void;
+  close: () => void;
+}) {
+  const { user } = useAuth();
+  const [input, setInput] = useState('');
+  const term = input.trim();
+  const delayed = useDebounce(term, MAP_SEARCH_DELAY_MS);
+  const [submitted, setSubmitted] = useState('');
+  const ready = term.length >= MAP_SEARCH_MIN_CHARS && (term === delayed || term === submitted);
+  const results = useQuery({
+    queryKey: ['map-search', user?.user_id, bbox, ready ? term : null],
+    queryFn: ({ signal }) =>
+      geoApi(apiClient).searchPlaces(mapSearchParams(term, bbox), { signal }),
+    enabled: ready,
+    retry: false,
+    gcTime: 0,
+  });
+  return (
+    <Modal onRequestClose={close} animationType="slide">
+      <ScreenArea style={{ padding: 16 }}>
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1">
+            <Field
+              maxLength={MAP_SEARCH_MAX_CHARS}
+              autoFocus
+              label="장소·주소 검색"
+              value={input}
+              placeholder="두 글자 이상 입력"
+              autoCapitalize="none"
+              returnKeyType="search"
+              onChangeText={(value) => {
+                setInput(value);
+                setSubmitted('');
+              }}
+              onSubmitEditing={() => setSubmitted(term)}
+            />
+          </View>
+          <Button label="닫기" variant="secondary" onPress={close} />
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled">
+          {!ready ? null : results.isPending ? (
+            <Loading />
+          ) : results.isError ? (
+            <ErrorView
+              message={friendlyErrorText(results.error)}
+              onRetry={() => void results.refetch()}
+            />
+          ) : !results.data.results.length ? (
+            <Muted>{mapSearchEmpty(results.data)}</Muted>
+          ) : (
+            withOccurrenceKeys(results.data.results, (row) =>
+              JSON.stringify([
+                row.source,
+                row.feature_id ?? row.poi_id ?? row.external_id ?? [row.name, row.coord],
+              ]),
+            ).map(({ item: row, key }) => <Result key={key} row={row} choose={choose} />)
+          )}
+        </ScrollView>
+      </ScreenArea>
+    </Modal>
+  );
+}
+
+function Result({
+  row,
+  choose,
+}: {
+  row: PlaceSearchResult;
+  choose: (row: PlaceSearchResult) => void;
+}) {
+  const link =
+    row.source === 'kakao' || row.source === 'naver' ? safeExternalUrl(row.provider_url) : null;
+  const route = row.kind === 'route' ? routeSummaryLine(row.route) : null;
+  const description = row.road_address ?? row.address ?? searchResultCategory(row);
+  const disabled = !row.coord && !row.feature_id;
+  return (
+    <View className="border-b border-hairline py-2">
+      <Pressable
+        accessibilityRole="button"
+        disabled={disabled}
+        onPress={() => choose(row)}
+        className="min-h-12 justify-center gap-1 py-2"
+      >
+        <Muted>{mapSearchSources[row.source]}</Muted>
+        <Subheading>{row.name}</Subheading>
+        {description ? <Body>{description}</Body> : null}
+        {route ? <Muted>{route}</Muted> : null}
+        {row.operation_unconfirmed ? <Muted>{OPERATION_UNCONFIRMED_LABEL}</Muted> : null}
+        {!row.coord ? (
+          <Muted>{disabled ? '위치 정보 없음' : '위치 정보 없음 · 상세 보기'}</Muted>
+        ) : null}
+      </Pressable>
+      {link ? (
+        <Button
+          variant="secondary"
+          label={mapSearchSources[row.source] + '에서 보기'}
+          onPress={() =>
+            void Linking.openURL(link).catch(() => Alert.alert('링크를 열 수 없습니다.'))
+          }
+        />
+      ) : null}
+    </View>
+  );
+}

@@ -8,12 +8,27 @@ import * as SecureStore from 'expo-secure-store';
 const ACCESS_TOKEN_KEY = 'pinvi.access_token';
 const REFRESH_TOKEN_KEY = 'pinvi.refresh_token';
 
+// A stalled native read is a transient error, never evidence of a missing credential.
+async function readToken(key: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      SecureStore.getItemAsync(key),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('기기 저장소 응답 시간 초과')), 4000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getAccessToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
+  return readToken(ACCESS_TOKEN_KEY);
 }
 
 export async function getRefreshToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  return readToken(REFRESH_TOKEN_KEY);
 }
 
 /** access + refresh 토큰을 한 번에 저장(로그인/회전 시). */

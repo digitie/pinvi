@@ -6,7 +6,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { apiClient } from '@/lib/api';
 import { poiApi, tripApi } from '@pinvi/api-client';
-import { appendRank } from '@pinvi/domain';
+import { appendRank, type AddablePlace } from '@pinvi/domain';
 import type { TripResponse, TripView } from '@pinvi/schemas';
 import { CheckCircle2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -16,18 +16,7 @@ import { useEffect, useRef, useState } from 'react';
  * 여행 → 일자 2단 선택. 행사는 시작일과 같은 날짜의 일자를 미리 고른다.
  */
 
-export interface AddablePlace {
-  feature_id: string;
-  name: string;
-  kind: string;
-  category: string | null;
-  lon: number;
-  lat: number;
-  marker_color?: string | null;
-  marker_icon?: string | null;
-  /** 이 날짜와 같은 일자를 기본 선택한다(행사 시작일). */
-  preferred_date?: string | null;
-}
+export type { AddablePlace } from '@pinvi/domain';
 
 export interface AddPlaceToTripDialogProps {
   place: AddablePlace;

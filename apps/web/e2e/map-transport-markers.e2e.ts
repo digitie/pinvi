@@ -498,7 +498,7 @@ test('주유소 마커는 transport식 — 처음 상태가 준비 전이어도 
   const line = page.getByTestId('transport-layer-state-fuel_station');
   await expect(line).toContainText('요청이 많아요. 잠시 후 다시 시도해 주세요.');
   await page.getByRole('button', { name: '주유소 다시 시도' }).click();
-  await expect(line).toContainText('3곳');
+  await expect(line).toHaveText('10분 전 갱신');
   await expect(line).not.toContainText('준비하고 있어요');
   await expect(page.getByTestId('fuel-station-marker')).toHaveCount(3);
 });

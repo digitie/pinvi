@@ -2,7 +2,7 @@ import { sumClusterCounts } from '@kor-travel/ui/map-presentation';
 import { clusterCountLabel } from '@kor-travel/ui/map-markers';
 import type { ClusterPoint } from '@/components/map/vworldPrimitives';
 import type { FeatureSummary, FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
-import { isUnclusteredCategory, resolveMarkerStyle } from '@pinvi/domain';
+import { searchMarkerStyle, isUnclusteredCategory, resolveMarkerStyle } from '@pinvi/domain';
 
 /**
  * 탐색 지도(`/map`) 마커 point. 장소 마커는 여행 지도와 같은 원형 마커(`CirclePlaceMarker`)로 그린다.
@@ -141,11 +141,7 @@ export function splitUnclustered<T extends { category?: string | null }>(
 export function explorePointFromSearch(result: PlaceSearchResult): ExploreMapPoint | null {
   const coord = result.coord;
   if (!coord || result.feature_id == null) return null;
-  const style = resolveMarkerStyle({
-    upstreamColor: result.marker_color,
-    upstreamIcon: result.marker_icon,
-    upstreamCategory: result.category,
-  });
+  const style = searchMarkerStyle(result);
   return {
     id: result.feature_id,
     lngLat: [coord.lon, coord.lat],

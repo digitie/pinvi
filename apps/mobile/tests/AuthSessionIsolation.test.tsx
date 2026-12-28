@@ -1,0 +1,264 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AuthUserSchema } from '@pinvi/schemas';
+import { accountProfileApi } from '@pinvi/domain';
+import { api, apiClient } from '../lib/api';
+import { AuthProvider, useAuth } from '../lib/auth';
+
+const state = vi.hoisted(() => ({
+  access: null as string | null,
+  refresh: null as string | null,
+  setAuth: vi.fn(),
+  clear: vi.fn(),
+  save: vi.fn(),
+  remove: vi.fn(),
+  cached: vi.fn(),
+}));
+vi.mock('../lib/config', () => ({ mobileConfig: { apiBaseUrl: 'https://pinvi.example' } }));
+vi.mock('../lib/pendingInvite', () => ({
+  readPendingInvite: async () => null,
+  savePendingInvite: vi.fn(),
+}));
+vi.mock('../lib/stores', () => ({
+  useAuthStore: (select: (s: typeof state) => unknown) => select(state),
+}));
+vi.mock('../lib/user-cache', () => ({
+  saveCachedUser: state.save,
+  clearCachedUser: state.remove,
+  getCachedUser: state.cached,
+}));
+vi.mock('../lib/tokens', () => ({
+  getAccessToken: async () => state.access,
+  getRefreshToken: async () => state.refresh,
+  setTokens: async (access: string, refresh: string) => {
+    state.access = access;
+    state.refresh = refresh;
+  },
+  clearTokens: async () => {
+    state.access = null;
+    state.refresh = null;
+  },
+}));
+
+function session(name: 'a' | 'b') {
+  const user = AuthUserSchema.parse({
+    user_id:
+      name === 'a'
+        ? '11111111-1111-4111-8111-111111111111'
+        : '22222222-2222-4222-8222-222222222222',
+    email: name + '@example.test',
+    nickname: name,
+    avatar_url: null,
+    status: 'active',
+    roles: ['user'],
+    email_verified_at: null,
+    has_password: true,
+  });
+  return {
+    user,
+    access_token: name,
+    refresh_token: name + '-refresh',
+    expires_at: '2030-01-01T00:00:00Z',
+  };
+}
+const a = session('a'),
+  b = session('b');
+const fetcher = vi.fn<typeof fetch>();
+beforeEach(() => {
+  vi.resetAllMocks();
+  state.access = state.refresh = null;
+  vi.stubGlobal('fetch', fetcher);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function mount() {
+  const client = new QueryClient();
+  let auth!: ReturnType<typeof useAuth>;
+  function Probe() {
+    auth = useAuth();
+    return null;
+  }
+  render(
+    <QueryClientProvider client={client}>
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    client,
+    get auth() {
+      return auth;
+    },
+  };
+}
+
+async function signedIn() {
+  const app = mount();
+  await waitFor(() => expect(app.auth.status).toBe('unauthenticated'));
+  await act(() => app.auth.adoptSession(a));
+  return app;
+}
+
+// 실제 API 클라이언트가 헤더를 확인하고 text()를 호출한 시점에서 본문만 보류한다.
+function delayedBody(status = 200) {
+  let finish!: (value: string) => void;
+  let reading!: () => void;
+  const started = new Promise<void>((resolve) => {
+    reading = resolve;
+  });
+  const text = vi.fn(
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve;
+        reading();
+      }),
+  );
+  const response = new Response(null, { status });
+  response.text = text;
+  fetcher.mockResolvedValueOnce(response);
+  return {
+    started,
+    resolve: (data: unknown) => finish(JSON.stringify({ data })),
+  };
+}
+
+it('비밀번호 변경 뒤 계정을 바꿔도 쿠키 없이 새 Bearer로 조회하고 갱신·재시도한다', async () => {
+  const app = await signedIn();
+  fetcher
+    .mockResolvedValueOnce(
+      Response.json({ data: a.user }, { headers: { 'Set-Cookie': 'pinvi_access=old; HttpOnly' } }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ data: b }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ data: { ...b, access_token: 'rotated' } }))
+    .mockResolvedValueOnce(Response.json({ data: b.user }));
+  await accountProfileApi(apiClient).resetPassword(a.user.user_id, 'fixture', 'example-password');
+  await act(() => app.auth.logout());
+  await act(() =>
+    app.auth.login({ email: b.user.email, password: 'example-password', remember_me: false }),
+  );
+  await expect(api.auth.me()).resolves.toEqual(b.user);
+  expect(fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+    '/auth/me/password/reset',
+    '/mobile/auth/logout',
+    '/mobile/auth/login',
+    '/auth/me',
+    '/mobile/auth/refresh',
+    '/auth/me',
+  ]);
+  for (const [, init] of fetcher.mock.calls) expect(init?.credentials).toBe('omit');
+  expect(
+    fetcher.mock.calls.map(([, init]) => new Headers(init?.headers).get('authorization')),
+  ).toEqual(['Bearer a', 'Bearer a', null, 'Bearer b', null, 'Bearer rotated']);
+});
+
+it.each([200, 500, 401])(
+  '계정 전환 뒤 도착한 이전 프로필 본문(%i)은 새 사용자와 캐시를 변경하지 않는다',
+  async (status) => {
+    const app = await signedIn();
+    const body = delayedBody(status);
+    if (status === 401) fetcher.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = app.auth.refreshUser();
+      await body.started;
+    });
+    await act(() => app.auth.adoptSession(b));
+    state.remove.mockClear();
+    state.clear.mockClear();
+    state.save.mockClear();
+    app.client.setQueryData(['current'], 'b');
+    await act(async () => {
+      body.resolve(a.user);
+      await pending;
+    });
+    expect(app.auth.user).toEqual(b.user);
+    expect(app.auth.status).toBe('authenticated');
+    expect(state.setAuth).toHaveBeenLastCalledWith(b.user.user_id);
+    expect(state.save).not.toHaveBeenCalled();
+    expect(state.remove).not.toHaveBeenCalled();
+    expect(state.clear).not.toHaveBeenCalled();
+    expect(app.client.getQueryData(['current'])).toBe('b');
+  },
+);
+
+it('이전 로그인 본문이 늦게 도착해도 새 계정의 토큰을 덮어쓰지 않는다', async () => {
+  const app = await signedIn();
+  const body = delayedBody();
+  const pending = app.auth.login({
+    email: a.user.email,
+    password: 'example-password',
+    remember_me: false,
+  });
+  await body.started;
+  await act(() => app.auth.adoptSession(b));
+  await act(async () => {
+    body.resolve(a);
+    await pending;
+  });
+  expect(state.access).toBe('b');
+  expect(app.auth.user).toEqual(b.user);
+});
+it('이전 로그아웃이 늦게 끝나도 새 세션을 지우지 않는다', async () => {
+  const app = await signedIn();
+  const body = delayedBody(500);
+  const pending = app.auth.logout();
+  await body.started;
+  await act(() => app.auth.adoptSession(b));
+  await act(async () => {
+    body.resolve(null);
+    await pending;
+  });
+  expect(state.access).toBe('b');
+  expect(app.auth.user).toEqual(b.user);
+  expect(state.clear).not.toHaveBeenCalled();
+});
+it('시작 시 오프라인 프로필 복구 중 로그인하면 이전 프로필을 무시한다', async () => {
+  state.access = 'a';
+  fetcher.mockRejectedValueOnce(new Error('오프라인'));
+  let finish!: (user: typeof a.user) => void;
+  state.cached.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const app = mount();
+  await waitFor(() => expect(state.cached).toHaveBeenCalledOnce());
+  await act(() => app.auth.adoptSession(b));
+  await act(async () => finish(a.user));
+  expect(app.auth.user).toEqual(b.user);
+  expect(app.auth.offline).toBe(false);
+});
+
+it('로그아웃이 끝난 뒤 도착한 내 정보는 세션을 복구하지 않는다', async () => {
+  const app = await signedIn();
+  const body = delayedBody();
+  const pending = app.auth.refreshUser();
+  await body.started;
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await act(() => app.auth.logout());
+  state.save.mockClear();
+  await act(async () => {
+    body.resolve(a.user);
+    await pending;
+  });
+  expect(app.auth.status).toBe('unauthenticated');
+  expect(app.auth.user).toBeNull();
+  expect(state.save).not.toHaveBeenCalled();
+});
+
+it('시작 시 내 정보 본문을 기다리는 동안 새로 로그인하면 이전 조회 실패로 캐시를 읽지 않는다', async () => {
+  state.access = 'a';
+  const body = delayedBody(500);
+  const app = mount();
+  await body.started;
+  await act(() => app.auth.adoptSession(b));
+  await act(async () => body.resolve(null));
+  expect(state.cached).not.toHaveBeenCalled();
+  expect(app.auth.user).toEqual(b.user);
+  expect(state.clear).not.toHaveBeenCalled();
+});

@@ -47,7 +47,7 @@ import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLoca
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
 import { MapFeaturesError } from '@/components/map/MapFeaturesError';
 import { partialFeaturesMessage } from '@/lib/partialFeatures';
-import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import { isAbortError } from '@/lib/abort';
@@ -210,6 +210,8 @@ export interface TripMapViewProps {
    * 옮겼어도) 그 장소를 다시 지도 가운데로 가져온다 — `selectedPoiId`만으로는 값이 그대로라 이동이 없었다.
    */
   focusRequest?: number;
+  /** 사용자가 날짜 또는 전체 일정을 고른 횟수. 자동 새로고침과 구분한다. */
+  dayFocusRequest?: number;
   /** 여행 장소의 상세에서 옮겨 간 옆 역. 지도도 이 역을 보인다. */
   visitedStation?: TrailStation | null;
 }
@@ -368,6 +370,7 @@ function useTripMapViewModel({
   dayDates,
   showMyLocation = false,
   focusRequest = 0,
+  dayFocusRequest = 0,
   visitedStation,
 }: TripMapViewProps) {
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -441,8 +444,6 @@ function useTripMapViewModel({
     selectAll,
     selectNone,
   } = useExploreFilterChips(mapZoom);
-  // 새 선택의 조회가 끝난 뒤에만 추천 건수를 표시한다.
-  const [featuresSettled, setFeaturesSettled] = useState(false);
   // 지도 feature 조회 상태(칩 줄 아래 한 줄) — 탐색 지도의 불러오는 중·오류 줄과 같은 모양.
   const [featuresLoading, setFeaturesLoading] = useState(false);
   const [featuresError, setFeaturesError] = useState<string | null>(null);
@@ -505,7 +506,6 @@ function useTripMapViewModel({
         setFeatureClusters(data.clusters);
         setRestAreaClusters(onlyRestAreas);
         if (zoomToken) settleClusterZoom(zoomToken);
-        setFeaturesSettled(true);
         setFeaturesError(partialFeaturesMessage(data));
       } catch (err) {
         if (isAbortError(err) || requestId !== latestFeatureRequestRef.current) return;
@@ -513,7 +513,6 @@ function useTripMapViewModel({
         cancelClusterZoom(zoomToken);
         // 실패한 범위는 다음 이동에서 다시 부른다.
         lastFeatureKeyRef.current = null;
-        setFeaturesSettled(false);
         // 지도 feature layer는 보조 정보라 실패해도 여행 지도 자체를 막지 않는다 — 비우고 한 줄로 알린다.
         setFeatures([]);
         setFeatureClusters([]);
@@ -549,7 +548,6 @@ function useTripMapViewModel({
     if (!includeFeatures) {
       setFeatures([]);
       setFeatureClusters([]);
-      setFeaturesSettled(false);
       setFeaturesLoading(false);
       setFeaturesError(null);
       setSelectedFeature(null);
@@ -787,7 +785,6 @@ function useTripMapViewModel({
       setFeatures((current) => current.filter(matches));
       // 묶음은 개수뿐이라 새 선택에 맞는지 알 수 없다 — 새 응답이 다시 채운다.
       setFeatureClusters([]);
-      setFeaturesSettled(false);
       // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 대기 중인 화면 이동 조회는 같은 값을 다시
       // 부르므로 거둔다.
       const map = mapRef.current;
@@ -816,19 +813,23 @@ function useTripMapViewModel({
     [handleFilterQueryChange, selectNone],
   );
 
+  const lastDayFocus = useRef(dayFocusRequest);
   // POI 목록이 바뀌면 경계 재조정. 교통 패널은 상태 조회 뒤에 나타나므로 보이게 되면 한 번 더
   // 맞추되, 그 사이 사용자가 지도를 움직였으면 시점을 빼앗지 않는다.
   useEffect(() => {
     transportVisibleRef.current = transportVisible;
     const map = mapRef.current;
     if (!map) return;
-    if (lastFitPointsRef.current !== points) {
+    const dayChosen = lastDayFocus.current !== dayFocusRequest;
+    lastDayFocus.current = dayFocusRequest;
+    if (dayChosen && points.length > 0) notifyUserMove();
+    if (dayChosen || lastFitPointsRef.current !== points) {
       userMovedRef.current = false;
       fitToPoints(map);
     } else if (transportVisible && !lastFitWithPanelRef.current && !userMovedRef.current) {
       fitToPoints(map);
     }
-  }, [fitToPoints, points, transportVisible]);
+  }, [dayFocusRequest, fitToPoints, notifyUserMove, points, transportVisible]);
 
   const markerPoints = useMemo<MarkerPoint[]>(
     () => points.map((p) => ({ id: p.poiId, lngLat: [p.lon, p.lat], point: p })),
@@ -1092,7 +1093,6 @@ function useTripMapViewModel({
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
-    featuresSettled,
     featuresLoading,
     featuresError,
     retryFeatures,
@@ -1308,7 +1308,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           apiKey={apiKey}
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
-          layerType="Base"
+          traveler
           navigation={showNavigationControls}
           scale
           geolocate={false}
@@ -1415,8 +1415,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         <MyLocationControl
           state={myLocation}
           hidden={!showMyLocation}
-          // 오른쪽 아래, 축척 막대·출처 표기(아래 ~80px) 위 — 구글·네이버 지도의 내 위치 버튼 자리.
-          className="absolute bottom-24 right-3 z-10"
+          className="absolute bottom-14 left-[var(--trip-map-inset,12px)] z-10"
         />
         <TripMapViewView0Part3 viewModel={viewModel} />
         <div className="sr-only" aria-hidden="true" data-testid="trip-map-feature-legend">
@@ -1555,7 +1554,6 @@ function TripMapViewView0Part0({
         fitPanel
         className="min-h-0 w-80 max-w-full shrink self-start"
       />
-      <TripRecommendationCount viewModel={viewModel} />
       <MapChipStatusLine status={chipStatus} />
       {filtered && featuresError ? (
         <MapFeaturesError
@@ -1819,28 +1817,4 @@ function TripMapUserLocation({ viewModel }: { viewModel: TripMapViewView0Model }
   if (!showMyLocation || !myLocation.position) return null;
   // 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다.
   return <UserLocationMarker lngLat={myLocation.position} zIndex={MARKER_Z_BASE} />;
-}
-
-function TripRecommendationCount({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const {
-    showFeatures,
-    featuresSettled,
-    featuresLoading,
-    featuresError,
-    filters,
-    featurePoints,
-    featureClusterPoints,
-  } = viewModel;
-  if (!showFeatures || !featuresSettled || featuresLoading || featuresError) return null;
-  if (!featurePoints.length && !featureClusterPoints.length) return null;
-  return (
-    <MapLimitNotice
-      sources={filters.recommendations?.length}
-      count={
-        filters.recommendations?.length
-          ? featurePoints.length + featureClusterPoints.reduce((sum, c) => sum + c.count, 0)
-          : 0
-      }
-    />
-  );
 }

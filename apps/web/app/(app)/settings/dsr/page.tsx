@@ -15,55 +15,14 @@ import type { DsrRequestRecord, DsrRequestType } from '@pinvi/schemas';
 import { ClipboardCheck, Loader2, RefreshCw, Send, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
-const REQUEST_TYPE_OPTIONS: { value: DsrRequestType; label: string }[] = [
-  { value: 'access', label: '열람' },
-  { value: 'correction', label: '정정' },
-  { value: 'delete', label: '삭제' },
-  { value: 'suspend', label: '처리정지' },
-];
-
-const REQUEST_TYPE_LABEL = Object.fromEntries(
-  REQUEST_TYPE_OPTIONS.map(({ value, label }) => [value, label]),
-) as Record<DsrRequestType, string>;
-
-const STATUS_LABEL: Record<DsrRequestRecord['status'], string> = {
-  received: '접수',
-  identity_check: '본인 확인 중',
-  processing: '처리 중',
-  completed: '완료',
-  rejected: '거절',
-  withdrawn: '철회',
-};
-
-const OPEN_STATUSES = new Set(['received', 'identity_check', 'processing']);
-
-/**
- * 요청 대상 범위 — 서버 스키마(`request_details`)는 자유형 record라 프런트가 계약을 정한다.
- * 예약 키 `withdrawal`/`processing`은 서버가 같은 bag에 병합하므로 여기서 절대 쓰지 않는다.
- */
-const DSR_SCOPES: { value: string; label: string }[] = [
-  { value: 'profile', label: '프로필 정보' },
-  { value: 'location_audit', label: '위치 접근 로그' },
-  { value: 'trips', label: '여행 기록' },
-  { value: 'attachments', label: '첨부 파일' },
-  { value: 'all', label: '전체' },
-];
-
-/** 빈 값은 넣지 않는다 — 서버가 키 유무로 범위를 판단한다. */
-export function buildDsrRequestDetails(input: {
-  scope: string;
-  periodFrom: string;
-  periodTo: string;
-  note: string;
-}): Record<string, unknown> {
-  return {
-    scope: input.scope,
-    ...(input.periodFrom ? { period_from: input.periodFrom } : {}),
-    ...(input.periodTo ? { period_to: input.periodTo } : {}),
-    ...(input.note.trim() ? { note: input.note.trim() } : {}),
-  };
-}
-
+import {
+  REQUEST_TYPE_OPTIONS,
+  REQUEST_TYPE_LABEL,
+  DSR_STATUS_LABEL as STATUS_LABEL,
+  OPEN_STATUSES,
+  DSR_SCOPES,
+  buildDsrRequestDetails,
+} from '@pinvi/domain';
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';
 }

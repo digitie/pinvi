@@ -1,15 +1,22 @@
-import { ExploreSelection, useExplorePlaces } from './ExplorePlaces';
-import type { MapCamera } from '../lib/cameraBbox';
+import { TripMapButtons } from './TripMapButtons';
+import { ExploreSearch } from './ExploreSearch';
+import { exploreBbox } from '../lib/cameraBbox';
+import type { FeatureSummary, PlaceSearchResult } from '@pinvi/schemas';
+import { searchMarkerStyle } from '@pinvi/domain';
+import { fuelPinProps } from './mapPinLayout';
+import { ExploreCard, ExploreSelection, useExplorePlaces } from './ExplorePlaces';
+import { nextViewport, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
 import { useDebounce, useMinuteNow } from '@pinvi/hooks';
 import {
   TRANSPORT_LAYER_META,
+  featureResolutionNotice,
   isPlannedFeature,
   placeCurrentWeather,
   pointsBounds,
-  transportLayerStatusText,
+  transportMapStatus,
   transportMarkerId,
   type TripMapPoint,
   type WeatherConditionKind,
@@ -20,7 +27,9 @@ import { usePoiWeatherPeekAll } from '../lib/poiWeather';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TransportChips, TransportItemCard } from './TransportLayers';
 import { Button, Muted } from './ui';
-import { VWorldMapView, type VWorldMapHandle } from './VWorldMap';
+import { useIsFocused } from 'expo-router';
+import { MapSurface } from './MapSurface';
+import type { VWorldMapHandle } from './VWorldMap';
 import type { PlatformMarkerItem } from './VWorldMap.types';
 
 /** 여행 장소가 없을 때의 시점 — 전국(웹 여행 지도와 같다). */
@@ -39,7 +48,8 @@ function tripPoiMarkerId(poiId: string): string {
  * 맞춤 여백(dp). 이름 라벨이 원 아래로 붙고 좌우로 퍼지므로 옆·아래를 넉넉히, 교통 칩 줄이 지도 위를 덮으면
  * 위를 더 비운다.
  */
-function fitPadding(chips: boolean): CameraPadding {
+function fitPadding(chips: boolean, fullscreen = false): CameraPadding {
+  if (fullscreen) return { top: 180, right: 56, bottom: 80, left: 56 };
   return { top: chips ? 72 : 32, right: 56, bottom: 40, left: 56 };
 }
 
@@ -74,6 +84,9 @@ export interface TripMapFocus {
 }
 
 export interface TripMapPanelProps {
+  fullscreen?: boolean;
+  search?: boolean;
+  onSearch?: (open: boolean) => void;
   points: TripMapPoint[];
   selectedPoiId: string | null;
   focus: TripMapFocus | null;
@@ -106,37 +119,122 @@ export interface TripMapPanelProps {
  * 접으면 지도를 내리고(unmount) 펼침 막대만 남긴다 — 목록을 넓게 쓸 수 있다.
  */
 export function TripMapPanel(props: TripMapPanelProps) {
+  const focused = useIsFocused();
   const { collapsed, onToggleCollapsed, transport = null, points, width, height } = props;
   const transportVisible = Boolean(transport && (transport.visible || props.tripId));
   const mapRef = useRef<VWorldMapHandle>(null);
+  // 로그인 화면은 마커를 누르면 장소 시트를 연다. 공유 화면만 별도 요약을 둔다.
+  const [picked, setPicked] = useState<{ poiId: string; focusSeq?: number } | null>(null);
+  const preview =
+    !collapsed &&
+    !props.tripId &&
+    picked &&
+    picked.poiId === props.selectedPoiId &&
+    picked.focusSeq === props.focus?.seq
+      ? points.find((point) => point.poiId === picked.poiId)
+      : undefined;
   // 모든 장소를 다시 담는다(지도 아래 막대 — 지도 위에 두면 출처 표기와 겹친다).
-  const fitAll = () =>
-    fitMapToPoints(mapRef.current, points, { width, height }, fitPadding(transportVisible));
+  const fitAll = () => {
+    setPicked(null);
+    fitMapToPoints(
+      mapRef.current,
+      points,
+      { width, height },
+      fitPadding(transportVisible, props.fullscreen),
+    );
+  };
   return (
     <View className="border-b border-hairline bg-canvas" testID="trip-map-panel">
-      {collapsed ? null : <TripMapCanvas {...props} mapRef={mapRef} />}
-      {collapsed || !transport ? null : <TripTransportStatus transport={transport} />}
-      <View className="flex-row items-center justify-end gap-1 px-4">
-        {!collapsed && points.length > 1 ? (
+      {collapsed || !focused ? null : (
+        <TripMapCanvas
+          {...props}
+          mapRef={mapRef}
+          onSelectPoi={(poiId) => {
+            if (!props.tripId) setPicked({ poiId, focusSeq: props.focus?.seq });
+            props.onSelectPoi(poiId);
+          }}
+        />
+      )}
+      {preview ? <SharedPoiPreview point={preview} onClose={() => setPicked(null)} /> : null}
+      {props.fullscreen ? (
+        points.length > 1 && (
           <Pressable
             accessibilityRole="button"
             onPress={fitAll}
-            className="min-h-11 justify-center px-2"
+            className="absolute bottom-24 left-3 min-h-11 justify-center rounded-full bg-canvas px-4 shadow-sm active:opacity-60"
           >
-            <Text className="text-sm font-medium text-ink">전체 보기</Text>
+            <Text className="text-sm text-ink">전체 보기</Text>
           </Pressable>
-        ) : null}
+        )
+      ) : (
+        <TripMapControls
+          collapsed={collapsed}
+          onFitAll={!collapsed && points.length > 1 ? fitAll : undefined}
+          onToggle={() => {
+            setPicked(null);
+            onToggleCollapsed();
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: () => void }) {
+  const notice = featureResolutionNotice(point.featureResolutionState);
+  return (
+    <View testID="trip-map-preview" className="flex-row items-center gap-2 px-4">
+      <View className="flex-1" accessibilityLiveRegion="polite">
+        <Text numberOfLines={2} className="text-sm font-semibold text-ink">
+          {point.dayIndex}일차 · {point.title}
+        </Text>
+        {notice ? <Muted>{notice}</Muted> : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="장소 미리보기 닫기"
+        onPress={onClose}
+        className="min-h-11 min-w-11 items-center justify-center"
+      >
+        <Text className="text-sm text-body">닫기</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function TripMapControls({
+  collapsed,
+  onFitAll,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onFitAll: (() => void) | undefined;
+  onToggle: () => void;
+}) {
+  return (
+    <View className="flex-row items-center justify-end gap-2 px-4 py-1">
+      {onFitAll ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ expanded: !collapsed }}
-          onPress={onToggleCollapsed}
+          onPress={onFitAll}
           className="min-h-11 justify-center px-2"
         >
-          <Text className="text-sm font-medium text-primary">
-            {collapsed ? '지도 펼치기' : '지도 접기'}
-          </Text>
+          <Text className="text-sm font-medium text-ink">전체 보기</Text>
         </Pressable>
-      </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: !collapsed }}
+        accessibilityHint={
+          collapsed ? '일정 위에 지도를 표시합니다' : '일정 목록을 넓게 표시합니다'
+        }
+        onPress={onToggle}
+        className="min-h-11 flex-1 items-center justify-center rounded-full bg-ink px-4 active:opacity-75"
+      >
+        <Text className="text-sm font-semibold text-canvas">
+          {collapsed ? '지도 보기' : '일정 목록 보기'}
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -147,6 +245,9 @@ function TripMapCanvas({
   focus,
   onSelectPoi,
   transport = null,
+  fullscreen,
+  search,
+  onSearch,
   vworldToken: tokenQuery,
   width,
   height,
@@ -158,12 +259,14 @@ function TripMapCanvas({
 }: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
   const transportVisible = Boolean(transport && (transport.visible || tripId));
   const lastZoomRef = useRef<number | null>(null);
-  const padding = fitPadding(transportVisible);
+  const padding = fitPadding(transportVisible, fullscreen);
   const size = { width, height };
 
   // 첫 시점 — `initialCenter`/`initialZoom`은 mount 때 한 번만 읽힌다. 펼치며 장소를 골랐으면 그 장소,
   // 아니면 모든 장소를 담는다.
-  const [initial] = useState<CameraTarget>(() => firstCamera(points, focus, size, padding));
+  const [initial] = useState<CameraTarget>(() => firstCamera(points, selectedPoiId, size, padding));
+  const [result, setResult] = useState<PlaceSearchResult | null>(null);
+  const item = result ? searchFeature(result) : null;
   const [viewport, setViewport] = useState<MapCamera | null>(null);
   const settled = useDebounce(viewport, 250);
   // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
@@ -192,73 +295,38 @@ function TripMapCanvas({
   }, [focus, points, mapRef]);
 
   // 장소가 바뀌면(편집 뒤 돌아옴 등) 다시 모두 담는다. 같은 값이면 지도를 건드리지 않는다.
-  const pointsKey = points.map((p) => `${p.poiId}@${p.lon},${p.lat}`).join(';');
+  const pointsKey = useMemo(
+    () => points.map((p) => `${p.poiId}@${p.lon},${p.lat}`).join(';'),
+    [points],
+  );
   const fittedKeyRef = useRef(pointsKey);
   useEffect(() => {
     if (fittedKeyRef.current === pointsKey) return;
     fittedKeyRef.current = pointsKey;
-    fitMapToPoints(mapRef.current, points, { width, height }, fitPadding(transportVisible));
-  }, [pointsKey, points, width, height, transportVisible, mapRef]);
+    fitMapToPoints(
+      mapRef.current,
+      points,
+      { width, height },
+      fitPadding(transportVisible, fullscreen),
+    );
+  }, [pointsKey, points, width, height, fullscreen, transportVisible, mapRef]);
 
   // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
   const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
   const selectedTransport: TransportItem | null =
     selectedTransportId != null && transport ? transport.itemForMarker(selectedTransportId) : null;
 
-  const weatherByPoi = usePinWeather(points, tripId, dayWeatherCards);
-  // 고른 표시가 담은 곳이 되어 지도에서 빠지면 카드도 닫는다.
-  if (places.feature && isPlannedFeature(savedFeatures, places.feature)) places.closeFeature();
-  const savedMarkers = useMemo(
-    () =>
-      new Set(
-        places.items
-          .filter((item) => isPlannedFeature(savedFeatures, item))
-          .map((item) => 'feature:' + item.feature_id),
-      ),
-    [places.items, savedFeatures],
-  );
-  const markers = useMemo<PlatformMarkerItem[]>(
-    () => [
-      ...places.markers.filter((marker) => !savedMarkers.has(marker.id)),
-      ...(transport?.markers ?? []).map((m) => ({
-        ...m,
-        // 교통 항목은 여행 장소보다 작은 원(이름 없음) — 누르면 카드.
-        compact: true,
-        zIndex: 1,
-        selected:
-          selectedTransport != null &&
-          m.id === transportMarkerId(selectedTransport.layer, selectedTransport.feature_id),
-      })),
-      ...points.map((p) => {
-        const selected = p.poiId === selectedPoiId;
-        return {
-          id: tripPoiMarkerId(p.poiId),
-          coordinate: [p.lon, p.lat] as [number, number],
-          color: p.color,
-          labelColor: p.labelColor,
-          ordinal: ordinals?.get(p.poiId),
-          label: p.title,
-          icon: p.icon,
-          weather: weatherByPoi.get(p.poiId) ?? null,
-          ariaLabel: ordinals?.has(p.poiId) ? ordinals.get(p.poiId) + '. ' + p.title : p.title,
-          selected,
-          // 여행 장소가 교통 마커 위, 고른 장소가 맨 위.
-          zIndex: selected ? 3 : 2,
-        };
-      }),
-    ],
-    [
-      places.markers,
-      savedMarkers,
-      transport?.markers,
-      points,
-      selectedPoiId,
-      selectedTransport,
-      weatherByPoi,
-      ordinals,
-    ],
-  );
-
+  const markers = useTripMarkers({
+    points,
+    tripId,
+    dayWeatherCards,
+    places,
+    savedFeatures,
+    transport,
+    selectedTransport,
+    selectedPoiId,
+    ordinals,
+  });
   if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
     return (
       <View style={{ height }} className="items-center justify-center gap-2 bg-surface-soft px-6">
@@ -271,20 +339,34 @@ function TripMapCanvas({
   return (
     <View style={{ height }} testID="trip-map">
       {tokenQuery.isSuccess ? (
-        <VWorldMapView
-          ref={mapRef}
+        <MapSurface
+          mapRef={mapRef}
           apiKey={tokenQuery.data.api_key}
-          mapType="base"
           initialCenter={initial.center}
           initialZoom={initial.zoom}
-          markers={markers}
+          markers={
+            result?.coord
+              ? [
+                  ...markers,
+                  {
+                    id: 'search-result',
+                    coordinate: [result.coord.lon, result.coord.lat],
+                    color: '#db2854',
+                    label: result.name,
+                    selected: true,
+                  },
+                ]
+              : markers
+          }
           onCameraChanged={(camera) => {
             lastZoomRef.current = camera.zoom;
-            if (tripId) setViewport(camera);
+            if (tripId) setViewport((previous) => nextViewport(previous, camera));
           }}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
+            if (id === 'search-result') return;
+            setResult(null);
             places.press(id);
             if (id.startsWith(POI_MARKER_PREFIX)) {
               setSelectedTransportId(null);
@@ -293,7 +375,6 @@ function TripMapCanvas({
             }
             setSelectedTransportId(transport?.itemForMarker(id) ? id : null);
           }}
-          style={{ flex: 1 }}
         />
       ) : (
         <View className="flex-1 items-center justify-center">
@@ -301,7 +382,31 @@ function TripMapCanvas({
         </View>
       )}
 
+      <TripMapButtons
+        enabled={!!fullscreen && !!tripId}
+        hidden={[search, item, selectedTransport, places.feature].some(Boolean)}
+        camera={viewport}
+        mapRef={mapRef}
+      />
+      <TripMapSearch
+        fullscreen={fullscreen}
+        search={search}
+        onSearch={onSearch}
+        viewport={viewport}
+        item={item}
+        tripId={tripId}
+        onClose={() => setResult(null)}
+        choose={(row) => {
+          onSearch?.(false);
+          setSelectedTransportId(null);
+          places.closeFeature();
+          setResult(row);
+          if (row.coord)
+            mapRef.current?.flyTo({ center: [row.coord.lon, row.coord.lat], zoom: 15 });
+        }}
+      />
       <TripOverlays
+        fullscreen={fullscreen}
         transport={transport}
         places={places}
         tripId={tripId}
@@ -312,12 +417,152 @@ function TripMapCanvas({
   );
 }
 
-/** 켠 레이어의 상태 줄 — "주유소 · 12곳 · 여행 장소 10km 이내 · 5분 전 갱신"(웹 레이어 패널과 같은 문구). */
+function useTripMarkers({
+  points,
+  tripId,
+  dayWeatherCards,
+  places,
+  savedFeatures,
+  transport,
+  selectedTransport,
+  selectedPoiId,
+  ordinals,
+}: Pick<
+  TripMapPanelProps,
+  'points' | 'dayWeatherCards' | 'savedFeatures' | 'transport' | 'selectedPoiId' | 'ordinals'
+> & {
+  tripId: string | null;
+  places: ReturnType<typeof useExplorePlaces>;
+  selectedTransport: TransportItem | null;
+}) {
+  const weatherByPoi = usePinWeather(points, tripId, dayWeatherCards);
+  // 고른 표시가 담은 곳이 되어 지도에서 빠지면 카드도 닫는다.
+  if (places.feature && isPlannedFeature(savedFeatures, places.feature)) places.closeFeature();
+  const savedMarkers = useMemo(
+    () =>
+      new Set(
+        places.items
+          .filter((item) => isPlannedFeature(savedFeatures, item))
+          .map((item) => 'feature:' + item.feature_id),
+      ),
+    [places.items, savedFeatures],
+  );
+  const activeFeatureId = places.feature ? 'feature:' + places.feature.feature_id : null;
+  const fuelPins = useMemo(() => {
+    const pins = new Map<string, ReturnType<typeof fuelPinProps>>();
+    for (const result of transport?.results ?? []) {
+      if (result.status !== 'ok' || result.layer !== 'fuel_station') continue;
+      for (const item of result.items) {
+        if (item.layer === 'fuel_station' && item.coord)
+          pins.set(transportMarkerId(item.layer, item.feature_id), fuelPinProps(item));
+      }
+    }
+    return pins;
+  }, [transport?.results]);
+  const markers = useMemo<PlatformMarkerItem[]>(
+    () => [
+      // 주변 장소 이름은 카드에서만 보인다. 묶음 개수와 마커의 접근성 이름은 유지한다.
+      ...places.markers
+        .filter((marker) => !savedMarkers.has(marker.id))
+        .map((marker) => {
+          if (!marker.id.startsWith('feature:')) return marker;
+          const selected = marker.id === activeFeatureId;
+          return {
+            ...marker,
+            ariaLabel: marker.ariaLabel ?? marker.label,
+            label: undefined,
+            selected,
+            zIndex: selected ? 4 : 0,
+          };
+        }),
+      ...(transport?.markers ?? []).map((m) => ({
+        ...m,
+        ...fuelPins.get(m.id),
+        compact: !fuelPins.has(m.id),
+        zIndex: 1,
+        selected:
+          selectedTransport != null &&
+          m.id === transportMarkerId(selectedTransport.layer, selectedTransport.feature_id),
+      })),
+      ...points.map((p) => {
+        const selected = p.poiId === selectedPoiId;
+        const ordinal = ordinals?.get(p.poiId);
+        return {
+          id: tripPoiMarkerId(p.poiId),
+          coordinate: [p.lon, p.lat] as [number, number],
+          color: p.color,
+          labelColor: p.labelColor,
+          ordinal,
+          label: p.title,
+          icon: p.icon,
+          weather: weatherByPoi.get(p.poiId) ?? null,
+          ariaLabel: ordinal ? p.title + ', ' + p.dayIndex + '일차 ' + ordinal + '번째' : p.title,
+          selected,
+          // 여행 장소가 교통 마커 위, 그중 고른 장소가 위.
+          zIndex: selected ? 3 : 2,
+        };
+      }),
+    ],
+    [
+      places.markers,
+      activeFeatureId,
+      savedMarkers,
+      transport?.markers,
+      fuelPins,
+      points,
+      selectedPoiId,
+      selectedTransport,
+      weatherByPoi,
+      ordinals,
+    ],
+  );
+
+  return markers;
+}
+function TripMapSearch({
+  fullscreen,
+  search,
+  onSearch,
+  viewport,
+  choose,
+  item,
+  tripId,
+  onClose,
+}: Pick<TripMapPanelProps, 'fullscreen' | 'search' | 'onSearch' | 'tripId'> & {
+  viewport: MapCamera | null;
+  choose: (row: PlaceSearchResult) => void;
+  item: FeatureSummary | null;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      {' '}
+      {fullscreen && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onSearch?.(true)}
+          className="absolute left-2 right-2 top-[72px] min-h-12 justify-center rounded-full bg-canvas px-5 shadow-sm active:opacity-60"
+        >
+          <Text className="text-base text-muted">장소·주소 검색</Text>
+        </Pressable>
+      )}
+      {search && (
+        <ExploreSearch
+          bbox={viewport ? exploreBbox(viewport) : null}
+          close={() => onSearch?.(false)}
+          choose={choose}
+        />
+      )}
+      {item && <ExploreCard key={item.feature_id} tripId={tripId} item={item} onClose={onClose} />}
+    </>
+  );
+}
+
 export function TripTransportStatus({ transport }: { transport: TripTransportState }) {
   if (!transport.visible) return null;
   const lines = TRANSPORT_LAYER_META.filter((meta) => transport.enabled.has(meta.layer)).flatMap(
     (meta) => {
-      const text = transportLayerStatusText({
+      const status = transportMapStatus({
         meta,
         layerStatus: transport.status?.layers.find((s) => s.layer === meta.layer),
         result: transport.results.find((r) => r.layer === meta.layer),
@@ -328,14 +573,25 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
         receivedAt: transport.receivedAt,
         nowMs: transport.nowMs,
       });
-      return text ? [{ layer: meta.layer, text: `${meta.label} · ${text}` }] : [];
+      return status ? [{ ...meta, ...status }] : [];
     },
   );
   if (lines.length === 0) return null;
   return (
-    <View testID="trip-transport-status" className="px-4 pt-1.5">
+    <View testID="trip-transport-status" className="pt-1.5" style={{ pointerEvents: 'none' }}>
       {lines.map((line) => (
-        <Muted key={line.layer}>{line.text}</Muted>
+        <Text
+          key={line.layer}
+          className="text-xs font-semibold"
+          style={{
+            color: '#111827',
+            textShadowColor: '#fff',
+            textShadowRadius: 3,
+            textShadowOffset: { width: 0, height: 0 },
+          }}
+        >
+          {line.compact ? line.text : line.label + ' · ' + line.text}
+        </Text>
       ))}
     </View>
   );
@@ -366,22 +622,24 @@ function usePinWeather(
 
 function firstCamera(
   points: TripMapPoint[],
-  focus: TripMapFocus | null,
+  selectedPoiId: string | null,
   size: { width: number; height: number },
   padding: CameraPadding,
 ): CameraTarget {
-  const focused = focus ? points.find((p) => p.poiId === focus.poiId) : undefined;
+  const focused = points.find((p) => p.poiId === selectedPoiId);
   if (focused) return { center: [focused.lon, focused.lat], zoom: FOCUS_ZOOM };
   return fitCameraToPoints(points, size, padding, { maxZoom: FIT_MAX_ZOOM }) ?? KOREA_VIEW;
 }
 
 function TripOverlays({
+  fullscreen,
   transport,
   places,
   tripId,
   selectedTransport,
   onClose,
 }: {
+  fullscreen?: boolean;
   transport: TripTransportState | null;
   places: ReturnType<typeof useExplorePlaces>;
   tripId: string | null;
@@ -391,8 +649,12 @@ function TripOverlays({
   return (
     <>
       {transport && (transport.visible || tripId) ? (
-        <View className="absolute left-3 right-3 top-3">
+        <View
+          className="absolute left-3 right-3"
+          style={{ top: fullscreen ? 128 : 12, pointerEvents: 'box-none' }}
+        >
           <TransportChips state={transport} places={tripId ? places : undefined} />
+          <TripTransportStatus transport={transport} />
         </View>
       ) : null}
 
@@ -400,7 +662,7 @@ function TripOverlays({
         className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
         style={{ pointerEvents: 'box-none' }}
       >
-        <ExploreSelection places={places} />
+        <ExploreSelection places={places} tripId={tripId} />
         {selectedTransport && transport ? (
           <TransportItemCard
             item={selectedTransport}
@@ -412,4 +674,20 @@ function TripOverlays({
       </View>
     </>
   );
+}
+
+function searchFeature(row: PlaceSearchResult): FeatureSummary | null {
+  if (!row.feature_id) return null;
+  const style = searchMarkerStyle(row);
+  return {
+    feature_id: row.feature_id,
+    kind: row.kind ?? 'place',
+    name: row.name,
+    coord: row.coord,
+    category: row.category,
+    category_label: row.category_label,
+    route: row.route,
+    marker_color: style.color,
+    marker_icon: style.icon,
+  };
 }

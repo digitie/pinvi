@@ -4,7 +4,6 @@ import type { TransportLayer } from '@pinvi/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MapChipStatusLine,
-  MapLimitNotice,
   MapFilterChips,
   type MapFilterChipsProps,
 } from '@/components/map/MapFilterChips';
@@ -647,17 +646,4 @@ describe('MapChipStatusLine', () => {
     expect(spoken).not.toHaveAttribute('data-map-overlay');
     expect(screen.getByRole('status')).toHaveTextContent('알림');
   });
-});
-
-it('추천 원천 수와 표시 건수를 구분하고 잘린 결과는 전체 건수로 단정하지 않는다', () => {
-  const { rerender } = render(<MapLimitNotice sources={2} count={300} />);
-  expect(screen.getByRole('status')).toHaveTextContent('추천 2종 · 300건 표시');
-  expect(screen.queryByText(/일부 장소만/)).toBeNull();
-  rerender(<MapLimitNotice sources={1} count={18} />);
-  expect(screen.getByRole('status')).toHaveTextContent('추천 1종 · 18건 표시');
-  expect(screen.queryByText(/일부 장소만/)).toBeNull();
-  rerender(<MapLimitNotice sources={2} count={0} />);
-  expect(screen.queryByRole('status')).toBeNull();
-  rerender(<MapLimitNotice />);
-  expect(screen.queryByRole('status')).toBeNull();
 });

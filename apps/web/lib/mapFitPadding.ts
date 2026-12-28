@@ -168,12 +168,19 @@ export function fitPaddingForOverlay(
   return padding;
 }
 
-/** 이 지도와 같은 경계 안에 있는 하단 통계 칩의 실제 표시 상자. */
+/** 일자 목록이나 상세 패널이 없을 때는 내 위치 버튼 위에 마커가 놓이게 한다. */
 export function fitBottomRect(container: Element): BoxRect | null {
-  const chip = container.closest('[data-map-fit-boundary]')?.querySelector('[data-map-fit-bottom]');
-  if (!chip) return null;
-  const rect = chip.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 ? rect : null;
+  const boundary = container.closest('[data-map-fit-boundary]');
+  if (!boundary) return null;
+  for (const selector of [
+    '[data-map-fit-bottom]',
+    '[data-map-location-control]',
+    '.maplibregl-ctrl-scale',
+  ]) {
+    const rect = boundary.querySelector(selector)?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) return rect;
+  }
+  return null;
 }
 
 /**

@@ -132,6 +132,39 @@ describe('TransportLayerControls', () => {
     expect(screen.queryByTestId('transport-incident-list')).toBeNull();
   });
 
+  it.each([false, true])(
+    '주유소는 카드 없이 갱신 시각만 표시하고 오래됨을 알린다 (반경 %s)',
+    (nearMode) => {
+      const view = (stale: boolean) => (
+        <MapLayerStatusCard
+          transport={makeState({
+            nearMode,
+            radiusM: { fuel_station: 10000 },
+            enabled: new Set<TransportLayer>(['fuel_station']),
+            results: [
+              {
+                layer: 'fuel_station',
+                status: 'ok',
+                truncated: false,
+                freshness: { ...FRESHNESS, age_seconds: 7200, stale },
+                items: [],
+              },
+            ],
+          })}
+          onOpenTransportDetail={vi.fn()}
+        />
+      );
+      const { rerender } = render(view(false));
+      const overlay = screen.getByTestId('map-layer-status');
+      expect(overlay).toHaveClass('bg-transparent');
+      expect(overlay.textContent).toBe('2시간 전 갱신');
+      const line = screen.getByTestId('transport-layer-state-fuel_station');
+      expect(line.style.textShadow).toMatch(/#fff|rgb\(255, 255, 255\)/);
+      rerender(view(true));
+      expect(overlay.textContent).toBe('2시간 전 갱신 · 오래된 정보');
+    },
+  );
+
   it('여행 장소 반경 모드는 줌 안내 없이 반경을 알린다', () => {
     render(
       <TransportLayerControls
@@ -155,7 +188,8 @@ describe('TransportLayerControls', () => {
       />,
     );
     const fuel = screen.getByTestId('transport-layer-state-fuel_station');
-    expect(fuel).toHaveTextContent('0곳 · 여행 장소 10km 이내 · 가까운 곳만 표시');
+    expect(fuel).toHaveTextContent('여행 장소 10km 이내 · 가까운 곳만 표시');
+    expect(fuel).not.toHaveTextContent('0곳');
     expect(screen.getByTestId('transport-layer-state-highway_incident')).toHaveTextContent(
       '여행 장소 20km 이내',
     );

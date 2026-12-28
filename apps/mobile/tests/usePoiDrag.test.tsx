@@ -1,0 +1,148 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  Alert,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from 'react-native';
+import { usePoiDrag } from '../lib/usePoiDrag';
+
+const move = vi.hoisted(() => vi.fn());
+vi.mock('../lib/api', () => ({ api: { pois: { move } } }));
+
+const a = { poi_id: 'a', version: 7, title: '첫 장소' };
+const b = { poi_id: 'b', version: 3, title: '두 번째' };
+const c = { poi_id: 'c', version: 5, title: '세 번째' };
+const days = [
+  { day_index: 1, pois: [a, b] },
+  { day_index: 2, pois: [c] },
+  { day_index: 3, pois: [] },
+];
+
+function layout(y: number, height: number) {
+  return { nativeEvent: { layout: { y, height } } } as LayoutChangeEvent;
+}
+function finger(pageY: number) {
+  return { nativeEvent: { pageY, touches: [] } } as unknown as GestureResponderEvent;
+}
+function setup(enabled = true) {
+  const client = new QueryClient();
+  const refresh = vi.spyOn(client, 'invalidateQueries');
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const onDrop = vi.fn();
+  const scrollTo = vi.fn();
+  const scrollRef = {
+    current: {
+      scrollTo,
+      measure: (cb: (...args: number[]) => void) => cb(0, 0, 390, 400, 0, 100),
+    } as unknown as ScrollViewInstance,
+  };
+  const { result, rerender } = renderHook(
+    (allowed: boolean) => usePoiDrag({ days, tripId: 't', enabled: allowed, scrollRef, onDrop }),
+    { initialProps: enabled, wrapper },
+  );
+  const drag = result.current;
+  drag.scrollProps.onContentSizeChange(390, 620);
+  drag.onDayLayout(1)(layout(10, 190));
+  drag.onDayLayout(2)(layout(210, 160));
+  drag.onDayLayout(3)(layout(380, 240));
+  drag.onRowLayout('a')(layout(40, 50));
+  drag.onRowLayout('b')(layout(90, 90));
+  drag.onRowLayout('c')(layout(60, 80));
+  const grip = drag.handle(a);
+  function start() {
+    act(() => grip.onResponderGrant?.(finger(170)));
+  }
+  function drop(pageY: number) {
+    act(() => grip.onResponderRelease?.(finger(pageY)));
+  }
+  return { start, drop, grip, onDrop, refresh, scrollTo, result, rerender };
+}
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  move.mockReset();
+});
+
+it.each([
+  [255, 1, null],
+  [350, 2, 'c'],
+  [432, 2, null],
+  [495, 3, null],
+] as const)('위치 %i에서 %i일차의 기준 장소 앞 또는 맨 끝에 놓는다', async (y, day, before) => {
+  const { start, drop, onDrop, refresh, result } = setup();
+  start();
+  expect(result.current.scrollProps.scrollEnabled).toBe(false);
+  drop(y);
+  expect(result.current.scrollProps.scrollEnabled).toBe(true);
+  await waitFor(() => expect(onDrop).toHaveBeenCalledWith(day));
+  expect(move).toHaveBeenCalledExactlyOnceWith('t', 'a', 7, {
+    day_index: day,
+    before_poi_id: before,
+  });
+  expect(refresh).toHaveBeenCalledWith({ queryKey: ['trips', 'detail', 't'], exact: true });
+});
+
+it('탭·제자리·화면 밖·터치 취소는 저장하지 않는다', () => {
+  const { start, drop, grip, onDrop } = setup();
+  for (const y of [170, 200, 550]) {
+    start();
+    drop(y);
+  }
+  start();
+  act(() => grip.onResponderTerminate?.(finger(310)));
+  drop(310);
+  expect(move).not.toHaveBeenCalled();
+  expect(onDrop).not.toHaveBeenCalled();
+});
+
+it('경계에 멈춘 동안 아래와 위로 스크롤하며 손을 떼면 멈춘다', () => {
+  vi.useFakeTimers();
+  const { start, grip, scrollTo, result } = setup();
+  start();
+  act(() => {
+    grip.onResponderMove?.(finger(490));
+    vi.advanceTimersByTime(160);
+  });
+  expect(result.current.aim?.dayIndex).toBe(3);
+  expect(scrollTo.mock.calls.length).toBeGreaterThan(2);
+  const bottom = scrollTo.mock.lastCall?.[0].y;
+  act(() => {
+    grip.onResponderMove?.(finger(108));
+    vi.advanceTimersByTime(96);
+  });
+  expect(scrollTo.mock.lastCall?.[0].y).toBeLessThan(bottom);
+  act(() => grip.onResponderTerminate?.(finger(108)));
+  scrollTo.mockClear();
+  act(() => vi.advanceTimersByTime(100));
+  expect(scrollTo).not.toHaveBeenCalled();
+  expect(result.current.aim).toBeNull();
+});
+
+it('보기 전용과 끌던 중 권한이 사라지는 경우에는 이동할 수 없다', () => {
+  const { result, rerender, start, drop } = setup();
+  start();
+  rerender(false);
+  drop(350);
+  const grip = result.current.handle(a);
+  expect(grip.onStartShouldSetResponder?.(finger(170))).toBe(false);
+  act(() => grip.onResponderGrant?.(finger(170)));
+  expect(result.current.source).toBeNull();
+  expect(move).not.toHaveBeenCalled();
+});
+
+it('저장 실패 시 최신 순서를 다시 받고 날짜 선택은 그대로 둔다', async () => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+  move.mockRejectedValueOnce(new Error('conflict'));
+  const { start, drop, onDrop, refresh } = setup();
+  start();
+  drop(350);
+  await waitFor(() => expect(alert).toHaveBeenCalledOnce());
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(onDrop).not.toHaveBeenCalled();
+});

@@ -11,6 +11,12 @@ import type {
   NoticePlanEventPick,
   NoticePlanHighlightsResponse,
 } from '@pinvi/schemas';
+import {
+  noticePickLimit as VISIBLE_DEFAULT,
+  noticeStatusLabel as STATUS_LABEL,
+  eventToPlace,
+  curatedToPlace,
+} from '@pinvi/domain';
 import { CalendarDays, ExternalLink, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
@@ -18,42 +24,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
  * 추천 여행 카드 안에서 펼치는 보조 정보: 기간 중 축제·행사 + 주변 큐레이션 장소(kor-travel-map).
  * 목록은 처음 3건만 보이고 나머지는 '더 보기'로 펼친다. 상태: skeleton · 구역별 불러오기 실패 · 빈 상태.
  */
-
-const VISIBLE_DEFAULT = 3;
-
-const STATUS_LABEL: Record<NoticePlanEventPick['status'], string | null> = {
-  ongoing: '진행 중',
-  scheduled: '예정',
-  ended: null,
-  unknown: null,
-};
-
-function eventToPlace(event: NoticePlanEventPick): AddablePlace | null {
-  if (event.lon == null || event.lat == null) return null;
-  return {
-    feature_id: event.feature_id,
-    name: event.name,
-    kind: 'event',
-    category: null,
-    lon: event.lon,
-    lat: event.lat,
-    marker_color: event.marker_color,
-    marker_icon: event.marker_icon,
-    preferred_date: event.start_date,
-  };
-}
-
-function curatedToPlace(pick: NoticePlanCuratedPick): AddablePlace | null {
-  if (pick.lon == null || pick.lat == null) return null;
-  return {
-    feature_id: pick.feature_id,
-    name: pick.name,
-    kind: pick.kind,
-    category: pick.category,
-    lon: pick.lon,
-    lat: pick.lat,
-  };
-}
 
 export interface NoticePlanHighlightsProps {
   planId: string;

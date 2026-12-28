@@ -1,3 +1,4 @@
+import { PublicScreen } from './PublicScreen';
 import { useEffect, useId, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -19,7 +20,6 @@ import {
   Button,
   Card,
   ErrorBanner,
-  ErrorView,
   Heading,
   Loading,
   Muted,
@@ -38,11 +38,31 @@ const notices: Partial<Record<InviteStatus, string>> = {
 
 function inviteError(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.status === 404) return '초대가 만료되었거나 철회되었습니다. 새 초대를 요청해 주세요.';
+    if (error.status === 404)
+      return '초대가 만료되었거나 더 이상 유효하지 않아요. 초대한 사람에게 새 링크를 요청해 주세요.';
     if (error.status === 403) return notices.wrong_account!;
     if (error.status === 409) return '초대 상태가 바뀌었습니다. 다시 확인해 주세요.';
   }
   return friendlyErrorText(error);
+}
+
+export function MissingInvite() {
+  const router = useRouter();
+  return (
+    <PublicScreen plain>
+      <View className="gap-6 border-t-2 border-ink pt-5">
+        <Muted>동행 초대</Muted>
+        <Heading>여행 초대 확인</Heading>
+        <Body>초대를 연 탭으로 돌아가거나 받은 초대 링크를 다시 열어 주세요.</Body>
+        <Button
+          label="홈으로"
+          className="self-start"
+          variant="ghost"
+          onPress={() => router.replace('/')}
+        />
+      </View>
+    </PublicScreen>
+  );
 }
 
 export function InviteScreen({ link }: { link: InviteLink }) {
@@ -53,11 +73,7 @@ export function InviteScreen({ link }: { link: InviteLink }) {
   }, [setPendingInvite, status]);
 
   if (!validSegment(link.tripId) || !validSegment(code)) {
-    return (
-      <Screen>
-        <ErrorView message="올바르지 않은 초대 주소입니다." />
-      </Screen>
-    );
+    return <MissingInvite />;
   }
   if (status === 'loading')
     return (
@@ -184,14 +200,29 @@ function InviteConsent({ link }: { link: InviteLink }) {
   const { preview } = invitation;
   const busy = invitation.pending || auth.switching;
   return (
-    <Screen>
-      <View className="gap-4 py-4">
-        <Heading>동행 초대</Heading>
+    <PublicScreen plain>
+      <View className="gap-4 border-t-2 border-ink pt-5">
+        <Muted>동행 초대</Muted>
+        <Heading>여행 초대 확인</Heading>
         {preview.isLoading ? (
           <Loading />
         ) : preview.isError ? (
           <>
-            <ErrorView message={inviteError(preview.error)} onRetry={() => preview.refetch()} />
+            <Body className="text-base">{inviteError(preview.error)}</Body>
+            <View className="flex-row gap-3">
+              <Button
+                variant="ghost"
+                label="홈으로"
+                onPress={() => router.replace('/')}
+                disabled={busy}
+              />
+              <Button
+                variant="secondary"
+                label="다시 시도"
+                onPress={() => preview.refetch()}
+                disabled={busy || preview.isFetching}
+              />
+            </View>
             {user ? (
               <Button
                 label="다른 계정으로 로그인"
@@ -205,14 +236,16 @@ function InviteConsent({ link }: { link: InviteLink }) {
         ) : (
           <InviteCard invitation={invitation} auth={auth} busy={busy} />
         )}
-        <Button
-          label="닫기"
-          variant="ghost"
-          disabled={busy}
-          onPress={() => router.replace(user ? '/trips' : '/login')}
-        />
+        {!preview.isError && (
+          <Button
+            label="닫기"
+            variant="ghost"
+            disabled={busy}
+            onPress={() => router.replace(user ? '/trips' : '/login')}
+          />
+        )}
       </View>
-    </Screen>
+    </PublicScreen>
   );
 }
 

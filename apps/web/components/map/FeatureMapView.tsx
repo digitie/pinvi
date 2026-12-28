@@ -32,7 +32,7 @@ import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
 import { MapFeaturesError } from '@/components/map/MapFeaturesError';
 import { partialFeaturesMessage } from '@/lib/partialFeatures';
-import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
@@ -65,7 +65,6 @@ import { copyText } from '@kor-travel/ui/share-text';
 import {
   explorePointFromFeature,
   explorePointFromSearch,
-  shownPlaceCount,
   splitServerClusters,
   splitUnclustered,
   toExplorePoints,
@@ -78,6 +77,7 @@ import {
   type ExploreFilterQuery,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
+import { MIN_WEATHER_MARKER_ZOOM } from '@pinvi/domain';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
@@ -127,13 +127,6 @@ let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null 
 const DEBOUNCE_MS = 250;
 const VIEWPORT_CACHE_MAX = 32;
 const VIEWPORT_CACHE_TTL_MS = 60_000;
-/**
- * 도시/지역 스케일부터 weather marker를 표시한다(T-368). 전국 스케일(zoom<8)에서는
- * `kor-travel-weather`의 반경 상한(500km)을 bbox 한 번으로 못 덮어 서버가 항상 빈
- * 목록을 돌려준다 — 클라이언트에서도 같은 문턱으로 미리 걸러 무의미한 호출을 줄인다.
- */
-const MIN_WEATHER_MARKER_ZOOM = 8;
-
 type MapPoint = ExploreMapPoint;
 
 /** T-368 — feature가 아니라 `kor-travel-weather`의 location을 직접 노출한다. */
@@ -303,7 +296,6 @@ function useFeatureMapViewModel({
   const pendingFetchRef = useRef<MapLibreMap | null>(null);
 
   const [viewportSource, setViewportSource] = useState<'cache' | 'network' | null>(null);
-  const loaded = viewportSource !== null;
 
   // 분류 칩(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). 상태·상태 줄은 여행 지도와 같은 훅이다 — 조회는
   // 실효 쿼리(`filterQueryRef`)로 하고, 칩이 실효 쿼리를 바꾸면 곧바로 다시 조회한다(같은 쿼리면 부르지 않는다).
@@ -497,7 +489,7 @@ function useFeatureMapViewModel({
   const handleMapLoad = useCallback(
     (map: MapLibreMap) => {
       mapRef.current = map;
-      // 확대/축소 버튼 묶음도 선택 popup이 피할 오버레이다(모바일에서는 칩 줄 아래로 내려와 popup 자리와 가깝다).
+      // 데스크톱 확대·축소 버튼도 선택 popup이 피할 오버레이다.
       map
         .getContainer()
         .querySelector('.maplibregl-ctrl-top-right')
@@ -863,7 +855,6 @@ function useFeatureMapViewModel({
     zoomIntoCluster,
     zoomAnnouncement,
     handleViewportChange,
-    loaded,
     viewportSource,
     loading,
     mapRef,
@@ -1052,18 +1043,15 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           {/* 지도는 상자를 **절대 위치로** 채운다 — 부모 높이가 min-height로만 정해지면 `h-full`이 풀리지
               않아 360px(min-h)에서 멈췄다(2026-11-02 prod e2e: 데스크톱 지도 아래 절반 이상이 비었다).
               absolute inset-0은 flex로 정해진 실제 상자 크기를 따른다. */}
-          {/* 모바일: 확대/축소 버튼(오른쪽 위 컨트롤 묶음)을 검색창·칩 줄 아래로 내린다 — 칩 줄이 화면 끝까지
-              닿고 버튼과 겹치지 않는다(검색 48px + 간격 8px + 칩 44px + 위 여백 8px = 108px, 컨트롤 자체 여백 10px).
-              `!`(important): MapLibre CSS는 layer 밖이라 Tailwind utilities layer의 규칙을 특이도와 무관하게 이긴다. */}
           {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
           <MapMarkerSkipLink targetId={MARKER_SKIP_TARGET_ID} />
-          <div className="absolute inset-0 max-sm:[&_.maplibregl-ctrl-top-right]:top-[6.75rem]!">
+          <div className="absolute inset-0">
             <VWorldMap
               onBasemapStatus={basemap.onBasemapStatus}
               apiKey={apiKey}
               center={camera.center}
               zoom={camera.zoom}
-              layerType="Base"
+              traveler
               navigation
               scale
               geolocate={false}
@@ -1305,8 +1293,6 @@ function FeatureMapViewView0Part0({
     mapRef,
     fetchInBounds,
     loading,
-    loaded,
-    points,
     notice,
     transport,
     openTransportDetail,
@@ -1323,22 +1309,19 @@ function FeatureMapViewView0Part0({
     savedRecommendations,
     chipStatus,
   } = viewModel;
-  // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
-  const belowChips = 'max-sm:mr-[3.25rem]';
+
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      {/* 넓은 터치 화면에서는 오른쪽 확대·축소 열을 비우고 검색창과 같은 높이에 둔다. */}
       {viewModel.mobileLayout && (
         <div
-          className="pointer-events-auto absolute top-2 right-2 flex size-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-card sm:top-3 sm:right-[3.75rem]"
+          className="pointer-events-auto absolute top-2 right-2 flex size-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-card sm:top-3 sm:right-3"
           data-map-overlay=""
         >
           <ShellProfile />
         </div>
       )}
       {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 소유자 요청 2026-11-29
-          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓰고 확대/축소 버튼은 칩 줄 아래로
-          내려간다(지도 상자의 `maplibregl-ctrl-top-right`). 데스크톱은 왼쪽 위 열(검색 33rem, 칩 줄은 46rem까지 — 칩 11개는
+          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓴다. 데스크톱은 왼쪽 위 열(검색 33rem, 칩 줄은 46rem까지 — 칩 11개는
           데스크톱에서도 한 줄 가로 스크롤이다)이고 버튼은 오른쪽 위 그대로.
           스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게).
           `data-map-overlay`는 실제로 보이는 상자(검색 줄·칩 줄·상태·카드)마다 단다 — 묶음 전체를 달면 선택
@@ -1391,13 +1374,7 @@ function FeatureMapViewView0Part0({
             )}
           </div>
         )}
-        {loaded && !loading && !error && points.length > 0 && (
-          <MapLimitNotice
-            sources={filters.recommendations?.length}
-            count={filters.recommendations?.length ? shownPlaceCount(points) : 0}
-          />
-        )}
-        <MapChipStatusLine status={chipStatus} className={belowChips} />
+        <MapChipStatusLine status={chipStatus} />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (
           <MapFeaturesError
@@ -1406,12 +1383,12 @@ function FeatureMapViewView0Part0({
               const map = mapRef.current;
               if (map) void fetchInBounds(map);
             }}
-            className={`pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card ${belowChips}`}
+            className="pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card"
             testId="feature-map-error"
           />
         ) : loading ? (
           <p
-            className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
+            className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
             role="status"
             aria-busy="true"
             data-map-overlay=""
@@ -1422,7 +1399,7 @@ function FeatureMapViewView0Part0({
         ) : null}
         {notice && (
           <p
-            className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
+            className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
             data-map-overlay=""
           >
             {notice}
@@ -1434,21 +1411,22 @@ function FeatureMapViewView0Part0({
         <MapLayerStatusCard
           transport={transport}
           onOpenTransportDetail={openTransportDetail}
-          className={`sm:w-80 ${belowChips}`}
+          className="sm:w-80"
         />
         {/* 공용 자리(지도 왼쪽 아래)는 장소 상세가 덮는다. 이 스택은 상세를 비켜 선다. */}
         {basemapNotice && (
           <div
-            className={`map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0 ${belowChips}`}
+            className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0"
             data-map-overlay=""
           >
             {basemapNotice}
           </div>
         )}
       </div>
-      {/* 오른쪽 아래, 축척 막대·출처 표기(아래 ~80px) 위 — 여행 지도와 같은 자리(구글·네이버 지도의 내 위치 버튼).
-          전체 화면에서 bottom-4/10이면 축척 막대와 겹쳤다. */}
-      <MyLocationControl state={myLocation} className="absolute bottom-24 right-3" />
+      <MyLocationControl
+        state={myLocation}
+        className="absolute bottom-14 left-(--map-inset) z-10"
+      />
       {/* 자동 센터링 결정의 관측 창구. CI e2e에는 VWorld 키가 없어 실제 카메라를 볼 수 없으므로
                 결정 자체를 노출해야 검증된다. 좌표는 4자리로 절사해 원좌표를 DOM에 싣지 않는다. */}
       <div

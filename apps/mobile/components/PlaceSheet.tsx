@@ -1,13 +1,18 @@
+import { usePalette } from '../lib/theme';
+import { useReducedMotion } from 'react-native-reanimated';
+import { featureCategory } from '@pinvi/hooks/mobility';
+import { PlaceSheetFrame } from './PlaceSheetFrame';
+import { Route, PencilLine } from 'lucide-react-native';
 import { AiPlaceInfo } from './AiPlaceInfo';
 import { Forecast, MapLinkButton } from './PlaceExtras';
 import { PlaceTransport } from './TransportInsights';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useReducedMotion } from 'react-native-reanimated';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
   activeAlerts,
+  currentWeather,
   introductionLayout,
   type IntroductionLayout,
   omitShownHours,
@@ -59,13 +64,15 @@ export interface PlaceSheetProps {
 /**
  * 읽기 전용 장소 정보 아래 시트 — 웹 `PlaceInfoPanel`(#754) 모바일 대응.
  *
- * 요약(이름·현재 날씨 배지·오늘 영업시간·연결 안내·기상 특보)은 늘 보이고, 영업 정보(저장된 정보 + 저장된 전화가
+ * 이름·날씨는 상단에 고정하고, 영업 정보(저장된 정보 + 저장된 전화가
  * 없을 때 카카오 전화 #758)·메모·링크·지도 앱 열기는 접힌 항목 버튼으로 둔다(한 번에 하나만 펼친다). 편집은
  * 기존 장소 편집 화면에서 한다.
  */
 export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: PlaceSheetProps) {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
+  const [expanded, setExpanded] = useState(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const name = poi.title ?? '장소';
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   // 좌표를 모르는 장소는 날씨를 묻지 않는다(목록 배지와 같은 공유 캐시).
@@ -116,79 +123,84 @@ export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: 
     router.push(`/trips/${tripId}/poi/${poi.poi_id}`);
   };
 
+  const toggleSection = (next: SectionKey | null) => {
+    setOpenSection(next);
+    if (next) setExpanded(true);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const phone = details?.phone ? telHref(details.phone) : null;
   return (
-    <Modal
-      visible
-      transparent
-      animationType={reducedMotion ? 'none' : 'slide'}
-      onRequestClose={onClose}
-    >
-      <View className="flex-1 justify-end">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="장소 정보 닫기"
-          onPress={onClose}
-          className="absolute inset-0 bg-scrim-sheet"
+    <PlaceSheetFrame
+      reducedMotion={reducedMotion}
+      name={name}
+      expanded={expanded}
+      onExpand={setExpanded}
+      onClose={onClose}
+      header={
+        <PlaceHeader
+          subtitle={featureCategory(info.place)}
+          name={name}
+          card={card}
+          forecastOpen={shownSection === 'forecast'}
+          onForecast={() => toggleSection(shownSection === 'forecast' ? null : 'forecast')}
+          onClose={onClose}
         />
-        <View
-          className="max-h-[75%] rounded-t-lg border border-hairline bg-canvas px-4 pb-6 pt-3"
-          accessibilityLabel={`${name} 장소 정보`}
-          testID="place-sheet"
-        >
-          <SheetSummary
-            name={name}
-            poi={poi}
-            card={card}
-            details={details}
-            hours={hours}
-            closure={closure}
-            operationUnconfirmed={operationUnconfirmed}
-            onClose={onClose}
-          />
-          <ScrollView>
-            <SavedSummary poi={poi} address={address} name={name} />
-            <PlaceTransport info={info} name={name} />
-            <SectionToggles keys={sectionKeys} open={shownSection} onToggle={setOpenSection} />
-            {shownSection ? (
-              <View className="mt-2" testID={`place-sheet-${shownSection}`}>
-                <SectionContent
-                  card={card}
-                  section={shownSection}
-                  tripId={tripId}
-                  poi={poi}
-                  details={details}
-                  hours={hours}
-                  detailsLoading={query.isLoading}
-                  refresh={refresh}
-                  mapLinks={mapLinks}
-                  about={about}
-                  wikipedia={wikipediaSection}
-                  guide={guide}
-                />
-              </View>
-            ) : introduction ? (
-              <PlacePhotoPreview
-                introduction={introduction}
-                failedImageUrls={failedImageUrls}
-                onImageError={onImageError}
-              />
-            ) : null}
-            <AiPlaceInfo
-              canEdit={canEdit}
-              key={tripId + ':' + poi.poi_id}
+      }
+    >
+      <ScrollView ref={scroll} showsVerticalScrollIndicator={false}>
+        <SheetSummary
+          poi={poi}
+          card={card}
+          details={details}
+          hours={hours}
+          closure={closure}
+          operationUnconfirmed={operationUnconfirmed}
+        />
+        <SavedSummary poi={poi} address={address} name={name} />
+        <PlaceShortcuts
+          hasMaps={mapLinks.length > 0}
+          mapsOpen={shownSection === 'maps'}
+          onMaps={() => toggleSection(shownSection === 'maps' ? null : 'maps')}
+          phone={phone}
+          openEditor={canEdit ? openEditor : undefined}
+        />
+        <SectionToggles keys={sectionKeys} open={shownSection} onToggle={toggleSection} />
+        {shownSection ? (
+          <View className="mt-2" testID={`place-sheet-${shownSection}`}>
+            <SectionContent
+              card={card}
+              section={shownSection}
               tripId={tripId}
-              poiId={poi.poi_id}
-              date={visitDate}
-              hasHours={Boolean(hours || query.data?.opening_hours.length)}
-              hasWebsite={Boolean(query.data?.website)}
+              poi={poi}
+              details={details}
+              hours={hours}
+              detailsLoading={query.isLoading}
+              refresh={refresh}
+              mapLinks={mapLinks}
+              about={about}
+              wikipedia={wikipediaSection}
+              guide={guide}
             />
-          </ScrollView>
-          {canEdit ? (
-            <Button label="장소 편집" variant="secondary" className="mt-3" onPress={openEditor} />
-          ) : null}
-        </View>
-      </View>
-    </Modal>
+          </View>
+        ) : introduction ? (
+          <PlacePhotoPreview
+            introduction={introduction}
+            failedImageUrls={failedImageUrls}
+            onImageError={onImageError}
+          />
+        ) : null}
+        <PlaceTransport info={info} name={name} />
+        <AiPlaceInfo
+          canEdit={canEdit}
+          key={tripId + ':' + poi.poi_id}
+          tripId={tripId}
+          poiId={poi.poi_id}
+          date={visitDate}
+          hasHours={Boolean(hours || query.data?.opening_hours.length)}
+          hasWebsite={Boolean(query.data?.website)}
+        />
+      </ScrollView>
+    </PlaceSheetFrame>
   );
 }
 
@@ -243,18 +255,74 @@ const SECTION_TITLES: Record<SectionKey, string> = {
   maps: '지도 앱',
 };
 
-/** 늘 보이는 요약 — 이름·현재 날씨 배지·오늘 영업시간·연결 안내·기상 특보. */
-function SheetSummary({
+function PlaceHeader({
+  subtitle,
   name,
+  card,
+  forecastOpen,
+  onForecast,
+  onClose,
+}: {
+  name: string;
+  card: FeatureWeatherCard | null;
+  subtitle?: string | null;
+  forecastOpen: boolean;
+  onForecast: () => void;
+  onClose: () => void;
+}) {
+  const now = useMinuteNow();
+  return (
+    <View className="mb-2 flex-row items-center gap-2">
+      <View className="flex-1">
+        <Text
+          accessibilityRole="header"
+          numberOfLines={2}
+          className="text-lg font-bold text-ink"
+          testID="place-sheet-title"
+        >
+          {name}
+        </Text>
+        {subtitle ? (
+          <Text numberOfLines={1} className="text-sm text-muted">
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {card ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="날씨 예보"
+          accessibilityState={{ expanded: forecastOpen }}
+          onPress={onForecast}
+          className="min-h-11 justify-center rounded-full bg-surface-soft px-3"
+        >
+          {now && currentWeather(card, now) ? (
+            <WeatherBadge card={card} />
+          ) : (
+            <Text className="text-sm font-semibold text-ink">날씨</Text>
+          )}
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="닫기"
+        onPress={onClose}
+        className="h-11 w-11 items-center justify-center rounded-full bg-surface-soft"
+      >
+        <Text className="text-2xl text-ink">×</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function SheetSummary({
   poi,
   card,
   details,
   hours,
   closure,
   operationUnconfirmed,
-  onClose,
 }: {
-  name: string;
   poi: TripViewPoi;
   card: FeatureWeatherCard | null;
   details: PoiPlaceDetails | null;
@@ -262,7 +330,6 @@ function SheetSummary({
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 기준일과 함께. 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
   operationUnconfirmed: boolean;
-  onClose: () => void;
 }) {
   const now = useMinuteNow();
   const alerts = useMemo(() => (now ? activeAlerts(card, now) : []), [card, now]);
@@ -273,57 +340,43 @@ function SheetSummary({
       : null;
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   return (
-    <View className="flex-row items-start gap-2">
-      <View className="flex-1 gap-1">
-        <Text className="text-base font-bold text-ink" testID="place-sheet-title">
-          {name}
-        </Text>
-        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          {closure ? (
-            <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
-          ) : null}
-          {operationUnconfirmed ? (
-            <OperationUnconfirmedNotice testID="place-sheet-unconfirmed" phone={details?.phone} />
-          ) : null}
-          <WeatherBadge card={card} />
-          {todayHours && hours ? (
-            <View className="shrink gap-0.5">
-              <View className="flex-row items-center gap-1.5">
-                {hours.active && (
-                  <View accessible={false} className="h-2 w-2 rounded-full bg-primary" />
-                )}
-                <Text
-                  className="shrink text-sm font-semibold text-ink"
-                  testID="place-sheet-today-hours"
-                >
-                  {todayHours}
-                </Text>
-              </View>
-              <Text className="text-xs text-muted tabular-nums">{hours.asOf}</Text>
-            </View>
-          ) : todayHours ? (
-            <Text className="text-xs text-body" testID="place-sheet-today-hours">
-              {todayHours}
-            </Text>
-          ) : null}
-        </View>
-        {resolutionNotice ? (
-          <Text className="text-xs text-error-text">{resolutionNotice}</Text>
+    <View className="gap-1">
+      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+        {closure ? (
+          <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
         ) : null}
-        {alerts.length > 0 ? (
-          <Text className="text-xs font-semibold text-error-text" testID="place-sheet-alert">
-            {alerts.map((alert) => alert.title).join(', ')}
+        {operationUnconfirmed ? (
+          <OperationUnconfirmedNotice testID="place-sheet-unconfirmed" phone={details?.phone} />
+        ) : null}
+        {todayHours && hours ? (
+          <View className="shrink gap-0.5">
+            <View className="flex-row items-center gap-1.5">
+              {hours.active && (
+                <View accessible={false} className="h-2 w-2 rounded-full bg-primary" />
+              )}
+              <Text
+                className="shrink text-sm font-semibold text-ink"
+                testID="place-sheet-today-hours"
+              >
+                {todayHours}
+              </Text>
+            </View>
+            <Text className="text-xs text-muted tabular-nums">{hours.asOf}</Text>
+          </View>
+        ) : todayHours ? (
+          <Text className="text-xs text-body" testID="place-sheet-today-hours">
+            {todayHours}
           </Text>
         ) : null}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="닫기"
-        onPress={onClose}
-        className="min-h-11 min-w-11 items-center justify-center"
-      >
-        <Text className="text-sm text-muted">닫기</Text>
-      </Pressable>
+      {resolutionNotice ? (
+        <Text className="text-xs text-error-text">{resolutionNotice}</Text>
+      ) : null}
+      {alerts.length > 0 ? (
+        <Text className="text-xs font-semibold text-error-text" testID="place-sheet-alert">
+          {alerts.map((alert) => alert.title).join(', ')}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -629,5 +682,56 @@ function SavedSummary({
         </Text>
       ) : null}
     </>
+  );
+}
+
+function PlaceShortcuts({
+  hasMaps,
+  mapsOpen,
+  onMaps,
+  phone,
+  openEditor,
+}: {
+  hasMaps: boolean;
+  mapsOpen: boolean;
+  onMaps: () => void;
+  phone: string | null;
+  openEditor?: () => void;
+}) {
+  const { ink } = usePalette();
+  return (
+    <View className="my-2 flex-row flex-wrap items-center gap-2">
+      {hasMaps ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: mapsOpen }}
+          onPress={onMaps}
+          className="min-h-11 flex-row items-center gap-1.5 rounded-sm border border-hairline bg-surface-soft px-3"
+        >
+          <Route size={16} color={ink} />
+          <Text className="text-sm font-semibold text-ink">길찾기</Text>
+        </Pressable>
+      ) : null}
+      {phone ? (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(phone)}
+          className="min-h-11 justify-center rounded-sm border border-hairline px-3"
+        >
+          <Text className="text-sm font-semibold text-ink">전화</Text>
+        </Pressable>
+      ) : null}
+      {openEditor ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="장소 편집"
+          onPress={openEditor}
+          className="min-h-11 flex-row items-center gap-1.5 rounded-sm border border-hairline px-3"
+        >
+          <PencilLine size={16} color={ink} />
+          <Text className="text-sm font-semibold text-ink">장소 편집</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }

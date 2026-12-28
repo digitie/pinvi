@@ -36,7 +36,8 @@ vi.mock('../lib/api', () => ({
     mobileAuth: { login: mock.login },
     trips: { previewJoin: mock.preview, acceptJoin: mock.accept },
   },
-  persistSession: vi.fn(),
+  getSessionRevision: () => 1,
+  persistSession: vi.fn(async () => 1),
   setUnauthorizedHandler: vi.fn(),
 }));
 vi.mock('../lib/user-cache', () => ({

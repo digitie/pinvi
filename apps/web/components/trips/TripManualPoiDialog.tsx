@@ -7,19 +7,18 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
-import { type GeoCandidate, geoCandidateAddressLabel } from '@/lib/geoCandidateAddressLabel';
+import {
+  type GeoCandidate,
+  type ManualPoiCreateInput,
+  geoCandidateAddressLabel,
+} from '@pinvi/domain';
 import { geoApi } from '@pinvi/api-client';
 import { Loader2 } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
 const DIALOG_LABEL = 'block text-sm font-semibold text-ink';
 
-export interface ManualPoiCreateInput {
-  title: string;
-  coord: { lon: number; lat: number };
-  addressLabel: string | null;
-  candidate: GeoCandidate | null;
-}
+export type { ManualPoiCreateInput } from '@pinvi/domain';
 
 export interface TripManualPoiDialogProps {
   coord: { lon: number; lat: number };

@@ -1,3 +1,4 @@
+import { ResendVerification } from '../../components/ResendVerification';
 import { useController, useForm } from 'react-hook-form';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -28,7 +29,7 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 /**
  * 로그인 화면 — 웹 `apps/web/app/(auth)/login/page.tsx` 대응.
  * 공용 `LoginRequestSchema` + `validateForm`(한국어 오류) 재사용. 성공 시 인증 상태가
- * 바뀌면 `(auth)/_layout` 가드가 홈으로 리다이렉트한다. (OAuth/소셜은 후속.)
+ * 바뀌면 `(auth)/_layout` 가드가 홈으로 리다이렉트한다.
  */
 export default function LoginScreen() {
   const { login, adoptSession } = useAuth();
@@ -52,11 +53,13 @@ export default function LoginScreen() {
   const password = useController({ name: 'password', control: form.control });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [unverified, setUnverified] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   // "로그인 유지" — 이메일 로그인과 Google 로그인 모두에 적용(서버가 refresh 세션을 365일 유지).
   const [rememberMe, setRememberMe] = useState(false);
 
   const onGoogle = async () => {
+    setUnverified(null);
     setError(null);
     setGoogleLoading(true);
     try {
@@ -77,6 +80,7 @@ export default function LoginScreen() {
   };
 
   const onSubmit = form.handleSubmit(async (credentials) => {
+    setUnverified(null);
     setError(null);
     setLoading(true);
     try {
@@ -85,6 +89,7 @@ export default function LoginScreen() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.code === 'EMAIL_NOT_VERIFIED') {
+          setUnverified(credentials.email);
           setError('이메일 인증이 필요합니다. 메일을 확인해 주세요.');
         } else if (err.code === 'AUTH_INVALID_CREDENTIALS') {
           setError('이메일 또는 비밀번호가 올바르지 않습니다.');
@@ -109,6 +114,9 @@ export default function LoginScreen() {
 
         <View className="gap-4">
           <ErrorBanner message={error} />
+          {unverified && unverified === email.field.value && (
+            <ResendVerification key={unverified} email={unverified} />
+          )}
           <Field
             label="이메일"
             value={email.field.value}

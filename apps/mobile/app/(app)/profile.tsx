@@ -1,17 +1,19 @@
 import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
-import { ApiError } from '@pinvi/api-client';
-import { friendlyErrorText } from '@pinvi/domain';
+import type { AuthUser } from '@pinvi/schemas';
 import { useAuth } from '../../lib/auth';
-import { api } from '../../lib/api';
+import { AccountCompletion } from '../../components/AccountCompletion';
+import { AccountConnections } from '../../components/AccountConnections';
+import { AccountPassword } from '../../components/AccountPassword';
+import { AccountPhoto } from '../../components/AccountPhoto';
 import {
   Badge,
   Body,
   Button,
-  Card,
+  Muted,
   ErrorBanner,
   Heading,
-  Muted,
   Screen,
   Subheading,
 } from '../../components/ui';
@@ -23,55 +25,33 @@ const STATUS_LABELS: Record<string, string> = {
   disabled: '비활성',
 };
 
-/**
- * 프로필/계정 화면 — 웹 `(auth)/profile` 대응(모바일은 인증 그룹 `(app)`에 둔다).
- * 계정 정보 표시 + 로그아웃 + Google 연결 해제. OAuth 연결(시작)은 앱 딥링크 redirect가
- * 필요하므로 후속(expo-implementation-plan §5.4).
- */
 export default function ProfileScreen() {
-  const { user, logout, refreshUser } = useAuth();
+  const { user } = useAuth();
+  return user ? <Profile key={user.user_id} user={user} /> : null;
+}
+function Profile({ user }: { user: AuthUser }) {
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (!user) {
-    return null;
-  }
-
-  const google = user.oauth_identities.find((i) => i.provider === 'google');
-
-  const onUnlinkGoogle = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.auth.unlinkGoogleOAuth();
-      await refreshUser();
-    } catch (err) {
-      setError(
-        err instanceof ApiError && err.code === 'OAUTH_UNLINK_LAST_CREDENTIAL'
-          ? '마지막 로그인 수단은 해제할 수 없습니다. 비밀번호를 먼저 설정해 주세요.'
-          : friendlyErrorText(err),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const onLogout = async () => {
     setBusy(true);
     try {
       await logout();
+    } catch {
+      setError('로그아웃하지 못했습니다. 다시 시도해 주세요.');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
         <Heading>프로필</Heading>
         <ErrorBanner message={error} />
 
-        <Card className="gap-2">
+        <View className="gap-2 border-b border-hairline pb-5">
           <Subheading>{user.nickname ?? '닉네임 미설정'}</Subheading>
           <Body>{user.email}</Body>
           <View className="flex-row flex-wrap gap-2 pt-1">
@@ -83,25 +63,17 @@ export default function ProfileScreen() {
               ))}
             {user.email_verified_at ? <Badge label="이메일 인증됨" /> : null}
           </View>
-        </Card>
+        </View>
 
-        <Card className="gap-3">
-          <Subheading>소셜 연결</Subheading>
-          {google ? (
-            <View className="gap-2">
-              <Body>Google · {google.provider_email ?? google.display_name ?? '연결됨'}</Body>
-              <Button
-                label="Google 연결 해제"
-                variant="secondary"
-                onPress={onUnlinkGoogle}
-                loading={busy}
-              />
-            </View>
-          ) : (
-            <Muted>연결된 소셜 계정이 없습니다. (앱 내 연결은 추후 지원)</Muted>
-          )}
-        </Card>
-
+        {user.status === 'pending_profile' && <AccountCompletion user={user} />}
+        {section === 'password' && <AccountPassword user={user} />}
+        {section === 'social' && <AccountConnections user={user} />}
+        <View className="gap-2">
+          {!user.has_avatar && <Muted>등록된 이미지 없음</Muted>}
+          <AccountPhoto user={user} />
+        </View>
+        {section !== 'password' && <AccountPassword user={user} />}
+        {section !== 'social' && <AccountConnections user={user} />}
         <Button label="로그아웃" variant="danger" onPress={onLogout} loading={busy} />
       </View>
     </Screen>

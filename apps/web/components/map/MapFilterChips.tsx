@@ -362,21 +362,6 @@ export function MapChipStatusLine({
   );
 }
 
-export function MapLimitNotice({ sources = 0, count = 0 }: { sources?: number; count?: number }) {
-  const hasCount = sources > 0 && count > 0;
-  if (!hasCount) return null;
-  return (
-    <p
-      data-map-overlay
-      role="status"
-      data-testid="map-result-summary"
-      className="mt-2 self-start rounded-full border border-hairline bg-canvas px-3 py-1 text-xs text-body shadow-card max-sm:mr-12"
-    >
-      추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
-    </p>
-  );
-}
-
 function useChipDrag(): React.DOMAttributes<HTMLDivElement> {
   const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
   return {
@@ -439,11 +424,7 @@ function RecommendationPicker({
       <FilterChip
         icon={Compass}
         color={undefined}
-        label={
-          filters.recommendations?.length
-            ? '추천여행지 ' + filters.recommendations.length
-            : '추천여행지'
-        }
+        label="추천여행지"
         pressed={!!filters.recommendations?.length}
         testId="map-recommendations"
         onToggle={() => setDraft(filters.recommendations ?? savedRecommendations ?? [])}

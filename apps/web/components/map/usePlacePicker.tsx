@@ -1,4 +1,5 @@
 'use client';
+import { groupByMapPosition } from '@pinvi/domain';
 import { useMemo, useState } from 'react';
 import { FeatureDetailModal } from './FeatureDetailModal';
 
@@ -13,15 +14,7 @@ export function usePlacePicker<T extends Point>(
   name: (p: T) => string,
   onSelect: (p: T) => void,
 ) {
-  const grouped = useMemo(() => {
-    const groups = new Map<string, T[]>();
-    for (const point of points) {
-      const existing = groups.get(key(point));
-      if (existing) existing.push(point);
-      else groups.set(key(point), [point]);
-    }
-    return groups;
-  }, [points]);
+  const grouped = useMemo(() => groupByMapPosition(points, (p) => p.lngLat), [points]);
   const [location, setLocation] = useState<string | null>(null);
   const choices = location ? grouped.get(location) : undefined;
   if (location && (!choices || choices.length < 2)) setLocation(null);
