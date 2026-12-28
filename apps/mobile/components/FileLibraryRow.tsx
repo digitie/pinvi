@@ -37,14 +37,14 @@ export function FileLibraryRow({
   const Icon = item.content_type?.startsWith('image/') ? Paperclip : ScrollText;
   const confirming = action === 'confirm' || action === 'delete';
   return (
-    <View className="gap-2 mb-0.5 rounded-xl bg-surface-soft pl-3 py-2">
+    <View className="gap-2 mb-0.5 rounded-pv-control bg-surface-soft pl-3 py-2">
       <View className="flex-row items-center gap-3">
         <View className="size-9 rounded-full bg-primary-tint items-center justify-center">
           <Icon size={20} color={ink} />
         </View>
         <View className="flex-1 gap-1">
           <Text
-            numberOfLines={confirming ? undefined : 2}
+            numberOfLines={confirming || expanded ? undefined : 2}
             className="text-base font-semibold text-ink"
           >
             {item.original_filename}
@@ -59,7 +59,7 @@ export function FileLibraryRow({
           accessibilityLabel={item.original_filename + ' 작업'}
           accessibilityState={{ expanded }}
           disabled={disabled || confirming}
-          className="size-[48px] items-center justify-center"
+          className="size-12 items-center justify-center"
           onPress={() => setExpanded(!expanded)}
         >
           <Ellipsis size={22} color={ink} />

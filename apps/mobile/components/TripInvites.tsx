@@ -257,6 +257,7 @@ function Members({
 
 export function TripInvites({ tripId, companions }: Props) {
   const client = useQueryClient();
+  const [tab, setTab] = useState<'requests' | 'people' | 'links'>('links');
   const [previous, setPrevious] = useState<JoinInvite | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   const [shareFailed, setShareFailed] = useState(false);
@@ -289,7 +290,20 @@ export function TripInvites({ tripId, companions }: Props) {
   return (
     <Card className="gap-4">
       <Subheading>동행 초대</Subheading>
-      <InviteForm onIssue={create.mutate} busy={busy} />
+      <ChipGroup
+        value={tab}
+        onChange={(next) => {
+          if (!busy) setTab(next);
+        }}
+        options={[
+          { value: 'requests', label: list.data ? '신청 ' + list.data.requests.length : '신청' },
+          { value: 'people', label: '동행 ' + companions.length },
+          { value: 'links', label: '초대 링크' },
+        ]}
+      />
+      {tab === 'links' && !list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
+        <InviteForm onIssue={create.mutate} busy={busy} />
+      )}
       {issued ? (
         <Modal transparent onRequestClose={() => create.reset()}>
           <View className="flex-1 justify-center bg-scrim-sheet px-6">
@@ -330,97 +344,117 @@ export function TripInvites({ tripId, companions }: Props) {
         <ErrorView message={friendlyErrorText(list.error)} />
       ) : (
         <>
-          <Subheading>참여 신청 {list.data.requests.length}건</Subheading>
-          {list.data.requests.map((r) => (
-            <View key={r.request_id} className="gap-2">
-              <Body>
-                {r.nickname} · {roleLabels[r.role]}
-              </Body>
-              <Muted>{new Date(r.created_at).toLocaleString('ko-KR')}</Muted>
-              <View className="flex-row flex-wrap gap-2">
-                {(['approve', 'decline'] as const).map((decision) => {
-                  const label = decision === 'approve' ? '승인' : '거절';
-                  return (
-                    <Button
-                      key={decision}
-                      label={label}
-                      disabled={busy}
-                      variant={decision === 'approve' ? 'primary' : 'secondary'}
-                      onPress={() =>
-                        setChange({
-                          prompt: r.nickname + '님의 참여 신청을 ' + label + '할까요?',
-                          run: () => api.trips.decideJoinRequest(tripId, r.request_id, decision),
-                        })
-                      }
-                    />
-                  );
-                })}
-              </View>
-            </View>
-          ))}
-          <Subheading>발급한 초대 링크</Subheading>
-          <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
-          {list.data.invites.map((i) => {
-            const closed = i.revoked_at
-              ? '철회됨'
-              : Date.parse(i.expires_at) <= Date.now()
-                ? '만료됨'
-                : i.used_count >= i.max_uses
-                  ? '모집 완료'
-                  : null;
-            return (
-              <View key={i.invite_id} className="gap-2">
-                <Body>
-                  {i.email ||
-                    (i.email_bound ? '이메일 제한' : i.mode === 'group' ? '단체' : '개인')}{' '}
-                  · {roleLabels[i.role]}
-                </Body>
-                <Muted>
-                  {closed ?? '남은 인원 ' + (i.max_uses - i.used_count) + '명'} · 만료{' '}
-                  {new Date(i.expires_at).toLocaleString('ko-KR')}
-                </Muted>
-                {closed ? (
-                  previous?.invite_id === i.invite_id ? (
-                    <>
-                      <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
+          {tab === 'requests' && (
+            <>
+              <Subheading>참여 신청 {list.data.requests.length}건</Subheading>
+              {list.data.requests.map((r) => (
+                <View key={r.request_id} className="gap-2 rounded-pv-control bg-canvas p-4">
+                  <Body>
+                    {r.nickname} · {roleLabels[r.role]}
+                  </Body>
+                  <Muted>{new Date(r.created_at).toLocaleString('ko-KR')}</Muted>
+                  <View className="flex-row flex-wrap gap-2">
+                    {(['approve', 'decline'] as const).map((decision) => {
+                      const label = decision === 'approve' ? '승인' : '거절';
+                      return (
+                        <Button
+                          key={decision}
+                          label={label}
+                          disabled={busy}
+                          variant={decision === 'approve' ? 'primary' : 'secondary'}
+                          onPress={() =>
+                            setChange({
+                              prompt: r.nickname + '님의 참여 신청을 ' + label + '할까요?',
+                              run: () =>
+                                api.trips.decideJoinRequest(tripId, r.request_id, decision),
+                            })
+                          }
+                        />
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+            </>
+          )}
+          {tab === 'links' && (
+            <>
+              <Subheading>발급한 초대 링크</Subheading>
+              <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
+              {list.data.invites.map((i) => {
+                const closed = i.revoked_at
+                  ? '철회됨'
+                  : Date.parse(i.expires_at) <= Date.now()
+                    ? '만료됨'
+                    : i.used_count >= i.max_uses
+                      ? '모집 완료'
+                      : null;
+                return (
+                  <View key={i.invite_id} className="gap-2 rounded-pv-control bg-canvas p-4">
+                    <Body>
+                      {i.email ||
+                        (i.email_bound ? '이메일 제한' : i.mode === 'group' ? '단체' : '개인')}{' '}
+                      · {roleLabels[i.role]}
+                    </Body>
+                    <Muted>
+                      {closed ?? '남은 인원 ' + (i.max_uses - i.used_count) + '명'} · 만료{' '}
+                      {new Date(i.expires_at).toLocaleString('ko-KR')}
+                    </Muted>
+                    {closed ? (
+                      previous?.invite_id === i.invite_id ? (
+                        <>
+                          <Muted>
+                            새 링크를 발급해도 이전 링크는 다시 열리지 않아요. 이미 참여한 동행은
+                            유지됩니다.
+                          </Muted>
+                          <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
+                          <Button
+                            label="재발급 취소"
+                            variant="ghost"
+                            onPress={() => setPrevious(null)}
+                          />
+                        </>
+                      ) : (
+                        <Button
+                          label="재발급 설정"
+                          variant="secondary"
+                          disabled={busy}
+                          onPress={() => setPrevious(i)}
+                        />
+                      )
+                    ) : (
                       <Button
-                        label="재발급 취소"
-                        variant="ghost"
-                        onPress={() => setPrevious(null)}
+                        label="초대 링크 닫기"
+                        variant="danger"
+                        disabled={busy}
+                        onPress={() =>
+                          setChange({
+                            prompt: '초대 링크를 닫을까요? 기존 동행은 유지됩니다.',
+                            run: async () => {
+                              await api.trips.revokeJoinInvite(tripId, i.invite_id);
+                              if (issued?.invite_id === i.invite_id) create.reset();
+                            },
+                          })
+                        }
                       />
-                    </>
-                  ) : (
-                    <Button
-                      label="재발급 설정"
-                      variant="secondary"
-                      disabled={busy}
-                      onPress={() => setPrevious(i)}
-                    />
-                  )
-                ) : (
-                  <Button
-                    label="초대 링크 닫기"
-                    variant="danger"
-                    disabled={busy}
-                    onPress={() =>
-                      setChange({
-                        prompt: '초대 링크를 닫을까요? 기존 동행은 유지됩니다.',
-                        run: async () => {
-                          await api.trips.revokeJoinInvite(tripId, i.invite_id);
-                          if (issued?.invite_id === i.invite_id) create.reset();
-                        },
-                      })
-                    }
-                  />
-                )}
-              </View>
-            );
-          })}
+                    )}
+                  </View>
+                );
+              })}
+            </>
+          )}
         </>
       )}
-      <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
+      {tab === 'people' && (
+        <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
+      )}
       {change ? (
-        <Modal transparent onRequestClose={() => setChange(null)}>
+        <Modal
+          transparent
+          onRequestClose={() => {
+            if (!busy) setChange(null);
+          }}
+        >
           <View className="flex-1 justify-center bg-scrim-sheet px-6">
             <Card className="gap-2">
               <Body>{change.prompt}</Body>

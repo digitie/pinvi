@@ -131,7 +131,6 @@ function FileFilters({
   const [searching, setSearching] = useState(false);
   return (
     <>
-      {' '}
       <View className="flex-row items-center justify-between">
         <Heading>파일</Heading>
         <Button
@@ -188,6 +187,7 @@ function filterFiles(items: AttachmentLibraryItem[], kind: FileKind, query: stri
 }
 
 function FileLibrary({ userId }: { userId: string }) {
+  const [grouping, setGrouping] = useState<'date' | 'trip'>('date');
   const [kind, setKind] = useState<FileKind>('all');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
@@ -216,6 +216,17 @@ function FileLibrary({ userId }: { userId: string }) {
         total={files.data?.total}
         page={page}
       />
+      <ChipGroup
+        label="파일 묶음"
+        value={grouping}
+        options={[
+          { value: 'date', label: '날짜별' },
+          { value: 'trip', label: '여행별' },
+        ]}
+        onChange={(next) => {
+          if (!pending) setGrouping(next);
+        }}
+      />
       <ErrorBanner message={error} />
       {files.isPending ? (
         <Loading />
@@ -223,6 +234,7 @@ function FileLibrary({ userId }: { userId: string }) {
         <ErrorView message="파일 목록을 불러오지 못했습니다." onRetry={reload} />
       ) : (
         <FileResults
+          grouping={grouping}
           data={files.data}
           page={page}
           actions={actions}
@@ -243,6 +255,7 @@ function FileLibrary({ userId }: { userId: string }) {
 }
 
 function FileResults({
+  grouping,
   data,
   page,
   actions,
@@ -252,6 +265,7 @@ function FileResults({
   reload,
   change,
 }: {
+  grouping: 'date' | 'trip';
   data: AttachmentLibraryPage;
   page: number;
   actions: ReturnType<typeof useFileActions>;
@@ -264,13 +278,26 @@ function FileResults({
   const { pending, perform } = actions;
   const disabled = !!pending || refreshing;
   const { visible, dates } = filterFiles(data.items, kind, query);
+  const byTrip = grouping === 'trip';
+  if (byTrip)
+    visible.sort(
+      (a, b) =>
+        (a.trip_title ?? '').localeCompare(b.trip_title ?? '', 'ko') ||
+        (a.trip_id ?? '').localeCompare(b.trip_id ?? ''),
+    );
   function renderFile({ item, index }: { item: AttachmentLibraryItem; index: number }) {
+    const previous = visible[index - 1];
+    const heading = byTrip
+      ? !previous || item.trip_id !== previous.trip_id || item.trip_title !== previous.trip_title
+        ? (item.trip_title ?? '여행 미지정')
+        : null
+      : dates[index] !== dates[index - 1]
+        ? dates[index]
+        : null;
     const action = pending?.id === item.attachment_id ? pending.action : undefined;
     return (
       <>
-        {dates[index] && dates[index] !== dates[index - 1] && (
-          <Subheading className="mt-3 mb-2">{dates[index]}</Subheading>
-        )}
+        {heading && <Subheading className="mt-3 mb-2">{heading}</Subheading>}
         <FileLibraryRow
           item={item}
           action={action}
@@ -346,7 +373,7 @@ function LibraryHeading({ total, page }: { total: number | undefined; page: numb
   return (
     <>
       {total !== undefined && total > limit && (
-        <Muted>검색과 필터는 현재 페이지에 적용됩니다.</Muted>
+        <Muted>검색과 필터, 여행별 묶음은 현재 페이지에 적용됩니다.</Muted>
       )}
       {total !== undefined && (
         <Muted className="mt-2">

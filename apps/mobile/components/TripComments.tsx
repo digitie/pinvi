@@ -20,6 +20,11 @@ import {
 type Props = { tripId: string; owner: string; viewer: string | null; token?: string };
 
 export function TripComments(props: Props & { inline?: boolean }) {
+  return (
+    <CommentPanel key={JSON.stringify([props.tripId, props.viewer, props.token])} {...props} />
+  );
+}
+function CommentPanel(props: Props & { inline?: boolean }) {
   const [expanded, setOpen] = useState<boolean | null>(null);
   if (props.inline) return <Comments {...props} />;
   const open = expanded ?? !!props.token;
@@ -55,6 +60,8 @@ function Comments({ tripId, owner, viewer, token }: Props) {
   });
   const refresh = () => client.invalidateQueries({ queryKey, exact: true });
   const change = useMutation({
+    retry: false,
+    networkMode: 'always',
     gcTime: 0,
     mutationFn: async (action: { id: string } | { body: string }) => {
       if (!viewer) throw new Error('로그인이 필요합니다.');
@@ -70,15 +77,19 @@ function Comments({ tripId, owner, viewer, token }: Props) {
     onSuccess: refresh,
   });
   if (comments.isPending) return <Loading />;
-  if (comments.isError)
+  if (comments.isError && !comments.data)
     return (
       <ErrorView
         message={friendlyErrorText(comments.error)}
         onRetry={() => void comments.refetch()}
       />
     );
+  const failed = change.isError && 'body' in change.variables;
   return (
     <>
+      {comments.isRefetchError && (
+        <ErrorBanner message="댓글을 새로 불러오지 못했어요. 다시 시도해 주세요." />
+      )}
       {viewer && (
         <>
           <Field
@@ -87,16 +98,22 @@ function Comments({ tripId, owner, viewer, token }: Props) {
             multiline
             maxLength={2000}
             editable={!change.isPending}
-            onChangeText={setText}
+            onChangeText={(value) => {
+              if (failed) change.reset();
+              setText(value);
+            }}
           />
           <Button
-            label="댓글 등록"
+            label={failed ? '다시 보내기' : '댓글 등록'}
+            loading={change.isPending && 'body' in change.variables}
             disabled={!text.trim() || change.isPending}
             onPress={() => change.mutate({ body: text.trim() }, { onSuccess: () => setText('') })}
           />
         </>
       )}
-      {change.isError && <ErrorBanner message={friendlyErrorText(change.error)} />}
+      {change.isError && (
+        <ErrorBanner message={(failed ? '전송 실패 · ' : '') + friendlyErrorText(change.error)} />
+      )}
       <Button
         variant="ghost"
         label="댓글 새로고침"
@@ -105,13 +122,27 @@ function Comments({ tripId, owner, viewer, token }: Props) {
       />
       {!comments.data.length && <Muted>아직 댓글이 없습니다.</Muted>}
       {comments.data.map((comment) => (
-        <View key={comment.comment_id} className="gap-1 border-t border-hairline py-2">
+        <View
+          key={comment.comment_id}
+          className={
+            viewer && comment.author_user_id === viewer
+              ? 'gap-1 rounded-pv-control bg-primary-tint p-3'
+              : 'gap-1 rounded-pv-control bg-surface-soft p-3'
+          }
+        >
+          <Muted>
+            {viewer && comment.author_user_id === viewer
+              ? '나'
+              : comment.author_user_id === owner
+                ? '여행 소유자'
+                : '참여자'}
+          </Muted>
           <Body>{comment.body}</Body>
           <Muted>{new Date(comment.created_at).toLocaleString('ko-KR')}</Muted>
           {canDeleteComment(comment, viewer, owner) && (
             <Button
               label="댓글 삭제"
-              variant="danger"
+              variant="ghost"
               disabled={change.isPending}
               onPress={() =>
                 confirmDestructive({

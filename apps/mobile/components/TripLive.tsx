@@ -39,7 +39,9 @@ export function TripLive(props: Props) {
     const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
     return () => sub.remove();
   }, []);
-  return focused && active ? <LiveConnection {...props} /> : null;
+  return focused && active ? (
+    <LiveConnection key={JSON.stringify([props.tripId, props.userId])} {...props} />
+  ) : null;
 }
 
 function LiveConnection({ tripId, userId, day, members }: Props) {
@@ -127,8 +129,14 @@ function LiveConnection({ tripId, userId, day, members }: Props) {
     };
   }, [tripId, userId, client, attempt]);
   return (
-    <View className="gap-1">
-      <Muted>{labels[status]}</Muted>
+    <View className="gap-2">
+      <View
+        accessibilityLiveRegion="polite"
+        className="gap-1 rounded-pv-control bg-surface-soft p-3"
+      >
+        <Muted>{labels[status]}</Muted>
+        {status === 'reconnecting' && <Muted>다시 연결되면 변경 사항을 불러와요.</Muted>}
+      </View>
       {Array.from(peers, ([id, viewing]) => {
         const member = members.find((m) => m.user_id === id);
         return (
@@ -139,7 +147,14 @@ function LiveConnection({ tripId, userId, day, members }: Props) {
         );
       })}
       {(status === 'error' || status === 'closed' || status === 'permission-denied') && (
-        <Button variant="secondary" label="다시 연결" onPress={() => setAttempt((n) => n + 1)} />
+        <Button
+          variant="secondary"
+          label="다시 연결"
+          onPress={() => {
+            setStatus('connecting');
+            setAttempt((n) => n + 1);
+          }}
+        />
       )}
     </View>
   );

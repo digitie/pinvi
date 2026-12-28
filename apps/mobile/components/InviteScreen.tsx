@@ -27,7 +27,7 @@ const notices: Partial<Record<InviteStatus, string>> = {
 
 function inviteError(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.status === 404)
+    if (error.status === 404 || error.status === 410)
       return '초대가 만료되었거나 더 이상 유효하지 않아요. 초대한 사람에게 새 링크를 요청해 주세요.';
     if (error.status === 403) return notices.wrong_account!;
     if (error.status === 409) return '초대 상태가 바뀌었습니다. 다시 확인해 주세요.';
@@ -198,7 +198,21 @@ function InviteConsent({ link }: { link: InviteLink }) {
         ) : preview.isError ? (
           <>
             <Body className="text-base">{inviteError(preview.error)}</Body>
-            <View className="flex-row gap-3">
+            {user &&
+              preview.error instanceof ApiError &&
+              [404, 410].includes(preview.error.status) && (
+                <>
+                  <Body className="rounded-pv-control bg-primary-tint p-4">
+                    현재 계정은 로그인 상태예요.
+                  </Body>
+                  <Button
+                    label="내 여행으로"
+                    disabled={busy}
+                    onPress={() => router.replace('/trips')}
+                  />
+                </>
+              )}
+            <View className="flex-row flex-wrap gap-3">
               <Button
                 variant="ghost"
                 label="홈으로"
@@ -301,6 +315,7 @@ function InviteSummary({ info, member }: { info: Preview; member: boolean }) {
           </View>
           {(!member || info.status === 'owner' || !('mode' in info)) && (
             <View className="rounded-pv-control bg-surface-soft p-4 gap-2">
+              {!member && <Muted>참여 권한</Muted>}
               {member ? <MembershipBadge info={info} /> : <InviteTerms info={info} />}
             </View>
           )}
@@ -339,7 +354,9 @@ function InviteTerms({ info }: { info: JoinPreview | EmailInvitePreview }) {
         {group ? '소유자가 승인하면 동행으로 참여합니다.' : '수락하면 내 여행에 추가됩니다.'}
       </Body>
       {info.expires_at ? (
-        <Muted>만료 {new Date(info.expires_at).toLocaleString('ko-KR')}</Muted>
+        <Muted>
+          만료 {new Date(info.expires_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} (KST)
+        </Muted>
       ) : null}
     </>
   );

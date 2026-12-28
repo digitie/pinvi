@@ -192,3 +192,24 @@ it('내 여행을 펼쳐야 해당 여행의 파일을 불러온다', async () =
   fireEvent.click(screen.getByText('닫기'));
   expect(screen.queryByText('내 여행 선택')).toBeNull();
 });
+
+it('여행별 묶음은 같은 여행의 파일들을 모아서 표시한다', async () => {
+  state.listFiles.mockResolvedValue({
+    items: [
+      file,
+      { ...file, attachment_id: 'two', original_filename: '둘.pdf', trip_title: '서울' },
+      { ...file, attachment_id: 'three', original_filename: '셋.pdf' },
+    ],
+    total: 3,
+  });
+  mount();
+  await screen.findByText('표.pdf');
+  fireEvent.click(screen.getByRole('button', { name: '여행별' }));
+  expect(screen.getAllByText('경주')).toHaveLength(1);
+  expect(screen.getByText('서울')).toBeTruthy();
+  expect(screen.getAllByText(/^[표둘셋]\.pdf$/).map((el) => el.textContent)).toEqual([
+    '표.pdf',
+    '셋.pdf',
+    '둘.pdf',
+  ]);
+});

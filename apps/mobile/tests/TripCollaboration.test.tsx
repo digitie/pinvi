@@ -186,3 +186,19 @@ it('실시간 이벤트로 해당 여행의 댓글을 갱신하고 이탈 시 �
     vi.unstubAllGlobals();
   }
 });
+
+it('댓글 전송 실패 후 초안을 보존하고 직접 다시 보낼 때만 전송한다', async () => {
+  mock.trips.createComment.mockRejectedValueOnce(new Error('연결 실패')).mockResolvedValueOnce({});
+  mount(<TripComments inline tripId="trip" owner="owner" viewer="viewer" />);
+  await screen.findByText('댓글 등록');
+  fill('댓글', '첫날 항구에서 만나요');
+  press('댓글 등록');
+  await screen.findByText(/전송 실패/);
+  expect(mock.trips.createComment).toHaveBeenCalledOnce();
+  expect((screen.getByLabelText('댓글') as HTMLTextAreaElement).value).toBe('첫날 항구에서 만나요');
+  press('다시 보내기');
+  await waitFor(() =>
+    expect((screen.getByLabelText('댓글') as HTMLTextAreaElement).value).toBe(''),
+  );
+  expect(mock.trips.createComment).toHaveBeenCalledTimes(2);
+});

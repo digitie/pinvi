@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
 import {
   buildTripCalendar,
   buildTripExport,
   tripPrintText,
   type TripExportSource,
 } from '@pinvi/domain';
-import { Button, Muted } from './ui';
+import { CalendarPlus, ScrollText } from 'lucide-react-native';
+import { Button, Muted, Subheading } from './ui';
 
 export function TripOutput({
   view,
@@ -51,23 +52,47 @@ export function TripOutput({
     }
   };
   return (
-    <View className="w-full gap-2">
-      <Muted>
-        {model.title} · 캘린더 일정 {calendar.events}건 · 제외 {calendar.omitted}건
-      </Muted>
-      <Button
-        label="캘린더 저장 (.ics)"
-        disabled={busy || !calendar.events}
-        onPress={() => void output('calendar')}
-      />
-      <Button label="인쇄 · PDF 저장" disabled={busy} onPress={() => void output('print')} />
-      {message ? <Muted>{message}</Muted> : null}
-      <Button
-        label="내보내기 닫기"
-        variant="secondary"
-        disabled={busy}
-        onPress={() => setModel(undefined)}
-      />
-    </View>
+    <Modal
+      transparent
+      animationType="slide"
+      onRequestClose={() => {
+        if (!busy) setModel(undefined);
+      }}
+    >
+      <View
+        testID="trip-export-sheet"
+        accessibilityViewIsModal
+        className="flex-1 justify-end bg-scrim-sheet"
+      >
+        <ScrollView className="grow-0 rounded-t-pv-panel bg-canvas">
+          <View className="gap-3 px-5 pt-5 pb-10">
+            <Subheading>내보내기</Subheading>
+            <Muted>
+              {model.title} · 캘린더 일정 {calendar.events}건 · 제외 {calendar.omitted}건
+            </Muted>
+            <Button
+              icon={CalendarPlus}
+              label="캘린더 저장 (.ics)"
+              disabled={busy || !calendar.events}
+              onPress={() => void output('calendar')}
+            />
+            <Button
+              icon={ScrollText}
+              variant="secondary"
+              label="인쇄 · PDF 저장"
+              disabled={busy}
+              onPress={() => void output('print')}
+            />
+            {message ? <Muted>{message}</Muted> : null}
+            <Button
+              label="내보내기 닫기"
+              variant="secondary"
+              disabled={busy}
+              onPress={() => setModel(undefined)}
+            />
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }

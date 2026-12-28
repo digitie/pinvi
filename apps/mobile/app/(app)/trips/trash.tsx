@@ -139,19 +139,12 @@ function TrashItems({
   if (!owned.length) return <EmptyState title="휴지통에 여행이 없습니다." />;
   return (
     <>
-      {owned.map((trip, index) => {
+      {owned.map((trip) => {
         const pending = restoring === trip.trip_id;
         const disabled = busy || trip.can_restore === false;
         return (
-          <View
-            key={trip.trip_id}
-            className={
-              index === 0
-                ? 'gap-4 rounded-pv-panel bg-surface-soft p-5'
-                : 'flex-row items-center gap-3 rounded-lg bg-surface-soft p-4'
-            }
-          >
-            <View className={index === 0 ? 'gap-1' : 'min-w-0 flex-1 gap-1'}>
+          <View key={trip.trip_id} className="gap-4 rounded-pv-panel bg-surface-soft p-5">
+            <View className="gap-1">
               <Text className="font-semibold text-base leading-6 text-ink">{trip.title}</Text>
               {trip.can_restore === false ? (
                 <Text className="text-sm leading-5 text-muted">
@@ -177,14 +170,12 @@ function TrashItems({
               accessibilityLabel={trip.title + ' 복원'}
               accessibilityState={{ disabled, busy: pending }}
               disabled={disabled}
-              className={`min-h-[48px] flex-row gap-2 px-4 items-center justify-center rounded-full ${index === 0 ? 'bg-cta' : 'bg-primary-tint'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
+              className={`min-h-12 flex-row gap-2 px-4 items-center justify-center rounded-full bg-cta ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
               onPress={() => onRestore(trip)}
             >
-              {index === 0 && <History size={18} color={colors['on-primary']} />}
-              <Text
-                className={index === 0 ? 'font-semibold text-on-primary' : 'font-semibold text-ink'}
-              >
-                {pending ? '복원 중…' : '복원'}
+              <History size={18} color={colors['on-primary']} />
+              <Text className="font-semibold text-on-primary">
+                {pending ? '복원 중…' : '여행 복원'}
               </Text>
             </Pressable>
           </View>

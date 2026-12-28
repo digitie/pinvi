@@ -127,7 +127,7 @@ it('복원 실패 후 항목을 유지하고 재시도에 성공하면 첫 페�
   await screen.findByText('봄 여행');
   press('봄 여행 복원');
   await waitFor(() => expect(trips.restore).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(screen.getByText('복원')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('여행 복원')).toBeTruthy());
   expect(trips.listPage).toHaveBeenCalledTimes(1);
   trips.listPage.mockResolvedValue(empty);
   press('봄 여행 복원');
