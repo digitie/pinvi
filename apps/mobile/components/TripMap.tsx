@@ -28,7 +28,7 @@ import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TransportChips, TransportItemCard } from './TransportLayers';
 import { Button, Muted } from './ui';
 import { useIsFocused } from 'expo-router';
-import { MapSurface } from './MapSurface';
+import { PoiMapSurface, type TripPoiTarget } from './PoiMapSurface';
 import type { VWorldMapHandle } from './VWorldMap';
 import type { PlatformMarkerItem } from './VWorldMap.types';
 
@@ -84,6 +84,7 @@ export interface TripMapFocus {
 }
 
 export interface TripMapPanelProps {
+  poiTarget?: TripPoiTarget;
   fullscreen?: boolean;
   search?: boolean;
   onSearch?: (open: boolean) => void;
@@ -253,6 +254,7 @@ function TripMapCanvas({
   height,
   mapRef,
   tripId = null,
+  poiTarget,
   savedFeatures,
   ordinals,
   dayWeatherCards,
@@ -339,7 +341,8 @@ function TripMapCanvas({
   return (
     <View style={{ height }} testID="trip-map">
       {tokenQuery.isSuccess ? (
-        <MapSurface
+        <PoiMapSurface
+          target={poiTarget}
           mapRef={mapRef}
           apiKey={tokenQuery.data.api_key}
           initialCenter={initial.center}

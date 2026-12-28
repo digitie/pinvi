@@ -535,17 +535,18 @@ body {
   inline-size: 100%;
 }
 
-/* 축척 너비가 줌에 따라 달라져도 출처 버튼은 그 왼쪽에 붙인다. */
+/* 왼쪽의 현재 위치·지도 종류 버튼 자리를 남겨 두고 출처 버튼은 오른쪽 끝에 고정한다. */
 .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale):has(> .maplibregl-compact) {
   display: flex;
-  flex-direction: row-reverse;
+  flex-direction: row;
   align-items: center;
-  max-width: calc(100% - var(--trip-map-inset, 12px));
-  padding: 0 8px 8px;
+  max-width: calc(100% - var(--trip-map-inset, 12px) - 108px);
+  padding: 0 8px 18px;
   gap: 8px;
 }
 .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale)
   > .maplibregl-ctrl-attrib.maplibregl-compact {
+  order: 1;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -561,27 +562,23 @@ body {
   transform: translateY(-50%);
 }
 
-/* 좁은 PC에서 일정과 상세 패널을 함께 열면 출처 전문을 다음 줄에 둔다. */
-@media (min-width: 1024px) and (max-width: 1280px) {
-  #trip-map-canvas .maplibregl-ctrl-bottom-right:has(> .maplibregl-compact-show) {
-    flex-wrap: wrap;
-  }
+.maplibregl-ctrl-bottom-right:has(> .maplibregl-compact-show) > .maplibregl-ctrl-scale {
+  display: none;
 }
 
-/* 모바일 여행자 지도만 적용. 오른쪽부터 축척, 출처, 지도 종류 순이다. */
-.maplibregl-ctrl-bottom-right:has(> .pinvi-map-style) {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 8px;
-}
-.maplibregl-ctrl-bottom-right > .maplibregl-ctrl.pinvi-map-style {
-  order: 1;
-  flex: none;
-  margin: 0;
-}
-
-/* 출처가 펼쳐지면 축척과 지도 종류 사이에서 여러 줄이 된다. */
-.maplibregl-map:has(.pinvi-map-style) ~ [data-slot='basemap-notice'] {
+.maplibregl-map:has(.maplibregl-compact-show) ~ [data-slot='basemap-notice'] {
   --kt-basemap-bottom: 7.5rem;
+}
+
+/* 두 패널을 함께 연 작은 데스크톱에서는 하단 조작부를 두 줄로 둔다. */
+@media (min-width: 1024px) and (max-width: 1280px) {
+  #trip-map-canvas:has([data-docked='true']) [data-testid='map-my-location-control'] {
+    bottom: 3.5rem;
+  }
+  #trip-map-canvas:has([data-docked='true'])
+    .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
+    max-width: calc(100% - var(--trip-map-inset, 12px));
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+  }
 }

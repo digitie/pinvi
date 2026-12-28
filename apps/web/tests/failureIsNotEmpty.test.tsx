@@ -34,6 +34,7 @@ const api = vi.hoisted(() => ({
   listTargets: vi.fn(),
   listTripTargets: vi.fn(),
   preferences: vi.fn(),
+  getTravelNotificationPreferences: vi.fn(),
   notifications: vi.fn(),
   listComments: vi.fn(),
   me: vi.fn(),
@@ -71,6 +72,7 @@ const empty = { items: [], total: 0, page: 1, limit: 50 };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.getTravelNotificationPreferences.mockResolvedValue({ telegram: { departure_days: [] } });
 });
 
 it('파일 목록을 받지 못하면 파일이 없다고 말하지 않는다', async () => {

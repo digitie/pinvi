@@ -73,13 +73,22 @@ class PreparedWeather:
 
 
 async def prepare_weather(
-    user_id: uuid.UUID, *, now: datetime, client: KorTravelWeatherClient | None
+    user_id: uuid.UUID, *, now: datetime, client: KorTravelWeatherClient | None, push: bool = False
 ) -> list[PreparedWeather]:
     """읽기 세션을 닫고 외부 HTTP를 호출한다. 모든 지역 조회에 합계8초 예산."""
     async with db_session.async_session_factory() as db:
-        pref = await preferences(db, user_id)
-        if pref is None or not pref.weather_enabled or pref.weather_enabled_at is None:
-            return []
+        if push:
+            from app.models.travel_notification import TravelNotificationPreference
+
+            opt = await db.get(TravelNotificationPreference, (user_id, "push"))
+            if not opt or not opt.weather or not opt.weather_enabled_at:
+                return []
+            generation = uuid.UUID(int=opt.version)
+        else:
+            pref = await preferences(db, user_id)
+            if pref is None or not pref.weather_enabled or pref.weather_enabled_at is None:
+                return []
+            generation = pref.generation
         user = await db.get(User, user_id)
         if user is None or not user.is_active or user.deleted_at or user.status != "active":
             return []
@@ -99,7 +108,6 @@ async def prepare_weather(
             ).all()
         )
         inputs = [(t.trip_id, t.version, t.primary_region_code) for t in rows]
-        generation = pref.generation
     results: dict[str, tuple[RegionalAlertEvents | None, str | None]] = {}
     prepared: list[PreparedWeather] = []
     deadline = asyncio.get_running_loop().time() + 8

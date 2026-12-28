@@ -1,3 +1,4 @@
+import { weatherLink } from '../../lib/travelAlerts';
 import { BottomNavigation, Wordmark } from '../../components/AppNavigation';
 import { View } from 'react-native';
 import { usePalette } from '../../lib/theme';
@@ -15,7 +16,7 @@ import { Loading } from '../../components/ui';
  */
 export default function AppLayout() {
   const palette = usePalette();
-  const { invite } = useGlobalSearchParams();
+  const { invite, date } = useGlobalSearchParams();
   const path = usePathname();
   const tripId = /^\/trips\/([^/]+)$/.exec(path)?.[1];
   const { status } = useAuth();
@@ -31,6 +32,12 @@ export default function AppLayout() {
     if (validSegment(tripId) && validSegment(invite)) {
       return <Redirect href={invitePath({ tripId, invite })} />;
     }
+    if (weatherLink(path, date))
+      return (
+        <Redirect
+          href={{ pathname: '/login', params: { weatherPath: path, date: String(date) } }}
+        />
+      );
     return <Redirect href="/login" />;
   }
 
@@ -63,6 +70,11 @@ export default function AppLayout() {
         <Stack.Screen name="trips/[tripId]/poi/[poiId]" options={{ title: '장소 편집' }} />
         <Stack.Screen name="notice-plans/index" options={branded} />
         <Stack.Screen name="settings/index" options={branded} />
+        <Stack.Screen name="settings/notifications" options={{ title: '여행 알림' }} />
+        <Stack.Screen
+          name="trips/[tripId]/weather/[day_index]"
+          options={{ title: '장소별 날씨' }}
+        />
         <Stack.Screen name="settings/telegram" options={branded} />
         <Stack.Screen name="settings/consents" options={branded} />
         <Stack.Screen name="settings/mcp-tokens" options={branded} />

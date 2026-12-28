@@ -6,6 +6,7 @@ import {
   KeyRound,
   Link2,
   Send,
+  Bell,
   ShieldCheck,
   FileLock2,
   MessageCircleQuestionMark,
@@ -29,7 +30,13 @@ const groups: { label: string; items: [string, string, LucideIcon][] }[] = [
       ['/profile#social', '소셜 계정 연결', Link2],
     ],
   },
-  { label: '알림 및 연동', items: [['/settings/telegram', 'Telegram 알림', Send]] },
+  {
+    label: '알림 및 연동',
+    items: [
+      ['/settings/notifications', '앱 푸시 알림', Bell],
+      ['/settings/telegram', 'Telegram 알림', Send],
+    ],
+  },
   {
     label: '개인정보',
     items: [

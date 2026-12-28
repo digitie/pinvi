@@ -55,6 +55,7 @@ from app.schemas.trip import (
 from app.services.direct_places import OptionalDirectPlacesDep
 from app.services.fuel_unobserved import UnobservedFuelStationsDep
 from app.services.poi import PoiNotFoundError, get_poi
+from app.services.push_outbox import enqueue_system
 from app.services.realtime_broker import realtime_broker
 from app.services.rustfs_storage import make_download_url
 from app.services.storage_lifecycle import TRASH_RETENTION_DAYS
@@ -431,6 +432,9 @@ async def create_trip_endpoint(
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     # T-106 §8 — outbox에 적재만, 전송은 drain worker(재시도 포함).
+    await enqueue_system(
+        db, user_id=owner_id, category="trip_created", source_id=trip.trip_id, trip=trip
+    )
     await enqueue_user_notification(
         db,
         category="trip_created",
@@ -1547,6 +1551,13 @@ async def invite_trip_member(
         ) from exc
     # T-106 §8 — 초대된 기존 사용자 알림을 outbox에 적재(전송은 worker).
     if companion.user_id is not None:
+        await enqueue_system(
+            db,
+            user_id=companion.user_id,
+            category="companion_invited",
+            source_id=companion.companion_id,
+            trip=trip,
+        )
         await enqueue_user_notification(
             db,
             category="companion_invited",

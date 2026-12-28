@@ -1,5 +1,6 @@
 'use client';
 
+import { TravelPreferences } from '@/components/trips/TravelPreferences';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface';
@@ -251,6 +252,7 @@ export default function TelegramTargetsSettingsPage() {
           )}
         </div>
         <div className="min-w-0 space-y-6">
+          <TravelPreferences channel="telegram" />
           <TelegramNotificationPreferences targets={targets} />
         </div>
       </div>

@@ -10,10 +10,13 @@ from app.api.v1 import (
     mobile,
     notice_plans,
     oauth,
+    place_weather_brief,
     poi_place_details,
     poi_weather,
     pois,
     public,
+    push_installations,
+    push_manual,
     search,
     storage,
     telegram_notifications,
@@ -39,6 +42,9 @@ api_router.include_router(oauth.router)
 api_router.include_router(users.router)
 api_router.include_router(mobile.router)
 api_router.include_router(telegram_targets.router)
+api_router.include_router(place_weather_brief.router)
+api_router.include_router(push_installations.router)
+api_router.include_router(push_manual.router)
 api_router.include_router(telegram_notifications.router)
 api_router.include_router(telegram_planner.router)
 api_router.include_router(trip_telegram_targets.router)

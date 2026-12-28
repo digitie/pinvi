@@ -37,6 +37,7 @@ from app.core.security import (
 )
 from app.core.time import utc_now
 from app.models.session import UserSession
+from app.models.travel_notification import PushDelivery, PushInstallation
 from app.models.user import User
 
 log = get_logger("auth_session")
@@ -222,6 +223,8 @@ async def _revoke_family_after_reuse(
         .returning(UserSession.session_id)
     )
     revoked_count = len(revoked.all())
+    if revoked_count:
+        await unlink_push(db, user_id=session.user_id, family_id=session.family_id)
     if revoked_count == 0:
         await db.commit()
         return
@@ -317,6 +320,41 @@ async def refresh_user_session(
     return RefreshedAuthSession(user=user, issue=issue)
 
 
+async def unlink_push(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    family_id: uuid.UUID | None = None,
+    installation_id: uuid.UUID | None = None,
+    all_devices: bool = False,
+) -> None:
+    """Erase registration secrets and invalidate any outstanding work atomically."""
+    query = update(PushInstallation).where(
+        PushInstallation.user_id == user_id, PushInstallation.revoked_at.is_(None)
+    )
+    if installation_id is not None:
+        query = query.where(PushInstallation.installation_id == installation_id)
+    elif not all_devices:
+        query = query.where(PushInstallation.family_id == family_id)
+    ids = list(
+        await db.scalars(
+            query.values(
+                token_ciphertext=None,
+                token_fingerprint=None,
+                revoked_at=utc_now(),
+                binding_version=PushInstallation.binding_version + 1,
+                preview=False,
+            ).returning(PushInstallation.id)
+        )
+    )
+    if ids:
+        await db.execute(
+            update(PushDelivery)
+            .where(PushDelivery.installation_id.in_(ids), PushDelivery.status == "pending")
+            .values(status="skipped", lease_id=None, lease_until=None)
+        )
+
+
 async def revoke_active_user_sessions(
     db: AsyncSession,
     *,
@@ -325,6 +363,7 @@ async def revoke_active_user_sessions(
 ) -> None:
     """그 사용자의 살아 있는 세션 전부 폐기(호출자가 commit). 진행 중인 회전과 직렬화한다."""
     await lock_user_sessions(db, user_id=user_id)
+    await unlink_push(db, user_id=user_id, all_devices=True)
     now = revoked_at or utc_now()
     await db.execute(
         update(UserSession)
@@ -382,9 +421,11 @@ async def revoke_user_session(
                 .returning(UserSession.session_id)
             )
             if revoked.first() is not None:
+                await unlink_push(db, user_id=owner.user_id, family_id=owner.family_id)
                 user_ids.add(owner.user_id)
     access_user_id = _access_token_subject(access_token)
     if access_user_id is not None:
+        await unlink_push(db, user_id=access_user_id)
         user_ids.add(access_user_id)
     if user_ids:
         await db.execute(

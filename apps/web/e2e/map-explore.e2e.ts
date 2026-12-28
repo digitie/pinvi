@@ -549,7 +549,7 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
 });
 
-test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 출처 왼쪽에서 지도 종류를 고른다', async ({
+test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 현재 위치 오른쪽에서 지도 종류를 고른다', async ({
   page,
 }) => {
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
@@ -577,6 +577,18 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 출처 왼쪽에서
   const myLocation = (await page.getByTestId('map-my-location').boundingBox())!;
   expect(styleBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
   expect(intersects(styleBox, searchBox)).toBe(false);
+  expect(myLocation.x).toBeLessThan(24);
+  expect(myLocation.x + myLocation.width).toBeLessThanOrEqual(styleBox.x);
+  const scale = page.locator('.maplibregl-ctrl-scale');
+  await expect(scale).toBeVisible();
+  const scaleBox = (await scale.boundingBox())!;
+  expect(scaleBox.x + scaleBox.width).toBeLessThanOrEqual(infoBox.x);
+  expect(scaleBox.x).toBeGreaterThanOrEqual(styleBox.x + styleBox.width);
+  await info.click();
+  await expect(scale).toBeHidden();
+  await expect(page.locator('.maplibregl-ctrl-attrib-inner')).toBeVisible();
+  await info.click();
+  await expect(scale).toBeVisible();
   expect(intersects(styleBox, myLocation)).toBe(false);
   expect(Math.round(chipsBox.x + chipsBox.width)).toBe(390);
 
@@ -654,7 +666,7 @@ test('탐색 지도 390px 칩 줄과 함께 쓰는 지도 종류는 프로필과
 async function desktopZoom(page: import('@playwright/test').Page, direction: 'in' | 'out') {
   const controls = page.locator('.maplibregl-ctrl-top-right');
   await expect(controls).toHaveAttribute('data-map-overlay', '');
-  await expect(page.locator('.pinvi-map-style')).toHaveCount(0);
+  await expect(page.locator('.pinvi-map-style')).toBeVisible();
   await controls.locator('.maplibregl-ctrl-zoom-' + direction).click();
 }
 
@@ -910,6 +922,9 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     expect(distinct()).toEqual([q(), q([], ['02010000']), q(['place'])]);
     // '전체'로 돌아오고, 눌린 '전체'를 다시 누르면 비운다.
     await chipOf(page, 'map-kind-chip-all').click();
+    // 기본 줌 12에서는 역이 숨는다. 전체 선택을 먼저 확인한 뒤 역 표시 배율로 올린다.
+    await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'true');
+    await desktopZoom(page, 'in');
     await expect.poll(shownNames).toEqual(names(...OVERVIEW, ...STATIONS));
     await chipOf(page, 'map-kind-chip-all').click();
     await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');

@@ -1,3 +1,4 @@
+import { userNotifications } from './travelNotifications';
 import {
   ConsentTypeSchema,
   ContentReportAppealRequestSchema,
@@ -28,6 +29,7 @@ export type ContentReportCreateBody = z.input<typeof ContentReportCreateRequestS
 export type ContentReportAppealBody = z.input<typeof ContentReportAppealRequestSchema>;
 
 export const userApi = (client: ApiClient) => ({
+  ...userNotifications(client),
   /** 개인 홈 — 내 여행·다녀온 장소·여행 통계(`docs/api/users.md` §개인 홈). */
   getHome: () =>
     client.request('/users/me/home', {

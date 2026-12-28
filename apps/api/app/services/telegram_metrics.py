@@ -24,7 +24,8 @@ PLANNING_FAILURES = Counter(
 def record_step(category: str, *, status: str, has_error: bool, duration: float) -> None:
     label = (
         category
-        if category in {"itinerary", "daily_brief", "weekly_summary", "weather_alert"}
+        if category
+        in {"itinerary", "daily_brief", "departure_brief", "weekly_summary", "weather_alert"}
         else "other"
     )
     outcome = (

@@ -23,7 +23,7 @@ from app.services.admin_users import (
     AdminUserRoleTransitionError,
     normalize_roles,
 )
-from app.services.auth_session import lock_user_sessions, revoke_active_user_sessions
+from app.services.auth_session import lock_user_sessions, revoke_active_user_sessions, unlink_push
 from app.services.email_service import enqueue_password_reset_email, enqueue_verification_email
 
 SIGNUP_VERIFICATION_TTL_HOURS = 24
@@ -143,6 +143,7 @@ async def revoke_user_session_by_id(
             .execution_options(synchronize_session="fetch")
         )
         revoked_ids.extend(revoked.scalars().all())
+        await unlink_push(db, user_id=user_id, family_id=session.family_id)
         user.access_token_version = (user.access_token_version or 0) + 1
     after_state = {
         "session_id": str(session.session_id),

@@ -22,6 +22,8 @@ import type {
 import { apiClient } from './api';
 
 export interface FeatureSourceInfo {
+  detail?: import('@pinvi/schemas').FeatureDetailCard;
+  retryDetail?: () => void;
   place?: Extract<import('@pinvi/schemas').FeatureDetailCard, { kind: 'place' }> | null;
   address: string | null;
   airport: string | null;
@@ -64,7 +66,9 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
       : null;
   return {
     place,
-    address: place?.address_line?.trim() || null,
+    detail: card,
+    retryDetail: query.isError ? () => void query.refetch() : undefined,
+    address: card?.address_line?.trim() || null,
     airport: ref?.kind === 'airport' && place?.airport_insights_available ? ref.iata_code : null,
     lines:
       ref?.kind === 'rail_station' && place?.station_timetable_available

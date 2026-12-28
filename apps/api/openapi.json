@@ -1,6 +1,17 @@
 {
   "components": {
     "schemas": {
+      "Accepted": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "Accepted",
+        "type": "object"
+      },
       "AccessibilityItem": {
         "description": "무장애 안내 1항목 — `label`은 시설 한글 이름, `text`는 원천 문장 그대로.",
         "properties": {
@@ -14755,6 +14766,18 @@
         "title": "EnvelopeWithMeta[list[TripResponse]]",
         "type": "object"
       },
+      "Envelope_Accepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Accepted"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[Accepted]",
+        "type": "object"
+      },
       "Envelope_AdminAvatarSettings_": {
         "properties": {
           "data": {
@@ -15708,6 +15731,18 @@
         "title": "Envelope[GeoCandidateList]",
         "type": "object"
       },
+      "Envelope_History_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/History"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[History]",
+        "type": "object"
+      },
       "Envelope_JoinInviteCreated_": {
         "properties": {
           "data": {
@@ -15802,6 +15837,30 @@
           "data"
         ],
         "title": "Envelope[LandslideNoticeResponse]",
+        "type": "object"
+      },
+      "Envelope_ManualPushAccepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ManualPushAccepted"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ManualPushAccepted]",
+        "type": "object"
+      },
+      "Envelope_ManualPushPreview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ManualPushPreview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ManualPushPreview]",
         "type": "object"
       },
       "Envelope_MapRecommendations_": {
@@ -15984,6 +16043,18 @@
         "title": "Envelope[PlaceSearchResponse]",
         "type": "object"
       },
+      "Envelope_PlaceWeatherBrief_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlaceWeatherBrief"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[PlaceWeatherBrief]",
+        "type": "object"
+      },
       "Envelope_PoiMoveResponse_": {
         "properties": {
           "data": {
@@ -16018,6 +16089,18 @@
           "data"
         ],
         "title": "Envelope[PoiResponse]",
+        "type": "object"
+      },
+      "Envelope_Preferences_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Preferences"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[Preferences]",
         "type": "object"
       },
       "Envelope_PublicBeachView_": {
@@ -19570,6 +19653,64 @@
         "title": "HighwayIncidentItem",
         "type": "object"
       },
+      "History": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "History",
+        "type": "object"
+      },
+      "HistoryItem": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "created_at"
+        ],
+        "title": "HistoryItem",
+        "type": "object"
+      },
       "HomeRegionStat": {
         "properties": {
           "code": {
@@ -20764,6 +20905,99 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "ManualPushAccepted": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "ManualPushAccepted",
+        "type": "object"
+      },
+      "ManualPushPreview": {
+        "properties": {
+          "device_count": {
+            "title": "Device Count",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "device_count",
+          "text"
+        ],
+        "title": "ManualPushPreview",
+        "type": "object"
+      },
+      "ManualPushRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "day_index": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Index"
+          }
+        },
+        "required": [
+          "day_index"
+        ],
+        "title": "ManualPushRequest",
+        "type": "object"
+      },
+      "ManualPushSend": {
+        "additionalProperties": false,
+        "properties": {
+          "day_index": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Index"
+          },
+          "fingerprint": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day_index",
+          "fingerprint",
+          "request_id"
+        ],
+        "title": "ManualPushSend",
         "type": "object"
       },
       "MapRecommendations": {
@@ -30745,6 +30979,47 @@
         "title": "PasswordResetRequestResponse",
         "type": "object"
       },
+      "Period": {
+        "properties": {
+          "icon": {
+            "$ref": "#/components/schemas/WeatherIcon"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "precipitation_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Probability"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          }
+        },
+        "required": [
+          "label",
+          "icon",
+          "precipitation_probability",
+          "temperature_c"
+        ],
+        "title": "Period",
+        "type": "object"
+      },
       "PlaceCoord": {
         "properties": {
           "lat": {
@@ -31559,6 +31834,79 @@
           "starts"
         ],
         "title": "PlaceVideo",
+        "type": "object"
+      },
+      "PlaceWeather": {
+        "properties": {
+          "afternoon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "morning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "times": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Times",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "times"
+        ],
+        "title": "PlaceWeather",
+        "type": "object"
+      },
+      "PlaceWeatherBrief": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceWeather"
+            },
+            "title": "Places",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "places"
+        ],
+        "title": "PlaceWeatherBrief",
         "type": "object"
       },
       "PoiCreate": {
@@ -32404,6 +32752,19 @@
           }
         },
         "title": "PoiUpdate",
+        "type": "object"
+      },
+      "Preferences": {
+        "additionalProperties": false,
+        "properties": {
+          "push": {
+            "$ref": "#/components/schemas/PushPreferences"
+          },
+          "telegram": {
+            "$ref": "#/components/schemas/TelegramPreferences"
+          }
+        },
+        "title": "Preferences",
         "type": "object"
       },
       "PriceDetailCard": {
@@ -33343,6 +33704,64 @@
           "marker_color"
         ],
         "title": "PublicMapMarkerLayer",
+        "type": "object"
+      },
+      "PushPreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "daily": {
+            "default": false,
+            "title": "Daily",
+            "type": "boolean"
+          },
+          "departure_days": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 3,
+            "title": "Departure Days",
+            "type": "array"
+          },
+          "send_time": {
+            "default": "08:00",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Send Time",
+            "type": "string"
+          },
+          "trip_created": {
+            "default": false,
+            "title": "Trip Created",
+            "type": "boolean"
+          },
+          "trip_invitation": {
+            "default": false,
+            "title": "Trip Invitation",
+            "type": "boolean"
+          },
+          "trip_join": {
+            "default": false,
+            "title": "Trip Join",
+            "type": "boolean"
+          },
+          "weather": {
+            "default": false,
+            "title": "Weather",
+            "type": "boolean"
+          },
+          "weekday": {
+            "default": 0,
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday",
+            "type": "integer"
+          },
+          "weekly": {
+            "default": false,
+            "title": "Weekly",
+            "type": "boolean"
+          }
+        },
+        "title": "PushPreferences",
         "type": "object"
       },
       "RailDeparture": {
@@ -34349,6 +34768,28 @@
           "verification_email_dispatched"
         ],
         "title": "RegisterResponse",
+        "type": "object"
+      },
+      "Registration": {
+        "additionalProperties": false,
+        "properties": {
+          "preview": {
+            "title": "Preview",
+            "type": "boolean"
+          },
+          "token": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "preview"
+        ],
+        "title": "Registration",
         "type": "object"
       },
       "RestAreaFood": {
@@ -36199,6 +36640,21 @@
           "deliveries"
         ],
         "title": "TelegramNotificationResponse",
+        "type": "object"
+      },
+      "TelegramPreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "departure_days": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 3,
+            "title": "Departure Days",
+            "type": "array"
+          }
+        },
+        "title": "TelegramPreferences",
         "type": "object"
       },
       "TelegramPreferencesBody": {
@@ -39787,6 +40243,19 @@
         ],
         "title": "VisitGuide",
         "type": "object"
+      },
+      "WeatherIcon": {
+        "enum": [
+          "sun",
+          "cloud",
+          "partly_cloudy",
+          "rain",
+          "snow",
+          "sleet",
+          "fog",
+          "unknown"
+        ],
+        "type": "string"
       },
       "WeatherMapMarker": {
         "description": "지도 표시용 — kor-travel-weather `NearbyOut` 투영.\n\n현재 온도를 안전하게 구하지 못하면 목록에 아예 포함하지 않는다 — 예전\n`FeatureMapView.tsx`가 선택 전 마커에 `temperature=0`을 표시하던 것과 달리,\n없는 값을 0으로 가장하지 않는다.",
@@ -61001,6 +61470,66 @@
         ]
       }
     },
+    "/trips/{trip_id}/days/{day_index}/weather/brief": {
+      "get": {
+        "operationId": "get_place_weather_brief_trips__trip_id__days__day_index__weather_brief_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day_index",
+            "required": true,
+            "schema": {
+              "title": "Day Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PlaceWeatherBrief_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Get Place Weather Brief",
+        "tags": [
+          "trips"
+        ]
+      }
+    },
     "/trips/{trip_id}/days/{day_index}/weather/refresh": {
       "post": {
         "operationId": "refresh_trip_day_weather_endpoint_trips__trip_id__days__day_index__weather_refresh_post",
@@ -61932,6 +62461,128 @@
         "summary": "Reissue Trip Member Invite",
         "tags": [
           "trips"
+        ]
+      }
+    },
+    "/trips/{trip_id}/notifications/preview": {
+      "post": {
+        "operationId": "preview_notification_trips__trip_id__notifications_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualPushRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ManualPushPreview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Preview Notification",
+        "tags": [
+          "travel-notifications"
+        ]
+      }
+    },
+    "/trips/{trip_id}/notifications/send": {
+      "post": {
+        "operationId": "send_notification_trips__trip_id__notifications_send_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualPushSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ManualPushAccepted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Send Notification",
+        "tags": [
+          "travel-notifications"
         ]
       }
     },
@@ -65153,6 +65804,167 @@
         ]
       }
     },
+    "/users/me/push-installations/{installation_id}": {
+      "delete": {
+        "operationId": "unregister_users_me_push_installations__installation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "installation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Installation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Accepted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Unregister",
+        "tags": [
+          "travel-notifications"
+        ]
+      },
+      "put": {
+        "operationId": "register_users_me_push_installations__installation_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "installation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Installation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Accepted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Register",
+        "tags": [
+          "travel-notifications"
+        ]
+      }
+    },
+    "/users/me/push-installations/{installation_id}/test": {
+      "post": {
+        "operationId": "send_test_users_me_push_installations__installation_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "installation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Installation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Accepted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Send Test",
+        "tags": [
+          "travel-notifications"
+        ]
+      }
+    },
     "/users/me/telegram-notification-preferences": {
       "get": {
         "operationId": "get_preferences_users_me_telegram_notification_preferences_get",
@@ -65617,6 +66429,162 @@
         "summary": "Verify Telegram Target",
         "tags": [
           "telegram"
+        ]
+      }
+    },
+    "/users/me/travel-notification-preferences": {
+      "get": {
+        "operationId": "preferences_users_me_travel_notification_preferences_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Preferences_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Preferences",
+        "tags": [
+          "travel-notifications"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_preferences_users_me_travel_notification_preferences_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Preferences_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Patch Preferences",
+        "tags": [
+          "travel-notifications"
+        ]
+      }
+    },
+    "/users/me/travel-notifications": {
+      "get": {
+        "operationId": "history_users_me_travel_notifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_History_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "History",
+        "tags": [
+          "travel-notifications"
         ]
       }
     },

@@ -1,29 +1,10 @@
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import { Award, ChevronDown, ExternalLink, Landmark, Play } from 'lucide-react';
 
-/** 제목에 든 회차 연도 — "2025~2026 한국관광 100선", "한국관광 100선 2025-2026", "2026년 …". */
-const ROUND = /\d{4}(?:\s*[-~–]\s*\d{2,4})?년?/;
+import { videoTimestamp as timestamp, recommendationGroups } from '@pinvi/domain';
 const SUMMARY_CLASS =
   'focus-ring group flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-sm [&::-webkit-details-marker]:hidden';
 const ICON_CLASS = 'size-5 shrink-0 text-muted';
-
-function timestamp(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  return [...(h ? [h] : []), Math.floor(seconds / 60) % 60, seconds % 60]
-    .map((n) => String(n).padStart(2, '0'))
-    .join(':');
-}
-
-/** 회차만 다른 같은 추천을 한 묶음으로 만든다. 회차가 없는 제목은 그대로 한 묶음이다. */
-function recommendationGroups(titles: readonly string[]) {
-  const groups = new Map<string, { title: string; round: string }[]>();
-  for (const title of titles) {
-    const round = ROUND.exec(title)?.[0] ?? '';
-    const name = title.replace(round, '').replace(/\s+/g, ' ').trim() || title;
-    groups.set(name, [...(groups.get(name) ?? []), { title, round: round || title }]);
-  }
-  return [...groups].map(([name, rounds]) => ({ name, rounds }));
-}
 
 function Recommendation({ name, rounds }: ReturnType<typeof recommendationGroups>[number]) {
   if (rounds.length === 1) {

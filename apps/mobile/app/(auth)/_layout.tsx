@@ -1,4 +1,5 @@
-import { Redirect, Stack } from 'expo-router';
+import { weatherLink } from '../../lib/travelAlerts';
+import { Redirect, Stack, useGlobalSearchParams } from 'expo-router';
 import { Loading } from '../../components/ui';
 import { invitePath } from '../../lib/invites';
 import { useAuth } from '../../lib/auth';
@@ -10,11 +11,16 @@ import { useAuth } from '../../lib/auth';
  */
 export default function AuthLayout() {
   const { status, pendingInvite } = useAuth();
+  const { weatherPath, date } = useGlobalSearchParams();
 
   if (status === 'loading') return <Loading />;
   if (status === 'authenticated') {
     // 이메일 인증 이후에도 pending_profile이 유지될 수 있다. 추가 입력은 프로필에서 제공한다.
-    return <Redirect href={pendingInvite ? invitePath(pendingInvite) : '/'} />;
+    return (
+      <Redirect
+        href={pendingInvite ? invitePath(pendingInvite) : (weatherLink(weatherPath, date) ?? '/')}
+      />
+    );
   }
 
   return <Stack screenOptions={{ headerShown: false }} />;

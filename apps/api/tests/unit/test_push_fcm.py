@@ -1,0 +1,101 @@
+import json
+
+import httpx
+import pytest
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+
+from app.clients import fcm
+from app.core.config import settings
+from app.services.push_crypto import decrypt_token, encrypt_token, token_fingerprint
+
+
+def test_tokens_are_opaque(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        settings, "pinvi_push_encryption_key", SecretStr(Fernet.generate_key().decode())
+    )
+    first = encrypt_token("sample-device")
+    assert first != encrypt_token("sample-device")
+    assert decrypt_token(first) == "sample-device"
+    assert token_fingerprint("sample-device") != token_fingerprint("another-device")
+
+
+def test_unregistered_requires_explicit_fcm_detail() -> None:
+    assert fcm.outcome(httpx.Response(404)).status == "rejected"
+    response = httpx.Response(
+        404,
+        json={
+            "error": {
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                        "errorCode": "UNREGISTERED",
+                    }
+                ]
+            }
+        },
+    )
+    assert fcm.outcome(response).status == "unregistered"
+    assert fcm.outcome(httpx.Response(429)).retry_after == 60
+    assert fcm.outcome(httpx.Response(503, headers={"Retry-After": "150"})).retry_after == 150
+
+
+@pytest.mark.asyncio
+async def test_direct_send_renews_once_and_preserves_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        if str(request.url) == fcm.OAUTH:
+            return httpx.Response(200, json={"access_token": "fake", "expires_in": 3600})
+        assert request.url.host == "fcm.googleapis.com"
+        assert json.loads(request.content)["message"]["notification"]["title"] == "🌧️ 오후 비"
+        return httpx.Response(
+            401 if len(calls) == 2 else 200, json={"name": "projects/test/messages/123"}
+        )
+
+    monkeypatch.setattr(fcm, "_assertion", lambda: "fake")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+        client = fcm.FCMClient(http)
+        assert (await client.send({"notification": {"title": "🌧️ 오후 비"}})).status == "accepted"
+        assert (await client.send({"data": {"text": "눈" * 1400}})).status == "oversize"
+    assert len(calls) == 4
+
+
+def test_retry_expiry_and_ambiguous_result() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.travel_notification import PushDelivery
+    from app.services.push_outbox import finish
+
+    now = datetime.now(UTC)
+    row = PushDelivery(attempts=1)
+    finish(row, fcm.DeliveryResult("retry", 150), now, now + timedelta(hours=1))
+    assert row.status == "pending" and row.next_attempt_at == now + timedelta(seconds=150)
+    finish(row, fcm.DeliveryResult("retry", 150), now, now + timedelta(minutes=1))
+    assert row.status == "expired"
+    finish(row, fcm.DeliveryResult("unknown"), now, now + timedelta(hours=1))
+    assert row.status == "unknown"
+    row.attempts = 5
+    finish(row, fcm.DeliveryResult("retry"), now, now + timedelta(hours=1))
+    assert row.status == "failed"
+
+
+@pytest.mark.parametrize("days", [1, 2, 7])
+def test_trip_departure_one_summary_per_day(days: int) -> None:
+    from datetime import date, timedelta
+    from uuid import uuid4
+
+    from app.models.travel_notification import TravelNotificationPreference
+    from app.models.trip import Trip
+    from app.models.trip_day import TripDay
+    from app.services.push_planner import scheduled
+
+    today = date(2026, 12, 28)
+    trip = Trip(trip_id=uuid4(), title="해돋이", start_date=today + timedelta(days=days))
+    pref = TravelNotificationPreference(departure_days=[1, 2, 7], daily=True)
+    result = scheduled(trip, [TripDay(day_index=1)], pref, today)
+    assert len(result) == 1 and result[0].kind == "departure_brief"
+    assert result[0].target == trip.start_date
+    trip.status = "archived"
+    assert not scheduled(trip, [TripDay(day_index=1)], pref, today)

@@ -1,4 +1,4 @@
-"""KST 일간·주간 발생키 planner. Dagster는 좁은 인증 HTTP 경계만 호출한다."""
+"""KST 출발·일간·주간 발생키 planner. Dagster는 좁은 인증 HTTP 경계만 호출한다."""
 
 from __future__ import annotations
 
@@ -7,14 +7,15 @@ import traceback
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from time import monotonic
-from typing import Any
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
+from sqlalchemy.sql import Select
 
 from app.clients.kor_travel_weather import KorTravelWeatherClient
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
@@ -25,42 +26,27 @@ from app.db.session import SESSION_TIMEOUT_SERVER_SETTINGS
 from app.models.poi import TripDayPoi
 from app.models.telegram_notification import TelegramNotification, TelegramPreferences
 from app.models.telegram_target import TelegramTarget
+from app.models.travel_notification import TravelNotificationPreference
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.services.sun_times import compute_sun_times, resolve_day_reference
 from app.services.telegram_itinerary import KST, effective_date, local_time, summary
+from app.services.telegram_messages import departure_title, weather_message
 from app.services.telegram_metrics import PLANNING_FAILURES
 from app.services.telegram_notifications import (
     TelegramMessageTooLarge,
+    departure_preference,
+    destination_digest,
     enqueue,
     itinerary,
     linked_targets,
+    place_context,
     preferences,
 )
 from app.services.telegram_weather import plan_weather, prepare_weather
-from app.services.trip_weather_batch import (
-    build_trip_weather_via_kor_travel_weather,
-)
 
 logger = get_logger("telegram_planner")
-
-
-def weather_summary(cards: dict[str, dict[str, Any]]) -> str:
-    # API가 이미 투영한 사람용 metric_name만 사용하며 원시 provider key를 새로 해석하지 않는다.
-    lines: list[str] = []
-    for card in cards.values():
-        stale = " (오래된 정보)" if card.get("is_stale") else ""
-        for metric in card.get("metrics", []):
-            name = metric.get("metric_name")
-            value = metric.get("value_text")
-            if value is None:
-                value = metric.get("value_number")
-            if name and value is not None:
-                line = f"{summary(str(name), 40)} {summary(str(value), 80)}{metric.get('unit') or ''}{stale}"
-                if line not in lines:
-                    lines.append(line)
-    return "날씨: " + (" · ".join(lines[:6]) if lines else "정보를 확인하지 못했습니다.")
 
 
 async def daily_context(
@@ -71,36 +57,110 @@ async def daily_context(
     detail_client: KorTravelWeatherDetailClient | None,
     now: datetime,
 ) -> str:
-    pois = list(
-        (
-            await db.scalars(
-                select(TripDayPoi).where(
-                    TripDayPoi.trip_id == trip.trip_id,
-                    TripDayPoi.day_index == day.day_index,
-                    TripDayPoi.deleted_at.is_(None),
-                )
-            )
-        ).all()
-    )
-    target_date = effective_date(trip, day)
-    cards: dict[int, dict[str, dict[str, Any]]] = {}
-    # 이 단계는 정책 잠금·업무 쓰기가 없는 준비용 읽기 세션이다.
-    # 기존 helper가 같은 세션을 commit해 연결을 반납하고 HTTP를 수행한다.
-    if detail_client is not None:
-        _, cards = await build_trip_weather_via_kor_travel_weather(
-            db,
-            pois=pois,
-            day_effective_date={day.day_index: target_date},
-            weather_client=detail_client,
-            now=now,
-            summaries=False,
-            budget_seconds=8,
-        )
-    return weather_summary(cards.get(day.day_index, {}))
+    return await place_context(db, trip, day, detail_client)
 
 
 def _daily_key(trip_id: uuid.UUID, target_date: date, today: date) -> str:
     return f"daily:{trip_id}:{target_date}:{'today' if target_date == today else 'eve'}"
+
+
+@dataclass(frozen=True)
+class Brief:
+    trip: Trip
+    day: TripDay | None
+    key: str
+    daily: bool
+    lead: int | None = None
+    version: str | None = None
+
+
+Prepared = dict[str, tuple[str, str | None, str]]
+
+
+async def _briefs(
+    db: AsyncSession,
+    uid: uuid.UUID,
+    pref: TelegramPreferences | None,
+    dep: TravelNotificationPreference | None,
+    today: date,
+    *,
+    lock: bool = False,
+) -> AsyncIterator[Brief]:
+    daily = bool(pref and pref.daily_enabled)
+    leads = set(dep.departure_days if dep else ()) & {1, 2, 7}
+    if not daily and not leads:
+        return
+    query = (
+        select(Trip)
+        .where(Trip.owner_user_id == uid, Trip.deleted_at.is_(None), Trip.status != "archived")
+        .order_by(Trip.trip_id)
+    )
+    if not daily:
+        query = query.where(Trip.start_date.in_([today + timedelta(days=n) for n in leads]))
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    for trip in await db.scalars(query):
+        start = trip.start_date
+        lead = (start - today).days if start else None
+        days = list(
+            await db.scalars(
+                select(TripDay).where(TripDay.trip_id == trip.trip_id).order_by(TripDay.day_index)
+            )
+        )
+        due = {
+            target: d
+            for d in reversed(days)
+            if daily and (target := effective_date(trip, d)) in (today, today + timedelta(days=1))
+        }
+        if not due and lead not in leads:
+            continue
+        if not await linked_targets(db, trip):
+            continue
+        candidates: list[Brief] = []
+        aliases: set[str] = set()
+        first = next(
+            (d for d in days if d.day_index == 1 and effective_date(trip, d) == start), None
+        )
+        departure_key = f"departure:{trip.trip_id}:{start}:D{lead}"
+        # Even after a preference change, either previously queued key covers this eve.
+        if first and start and lead == 1:
+            aliases = {departure_key, _daily_key(trip.trip_id, start, today)}
+        if dep and start and lead in leads:
+            visits = set(
+                await db.scalars(
+                    select(TripDayPoi.day_index).where(
+                        TripDayPoi.trip_id == trip.trip_id, TripDayPoi.deleted_at.is_(None)
+                    )
+                )
+            )
+            visit = min(
+                (
+                    d
+                    for d in days
+                    if d.day_index in visits and (effective_date(trip, d) or date.min) >= start
+                ),
+                key=lambda d: (effective_date(trip, d) or date.max, d.day_index),
+                default=first,
+            )
+            merged = daily and bool(aliases)
+            if merged:
+                due.pop(start, None)
+            key = _daily_key(trip.trip_id, start, today) if merged else departure_key
+            candidates.append(Brief(trip, visit, key, merged, lead, str(dep.version)))
+        candidates.extend(
+            Brief(trip, d, _daily_key(trip.trip_id, t, today), True) for t, d in due.items()
+        )
+        existing = set(
+            await db.scalars(
+                select(TelegramNotification.occurrence_key).where(
+                    TelegramNotification.user_id == uid,
+                    TelegramNotification.occurrence_key.in_(aliases | {c.key for c in candidates}),
+                )
+            )
+        )
+        for item in candidates:
+            if item.key not in existing and not (item.key in aliases and aliases & existing):
+                yield item
 
 
 async def _prepare_daily_contexts(
@@ -109,37 +169,41 @@ async def _prepare_daily_contexts(
     *,
     now: datetime,
     detail_client: KorTravelWeatherDetailClient | None,
-) -> dict[tuple[uuid.UUID, int, date], str]:
-    """외부 조회 중에는 동의·Trip row를 잠그지 않는다. 적재 단계에서 새 동의를 읽는다."""
+) -> Prepared:
     pref = await preferences(db, user_id)
-    user = await db.get(User, user_id)
-    if user is None or not user.is_active or user.deleted_at is not None or user.status != "active":
-        return {}
     local = now.astimezone(KST)
-    if pref is None or not pref.daily_enabled or local.strftime("%H:%M") < pref.send_time:
+    send_time = pref.send_time if pref else "08:00"
+    if not _active(await db.get(User, user_id)) or local.strftime("%H:%M") < send_time:
         return {}
-    today = local.date()
-    contexts: dict[tuple[uuid.UUID, int, date], str] = {}
-    rows = await db.execute(
-        select(Trip, TripDay)
-        .join(TripDay, TripDay.trip_id == Trip.trip_id)
-        .where(Trip.owner_user_id == user_id, Trip.deleted_at.is_(None))
-        .order_by(Trip.trip_id, TripDay.day_index)
-    )
-    for trip, day in rows:
-        target_date = effective_date(trip, day)
-        if target_date is None or target_date not in (today, today + timedelta(days=1)):
-            continue
-        key = _daily_key(trip.trip_id, target_date, today)
-        existing = await db.scalar(
-            select(TelegramNotification.id).where(
-                TelegramNotification.user_id == user_id, TelegramNotification.occurrence_key == key
-            )
-        )
-        if existing is None and await linked_targets(db, trip):
-            contexts[(trip.trip_id, day.day_index, target_date)] = await daily_context(
-                db, trip, day, detail_client=detail_client, now=now
-            )
+    dep = await departure_preference(db, user_id)
+    contexts: Prepared = {}
+    async for item in _briefs(db, user_id, pref, dep, local.date()):
+        digest = await destination_digest(db, item.trip, item.day, departure=item.lead is not None)
+        context = "날씨: 일정에 등록된 장소의 날씨를 확인할 수 없어요."
+        if item.day:
+            try:
+                context = await daily_context(
+                    db, item.trip, item.day, detail_client=detail_client, now=now
+                )
+            except TimeoutError, OSError:
+                scheduled = local.replace(
+                    hour=int(send_time[:2]), minute=int(send_time[3:]), second=0, microsecond=0
+                )
+                if (
+                    item.lead
+                    and local < scheduled + timedelta(minutes=15)
+                    and local.strftime("%H:%M") < "23:55"
+                ):
+                    continue
+                target = effective_date(item.trip, item.day)
+                assert target
+                context = weather_message(
+                    trip_id=item.trip.trip_id,
+                    day_index=item.day.day_index,
+                    target=target,
+                    forecast="날씨를 불러오지 못했어요.",
+                )
+        contexts[item.key] = (digest, item.version, context)
     return contexts
 
 
@@ -192,23 +256,65 @@ async def plan_user(
     user_id: uuid.UUID,
     *,
     now: datetime,
-    prepared_contexts: dict[tuple[uuid.UUID, int, date], str] | None = None,
+    prepared_contexts: Prepared | None = None,
 ) -> int:
     pref = await preferences(db, user_id, lock=True)
     user = await db.get(User, user_id)
-    if (
-        pref is None
-        or user is None
-        or not user.is_active
-        or user.deleted_at is not None
-        or user.status != "active"
-    ):
+    if not _active(user):
         return 0
     local = now.astimezone(KST)
     today = local.date()
     expires_at = local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-    if local.strftime("%H:%M") < pref.send_time:
+    if local.strftime("%H:%M") < (pref.send_time if pref else "08:00"):
         return 0
+    dep = await departure_preference(db, user_id, lock=True)
+    count = 0
+    async for item in _briefs(db, user_id, pref, dep, today, lock=True):
+        trip, day = item.trip, item.day
+        digest = await destination_digest(db, trip, day, departure=item.lead is not None)
+        context = "날씨: 정보를 확인하지 못했습니다."
+        if prepared_contexts is not None:
+            prepared = prepared_contexts.get(item.key)
+            if not prepared or prepared[:2] != (digest, item.version):
+                continue
+            context = prepared[2]
+        targets = await linked_targets(db, trip)
+        if not targets:
+            continue
+        snapshot = schedule_snapshot([trip], today=today, day=day)
+        snapshot["destination_digest"] = digest
+        if item.lead:
+            assert trip.start_date
+            snapshot.update(
+                departure_version=item.version,
+                departure_days_before=item.lead,
+                departure_key=f"departure:{trip.trip_id}:{trip.start_date}:D{item.lead}",
+            )
+            title = departure_title(summary(trip.title, 200), trip.start_date, item.lead)
+        else:
+            assert day
+            title = "오늘 일정" if effective_date(trip, day) == today else "내일 일정"
+        if day:
+            if item.daily and item.lead and day.day_index != 1:
+                title += "\n" + await itinerary(db, trip, 1)
+            title += "\n" + await itinerary(db, trip, day.day_index)
+            context += "\n" + await _sunrise_context(db, trip, day)
+        await enqueue(
+            db,
+            user_id=user_id,
+            key=item.key,
+            category="daily_brief" if item.daily else "departure_brief",
+            fingerprint=item.key,
+            trip_ids=[trip.trip_id],
+            message=title + "\n\n" + context,
+            recipients=[(target, link) for target, link in targets],
+            consent_generation=pref.generation if item.daily and pref else None,
+            schedule_snapshot=snapshot,
+            expires_at=expires_at,
+        )
+        count += 1
+    if not pref or not pref.weekly_enabled:
+        return count
     trips = list(
         (
             await db.scalars(
@@ -219,57 +325,6 @@ async def plan_user(
             )
         ).all()
     )
-    count = 0
-    if pref.daily_enabled:
-        for trip in trips:
-            days = list(
-                (
-                    await db.scalars(
-                        select(TripDay)
-                        .where(TripDay.trip_id == trip.trip_id)
-                        .order_by(TripDay.day_index)
-                    )
-                ).all()
-            )
-            for day in days:
-                target_date = effective_date(trip, day)
-                if target_date not in (today, today + timedelta(days=1)):
-                    continue
-                key = _daily_key(trip.trip_id, target_date, today)
-                existing = await db.scalar(
-                    select(TelegramNotification.id).where(
-                        TelegramNotification.user_id == user_id,
-                        TelegramNotification.occurrence_key == key,
-                    )
-                )
-                if existing is not None:
-                    continue
-                targets = await linked_targets(db, trip)
-                if not targets:
-                    continue
-                assert target_date is not None
-                context = (prepared_contexts or {}).get(
-                    (trip.trip_id, day.day_index, target_date), "날씨: 정보를 확인하지 못했습니다."
-                )
-                context += "\n" + await _sunrise_context(db, trip, day)
-                await enqueue(
-                    db,
-                    user_id=user_id,
-                    key=key,
-                    category="daily_brief",
-                    fingerprint=key,
-                    trip_ids=[trip.trip_id],
-                    message=("오늘 일정" if target_date == today else "내일 일정")
-                    + "\n"
-                    + await itinerary(db, trip, day.day_index)
-                    + "\n\n"
-                    + context,
-                    recipients=[(target, link) for target, link in targets],
-                    consent_generation=pref.generation,
-                    schedule_snapshot=schedule_snapshot([trip], today=today, day=day),
-                    expires_at=expires_at,
-                )
-                count += 1
     if (
         pref.weekly_enabled
         and local.weekday() == pref.weekly_day
@@ -382,29 +437,25 @@ def _active(user: User | None) -> bool:
     )
 
 
-async def _daily_pending(db: AsyncSession, user_id: uuid.UUID, *, today: date) -> bool:
-    """`plan_user` 일간 분기가 지금 적재할 회차가 하나라도 있는가."""
-    rows = await db.execute(
-        select(Trip, TripDay)
-        .join(TripDay, TripDay.trip_id == Trip.trip_id)
-        .where(Trip.owner_user_id == user_id, Trip.deleted_at.is_(None))
-        .order_by(Trip.trip_id, TripDay.day_index)
-    )
-    for trip, day in rows:
-        target_date = effective_date(trip, day)
-        if target_date not in (today, today + timedelta(days=1)):
-            continue
-        assert target_date is not None
-        key = _daily_key(trip.trip_id, target_date, today)
-        existing = await db.scalar(
-            select(TelegramNotification.id).where(
-                TelegramNotification.user_id == user_id,
-                TelegramNotification.occurrence_key == key,
+def _subscribers() -> Select[uuid.UUID, TelegramPreferences, TravelNotificationPreference]:
+    return (
+        select(User.user_id, TelegramPreferences, TravelNotificationPreference)
+        .outerjoin(TelegramPreferences, TelegramPreferences.user_id == User.user_id)
+        .outerjoin(
+            TravelNotificationPreference,
+            (TravelNotificationPreference.user_id == User.user_id)
+            & (TravelNotificationPreference.channel == "telegram"),
+        )
+        .where(
+            or_(
+                TelegramPreferences.weather_enabled.is_(True),
+                TelegramPreferences.daily_enabled.is_(True),
+                TelegramPreferences.weekly_enabled.is_(True),
+                func.jsonb_array_length(TravelNotificationPreference.departure_days) > 0,
             )
         )
-        if existing is None and await linked_targets(db, trip):
-            return True
-    return False
+        .order_by(TelegramPreferences.last_planned_at.asc().nulls_first(), User.user_id)
+    )
 
 
 async def _weekly_pending(
@@ -466,23 +517,17 @@ async def pending_work(*, now: datetime | None = None) -> dict[str, int | bool]:
     local = current.astimezone(KST)
     today = local.date()
     hhmm = local.strftime("%H:%M")
-    weather = daily = weekly = 0
+    weather = daily = weekly = departure = 0
     async with db_session.async_session_factory() as db:
-        prefs = list(
-            (
-                await db.scalars(
-                    select(TelegramPreferences).where(
-                        or_(
-                            TelegramPreferences.weather_enabled.is_(True),
-                            TelegramPreferences.daily_enabled.is_(True),
-                            TelegramPreferences.weekly_enabled.is_(True),
-                        )
-                    )
-                )
-            ).all()
-        )
-        for pref in prefs:
-            if not _active(await db.get(User, pref.user_id)):
+        prefs = (await db.execute(_subscribers())).all()
+        for uid, pref, dep in prefs:
+            if not _active(await db.get(User, uid)):
+                continue
+            if hhmm >= (pref.send_time if pref else "08:00"):
+                briefs = [item async for item in _briefs(db, uid, pref, dep, today)]
+                daily += int(any(item.daily for item in briefs))
+                departure += int(any(item.lead for item in briefs))
+            if pref is None:
                 continue
             if pref.weather_enabled and pref.weather_enabled_at is not None:
                 in_trip = await db.scalar(
@@ -499,8 +544,6 @@ async def pending_work(*, now: datetime | None = None) -> dict[str, int | bool]:
                     weather += 1
             if hhmm < pref.send_time:
                 continue
-            if pref.daily_enabled and await _daily_pending(db, pref.user_id, today=today):
-                daily += 1
             if (
                 pref.weekly_enabled
                 and local.weekday() == pref.weekly_day
@@ -508,7 +551,8 @@ async def pending_work(*, now: datetime | None = None) -> dict[str, int | bool]:
             ):
                 weekly += 1
     return {
-        "due": bool(weather or daily or weekly),
+        "due": bool(weather or daily or weekly or departure),
+        "departure": departure,
         "users": len(prefs),
         "weather": weather,
         "daily": daily,
@@ -542,24 +586,7 @@ async def _plan_users(
     budget = settings.pinvi_telegram_planner_budget_seconds
     async with db_session.async_session_factory() as db:
         # 지난 tick에서 처리하지 못한(가장 오래 기다린) 사용자부터 처리한다.
-        user_ids = list(
-            (
-                await db.scalars(
-                    select(TelegramPreferences.user_id)
-                    .where(
-                        or_(
-                            TelegramPreferences.weather_enabled.is_(True),
-                            TelegramPreferences.daily_enabled.is_(True),
-                            TelegramPreferences.weekly_enabled.is_(True),
-                        )
-                    )
-                    .order_by(
-                        TelegramPreferences.last_planned_at.asc().nulls_first(),
-                        TelegramPreferences.user_id,
-                    )
-                )
-            ).all()
-        )
+        user_ids = list(await db.scalars(_subscribers()))
     enqueued = failed = processed = 0
     for user_id in user_ids:
         if processed and monotonic() - started >= budget:
@@ -569,9 +596,11 @@ async def _plan_users(
             # 처리 전에 cursor를 옮긴다. 이 사용자가 실패해도 다음 tick은 뒤 사용자부터 시작한다.
             async with db_session.async_session_factory() as cursor_db:
                 await cursor_db.execute(
-                    update(TelegramPreferences)
-                    .where(TelegramPreferences.user_id == user_id)
-                    .values(last_planned_at=func.clock_timestamp())
+                    insert(TelegramPreferences)
+                    .values(user_id=user_id, last_planned_at=func.clock_timestamp())
+                    .on_conflict_do_update(
+                        index_elements=["user_id"], set_={"last_planned_at": func.clock_timestamp()}
+                    )
                 )
                 await cursor_db.commit()
             weather_prepared = await prepare_weather(

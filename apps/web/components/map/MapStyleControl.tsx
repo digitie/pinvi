@@ -31,17 +31,15 @@ export function MapStyleControl() {
   const [open, setOpen] = useState(false);
   const choice = useMapStyleChoice();
   return (
-    <div className="maplibregl-ctrl pinvi-map-style" data-map-overlay="">
+    <div className="pinvi-map-style" data-map-overlay="">
       <BackPopover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             aria-label="지도 종류"
-            className="focus-ring grid size-11 place-items-center rounded-full"
+            className="focus-ring grid size-11 place-items-center rounded-full border border-hairline bg-canvas text-ink shadow-card hover:bg-surface-soft"
           >
-            <span className="grid size-6 place-items-center rounded-full bg-canvas text-ink shadow-card">
-              <Layers size={16} aria-hidden />
-            </span>
+            <Layers size={20} aria-hidden />
           </button>
         </PopoverTrigger>
         <PopoverContent

@@ -36,6 +36,7 @@ describe('여행 프로필 메뉴', () => {
     expect(menu()).toHaveTextContent(account.email);
     for (const [label, href] of [
       ['내 정보', '/settings'],
+      ['앱 푸시 알림', '/settings/notifications'],
       ['Telegram 알림', '/settings/telegram'],
       ['홈', '/home'],
       ['여행', '/trips'],

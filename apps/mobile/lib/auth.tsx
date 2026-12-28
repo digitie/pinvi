@@ -1,3 +1,4 @@
+import { disconnect } from './devicePush';
 import {
   createContext,
   useCallback,
@@ -164,10 +165,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const adoptSession = useCallback(
     async (result: MobileAuthResult) => {
+      if (user && user.user_id !== result.user.user_id) {
+        const start = getSessionRevision();
+        await disconnect(user.user_id);
+        if (start !== getSessionRevision()) return;
+        queryClient.clear();
+      }
       const revision = await persistSession(result);
       if (revision === getSessionRevision()) applyUser(result.user);
     },
-    [applyUser],
+    [applyUser, user, queryClient],
   );
 
   const login = useCallback(
@@ -181,9 +188,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    const start = getSessionRevision();
+    if (user) await disconnect(user.user_id);
+    if (start !== getSessionRevision()) return;
     const revision = await endSession();
     if (revision === getSessionRevision()) clearSession();
-  }, [clearSession]);
+  }, [clearSession, user]);
 
   const refreshUser = useCallback(async () => {
     const revision = getSessionRevision();

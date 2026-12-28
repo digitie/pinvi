@@ -1423,10 +1423,7 @@ function FeatureMapViewView0Part0({
           </div>
         )}
       </div>
-      <MyLocationControl
-        state={myLocation}
-        className="absolute bottom-14 left-(--map-inset) z-10"
-      />
+      <MyLocationControl state={myLocation} className="absolute bottom-2 left-(--map-inset) z-10" />
       {/* 자동 센터링 결정의 관측 창구. CI e2e에는 VWorld 키가 없어 실제 카메라를 볼 수 없으므로
                 결정 자체를 노출해야 검증된다. 좌표는 4자리로 절사해 원좌표를 DOM에 싣지 않는다. */}
       <div

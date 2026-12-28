@@ -13,12 +13,14 @@ import {
   LogOut,
   Paperclip,
   Send,
+  Bell,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRef } from 'react';
 
 const links = [
   { href: '/settings', label: '내 정보', icon: CircleUserRound },
+  { href: '/settings/notifications', label: '앱 푸시 알림', icon: Bell },
   { href: '/settings/telegram', label: 'Telegram 알림', icon: Send },
   { href: '/home', label: '홈', icon: LayoutDashboard },
   { href: '/trips', label: '여행', icon: CalendarDays },

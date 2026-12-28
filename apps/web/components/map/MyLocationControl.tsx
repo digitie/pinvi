@@ -1,5 +1,6 @@
 'use client';
 
+import { MapStyleControl } from './MapStyleControl';
 import { publicErrorText } from '@/lib/errorText';
 import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
@@ -111,27 +112,30 @@ export function MyLocationControl({
             {state.error}
           </p>
         )}
-        <button
-          type="button"
-          onClick={() => void state.activate()}
-          aria-label={MODE_LABEL[mode]}
-          title={MODE_LABEL[mode]}
-          aria-pressed={mode === 'follow'}
-          aria-busy={mode === 'locating'}
-          data-map-location-control=""
-          data-testid="map-my-location"
-          data-follow-mode={mode}
-          data-follow-ready={state.ready ? 'true' : 'false'}
-          className={`focus-ring pointer-events-auto flex size-11 items-center justify-center rounded-full border border-hairline bg-canvas shadow-card hover:bg-surface-soft ${
-            mode === 'follow' ? 'text-primary' : 'text-ink'
-          }`}
-        >
-          {createElement(icon, {
-            className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
-            'aria-hidden': true,
-            ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
-          })}
-        </button>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void state.activate()}
+            aria-label={MODE_LABEL[mode]}
+            title={MODE_LABEL[mode]}
+            aria-pressed={mode === 'follow'}
+            aria-busy={mode === 'locating'}
+            data-map-location-control=""
+            data-testid="map-my-location"
+            data-follow-mode={mode}
+            data-follow-ready={state.ready ? 'true' : 'false'}
+            className={`focus-ring pointer-events-auto flex size-11 items-center justify-center rounded-full border border-hairline bg-canvas shadow-card hover:bg-surface-soft ${
+              mode === 'follow' ? 'text-primary' : 'text-ink'
+            }`}
+          >
+            {createElement(icon, {
+              className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
+              'aria-hidden': true,
+              ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
+            })}
+          </button>
+          <MapStyleControl />
+        </div>
       </div>
       <LocationConsentDialog
         open={state.consentOpen}

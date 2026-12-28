@@ -255,7 +255,7 @@ it('같은 하단 카드에서 상세와 검색 조건을 오가며 뒤로 가�
   expect(screen.getByText('24시간')).toBeTruthy();
   fireEvent.click(screen.getByText('길찾기'));
   expect(screen.getAllByRole('link')).toHaveLength(3);
-  expect(screen.getAllByText('닫기')).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: '닫기' })).toHaveLength(1);
   act(() => {
     expect(sub.mock.calls.at(-1)![1](event)).toBe(true);
   });
@@ -287,7 +287,7 @@ it('쉼터 상세는 검색 복귀 없이 닫히고 시설과 시각을 보여�
   expect(screen.getByText(/화장실 없음/)).toBeTruthy();
   expect(screen.getByText(/10:11 KST/)).toBeTruthy();
   expect(screen.queryByText('목록으로')).toBeNull();
-  fireEvent.click(screen.getByText('닫기'));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(close).toHaveBeenCalledOnce();
 });
 

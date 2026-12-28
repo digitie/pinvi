@@ -3,6 +3,33 @@ import { expect, test } from './fixtures';
 
 const targetId = '99999999-9999-4999-8999-999999999999';
 
+test.beforeEach(async ({ page }) => {
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/users/me/travel-notification-preferences',
+    async (route, request) => {
+      if (request.method() !== 'GET') return route.fallback();
+      await route.fulfill({
+        json: {
+          data: {
+            telegram: { departure_days: [] },
+            push: {
+              departure_days: [],
+              daily: false,
+              weekly: false,
+              weather: false,
+              trip_created: false,
+              trip_invitation: false,
+              trip_join: false,
+              send_time: '08:00',
+              weekday: 0,
+            },
+          },
+        },
+      });
+    },
+  );
+});
+
 function targetBody(overrides: Record<string, unknown> = {}) {
   return {
     id: targetId,

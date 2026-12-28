@@ -169,6 +169,7 @@ def test_every_send_time_has_a_same_day_tick_within_five_minutes(day: str) -> No
     kst = ZoneInfo(schedule.execution_timezone or "Asia/Seoul")
     midnight = datetime.fromisoformat(day).replace(tzinfo=kst)
     ticks: list[int] = []
+    assert isinstance(schedule.cron_schedule, str)
     for tick in cron_string_iterator(
         midnight.timestamp() - 1, schedule.cron_schedule, schedule.execution_timezone
     ):
@@ -180,3 +181,24 @@ def test_every_send_time_has_a_same_day_tick_within_five_minutes(day: str) -> No
         first = next((t for t in ticks if t >= minute), None)
         assert first is not None, f"{minute // 60:02d}:{minute % 60:02d} 예약에 그날 tick이 없다"
         assert first - minute <= 4, f"{minute // 60:02d}:{minute % 60:02d} 지연 {first - minute}분"
+
+
+def test_departure_only_tick_logs_aggregate_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from pinvi.etl.notification_planner_gate import planner_has_pending_work
+
+    counts = {"users": 1, "weather": 0, "daily": 0, "weekly": 0, "departure": 1}
+    handler = _pending(due=True, **counts, trip_id="excluded")
+    monkeypatch.setattr(
+        PinviNotificationPlannerResource,
+        "create_gate_client",
+        lambda self: httpx.Client(
+            base_url="http://owned.test", transport=httpx.MockTransport(handler)
+        ),
+    )
+    resource = PinviNotificationPlannerResource(base_url="http://owned.test", planner_key=KEY)
+    context = SimpleNamespace(resources=SimpleNamespace(notification_planner=resource), log=Mock())
+    assert planner_has_pending_work(context)
+    assert context.log.info.call_args.args[1] == counts

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import uuid
 from collections.abc import Callable
@@ -20,6 +21,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.clients.kor_travel_weather_detail import (
+    KorTravelWeatherDetailClient,
+    create_kor_travel_weather_detail_client,
+)
 from app.clients.telegram import TelegramError, mask_token
 from app.core.config import settings
 from app.models.poi import TripDayPoi
@@ -30,6 +35,7 @@ from app.models.telegram_notification import (
     TelegramWeatherObservation,
 )
 from app.models.telegram_target import TelegramTarget
+from app.models.travel_notification import TravelNotificationPreference
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.trip_telegram_target import TripTelegramTarget
@@ -43,7 +49,9 @@ from app.schemas.telegram_notifications import (
     TelegramSendRequest,
 )
 from app.services import telegram_notify
+from app.services.place_weather_brief import build_place_weather_brief, render_place_weather
 from app.services.telegram_itinerary import KST, effective_date, itinerary_text, split_message
+from app.services.telegram_messages import weather_message
 from app.services.telegram_metrics import record_step
 from app.services.telegram_outbox import MAX_TELEGRAM_ATTEMPTS, _retry_delay
 from app.services.trip import TripNotFoundError, TripPermissionError, TripValidationError
@@ -289,11 +297,124 @@ def _content_digest(message: str) -> str:
     return hashlib.sha256(message.encode()).hexdigest()
 
 
+async def departure_preference(
+    db: AsyncSession, user_id: uuid.UUID, *, lock: bool = False
+) -> TravelNotificationPreference | None:
+    query = select(TravelNotificationPreference).where(
+        TravelNotificationPreference.user_id == user_id,
+        TravelNotificationPreference.channel == "telegram",
+    )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return await db.scalar(query)
+
+
+async def destination_digest(
+    db: AsyncSession, trip: Trip, day: TripDay | None, *, departure: bool = False
+) -> str:
+    # Store only the digest, never coordinates or notes in the schedule metadata.
+    query = select(TripDayPoi).where(
+        TripDayPoi.trip_id == trip.trip_id, TripDayPoi.deleted_at.is_(None)
+    )
+    # The next visit only remains the first destination while earlier days stay empty.
+    dates = []
+    if departure and (day is None or day.day_index != 1):
+        dates = [
+            tuple(row)
+            for row in await db.execute(
+                select(TripDay.day_index, TripDay.date, TripDay.version)
+                .where(TripDay.trip_id == trip.trip_id)
+                .order_by(TripDay.day_index)
+            )
+        ]
+    elif day is not None:
+        query = query.where(TripDayPoi.day_index == day.day_index)
+    pois = await db.scalars(
+        query.order_by(TripDayPoi.attachment_id).execution_options(populate_existing=True)
+    )
+    identity = [
+        (
+            p.attachment_id,
+            p.day_index,
+            p.version,
+            p.sort_order,
+            p.feature_id,
+            p.feature_uuid,
+            p.feature_snapshot,
+            p.planned_arrival_at,
+            p.planned_departure_at,
+        )
+        for p in pois
+    ]
+    return _content_digest(
+        json.dumps(
+            [
+                trip.start_date,
+                trip.end_date,
+                (day.day_index, day.version, day.date) if day else None,
+                dates,
+                identity,
+            ],
+            sort_keys=True,
+            default=str,
+        )
+    )
+
+
+async def place_context(
+    db: AsyncSession, trip: Trip, day: TripDay, client: KorTravelWeatherDetailClient | None
+) -> str:
+    target = effective_date(trip, day)
+    if target is None:
+        return "날씨: 여행 날짜를 정해 주세요."
+    brief = await build_place_weather_brief(db, trip=trip, day_index=day.day_index, client=client)
+    return weather_message(
+        trip_id=trip.trip_id,
+        day_index=day.day_index,
+        target=target,
+        forecast=render_place_weather(brief, limit=3)
+        or "일정에 등록된 장소의 날씨를 확인할 수 없어요.",
+    )
+
+
+async def _manual_weather(
+    db: AsyncSession, trip_id: uuid.UUID, user_id: uuid.UUID, day_index: int | None
+) -> tuple[str, str] | None:
+    if day_index is None:
+        return None
+    trip = await db.get(Trip, trip_id)
+    if trip is None or trip.deleted_at is not None or trip.owner_user_id != user_id:
+        return None
+    day = await db.get(TripDay, (trip_id, day_index))
+    if day is None:
+        return None
+    digest = await destination_digest(db, trip, day)
+    client = create_kor_travel_weather_detail_client(settings)
+    try:
+        return digest, await place_context(db, trip, day, client)
+    finally:
+        if client is not None:
+            await client.aclose()
+
+
+async def _manual_suffix(
+    db: AsyncSession, trip: Trip, index: int | None, prepared: tuple[str, str] | None
+) -> str:
+    if index is None:
+        return ""
+    day = await db.get(TripDay, (trip.trip_id, index), populate_existing=True)
+    if day is None or prepared is None or prepared[0] != await destination_digest(db, trip, day):
+        raise TelegramContentChangedError()
+    return "\n\n" + prepared[1]
+
+
 async def preview_itinerary(
     db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID, day_index: int | None
 ) -> TelegramItineraryPreview:
+    prepared = await _manual_weather(db, trip_id, user_id, day_index)
     trip = await owned_trip_locked(db, trip_id, user_id)
     message, indexes = await _itinerary_content(db, trip, day_index)
+    message += await _manual_suffix(db, trip, day_index, prepared)
     if len(split_message(message)) > 256:
         raise TelegramMessageTooLarge("일정이 너무 깁니다. 특정 일자를 선택해 보내세요.")
     return TelegramItineraryPreview(
@@ -324,7 +445,6 @@ class TelegramContentChangedError(TripValidationError):
 async def manual_send(
     db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID, body: TelegramSendRequest
 ) -> TelegramNotification:
-    trip = await owned_trip_locked(db, trip_id, user_id)
     # 구형 요청의 지문을 유지하고 새 요청은 확인한 수신자 집합까지 같을 때만 재사용한다.
     identity = f"{trip_id}:{body.scope}:{body.day_index}"
     expected = body.expected_target_ids
@@ -334,12 +454,15 @@ async def manual_send(
         identity += ":content:" + body.expected_content_digest
     fingerprint = hashlib.sha256(identity.encode()).hexdigest()
     # 재시도에서 최초 스냅샷을 보존하며 연결이 없어져도 같은 응답을 제공한다.
-    existing = await db.scalar(
-        select(TelegramNotification).where(
-            TelegramNotification.user_id == user_id,
-            TelegramNotification.occurrence_key == f"manual:{body.request_id}",
-        )
+    existing_query = select(TelegramNotification).where(
+        TelegramNotification.user_id == user_id,
+        TelegramNotification.occurrence_key == f"manual:{body.request_id}",
     )
+    prepared = None
+    if body.day_index is not None and await db.scalar(existing_query) is None:
+        prepared = await _manual_weather(db, trip_id, user_id, body.day_index)
+    trip = await owned_trip_locked(db, trip_id, user_id)
+    existing = await db.scalar(existing_query)
     if existing is not None:
         if existing.request_fingerprint != fingerprint:
             raise TripValidationError("같은 요청 ID를 다른 알림에 사용할 수 없습니다.")
@@ -371,6 +494,7 @@ async def manual_send(
     # 검증 이후 다시 조회하면 그 사이에 바뀐 메모가 섞일 수 있어 비교한 본문만 큐에 넣는다.
     try:
         message = await itinerary(db, trip, body.day_index)
+        message += await _manual_suffix(db, trip, body.day_index, prepared)
     except TripNotFoundError as exc:
         if body.expected_content_digest is not None:
             raise TelegramContentChangedError() from exc
@@ -430,7 +554,7 @@ async def notification_response(
 async def _guard(
     db: AsyncSession, row: TelegramNotification, delivery: TelegramDelivery, *, now: datetime
 ) -> tuple[TelegramTarget | None, str | None]:
-    if row.category in {"daily_brief", "weekly_summary"}:
+    if row.category in {"daily_brief", "weekly_summary", "departure_brief"}:
         if row.expires_at is None or now >= row.expires_at:
             return None, "schedule_expired"
         if row.schedule_snapshot.get("reference_date") != now.astimezone(KST).date().isoformat():
@@ -457,6 +581,19 @@ async def _guard(
             return None, "destination_changed"
         if row.category == "weekly_summary" and pref.weekly_target_id != delivery.target_id:
             return None, "destination_changed"
+    lead = row.schedule_snapshot.get("departure_days_before")
+    if row.category == "departure_brief" or lead is not None:
+        departure = await departure_preference(db, row.user_id, lock=True)
+        if (
+            len(row.trip_ids) != 1
+            or delivery.link_generation is None
+            or type(lead) is not int
+            or lead not in (7, 2, 1)
+            or departure is None
+            or lead not in departure.departure_days
+            or str(departure.version) != row.schedule_snapshot.get("departure_version")
+        ):
+            return None, "departure_consent_changed"
     for trip_id in sorted(row.trip_ids):
         trip = await db.scalar(
             select(Trip)
@@ -490,7 +627,7 @@ async def _guard(
                 or (observation.ambiguous and not observation.cancelled)
             ):
                 return None, "weather_observation_changed"
-        if row.category in {"daily_brief", "weekly_summary"}:
+        if row.category in {"daily_brief", "weekly_summary", "departure_brief"}:
             expected = row.schedule_snapshot["trips"][trip_id]
             if not isinstance(expected, dict) or (
                 expected.get("start_date")
@@ -499,7 +636,13 @@ async def _guard(
                 != (trip.end_date.isoformat() if trip.end_date else None)
             ):
                 return None, "schedule_changed"
-            if row.category == "daily_brief":
+            if lead is not None and (
+                trip.status == "archived"
+                or trip.start_date != now.astimezone(KST).date() + timedelta(days=lead)
+            ):
+                return None, "schedule_changed"
+            day = None
+            if row.category == "daily_brief" or "day_index" in expected:
                 index = expected.get("day_index")
                 if type(index) is not int:
                     return None, "schedule_changed"
@@ -511,6 +654,11 @@ async def _guard(
                     current_date.isoformat() if current_date else None
                 ):
                     return None, "schedule_changed"
+            digest = row.schedule_snapshot.get("destination_digest")
+            if (lead is not None or digest is not None) and digest != await destination_digest(
+                db, trip, day, departure=lead is not None
+            ):
+                return None, "schedule_changed"
     # Trip→User 순서의 NO KEY UPDATE로 계정 철회 commit과 전송을 직렬화한다.
     # 초반 읽기 뒤 다른 잠금을 기다렸을 수 있으므로 반드시 최신 값을 다시 채운다.
     user = await db.scalar(
@@ -553,6 +701,7 @@ async def _guard(
 CLAIM_LEASE_SECONDS = 60
 
 _REJECTIONS = {
+    "departure_consent_changed": "출발 전 알림 설정이 변경되어 전송하지 않았습니다.",
     "account_inactive": "계정이 비활성화되어 알림을 보내지 않았습니다.",
     "schedule_expired": "알림 유효 시간이 지나 전송하지 않았습니다.",
     "weather_observation_changed": "공식 발표의 취소·상충 관측이 확인되어 이전 알림을 전송하지 않았습니다.",

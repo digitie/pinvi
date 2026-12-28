@@ -1,3 +1,4 @@
+import { PushLifecycle } from '../components/PushLifecycle';
 import { loadDisplayPreferences } from '../lib/useMapStyle';
 import { usePalette } from '../lib/theme';
 import { tokens } from '@kor-travel/tokens';
@@ -69,6 +70,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
+          <PushLifecycle />
           <StatusBar style={palette.dark ? 'light' : 'dark'} />
           <Stack
             screenOptions={{

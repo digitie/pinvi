@@ -75,6 +75,7 @@ const emptyWeather = (path: string): unknown => ({
 
 const server = vi.hoisted(() => ({
   paths: [] as string[],
+  detailEnabled: false,
   transportEnabled: true,
   menuLayer: null as 'rest_area' | 'fuel_station' | null,
   // 장소별 현재 날씨 — 기본은 빈 카드(날씨 모름).
@@ -163,7 +164,7 @@ const TRIP_VIEW = {
 vi.mock('../lib/api', () => ({
   api: {
     trips: {
-      get: async () => TRIP_VIEW,
+      get: async () => ({ ...TRIP_VIEW, weather_detail_available: server.detailEnabled }),
       listComments: async () => [],
       createShareToken: vi.fn(),
       revokeShareToken: vi.fn(),
@@ -206,6 +207,7 @@ vi.mock('../lib/api', () => ({
           ],
         };
       }
+      if (path.endsWith('/weather/detail')) return rainyPoiCard();
       if (path.endsWith('/ai-info'))
         return { status: 'empty', data: null, refreshable: [], refreshing: false };
       if (path.endsWith('/place-details/kakao-phone')) {
@@ -406,6 +408,7 @@ beforeEach(() => {
   server.transportEnabled = true;
   server.menuLayer = null;
   server.weather = null;
+  server.detailEnabled = false;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
   server.nightHours = false;
@@ -738,12 +741,13 @@ describe('모바일 여행 상세 지도', () => {
     expect(nearRequests()).toEqual([]);
   });
 
-  it('지도 마커를 누르면 읽기 전용 장소 시트가 열리고, 요약만 보이며 항목은 접혀 있다', async () => {
+  it('지도 마커를 누르면 읽기 전용 장소 시트가 열리고, 영업 정보는 접히고 일차와 방문 순서가 보인다', async () => {
     await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
     expect(screen.queryByTestId('trip-map-preview')).toBeNull();
     expect(within(sheet).getByTestId('place-sheet-title').textContent).toBe('경포대');
+    expect(within(sheet).getByTestId('place-sheet-subtitle').textContent).toContain('1일차 1번째');
     expect(server.paths).toContain('/trips/trip-1/pois/poi-a/ai-info');
     expect(within(sheet).queryByTestId('place-sheet-hours')).toBeNull();
     expect(within(sheet).queryByTestId('place-sheet-memo')).toBeNull();
@@ -768,7 +772,7 @@ describe('모바일 여행 상세 지도', () => {
     // 휴장이 아닌 장소에는 배지가 없다.
     fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
     const other = await screen.findByTestId('place-sheet');
-    await within(other).findByTestId('place-sheet-about-toggle');
+    await within(other).findByTestId('place-sheet-about');
     expect(within(other).queryByTestId('place-sheet-closed')).toBeNull();
   });
 
@@ -787,7 +791,7 @@ describe('모바일 여행 상세 지도', () => {
     await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
     const other = await screen.findByTestId('place-sheet');
-    await within(other).findByTestId('place-sheet-about-toggle');
+    await within(other).findByTestId('place-sheet-about');
     expect(within(other).queryByTestId('place-sheet-unconfirmed')).toBeNull();
   });
 
@@ -860,7 +864,7 @@ describe('모바일 여행 상세 지도', () => {
     server.transportEnabled = false;
     await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
-    await screen.findByTestId('place-sheet-about-toggle');
+    await screen.findByTestId('place-sheet-about');
     expect(server.paths.some((p) => p.startsWith('/transport/rest-areas/'))).toBe(false);
     expect(screen.queryByText('AI 추천 메뉴')).toBeNull();
   });
@@ -915,37 +919,52 @@ describe('모바일 여행 상세 지도', () => {
     expect(image.style.width).toBe('100%');
     expect(Number.parseFloat(image.style.aspectRatio)).toBeCloseTo(4 / 3);
     expect(sheet.getByTestId('place-sheet-introduction-license').textContent).toContain('제3유형');
-    expect(sheet.queryByTestId('place-sheet-introduction-overview')).toBeNull();
-    const toggle = sheet.getByTestId('place-sheet-about-toggle');
-    fireEvent.click(toggle);
-    expect(sheet.getAllByTestId('place-sheet-introduction-image')).toHaveLength(1);
     expect(sheet.getByTestId('place-sheet-introduction-overview')).toBeTruthy();
-    fireEvent.click(sheet.getByTestId('place-sheet-memo-toggle'));
-    expect(sheet.queryByTestId('place-sheet-introduction-image')).toBeNull();
-    fireEvent.click(sheet.getByTestId('place-sheet-memo-toggle'));
+    fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+    expect(sheet.getByTestId('place-sheet-hours')).toBeTruthy();
+    expect(sheet.getAllByTestId('place-sheet-introduction-image')).toHaveLength(1);
+    fireEvent.click(sheet.getByRole('button', { name: '길찾기' }));
+    expect(sheet.getByTestId('place-sheet-map-naver')).toBeTruthy();
+    expect(sheet.getByTestId('place-sheet-hours')).toBeTruthy();
     expect(sheet.getByTestId('place-sheet-introduction-image')).toBeTruthy();
   });
 
-  it('TourAPI 소개가 있는 장소는 고정 항목 뒤(지도 앱 앞)에 소개 항목이 생기고 원본 비율 이미지·출처를 보인다', async () => {
+  it('상세가 켜진 여행에서 날씨 단추로 이동하면 현재 날씨 아이콘과 출처를 보이고 다시 읽을 수 있다', async () => {
+    server.detailEnabled = true;
+    await renderMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    await sheet.findByTestId('place-sheet-about');
+    const requests = () => server.paths.filter((path) => path.endsWith('/weather/detail'));
+    expect(requests()).toHaveLength(0);
+    fireEvent.click(sheet.getByRole('button', { name: '날씨 예보' }));
+    const current = await sheet.findByTestId('place-sheet-current');
+    expect(current.querySelector('[data-lucide="CloudRain"]')).toBeTruthy();
+    expect(current.textContent).toContain('12°');
+    expect(sheet.getByTestId('place-sheet-forecast').textContent).toContain('기상청');
+    expect(requests()).toEqual(['/trips/trip-1/pois/poi-a/weather/detail']);
+    fireEvent.click(sheet.getByRole('button', { name: '날씨 새로고침' }));
+    await waitFor(() => expect(requests()).toHaveLength(2));
+  });
+
+  it('영업 정보, 소개, 이용 안내, 예보 순으로 펼쳐서 보여 준다', async () => {
     await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
-    const toggle = await within(sheet).findByTestId('place-sheet-about-toggle');
-    expect(toggle.textContent).toBe('소개');
-    // 늦게 생겨도 앞 항목 버튼은 밀리지 않는다 — 고정 항목 뒤(지도 앱 앞).
-    const order = within(sheet)
-      .getAllByTestId(/^place-sheet-[a-z]+-toggle$/)
-      .map((node) => node.getAttribute('data-testid'));
-    expect(order).toEqual([
+    await within(sheet).findByTestId('place-sheet-about');
+    expect(
+      within(sheet)
+        .getAllByTestId(/^place-sheet-(hours-toggle|about|guide|forecast)$/)
+        .map((node) => node.getAttribute('data-testid')),
+    ).toEqual([
       'place-sheet-hours-toggle',
-      'place-sheet-memo-toggle',
-      'place-sheet-links-toggle',
-      'place-sheet-about-toggle',
-      'place-sheet-guide-toggle',
-      'place-sheet-maps-toggle',
-      'place-sheet-forecast-toggle',
+      'place-sheet-about',
+      'place-sheet-guide',
+      'place-sheet-forecast',
     ]);
-    fireEvent.click(toggle);
+    fireEvent.click(within(sheet).getByRole('button', { name: '날씨 예보' }));
+    expect(within(sheet).getByRole('button', { name: '장소 정보 접기' })).toBeTruthy();
+    expect(server.paths.some((path) => path.endsWith('/weather/detail'))).toBe(false);
     const intro = await within(sheet).findByTestId('place-sheet-introduction');
     expect(within(intro).getByTestId('place-sheet-introduction-overview').textContent).toContain(
       '누각',
@@ -965,9 +984,7 @@ describe('모바일 여행 상세 지도', () => {
     await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
-    const toggle = await within(sheet).findByTestId('place-sheet-guide-toggle');
-    expect(toggle.textContent).toBe('이용 안내');
-    fireEvent.click(toggle);
+    expect(await within(sheet).findByText('이용 안내')).toBeTruthy();
     const guide = await within(sheet).findByTestId('place-sheet-visit-guide');
     expect(within(guide).getByTestId('place-sheet-visit-guide-fees').textContent).toContain(
       '성인 2,000원 · 어린이 무료',
@@ -997,8 +1014,8 @@ describe('모바일 여행 상세 지도', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(within(sheet).getByTestId('place-sheet-hours-toggle')).toBeTruthy();
-    expect(within(sheet).queryByTestId('place-sheet-about-toggle')).toBeNull();
-    expect(within(sheet).queryByTestId('place-sheet-guide-toggle')).toBeNull();
+    expect(within(sheet).queryByTestId('place-sheet-about')).toBeNull();
+    expect(within(sheet).queryByTestId('place-sheet-guide')).toBeNull();
   });
 
   it('메모·지도 앱 항목, 보기 전용 동행에게는 편집 연결이 없다', async () => {
@@ -1015,14 +1032,13 @@ describe('모바일 여행 상세 지도', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
     const sheet = await screen.findByTestId('place-sheet');
     expect(within(sheet).queryByRole('button', { name: '장소 편집' })).toBeNull();
-    fireEvent.click(within(sheet).getByTestId('place-sheet-memo-toggle'));
-    expect(within(sheet).getByTestId('place-sheet-memo').textContent).toContain('메모가 없습니다');
-    fireEvent.click(within(sheet).getByTestId('place-sheet-maps-toggle'));
+    expect(within(sheet).queryByTestId('place-sheet-memo')).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: '길찾기' }));
     expect(within(sheet).getByTestId('place-sheet-map-naver')).toBeTruthy();
     expect(within(sheet).getByTestId('place-sheet-map-kakao')).toBeTruthy();
     expect(within(sheet).getByTestId('place-sheet-map-google')).toBeTruthy();
-    // 메모를 펼치면 다른 항목은 접힌다(한 번에 하나).
-    expect(within(sheet).queryByTestId('place-sheet-memo')).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: '길찾기' }));
+    expect(within(sheet).queryByTestId('place-sheet-map-naver')).toBeNull();
   });
 });
 
@@ -1032,11 +1048,6 @@ describe('모바일 여행 상세 지도', () => {
  * SecureStore가 없어 로그인 뒤 화면에 닿지 못한다). 장소 시트의 위키백과 흐름은 여기서 고정한다.
  */
 describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
-  const sheetToggles = (sheet: HTMLElement) =>
-    within(sheet)
-      .getAllByTestId(/^place-sheet-[a-z]+-toggle$/)
-      .map((node) => node.getAttribute('data-testid'));
-
   it('원천 소개문이 있으면 소개 뒤 별도 "위키백과" 항목 — 제목 header, 긴 글 접기/펼치기, 출처는 보여 준 판', async () => {
     const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     server.supplements = (path) =>
@@ -1044,30 +1055,23 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
     await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
-    const toggle = await within(sheet).findByTestId('place-sheet-wikipedia-toggle');
-    expect(toggle.textContent).toBe('위키백과');
-    expect(sheetToggles(sheet)).toEqual([
-      'place-sheet-hours-toggle',
-      'place-sheet-memo-toggle',
-      'place-sheet-links-toggle',
-      'place-sheet-about-toggle',
-      'place-sheet-wikipedia-toggle',
-      'place-sheet-guide-toggle',
-      'place-sheet-maps-toggle',
-      'place-sheet-forecast-toggle',
-    ]);
-
-    // 소개 항목은 원천 소개 그대로 — 위키백과가 섞이지 않는다.
-    fireEvent.click(within(sheet).getByTestId('place-sheet-about-toggle'));
-    expect(
-      (await within(sheet).findByTestId('place-sheet-introduction-overview')).textContent,
-    ).toContain('누각');
-    expect(within(sheet).queryByTestId('place-sheet-wiki')).toBeNull();
-
-    // 위키백과 항목을 펼친다(소개는 접힌다 — 한 번에 하나).
-    fireEvent.click(toggle);
     const block = await within(sheet).findByTestId('place-sheet-wiki');
-    expect(within(sheet).queryByTestId('place-sheet-introduction')).toBeNull();
+    const intro = within(sheet).getByTestId('place-sheet-introduction');
+    expect(within(intro).getByTestId('place-sheet-introduction-overview').textContent).toContain(
+      '누각',
+    );
+    expect(intro.contains(block)).toBe(false);
+    expect(within(sheet).getByTestId('place-sheet-wikipedia').contains(block)).toBe(true);
+    expect(
+      within(sheet)
+        .getAllByTestId(/^place-sheet-(about|guide|wikipedia|forecast)$/)
+        .map((node) => node.getAttribute('data-testid')),
+    ).toEqual([
+      'place-sheet-about',
+      'place-sheet-guide',
+      'place-sheet-wikipedia',
+      'place-sheet-forecast',
+    ]);
     expect(within(block).getByRole('heading', { name: '위키백과 · 도입부 발췌' })).toBeTruthy();
     expect(within(block).getByTestId('place-sheet-wiki-text').textContent).toBe(WIKI_LONG);
 
@@ -1096,9 +1100,6 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
     expect(openURL).toHaveBeenLastCalledWith(WIKI_ARTICLE);
     expect(block.textContent).not.toContain('공공누리');
 
-    // 항목 버튼을 다시 누르면 닫힌다.
-    fireEvent.click(toggle);
-    expect(within(sheet).queryByTestId('place-sheet-wiki')).toBeNull();
     openURL.mockRestore();
   });
 
@@ -1107,9 +1108,8 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
     await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
     const sheet = await screen.findByTestId('place-sheet');
-    const about = await within(sheet).findByTestId('place-sheet-about-toggle');
-    expect(within(sheet).queryByTestId('place-sheet-wikipedia-toggle')).toBeNull();
-    fireEvent.click(about);
+    await within(sheet).findByTestId('place-sheet-about');
+    expect(within(sheet).queryByTestId('place-sheet-wikipedia')).toBeNull();
     const block = await within(sheet).findByTestId('place-sheet-wiki');
     expect(within(sheet).getByTestId('place-sheet-about').contains(block)).toBe(true);
     expect(within(block).getByRole('heading', { name: '위키백과 · 도입부 발췌' })).toBeTruthy();
@@ -1127,9 +1127,8 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
       const sheet = await screen.findByTestId('place-sheet');
       // 원천 소개 항목이 생길 때까지(= detail-card 응답 처리 뒤) 기다린 뒤 확인한다.
-      await within(sheet).findByTestId('place-sheet-about-toggle');
-      expect(within(sheet).queryByTestId('place-sheet-wikipedia-toggle')).toBeNull();
-      fireEvent.click(within(sheet).getByTestId('place-sheet-about-toggle'));
+      await within(sheet).findByTestId('place-sheet-about');
+      expect(within(sheet).queryByTestId('place-sheet-wikipedia')).toBeNull();
       await within(sheet).findByTestId('place-sheet-introduction');
       expect(within(sheet).queryByTestId('place-sheet-wiki')).toBeNull();
       expect(sheet.textContent).not.toContain('위키백과');

@@ -157,6 +157,7 @@ async def test_manual_preview_rechecks_exact_message(
     assert "일자 메모: 일자 메모 확인" in selected["message"]
     assert "광안리 · 도착 10:30 / 출발 11:45" in selected["message"]
     assert "메모: 개인 메모 확인" in selected["message"]
+    assert f"/trips/{trip_id}/weather/1?date=2026-11-05" in selected["message"]
     body = {
         "scope": "day",
         "day_index": 1,
@@ -478,7 +479,9 @@ async def test_owner_only_and_preferences_validation(
     assert good.json()["data"]["send_time"] == "07:30"
 
 
-async def test_0123_downgrade_preserves_boundary_audit(session_factory: Any) -> None:
+async def test_0123_downgrade_preserves_boundary_audit(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from alembic.config import Config
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -488,6 +491,11 @@ async def test_0123_downgrade_preserves_boundary_audit(session_factory: Any) -> 
 
     from tests.integration import test_cache_target_causal_canary as canary
 
+    # Exercise the 0123 downgrade with an audit produced by that revision.
+    async def schema_0123(_db: Any) -> str:
+        return "20261228_0123"
+
+    monkeypatch.setattr("app.services.cache_target_final_boundary._schema_revision", schema_0123)
     await canary.test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence(
         session_factory
     )
@@ -833,18 +841,23 @@ async def test_scheduled_delivery_rechecks_dates_and_kst_validity(
         )
 
 
+@pytest.mark.parametrize("departure_eve", [False, True])
 async def test_cached_daily_weather_works_with_one_database_connection(
+    departure_eve: bool,
     client: Any,
     verified_user: Any,
     auth_cookies: Any,
     session_factory: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from unittest.mock import Mock
+
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.config import settings
     from app.db import session as db_session
     from app.models.poi import TripDayPoi
+    from app.models.travel_notification import TravelNotificationPreference
     from app.models.weather_location_link import WeatherLocationLink
     from app.services.telegram_planner import plan_due
 
@@ -856,7 +869,14 @@ async def test_cached_daily_weather_works_with_one_database_connection(
             cookies=cookies,
         )
     ).status_code == 200
+    now = datetime(2026, 11, 5, 0, tzinfo=UTC) - timedelta(days=int(departure_eve))
     async with session_factory() as db:
+        if departure_eve:
+            db.add(
+                TravelNotificationPreference(
+                    user_id=uuid.UUID(verified_user[0]), channel="telegram", departure_days=[1]
+                )
+            )
         db.add(
             TripDayPoi(
                 trip_id=uuid.UUID(trip_id),
@@ -904,13 +924,21 @@ async def test_cached_daily_weather_works_with_one_database_connection(
             forecasts={
                 "short": fx.forecast_section(
                     "short",
-                    groups=[fx.forecast_group({"TMP": [18.0]}, target_at=["2026-11-05T01:00:00Z"])],
+                    groups=[
+                        fx.forecast_group(
+                            {"TMP": [18.0], "SKY": [1.0]}, target_at=["2026-11-05T01:00:00Z"]
+                        )
+                    ],
                 )
             },
         )
         return httpx.Response(200, json=fx.batch_body([bundle]))
 
     weather, seen = _detail_client(handle)
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = lambda tz: now.astimezone(tz)
+    monkeypatch.setattr(fx, "datetime", clock)
+    monkeypatch.setattr("app.services.place_weather_brief.datetime", clock)
     engine = create_async_engine(
         settings.pinvi_database_url, pool_size=1, max_overflow=0, pool_timeout=0.2
     )
@@ -918,12 +946,21 @@ async def test_cached_daily_weather_works_with_one_database_connection(
         db_session, "async_session_factory", async_sessionmaker(engine, expire_on_commit=False)
     )
     try:
-        result = await plan_due(now=datetime(2026, 11, 5, 0, tzinfo=UTC), detail_client=weather)
-        assert result["enqueued"] == 2
+        result = await plan_due(now=now, detail_client=weather)
+        assert result["enqueued"] == (1 if departure_eve else 2)
         async with session_factory() as db:
-            messages = list((await db.scalars(select(TelegramNotification.chunks))).all())
+            rows = list(await db.scalars(select(TelegramNotification)))
         assert len(seen) == 2
-        assert any("기온" in "".join(chunks) and "18" in "".join(chunks) for chunks in messages)
+        suffix = "eve" if departure_eve else "today"
+        key = f"daily:{trip_id}:2026-11-05:{suffix}"
+        [row] = [r for r in rows if r.occurrence_key == key]
+        message = "".join(row.chunks)
+        assert "소유 날씨 장소 · 오전 ☀️ 10:00 맑음 18°C" in message
+        assert f"/trips/{trip_id}/weather/1?date=2026-11-05" in message
+        if departure_eve:
+            assert len(rows) == 1
+            assert "D-1" in message
+            assert row.schedule_snapshot["departure_key"] == f"departure:{trip_id}:2026-11-05:D1"
     finally:
         await engine.dispose()
 

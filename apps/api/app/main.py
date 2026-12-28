@@ -67,6 +67,7 @@ from app.services.m05_activation_anchor import verify_m05_activation_database_an
 from app.services.ops_console_bridge import ops_dagster_lifespan
 from app.services.ops_console_live import ops_live_lifespan
 from app.services.poi_research import poi_research_lifespan
+from app.services.push_outbox import push_lifespan
 from app.services.retention_scheduler import retention_schedule_worker_lifespan
 from app.services.telegram_outbox import telegram_outbox_worker_lifespan
 
@@ -77,6 +78,7 @@ async def _background_workers(app: FastAPI) -> AsyncIterator[None]:
         email_outbox_worker_lifespan(app),
         location_audit_outbox_worker_lifespan(app),
         telegram_outbox_worker_lifespan(app),
+        push_lifespan(app),
         poi_research_lifespan(app),
         # 90일 넘게 유가 자료에 없는 주유소 목록(6시간마다).
         fuel_unobserved_lifespan(app),

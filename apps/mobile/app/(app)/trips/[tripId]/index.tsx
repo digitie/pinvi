@@ -1,3 +1,5 @@
+import { TripPush } from '../../../../components/TripPush';
+import { Link } from 'expo-router';
 import {
   Download,
   PencilLine,
@@ -70,7 +72,8 @@ function findSheetPlace(days: TripView['days'] | undefined, id: string | null) {
   if (id && days)
     for (const day of days) {
       const poi = day.pois.find((item) => item.poi_id === id);
-      if (poi) return { poi, date: day.effective_date ?? day.date ?? null };
+      if (poi)
+        return { poi, dayIndex: day.day_index, date: day.effective_date ?? day.date ?? null };
     }
   return null;
 }
@@ -116,6 +119,22 @@ function TripDetail({ tripId }: { tripId: string }) {
   }
 
   return <TripContent tripId={tripId} view={tripQuery.data} />;
+}
+
+function mapPoiTarget(
+  view: TripView,
+  editable: boolean,
+  userId: string | null | undefined,
+  initialDay?: number,
+) {
+  if (!editable || !userId || !view.days.length) return undefined;
+  return {
+    userId,
+    tripId: view.trip.trip_id,
+    days: view.days,
+    initialDay,
+    tripTitle: view.trip.title,
+  };
 }
 
 function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
@@ -172,6 +191,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         {mapOpen && (
           <View className="absolute inset-0">
             <TripMapPanel
+              poiTarget={mapPoiTarget(view, editable, memberId, chosen?.day_index)}
               savedFeatures={savedFeatures}
               ordinals={ordinals}
               points={points}
@@ -320,6 +340,13 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               : null
           }
           canEdit={editable}
+          onShowInPlan={() => {
+            setSheetPoiId(null);
+            setMapOpen(false);
+            selectTab('일정');
+            setDayIndex(sheet.dayIndex);
+            requestAnimationFrame(() => linking.selectFromMap(sheet.poi.poi_id));
+          }}
           onClose={() => setSheetPoiId(null)}
         />
       ) : null}
@@ -473,6 +500,14 @@ function Itinerary({
                 <View className="gap-2 pb-2">
                   <TripDayHeader day={day} />
                   <TripDayWeatherSummary tripId={tripId} day={day} canEdit={editable} />
+                  {date && (
+                    <Link
+                      className="text-primary py-3"
+                      href={`/trips/${tripId}/weather/${day.day_index}?date=${date}`}
+                    >
+                      장소별 날씨 보기
+                    </Link>
+                  )}
                   {editable && (
                     <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
                   )}
@@ -588,6 +623,7 @@ function TripCollaboration({
       {owner && seenShare && (
         <View style={{ display: active === '공유' ? 'flex' : 'none' }} className="gap-3">
           <OwnerSharing key={memberId} section="share" tripId={tripId} view={view} />
+          {memberId && <TripPush key={memberId + tripId} tripId={tripId} days={view.days} />}
           {memberId && <TelegramTripTargets tripId={tripId} userId={memberId} />}
         </View>
       )}

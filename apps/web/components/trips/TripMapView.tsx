@@ -1415,7 +1415,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         <MyLocationControl
           state={myLocation}
           hidden={!showMyLocation}
-          className="absolute bottom-14 left-[var(--trip-map-inset,12px)] z-10"
+          className="absolute bottom-2 left-[var(--trip-map-inset,12px)] z-10"
         />
         <TripMapViewView0Part3 viewModel={viewModel} />
         <div className="sr-only" aria-hidden="true" data-testid="trip-map-feature-legend">

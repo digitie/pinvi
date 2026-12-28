@@ -84,7 +84,7 @@ function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: stri
   );
 }
 
-function TripPicker({ userId, choose }: { userId: string; choose: (id: string) => void }) {
+export function TripPicker({ userId, choose }: { userId: string; choose: (id: string) => void }) {
   const trips = useInfiniteQuery({
     queryKey: [...queryKeys.trips.list({ bucket: 'all' }), userId, 'all', ''],
     initialPageParam: undefined as string | undefined,

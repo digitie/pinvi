@@ -62,7 +62,7 @@ export function TripMapButtons({
         disabled={busy}
         accessibilityState={{ busy, disabled: busy }}
         onPress={locate}
-        className="absolute bottom-10 left-3 size-11 items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
+        className="absolute bottom-[26px] left-3 size-11 items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
       >
         {busy ? <ActivityIndicator color={ink} /> : <LocateFixed size={21} color={ink} />}
       </Pressable>

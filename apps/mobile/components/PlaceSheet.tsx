@@ -2,12 +2,32 @@ import { usePalette } from '../lib/theme';
 import { useReducedMotion } from 'react-native-reanimated';
 import { featureCategory } from '@pinvi/hooks/mobility';
 import { PlaceSheetFrame } from './PlaceSheetFrame';
-import { Route, PencilLine } from 'lucide-react-native';
+import {
+  Bookmark,
+  PencilLine,
+  X,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Link2,
+  NotebookPen,
+  MapPin,
+  Phone,
+  CloudSun,
+} from 'lucide-react-native';
 import { AiPlaceInfo } from './AiPlaceInfo';
-import { Forecast, MapLinkButton } from './PlaceExtras';
+import { PlaceSheetWeather } from './PlaceSheetWeather';
 import { PlaceTransport } from './TransportInsights';
 import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
@@ -17,7 +37,8 @@ import {
   type IntroductionLayout,
   omitShownHours,
   visitGuideHasContent,
-  buildMapLinks,
+  stationLines,
+  ferryPortKey,
   featureResolutionNotice,
   hasAnyPlaceDetail,
   placeDetailsRefreshErrorMessage,
@@ -27,29 +48,30 @@ import {
   type CardHours,
   remainingPlaceDetails,
   todayHoursLine,
-  type MapLink,
 } from '@pinvi/domain';
 import type {
   FeatureWeatherCard,
   PoiPlaceDetails,
   SourceIntroduction as SourceIntroductionData,
   TripViewPoi,
+  TripView,
 } from '@pinvi/schemas';
-import { useFeatureSourceInfo } from '../lib/featureIntroduction';
-import { MAP_APP_NAME } from '../lib/mapApps';
+import { type FeatureSourceInfo, useFeatureSourceInfo } from '../lib/featureIntroduction';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@pinvi/api-client';
+import { MapEvidence } from './MapPlaceFacts';
+import { MapActions } from './MapDetailSheet';
+import { PlaceSources } from './PlaceSources';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
 
 import { WeatherBadge } from './PoiWeatherBadge';
 import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
-import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
+import { SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
 import { VisitGuides } from './VisitGuide';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { Button, Muted } from './ui';
-
-type SectionKey =
-  'forecast' | 'about' | 'wikipedia' | 'guide' | 'hours' | 'memo' | 'links' | 'maps';
 
 export interface PlaceSheetProps {
   visitDate?: string | null;
@@ -58,77 +80,57 @@ export interface PlaceSheetProps {
   coord: { lon: number; lat: number } | null;
   /** 편집할 수 있는 사람이면 장소 편집 화면(`poi/[poiId]`)으로 가는 버튼을 보인다. */
   canEdit: boolean;
+  onShowInPlan: () => void;
   onClose: () => void;
 }
 
-/**
- * 읽기 전용 장소 정보 아래 시트 — 웹 `PlaceInfoPanel`(#754) 모바일 대응.
- *
- * 이름·날씨는 상단에 고정하고, 영업 정보(저장된 정보 + 저장된 전화가
- * 없을 때 카카오 전화 #758)·메모·링크·지도 앱 열기는 접힌 항목 버튼으로 둔다(한 번에 하나만 펼친다). 편집은
- * 기존 장소 편집 화면에서 한다.
- */
-export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: PlaceSheetProps) {
+export function PlaceSheet({
+  visitDate,
+  tripId,
+  poi,
+  coord,
+  canEdit,
+  onShowInPlan,
+  onClose,
+}: PlaceSheetProps) {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const name = poi.title ?? '장소';
-  const [openSection, setOpenSection] = useState<SectionKey | null>(null);
+  const { ink } = usePalette();
+  const view = useQueryClient().getQueryData<TripView>(queryKeys.trips.detail(tripId));
+  const [seen, setSeen] = useState(false);
+  const position = useRef({ y: Infinity, offset: 0, height: 0 });
+  // 스크롤 중에는 렌더링하지 않고 손을 떼거나 관성 이동이 끝날 때 노출 여부를 확인한다.
+  const checkVisibility = () => {
+    const { offset, height, y } = position.current;
+    if (!seen && offset + height > y) setSeen(true);
+  };
+  const onScrollSettled = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    position.current.offset = nativeEvent.contentOffset.y;
+    position.current.height = nativeEvent.layoutMeasurement.height;
+    checkVisibility();
+  };
   // 좌표를 모르는 장소는 날씨를 묻지 않는다(목록 배지와 같은 공유 캐시).
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
-  const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const info = useFeatureSourceInfo(poi.feature_id);
-  const { address, introduction, visitGuides, wikipedia, closure, hours, operationUnconfirmed } =
-    info;
+  const { hours } = info;
   const details = remainingPlaceDetails(query.data ?? null, hours);
-  const mapLinks = useMemo(
-    () => (coord ? buildMapLinks({ name, ...coord }, { appName: MAP_APP_NAME }) : []),
-    [coord, name],
-  );
-  // 출처 소개·이용 안내는 보여 줄 값이 있을 때만 항목으로 둔다(빈 항목 없음). 응답이 늦게 와도 앞 항목
-  // 버튼이 밀리지 않게 고정 항목 뒤(지도 앱 앞)에 붙는다. 깨진 이미지는 시트가 기억해 항목 존재와 내용이
-  // 같은 기준(`introductionHasContent`)을 쓴다 — 내용이 사라지면 항목과 펼침도 사라진다.
-  const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
-  // 위키백과(ADR-082): 원천 소개문이 없으면 소개 항목 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목.
-  const layout = introductionLayout(introduction, wikipedia, failedImageUrls);
-  const onImageError = (url: string) => setFailedImageUrls((prev) => new Set(prev).add(url));
-  const about = layout.about ? (
-    <AboutContent
-      introduction={introduction}
-      layout={layout}
-      failedImageUrls={failedImageUrls}
-      onImageError={onImageError}
-    />
-  ) : null;
-  const wikipediaSection = layout.wikipediaSeparate ? (
-    <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} />
-  ) : null;
-  // 영업 정보 항목이 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
-  const shownGuides = visitGuides
-    .map((guide) => ({ guide, omit: omitShownHours(details, guide.provider) }))
-    .filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
-  const guide = shownGuides.length ? <VisitGuides guides={shownGuides} /> : null;
-  const sectionKeys = sheetSectionKeys({
-    about: Boolean(about),
-    wikipedia: Boolean(wikipediaSection),
-    guide: Boolean(guide),
-    maps: mapLinks.length > 0,
-    forecast: Boolean(card),
-  });
-  const shownSection = openSection && sectionKeys.includes(openSection) ? openSection : null;
   const openEditor = () => {
     onClose();
     router.push(`/trips/${tripId}/poi/${poi.poi_id}`);
   };
 
-  const toggleSection = (next: SectionKey | null) => {
-    setOpenSection(next);
-    if (next) setExpanded(true);
-    scroll.current?.scrollTo({ y: 0, animated: false });
+  const station = stationLines(info.place);
+  const transport = station || info.airport || info.menuRef || ferryPortKey(info.place);
+  const jumpToForecast = () => {
+    setExpanded(true);
+    setSeen(true);
+    if (Number.isFinite(position.current.y))
+      scroll.current?.scrollTo?.({ y: position.current.y, animated: !reducedMotion });
   };
-  const phone = details?.phone ? telHref(details.phone) : null;
   return (
     <PlaceSheetFrame
       reducedMotion={reducedMotion}
@@ -137,59 +139,63 @@ export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: 
       onExpand={setExpanded}
       onClose={onClose}
       header={
-        <PlaceHeader
-          subtitle={featureCategory(info.place)}
+        <SheetHeader
           name={name}
-          card={card}
-          forecastOpen={shownSection === 'forecast'}
-          onForecast={() => toggleSection(shownSection === 'forecast' ? null : 'forecast')}
+          info={info}
+          expanded={expanded}
           onClose={onClose}
+          visit={visitLabel(view, poi.poi_id)}
+          phone={details?.phone}
+          notice={featureResolutionNotice(poi.feature_resolution_state)}
+          weather={weather}
+          onForecast={coord ? jumpToForecast : undefined}
         />
       }
     >
-      <ScrollView ref={scroll} showsVerticalScrollIndicator={false}>
-        <SheetSummary
+      <ScrollView
+        ref={scroll}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 12, paddingBottom: 12 }}
+        onLayout={(e) => {
+          position.current.height = e.nativeEvent.layout.height;
+          checkVisibility();
+        }}
+        onScrollEndDrag={onScrollSettled}
+        onMomentumScrollEnd={onScrollSettled}
+      >
+        <MapActions title={name} coord={coord} phone={station ? null : details?.phone} hideContact>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onShowInPlan}
+            className="min-h-11 flex-row items-center gap-1 rounded-sm border border-hairline px-3"
+          >
+            <Bookmark size={17} color={ink} fill={ink} />
+            <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
+          </Pressable>
+          {canEdit && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="장소 편집"
+              onPress={openEditor}
+              className="min-h-11 min-w-11 items-center justify-center rounded-sm border border-hairline"
+            >
+              <PencilLine size={16} color={ink} />
+            </Pressable>
+          )}
+        </MapActions>
+        {transport ? <PlaceTransport info={info} name={name} /> : null}
+        {info.detail ? <MapEvidence card={info.detail} /> : null}
+        <SheetFacts
+          info={info}
+          name={name}
           poi={poi}
-          card={card}
+          tripId={tripId}
           details={details}
-          hours={hours}
-          closure={closure}
-          operationUnconfirmed={operationUnconfirmed}
+          loading={query.isLoading}
+          refresh={refresh}
+          showSources={!transport}
+          onExpand={() => setExpanded(true)}
         />
-        <SavedSummary poi={poi} address={address} name={name} />
-        <PlaceShortcuts
-          hasMaps={mapLinks.length > 0}
-          mapsOpen={shownSection === 'maps'}
-          onMaps={() => toggleSection(shownSection === 'maps' ? null : 'maps')}
-          phone={phone}
-          openEditor={canEdit ? openEditor : undefined}
-        />
-        <SectionToggles keys={sectionKeys} open={shownSection} onToggle={toggleSection} />
-        {shownSection ? (
-          <View className="mt-2" testID={`place-sheet-${shownSection}`}>
-            <SectionContent
-              card={card}
-              section={shownSection}
-              tripId={tripId}
-              poi={poi}
-              details={details}
-              hours={hours}
-              detailsLoading={query.isLoading}
-              refresh={refresh}
-              mapLinks={mapLinks}
-              about={about}
-              wikipedia={wikipediaSection}
-              guide={guide}
-            />
-          </View>
-        ) : introduction ? (
-          <PlacePhotoPreview
-            introduction={introduction}
-            failedImageUrls={failedImageUrls}
-            onImageError={onImageError}
-          />
-        ) : null}
-        <PlaceTransport info={info} name={name} />
         <AiPlaceInfo
           canEdit={canEdit}
           key={tripId + ':' + poi.poi_id}
@@ -199,21 +205,45 @@ export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: 
           hasHours={Boolean(hours || query.data?.opening_hours.length)}
           hasWebsite={Boolean(query.data?.website)}
         />
+        <Introductions info={info} details={details} />
+        {coord && (
+          <View
+            testID="place-sheet-forecast"
+            onLayout={(e) => {
+              position.current.y = e.nativeEvent.layout.y;
+              checkVisibility();
+            }}
+            className="border-t border-hairline pt-3"
+          >
+            <PlaceSheetWeather
+              tripId={tripId}
+              poiId={poi.poi_id}
+              weather={weather}
+              detailEnabled={Boolean(seen && view?.weather_detail_available)}
+            />
+          </View>
+        )}
       </ScrollView>
     </PlaceSheetFrame>
   );
 }
 
-/** 항목 순서 — 고정 항목(영업 정보·메모·링크) 뒤에 값이 있는 항목만, 지도 앱이 마지막. */
-function sheetSectionKeys(has: {
-  about: boolean;
-  wikipedia: boolean;
-  guide: boolean;
-  maps: boolean;
-  forecast: boolean;
-}): SectionKey[] {
-  const optional: SectionKey[] = ['about', 'wikipedia', 'guide', 'maps', 'forecast'];
-  return ['hours', 'memo', 'links', ...optional.filter((key) => has[key as keyof typeof has])];
+function Fact({
+  icon: Icon,
+  id,
+  children,
+}: {
+  icon: typeof MapPin;
+  id: string;
+  children: ReactNode;
+}) {
+  const { ink } = usePalette();
+  return (
+    <View testID={'place-sheet-' + id} className="flex-row items-start gap-3">
+      <Icon size={20} color={ink} />
+      <View className="flex-1 gap-1">{children}</View>
+    </View>
+  );
 }
 
 /** `소개` 항목 — 원천 소개(있으면)와, 원천 소개문이 없을 때의 위키백과를 원천 이미지 아래에. */
@@ -242,247 +272,6 @@ function AboutContent({
       ) : null}
     </View>
   );
-}
-
-const SECTION_TITLES: Record<SectionKey, string> = {
-  forecast: '날씨·예보',
-  about: '소개',
-  wikipedia: '위키백과',
-  guide: '이용 안내',
-  hours: '영업 정보',
-  memo: '메모',
-  links: '링크',
-  maps: '지도 앱',
-};
-
-function PlaceHeader({
-  subtitle,
-  name,
-  card,
-  forecastOpen,
-  onForecast,
-  onClose,
-}: {
-  name: string;
-  card: FeatureWeatherCard | null;
-  subtitle?: string | null;
-  forecastOpen: boolean;
-  onForecast: () => void;
-  onClose: () => void;
-}) {
-  const now = useMinuteNow();
-  return (
-    <View className="mb-2 flex-row items-center gap-2">
-      <View className="flex-1">
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="text-lg font-bold text-ink"
-          testID="place-sheet-title"
-        >
-          {name}
-        </Text>
-        {subtitle ? (
-          <Text numberOfLines={1} className="text-sm text-muted">
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      {card ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="날씨 예보"
-          accessibilityState={{ expanded: forecastOpen }}
-          onPress={onForecast}
-          className="min-h-11 justify-center rounded-full bg-surface-soft px-3"
-        >
-          {now && currentWeather(card, now) ? (
-            <WeatherBadge card={card} />
-          ) : (
-            <Text className="text-sm font-semibold text-ink">날씨</Text>
-          )}
-        </Pressable>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="닫기"
-        onPress={onClose}
-        className="h-11 w-11 items-center justify-center rounded-full bg-surface-soft"
-      >
-        <Text className="text-2xl text-ink">×</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function SheetSummary({
-  poi,
-  card,
-  details,
-  hours,
-  closure,
-  operationUnconfirmed,
-}: {
-  poi: TripViewPoi;
-  card: FeatureWeatherCard | null;
-  details: PoiPlaceDetails | null;
-  hours: CardHours | null;
-  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 기준일과 함께. 휴장이 아니면 null. */
-  closure: { asOf: string | null } | null;
-  operationUnconfirmed: boolean;
-}) {
-  const now = useMinuteNow();
-  const alerts = useMemo(() => (now ? activeAlerts(card, now) : []), [card, now]);
-  const todayHours = hours
-    ? hours.headline
-    : !closure && details && now
-      ? todayHoursLine(details.opening_hours, now)
-      : null;
-  const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
-  return (
-    <View className="gap-1">
-      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-        {closure ? (
-          <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
-        ) : null}
-        {operationUnconfirmed ? (
-          <OperationUnconfirmedNotice testID="place-sheet-unconfirmed" phone={details?.phone} />
-        ) : null}
-        {todayHours && hours ? (
-          <View className="shrink gap-0.5">
-            <View className="flex-row items-center gap-1.5">
-              {hours.active && (
-                <View accessible={false} className="h-2 w-2 rounded-full bg-primary" />
-              )}
-              <Text
-                className="shrink text-sm font-semibold text-ink"
-                testID="place-sheet-today-hours"
-              >
-                {todayHours}
-              </Text>
-            </View>
-            <Text className="text-xs text-muted tabular-nums">{hours.asOf}</Text>
-          </View>
-        ) : todayHours ? (
-          <Text className="text-xs text-body" testID="place-sheet-today-hours">
-            {todayHours}
-          </Text>
-        ) : null}
-      </View>
-      {resolutionNotice ? (
-        <Text className="text-xs text-error-text">{resolutionNotice}</Text>
-      ) : null}
-      {alerts.length > 0 ? (
-        <Text className="text-xs font-semibold text-error-text" testID="place-sheet-alert">
-          {alerts.map((alert) => alert.title).join(', ')}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-/** 접힌 항목 버튼 한 줄 — 한 번에 하나만 펼친다. */
-function SectionToggles({
-  keys,
-  open,
-  onToggle,
-}: {
-  keys: SectionKey[];
-  open: SectionKey | null;
-  onToggle: (next: SectionKey | null) => void;
-}) {
-  return (
-    <View className="mt-2 flex-row flex-wrap gap-1 border-t border-hairline pt-2">
-      {keys.map((key) => {
-        const expanded = key === open;
-        return (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            onPress={() => onToggle(expanded ? null : key)}
-            testID={`place-sheet-${key}-toggle`}
-            className={`min-h-11 justify-center rounded-sm px-3 ${expanded ? 'bg-ink' : 'bg-surface-soft'}`}
-          >
-            <Text className={`text-xs font-semibold ${expanded ? 'text-canvas' : 'text-ink'}`}>
-              {SECTION_TITLES[key]}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-function SectionContent({
-  card,
-  section,
-  tripId,
-  poi,
-  details,
-  hours,
-  detailsLoading,
-  refresh,
-  mapLinks,
-  about,
-  wikipedia,
-  guide,
-}: {
-  card: FeatureWeatherCard | null;
-  section: SectionKey;
-  tripId: string;
-  poi: TripViewPoi;
-  details: PoiPlaceDetails | null;
-  hours: CardHours | null;
-  detailsLoading: boolean;
-  refresh: ReturnType<typeof usePlaceDetails>['refresh'];
-  mapLinks: MapLink[];
-  about: ReactNode;
-  wikipedia: ReactNode;
-  guide: ReactNode;
-}) {
-  switch (section) {
-    case 'forecast':
-      return <Forecast card={card} />;
-    case 'about':
-      return about;
-    case 'wikipedia':
-      return wikipedia;
-    case 'guide':
-      return guide;
-    case 'hours':
-      return (
-        <HoursContent
-          tripId={tripId}
-          poiId={poi.poi_id}
-          hours={hours}
-          loading={detailsLoading}
-          details={details}
-          refreshing={refresh.isPending}
-          refreshError={refresh.isError ? placeDetailsRefreshErrorMessage(refresh.error) : null}
-          refreshed={refresh.isSuccess}
-          onRefresh={() => refresh.mutate()}
-        />
-      );
-    case 'memo':
-      return poi.user_note?.trim() ? (
-        <Text selectable className="text-sm text-body">
-          {poi.user_note}
-        </Text>
-      ) : (
-        <Muted>메모가 없습니다.</Muted>
-      );
-    case 'links':
-      return <LinksContent userUrl={poi.user_url} website={details?.website ?? null} />;
-    case 'maps':
-      return (
-        <View className="flex-row gap-2">
-          {mapLinks.map((link) => (
-            <MapLinkButton key={link.provider} link={link} />
-          ))}
-        </View>
-      );
-  }
 }
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -654,84 +443,293 @@ function LinksContent({ userUrl, website }: { userUrl: string | null; website: s
   const links = [userUrl, website && website !== userUrl ? website : null].filter(
     (value): value is string => Boolean(value),
   );
-  if (links.length === 0) return <Muted>링크가 없습니다.</Muted>;
+  if (links.length === 0) return null;
   return (
-    <View className="gap-1">
+    <Fact icon={Link2} id="links">
       {links.map((url) => (
         <LinkText key={url} url={safeExternalUrl(url)} label={url} />
       ))}
+    </Fact>
+  );
+}
+
+function visitLabel(view: TripView | undefined, poiId: string) {
+  for (const day of view?.days ?? []) {
+    const stop = day.pois.findIndex((item) => item.poi_id === poiId);
+    if (stop >= 0) return day.day_index + '일차 ' + (stop + 1) + '번째';
+  }
+  return null;
+}
+
+function SheetHeader({
+  name,
+  info,
+  expanded,
+  onClose,
+  visit,
+  phone,
+  notice,
+  weather,
+  onForecast,
+}: {
+  name: string;
+  info: FeatureSourceInfo;
+  expanded: boolean;
+  onClose: () => void;
+  visit: string | null;
+  phone?: string | null;
+  notice: string | null;
+  weather: ReturnType<typeof usePoiWeather>;
+  onForecast?: (() => void) | undefined;
+}) {
+  const { ink } = usePalette();
+  const now = useMinuteNow();
+  const card: FeatureWeatherCard | null = 'card' in weather ? weather.card : null;
+  const { closure, operationUnconfirmed } = info;
+  const station = stationLines(info.place);
+  const subtitle = [featureCategory(info.place), visit].filter(Boolean).join(' · ');
+  const alerts = useMemo(() => (now ? activeAlerts(card, now) : []), [card, now]);
+  return (
+    <View className="gap-1 pb-2">
+      <View className="flex-row items-start gap-2">
+        <View className="min-w-0 flex-1">
+          <Text
+            accessibilityRole="header"
+            numberOfLines={expanded ? undefined : 2}
+            className="font-pinvi-bold text-lg text-ink"
+            testID="place-sheet-title"
+          >
+            {name}
+          </Text>
+          {station && (
+            <Text className="text-xs font-semibold text-primary">
+              {station.lines
+                .map((l) => l.line_name)
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          )}
+          {subtitle ? (
+            <Text
+              testID="place-sheet-subtitle"
+              numberOfLines={expanded ? undefined : 1}
+              className="text-sm text-muted"
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        {onForecast && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="날씨 예보"
+            onPress={onForecast}
+            className="min-h-11 justify-center rounded-full bg-surface-soft px-3"
+          >
+            {now && currentWeather(card, now) ? (
+              <WeatherBadge compact card={card} />
+            ) : (
+              <View className="flex-row items-center gap-1">
+                <CloudSun size={18} color={ink} />
+                <Text className="text-xs text-ink">날씨</Text>
+              </View>
+            )}
+          </Pressable>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="닫기"
+          onPress={onClose}
+          className="h-11 w-11 items-center justify-center"
+        >
+          <X size={22} color={ink} />
+        </Pressable>
+      </View>
+      {closure && <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />}
+      {operationUnconfirmed && (
+        <OperationUnconfirmedNotice
+          testID="place-sheet-unconfirmed"
+          phone={phone ?? info.place?.phone}
+        />
+      )}
+      {notice && <Text className="text-xs text-error-text">{notice}</Text>}
+      {alerts.length > 0 && (
+        <Text className="text-xs font-semibold text-error-text" testID="place-sheet-alert">
+          {alerts.map((a) => a.title).join(', ')}
+        </Text>
+      )}
     </View>
   );
 }
 
-function SavedSummary({
-  poi,
-  address,
+function SheetFacts({
+  info,
   name,
+  poi,
+  tripId,
+  details,
+  loading,
+  refresh,
+  showSources,
+  onExpand,
 }: {
-  poi: TripViewPoi;
-  address: string | null;
+  info: FeatureSourceInfo;
   name: string;
+  poi: TripViewPoi;
+  tripId: string;
+  details: PoiPlaceDetails | null;
+  loading: boolean;
+  refresh: ReturnType<typeof usePlaceDetails>['refresh'];
+  showSources: boolean;
+  onExpand: () => void;
 }) {
+  const { address, hours, closure } = info;
+  const station = stationLines(info.place);
+  return (
+    <View className="gap-2 border-t border-hairline pt-3">
+      {poi.user_note?.trim() ? (
+        <Fact icon={NotebookPen} id="memo">
+          <Text selectable className="text-sm text-body">
+            {poi.user_note.trim()}
+          </Text>
+        </Fact>
+      ) : null}
+      {address && address !== name ? (
+        <Fact icon={MapPin} id="address">
+          <Text selectable className="text-sm text-body">
+            {address}
+          </Text>
+        </Fact>
+      ) : null}
+      {station && details?.phone ? (
+        <Fact icon={Phone} id="phone-row">
+          <LinkText url={telHref(details.phone)} label={details.phone} />
+        </Fact>
+      ) : null}
+      <HoursDisclosure hours={hours} closure={closure} details={details} onExpand={onExpand}>
+        <HoursContent
+          tripId={tripId}
+          poiId={poi.poi_id}
+          hours={hours}
+          loading={loading}
+          details={details}
+          refreshing={refresh.isPending}
+          refreshError={refresh.isError ? placeDetailsRefreshErrorMessage(refresh.error) : null}
+          refreshed={refresh.isSuccess}
+          onRefresh={() => refresh.mutate()}
+        />
+      </HoursDisclosure>
+      <LinksContent userUrl={poi.user_url} website={details?.website ?? null} />
+      {showSources && info.place ? <PlaceSources card={info.place} /> : null}
+    </View>
+  );
+}
+
+function Introductions({
+  info,
+  details,
+}: {
+  info: FeatureSourceInfo;
+  details: PoiPlaceDetails | null;
+}) {
+  const { introduction, visitGuides, wikipedia } = info;
+  const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
+  // 위키백과(ADR-082): 원천 소개문이 없으면 소개 항목 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목.
+  const layout = introductionLayout(introduction, wikipedia, failedImageUrls);
+  const onImageError = (url: string) => setFailedImageUrls((prev) => new Set(prev).add(url));
+  const about = layout.about ? (
+    <AboutContent
+      introduction={introduction}
+      layout={layout}
+      failedImageUrls={failedImageUrls}
+      onImageError={onImageError}
+    />
+  ) : null;
+  const wikipediaSection = layout.wikipediaSeparate ? (
+    <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} />
+  ) : null;
+  // 영업 정보 항목이 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
+  const shownGuides = visitGuides
+    .map((guide) => ({ guide, omit: omitShownHours(details, guide.provider) }))
+    .filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
+  const guide = shownGuides.length ? <VisitGuides guides={shownGuides} /> : null;
   return (
     <>
-      <Muted>일정에 저장됨{poi.user_note?.trim() ? ' · 메모 작성됨' : ''}</Muted>
-      {address && address !== name ? (
-        <Text selectable className="text-sm text-body">
-          {address}
-        </Text>
-      ) : null}
+      {' '}
+      {about && (
+        <View testID="place-sheet-about" className="border-t border-hairline pt-3">
+          {about}
+        </View>
+      )}
+      {guide && (
+        <View testID="place-sheet-guide" className="gap-1.5 border-t border-hairline pt-3">
+          <Text accessibilityRole="header" className="text-sm font-semibold text-ink">
+            이용 안내
+          </Text>
+          {guide}
+        </View>
+      )}
+      {wikipediaSection && (
+        <View testID="place-sheet-wikipedia" className="border-t border-hairline pt-3">
+          {wikipediaSection}
+        </View>
+      )}
     </>
   );
 }
 
-function PlaceShortcuts({
-  hasMaps,
-  mapsOpen,
-  onMaps,
-  phone,
-  openEditor,
+function HoursDisclosure({
+  hours,
+  closure,
+  details,
+  onExpand,
+  children,
 }: {
-  hasMaps: boolean;
-  mapsOpen: boolean;
-  onMaps: () => void;
-  phone: string | null;
-  openEditor?: () => void;
+  hours: CardHours | null;
+  closure: FeatureSourceInfo['closure'];
+  details: PoiPlaceDetails | null;
+  onExpand: () => void;
+  children: ReactNode;
 }) {
   const { ink } = usePalette();
+  const now = useMinuteNow();
+  const [hoursOpen, setHoursOpen] = useState(false);
+  const today =
+    hours?.headline ||
+    (!closure && details && now ? todayHoursLine(details.opening_hours, now) : null);
   return (
-    <View className="my-2 flex-row flex-wrap items-center gap-2">
-      {hasMaps ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: mapsOpen }}
-          onPress={onMaps}
-          className="min-h-11 flex-row items-center gap-1.5 rounded-sm border border-hairline bg-surface-soft px-3"
-        >
-          <Route size={16} color={ink} />
-          <Text className="text-sm font-semibold text-ink">길찾기</Text>
-        </Pressable>
-      ) : null}
-      {phone ? (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(phone)}
-          className="min-h-11 justify-center rounded-sm border border-hairline px-3"
-        >
-          <Text className="text-sm font-semibold text-ink">전화</Text>
-        </Pressable>
-      ) : null}
-      {openEditor ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="장소 편집"
-          onPress={openEditor}
-          className="min-h-11 flex-row items-center gap-1.5 rounded-sm border border-hairline px-3"
-        >
-          <PencilLine size={16} color={ink} />
-          <Text className="text-sm font-semibold text-ink">장소 편집</Text>
-        </Pressable>
-      ) : null}
-    </View>
+    <>
+      <Pressable
+        testID="place-sheet-hours-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={today ? '영업 정보 ' + today : '영업 정보'}
+        accessibilityState={{ expanded: hoursOpen }}
+        onPress={() => {
+          if (!hoursOpen) onExpand();
+          setHoursOpen(!hoursOpen);
+        }}
+        className="min-h-11 flex-row items-center gap-3"
+      >
+        <Clock size={20} color={ink} />
+        <View className="flex-1">
+          <View className="flex-row items-center gap-1.5">
+            {hours?.active && <View className="h-2 w-2 rounded-full bg-primary" />}
+            <Text
+              testID={today ? 'place-sheet-today-hours' : undefined}
+              className="shrink text-sm font-semibold text-ink"
+            >
+              {today || '영업 정보'}
+            </Text>
+          </View>
+          {hours && <Text className="text-xs text-muted tabular-nums">{hours.asOf}</Text>}
+        </View>
+        {hoursOpen ? <ChevronUp size={20} color={ink} /> : <ChevronDown size={20} color={ink} />}
+      </Pressable>
+      {hoursOpen && (
+        <View testID="place-sheet-hours" className="pl-8 pb-2">
+          {children}
+        </View>
+      )}
+    </>
   );
 }
