@@ -1045,6 +1045,10 @@ class Settings(BaseSettings):
     # 안에서 Telegram을 부르므로, 이 값이 Telegram 정지 때 붙잡히는 DB 연결 수의 상한이다. 꽉 차면
     # 기다리지 않고 기존 `network_error`(503)다. 알림 drain worker에는 걸지 않는다(재시도 횟수 보호).
     pinvi_telegram_max_concurrency: int = Field(default=4, ge=1, le=64)
+    pinvi_push_enabled: bool = False
+    pinvi_push_encryption_key: SecretStr = SecretStr("")
+    pinvi_fcm_credentials_file: str = ""
+    pinvi_fcm_project_id: str = ""
     pinvi_telegram_bot_token_default: str = ""  # 시스템/Admin 봇
     pinvi_telegram_admin_chat_id: str = ""
     # outbox drain worker (§8)

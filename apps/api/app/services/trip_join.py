@@ -24,6 +24,7 @@ from app.schemas.trip_join import (
     JoinPreview,
     JoinRequest,
 )
+from app.services.push_outbox import enqueue_system
 from app.services.realtime_broker import realtime_broker
 from app.services.telegram_outbox import enqueue_user_notification
 
@@ -360,6 +361,13 @@ async def decide_request(
     _require_live(invite)
     if request.status != "pending":
         raise HTTPException(409, "이미 처리된 요청입니다.")
+    await enqueue_system(
+        db,
+        user_id=request.user_id,
+        category="trip_join_approved" if approve else "trip_join_declined",
+        source_id=request_id,
+        trip=trip,
+    )
     await enqueue_user_notification(
         db,
         category="trip_join_approved" if approve else "trip_join_declined",

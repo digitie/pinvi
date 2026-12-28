@@ -7,7 +7,6 @@ import {
   Share,
   Text,
   View,
-  useWindowDimensions,
   type ScrollViewInstance,
 } from 'react-native';
 import { Copy, MapPin, Navigation, Phone, Share2, X } from 'lucide-react-native';
@@ -37,14 +36,13 @@ export function MapDetailSheet({
   scrollRef,
   onScrollY,
 }: Props) {
-  const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const ink = usePalette().ink;
   return (
     <PlaceSheetFrame
       name={title}
-      summaryRatio={0.45}
+      summaryRatio={0.54}
       reducedMotion={reduced}
       expanded={expanded}
       onExpand={setExpanded}
@@ -55,7 +53,7 @@ export function MapDetailSheet({
             <Text
               accessibilityRole="header"
               className="font-pinvi-bold text-ink"
-              numberOfLines={expanded ? undefined : 1}
+              numberOfLines={expanded ? 3 : 2}
               style={{ fontSize: 18, lineHeight: 24 }}
             >
               {title}
@@ -67,11 +65,10 @@ export function MapDetailSheet({
             accessibilityRole="button"
             accessibilityLabel="닫기"
             onPress={onClose}
-            className="flex-row gap-1 items-center justify-center rounded-sm border border-hairline px-3"
+            className="items-center justify-center rounded-full"
             style={{ minWidth: 44, minHeight: 44 }}
           >
-            <X size={18} color={ink} />
-            {width >= 350 ? <Text className="font-pinvi-semibold text-ink">닫기</Text> : null}
+            <X size={22} color={ink} />
           </Pressable>
         </View>
       }

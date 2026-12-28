@@ -55,7 +55,14 @@ async def test_no_opt_in_means_nothing_pending(session_factory: Any) -> None:
     from app.services.telegram_planner import pending_work
 
     result = await pending_work(now=KST_0800_NOV5)
-    assert result == {"due": False, "users": 0, "weather": 0, "daily": 0, "weekly": 0}
+    assert result == {
+        "due": False,
+        "users": 0,
+        "weather": 0,
+        "departure": 0,
+        "daily": 0,
+        "weekly": 0,
+    }
 
 
 async def test_daily_and_weekly_pending_follow_send_time_and_clear_after_planning(
@@ -81,7 +88,14 @@ async def test_daily_and_weekly_pending_follow_send_time_and_clear_after_plannin
     assert (await plan_due(now=before))["enqueued"] == 0
 
     pending = await pending_work(now=KST_0800_NOV5)
-    assert pending == {"due": True, "users": 1, "weather": 0, "daily": 1, "weekly": 1}
+    assert pending == {
+        "due": True,
+        "users": 1,
+        "weather": 0,
+        "departure": 0,
+        "daily": 1,
+        "weekly": 1,
+    }
     planned = await plan_due(now=KST_0800_NOV5)
     assert planned["enqueued"] == 3  # 오늘·내일 일간 2 + 주간 1
 
@@ -177,7 +191,14 @@ async def test_undated_trip_and_weekly_only_match_the_planner(
     )
     assert response.status_code == 201, response.text
     pending = await pending_work(now=KST_0800_NOV5)
-    assert pending == {"due": True, "users": 1, "weather": 0, "daily": 0, "weekly": 1}
+    assert pending == {
+        "due": True,
+        "users": 1,
+        "weather": 0,
+        "departure": 0,
+        "daily": 0,
+        "weekly": 1,
+    }
     assert (await plan_due(now=KST_0800_NOV5))["enqueued"] == 1
     assert (await pending_work(now=KST_0800_NOV5))["due"] is False
 
@@ -243,6 +264,84 @@ async def test_pending_route_uses_the_planner_key_only(
         "due": False,
         "users": 0,
         "weather": 0,
+        "departure": 0,
         "daily": 0,
         "weekly": 0,
     }
+
+
+@pytest.mark.parametrize(("lead", "daily"), [(7, False), (2, False), (1, False), (1, True)])
+async def test_departure_once_and_guard(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any, lead: int, daily: bool
+) -> None:
+    from app.models.telegram_notification import TelegramDelivery, TelegramNotification
+    from app.models.travel_notification import TravelNotificationPreference
+    from app.services.telegram_notifications import _guard
+    from app.services.telegram_planner import pending_work, plan_due
+
+    uid = uuid.UUID(verified_user[0])
+    trip_id, _ = await _trip_with_target(client, str(uid), auth_cookies(str(uid)), session_factory)
+    now = KST_0800_NOV5 - timedelta(days=lead)
+    async with session_factory() as db:
+        db.add(TravelNotificationPreference(user_id=uid, channel="telegram", departure_days=[lead]))
+        if daily:
+            db.add(TelegramPreferences(user_id=uid, daily_enabled=True))
+        await db.commit()
+    assert not (await pending_work(now=now - timedelta(seconds=1)))["due"]
+    assert (await pending_work(now=now))["departure"] == 1
+    assert (await plan_due(now=now))["enqueued"] == 1
+    assert not (await pending_work(now=now))["due"]
+    assert (await plan_due(now=now))["enqueued"] == 0
+    async with session_factory() as db:
+        row = (await db.scalars(select(TelegramNotification))).one()
+        delivery = (await db.scalars(select(TelegramDelivery))).one()
+        key = f"departure:{trip_id}:2026-11-05:D{lead}"
+        assert row.occurrence_key == (f"daily:{trip_id}:2026-11-05:eve" if daily else key)
+        assert row.schedule_snapshot["departure_key"] == key
+        assert f"D-{lead}" in "".join(row.chunks)
+        assert f"/trips/{trip_id}/weather/1?date=2026-11-05" in "".join(row.chunks)
+        assert (await _guard(db, row, delivery, now=now))[1] is None
+        assert (await _guard(db, row, delivery, now=now + timedelta(hours=16)))[
+            1
+        ] == "schedule_expired"
+        pref = await db.get(TravelNotificationPreference, (uid, "telegram"))
+        pref.version += 1
+        await db.flush()
+        assert (await _guard(db, row, delivery, now=now))[1] == "departure_consent_changed"
+
+
+async def test_departure_fallback_rechecks_first_destination(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any
+) -> None:
+    from app.models.poi import TripDayPoi
+    from app.models.telegram_notification import TelegramDelivery, TelegramNotification
+    from app.models.travel_notification import TravelNotificationPreference
+    from app.services.telegram_notifications import _guard
+    from app.services.telegram_planner import plan_due
+
+    uid = uuid.UUID(verified_user[0])
+    trip_id, _ = await _trip_with_target(client, str(uid), auth_cookies(str(uid)), session_factory)
+    now = KST_0800_NOV5 - timedelta(days=1)
+
+    def place(index: int) -> TripDayPoi:
+        return TripDayPoi(
+            trip_id=uuid.UUID(trip_id),
+            day_index=index,
+            sort_order="a0",
+            feature_snapshot={"name": "광안리"},
+            added_by_user_id=uid,
+        )
+
+    async with session_factory() as db:
+        db.add(TravelNotificationPreference(user_id=uid, channel="telegram", departure_days=[1]))
+        db.add(place(2))
+        await db.commit()
+    assert (await plan_due(now=now))["enqueued"] == 1
+    async with session_factory() as db:
+        row = (await db.scalars(select(TelegramNotification))).one()
+        delivery = (await db.scalars(select(TelegramDelivery))).one()
+        assert "/weather/2?date=2026-11-06" in "".join(row.chunks)
+        assert (await _guard(db, row, delivery, now=now))[1] is None
+        db.add(place(1))
+        await db.flush()
+        assert (await _guard(db, row, delivery, now=now))[1] == "schedule_changed"

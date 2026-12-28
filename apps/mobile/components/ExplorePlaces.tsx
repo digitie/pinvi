@@ -37,9 +37,12 @@ import {
 import type { FeatureSummary } from '@pinvi/schemas';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { apiClient } from '../lib/api';
+import { FactLink, MapPlaceFacts, MapEvidence } from './MapPlaceFacts';
+import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
+import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { MapContact, MapActions, MapDetailSheet } from './MapDetailSheet';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
-import { Body, Button } from './ui';
+import { Button } from './ui';
 import { Forecast } from './PlaceExtras';
 import { PlaceTransport } from './TransportInsights';
 
@@ -394,8 +397,8 @@ export function ExploreCard({
       title={item.name}
       coord={item.coord}
       phone={info.place?.phone}
-      hideContact={service}
-      address={service ? undefined : info.address}
+      hideContact
+      address={info.address}
     >
       {tripId !== null && item.kind === 'place' && (
         <Suspense fallback={null}>
@@ -407,7 +410,7 @@ export function ExploreCard({
   return (
     <MapDetailSheet
       title={item.name}
-      category={service ? null : item.category_label}
+      category={item.category_label}
       onClose={onClose}
       accessory={
         weather.data ? (
@@ -424,16 +427,19 @@ export function ExploreCard({
         ) : null
       }
     >
-      {service ? (
-        <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
-      ) : (
-        actions
-      )}
+      {info.closure ? (
+        <TemporarilyClosedBadge asOf={info.closure.asOf} testID="explore-closed" />
+      ) : null}
+      {info.operationUnconfirmed ? (
+        <OperationUnconfirmedNotice phone={info.place?.phone} testID="explore-unconfirmed" />
+      ) : null}
+      {actions}
       {forecast && weather.data ? <Forecast card={weather.data} /> : null}
-      <View className="border-t border-hairline" />
-      <PlaceTransport info={info} name={item.name} />
-      {service ? actions : null}
-      {info.hours ? <Body>{info.hours.headline}</Body> : null}
+      {info.retryDetail ? (
+        <Button label="상세 정보 다시 시도" variant="secondary" onPress={info.retryDetail} />
+      ) : null}
+      {info.detail ? <MapEvidence card={info.detail} /> : null}
+      {service ? <PlaceTransport info={info} name={item.name} /> : null}
       {info.introduction ? (
         <SourceIntroduction
           introduction={info.introduction}
@@ -441,8 +447,19 @@ export function ExploreCard({
           onImageError={(url) => setFailed((prev) => new Set(prev).add(url))}
         />
       ) : null}
-      {info.wikipedia ? <WikipediaIntroduction wikipedia={info.wikipedia} /> : null}
+      {!info.introduction && info.wikipedia ? (
+        <WikipediaIntroduction wikipedia={info.wikipedia} />
+      ) : null}
+      <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
+      <MapPlaceFacts info={info} />
+      {!service ? <PlaceTransport info={info} name={item.name} /> : null}
       <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
+      {info.introduction && info.wikipedia ? (
+        <WikipediaIntroduction wikipedia={info.wikipedia} />
+      ) : null}
+      {info.detail?.homepage_url ? (
+        <FactLink label="홈페이지" url={info.detail.homepage_url} />
+      ) : null}
     </MapDetailSheet>
   );
 }

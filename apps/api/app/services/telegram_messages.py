@@ -6,7 +6,10 @@ weekly_summary/daily_brief(§7.1/7.2)는 Dagster schedule 후속 — 여기는 �
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
+
+from app.core.config import settings
 
 
 def _format_date(value: date | None) -> str:
@@ -54,3 +57,20 @@ def build_companion_invited_message(
             "Pinvi에서 일정을 확인해 보세요.",
         ]
     )
+
+
+def weather_message(*, trip_id: uuid.UUID, day_index: int, target: date, forecast: str) -> str:
+    base = settings.pinvi_web_base_url.rstrip("/")
+    return (
+        f"날씨: {target}\n{forecast}\n"
+        f"장소별 날씨 보기 {base}/trips/{trip_id}/weather/{day_index}?date={target}"
+    )
+
+
+def departure_title(title: str, start: date, lead: int) -> str:
+    action = {
+        7: "방문 일정을 확인해 보세요.",
+        2: "여행 준비물을 확인해 보세요.",
+        1: "내일 첫 일정을 확인해 보세요.",
+    }[lead]
+    return f"🧳 {title} · {_format_date(start)} 출발 D-{lead}\n{action}"

@@ -61,6 +61,7 @@ export default function SettingsScreen() {
     {
       label: '알림 및 연동',
       items: [
+        ['/settings/notifications', '여행 알림', Settings2],
         [
           '/settings/telegram',
           'Telegram 알림',

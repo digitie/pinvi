@@ -961,3 +961,4 @@ export * from './mobility';
 
 export { LandslideNoticeSchema, LandslideNoticeResponseSchema } from './landslide';
 export type { LandslideNotice, LandslideNoticeResponse } from './landslide';
+export * from './travelNotifications';

@@ -119,7 +119,8 @@ export function PlaceTransport({
       {ferry ? <FerryInsights key={ferry} portKey={ferry} /> : null}
       {menuRef ? (
         <TransportMenus
-          key={menuRef.state_feature_id}
+          key={menuRef.kind + ':' + menuRef.state_feature_id}
+          place={info.place}
           showFuel
           layer={menuRef.kind}
           featureId={menuRef.state_feature_id}

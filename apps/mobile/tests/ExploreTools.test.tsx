@@ -144,7 +144,7 @@ it('같은 위치의 두 장소만 골라 일정에 추가할 수 있고 단독 
   expect(screen.queryByText('공원')).toBeNull();
   press('호수');
   await screen.findByText('일정에 추가');
-  press('닫기');
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   press('핀2');
   expect(mock.press).toHaveBeenCalledWith('feature:2');
 });

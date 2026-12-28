@@ -49,6 +49,7 @@ vi.mock('../lib/stores', () => ({
   useAuthStore: (select: (state: typeof mock) => unknown) => select(mock),
 }));
 vi.mock('expo-router', () => ({
+  useGlobalSearchParams: () => ({}),
   useLocalSearchParams: () =>
     mock.verifying ? { email: 'guest@example.com' } : { tripId: 'trip', token: 'invite-token' },
   useRouter: () => ({ replace: mock.replace }),

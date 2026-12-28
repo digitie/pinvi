@@ -278,3 +278,35 @@ def test_initial_state_event_rejects_each_provenance_field_mutation(mutation) ->
             head=head,
             restore_epoch=7,
         )
+
+
+def test_canonical_revisions_match_deployment_and_boundary_contract() -> None:
+    import re
+    from pathlib import Path
+
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import CheckConstraint
+
+    from app.models.cache_target_sync import KtmCacheTargetBoundaryAudit
+    from app.services.cache_target_final_boundary import FINALIZE_SCHEMA_REVISIONS
+
+    api = Path(__file__).resolve().parents[2]
+    scripts = ScriptDirectory(str(api / "alembic"))
+    head = scripts.get_revision("head")
+    assert head is not None
+    assert scripts.get_heads() == [FINALIZE_SCHEMA_REVISIONS[-1]]
+    constraint = next(
+        c
+        for c in KtmCacheTargetBoundaryAudit.metadata.tables[
+            "app.ktm_cache_target_boundary_audits"
+        ].constraints
+        if isinstance(c, CheckConstraint) and c.name == "ck_ktm_ct_boundary_contract"
+    )
+    sql = str(constraint.sqltext)
+    assert sql == head.module._CHECK
+    assert re.findall(r"schema_revision = '([0-9_]+)'", sql) == list(FINALIZE_SCHEMA_REVISIONS)
+
+    deploy = (api.parents[1] / "scripts/deploy-node.sh").read_text()
+    for variable in ("alembic_version", "state_alembic_version"):
+        revisions = re.findall(rf'"\${variable}" == "([0-9_]+)"', deploy)
+        assert revisions == list(FINALIZE_SCHEMA_REVISIONS), variable

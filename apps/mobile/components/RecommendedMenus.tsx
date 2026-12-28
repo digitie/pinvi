@@ -6,6 +6,8 @@ import {
   formatWon,
   withOccurrenceKeys,
   fuelGradeVerdict,
+  fuelGradeTone,
+  fuelAverageDiffSpeech,
   fuelBrand,
   fuelStationFacilities,
   fuelStationPriceRows,
@@ -24,8 +26,8 @@ import { Button, Muted } from './ui';
 import { useState, type ReactNode } from 'react';
 import { Text, View, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Glyph } from './Glyph';
-import { usePalette } from '../lib/theme';
+import { FuelBrandLine, LegacyFuelHistory } from './FuelStationExtras';
+import { MapActions, MapContact } from './MapDetailSheet';
 import { useMinuteNow } from '@pinvi/hooks';
 import { ApiError, transportApi } from '@pinvi/api-client';
 import { getRecommendedMenuNames, getUnmatchedMenuNames, type RestAreaFood } from '@pinvi/schemas';
@@ -38,13 +40,16 @@ function unavailableDetail(error: unknown) {
 }
 
 /** 선택한 장소와 마커가 같은 교통 상태 ID를 가리키면 상세 캐시도 공유한다. */
+type PlaceContact = { address_line?: string | null; phone?: string | null };
 export function TransportMenus({
+  place,
   showFuel = false,
   marker,
   actions,
   layer,
   featureId,
 }: {
+  place?: PlaceContact | null;
   showFuel?: boolean;
   marker?: FuelStationItem;
   actions?: ReactNode;
@@ -65,6 +70,9 @@ export function TransportMenus({
         <>
           <FuelInfo item={marker} nowMs={now} />
           {actions}
+          {error && !unavailableDetail(error) ? (
+            <Button variant="secondary" label="다시 시도" onPress={() => void refetch()} />
+          ) : null}
         </>
       );
     }
@@ -72,14 +80,27 @@ export function TransportMenus({
   }
   const title = layer === 'rest_area' ? '휴게소 주유·먹거리' : '주유소 유가';
   if (!data) {
-    if (!showFuel || unavailableDetail(error)) return null;
+    if (unavailableDetail(error)) return null;
+    if (!showFuel)
+      return layer === 'rest_area' && error ? (
+        <Button variant="secondary" label="먹거리 다시 시도" onPress={() => void refetch()} />
+      ) : null;
     return (
       <View className="gap-2 border-t border-hairline pt-3">
         <SectionTitle text={title} />
         {isPending ? (
-          <Muted>불러오는 중…</Muted>
+          <Muted>
+            {layer === 'rest_area' ? '휴게소 정보 불러오는 중…' : '주유소 유가 불러오는 중…'}
+          </Muted>
         ) : (
-          <Button variant="secondary" label="다시 시도" onPress={() => void refetch()} />
+          <>
+            <Muted>
+              {layer === 'rest_area'
+                ? '휴게소 정보를 잠시 불러올 수 없습니다.'
+                : '주유소 유가를 잠시 불러올 수 없습니다.'}
+            </Muted>
+            <Button variant="secondary" label="다시 시도" onPress={() => void refetch()} />
+          </>
         )}
       </View>
     );
@@ -87,16 +108,24 @@ export function TransportMenus({
   const item = data.item;
   if (item.layer !== layer || item.feature_id !== featureId) return null;
   return (
-    <MenuDetail data={data} showFuel={showFuel} title={showFuel ? title : undefined} now={now} />
+    <MenuDetail
+      place={place}
+      data={data}
+      showFuel={showFuel}
+      title={showFuel ? title : undefined}
+      now={now}
+    />
   );
 }
 function MenuDetail({
+  place,
   actions,
   data,
   showFuel,
   title,
   now,
 }: {
+  place?: PlaceContact | null;
   data: TransportDetailResponse;
   actions?: ReactNode;
   showFuel: boolean;
@@ -107,27 +136,60 @@ function MenuDetail({
   const layer = item.layer;
   const stationId =
     item.layer === 'fuel_station' && data.fuel_insights_available ? item.natural_key?.trim() : null;
-  const current = (grades?: FuelProductGrade[]) =>
-    showFuel ? (
-      <FuelInfo item={item} nowMs={now} stale={data.fuel_price_freshness?.stale} grades={grades} />
-    ) : null;
+  const station = item.layer === 'fuel_station' ? item : null;
+  const address = station?.address?.road ?? station?.address?.jibun;
+  const extraAddress = address?.trim() === place?.address_line?.trim() ? null : address;
+  const extraPhone =
+    station?.phone?.replace(/[^0-9]/g, '') === place?.phone?.replace(/[^0-9]/g, '')
+      ? null
+      : station?.phone;
+  const controls =
+    actions ??
+    (station && address ? <MapActions fuel title={station.name} address={address} /> : null);
+  const rows = station ? fuelStationPriceRows(station.prices ?? [], now) : [];
+  const facilities = station ? fuelStationFacilities(station) : [];
   return (
     <View className={title ? 'gap-3 border-t border-hairline pt-3' : 'gap-3'}>
       {title ? <SectionTitle text={title} /> : null}
-      {stationId && item.layer === 'fuel_station' ? (
-        <FuelInsights
-          key={stationId}
-          stationId={stationId}
-          rows={fuelStationPriceRows(item.prices ?? [], now)}
-          actions={actions}
-          current={current}
-        />
-      ) : (
+      {station && data.operation_unconfirmed === true ? (
+        <Text className="font-pinvi-semibold text-warning-text">
+          운영 여부 확인 필요 · 90일 넘게 유가 정보가 없습니다.
+        </Text>
+      ) : null}
+      {station ? (
         <>
-          {current()}
-          {actions}
+          <FuelBrandLine brand={fuelBrand(station.brand_code, station.brand_name)} />
+          {stationId ? (
+            <FuelInsights
+              key={stationId}
+              item={station}
+              stationId={stationId}
+              rows={rows}
+              actions={controls}
+              current={(grades) => <Prices rows={rows} grades={grades} />}
+            />
+          ) : (
+            <>
+              {controls}
+              <Prices rows={rows} />
+              <LegacyFuelHistory key={station.feature_id} featureId={station.feature_id} />
+            </>
+          )}
+          {facilities.length || (!actions && (extraAddress || extraPhone)) ? (
+            <View className="gap-2">
+              <SectionTitle text="주유소 정보" />
+              {!actions ? (
+                <MapContact title={station.name} address={extraAddress} phone={extraPhone} />
+              ) : null}
+              {facilities.length ? <Muted>편의시설 · {facilities.join(' · ')}</Muted> : null}
+              <Muted>실제 운영 여부는 방문 전 주유소에 확인하세요.</Muted>
+            </View>
+          ) : null}
+          <Source rows={rows} base={station.source_last_seen_at} />
         </>
-      )}
+      ) : showFuel ? (
+        <FuelInfo item={item} nowMs={now} stale={data.fuel_price_freshness?.stale} />
+      ) : null}
       {data.food && data.food.menu_count > 0 ? (
         <FoodSection
           key={data.food.std_rest_code}
@@ -351,9 +413,9 @@ function Source({
               : '전국 주유소·유가 정보 · 한국석유공사 오피넷'}
           </Muted>
           {at ? <Muted>기준정보 반영 {at}</Muted> : null}
-          {rows.map((row) =>
-            row.providerUpdatedAt ? (
-              <Muted key={row.key}>
+          {rows.map((row, index) =>
+            fuelDateTime(row.providerUpdatedAt) ? (
+              <Muted key={row.key + index}>
                 {row.label} 제공기관 공시 {fuelDateTime(row.providerUpdatedAt)}
               </Muted>
             ) : null,
@@ -363,18 +425,15 @@ function Source({
     </View>
   );
 }
-function Brand({ name }: { name?: string | null }) {
-  const palette = usePalette();
-  return name ? (
-    <View className="flex-row items-center gap-2">
-      <View className="w-10 items-center">
-        <Glyph name="Fuel" size={18} color={palette.ink} strokeWidth={1.8} />
-      </View>
-      <Text className="flex-1 text-sm font-pinvi-semibold text-ink">{name}</Text>
-    </View>
-  ) : null;
-}
-function Prices({ rows, grades }: { rows: FuelPriceRow[]; grades?: FuelProductGrade[] }) {
+function Prices({
+  rows,
+  grades,
+  announceObserved = true,
+}: {
+  announceObserved?: boolean;
+  rows: FuelPriceRow[];
+  grades?: FuelProductGrade[];
+}) {
   if (!rows.length) return <Muted>등록된 유효 유가가 없습니다.</Muted>;
   return (
     <View className="rounded-sm border border-hairline px-3">
@@ -395,6 +454,13 @@ function Prices({ rows, grades }: { rows: FuelPriceRow[]; grades?: FuelProductGr
               formatFuelPrice(row.price),
               row.old && '오래됨',
               verdict,
+              grade?.station_count && grade.label
+                ? grade.label + ' ' + grade.station_count + '곳 중'
+                : null,
+              grade?.grade && Number.isFinite(grade.average_price)
+                ? fuelAverageDiffSpeech(grade.average_price, grade.difference)
+                : null,
+              announceObserved && fuelDateTime(row.observedAt),
             ]
               .filter(Boolean)
               .join(', ')}
@@ -410,7 +476,18 @@ function Prices({ rows, grades }: { rows: FuelPriceRow[]; grades?: FuelProductGr
                 {formatFuelPrice(row.price)}
               </Text>
               {verdict ? (
-                <Text className="rounded-sm bg-surface-soft px-2 py-1 text-xs font-pinvi-semibold text-body">
+                <Text
+                  className={
+                    'rounded-full px-2 py-1 text-xs font-pinvi-semibold ' +
+                    {
+                      cheap: 'bg-success-bg text-success-text',
+                      fair: 'bg-surface-strong text-ink',
+                      pricey: 'bg-warning-bg text-warning-text',
+                      expensive: 'bg-error-bg text-error-text',
+                      none: 'bg-surface-soft text-muted',
+                    }[fuelGradeTone(grade?.grade)]
+                  }
+                >
                   {verdict}
                 </Text>
               ) : null}
@@ -463,19 +540,22 @@ function RestAreaPrices({
   );
   return (
     <View className="gap-2">
-      {item.route_name || item.direction ? (
-        <Text className="text-sm font-pinvi-semibold text-ink">
-          {[
-            item.route_name?.trim(),
-            item.direction
-              ? item.route_name
-                ? '(' + item.direction + ' 방향)'
-                : item.direction + ' 방향'
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        </Text>
+      {item.route_name?.trim() || item.direction ? (
+        <View className="flex-row gap-2">
+          <Text className="w-24 text-sm text-muted">노선</Text>
+          <Text className="min-w-0 flex-1 text-sm font-pinvi-semibold text-ink">
+            {[
+              item.route_name?.trim(),
+              item.direction
+                ? item.route_name?.trim()
+                  ? '(' + item.direction + ' 방향)'
+                  : item.direction + ' 방향'
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          </Text>
+        </View>
       ) : null}
       {!stations.length ? <Muted>{emptyFuelText(item)}</Muted> : null}
       {stations.map(({ item: station, key }, index) => {
@@ -483,8 +563,8 @@ function RestAreaPrices({
         return (
           <View key={key} className="gap-1.5" testID="rest-area-station">
             <SectionTitle text={restAreaFuelStationLabel(station, index)} />
-            <Brand name={fuelBrand(null, station.oil_company)?.name} />
-            <Prices rows={restAreaFuelPriceRows(station, nowMs)} />
+            <FuelBrandLine brand={fuelBrand(null, station.oil_company)} />
+            <Prices announceObserved={false} rows={restAreaFuelPriceRows(station, nowMs)} />
             {observed ? <Text className="text-xs text-muted">{observed} 기준</Text> : null}
           </View>
         );
@@ -494,7 +574,9 @@ function RestAreaPrices({
           유가 정보가 늦게 갱신되고 있습니다 — 실제 가격과 다를 수 있습니다.
         </Text>
       ) : null}
-      {stations.length ? <Source rows={[]} rest /> : null}
+      {stations.length ? (
+        <Source rows={stations.flatMap(({ item }) => restAreaFuelPriceRows(item, nowMs))} rest />
+      ) : null}
       <Amenities item={item} />
     </View>
   );
@@ -503,12 +585,10 @@ export function FuelInfo({
   item,
   nowMs,
   stale,
-  grades,
 }: {
   item: TransportItem;
   nowMs: number;
   stale?: boolean;
-  grades?: FuelProductGrade[];
 }) {
   if (item.layer === 'rest_area') return <RestAreaPrices item={item} nowMs={nowMs} stale={stale} />;
   if (item.layer !== 'fuel_station') return null;
@@ -516,8 +596,8 @@ export function FuelInfo({
   const facilities = fuelStationFacilities(item);
   return (
     <View className="gap-2">
-      <Brand name={fuelBrand(item.brand_code, item.brand_name)?.name} />
-      <Prices rows={rows} grades={grades} />
+      <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
+      <Prices rows={rows} />
       {facilities.length ? <Muted>편의시설 · {facilities.join(' · ')}</Muted> : null}
       <Source rows={rows} base={item.source_last_seen_at} />
     </View>

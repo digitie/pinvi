@@ -25,7 +25,7 @@ from typing import Any
 from pinvi.etl.resources import PinviNotificationPlannerResource
 
 PENDING_PATH = "/internal/telegram/plan/pending"
-_COUNT_KEYS = ("users", "weather", "daily", "weekly")
+_COUNT_KEYS = ("users", "weather", "daily", "weekly", "departure")
 
 
 def planner_has_pending_work(context: Any) -> bool:

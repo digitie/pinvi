@@ -1,3 +1,5 @@
+import { TripPush } from '../../../../components/TripPush';
+import { Link } from 'expo-router';
 import {
   Download,
   PencilLine,
@@ -473,6 +475,14 @@ function Itinerary({
                 <View className="gap-2 pb-2">
                   <TripDayHeader day={day} />
                   <TripDayWeatherSummary tripId={tripId} day={day} canEdit={editable} />
+                  {date && (
+                    <Link
+                      className="text-primary py-3"
+                      href={`/trips/${tripId}/weather/${day.day_index}?date=${date}`}
+                    >
+                      장소별 날씨 보기
+                    </Link>
+                  )}
                   {editable && (
                     <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
                   )}
@@ -588,6 +598,7 @@ function TripCollaboration({
       {owner && seenShare && (
         <View style={{ display: active === '공유' ? 'flex' : 'none' }} className="gap-3">
           <OwnerSharing key={memberId} section="share" tripId={tripId} view={view} />
+          {memberId && <TripPush key={memberId + tripId} tripId={tripId} days={view.days} />}
           {memberId && <TelegramTripTargets tripId={tripId} userId={memberId} />}
         </View>
       )}

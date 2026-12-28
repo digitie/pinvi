@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { restAreaFood } from './fixtures/restAreaFood';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -9,6 +10,7 @@ import { TransportMenus } from '../components/RecommendedMenus';
 import { PlaceTransport } from '../components/TransportInsights';
 import { PlaceDetailCardSchema } from '@pinvi/schemas';
 
+vi.mock('../lib/accountWeb', () => ({ accountWebOrigin: () => 'https://pinvi.example.test' }));
 const request = vi.hoisted(() => vi.fn());
 vi.mock('react-native-svg', () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -100,9 +102,10 @@ it('상태 ID로 상세를 조회하고 오피넷 키로 비교하며 유종이 
   fireEvent.click(await screen.findByText('중구 가격 분포'));
   expect(screen.getByText(/이하 · 3곳 · 이 주유소/)).toBeTruthy();
   expect(screen.getByLabelText(/A 저렴 · 평균 -10원/)).toBeTruthy();
-  fireEvent.click(await screen.findByText('관측값 표 · 1건'));
-  expect(screen.getByText('2026-12-28 01:00 · 1,700원/L')).toBeTruthy();
-  fireEvent.click(screen.getByText('경유'));
+  fireEvent.click(await screen.findByText('관측값 표 · 2건'));
+  expect(screen.getByText('2026-12-28 01:00')).toBeTruthy();
+  expect(screen.getByText('경유 · 1,600원/L')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '경유' }));
   await screen.findByText(/경유 최근 30일 1건/);
   expect(request.mock.calls.map(([path]) => path)).toEqual([
     '/transport/fuel-stations/state',
@@ -430,4 +433,95 @@ it('주유소 상세 요청이 실패해도 마커의 유가와 상표가 남는
   expect(request).toHaveBeenCalledOnce();
   expect(screen.getByText('1,689원/L')).toBeTruthy();
   expect(screen.getByText('마커 상표')).toBeTruthy();
+});
+
+it('확인된 인증과 주유소 연락처를 표시하고 공개 키로만 Fuel을 연다', async () => {
+  const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/state')
+      ? {
+          ...station,
+          operation_unconfirmed: true,
+          item: {
+            ...station.item,
+            name: '서울 주유소',
+            address: { road: '서울로 12' },
+            phone: '02-123-4567',
+            coord: { lat: 37, lon: 127 },
+          },
+        }
+      : path.endsWith('price-history')
+        ? trend
+        : {
+            ...comparison('B027'),
+            station_id: 'UNI',
+            station: { is_kpetro: true, is_electronic: false },
+            public_station_key: '123',
+          },
+  );
+  mount(<TransportMenus showFuel layer="fuel_station" featureId="state" />);
+  expect(await screen.findByText('품질인증')).toBeTruthy();
+  expect(screen.queryByText('전산보고')).toBeNull();
+  expect(screen.getByText(/운영 여부 확인 필요/)).toBeTruthy();
+  for (const label of ['주소 복사', '주소 공유', '서울로 12', '02-123-4567'])
+    expect(screen.getByText(label)).toBeTruthy();
+  fireEvent.click(await screen.findByText('Fuel에서 열기'));
+  expect(open).toHaveBeenCalledWith(
+    'https://fuel.example.test/?latitude=37&longitude=127&product=B027&station=123',
+  );
+  open.mockRestore();
+});
+
+it('그래프에서 관측 시각을 옮기고 다른 주유소 공개 키는 숨긴다', async () => {
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/state')
+      ? { ...station, item: { ...station.item, coord: { lat: 37, lon: 127 } } }
+      : path.endsWith('price-history')
+        ? trend
+        : {
+            ...comparison('B027'),
+            station_id: 'OTHER',
+            station: { is_electronic: true },
+            public_station_key: '123',
+          },
+  );
+  mount(<TransportMenus showFuel layer="fuel_station" featureId="state" />);
+  await screen.findByText('전산보고');
+  fireEvent.click(await screen.findByLabelText('유가 그래프에서 관측값 확인'));
+  expect(screen.getByText(/01:00 · 휘발유 1,700원/)).toBeTruthy();
+  fireEvent.click(screen.getByText('이전 관측'));
+  expect(screen.getByText(/00:00 · 경유 1,600원/)).toBeTruthy();
+  expect(screen.queryByText('Fuel에서 열기')).toBeNull();
+});
+
+it('기본 가격 추이는 펼칠 때만 조회하고 미판매 가격을 제외한다', async () => {
+  request
+    .mockResolvedValueOnce({ ...station, fuel_insights_available: false })
+    .mockResolvedValueOnce({
+      feature_id: 'state',
+      status: 'available',
+      items: [0, 1555].map((price) => ({
+        price,
+        product_key: 'gasoline',
+        observed_at: '2026-12-27T16:00:00Z',
+      })),
+    });
+  mount(<TransportMenus showFuel layer="fuel_station" featureId="state" />);
+  fireEvent.click(await screen.findByText('가격 추이 보기'));
+  await screen.findByText('1,555원/L');
+  expect(screen.queryByText('0원/L')).toBeNull();
+  expect(request.mock.calls[1]?.[0]).toBe('/transport/fuel-stations/state/price-history?days=30');
+  fireEvent.click(screen.getByText('가격 추이 접기'));
+  expect(screen.queryByText('1,555원/L')).toBeNull();
+});
+
+it('일시 오류 후 휴게소의 노선과 충전 정보를 다시 불러온다', async () => {
+  request
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({ item: { ...area, has_ev_charger: true } });
+  mount(<TransportMenus showFuel layer="rest_area" featureId="area" />);
+  await screen.findByText('휴게소 정보를 잠시 불러올 수 없습니다.');
+  fireEvent.click(screen.getByText('다시 시도'));
+  await screen.findByText('노선');
+  expect(screen.getByText('전기차 충전').parentElement?.textContent).toContain('있음');
 });

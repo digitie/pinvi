@@ -1478,5 +1478,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0124 adds travel preferences, installations, occurrences and deliveries.
+  if [ "${applied_revision}" = "20261228_0124" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

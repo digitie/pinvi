@@ -1,3 +1,4 @@
+import { tripNotifications } from './travelNotifications';
 import { tripInvites } from './tripInvites';
 import {
   DownloadUrlResponseSchema,
@@ -103,6 +104,7 @@ function buildTripListPath(params: TripListParams): string {
 
 /** `docs/api/trips.md` 사용자 Trip API. */
 export const tripApi = (client: ApiClient) => ({
+  ...tripNotifications(client),
   ...tripInvites(client),
   list: (params: TripListParams = {}) =>
     client.request(buildTripListPath(params), {
