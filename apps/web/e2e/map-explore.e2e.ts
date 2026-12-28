@@ -1097,6 +1097,9 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
   });
 
   test('탐색 지도 분류 칩은 검색으로 고른 장소의 popup을 칩을 바꿔도 남긴다', async ({ page }) => {
+    await page.route('**/auth/me', (route) =>
+      route.fulfill({ json: { data: { user_id: '00000000-0000-4000-8000-000000000017' } } }),
+    );
     await openCategoryMap(page);
     const food = CATEGORY_FIXTURES[1]!;
     await page.route(/.*\/search(\?.*)?$/, async (route, request) => {

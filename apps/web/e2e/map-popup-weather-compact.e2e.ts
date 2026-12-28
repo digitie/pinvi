@@ -1792,7 +1792,14 @@ async function canvasPoint(page: Page, dx = 0, dy = 0) {
       for (let y = rect.bottom - 96; y > rect.top; y -= 24) {
         for (let x = rect.left + 20; x < rect.right; x += 24) {
           if (x + dx < rect.left + 8 || x + dx > rect.right - 8 || y + dy < rect.top + 8) continue;
-          if (document.elementFromPoint(x, y) === canvas) return { x, y };
+          // 현재 위치와 레이어 버튼까지 손가락 반경에 들지 않는 빈 캔버스를 탭한다.
+          const offsets = [-16, 0, 16];
+          if (
+            offsets.every((a) =>
+              offsets.every((b) => document.elementFromPoint(x + a, y + b) === canvas),
+            )
+          )
+            return { x, y };
         }
       }
       throw new Error('탭할 빈 지도 영역이 없습니다.');
