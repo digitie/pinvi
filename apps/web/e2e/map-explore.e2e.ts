@@ -910,6 +910,9 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     expect(distinct()).toEqual([q(), q([], ['02010000']), q(['place'])]);
     // '전체'로 돌아오고, 눌린 '전체'를 다시 누르면 비운다.
     await chipOf(page, 'map-kind-chip-all').click();
+    // 기본 줌 12에서는 역이 숨는다. 전체 선택을 먼저 확인한 뒤 역 표시 배율로 올린다.
+    await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'true');
+    await desktopZoom(page, 'in');
     await expect.poll(shownNames).toEqual(names(...OVERVIEW, ...STATIONS));
     await chipOf(page, 'map-kind-chip-all').click();
     await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
