@@ -3,6 +3,7 @@
 @import 'tailwindcss/utilities.css';
 @import 'nativewind/theme';
 @import '@pinvi/design-tokens/theme.css';
+@import '@pinvi/design-tokens/mobile-dark.css';
 
 /* 공통 패키지의 className을 포함한다. utilities는 RN Web 기본값보다 우선한다. */
 @source "./app";
@@ -19,29 +20,5 @@
 @media native {
   :root {
     --font-sans: 'Pretendard-Regular';
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #19191c;
-    --color-surface-soft: #232327;
-    --color-surface-strong: #34343a;
-    --color-hairline: #505058;
-    --color-hairline-soft: #39393e;
-    --color-border-strong: #81818c;
-    --color-ink: #f5f5f7;
-    --color-body: #e1e1e6;
-    --color-muted: #bcbcc6;
-    --color-muted-soft: #aaaab4;
-    --color-error-text: #ffaaa3;
-    --color-error-bg: #472326;
-    --color-success-text: #8fe9b4;
-    --color-success-bg: #143727;
-    --color-warning-text: #ffd18c;
-    --color-warning-bg: #46341b;
-    --color-legal-link: #89bcff;
-    --color-canvas-veil: rgb(25 25 28 / 0.95);
-    --color-canvas-veil-soft: rgb(25 25 28 / 0.9);
   }
 }
