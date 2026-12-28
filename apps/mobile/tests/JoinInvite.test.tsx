@@ -13,7 +13,7 @@ import { LeaveTrip } from '../components/LeaveTrip';
 import type { InviteLink } from '../lib/invites';
 
 const state = vi.hoisted(() => ({
-  user: null as { user_id: string; email: string } | null,
+  user: null as { user_id: string; email: string; status?: string } | null,
   pending: null as InviteLink | null,
   logout: vi.fn(),
   replace: vi.fn(),
@@ -139,7 +139,7 @@ it('익명 미리보기와 로그인 복귀 후에는 계정 확인 전까지 �
   ).not.toContain('secret-token');
   click('로그인 또는 회원가입');
   await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
-  state.user = user;
+  state.user = { ...user, status: 'pending_profile' };
   show(<AuthLayout />);
   expect(screen.getByText('/join/trip-1/secret-token')).toBeTruthy();
   show(<JoinScreen />);
@@ -454,3 +454,9 @@ it('더보기는 각 목록에서 받은 다음 커서를 사용하고 다른 �
 });
 
 vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => null }));
+
+it('인증을 마치고 프로필 작성 대기 중이어도 홈으로 복귀한다', () => {
+  state.user = { ...user, status: 'pending_profile' };
+  open(<AuthLayout />);
+  expect(screen.getByText('/')).toBeTruthy();
+});

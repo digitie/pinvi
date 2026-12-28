@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@pinvi/api-client';
 import Profile from '../app/(app)/profile';
-import AuthLayout from '../app/(auth)/_layout';
 import Login from '../app/(auth)/login';
 
 const state = vi.hoisted(() => ({
@@ -150,7 +149,7 @@ it('계정 전환 이후 도착한 이전 계정의 인증 URL을 열지 않는�
 });
 it('추가 프로필 작성 대기 시 필수 동의를 제출하고 서버가 반영하지 않은 경우 알려 준다', async () => {
   state.user.status = 'pending_profile';
-  render(<AuthLayout />);
+  mount();
   await screen.findByText('추가 프로필 완성');
   input('닉네임', '새이름');
   click('프로필 저장');
@@ -186,7 +185,7 @@ it('연결 해제는 사용자가 확인한 제공자만 요청한다', async ()
 
 async function submitPendingProfile() {
   state.user.status = 'pending_profile';
-  render(<AuthLayout />);
+  mount();
   await screen.findByText('추가 프로필 완성');
   for (const item of screen.getAllByText(/^\[필수\]/)) fireEvent.click(item);
   click('프로필 저장');
@@ -234,7 +233,7 @@ it('동의 제출 후 조회 실패 시 동의나 자격 증명을 다시 요청
 
 it('빈 닉네임은 필수 동의를 모두 선택해도 전송하지 않는다', async () => {
   state.user.status = 'pending_profile';
-  render(<AuthLayout />);
+  mount();
   await screen.findByText('추가 프로필 완성');
   input('닉네임', '  ');
   for (const item of screen.getAllByText(/^\[필수\]/)) fireEvent.click(item);
