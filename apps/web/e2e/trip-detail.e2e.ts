@@ -2830,6 +2830,30 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     );
   });
 
+  test('좁은 창에서도 마우스로 손잡이를 끌어 빈 날짜에 놓을 수 있다', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1000 });
+    let view = viewWith([day(1, '2026-07-01', [haeundae]), day(2, '2026-07-02', [])]);
+    const moves: Record<string, unknown>[] = [];
+    await mockMove(page, (_, body) => {
+      moves.push(body);
+      view = viewWith([
+        day(1, '2026-07-01', []),
+        day(2, '2026-07-02', [{ ...haeundae, version: 2 }]),
+      ]);
+      return { poi: poiResponse(haeundae, 2, '002s', 2), from_day_index: 1, changed: [] };
+    });
+    await mockTripDetailRoutes(page, () => view);
+    await page.goto(`/trips/${tripId}`);
+    await expect(page.getByTestId('trip-panel-sheet-header')).toBeVisible();
+    const row = page.locator(`[data-poi-row="${poiId}"]`);
+    await expect(row).toHaveAttribute('draggable', 'true');
+    const destination = page.getByRole('tab', { name: /2일차$/ });
+    await row.locator('[data-poi-drag-handle]').dragTo(destination);
+    await expect(destination).toHaveAttribute('aria-selected', 'true');
+    await expect(selectedDayPlaces(page)).toContainText('해운대 해수욕장');
+    expect(moves).toEqual([{ day_index: 2, before_poi_id: null }]);
+  });
+
   test('빈 일자와 접힌 일자 미리보기 줄 앞에도 놓을 수 있다', async ({ page }) => {
     const view = viewWith([
       day(1, '2026-07-01', [haeundae, gwangalli]),

@@ -3033,7 +3033,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                     outlineDay
                       ? 'border-l-2 border-primary bg-surface-soft outline-2 -outline-offset-2 outline-primary'
                       : active
-                        ? 'border-l-2 border-primary bg-primary/5 inset-shadow-[2px_0_0_var(--color-primary)]'
+                        ? 'border-l-2 border-primary bg-primary-tint inset-shadow-[2px_0_0_var(--color-primary)]'
                         : 'border-l-2 border-transparent'
                   }
                 >
