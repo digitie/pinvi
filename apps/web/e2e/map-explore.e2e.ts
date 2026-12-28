@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { mockTripUser } from './tripUser';
 import { expectNoticeClear, cutBasemap, NOTICE_VIEWPORTS } from './basemap-notice';
 
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
@@ -548,10 +549,7 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
 });
 
-// 적대 리뷰(2026-11-30) 차단 — 390px에서 칩 줄이 확대/축소 버튼 자리에서 잘려 주유소 칩 가운데가 지도 빈 곳에
-// 놓였다(live CORE-049·050 모바일). 칩 줄은 화면 끝까지, 확대/축소 버튼은 칩 줄 아래로 내린다. 모든 칩이 (보이게
-// 스크롤한 뒤) 가운데에서 맨 위 요소이고, 버튼끼리·내 위치 버튼과 겹치지 않는다.
-test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버튼은 칩 줄 아래로 내려간다', async ({
+test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 출처 왼쪽에서 지도 종류를 고른다', async ({
   page,
 }) => {
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
@@ -562,15 +560,24 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   const chipsRow = page.getByTestId('map-filter-chips');
   await expect(page.getByTestId('transport-layer-toggle-highway_incident')).toBeAttached();
 
-  const zoom = page.locator('.maplibregl-ctrl-top-right');
-  await expect(zoom).toHaveAttribute('data-map-overlay', '');
-  const zoomBox = (await zoom.locator('.maplibregl-ctrl-group').first().boundingBox())!;
+  const style = page.getByRole('button', { name: '지도 종류', exact: true });
+  await expect(style).toBeVisible();
+  await expect(page.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(0);
+  await expect(page.locator('.pinvi-map-style')).toHaveAttribute('data-map-overlay', '');
+  const styleBox = (await style.boundingBox())!;
+  const info = page.locator('.maplibregl-ctrl-attrib-button');
+  await expect(info).toBeVisible();
+  const infoBox = (await info.boundingBox())!;
+  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(infoBox.x);
+  expect(Math.abs(styleBox.y + styleBox.height / 2 - infoBox.y - infoBox.height / 2)).toBeLessThan(
+    2,
+  );
   const chipsBox = (await chipsRow.boundingBox())!;
   const searchBox = (await page.getByRole('search', { name: '지도 검색' }).boundingBox())!;
   const myLocation = (await page.getByTestId('map-my-location').boundingBox())!;
-  expect(zoomBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
-  expect(intersects(zoomBox, searchBox)).toBe(false);
-  expect(intersects(zoomBox, myLocation)).toBe(false);
+  expect(styleBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
+  expect(intersects(styleBox, searchBox)).toBe(false);
+  expect(intersects(styleBox, myLocation)).toBe(false);
   expect(Math.round(chipsBox.x + chipsBox.width)).toBe(390);
 
   // 모든 칩: 보이게 스크롤한 뒤 가운데 점의 맨 위 요소가 그 칩이다(force 없이 눌린다).
@@ -590,9 +597,9 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   const fuel = page.getByTestId('transport-layer-toggle-fuel_station');
   await fuel.click();
   await expect(fuel).toHaveAttribute('aria-pressed', 'true');
-  // 상태 카드는 확대/축소 버튼 열을 비운다.
+  // 상태 카드가 지도 종류 버튼을 가리지 않는다.
   const card = (await page.getByTestId('map-layer-status').boundingBox())!;
-  expect(intersects(card, zoomBox)).toBe(false);
+  expect(intersects(card, styleBox)).toBe(false);
 
   // 눌린 칩이 화면 밖으로 밀리면 그쪽 끝에 단서 점이 찍힌다.
   await chipsRow.evaluate((el) => el.scrollTo({ left: 0 }));
@@ -602,6 +609,54 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   await expect(page.getByTestId('map-filter-chips-hidden-pressed-end')).toHaveCount(0);
   await expect(chipsRow).toHaveAttribute('data-scroll-start', 'true');
 });
+
+test('탐색 지도 390px 칩 줄과 함께 쓰는 지도 종류는 프로필과 동기화되고 새로고침 뒤에도 남는다', async ({
+  page,
+}) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await mockExploreRoutes(page, [CENTER_FEATURE]);
+  await mockTripUser(page);
+  const tiles = new Set<string>();
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.hostname === 'api.vworld.kr') tiles.add(url.pathname.split('/')[5]!);
+  });
+  await page.goto('/map');
+  const style = page.getByRole('button', { name: '지도 종류', exact: true });
+  await expect(style).toBeVisible({ timeout: 20000 });
+  await expect.poll(() => tiles.has('midnight')).toBe(true);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(() => tiles.has('Base')).toBe(true);
+  tiles.clear();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => tiles.has('midnight')).toBe(true);
+  await style.click();
+  await page.getByRole('button', { name: '밝은 지도' }).click();
+  await expect.poll(() => tiles.has('Base')).toBe(true);
+  await expect(style).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  await expect(style).toBeVisible();
+  await page.getByRole('button', { name: '프로필 메뉴' }).click();
+  const select = page.getByRole('combobox', { name: '지도 종류' });
+  await expect(select).toHaveValue('base');
+  await select.selectOption('hybrid');
+  await expect.poll(() => tiles.has('Satellite') && tiles.has('Hybrid')).toBe(true);
+  await page.keyboard.press('Escape');
+  await style.click();
+  await expect(page.getByRole('button', { name: '위성 + 도로' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+async function desktopZoom(page: import('@playwright/test').Page, direction: 'in' | 'out') {
+  const controls = page.locator('.maplibregl-ctrl-top-right');
+  await expect(controls).toHaveAttribute('data-map-overlay', '');
+  await expect(page.locator('.pinvi-map-style')).toHaveCount(0);
+  await controls.locator('.maplibregl-ctrl-zoom-' + direction).click();
+}
 
 /* ───────────── 장소 세부 분류 칩(2차, OR — 2026-12-01) ─────────────
  * `docs/architecture/explore-map-category-chips.md` §2.2 시퀀스 ①~⑤·§5.4 popup 출처. 마커는 지도 canvas가 있어야
@@ -911,13 +966,13 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect(notice).toHaveCount(0);
     await expect.poll(shownNames).toEqual([]);
     expect(distinct()).toEqual([q()]);
-    await page.locator('.maplibregl-ctrl-zoom-in').click();
+    await desktopZoom(page, 'in');
     await expect.poll(shownNames).toEqual(names('e2e-cat-train', 'e2e-cat-subway'));
     // 다시 축소해 숨어도 알리지 않는다.
-    await page.locator('.maplibregl-ctrl-zoom-out').click();
+    await desktopZoom(page, 'out');
     await expect.poll(shownNames).toEqual([]);
     await expect(notice).toHaveCount(0);
-    await page.locator('.maplibregl-ctrl-zoom-in').click();
+    await desktopZoom(page, 'in');
     await expect.poll(shownNames).toEqual(names('e2e-cat-train', 'e2e-cat-subway'));
     await chipOf(page, 'map-group-chip-06050000').click();
     await expect
@@ -975,7 +1030,7 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await chip.click();
     // 칩을 켜면 바로 펼치고, 사용자가 다시 축소할 때만 묶는다.
     await expect(page.getByRole('button', { name: '항구0 여객선터미널' })).toBeVisible();
-    await page.locator('.maplibregl-ctrl-zoom-out').click();
+    await desktopZoom(page, 'out');
     const cluster = page.getByRole('button', { name: '3곳 묶음 — 눌러 확대' });
     await expect(cluster).toBeVisible();
     await expect(page.getByRole('button', { name: '항구3 여객선터미널' })).toBeVisible();
@@ -1014,7 +1069,7 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await chipOf(page, 'map-group-chip-06040100').click();
     const markers = page.locator('.maplibregl-marker.explore-map-marker');
     await expect(markers).toHaveCount(3);
-    await page.locator('.maplibregl-ctrl-zoom-out').click();
+    await desktopZoom(page, 'out');
     const cluster = page.getByRole('button', { name: '휴게소 3곳 — 눌러 확대' });
     await expect(cluster).toBeVisible();
     await expect(cluster).not.toContainText('3곳');
@@ -1022,7 +1077,7 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     await chipOf(page, 'map-group-chip-02010000').click();
     await expect(page.getByRole('button', { name: food.name })).toBeVisible();
-    await page.locator('.maplibregl-ctrl-zoom-out').click();
+    await desktopZoom(page, 'out');
     await expect(page.getByRole('button', { name: '3곳 묶음 — 눌러 확대' })).toContainText('3곳');
   });
 

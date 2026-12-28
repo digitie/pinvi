@@ -1,3 +1,5 @@
+import { AppearanceSetting } from '../../../components/AppearanceSetting';
+import { MapStyleSetting } from '../../../components/MapStyleMenu';
 import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -116,6 +118,13 @@ export default function SettingsScreen() {
         </View>
         <ChevronRight size={18} color={ink} />
       </Pressable>
+      <View className="gap-3 border-t border-hairline py-4">
+        <AppearanceSetting />
+        <MapStyleSetting />
+        <Muted>
+          지도를 자동으로 설정하면 화면 테마에 따라 밝은 지도와 어두운 지도가 전환됩니다.
+        </Muted>
+      </View>
       {groups.map((group) => (
         <View key={group.label} className="border-t border-hairline py-2">
           {group.label ? <Muted className="pt-1">{group.label}</Muted> : null}

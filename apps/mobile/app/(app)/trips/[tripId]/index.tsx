@@ -47,7 +47,8 @@ import { useVWorldToken } from '../../../../lib/vworldToken';
 import { Badge, Body, ErrorView, Heading, Loading, Muted, Screen } from '../../../../components/ui';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
 import { TripMapPanel } from '../../../../components/TripMap';
-import { TripPoiRow } from '../../../../components/TripPoiRow';
+import { usePoiDrag, type PoiDrag } from '../../../../lib/usePoiDrag';
+import { PoiDragPreview, TripPoiRow } from '../../../../components/TripPoiRow';
 import { OwnerSharing } from '../../../../components/OwnerSharing';
 import { TripComments } from '../../../../components/TripComments';
 import { TripLive } from '../../../../components/TripLive';
@@ -135,7 +136,8 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
     dayIndex,
     mapOpen,
   );
-  const linking = useTripMapLinking(points);
+  const allPoints = useMemo(() => tripDaysToMapPoints(days), [days]);
+  const linking = useTripMapLinking(allPoints);
   // 읽기 전용 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
   const sheet = findSheetPlace(days, sheetPoiId);
@@ -144,7 +146,18 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const { access, memberId, tabs, active, fileDay, seenShare, seenMembers, selectTab } =
     useTripTabs(view, linking.scrollRef, setTools);
   const { editable } = access;
-  const visibleDays = chosen ? [chosen] : days;
+  const visibleDays = days;
+  function chooseDay(next: number | null) {
+    setDayIndex(next);
+    linking.showDay(false);
+  }
+  const drag = usePoiDrag({
+    tripId,
+    days: visibleDays,
+    enabled: editable && active === '일정' && !mapOpen,
+    scrollRef: linking.scrollRef,
+    onDrop: chooseDay,
+  });
   function openMap(find = false) {
     setTools(false);
     setSearch(find);
@@ -228,6 +241,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
           </View>
           <ScrollView
             ref={linking.scrollRef}
+            {...drag.scrollProps}
             className="flex-1"
             contentContainerClassName="flex-grow"
             keyboardShouldPersistTaps="handled"
@@ -261,6 +275,9 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               </View>
               {active === '일정' && (
                 <Itinerary
+                  drag={drag}
+                  activeDay={chosen?.day_index}
+                  onChooseDay={chooseDay}
                   visibleDays={visibleDays}
                   tripId={tripId}
                   editable={editable}
@@ -359,13 +376,16 @@ function TripHeader({
           )}
           <Text className="text-sm font-semibold text-ink">{mapOpen ? '목록' : '지도'}</Text>
         </Pressable>
-        <ProfileMenu />
+        <ProfileMenu showMapStyle={mapOpen} />
       </View>
     </>
   );
 }
 
 function Itinerary({
+  drag,
+  activeDay,
+  onChooseDay,
   visibleDays,
   tripId,
   editable,
@@ -376,6 +396,9 @@ function Itinerary({
   openMap,
   setSheetPoiId,
 }: {
+  drag: PoiDrag;
+  activeDay?: number;
+  onChooseDay: (next: number | null) => void;
   visibleDays: TripView['days'];
   tripId: string;
   editable: boolean;
@@ -395,18 +418,28 @@ function Itinerary({
         visibleDays.map((day, i) => {
           const date = day.effective_date ?? day.date;
           const tone = tripDayTone(date, day.holidays);
+          const selected = activeDay === day.day_index;
           const show = expanded === day.day_index;
           return (
             <View
               key={day.day_index}
+              onLayout={drag.onDayLayout(day.day_index)}
               className={`px-2 pb-2 ${i ? 'border-t border-hairline' : ''}`}
             >
-              <View className="flex-row items-center">
+              <View
+                className={`flex-row items-center ${selected ? 'rounded-md bg-primary-tint border-l-4 border-cta pl-2' : ''}`}
+              >
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={day.day_index + '일차 정보'}
-                  accessibilityState={{ expanded: show }}
-                  onPress={() => setExpanded(show ? null : day.day_index)}
+                  accessibilityLabel={day.day_index + '일차 지도 범위'}
+                  accessibilityState={{ selected }}
+                  aria-selected={selected}
+                  accessibilityHint={
+                    selected
+                      ? '다시 누르면 전체 일정을 지도에 표시합니다'
+                      : '지도를 열면 이 날짜의 장소를 표시합니다'
+                  }
+                  onPress={() => onChooseDay(selected ? null : day.day_index)}
                   className="min-h-12 flex-1 flex-row flex-wrap items-center gap-2 active:opacity-60"
                 >
                   <Text
@@ -429,6 +462,7 @@ function Itinerary({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={day.day_index + '일차 더보기'}
+                  accessibilityState={{ expanded: show }}
                   onPress={() => setExpanded(show ? null : day.day_index)}
                   className="size-12 items-center justify-center active:opacity-60"
                 >
@@ -457,12 +491,15 @@ function Itinerary({
               {day.pois.map((poi, index) => (
                 <TripPoiRow
                   key={poi.poi_id}
+                  drag={editable ? drag : undefined}
                   visit={{ date, holiday: day.holidays.length > 0 }}
                   ordinal={index + 1}
                   poi={poi}
                   point={linking.pointById.get(poi.poi_id)}
                   selected={poi.poi_id === linking.selectedPoiId}
                   onPress={(id) => {
+                    if (activeDay != null && activeDay !== day.day_index)
+                      onChooseDay(day.day_index);
                     linking.selectFromList(id);
                     if (linking.pointById.has(id)) openMap();
                     else setSheetPoiId(id);
@@ -476,6 +513,7 @@ function Itinerary({
           );
         })
       )}
+      <PoiDragPreview drag={drag} />
     </>
   );
 }

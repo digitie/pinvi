@@ -178,8 +178,11 @@ it('제목, 세 개수와 검색·더보기를 한 행에 두고 새 여행은 �
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
 
+vi.mock('../lib/useMapStyle', () => ({ useMapStyle: () => ({ mapType: 'midnight' }) }));
 vi.mock('../components/VWorldMap', () => ({
-  VWorldMapView: () => <div data-testid="native-map" />,
+  VWorldMapView: ({ mapType }: { mapType: string }) => (
+    <div data-testid="native-map" data-style={mapType} />
+  ),
 }));
 
 it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며 복귀 후 탭을 유지한다', async () => {
@@ -201,7 +204,7 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
   expect(screen.queryByTestId('native-map')).toBeNull();
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('지도에서 여행 보기'));
-  await screen.findByTestId('native-map');
+  expect((await screen.findByTestId('native-map')).getAttribute('data-style')).toBe('midnight');
   expect(get).toHaveBeenCalledWith('경주');
   expect(get).toHaveBeenCalledTimes(1);
   focus.active = false;

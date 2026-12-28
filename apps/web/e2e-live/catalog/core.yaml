@@ -686,7 +686,7 @@
   expected:
     - canvas x=0, 폭 = 창 폭; 데스크톱 = 상단 바(≤ 56px) 바로 아래 ~ 창 아래 끝, 모바일 = 상단 바 숨김, 맨 위 ~ 하단 탭바 위 끝
     - scrollWidth ≤ 창 폭, scrollHeight ≤ 창 높이
-    - feature-map-overlay-stack·확대/축소·map-my-location 서로 겹치지 않고 지도 안, 내 위치 버튼은 축척 막대·출처 표기와 겹치지 않음, 내 위치 버튼·주유소 칩이 맨 위 요소
+    - feature-map-overlay-stack·지도 종류(데스크톱은 확대/축소)·map-my-location 서로 겹치지 않고 지도 안, 내 위치 버튼은 축척 막대·출처 표기와 겹치지 않음, 내 위치 버튼·주유소 칩이 맨 위 요소
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-map-fullscreen.live.spec.ts#CORE-049

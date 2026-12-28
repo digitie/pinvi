@@ -9,7 +9,7 @@ type RangePicker = {
   pick(start: number | null, end: number | null): Promise<[number, number] | null>;
 };
 
-// MaterialDatePicker represents each calendar day at UTC midnight, including in KST.
+// MaterialDatePicker는 한국 시간대에서도 각 날짜를 UTC 자정으로 전달한다.
 function utcDay(value: string) {
   const time = Date.parse(value + 'T00:00:00.000Z');
   return Number.isFinite(time) && isoDay(time) === value ? time : null;

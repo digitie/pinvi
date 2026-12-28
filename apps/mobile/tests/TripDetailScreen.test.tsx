@@ -103,6 +103,7 @@ const server = vi.hoisted(() => ({
 function poi(id: string, title: string, coord: { lon: number; lat: number } | null, color: string) {
   return {
     poi_id: id,
+    version: 1,
     feature_id: coord ? `feature-${id}` : null,
     sort_order: id,
     title,
@@ -459,6 +460,16 @@ async function renderMap() {
   return view;
 }
 
+it.each(['user-owner', 'user-viewer'])(
+  '%s의 편집 권한에 따라 이동 손잡이를 표시한다',
+  async (user) => {
+    auth.userId = user;
+    renderScreen();
+    await screen.findByTestId('trip-poi-row-poi-a');
+    expect(!!screen.queryByTestId('trip-poi-grip-poi-a')).toBe(user === 'user-owner');
+  },
+);
+
 it('일정부터 열고 파일과 공유, 동행, 댓글을 별도 탭으로 제공한다', async () => {
   renderScreen();
   await screen.findByTestId('trip-poi-row-poi-a');
@@ -482,6 +493,37 @@ it('일정부터 열고 파일과 공유, 동행, 댓글을 별도 탭으로 제
 });
 
 describe('모바일 여행 상세 지도', () => {
+  it('여행 지도에서만 프로필 메뉴에 지도 종류가 표시된다', async () => {
+    renderScreen();
+    fireEvent.click(await screen.findByLabelText('프로필 메뉴'));
+    await screen.findByLabelText('메뉴 닫기');
+    expect(screen.queryByText('지도 종류')).toBeNull();
+    fireEvent.click(screen.getByLabelText('메뉴 닫기'));
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
+    fireEvent.click(screen.getByLabelText('프로필 메뉴'));
+    fireEvent.click(await screen.findByText('지도 종류'));
+    expect(screen.getByRole('radio', { name: '어두운 지도' })).toBeTruthy();
+  });
+
+  it('목록에서 날짜를 선택해도 다른 날을 유지하고 지도는 해당 날짜만 담는다', async () => {
+    renderScreen();
+    const day = await screen.findByRole('button', { name: '2일차 지도 범위' });
+    fireEvent.click(day);
+    expect(day.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: '1일차 지도 범위' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
+    await screen.findByTestId('vworld-map');
+    expect(
+      markers()
+        .filter((m) => m.id.startsWith('poi:'))
+        .map((m) => m.id),
+    ).toEqual(['poi:poi-c']);
+    fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
+    fireEvent.click(screen.getByRole('button', { name: '2일차 지도 범위' }));
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
+    await screen.findByTestId('vworld-map');
+    expect(markers().filter((m) => m.id.startsWith('poi:'))).toHaveLength(3);
+  });
   it('날짜를 고르면 해당 날짜의 순번 마커만 보이고 전체로 복귀한다', async () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: '여행 더보기' }));

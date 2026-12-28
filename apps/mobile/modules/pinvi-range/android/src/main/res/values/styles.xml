@@ -1,6 +1,6 @@
 <resources>
   <color name="pinvi_range_primary">#E00B41</color>
-  <!-- The host uses AppCompat. Supply Material 3 only to this fullscreen dialog. -->
+  <!-- 호스트는 AppCompat을 사용하므로 전체 화면 대화상자에만 Material 3을 적용한다. -->
   <style name="PinviRangeTheme" parent="Theme.Material3.DayNight.NoActionBar">
     <item name="colorPrimary">@color/pinvi_range_primary</item>
     <item name="android:windowIsFloating">false</item>

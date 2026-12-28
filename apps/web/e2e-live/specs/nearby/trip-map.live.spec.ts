@@ -505,7 +505,10 @@ test.describe('NEAR trip map — four-place trip', () => {
     }) => {
       const rec = new TransportRecorder(page);
       await openTrip(page, tripId);
-      await expect(page.locator('.maplibregl-ctrl-zoom-in')).toHaveCount(0);
+      await expect(page.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(
+        0,
+      );
+      await expect(page.locator('.pinvi-map-style button')).toBeVisible();
       // 2026-11-16: 공항·휴게소 레이어를 지도에서 뺐다 — 칩도 마커도 요청도 없다.
       await expect(layerGroup(page).getByRole('button')).toHaveText(PANEL_LABELS);
       for (const layer of REMOVED_LAYERS) {

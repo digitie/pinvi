@@ -196,3 +196,32 @@ test.describe('320px 하단 탭바', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+for (const width of [390, 1440]) {
+  test(`/settings 지도 종류는 이 브라우저에 저장되고 화면 테마는 바꾸지 않는다 ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.route('**/users/me/telegram-targets', (route) =>
+      route.fulfill({ json: { data: [] } }),
+    );
+    await page.goto('/settings');
+    const menu = page.getByRole('navigation', { name: '내 정보 메뉴' });
+    const select = menu.getByRole('combobox', { name: '지도 종류' });
+    await expect(select).toBeVisible();
+    await expect(select).toHaveValue('auto');
+    await expect(select.locator('option')).toHaveCount(6);
+    await expect(menu.getByText('화면 테마')).toHaveCount(0);
+    const background = () =>
+      page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor);
+    const before = await background();
+    await select.selectOption({ label: '어두운 지도' });
+    await expect(select).toHaveValue('midnight');
+    expect(await background()).toBe(before);
+    await page.reload();
+    await expect(select).toHaveValue('midnight');
+    await select.selectOption('auto');
+    await expect(select).toHaveValue('auto');
+  });
+}

@@ -631,6 +631,9 @@ test('상세 지도는 왼쪽 일자 레이어 표시 상태만 반영하고 오
   await page.getByRole('tab', { name: /2일차/ }).click();
   await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(1);
   await expect(secondMarker).toHaveAttribute('data-stop-number', '1');
+  const selected = page.locator('[data-day-selected="true"]');
+  await expect(selected).toHaveAttribute('data-day-index', '2');
+  await expect(selected.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: '전체 일정 보기' }).click();
   await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(2);
   await page.getByRole('checkbox', { name: '2일차 지도 표시' }).uncheck();
@@ -2790,7 +2793,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = selectedDayPlaces(page).locator('> li');
+    const rows = page.locator('[data-day-index="1"] [data-poi-row]');
     await expect(rows).toHaveCount(2);
 
     const source = rows.first();
@@ -2814,6 +2817,9 @@ test.describe('장소를 다른 일자로 옮기기', () => {
       ifMatch: '1',
     });
     await expect(dayRow).not.toHaveAttribute('data-drop-target', 'true');
+    await expect(dayRow).toHaveAttribute('data-day-selected', 'true');
+    await expect(target).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('checkbox', { name: '1일차 지도 표시' })).not.toBeChecked();
     await expect(page.getByTestId('poi-add-notice')).toHaveText(
       "'해운대 해수욕장'을(를) 2일차로 옮겼어요.",
     );
@@ -2841,7 +2847,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = selectedDayPlaces(page).locator('> li');
+    const rows = page.locator('[data-day-index="1"] [data-poi-row]');
     await expect(rows).toHaveCount(2);
 
     // 빈 3일차 줄
@@ -2854,7 +2860,8 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ day_index: 3, before_poi_id: null });
 
-    // 접힌 2일차의 미리보기 줄 위쪽 절반 → 그 장소 앞
+    await expect(empty).toHaveAttribute('aria-selected', 'true');
+    // 2일차 줄 위쪽 절반 → 그 장소 앞
     await expect(rows).toHaveCount(2);
     dataTransfer = await page.evaluateHandle(() => new DataTransfer());
     await rows.nth(1).dispatchEvent('dragstart', { dataTransfer });

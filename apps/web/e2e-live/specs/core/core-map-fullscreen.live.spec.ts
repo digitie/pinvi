@@ -52,7 +52,9 @@ test.describe('CORE full-screen explore map', () => {
     await loginAsUser(page);
   });
 
-  test('CORE-048 탐색 지도 장소 마커는 여행 지도와 같은 원 + 상자 없는 이름 라벨이다', async ({ page }) => {
+  test('CORE-048 탐색 지도 장소 마커는 여행 지도와 같은 원 + 상자 없는 이름 라벨이다', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForMapCanvas(page);
     await ensureFeatureMarkers(page, 1);
@@ -80,13 +82,22 @@ test.describe('CORE full-screen explore map', () => {
       const s = getComputedStyle(el);
       return { bg: s.backgroundColor, shadow: s.boxShadow, border: s.borderTopWidth };
     });
-    expect(style, '상자 없는 글자 라벨').toEqual({ bg: 'rgba(0, 0, 0, 0)', shadow: 'none', border: '0px' });
+    expect(style, '상자 없는 글자 라벨').toEqual({
+      bg: 'rgba(0, 0, 0, 0)',
+      shadow: 'none',
+      border: '0px',
+    });
     expect((await box(label)).x).toBeGreaterThan(dotBox.x + dotBox.width - 1);
     // 탐색 지도는 장소별 날씨를 받지 않는다 — 마커 날씨 아이콘 없음(새 API 호출 없음).
     await expect(pin!.getByTestId('place-weather-glyph')).toHaveCount(0);
 
-    const featureId = ((await pin!.getAttribute('data-interaction-id')) ?? '').replace(/^feature:/, '');
-    const legend = page.locator(`[data-testid="feature-map-marker-style"][data-feature-id="${featureId}"]`);
+    const featureId = ((await pin!.getAttribute('data-interaction-id')) ?? '').replace(
+      /^feature:/,
+      '',
+    );
+    const legend = page.locator(
+      `[data-testid="feature-map-marker-style"][data-feature-id="${featureId}"]`,
+    );
     await expect(legend).toHaveAttribute('data-marker-size', '33');
     await expect(legend).toHaveAttribute('data-marker-label', 'true');
     await shot(page, 'CORE-048', 'markers');
@@ -104,7 +115,9 @@ test.describe('CORE full-screen explore map', () => {
     }
   });
 
-  test('CORE-049 /map 지도 canvas가 창을 덮고 오버레이끼리 겹치지 않는다(가로 스크롤 없음)', async ({ page }) => {
+  test('CORE-049 /map 지도 canvas가 창을 덮고 오버레이끼리 겹치지 않는다(가로 스크롤 없음)', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForMapCanvas(page);
     await waitForControls(page);
@@ -138,11 +151,23 @@ test.describe('CORE full-screen explore map', () => {
     const myLocation = await box(page.getByTestId('map-my-location'));
     const zoom = page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group').first();
     expect(intersects(stack, myLocation)).toBe(false);
-    // 2026-11-30: 모바일은 검색창·칩 줄이 화면 폭을 다 쓰고 확대/축소 버튼이 칩 줄 아래로 내려간다 — 스택 상자
-    // 대신 실제 상자(검색 줄·칩 줄)와 겹치지 않음을 본다.
-    if ((await zoom.count()) > 0) {
+    const style = page.locator('.pinvi-map-style button');
+    if (isMobileViewport(page)) {
+      await expect(zoom).toHaveCount(0);
+      await expect(style).toBeVisible();
+      const styleBox = await box(style);
+      expect(intersects(stack, styleBox)).toBe(false);
+      expect(intersects(myLocation, styleBox)).toBe(false);
+      const info = await box(page.locator('.maplibregl-ctrl-attrib'));
+      expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(info.x);
+      expect(await isTopmost(style)).toBe(true);
+    } else {
+      await expect(style).toHaveCount(0);
+      await expect(zoom).toBeVisible();
       const zoomBox = await box(zoom);
-      expect(intersects(await box(page.getByRole('search', { name: '지도 검색' })), zoomBox)).toBe(false);
+      expect(intersects(await box(page.getByRole('search', { name: '지도 검색' })), zoomBox)).toBe(
+        false,
+      );
       expect(intersects(await box(page.getByTestId('map-filter-chips')), zoomBox)).toBe(false);
     }
     // 내 위치 버튼은 축척 막대·출처 표기 위에 있다(겹치지 않는다).
@@ -157,14 +182,18 @@ test.describe('CORE full-screen explore map', () => {
       expect(b.x + b.width).toBeLessThanOrEqual(canvas.x + canvas.width);
       expect(b.y + b.height).toBeLessThanOrEqual(canvas.y + canvas.height);
     }
-    expect(await isTopmost(page.getByTestId('map-my-location')), '내 위치 버튼이 눌린다').toBe(true);
+    expect(await isTopmost(page.getByTestId('map-my-location')), '내 위치 버튼이 눌린다').toBe(
+      true,
+    );
     // 모바일 칩 줄은 가로로 스크롤된다 — 칩을 보이게 스크롤한 뒤 맨 위 요소인지 본다.
     await chip(page, 'fuel_station').scrollIntoViewIfNeeded();
     expect(await isTopmost(chip(page, 'fuel_station')), '주유소 칩이 눌린다').toBe(true);
     await shot(page, 'CORE-049', 'fullscreen');
   });
 
-  test('CORE-050 검색으로 고른 장소 popup이 레이어 체크박스를 덮지 않는다(popup을 닫지 않고 체크)', async ({ page }) => {
+  test('CORE-050 검색으로 고른 장소 popup이 레이어 체크박스를 덮지 않는다(popup을 닫지 않고 체크)', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForMapCanvas(page);
     await waitForControls(page);
@@ -175,7 +204,9 @@ test.describe('CORE full-screen explore map', () => {
     await waitForMapIdle(page);
     // 날씨 줄(최대 ~4 s)이 붙어 popup이 다 자란 뒤에도 패널과 겹치지 않아야 한다 — 지도가 비켜 선다.
     await expect
-      .poll(async () => intersects(await box(popup), await box(controls(page))), { timeout: 10_000 })
+      .poll(async () => intersects(await box(popup), await box(controls(page))), {
+        timeout: 10_000,
+      })
       .toBe(false);
     const fuel = chip(page, 'fuel_station');
     await fuel.scrollIntoViewIfNeeded();

@@ -34,7 +34,7 @@ class PinviRangeModule : Module() {
       }
 
       val picker = builder.build()
-      // Resolve once, including Back, cancel and dismiss without confirmation.
+      // 뒤로 가기나 취소로 닫을 때도 한 번만 결과를 전달한다.
       var result: List<Double>? = null
       picker.addOnPositiveButtonClickListener { dates ->
         result = listOf(dates.first.toDouble(), dates.second.toDouble())

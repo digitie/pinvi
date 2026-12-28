@@ -15,22 +15,6 @@ vi.mock('../lib/accountWeb', () => ({ accountWebOrigin: () => 'https://web.examp
 vi.mock('../lib/api', () => ({
   api: { telegram: { listTargets }, user: { listMcpTokens: async () => [] } },
 }));
-vi.mock('lucide-react-native', () =>
-  Object.fromEntries(
-    [
-      'ChevronRight',
-      'KeyRound',
-      'Link2',
-      'Send',
-      'ShieldCheck',
-      'FileLock2',
-      'MessageCircleQuestionMark',
-      'ScrollText',
-      'Settings2',
-      'LogOut',
-    ].map((name) => [name, () => null]),
-  ),
-);
 
 it.each([
   [true, '연결됨'],

@@ -420,6 +420,28 @@ it('크기가 같으면 맞춤 때 resize하지 않는다', () => {
 });
 
 describe('TripMapView와 내 위치 따라가기(2026-11-28 "dmz 자생" 보고 후속)', () => {
+  it('날짜를 직접 고르면 따라가기를 풀고 같은 날짜를 다시 눌러도 그날의 장소에 맞춘다', () => {
+    const map = fakeMap({ x: 72, y: 207 });
+    h.map = map;
+    const view = render(<TripMapView points={POINTS} />);
+    const day = [POINTS[1]!];
+    h.following = true;
+    h.notifyUserMove.mockImplementation(() => {
+      h.following = false;
+    });
+    map.flyTo.mockClear();
+    view.rerender(<TripMapView points={day} dayFocusRequest={1} />);
+    expect(h.notifyUserMove).toHaveBeenCalledTimes(1);
+    expect(map.flyTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [day[0]!.lon, day[0]!.lat] }),
+    );
+    view.rerender(<TripMapView points={day} dayFocusRequest={2} />);
+    expect(map.flyTo).toHaveBeenCalledTimes(2);
+    view.rerender(<TripMapView points={day} dayFocusRequest={2} />);
+    expect(h.notifyUserMove).toHaveBeenCalledTimes(2);
+    expect(map.flyTo).toHaveBeenCalledTimes(2);
+  });
+
   it('따라가는 동안에는 장소 목록이 바뀌거나 패널 크기가 바뀌어도 다시 맞추지 않고 따라가기도 끄지 않는다', () => {
     const resize = ownedResizeObserver();
     h.transportVisible = true;

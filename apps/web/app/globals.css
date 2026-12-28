@@ -567,3 +567,21 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* 모바일 여행자 지도만 적용. 오른쪽부터 축척, 출처, 지도 종류 순이다. */
+.maplibregl-ctrl-bottom-right:has(> .pinvi-map-style) {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+}
+.maplibregl-ctrl-bottom-right > .maplibregl-ctrl.pinvi-map-style {
+  order: 1;
+  flex: none;
+  margin: 0;
+}
+
+/* 출처가 펼쳐지면 축척과 지도 종류 사이에서 여러 줄이 된다. */
+.maplibregl-map:has(.pinvi-map-style) ~ [data-slot='basemap-notice'] {
+  --kt-basemap-bottom: 7.5rem;
+}

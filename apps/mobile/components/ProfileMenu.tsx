@@ -1,3 +1,4 @@
+import { MapStyleSetting } from './MapStyleMenu';
 import { useCallback, useState } from 'react';
 import { Alert, Modal, Pressable, FlatList, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -32,7 +33,7 @@ function MenuLink({
   );
 }
 
-export function ProfileMenu() {
+export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }) {
   const { user, logout } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -79,14 +80,17 @@ export function ProfileMenu() {
             data={links}
             keyExtractor={([href]) => href}
             ListHeaderComponent={
-              <View className="border-b border-hairline px-4 py-3">
-                <Text numberOfLines={1} className="font-bold text-ink">
-                  {user?.nickname || 'Pinvi'}
-                </Text>
-                <Text numberOfLines={1} className="text-xs text-muted">
-                  {user?.email}
-                </Text>
-              </View>
+              <>
+                <View className="border-b border-hairline px-4 py-3">
+                  <Text numberOfLines={1} className="font-bold text-ink">
+                    {user?.nickname || 'Pinvi'}
+                  </Text>
+                  <Text numberOfLines={1} className="text-xs text-muted">
+                    {user?.email}
+                  </Text>
+                </View>
+                {showMapStyle && <MapStyleSetting onSelect={() => setOpen(false)} />}
+              </>
             }
             renderItem={renderLink}
             ListFooterComponent={

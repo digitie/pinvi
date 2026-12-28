@@ -6,7 +6,8 @@ import {
   todayHoursLine,
 } from '@pinvi/domain';
 import type { FeatureDetailCard } from '@pinvi/schemas';
-import { Pressable, Text, View, type HostInstance } from 'react-native';
+import type { PoiDrag } from '../lib/usePoiDrag';
+import { Animated, Pressable, Text, View, type HostInstance } from 'react-native';
 import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
 import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
@@ -14,6 +15,7 @@ import { PoiWeatherBadge } from './PoiWeatherBadge';
 import { Body, Muted } from './ui';
 
 type PoiRowProps = {
+  drag?: PoiDrag;
   visit?: { date: string | null; holiday: boolean };
   ordinal?: number;
   poi: Pick<
@@ -25,7 +27,7 @@ type PoiRowProps = {
     | 'marker_color'
     | 'operation_unconfirmed'
     | 'user_note'
-  > & { feature_id?: string | null };
+  > & { feature_id?: string | null; version?: number };
   point: TripMapPoint | undefined;
   selected: boolean;
   onPress: (poiId: string) => void;
@@ -43,6 +45,7 @@ type PoiRowProps = {
  * 로그인이 필요해 공유 화면은 넘기지 않는다.
  */
 export function TripPoiRow({
+  drag,
   visit,
   ordinal,
   poi,
@@ -60,8 +63,11 @@ export function TripPoiRow({
     <View
       ref={(node) => registerRow(poi.poi_id, node)}
       collapsable={false}
+      onLayout={drag?.onRowLayout(poi.poi_id)}
+      style={drag?.source?.poi_id === poi.poi_id ? { opacity: 0.4 } : undefined}
       className={`-mx-2 flex-row rounded-md ${selected ? 'bg-surface-strong' : ''}`}
     >
+      <PoiGrip drag={drag} poi={poi} />
       <Pressable
         accessibilityRole="button"
         aria-selected={selected}
@@ -208,6 +214,59 @@ function PoiDetails({
       ) : null}
       {showNote && poi.user_note ? <Muted>{poi.user_note}</Muted> : null}
       {point ? null : <Muted>좌표가 없어 지도에 표시하지 않습니다.</Muted>}
+    </>
+  );
+}
+
+function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
+  if (!drag || poi.version == null) return null;
+  return (
+    <View
+      accessible
+      testID={'trip-poi-grip-' + poi.poi_id}
+      className="h-12 w-9 items-center justify-center self-start"
+      {...drag.handle({ poi_id: poi.poi_id, title: poi.title, version: poi.version })}
+    >
+      <View pointerEvents="none" className="flex-row gap-1">
+        {[0, 1].map((column) => (
+          <View className="gap-1" key={column}>
+            {[0, 1, 2].map((dot) => (
+              <View key={dot} className="size-1 rounded-full bg-muted" />
+            ))}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
+  const { aim, source, previewY } = drag;
+  if (!source || !aim) return null;
+  return (
+    <>
+      <View
+        pointerEvents="none"
+        className="absolute left-3 right-3 h-1 rounded-full bg-primary"
+        style={{ top: aim.line - 2 }}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 44,
+          right: 16,
+          transform: [{ translateY: previewY }],
+        }}
+      >
+        <View className="h-11 flex-row items-center gap-2 rounded-lg border border-primary bg-canvas px-3 shadow-md">
+          <Text className="font-bold text-primary">{aim.dayIndex}일차</Text>
+          <Text numberOfLines={1} className="flex-1 font-semibold text-ink">
+            {source.title || '장소'}
+          </Text>
+        </View>
+      </Animated.View>
     </>
   );
 }

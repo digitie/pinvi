@@ -455,6 +455,11 @@ test.describe('여행 목록 — 손가락으로 끌기', () => {
       .poll(() => state.moves)
       .toEqual([{ poiId: pid(5), body: { day_index: 3, before_poi_id: pid(6) } }]);
     await expect.poll(async () => (await names(page, 3))[0]).toBe('별빛골 한옥 스테이');
+    await expect(page.getByRole('tab', { name: /3일차$/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.locator('[data-day-selected="true"]')).toHaveAttribute('data-day-index', '3');
     await back(page, 0);
     await expectLeft(page);
   });
@@ -1053,6 +1058,9 @@ test.describe('여행 목록 시트와 지도', () => {
   async function openFromMap(page: Page, name: string) {
     await page.getByTestId('trip-panel-close').tap();
     await expect(list(page)).toBeHidden();
+    const map = page.getByTestId('trip-detail-map');
+    await expect(map.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(0);
+    await expect(map.getByRole('button', { name: '지도 종류' })).toBeInViewport();
     await page
       .getByTestId('trip-detail-map')
       .getByRole('button', { name: new RegExp(name) })

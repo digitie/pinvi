@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { MapPin, Check } from 'lucide-react-native';
 import { usePalette } from '../../../lib/theme';
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
-import { ScrollView, View, Text, TextInput } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View, Text, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -25,6 +25,7 @@ const VISIBILITY_OPTIONS = (Object.keys(VISIBILITY_LABEL) as TripVisibility[]).m
 /** 새 여행 만들기 — 웹 `(app)/trips` 생성 흐름 대응. `tripApi.create`. */
 export default function NewTripScreen() {
   const router = useRouter();
+  const [headerHeight, setHeaderHeight] = useState(0);
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [regionHint, setRegionHint] = useState('');
@@ -69,52 +70,66 @@ export default function NewTripScreen() {
 
   return (
     <Screen hasHeader scroll={false} contentClassName="px-0! py-0!">
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 18, gap: 18 }}
+      <View
+        style={{ flex: 1 }}
+        onLayout={({ currentTarget }) =>
+          typeof currentTarget !== 'number' &&
+          currentTarget.measureInWindow((_x, y) => setHeaderHeight(y))
+        }
       >
-        <Text className="text-base leading-6 text-body">
-          제목만 입력해도 여행을 만들 수 있어요.
-        </Text>
-        <TripInput label="여행 제목 · 필수" value={title} onChangeText={setTitle} />
-        <TripInput region label="지역 · 선택" value={regionHint} onChangeText={setRegionHint} />
-        <TripPeriod
-          start={startDate}
-          end={endDate}
-          onChange={(start, end) => {
-            setStartDate(start);
-            setEndDate(end);
-            setDateError(null);
-          }}
-        />
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={headerHeight}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 18, gap: 18 }}
+          >
+            <Text className="text-base leading-6 text-body">
+              제목만 입력해도 여행을 만들 수 있어요.
+            </Text>
+            <TripInput label="여행 제목 · 필수" value={title} onChangeText={setTitle} />
+            <TripInput region label="지역 · 선택" value={regionHint} onChangeText={setRegionHint} />
+            <TripPeriod
+              start={startDate}
+              end={endDate}
+              onChange={(start, end) => {
+                setStartDate(start);
+                setEndDate(end);
+                setDateError(null);
+              }}
+            />
 
-        <View className="gap-3">
-          <Text className="text-base font-semibold text-ink">공개 범위</Text>
-          <SegmentedChoice
-            value={visibility}
-            options={VISIBILITY_OPTIONS}
-            onChange={setVisibility}
-          />
-          <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
-            {
-              {
-                private: '나만 볼 수 있습니다.',
-                unlisted: '링크를 가진 사람이 볼 수 있습니다.',
-                public: '누구나 볼 수 있습니다.',
-              }[visibility]
-            }
-          </Text>
-        </View>
-      </ScrollView>
-      <View className="gap-2 px-5 py-3">
-        <ErrorBanner message={dateError?.message ?? error} />
-        <Button
-          label="여행 만들기"
-          icon={Check}
-          disabled={!title.trim()}
-          onPress={onSubmit}
-          loading={createMutation.isPending}
-        />
+            <View className="gap-3">
+              <Text className="text-base font-semibold text-ink">공개 범위</Text>
+              <SegmentedChoice
+                value={visibility}
+                options={VISIBILITY_OPTIONS}
+                onChange={setVisibility}
+              />
+              <Text accessibilityLiveRegion="polite" className="text-sm text-muted">
+                {
+                  {
+                    private: '나만 볼 수 있습니다.',
+                    unlisted: '링크를 가진 사람이 볼 수 있습니다.',
+                    public: '누구나 볼 수 있습니다.',
+                  }[visibility]
+                }
+              </Text>
+            </View>
+          </ScrollView>
+          <View className="gap-2 px-5 py-3">
+            <ErrorBanner message={dateError?.message ?? error} />
+            <Button
+              label="여행 만들기"
+              icon={Check}
+              disabled={!title.trim()}
+              onPress={onSubmit}
+              loading={createMutation.isPending}
+            />
+          </View>
+        </KeyboardAvoidingView>
       </View>
     </Screen>
   );

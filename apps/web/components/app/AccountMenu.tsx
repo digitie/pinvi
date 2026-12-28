@@ -17,6 +17,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiClient, sharedApiClient } from '@/lib/api';
+import { MapStyleSelect } from '@/components/map/MapStyleControl';
 import { LogoutButton } from './LogoutButton';
 import { AccountAvatar } from './AccountAvatar';
 
@@ -115,6 +116,12 @@ export function AccountMenu({ path }: { path: string }) {
         </span>
         <ChevronRight className="size-5 text-muted" aria-hidden />
       </Link>
+      <div className="border-t border-hairline py-2">
+        <MapStyleSelect />
+        <p className="text-xs text-muted">
+          자동은 기기의 다크 모드를 따릅니다. 이 브라우저에만 저장됩니다.
+        </p>
+      </div>
       {groups.map((group) => (
         <div className="border-t border-hairline py-1.5" key={group.items[0]?.[0]}>
           {group.label && (

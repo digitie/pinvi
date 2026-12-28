@@ -50,3 +50,63 @@ it.each([
   });
   expect(queryByText('들림') != null).toBe(lifted);
 });
+
+function TwoDays({ onMove }: { onMove: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  usePoiTouchDrag({
+    enabled: true,
+    containerRef: ref,
+    drag,
+    dayOrders: [
+      { dayIndex: 1, poiIds: ['a', 'b'] },
+      { dayIndex: 2, poiIds: ['c'] },
+    ],
+    onMove,
+  });
+  return (
+    <div ref={ref} data-testid="trip-detail-panel-scroll">
+      <div data-day-index="1">
+        <ol data-testid="trip-poi-list">
+          <li data-poi-row="a">
+            <span data-poi-drag-handle="">손잡이</span>
+          </li>
+          <li data-poi-row="b">둘째</li>
+        </ol>
+      </div>
+      <div data-day-index="2">
+        <ol data-testid="trip-poi-list">
+          <li data-poi-row="c">셋째</li>
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+it.each([
+  [140, { dayIndex: 1, beforePoiId: null }],
+  [170, { dayIndex: 2, beforePoiId: null }],
+  [212, { dayIndex: 2, beforePoiId: 'c' }],
+  [380, null],
+])('손잡이를 바로 끌면 마지막 손 위치(%i)로 이동한다', (y, expected) => {
+  const onMove = vi.fn();
+  const { getByText, getByTestId } = render(<TwoDays onMove={onMove} />);
+  const root = getByTestId('trip-detail-panel-scroll');
+  function rect(element: Element, top: number, height: number) {
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 360, height));
+  }
+  rect(root, 0, 320);
+  rect(root.children[0]!, 0, 160);
+  rect(root.children[1]!, 160, 160);
+  rect(root.querySelector('ol')!, 50, 100);
+  rect(root.children[1]!.querySelector('ol')!, 200, 50);
+  root.querySelectorAll('li').forEach((row, index) => rect(row, [50, 100, 200][index]!, 50));
+  act(() => {
+    pointer('pointerdown', getByText('손잡이'), 75);
+    pointer('pointermove', root, 96);
+    pointer('pointerup', root, y);
+    vi.advanceTimersByTime(500);
+  });
+  if (expected) {
+    expect(onMove).toHaveBeenCalledExactlyOnceWith({ poiId: 'a', dayIndex: 1 }, expected);
+  } else expect(onMove).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import { useMapStyle } from '../lib/useMapStyle';
 import { memo, useCallback, useLayoutEffect, useRef } from 'react';
 import { samePoint } from '../lib/cameraBbox';
 import { VWorldMapView } from './VWorldMap';
@@ -48,7 +49,8 @@ type Props = Pick<
 
 const StableMap = memo(
   function StableMap({ mapRef, ...props }: Props) {
-    return <VWorldMapView {...props} ref={mapRef} mapType="base" style={{ flex: 1 }} />;
+    const { mapType } = useMapStyle();
+    return <VWorldMapView {...props} ref={mapRef} mapType={mapType} style={{ flex: 1 }} />;
   },
   (a, b) =>
     a.mapRef === b.mapRef &&

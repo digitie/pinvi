@@ -26,7 +26,7 @@ export function SegmentedChoice<T extends string>({
             key={item.value}
             accessibilityRole="button"
             accessibilityLabel={item.label}
-            accessibilityState={{ selected }}
+            aria-selected={selected}
             onPress={() => onChange(item.value)}
             android_ripple={{ color: '#88888833' }}
             className={`min-h-12 flex-1 flex-row items-center justify-center px-1 active:opacity-70 ${!tabs && i ? 'border-l border-hairline' : ''} ${selected && !tabs ? 'bg-primary-tint' : ''}`}

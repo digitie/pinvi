@@ -45,6 +45,7 @@ import {
 import { formatTripDate, holidaysByDate, tripWeekday } from '@/lib/tripDateLabels';
 import { tripDayHeadingText, tripDayMonthDay } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
+import { useMediaQuery } from '@kor-travel/ui/use-media-query';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useStationTrail } from '@/lib/useStationTrail';
 import { useTripPanelCollapsed } from '@/lib/useTripPanelCollapsed';
@@ -104,6 +105,7 @@ import type {
 } from '@pinvi/schemas';
 import {
   AlertTriangle,
+  GripVertical,
   ArrowLeft,
   ChevronDown,
   ChevronUp,
@@ -616,7 +618,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [previewPoiId, setPreviewPoiId] = useState<string | null>(null);
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
-  // 장소를 고를 때마다 늘린다 — 같은 장소를 다시 골라도 지도가 그 장소를 다시 가운데로 가져온다.
+  // 같은 날짜나 장소를 다시 눌러도 지도를 그 범위로 되돌린다.
+  const [dayFocusRequest, setDayFocusRequest] = useState(0);
   const [poiFocusRequest, setPoiFocusRequest] = useState(0);
   const trail = useStationTrail(selectedPoiId);
   const stationTrail = {
@@ -1063,6 +1066,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   };
 
   const showDays = (dayIndex: number | null) => {
+    setDayFocusRequest((request) => request + 1);
     selectPoi(null);
     if (dayIndex != null) setSelectedDayIndex(dayIndex);
     setVisibleDayIndexes(new Set(dayIndex == null ? [] : [dayIndex]));
@@ -1766,8 +1770,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     handleKeepEditingConflict,
     handleMarkerContextMenu,
     handleMovePoi,
-    handleSelectDay: (dayIndex: number) =>
-      leaveDay(dayIndex === selectedDayIndex, () => showDay(dayIndex)),
+    dayFocusRequest,
     handleSelectPoi,
     openFromList,
     closePoiDetail,
@@ -2058,6 +2061,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         dayDates={viewModel.dayDates}
         selectedPoiId={selectedPoiId ?? viewModel.recentPoiId}
         focusRequest={poiFocusRequest}
+        dayFocusRequest={viewModel.dayFocusRequest}
         visitedStation={stationTrail.current}
         showMyLocation
         showFeatures
@@ -2625,7 +2629,7 @@ async function refreshTripWeather(
  * 키보드 이동 뒤에는 옮긴 장소의 손잡이로 초점을 돌려주고, 다른 일자로 넘어가면 그 일자를 펼친다.
  */
 function useTripPlanPoiMoves(viewModel: TripDetailView2Model) {
-  const { busy, handleMovePoi, handleSelectDay, selectedDayIndex, view } = viewModel;
+  const { busy, handleMovePoi, focusDays, selectedDayIndex, view } = viewModel;
   const dayOrders = view.days.map((day) => ({
     dayIndex: day.day_index,
     poiIds: day.pois.map((p) => p.poi_id),
@@ -2651,6 +2655,8 @@ function useTripPlanPoiMoves(viewModel: TripDetailView2Model) {
   };
   const moveAndAnnounce = (source: PoiDragSource, target: PoiMoveTarget) =>
     handleMovePoi(source, target).then((outcome) => {
+      // 드래그·메뉴·키보드 모두 저장된 목적지를 목록과 지도에서 함께 보여 준다.
+      if (outcome === 'moved') focusDays(target.dayIndex);
       announce(source, target, outcome);
       return outcome;
     });
@@ -2692,10 +2698,7 @@ function useTripPlanPoiMoves(viewModel: TripDetailView2Model) {
       );
       return;
     }
-    void moveAndAnnounce({ poiId, dayIndex: from.dayIndex }, target).then((outcome) => {
-      if (outcome === 'moved' && target.dayIndex !== from.dayIndex) {
-        handleSelectDay(target.dayIndex);
-      }
+    void moveAndAnnounce({ poiId, dayIndex: from.dayIndex }, target).then(() => {
       pendingGripFocus.current = poiId;
       setGripFocusRequest((value) => value + 1);
     });
@@ -2824,12 +2827,18 @@ function TripDayHeading({
                   .join(' ')}
                 aria-selected={active}
                 onClick={() => focusDays(day.day_index)}
-                className="min-w-0 flex-auto py-1 text-left"
+                className="focus-ring min-w-0 flex-auto rounded-sm py-1 text-left aria-selected:text-primary"
               >
                 {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
                 {(day.effective_date ?? day.date) ? (
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <span className="shrink-0 text-lg font-bold leading-snug text-ink">
+                    <span
+                      className={
+                        active
+                          ? 'shrink-0 text-lg font-bold leading-snug underline decoration-primary decoration-2 underline-offset-4'
+                          : 'shrink-0 text-lg font-bold leading-snug text-ink'
+                      }
+                    >
                       {/* ADR-055: date는 override-only → effective_date 표시. */}
                       <TripDayDateLabel
                         value={day.effective_date ?? day.date}
@@ -2838,12 +2847,18 @@ function TripDayHeading({
                       />
                     </span>
                     {/* 'n일차'가 들어갈 폭에서 늘려, 긴 제목이 버튼들을 아랫줄로 밀지 않게 한다. */}
-                    <span className="w-0 min-w-11 flex-1 truncate text-base text-muted">
+                    <span
+                      className={
+                        active
+                          ? 'w-0 min-w-11 flex-1 truncate text-base font-bold text-primary'
+                          : 'w-0 min-w-11 flex-1 truncate text-base text-muted'
+                      }
+                    >
                       {dayLabel}
                     </span>
                   </span>
                 ) : (
-                  <span className="block w-0 min-w-full truncate text-lg font-bold leading-snug text-ink">
+                  <span className="block w-0 min-w-full truncate text-lg font-bold leading-snug">
                     {dayLabel}
                   </span>
                 )}
@@ -2933,6 +2948,8 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
     handleMoveDay,
     moveAnnouncement,
   } = useTripPlanPoiMoves(viewModel);
+  // 좁은 창과 태블릿에서도 마우스를 쓰면 HTML 드래그를 지원한다.
+  const hasMouse = useMediaQuery('(any-pointer: fine)');
   const [optimizeDayIndex, setOptimizeDayIndex] = useState<number | null>(null);
   const optimizeDay = view.days.find((day) => day.day_index === optimizeDayIndex);
   const { planBusyRef, reloadQuietly } = viewModel;
@@ -2967,6 +2984,12 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
         <p role="status" aria-live="polite" className="sr-only" data-testid="trip-poi-move-status">
           {moveAnnouncement}
         </p>
+        {viewModel.canEdit && view.days.some((day) => day.pois.length > 0) && (
+          <p className="flex items-center gap-1 text-xs text-muted" aria-hidden="true">
+            <GripVertical className="size-4 shrink-0" />
+            손잡이를 끌어 순서나 날짜를 변경하세요.
+          </p>
+        )}
         {view.days.length > 1 && visibleLayerCount < view.days.length && (
           <button
             type="button"
@@ -3000,18 +3023,17 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                   key={day.day_index}
                   data-testid="trip-day-row"
                   data-day-index={day.day_index}
+                  data-day-selected={active}
                   data-drop-target={outlineDay ? 'true' : undefined}
                   onDragOver={dndEnabled ? (event) => drag.over(appendTarget, event) : undefined}
                   onDragLeave={dndEnabled ? (event) => drag.leave(day.day_index, event) : undefined}
                   onDrop={dndEnabled ? (event) => drag.drop(appendTarget, event) : undefined}
-                  // 패널 안 카드 금지(DESIGN.md Workbench 컨테인먼트 1층) — 리스트 row로
-                  // 강등하고 선택은 accent ring이 아니라 ink rule + 중립 surface로 표시한다.
-                  // 끌어 온 장소를 받을 일자는 primary rule + 안쪽 outline으로 표시한다.
+                  // 선택한 날짜는 왼쪽 강조선, 놓을 날짜는 사방 테두리로 구별한다.
                   className={
                     outlineDay
                       ? 'border-l-2 border-primary bg-surface-soft outline-2 -outline-offset-2 outline-primary'
                       : active
-                        ? 'border-l-2 border-ink bg-surface-soft'
+                        ? 'border-l-2 border-primary bg-primary/5 inset-shadow-[2px_0_0_var(--color-primary)]'
                         : 'border-l-2 border-transparent'
                   }
                 >
@@ -3055,7 +3077,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       compact={mobileWebLayout}
                       editable={dndEnabled}
                       drag={drag}
-                      nativeDrag={!mobileWebLayout}
+                      nativeDrag={!mobileWebLayout || hasMouse}
                       onMoveDay={handleMoveDay}
                       onStepMove={handleStepMove}
                       gripHintId={gripHintId}

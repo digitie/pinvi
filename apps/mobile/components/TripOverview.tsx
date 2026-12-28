@@ -1,3 +1,4 @@
+import { useMapStyle } from '../lib/useMapStyle';
 import { useState } from 'react';
 import { queryKeys } from '@pinvi/api-client';
 import { useQueries } from '@tanstack/react-query';
@@ -43,6 +44,7 @@ export function TripOverview({ queries }: { queries: ReturnType<typeof useTripPo
   );
 }
 function OverviewMap({ points }: { points: TripDashboardMapPoint[] }) {
+  const { mapType } = useMapStyle();
   const router = useRouter();
   const token = useVWorldToken();
   const { width } = useWindowDimensions();
@@ -65,7 +67,7 @@ function OverviewMap({ points }: { points: TripDashboardMapPoint[] }) {
           apiKey={token.data.api_key}
           initialCenter={target.center}
           initialZoom={target.zoom}
-          mapType="base"
+          mapType={mapType}
           markers={points.map((p) => ({
             id: p.poiId,
             coordinate: [p.lon, p.lat] as [number, number],

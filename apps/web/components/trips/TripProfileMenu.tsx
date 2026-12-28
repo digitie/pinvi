@@ -1,5 +1,6 @@
 'use client';
 
+import { MapStyleSelect } from '@/components/map/MapStyleControl';
 import { AccountAvatar } from '@/components/app/AccountAvatar';
 import { LogoutButton } from '@/components/app/LogoutButton';
 import { BackPopover } from '@/components/ui/BackPopover';
@@ -85,6 +86,9 @@ export function TripProfileMenu({
             </li>
           ))}
         </ul>
+        <div className="border-t border-hairline px-2 py-1">
+          <MapStyleSelect />
+        </div>
         <div className="relative border-t border-hairline pt-1 [&_button]:min-h-[46px] [&_button]:w-full [&_button]:border-0 [&_button]:pl-9 [&_button]:text-left [&_button:hover]:bg-surface-soft">
           <LogOut
             className="pointer-events-none absolute left-2 top-[19px] size-4"

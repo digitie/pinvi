@@ -249,8 +249,6 @@ function ActiveMapScreen() {
           shelters={shelters}
           selection={selection}
           camera={camera}
-          interacted={interacted}
-          mapRef={mapRef}
         />
         <View
           className="absolute bottom-10 left-3 right-3 gap-2"
@@ -290,8 +288,6 @@ function MapControls({
   shelters,
   selection,
   camera,
-  interacted,
-  mapRef,
 }: {
   ready: boolean;
   tools: ReturnType<typeof useExploreTools>;
@@ -300,8 +296,6 @@ function MapControls({
   shelters: ReturnType<typeof useShelters>;
   selection: ReturnType<typeof useMapSelection>;
   camera: MapCamera | null;
-  interacted: RefObject<boolean>;
-  mapRef: RefObject<VWorldMapHandle | null>;
 }) {
   return (
     <>
@@ -310,7 +304,7 @@ function MapControls({
           <View className="flex-row items-start gap-2">
             <View className="flex-1 gap-2">{tools.controls}</View>
             <View className="h-12 w-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-md">
-              <ProfileMenu />
+              <ProfileMenu showMapStyle />
             </View>
           </View>
           <TransportChips
@@ -334,17 +328,7 @@ function MapControls({
       ) : null}
 
       {camera && !tools.picking && !tools.card && selection.showLocation ? (
-        <MapUtilities
-          camera={camera}
-          suggest={tools.suggest}
-          zoom={(delta) => {
-            interacted.current = true;
-            mapRef.current?.flyTo({
-              center: camera.center,
-              zoom: Math.min(20, Math.max(1, camera.zoom + delta)),
-            });
-          }}
-        />
+        <MapUtilities camera={camera} suggest={tools.suggest} />
       ) : null}
     </>
   );

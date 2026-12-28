@@ -46,6 +46,8 @@ describe('여행 프로필 메뉴', () => {
       expect(link).toHaveFocus();
       await user.tab();
     }
+    expect(within(menu()).getByRole('combobox', { name: '지도 종류' })).toHaveFocus();
+    await user.tab();
     expect(within(menu()).getByRole('button', { name: '로그아웃' })).toHaveFocus();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(trigger()).toHaveFocus());

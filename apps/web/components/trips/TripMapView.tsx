@@ -210,6 +210,8 @@ export interface TripMapViewProps {
    * 옮겼어도) 그 장소를 다시 지도 가운데로 가져온다 — `selectedPoiId`만으로는 값이 그대로라 이동이 없었다.
    */
   focusRequest?: number;
+  /** 사용자가 날짜 또는 전체 일정을 고른 횟수. 자동 새로고침과 구분한다. */
+  dayFocusRequest?: number;
   /** 여행 장소의 상세에서 옮겨 간 옆 역. 지도도 이 역을 보인다. */
   visitedStation?: TrailStation | null;
 }
@@ -368,6 +370,7 @@ function useTripMapViewModel({
   dayDates,
   showMyLocation = false,
   focusRequest = 0,
+  dayFocusRequest = 0,
   visitedStation,
 }: TripMapViewProps) {
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -810,19 +813,23 @@ function useTripMapViewModel({
     [handleFilterQueryChange, selectNone],
   );
 
+  const lastDayFocus = useRef(dayFocusRequest);
   // POI 목록이 바뀌면 경계 재조정. 교통 패널은 상태 조회 뒤에 나타나므로 보이게 되면 한 번 더
   // 맞추되, 그 사이 사용자가 지도를 움직였으면 시점을 빼앗지 않는다.
   useEffect(() => {
     transportVisibleRef.current = transportVisible;
     const map = mapRef.current;
     if (!map) return;
-    if (lastFitPointsRef.current !== points) {
+    const dayChosen = lastDayFocus.current !== dayFocusRequest;
+    lastDayFocus.current = dayFocusRequest;
+    if (dayChosen && points.length > 0) notifyUserMove();
+    if (dayChosen || lastFitPointsRef.current !== points) {
       userMovedRef.current = false;
       fitToPoints(map);
     } else if (transportVisible && !lastFitWithPanelRef.current && !userMovedRef.current) {
       fitToPoints(map);
     }
-  }, [fitToPoints, points, transportVisible]);
+  }, [dayFocusRequest, fitToPoints, notifyUserMove, points, transportVisible]);
 
   const markerPoints = useMemo<MarkerPoint[]>(
     () => points.map((p) => ({ id: p.poiId, lngLat: [p.lon, p.lat], point: p })),
@@ -1301,7 +1308,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           apiKey={apiKey}
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
-          layerType="Base"
+          traveler
           navigation={showNavigationControls}
           scale
           geolocate={false}

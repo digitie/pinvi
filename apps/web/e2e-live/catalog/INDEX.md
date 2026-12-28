@@ -167,7 +167,7 @@ Spec files: 72.
 | NEAR-017 | nearby | transport 상세에는 POI 연결이 없다(일정에 추가·상세보기·feature 모달·외부 링크 없음) — ADR-076 D7 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-017` |
 | NEAR-018 | nearby | 다른 마커를 열면 내용이 바뀌고, Escape로 닫아도 마커는 남는다 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-018` |
 | NEAR-019 | nearby | 비로그인 /map → /login으로 이동, 패널 없음, markers 요청 없음 | P1 | desktop, mobile, auth, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-019` |
-| NEAR-020 | nearby | 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고(확대 버튼 자리 제외) 입력란·칩이 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
+| NEAR-020 | nearby | 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고 입력란·칩이 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
 | NEAR-021 | nearby | 모바일 돌발 행 탭 → 풀스크린 시트, 닫힘 | P2 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-021` |
 | NEAR-022 | nearby | 여행 지도 — 분류·교통 칩 줄이 둥근 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다 | P1 | desktop, mobile, mutating, nearby, search | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-022` |
 | NEAR-023 | nearby | 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·칩 줄·교통 상태 카드에 가리지 않는다(#619) | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-023` |

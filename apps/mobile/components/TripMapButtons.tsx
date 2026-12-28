@@ -55,15 +55,7 @@ export function TripMapButtons({
   }
   return (
     <>
-      <MapUtilities
-        camera={camera}
-        zoom={(delta) =>
-          mapRef.current?.flyTo({
-            center: camera.center,
-            zoom: Math.max(1, Math.min(20, camera.zoom + delta)),
-          })
-        }
-      />
+      <MapUtilities camera={camera} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="현재 위치로"
