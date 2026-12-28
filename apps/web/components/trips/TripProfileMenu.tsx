@@ -58,7 +58,7 @@ export function TripProfileMenu({
           event.preventDefault();
           firstLink.current?.focus({ preventScroll: true });
         }}
-        className="z-panel block max-h-(--radix-popover-content-available-height) w-[228px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-[20px] border border-hairline bg-canvas px-3 py-2 text-ink shadow-overlay ring-0"
+        className="z-panel block max-h-(--radix-popover-content-available-height) w-[228px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-canvas px-3 py-2 text-ink shadow-overlay ring-0"
       >
         <div className="flex items-center gap-3 border-b border-hairline px-1.5 pb-4 pt-2">
           {avatar}

@@ -55,7 +55,8 @@ export function TripTelegramDaily({ canEnable }: { canEnable: boolean }) {
         role="switch"
         aria-checked={value.daily_enabled}
         aria-describedby={description}
-        disabled={saving || (!value.daily_enabled && !canEnable)}
+        disabled={!value.daily_enabled && !canEnable}
+        aria-disabled={saving || (!value.daily_enabled && !canEnable)}
         aria-busy={saving}
         onClick={() => void toggle()}
         className="focus-ring group flex min-h-11 w-full items-center justify-between gap-3 text-sm font-semibold disabled:opacity-60"
@@ -63,7 +64,7 @@ export function TripTelegramDaily({ canEnable }: { canEnable: boolean }) {
         여행 중 매일 일정 보내기
         <span
           aria-hidden="true"
-          className="flex h-6 w-10 shrink-0 items-center rounded-full bg-ink/30 p-0.5 group-aria-checked:bg-ink"
+          className="flex h-6 w-10 shrink-0 items-center rounded-full bg-muted-soft p-0.5 group-aria-checked:bg-ink"
         >
           <span className="size-5 rounded-full bg-canvas shadow-card group-aria-checked:translate-x-4" />
         </span>

@@ -238,8 +238,7 @@ export default function TelegramTargetsSettingsPage() {
                   </label>
                   <button
                     type="submit"
-                    disabled={busyTargetId !== null}
-                    {...pendingProps(saving)}
+                    {...pendingProps(saving || busyTargetId !== null)}
                     className={buttonClassName({ fullWidth: true })}
                     data-testid="telegram-create"
                   >

@@ -148,8 +148,9 @@ export function ProfilePassword({ user, onReset }: ProfilePasswordProps) {
             <Button
               variant="secondary"
               size="sm"
-              disabled={saving}
+              aria-disabled={saving}
               onClick={() => {
+                if (saving) return;
                 setError(null);
                 setStep('request');
               }}

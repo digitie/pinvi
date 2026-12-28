@@ -41,7 +41,7 @@ function NewChat({
     });
   }
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-hairline p-5">
+    <form onSubmit={submit} className="space-y-4 rounded-xl border border-hairline p-5">
       <div className="space-y-2">
         <h3 className="text-base font-bold">새 대화방 연결</h3>
         <p className="text-sm text-muted">대화방에 Pinvi 봇을 추가한 뒤 채팅 ID를 입력하세요.</p>

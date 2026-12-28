@@ -865,7 +865,7 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
           <Link
             key={trip.trip_id}
             href={`/trips/${trip.trip_id}`}
-            className={`focus-ring flex items-center gap-2 rounded-md border bg-canvas px-3 py-2.5 transition-colors ${
+            className={`focus-ring flex items-center gap-2 rounded-md border bg-canvas px-3 py-2.5 transition-[border-color,background-color] ${
               selected
                 ? 'border-primary shadow-card'
                 : 'border-hairline hover:border-primary hover:bg-surface-soft'

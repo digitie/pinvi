@@ -2236,7 +2236,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
   } = viewModel;
   return (
     <header
-      className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2 before:fixed before:inset-0 before:-z-10 has-[[data-state=open]]:before:bg-ink/15"
+      className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2 before:fixed before:inset-0 before:-z-10 has-[[data-state=open]]:before:bg-scrim-sheet"
       aria-label="여행 작업 패널"
       data-map-popup-header=""
       data-testid="trip-top-panel"
