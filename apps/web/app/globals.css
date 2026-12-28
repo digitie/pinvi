@@ -569,3 +569,16 @@ body {
 .maplibregl-map:has(.maplibregl-compact-show) ~ [data-slot='basemap-notice'] {
   --kt-basemap-bottom: 7.5rem;
 }
+
+/* 두 패널을 함께 연 작은 데스크톱에서는 하단 조작부를 두 줄로 둔다. */
+@media (min-width: 1024px) and (max-width: 1280px) {
+  #trip-map-canvas:has([data-docked='true']) [data-testid='map-my-location-control'] {
+    bottom: 3.5rem;
+  }
+  #trip-map-canvas:has([data-docked='true'])
+    .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
+    max-width: calc(100% - var(--trip-map-inset, 12px));
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+  }
+}

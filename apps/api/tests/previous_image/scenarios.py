@@ -34,6 +34,14 @@ async def test_previous_image_runs_on_this_schema(client: Any, session_factory: 
             email_verified_at=datetime.now(UTC),
         )
         db.add(member)
+        await db.flush()
+        await db.execute(
+            text(
+                "INSERT INTO app.travel_notification_preferences "
+                "(user_id, channel, departure_days) VALUES (:uid, 'push', '[7,2,1]')"
+            ),
+            {"uid": member.user_id},
+        )
         admin_id = await add_admin_account(db, roles=("admin", "cpo"))
         await db.commit()
 
