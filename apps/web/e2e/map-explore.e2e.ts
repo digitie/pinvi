@@ -148,6 +148,9 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
 
   const map = page.getByTestId('feature-map');
   await expect(map).toBeVisible();
+  const profile = page.getByRole('button', { name: '프로필 메뉴' });
+  await expect(profile).toHaveCount(1);
+  await expect(page.getByRole('banner').getByRole('button', { name: '프로필 메뉴' })).toBeVisible();
   const header = (await page.getByRole('banner').boundingBox())!;
   const box = (await map.boundingBox())!;
   // 좌우·아래 여백 없음, 위는 얇은 상단 바(≤ 56px) 바로 아래.
@@ -219,7 +222,15 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   const chips = (await chipsRow.boundingBox())!;
   const myLocation = (await page.getByTestId('map-my-location').boundingBox())!;
   expect(intersects(stack, myLocation)).toBe(false);
-  // 모바일은 검색창·칩 줄이 화면 폭을 다 쓴다(확대/축소 버튼은 칩 줄 아래로 내려간다 — canvas 검사).
+  // 검색창과 프로필은 첫 줄을 나눠 쓰고 칩 줄은 화면 폭을 다 쓴다.
+  const profile = page.getByRole('button', { name: '프로필 메뉴' });
+  await expect(profile).toHaveCount(1);
+  await expect(profile).toBeVisible();
+  const trigger = (await profile.boundingBox())!;
+  expect(trigger.x).toBeGreaterThanOrEqual(search.x + search.width);
+  expect(trigger.x + trigger.width).toBeLessThanOrEqual(390);
+  expect(trigger.y + trigger.height).toBeLessThanOrEqual(chips.y);
+  expect(trigger.width).toBeGreaterThanOrEqual(44);
   expect(stack.x + stack.width).toBeLessThanOrEqual(390);
   // 검색창은 엄지가 닿는 큰 둥근 입력(≥ 48px), 칩 줄은 그 바로 아래에서 화면 오른쪽 끝까지 닿는다.
   expect(search.height).toBeGreaterThanOrEqual(48);

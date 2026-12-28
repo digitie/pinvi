@@ -75,9 +75,17 @@ export interface TelegramTargetDto {
  * from the first targets list request the settings page makes, then reuse
  * `page.request` (shares the browser context cookies) for state checks and sweeps.
  */
+export async function openConnectionForm(page: Page){
+  const create=page.getByRole('button',{name:'새 대화방 연결'});
+  const input=page.getByTestId('telegram-chat-id');
+  await expect(create.or(input)).toBeVisible({timeout:30000});
+  if(await create.isVisible())await create.click();
+}
+
 export async function resolveApiBase(page: Page): Promise<string> {
   const base = await apiBaseURL(page);
   await page.goto('/settings/telegram');
+  await openConnectionForm(page);
   await expect(page.getByTestId('telegram-chat-id')).toBeVisible({ timeout: 30_000 });
   return base;
 }
@@ -139,6 +147,7 @@ export async function registerTargetViaForm(
   page: Page,
   opts: { chatId: string; label: string; isDefault?: boolean },
 ): Promise<{ status: number; data?: TelegramTargetDto; code?: string; message?: string }> {
+  await openConnectionForm(page);
   await page.getByTestId('telegram-chat-id').fill(opts.chatId);
   await page.getByTestId('telegram-label').fill(opts.label);
   const checkbox = page.getByTestId('telegram-default');

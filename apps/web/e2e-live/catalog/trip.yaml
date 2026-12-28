@@ -825,14 +825,14 @@
 
 # ───────────────────────────── mobile variants ─────────────────────────────
 - id: TRIP-047
-  title: 모바일 생성 — '관리 열기'로 폼을 열어 1박2일 저장, 카드 확인
+  title: 모바일 생성 — '새 여행 만들기'로 폼을 열어 1박2일 저장, 카드 확인
   priority: P1
   tags: [mobile, mutating]
   preconditions:
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 390x844 /trips → '관리 열기' → 폼 입력 → '초안 저장'
+    - 390x844 /trips → '새 여행 만들기' → 폼 입력 → '초안 저장'
   expected:
     - 전체 여행 지도 숨김, 성공 문구, 카드에 날짜
   cleanup:

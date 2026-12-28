@@ -22,6 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { ShellProfile } from '@/components/app/ShellProfile';
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 import { FeatureRequestDialog } from '@/components/map/FeatureRequestDialog';
@@ -1326,8 +1327,17 @@ function FeatureMapViewView0Part0({
   const belowChips = 'max-sm:mr-[3.25rem]';
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
+      {/* 넓은 터치 화면에서는 오른쪽 확대·축소 열을 비우고 검색창과 같은 높이에 둔다. */}
+      {viewModel.mobileLayout && (
+        <div
+          className="pointer-events-auto absolute top-2 right-2 flex size-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-card sm:top-3 sm:right-[3.75rem]"
+          data-map-overlay=""
+        >
+          <ShellProfile />
+        </div>
+      )}
       {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 소유자 요청 2026-11-29
-          "상부 검색창과 분류 선택 ux". 모바일은 검색창·칩 줄이 화면 폭을 다 쓰고 확대/축소 버튼은 칩 줄 아래로
+          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓰고 확대/축소 버튼은 칩 줄 아래로
           내려간다(지도 상자의 `maplibregl-ctrl-top-right`). 데스크톱은 왼쪽 위 열(검색 33rem, 칩 줄은 46rem까지 — 칩 11개는
           데스크톱에서도 한 줄 가로 스크롤이다)이고 버튼은 오른쪽 위 그대로.
           스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게).
@@ -1337,7 +1347,14 @@ function FeatureMapViewView0Part0({
         className="pointer-events-none absolute top-2 right-2 left-2 flex flex-col sm:top-3 sm:right-auto sm:left-(--map-inset) sm:w-[46rem] sm:max-w-[calc(100%-var(--map-inset)-3.75rem)]"
         data-testid="feature-map-overlay-stack"
       >
-        <div className="pointer-events-auto sm:w-[33rem] sm:max-w-full" data-map-overlay="">
+        <div
+          className={
+            viewModel.mobileLayout
+              ? 'pointer-events-auto mr-14 sm:w-[33rem] sm:max-w-[calc(100%-3.5rem)]'
+              : 'pointer-events-auto sm:w-[33rem] sm:max-w-full'
+          }
+          data-map-overlay=""
+        >
           <MapSearchBox
             variant="floating"
             onSelect={handleSearchSelect}

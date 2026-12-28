@@ -36,8 +36,10 @@ from app.models.trip_telegram_target import TripTelegramTarget
 from app.models.user import User
 from app.schemas.telegram_notifications import (
     TelegramDeliveryResponse,
+    TelegramItineraryPreview,
     TelegramNotificationResponse,
     TelegramPreferencesBody,
+    TelegramPreferencesPatch,
     TelegramSendRequest,
 )
 from app.services import telegram_notify
@@ -91,21 +93,24 @@ def preferences_body(row: TelegramPreferences | None) -> TelegramPreferencesBody
     if row is None:
         return TelegramPreferencesBody()
     return TelegramPreferencesBody(
+        trip_created_enabled=row.trip_created_enabled,
+        companion_invited_enabled=row.companion_invited_enabled,
         weather_enabled=row.weather_enabled,
         daily_enabled=row.daily_enabled,
-        weekly_enabled=row.weekly_enabled,
+        # 대상이 영구 삭제되면 외래 키만 NULL이 된다. 대상 없는 주간 알림은 꺼진 상태다.
+        weekly_enabled=row.weekly_enabled and row.weekly_target_id is not None,
         send_time=row.send_time,
         weekly_day=row.weekly_day,
         weekly_target_id=row.weekly_target_id,
     )
 
 
+_SYSTEM_FLAGS = {"trip_created_enabled", "companion_invited_enabled"}
+
+
 async def save_preferences(
-    db: AsyncSession, user_id: uuid.UUID, body: TelegramPreferencesBody
+    db: AsyncSession, user_id: uuid.UUID, body: TelegramPreferencesBody | TelegramPreferencesPatch
 ) -> TelegramPreferences:
-    if not body.weekly_enabled:
-        # 오래된 주간 대상이 수신 해제(다른 정상 대상의 일간 포함)를 막지 않는다.
-        body = body.model_copy(update={"weekly_target_id": None})
     await db.execute(
         insert(TelegramPreferences)
         .values(user_id=user_id)
@@ -113,13 +118,35 @@ async def save_preferences(
     )
     row = await preferences(db, user_id, lock=True)
     assert row is not None
-    if "weather_enabled" not in body.model_fields_set:
-        body = body.model_copy(update={"weather_enabled": row.weather_enabled})
-    if body.weekly_target_id is not None:
+    if isinstance(body, TelegramPreferencesBody):
+        # 기존 PUT은 전체 일정 설정을 교체하되 구형 클라이언트가 모르는 항목은 유지한다.
+        omitted = (_SYSTEM_FLAGS | {"weather_enabled"}) - body.model_fields_set
+        values = body.model_dump(exclude=omitted)
+        if body.model_fields_set and body.model_fields_set <= _SYSTEM_FLAGS:
+            values = body.model_dump(exclude_unset=True)
+        elif not body.weekly_enabled:
+            values["weekly_target_id"] = None
+    else:
+        if not body:
+            raise TripValidationError("변경할 알림 설정을 선택하세요.")
+        values = dict(body)
+
+    # 잠근 최신 행에 요청 필드만 합친다. 다른 설정을 바꿀 때는 만료된 주간 대상을 검사하지 않는다.
+    current = preferences_body(row)
+    if row.weekly_enabled and not current.weekly_enabled and "weekly_target_id" in values:
+        # 영구 삭제된 대상을 교체만 해도 주간 알림이 다시 켜지는 일을 막는다.
+        values.setdefault("weekly_enabled", False)
+    merged = current.model_copy(update=values)
+    if merged.weekly_enabled and merged.weekly_target_id is None:
+        raise TripValidationError("주간 알림 대상을 선택하세요.")
+    if merged.weekly_target_id is not None and (
+        "weekly_target_id" in values or values.get("weekly_enabled") is True
+    ):
         target = await db.scalar(
             select(TelegramTarget)
-            .where(TelegramTarget.id == body.weekly_target_id, TelegramTarget.user_id == user_id)
+            .where(TelegramTarget.id == merged.weekly_target_id, TelegramTarget.user_id == user_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if (
             target is None
@@ -127,17 +154,25 @@ async def save_preferences(
             or not target.is_enabled
             or target.last_verified_at is None
         ):
-            if row.weather_enabled and not body.weather_enabled:
-                # 유효하지 않은 별도 주간 목적지가 독립적인 특보 철회를 막지 않는다.
-                body = body.model_copy(update={"weekly_enabled": False, "weekly_target_id": None})
-            else:
+            if isinstance(body, TelegramPreferencesBody) and any(
+                getattr(row, key) and values.get(key) is False
+                for key in _SYSTEM_FLAGS | {"weather_enabled"}
+            ):
+                # 기존 PUT에서는 오래된 주간 대상이 다른 알림의 수신 철회를 막지 않는다.
+                values.update(weekly_enabled=False, weekly_target_id=None)
+            elif not (
+                isinstance(body, TelegramPreferencesBody)
+                and current.weekly_enabled
+                and current.weekly_target_id == merged.weekly_target_id
+            ):
                 raise TripValidationError("활성·검증된 본인 Telegram 대상을 선택하세요.")
-    if row.weather_enabled != body.weather_enabled:
-        row.weather_enabled_at = datetime.now(UTC) if body.weather_enabled else None
-    if preferences_body(row) != body:
-        for key, value in body.model_dump().items():
-            setattr(row, key, value)
+    if row.weather_enabled != merged.weather_enabled:
+        row.weather_enabled_at = datetime.now(UTC) if merged.weather_enabled else None
+    changes = {key: value for key, value in values.items() if getattr(row, key) != value}
+    if changes.keys() - _SYSTEM_FLAGS:
         row.generation = uuid.uuid4()
+    for key, value in changes.items():
+        setattr(row, key, value)
     await db.flush()
     return row
 
@@ -218,7 +253,9 @@ async def enqueue(
     return result
 
 
-async def itinerary(db: AsyncSession, trip: Trip, day_index: int | None = None) -> str:
+async def _itinerary_content(
+    db: AsyncSession, trip: Trip, day_index: int | None
+) -> tuple[str, list[int]]:
     days = list(
         (
             await db.scalars(
@@ -226,6 +263,7 @@ async def itinerary(db: AsyncSession, trip: Trip, day_index: int | None = None) 
             )
         ).all()
     )
+    indexes = [day.day_index for day in days]
     if day_index is not None:
         days = [day for day in days if day.day_index == day_index]
         if not days:
@@ -239,7 +277,28 @@ async def itinerary(db: AsyncSession, trip: Trip, day_index: int | None = None) 
             )
         ).all()
     )
-    return itinerary_text(trip, days, pois)
+    return itinerary_text(trip, days, pois), indexes
+
+
+async def itinerary(db: AsyncSession, trip: Trip, day_index: int | None = None) -> str:
+    message, _ = await _itinerary_content(db, trip, day_index)
+    return message
+
+
+def _content_digest(message: str) -> str:
+    return hashlib.sha256(message.encode()).hexdigest()
+
+
+async def preview_itinerary(
+    db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID, day_index: int | None
+) -> TelegramItineraryPreview:
+    trip = await owned_trip_locked(db, trip_id, user_id)
+    message, indexes = await _itinerary_content(db, trip, day_index)
+    if len(split_message(message)) > 256:
+        raise TelegramMessageTooLarge("일정이 너무 깁니다. 특정 일자를 선택해 보내세요.")
+    return TelegramItineraryPreview(
+        message=message, content_digest=_content_digest(message), day_indexes=indexes
+    )
 
 
 # 한 사용자가 대기 중인 수동 일정 전송의 상한. 공용 봇 큐에서 다른 사용자의 기한 있는
@@ -251,11 +310,29 @@ class TelegramSendBacklogError(TripValidationError):
     code = "TELEGRAM_SEND_BACKLOG"
 
 
+class TelegramTargetsChangedError(TripValidationError):
+    code = "TELEGRAM_TARGETS_CHANGED"
+
+
+class TelegramContentChangedError(TripValidationError):
+    code = "TELEGRAM_CONTENT_CHANGED"
+
+    def __init__(self) -> None:
+        super().__init__("일정이 바뀌어 보내지 않았습니다. 미리보기를 다시 확인하세요.")
+
+
 async def manual_send(
     db: AsyncSession, *, trip_id: uuid.UUID, user_id: uuid.UUID, body: TelegramSendRequest
 ) -> TelegramNotification:
     trip = await owned_trip_locked(db, trip_id, user_id)
-    fingerprint = hashlib.sha256(f"{trip_id}:{body.scope}:{body.day_index}".encode()).hexdigest()
+    # 구형 요청의 지문을 유지하고 새 요청은 확인한 수신자 집합까지 같을 때만 재사용한다.
+    identity = f"{trip_id}:{body.scope}:{body.day_index}"
+    expected = body.expected_target_ids
+    if expected is not None:
+        identity += ":" + ",".join(str(target_id) for target_id in sorted(expected))
+    if body.expected_content_digest is not None:
+        identity += ":content:" + body.expected_content_digest
+    fingerprint = hashlib.sha256(identity.encode()).hexdigest()
     # 재시도에서 최초 스냅샷을 보존하며 연결이 없어져도 같은 응답을 제공한다.
     existing = await db.scalar(
         select(TelegramNotification).where(
@@ -267,7 +344,12 @@ async def manual_send(
         if existing.request_fingerprint != fingerprint:
             raise TripValidationError("같은 요청 ID를 다른 알림에 사용할 수 없습니다.")
         return existing
+    # 여행 연결 변경과 같은 잠금 안에서 비교한 목록을 그대로 큐에 넣는다.
     targets = await linked_targets(db, trip)
+    if expected is not None and expected != {target.id for target, _ in targets}:
+        raise TelegramTargetsChangedError(
+            "받는 대화방이 바뀌어 보내지 않았습니다. 목록을 확인하고 다시 보내세요."
+        )
     if not targets:
         raise TripValidationError("먼저 활성·검증된 Telegram 대상을 여행에 연결하세요.")
     # 사용자 행 잠금으로 같은 사용자의 다른 여행 전송과 상한 확인을 직렬화한다.
@@ -286,6 +368,17 @@ async def manual_send(
         raise TelegramSendBacklogError(
             "이전 일정 전송이 아직 진행 중입니다. 발송 내역에서 완료를 확인한 뒤 다시 보내세요."
         )
+    # 검증 이후 다시 조회하면 그 사이에 바뀐 메모가 섞일 수 있어 비교한 본문만 큐에 넣는다.
+    try:
+        message = await itinerary(db, trip, body.day_index)
+    except TripNotFoundError as exc:
+        if body.expected_content_digest is not None:
+            raise TelegramContentChangedError() from exc
+        raise
+    if body.expected_content_digest is not None and body.expected_content_digest != _content_digest(
+        message
+    ):
+        raise TelegramContentChangedError()
     return await enqueue(
         db,
         user_id=user_id,
@@ -293,7 +386,7 @@ async def manual_send(
         category="itinerary",
         fingerprint=fingerprint,
         trip_ids=[trip_id],
-        message=await itinerary(db, trip, body.day_index),
+        message=message,
         recipients=[(target, link) for target, link in targets],
     )
 

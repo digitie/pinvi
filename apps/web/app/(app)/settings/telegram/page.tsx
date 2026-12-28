@@ -11,21 +11,20 @@ import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { telegramApi } from '@pinvi/api-client';
 import type { TelegramTarget } from '@pinvi/schemas';
-import { BadgeCheck, Send, Star, Trash2 } from 'lucide-react';
+import { Plus, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { TelegramChat, type ChatAction } from '@/components/app/TelegramChat';
+import { targetName } from '@/components/trips/tripTelegramTarget';
 import { PendingIcon } from '@/components/PendingIcon';
-
-function targetStatus(target: TelegramTarget): string {
-  if (!target.is_enabled) return '비활성';
-  if (!target.last_verified_at) return '미검증';
-  return target.last_send_status === 'ok' ? '정상' : (target.last_send_status ?? '정상');
-}
 
 export default function TelegramTargetsSettingsPage() {
   const [targets, setTargets] = useState<TelegramTarget[] | null>(null);
   const [chatId, setChatId] = useState('');
   const [label, setLabel] = useState('');
-  const [isDefault, setIsDefault] = useState(true);
+  const [isDefault, setIsDefault] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [confirmDefault, setConfirmDefault] = useState<TelegramTarget | null>(null);
   const [chatIdError, setChatIdError] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -56,6 +55,8 @@ export default function TelegramTargetsSettingsPage() {
 
   const onCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving || busyTargetId) return;
+    setNotice('');
     const trimmed = chatId.trim();
     if (!trimmed) {
       setChatIdError('chat ID를 입력하세요.');
@@ -80,6 +81,9 @@ export default function TelegramTargetsSettingsPage() {
         ]);
       setChatId('');
       setLabel('');
+      setIsDefault(false);
+      setAdding(true);
+      setNotice('대화방을 연결했습니다.');
     } catch (err) {
       setError(publicErrorText(err, '등록 실패'));
     } finally {
@@ -87,26 +91,40 @@ export default function TelegramTargetsSettingsPage() {
     }
   };
 
-  const onVerify = useCallback(
-    async (targetId: string) => {
-      setBusyTargetId(targetId);
-      setError(null);
-      try {
-        const updated = await telegramApi(apiClient).verifyTarget(targetId);
-        setTargets((prev) => prev && prev.map((t) => (t.id === targetId ? updated : t)));
-      } catch (err) {
-        setError(publicErrorText(err, '검증 실패'));
-        setLoading(true);
-        await load();
-      } finally {
-        setBusyTargetId(null);
+  const onAction = async (target: TelegramTarget, action: ChatAction) => {
+    if (saving || busyTargetId) return;
+    const api = telegramApi(apiClient);
+    setBusyTargetId(target.id);
+    setError(null);
+    setNotice('');
+    try {
+      if (action === 'test') {
+        await api.testTarget(target.id);
+        setNotice(targetName(target) + '에 테스트 메시지를 보냈습니다.');
+      } else {
+        const updated =
+          action === 'verify'
+            ? await api.verifyTarget(target.id)
+            : await api.setDefaultTarget(target.id);
+        setTargets(
+          (prev) =>
+            prev?.map((t) =>
+              t.id === target.id ? updated : updated.is_default ? { ...t, is_default: false } : t,
+            ) ?? null,
+        );
+        setNotice(action === 'verify' ? '연결을 확인했습니다.' : '기본 대화방을 변경했습니다.');
       }
-    },
-    [load],
-  );
-
+    } catch (err) {
+      setError(publicErrorText(err, '대화방 요청에 실패했습니다.'));
+      await load();
+    } finally {
+      setBusyTargetId(null);
+      setConfirmDefault(null);
+    }
+  };
   const onDelete = async () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || saving || busyTargetId) return;
+    setNotice('');
     const targetId = pendingDelete.id;
     setBusyTargetId(targetId);
     setError(null);
@@ -127,13 +145,7 @@ export default function TelegramTargetsSettingsPage() {
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-ink outline-hidden">
           Telegram 알림
         </h1>
-        <p className="text-sm text-muted">
-          여행 생성·동반자 초대 알림을 받을 Telegram chat을 연결합니다. Pinvi 봇을 chat에 추가한 뒤
-          chat ID를 등록하세요.
-        </p>
-        <p className="text-xs text-muted">
-          ⚠️ 그룹/채널을 연결하면 그 방의 다른 사람도 알림을 볼 수 있습니다.
-        </p>
+        <p className="text-sm text-muted">여행 소식을 받을 대화방을 관리합니다.</p>
       </header>
 
       {error && (
@@ -146,118 +158,117 @@ export default function TelegramTargetsSettingsPage() {
         </p>
       )}
 
-      <SettingsSection title="새 대상 연결">
-        <form
-          onSubmit={onCreate}
-          className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
-          noValidate
-        >
-          <FormField
-            ref={chatIdRef}
-            id="telegram-chat-id"
-            label="Chat ID"
-            hint="예: -1001234567890 (그룹) 또는 123456789 (개인)"
-            value={chatId}
-            onChange={(e) => setChatId(e.target.value)}
-            maxLength={64}
-            error={chatIdError}
-            data-testid="telegram-chat-id"
-          />
-          <FormField
-            id="telegram-label"
-            label="별칭 (선택)"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            maxLength={80}
-            placeholder="가족 단톡"
-            data-testid="telegram-label"
-          />
-          <label
-            htmlFor="telegram-default"
-            className="mt-7 inline-flex min-h-11 items-center gap-2 text-sm text-ink"
-          >
-            <input
-              id="telegram-default"
-              type="checkbox"
-              checked={isDefault}
-              onChange={(e) => setIsDefault(e.target.checked)}
-              data-testid="telegram-default"
-            />
-            기본 대상
-          </label>
-          <button
-            type="submit"
-            {...pendingProps(saving)}
-            className={buttonClassName({ className: 'mt-7' })}
-            data-testid="telegram-create"
-          >
-            <PendingIcon pending={saving} icon={Send} className="h-4 w-4" />
-            연결
-          </button>
-        </form>
-      </SettingsSection>
-
-      <TelegramNotificationPreferences targets={targets} />
-
-      <SettingsSection title="연결된 대상">
-        <SettingsList
-          items={targets}
-          loadError={loadError}
-          onRetry={load}
-          loading={loading}
-          aria-label="연결된 Telegram 대상"
-          rowKey={(t) => t.id}
-          empty="연결된 대상이 없습니다. 위에서 chat ID를 등록하면 알림을 받을 수 있습니다."
-          renderRow={(t) => (
-            <>
-              <p className="flex items-center gap-1 text-base font-semibold text-ink">
-                {t.is_default && <Star className="size-4 text-primary" aria-label="기본" />}
-                {t.telegram_label ?? '—'}
-              </p>
-              <p className="mt-1 font-mono text-sm text-muted">
-                {t.telegram_chat_id}
-                {t.title_snapshot ? ` · ${t.title_snapshot}` : ''}
-              </p>
-              <p className="mt-1 text-sm text-muted">
-                {t.telegram_chat_type ?? '—'} · {targetStatus(t)}
-              </p>
-            </>
-          )}
-          renderActions={(t) => (
-            <>
-              <button
-                type="button"
-                title="재검증"
-                aria-label={`${t.telegram_label ?? t.telegram_chat_id} 재검증`}
-                disabled={!(busyTargetId === t.id) && busyTargetId !== null}
-                {...pendingProps(busyTargetId === t.id)}
-                onClick={() => void onVerify(t.id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-ink hover:bg-surface-soft disabled:opacity-40 aria-disabled:cursor-wait"
-                data-testid={`telegram-verify-${t.telegram_chat_id}`}
-              >
-                <PendingIcon
-                  pending={busyTargetId === t.id}
-                  icon={BadgeCheck}
-                  className="h-4 w-4"
+      <p role="status" className="text-sm wrap-anywhere text-ink empty:hidden">
+        {notice}
+      </p>
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0 space-y-5">
+          <SettingsSection title={targets ? '연결된 대화방 ' + targets.length : '연결된 대화방'}>
+            <SettingsList
+              items={targets}
+              loadError={loadError}
+              onRetry={load}
+              loading={loading}
+              aria-label="연결된 Telegram 대상"
+              rowKey={(t) => t.id}
+              empty="연결된 대상이 없습니다."
+              renderRow={(t) => (
+                <TelegramChat
+                  target={t}
+                  disabled={busyTargetId !== null || saving}
+                  onAction={(action) =>
+                    action === 'default' ? setConfirmDefault(t) : void onAction(t, action)
+                  }
+                  onDelete={() => setPendingDelete(t)}
                 />
-              </button>
-              <button
-                type="button"
-                title="삭제"
-                aria-label={`${t.telegram_label ?? t.telegram_chat_id} 삭제`}
-                disabled={!(busyTargetId === t.id) && busyTargetId !== null}
-                {...pendingProps(busyTargetId === t.id)}
-                onClick={() => setPendingDelete(t)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40 aria-disabled:cursor-wait"
-                data-testid={`telegram-delete-${t.telegram_chat_id}`}
+              )}
+            />
+          </SettingsSection>
+        </div>
+        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          {targets?.length && !adding ? (
+            <button
+              type="button"
+              className={buttonClassName({ variant: 'secondary', fullWidth: true })}
+              onClick={() => setAdding(true)}
+            >
+              <Plus className="size-4" aria-hidden />새 대화방 연결
+            </button>
+          ) : null}
+          {(adding || targets?.length === 0 || loadError) && (
+            <>
+              {' '}
+              <SettingsSection
+                title="새 대화방 연결"
+                description="Pinvi 봇을 초대한 뒤 Chat ID를 입력하세요. 그룹과 채널에서는 참여자 모두가 알림을 볼 수 있습니다."
               >
-                <PendingIcon pending={busyTargetId === t.id} icon={Trash2} className="h-4 w-4" />
-              </button>
+                <form onSubmit={onCreate} className="grid gap-2" noValidate>
+                  <FormField
+                    ref={chatIdRef}
+                    id="telegram-chat-id"
+                    label="Chat ID"
+                    hint="예: -1001234567890 (그룹) 또는 123456789 (개인)"
+                    value={chatId}
+                    onChange={(e) => setChatId(e.target.value)}
+                    maxLength={64}
+                    error={chatIdError}
+                    data-testid="telegram-chat-id"
+                  />
+                  <FormField
+                    id="telegram-label"
+                    label="별칭 (선택)"
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    maxLength={80}
+                    placeholder="가족 단톡"
+                    data-testid="telegram-label"
+                  />
+                  <label
+                    htmlFor="telegram-default"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm text-ink"
+                  >
+                    <input
+                      id="telegram-default"
+                      type="checkbox"
+                      checked={isDefault}
+                      onChange={(e) => setIsDefault(e.target.checked)}
+                      data-testid="telegram-default"
+                    />
+                    계정 기본 대화방으로 지정
+                  </label>
+                  <button
+                    type="submit"
+                    {...pendingProps(saving || busyTargetId !== null)}
+                    className={buttonClassName({ fullWidth: true })}
+                    data-testid="telegram-create"
+                  >
+                    <PendingIcon pending={saving} icon={Send} className="h-4 w-4" />
+                    연결
+                  </button>
+                </form>
+              </SettingsSection>
             </>
           )}
-        />
-      </SettingsSection>
-
+        </div>
+        <div className="min-w-0 space-y-6">
+          <TelegramNotificationPreferences targets={targets} />
+        </div>
+      </div>
+      <ConfirmDialog
+        open={!!confirmDefault}
+        title="기본 대화방을 바꿀까요?"
+        description="여행 생성과 동행 초대 알림이 이 대화방으로 전송됩니다. 그룹이나 채널에서는 다른 사람도 볼 수 있습니다."
+        confirmLabel="기본으로 지정"
+        busy={busyTargetId !== null}
+        onCancel={() => setConfirmDefault(null)}
+        onConfirm={() => {
+          if (confirmDefault) void onAction(confirmDefault, 'default');
+        }}
+        returnFocusRef={headingRef}
+        testId="telegram-default-confirm"
+      >
+        <p className="wrap-anywhere">{confirmDefault && targetName(confirmDefault)}</p>
+      </ConfirmDialog>
       <ConfirmDialog
         open={pendingDelete != null}
         tone="danger"

@@ -81,12 +81,14 @@ TOKEN_ONLY_PATHS: Final[set[str]] = {
     "/auth/verify-email",
     "/mobile/auth/verify-email",
     "/auth/password/reset",
+    "/auth/me/password/reset",
 }
 AUTH_LOW_PATHS: Final[set[str]] = {
     *LOGIN_PATHS,
     *TOKEN_ONLY_PATHS,
     "/auth/register",
     "/auth/password/reset-request",
+    "/auth/me/password/reset-request",
 }
 #: 틀린 비밀번호를 이메일별로 세는 bucket 이름. 경로 정책이 아니라 `api/login_attempts.py`가 쓴다.
 LOGIN_FAILURE_LIMIT_NAME: Final = "login_failure"

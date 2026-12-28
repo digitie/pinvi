@@ -25,8 +25,8 @@ import {
 import { TripMapView } from '@/components/trips/TripMapView';
 import { TripPanelHandle } from '@/components/trips/TripPanelHandle';
 import { TripPoiList } from '@/components/trips/TripPoiList';
+import { TripProfileMenu } from '@/components/trips/TripProfileMenu';
 import { TripSharing } from '@/components/trips/TripSharing';
-import { useTripUserId } from '@/lib/useTripUserId';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
@@ -63,6 +63,7 @@ import {
 } from '@pinvi/domain';
 import {
   ApiError,
+  authApi,
   TripRealtimeClient,
   isVersionConflictError,
   poiApi,
@@ -87,6 +88,7 @@ import {
   type PoiMoveTarget,
 } from '@pinvi/domain';
 import type {
+  AuthUser,
   FeatureSummary,
   PlaceSearchResult,
   PoiResponse,
@@ -541,11 +543,11 @@ function usePanelScrollAccess(mobileWebLayout: boolean) {
 /**
  * 모바일 상세 패널 = 아래 시트. 왼쪽 서랍(화면 86% 폭·전체 높이)이 지도를 거의 다 덮었다(소유자 2026-11-16
  * "지도 아닌 영역이 지도보다 크다"). 구글·네이버·카카오 지도처럼 접힌 상태(44svh)에서도 위쪽 지도와 핀이
- * 보이고, 펼치면 위 작업 헤더(top-2 + h-12) 아래까지 덮는다.
+ * 보이고, 펼치면 위 작업 헤더(top-2 + h-14) 아래까지 덮는다.
  */
 function mobileSheetClassName(open: boolean, expanded: boolean): string {
   const visibility = open ? 'flex' : 'hidden';
-  const height = expanded ? 'top-16' : 'h-[44svh]';
+  const height = expanded ? 'top-18' : 'h-[44svh]';
   // overflow로 자르면 Chromium이 반 높이 시트 위의 지도에 흰 띠를 남긴다. contain은 둥근 모서리까지 함께 자른다.
   return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col contain-paint rounded-t-md border border-b-0 border-hairline bg-canvas shadow-overlay`;
 }
@@ -591,7 +593,19 @@ function useSinglePanelWhenNarrowed(mobile: boolean, detailOpen: boolean, leaveO
 }
 
 function useTripAccess(view: TripView | null, tripId: string, realtimeStatus: TripRealtimeStatus) {
-  const userId = useTripUserId();
+  // 권한과 프로필은 같은 웹 세션을 한 번만 조회한다.
+  const [user, setUser] = useState<AuthUser | null>(null);
+  useEffect(() => {
+    let live = true;
+    void authApi(apiClient)
+      .me()
+      .then((me) => live && setUser(me))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const userId = user?.user_id ?? null;
   const hasAccess = view?.trip.trip_id === tripId && realtimeStatus !== 'permission-denied';
   const isOwner = hasAccess && userId != null && view.trip.owner_user_id === userId;
   const membership =
@@ -600,7 +614,7 @@ function useTripAccess(view: TripView | null, tripId: string, realtimeStatus: Tr
       : undefined;
   const canEdit = hasAccess && (isOwner || !!membership) && canEditTrip(view, userId);
 
-  return { isOwner, membership, canEdit };
+  return { user, isOwner, membership, canEdit };
 }
 
 function tripPanels(requestedPanel: TripDetailPanelTab, isOwner: boolean, companionCount: number) {
@@ -920,7 +934,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   }, [allMapPoints]);
 
   const dayDates = useMemo(() => tripDayDates(view?.days ?? []), [view]);
-  const { isOwner, membership, canEdit } = useTripAccess(view, tripId, realtimeStatus);
+  const { user, isOwner, membership, canEdit } = useTripAccess(view, tripId, realtimeStatus);
   const { selectedDay, selectedPoi } = selectedTripItems(view, selectedDayIndex, selectedPoiId);
   const onlinePresence = Array.from(presence.values()).filter((entry) => entry.isOnline);
   const holidayMap = useMemo(() => holidaysByDate(view?.days ?? []), [view?.days]);
@@ -1768,6 +1782,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     canAddDay,
     canEdit,
     isOwner,
+    user,
     membership,
     planBusyRef,
     reloadQuietly,
@@ -1999,8 +2014,8 @@ function TripMapPlaceSearch({
 }
 
 /**
- * 여행 지도 오버레이 스택 위치·폭·높이. 모바일은 위 작업 헤더(top-2 + h-12 = 56px) 바로 아래(옛 top-20은 16px을 비워
- * 두었다) — 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 왼쪽 패널들
+ * 여행 지도 오버레이 스택 위치·폭·높이. 모바일은 위 작업 헤더(top-2 + h-14 = 64px) 아래에 8px을 둔다.
+ * 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 왼쪽 패널들
  * 오른쪽(`--trip-map-inset`)에서 시작하고 오른쪽 확대/축소 버튼 자리는 비운다. 둘 다 높이를 지도 안으로 묶는다 — 짧은
  * 지도(가로 휴대폰)에서 검색 결과·상태 카드가 줄어들어 지도 밖으로 잘리지 않는다.
  *
@@ -2009,7 +2024,7 @@ function TripMapPlaceSearch({
  */
 function tripMapOverlayStackClassName(mobile: boolean): string {
   if (mobile)
-    return 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]';
+    return 'pointer-events-none absolute left-2 right-2 top-18 z-10 max-h-[calc(100%-5.5rem)]';
   return 'pointer-events-none absolute left-(--trip-map-inset) top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] max-w-[calc(100%-var(--trip-map-inset)-var(--trip-chrome-gap,3.75rem))]';
 }
 
@@ -2044,6 +2059,11 @@ function TripMapOverlay({ viewModel }: { viewModel: TripDetailView2Model }) {
             onSelect={handleAddPlace}
             getBias={getSearchBias}
           />
+        )}
+        {panelHidden && (
+          <div className="shrink-0 self-start rounded-full bg-canvas p-0.5 shadow-card">
+            <TripProfileMenu user={viewModel.user} />
+          </div>
         )}
       </div>
       {/* 접힌 동안의 오류와 결과 안내는 지도 위에 보인다 — 펼치면 패널 안 제자리로 돌아간다. */}
@@ -2216,13 +2236,13 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
   } = viewModel;
   return (
     <header
-      className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2"
+      className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2 before:fixed before:inset-0 before:-z-10 has-[[data-state=open]]:before:bg-scrim-sheet"
       aria-label="여행 작업 패널"
       data-map-popup-header=""
       data-testid="trip-top-panel"
     >
       {/* 버튼과 여백은 px로 두어, 글자를 키워도 제목이 버튼에 밀려 사라지지 않는다. */}
-      <div className="@container pointer-events-auto flex h-12 items-center gap-[4px] rounded-full border border-hairline bg-canvas p-[6px] shadow-card">
+      <div className="@container pointer-events-auto flex h-14 items-center gap-[2px] rounded-full border border-hairline bg-canvas px-[4px] shadow-card">
         <TripListLink
           className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink"
           aria-label="여행 목록"
@@ -2230,24 +2250,26 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </TripListLink>
-        <div className="min-w-0 flex-1 px-[4px]">
+        <div className="min-w-0 flex-1 px-[2px]">
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
             <h1 className="truncate text-sm font-bold text-ink">{trip.title}</h1>
-            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted @min-[22.5rem]:inline">
+            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted @min-[27rem]:inline">
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
           {/* 기간이 가장 필요한 정보 — 지역·상태 등은 여행 ⓘ 안으로(2026-12-12 소유자 요청). */}
-          {/* 좁은 화면(360px)에서는 요일을 빼서 장소 수가 잘리지 않게 한다. */}
+          {/* 좁은 화면에서는 요일을 빼서 장소 수가 잘리지 않게 한다. */}
           <p
-            className="mt-0.5 flex min-w-0 whitespace-nowrap text-sm text-muted"
+            className="mt-0.5 flex min-w-0 overflow-hidden whitespace-nowrap text-xs text-muted @min-[27rem]:text-sm"
             data-testid="trip-header-summary"
           >
-            <span className="hidden truncate @min-[22.5rem]:block">
+            <span className="hidden truncate @min-[27rem]:block">
               {shortTripDateRange(trip.start_date, trip.end_date)}
             </span>
-            <span className="truncate @min-[22.5rem]:hidden">
-              {shortTripDateRange(trip.start_date, trip.end_date).replace(/ \([^)]\)/g, '')}
+            <span className="truncate @min-[27rem]:hidden">
+              {shortTripDateRange(trip.start_date, trip.end_date)
+                .replace(/ \([^)]\)/g, '')
+                .replace(' – ', '–')}
             </span>
             <span className="shrink-0 whitespace-pre"> · {totalPoiCount}곳</span>
           </p>
@@ -2262,7 +2284,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
           aria-expanded={mobilePanelOpen}
           aria-label={mobilePanelOpen ? '지도 보기' : '일정 목록 보기'}
           data-testid="trip-view-switch"
-          className="relative inline-flex h-[36px] shrink-0 items-center justify-center gap-1 rounded-full bg-ink px-[12px] text-sm font-bold text-on-primary before:absolute before:inset-x-0 before:-inset-y-1"
+          className="focus-ring relative inline-flex h-[36px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-full bg-ink px-[8px] text-sm font-bold text-on-primary before:absolute before:inset-x-0 before:-inset-y-1 @min-[21rem]:px-[12px]"
         >
           {mobilePanelOpen ? (
             <MapIcon className="hidden h-4 w-4 @min-[22rem]:block" aria-hidden="true" />
@@ -2271,6 +2293,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
           )}
           {mobilePanelOpen ? '지도' : '목록'}
         </button>
+        <TripProfileMenu user={viewModel.user} />
       </div>
 
       {realtimeStatus === 'permission-denied' && (
@@ -2431,6 +2454,7 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
         {view.trip.trip_id === tripId && realtimeStatus !== 'permission-denied' && (
           <TripExportButton key={tripId} view={view} />
         )}
+        {!viewModel.desktopPanelCollapsed && <TripProfileMenu user={viewModel.user} />}
       </div>
       {/* 자주 쓰지 않는 편집·복사·삭제는 ⋯, 연결·지역 등은 ⓘ 안에 있다(모바일 시트와 같은 줄). */}
       <div className="mt-1 flex items-center pl-1.5 pr-1">
@@ -3338,7 +3362,13 @@ function TripPanelContent({ viewModel }: { viewModel: TripDetailView2Model }) {
             shareLinks={view.share_links}
             onChanged={reload}
           />
-          <TripTelegramTargets tripId={tripId} dayIndexes={view.days.map((day) => day.day_index)} />
+          <TripTelegramTargets
+            tripId={tripId}
+            tripTitle={view.trip.title}
+            startDate={view.trip.start_date ?? undefined}
+            endDate={view.trip.end_date ?? undefined}
+            dayIndexes={view.days.map((day) => day.day_index)}
+          />
         </div>
       )}
 

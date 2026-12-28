@@ -2,7 +2,7 @@
 
 ## 설정과 범위
 
-PR688은 #636/#638, PR689는 Weather201 병합 계약을 소비하는 #637 특보를 구현한다. 사용자 예약 설정은 기본 off다. 여행 연결과 수동 발송은 소유자만 할 수 있다. 새 일정·예약 큐는 검증된 본인 대상으로 보내며 다른 기본 대상으로 fallback하지 않는다. 기존 시스템 outbox의 동작은 유지한다.
+PR688은 #636/#638, PR689는 Weather201 병합 계약을 소비하는 #637 특보를 구현한다. 사용자 예약 설정은 기본 off다. 여행 연결과 수동 발송은 소유자만 할 수 있다. 새 일정·예약 큐는 검증된 본인 대상으로 보내며 다른 기본 대상으로 fallback하지 않는다. 시스템 알림은 [발송 정책](../integrations/telegram.md#8-발송--outbox-패턴)에 따라 활성·검증된 명시적 기본 대상으로만 보낸다. 워커 교체 전 [0123 복귀 제한](deploy.md#3-rollback)을 확인한다.
 
 서버에 PINVI_TELEGRAM_BOT_TOKEN_DEFAULT를 주입한다. PINVI_TELEGRAM_API_BASE의 기본값은 https://api.telegram.org이다. 예약에는 API와 Dagster가 공유하는 별도 PINVI_TELEGRAM_PLANNER_KEY와 PINVI_NOTIFICATION_PLANNER_API_URL을 사용한다. 키는 32바이트 이상의 무작위 값으로 별도 주입한다. 미설정 schedule은 no-op이며 사용자 JWT로 내부 planner를 호출할 수 없다. 실제 credential은 저장소·로그·브라우저에 넣지 않는다.
 

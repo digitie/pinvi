@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test, type Route } from './fixtures';
 
 const requestId = '11111111-1111-4111-8111-111111111111';
@@ -79,6 +80,7 @@ test('사용자 DSR 설정 화면에서 접수와 철회를 수행한다', async
     await fulfillJson(route, { data: rows[0] });
   });
 
+  await mockTripUser(page);
   await page.goto('/settings/dsr');
   await expect(page.getByRole('heading', { name: '개인정보 요청' })).toBeVisible();
   await expect(page.getByTestId('settings-tab-dsr')).toBeVisible();

@@ -20,7 +20,7 @@ test('[TRIP-056] 빈 상태 — 여행이 없는 계정(user2)에서 안내 문�
   await loginAsUser2(page);
   await deleteAllE2eTrips(page);
   await page.goto('/trips');
-  await expect(page.getByText(/예정 \d+ · 지난 여행 \d+ · 초안 \d+/)).toBeVisible(); // list loaded
+  await expect(page.getByText(/예정 \d+ · 과거 \d+ · 초안 \d+/)).toBeVisible(); // list loaded
   const anyCard = page.getByTestId('trip-list').getByRole('link');
   if ((await anyCard.count()) > 0) {
     test.skip(true, 'user2 owns non-[e2e] trips — empty state not reachable without deleting foreign data');
@@ -33,7 +33,7 @@ test('[TRIP-056] 빈 상태 — 여행이 없는 계정(user2)에서 안내 문�
   await expect(page.getByTestId('trip-create-title')).toBeFocused();
   await shot(page, 'TRIP-056', 'empty-future');
 
-  await bucketButton(page, '지난 여행').click();
+  await bucketButton(page, '과거').click();
   await expect(page.getByText('지난 여행이 없습니다.')).toBeVisible();
   await expect(page.getByText('종료된 여행이 생기면 여기에 모입니다.')).toBeVisible();
   await expect(page.getByRole('button', { name: '새 여행 만들기' })).toHaveCount(0);
@@ -55,7 +55,7 @@ test('[TRIP-057] 두 번째 사용자 격리 — user1의 비공개 여행은 us
     await page2.goto('/trips');
     await revealCreateForm(page2).catch(() => undefined); // mobile-safe; not required
     await expect(tripListCard(page2, title)).toHaveCount(0);
-    await bucketButton(page2, '지난 여행').click();
+    await bucketButton(page2, '과거').click();
     await expect(tripListCard(page2, title)).toHaveCount(0);
 
     await page2.goto(`/trips/${tripId}`);

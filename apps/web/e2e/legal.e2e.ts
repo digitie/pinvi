@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 /**
@@ -157,6 +158,7 @@ for (const width of [1280, 390]) {
       },
     );
 
+    await mockTripUser(page);
     await page.goto('/settings/mcp-tokens');
     await expect(page.getByRole('heading', { name: 'MCP 토큰' })).toBeVisible();
 

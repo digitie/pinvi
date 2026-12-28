@@ -144,13 +144,20 @@ async def register_user(
     return RegistrationResult(user=user, verification_email_dispatched=dispatched)
 
 
-async def request_password_reset(db: AsyncSession, *, email: str) -> PasswordResetRequestResult:
+async def request_password_reset(
+    db: AsyncSession, *, email: str, current_user_id: uuid.UUID | None = None
+) -> PasswordResetRequestResult:
     """비밀번호 재설정 메일 요청.
 
     user enumeration을 막기 위해 호출자는 이 결과를 응답에 노출하지 않는다.
     """
 
-    user = await db.scalar(select(User).where(User.email == email, User.deleted_at.is_(None)))
+    query = select(User).where(User.email == email, User.deleted_at.is_(None))
+    if current_user_id is not None:
+        query = query.where(User.user_id == current_user_id)
+    user = await db.scalar(query)
+    if current_user_id is not None and user is None:
+        raise VerificationTokenInvalidError("로그인 계정을 다시 확인해 주세요.")
     if user is None or user.email_verified_at is None or user.status in BLOCKED_AUTH_STATUSES:
         return PasswordResetRequestResult(reset_email_dispatched=False)
 
@@ -248,16 +255,25 @@ async def resend_verification_email(db: AsyncSession, *, email: str) -> ResendVe
     return ResendVerificationResult(verification_email_dispatched=dispatched)
 
 
-async def reset_password(db: AsyncSession, *, token: str, new_password: str) -> User:
+async def reset_password(
+    db: AsyncSession,
+    *,
+    token: str,
+    new_password: str,
+    current_user_id: uuid.UUID | None = None,
+) -> User:
     token_hash = _hash_token(token)
-    row = await db.scalar(
-        select(UserEmailVerification).where(
-            UserEmailVerification.token_hash == token_hash,
-            UserEmailVerification.purpose == "password_reset",
-            UserEmailVerification.used_at.is_(None),
-        )
+    query = select(UserEmailVerification).where(
+        UserEmailVerification.token_hash == token_hash,
+        UserEmailVerification.purpose == "password_reset",
+        UserEmailVerification.used_at.is_(None),
     )
-    if row is None:
+    # 프로필에서는 로그인 계정과 다른 링크를 무효 토큰과 똑같이 거절한다.
+    # 소유자를 확인하기 전에는 비밀번호·토큰·세션을 변경하지 않는다.
+    if current_user_id is not None:
+        query = query.where(UserEmailVerification.user_id == current_user_id).with_for_update()
+    row = await db.scalar(query)
+    if row is None or (current_user_id is not None and row.user_id != current_user_id):
         raise VerificationTokenInvalidError("토큰이 잘못되었습니다.")
     if row.expires_at < datetime.now(UTC):
         raise VerificationTokenInvalidError("토큰이 만료되었습니다.")

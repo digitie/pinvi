@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   labeledClose: {} as Record<string, boolean | undefined>,
   map: null as unknown,
   transport: false,
+  mobile: false,
   closeTransport: vi.fn(),
   onSearchSelect: null as ((result: unknown) => void) | null,
   requests: [] as InBoundsParams[],
@@ -137,7 +138,8 @@ vi.mock('@/lib/useTransportLayers', () => ({
     detail: null,
   }),
 }));
-vi.mock('@/lib/useMobileWebLayout', () => ({ useMobileWebLayout: () => false }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/map' }));
+vi.mock('@/lib/useMobileWebLayout', () => ({ useMobileWebLayout: () => h.mobile }));
 vi.mock('@/lib/useFeatureDetailCard', () => ({
   useFeatureDetailCard: () => ({ card: null, loading: false, error: null }),
 }));
@@ -180,6 +182,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
   };
 });
 
+import { AppShell } from '@/components/app/AppShell';
 import { FeatureMapView } from '@/components/map/FeatureMapView';
 import { CHIP_HINT_VISIBLE_MS } from '@/lib/useExploreFilterChips';
 
@@ -236,6 +239,7 @@ async function tap(element: HTMLElement): Promise<InBoundsParams[]> {
 }
 
 beforeEach(() => {
+  h.mobile = false;
   h.map = fakeMap();
   h.transport = false;
   h.closeTransport.mockClear();
@@ -250,6 +254,23 @@ beforeEach(() => {
 
 afterEach(() => {
   h.onSearchSelect = null;
+});
+
+it.each([true, false])('탐색 지도에 프로필 메뉴가 한 개만 있다 (모바일 %s)', async (mobile) => {
+  h.mobile = mobile;
+  render(
+    <AppShell>
+      <FeatureMapView apiKey="test" />
+    </AppShell>,
+  );
+  await waitFor(() => expect(h.requests).toHaveLength(1));
+  const profile = screen.getByRole('button', { name: '프로필 메뉴' });
+  if (mobile) {
+    expect(screen.getByTestId('feature-map')).toContainElement(profile);
+    expect(profile.closest('[data-map-overlay]')).not.toBeNull();
+  } else {
+    expect(screen.getByRole('banner')).toContainElement(profile);
+  }
 });
 
 describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {

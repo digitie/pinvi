@@ -23,6 +23,7 @@ from app.schemas.auth import (
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     PasswordResetRequestResponse,
+    ProfilePasswordResetConfirmRequest,
     RegisterRequest,
     RegisterResponse,
     UserResponse,
@@ -242,6 +243,24 @@ async def password_reset_request(
     return Envelope.of(PasswordResetRequestResponse(accepted=True))
 
 
+@router.post("/me/password/reset-request", response_model=Envelope[PasswordResetRequestResponse])
+async def profile_password_reset_request(
+    body: PasswordResetRequest,
+    current_user_id: CurrentUserId,
+    db: DbSession,
+) -> Envelope[PasswordResetRequestResponse]:
+    try:
+        await request_password_reset(
+            db, email=str(body.email), current_user_id=uuid.UUID(current_user_id)
+        )
+    except VerificationTokenInvalidError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    return Envelope.of(PasswordResetRequestResponse(accepted=True))
+
+
 @router.post("/password/reset", response_model=Envelope[AuthUser])
 async def password_reset(
     body: PasswordResetConfirmRequest,
@@ -249,16 +268,52 @@ async def password_reset(
     request: Request,
     db: DbSession,
 ) -> Envelope[AuthUser]:
+    return await _complete_password_reset(body, response, request, db, current_user_id=None)
+
+
+@router.post("/me/password/reset", response_model=Envelope[AuthUser])
+async def profile_password_reset(
+    body: ProfilePasswordResetConfirmRequest,
+    response: Response,
+    request: Request,
+    current_user_id: CurrentUserId,
+    db: DbSession,
+) -> Envelope[AuthUser]:
+    # 화면의 계정은 변경 감지에만 쓰고 토큰 소유자 검증은 인증된 세션을 기준으로 한다.
+    user_id = uuid.UUID(current_user_id)
+    if body.expected_user_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "ACCOUNT_CHANGED", "message": "로그인 계정이 변경되었습니다."},
+        )
+    return await _complete_password_reset(body, response, request, db, current_user_id=user_id)
+
+
+async def _complete_password_reset(
+    body: PasswordResetConfirmRequest,
+    response: Response,
+    request: Request,
+    db: DbSession,
+    *,
+    current_user_id: uuid.UUID | None,
+) -> Envelope[AuthUser]:
     try:
-        user = await reset_password(db, token=body.token, new_password=body.new_password)
+        user = await reset_password(
+            db, token=body.token, new_password=body.new_password, current_user_id=current_user_id
+        )
     except VerificationTokenInvalidError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"code": exc.code, "message": str(exc), "details": {"token": "invalid"}},
         ) from exc
 
+    identities = (
+        await _list_oauth_identities(db, user_id=user.user_id)
+        if current_user_id is not None
+        else None
+    )
     await _issue_session_and_set_cookies(response, db=db, request=request, user_id=user.user_id)
-    return Envelope.of(_to_auth_user(user))
+    return Envelope.of(_to_auth_user(user, oauth_identities=identities))
 
 
 @router.post("/login", response_model=Envelope[AuthUser])

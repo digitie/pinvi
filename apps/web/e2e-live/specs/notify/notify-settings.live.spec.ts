@@ -18,6 +18,7 @@ import {
   sweepE2eTargets,
   targetRow,
   targetsList,
+  openConnectionForm,
   skipIfRealDefaultTarget,
 } from '../../helpers/notify';
 
@@ -29,6 +30,7 @@ test.describe('NTF settings — Telegram 알림', () => {
     apiBase = await resolveApiBase(page); // lands on /settings/telegram
     await sweepE2eTargets(page, apiBase); // leftovers from a failed earlier run
     await page.reload();
+    await openConnectionForm(page);
     await expect(page.getByRole('heading', { name: 'Telegram 알림' })).toBeVisible();
   });
 
@@ -38,17 +40,16 @@ test.describe('NTF settings — Telegram 알림', () => {
   });
 
   test('NTF-001 설정 > Telegram 알림 진입: 탭·안내문·폼 라벨·경고', async ({ page }, info) => {
-    await expect(page.getByTestId('settings-tab-telegram')).toBeVisible();
-    await expect(page.getByTestId('settings-tab-telegram')).toHaveText('Telegram 알림');
-    await expect(page.getByText('Pinvi 봇을 chat에 추가한 뒤')).toBeVisible();
-    await expect(page.getByText('그룹/채널을 연결하면 그 방의 다른 사람도 알림을 볼 수 있습니다.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: '새 대상 연결' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '연결된 대상' })).toBeVisible();
+    if(!isMobileProject(info))await expect(page.getByTestId('settings-tab-telegram')).toContainText('Telegram 알림');
+    await expect(page.getByText(/Pinvi 봇을 초대한 뒤 Chat ID/)).toBeVisible();
+    await expect(page.getByText(/그룹과 채널에서는 참여자 모두/)).toBeVisible();
+    await expect(page.getByRole('heading',{name:'새 대화방 연결'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:/연결된 대화방/})).toBeVisible();
     // FormField label↔input binding (a11y).
     await expect(page.getByLabel('Chat ID')).toBeVisible();
     await expect(page.getByText('예: -1001234567890 (그룹) 또는 123456789 (개인)')).toBeVisible();
     await expect(page.getByLabel('별칭 (선택)')).toBeVisible();
-    await expect(page.getByLabel('기본 대상')).toBeChecked(); // default on
+    await expect(page.getByTestId('telegram-default')).not.toBeChecked();
     await expect(page.getByTestId('telegram-create')).toHaveText(/연결/);
     // Either an empty-state sentence or a list — never an error.
     await expect(page.getByTestId('telegram-error')).toHaveCount(0);
@@ -105,14 +106,14 @@ test.describe('NTF settings — Telegram 알림', () => {
 
     const row = targetRow(page, label);
     await expect(row).toBeVisible();
-    await expect(row.getByLabel('기본')).toBeVisible(); // ★ default star
+    await expect(row.getByText('기본',{exact:true})).toBeVisible(); // ★ default star
     // Boolean check: a failing toContainText would print the chat id into the report.
     await expect.poll(async () => ((await row.textContent()) ?? '').includes(chatId), { message: 'target row shows the test chat id' }).toBe(true);
     if (result.data?.last_verified_at) {
       // verify ran (prod bot token set): type + status
       expect(['private', 'group', 'supergroup', 'channel']).toContain(result.data.telegram_chat_type);
-      await expect(row).toContainText('정상');
-      await expect(row).toContainText(result.data.telegram_chat_type as string);
+      await expect(row).toContainText('연결 확인됨');
+      await expect(row).toContainText(result.data.telegram_chat_type==='private'?'개인 대화':result.data.telegram_chat_type==='channel'?'채널':'그룹 대화');
       if (result.data.title_snapshot) await expect(row).toContainText(result.data.title_snapshot);
     } else {
       await expect(row).toContainText('미검증');
@@ -135,20 +136,20 @@ test.describe('NTF settings — Telegram 알림', () => {
     const row = targetRow(page, label);
     const [res] = await Promise.all([
       page.waitForResponse((r) => /\/users\/me\/telegram-targets\/[0-9a-f-]{36}\/verify$/.test(r.url())),
-      row.getByRole('button', { name: `${label} 재검증` }).click(),
+      row.getByRole('button', { name: `${label} 다시 확인` }).click(),
     ]);
     expect(res.status()).toBe(200);
     const body = (await res.json()) as { data: { last_verified_at: string | null; last_send_status: string | null } };
     if (before) {
       expect(new Date(body.data.last_verified_at as string).getTime()).toBeGreaterThan(new Date(before).getTime());
       expect(body.data.last_send_status).toBe('ok');
-      await expect(row).toContainText('정상');
+      await expect(row).toContainText('연결 확인됨');
     } else {
       // token unset on prod: verify is a no-op → still 미검증
       await expect(row).toContainText('미검증');
     }
     // Buttons re-enabled after the request (busyTargetId cleared).
-    await expect(row.getByRole('button', { name: `${label} 재검증` })).toBeEnabled();
+    await expect(row.getByRole('button', { name: `${label} 다시 확인` })).toBeEnabled();
     await shot(page, 'NTF-005', 'reverified');
   });
 
@@ -162,7 +163,7 @@ test.describe('NTF settings — Telegram 알림', () => {
 
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes(`/users/me/telegram-targets/${created.data?.id}`)),
-      row.getByRole('button', { name: `${label} 삭제` }).click(),
+      row.getByRole('button', { name: `${label} 삭제` }).click().then(()=>page.getByTestId('telegram-delete-confirm-confirm').click()),
     ]);
     expect(res.status()).toBe(204);
     await expect(targetRow(page, label)).toHaveCount(0);
@@ -170,7 +171,7 @@ test.describe('NTF settings — Telegram 알림', () => {
     const remaining = await listTargets(page, apiBase);
     expect(remaining.some((t) => t.id === created.data?.id)).toBe(false);
     if (remaining.length === 0) {
-      await expect(page.getByText('연결된 대상이 없습니다. 위에서 chat ID를 등록하면 알림을 받을 수 있습니다.')).toBeVisible();
+      await expect(page.getByText('연결된 대상이 없습니다.')).toBeVisible();
     }
     await shot(page, 'NTF-006', isMobileProject(info) ? 'mobile-deleted' : 'deleted');
   });
@@ -182,15 +183,16 @@ test.describe('NTF settings — Telegram 알림', () => {
     const b = e2eLabel('NTF-007 B');
     await skipIfRealDefaultTarget(test, page, apiBase);
     expect((await registerTargetViaForm(page, { chatId, label: a, isDefault: true })).status).toBe(201);
-    await expect(targetRow(page, a).getByLabel('기본')).toBeVisible();
+    await expect(targetRow(page, a).getByText('기본',{exact:true})).toBeVisible();
 
     expect((await registerTargetViaForm(page, { chatId, label: b, isDefault: true })).status).toBe(201);
     // Star moved (service `_clear_default` + page optimistic update).
-    await expect(targetRow(page, b).getByLabel('기본')).toBeVisible();
-    await expect(targetRow(page, a).getByLabel('기본')).toHaveCount(0);
+    await expect(targetRow(page, b).getByText('기본',{exact:true})).toBeVisible();
+    await expect(targetRow(page, a).getByText('기본',{exact:true})).toHaveCount(0);
 
     // Server-side truth after reload: exactly one default among our rows, default first.
     await page.reload();
+    await openConnectionForm(page);
     const rows = (await listTargets(page, apiBase)).filter((t) => t.telegram_label?.startsWith('[e2e] NTF-007'));
     expect(rows.filter((t) => t.is_default).map((t) => t.telegram_label)).toEqual([b]);
     const items = targetsList(page).getByRole('listitem');
@@ -221,9 +223,7 @@ test.describe('NTF settings — Telegram 알림', () => {
 
   test('NTF-026 모바일 390: 탭 nav 가로 스크롤·폼 세로 스택·터치 타깃 ≥44px', async ({ page }, info) => {
     test.skip(!isMobileProject(info), 'mobile project only');
-    await expect(page.getByTestId('settings-tab-telegram')).toBeVisible();
-    const nav = page.getByRole('navigation', { name: '설정 메뉴' });
-    await expect(nav).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link',{name:'내 정보',exact:true})).toBeVisible();
     // Form controls stacked (single column at <md): chat-id input above label input.
     const chat = await page.getByTestId('telegram-chat-id').boundingBox();
     const label = await page.getByTestId('telegram-label').boundingBox();

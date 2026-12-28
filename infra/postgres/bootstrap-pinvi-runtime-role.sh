@@ -1473,5 +1473,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0123은 Telegram 시스템 알림의 수신 설정 열을 더한다.
+  if [ "${applied_revision}" = "20261228_0123" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

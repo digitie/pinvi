@@ -1209,3 +1209,18 @@ test.describe('터치가 되는 노트북', () => {
     await expect(detail(page)).toHaveCount(0);
   });
 });
+
+test('목록에서 프로필 메뉴를 열고 닫아도 현재 여행을 유지한다', async ({ page }) => {
+  await mockApi(page);
+  await enter(page);
+  const profile = page.getByRole('button', { name: '프로필 메뉴' });
+  await profile.tap();
+  const menu = page.getByRole('dialog', { name: '프로필 메뉴' });
+  await expect(menu.getByRole('link', { name: 'Telegram 알림' })).toHaveAttribute(
+    'href',
+    '/settings/telegram',
+  );
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(list(page)).toBeVisible();
+});

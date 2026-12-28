@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 const targetId = '99999999-9999-4999-8999-999999999999';
@@ -49,6 +50,7 @@ test('Telegram 대상 등록 → 목록 반영 → 삭제', async ({ page }) => 
     },
   );
 
+  await mockTripUser(page);
   await page.goto('/settings/telegram');
   await expect(page.getByRole('heading', { name: 'Telegram 알림' })).toBeVisible();
   // settings 서브내비에 탭 노출.
@@ -85,6 +87,7 @@ test('Chat ID 없이 연결하면 필드 오류 + aria-invalid + 포커스', asy
     },
   );
 
+  await mockTripUser(page);
   await page.goto('/settings/telegram');
   await page.getByTestId('telegram-create').click();
 
@@ -92,4 +95,72 @@ test('Chat ID 없이 연결하면 필드 오류 + aria-invalid + 포커스', asy
   await expect(err).toBeVisible();
   await expect(page.getByTestId('telegram-chat-id')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByTestId('telegram-chat-id')).toBeFocused();
+});
+
+test('모바일 프로필에서 알림 설정, 명시적 기본 지정과 테스트 전송', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  let tests = 0,
+    defaults = 0;
+  await page.route(
+    (url) => url.port === '12801',
+    async (route, req) => {
+      const url = new URL(req.url());
+      if (url.pathname === '/auth/me')
+        return route.fulfill({
+          json: {
+            data: {
+              user_id: targetId,
+              email: 'test@example.com',
+              nickname: '여행자',
+              avatar_url: null,
+              status: 'active',
+              roles: ['user'],
+              email_verified_at: null,
+              has_password: true,
+            },
+          },
+        });
+      const root = '/users/me/telegram-targets';
+      if (url.pathname === root)
+        return route.fulfill({ json: { data: [targetBody({ is_default: defaults > 0 })] } });
+      if (url.pathname === root + '/' + targetId + '/test' && req.method() === 'POST') {
+        tests++;
+        return route.fulfill({ status: 204 });
+      }
+      if (url.pathname === root + '/' + targetId + '/default' && req.method() === 'PUT') {
+        defaults++;
+        return route.fulfill({ json: { data: targetBody() } });
+      }
+      if (url.pathname.endsWith('/telegram-notification-preferences'))
+        return route.fulfill({
+          json: {
+            data: {
+              trip_created_enabled: true,
+              companion_invited_enabled: false,
+              weather_enabled: false,
+              daily_enabled: false,
+              weekly_enabled: false,
+              send_time: '08:00',
+              weekly_day: 0,
+              weekly_target_id: null,
+            },
+          },
+        });
+      return route.fulfill({ json: { data: [] } });
+    },
+  );
+  await page.goto('/settings');
+  await expect(page.getByTestId('settings-tab-telegram')).toContainText('연결됨');
+  await page.getByTestId('settings-tab-telegram').click();
+  await expect(page.getByLabel('동행 초대')).not.toBeChecked();
+  await page.getByRole('button', { name: '기본으로 지정', exact: true }).click();
+  expect(defaults).toBe(0);
+  await page.getByTestId('telegram-default-confirm-confirm').click();
+  await expect(page.getByText('기본 대화방을 변경했습니다.')).toBeVisible();
+  expect(defaults).toBe(1);
+  expect(tests).toBe(0);
+  await page.getByRole('button', { name: '테스트 전송' }).click();
+  await expect(page.getByText(/테스트 메시지를 보냈습니다/)).toBeVisible();
+  expect(tests).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

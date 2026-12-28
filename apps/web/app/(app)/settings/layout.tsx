@@ -1,49 +1,30 @@
 'use client';
 
 import Link from 'next/link';
-import { LogoutButton } from '@/components/app/LogoutButton';
+import { AccountMenu } from '@/components/app/AccountMenu';
+import { ArrowLeft } from 'lucide-react';
 import { LEGAL_DOC_LINKS, legalDocHref } from '@/lib/legalDocLinks';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-const TABS = [
-  { href: '/settings/consents', label: '동의 관리' },
-  { href: '/settings/dsr', label: '개인정보 요청' },
-  { href: '/settings/moderation', label: '신고/이의제기' },
-  { href: '/settings/mcp-tokens', label: 'MCP 토큰' },
-  { href: '/settings/telegram', label: 'Telegram 알림' },
-] as const;
-
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-
+  if (pathname === '/settings') return children;
   return (
-    <div className="space-y-6">
-      <nav
-        className="flex gap-1 overflow-x-auto border-b border-hairline pb-2 text-sm"
-        aria-label="설정 메뉴"
-      >
-        {TABS.map((tab) => {
-          const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={
-                active
-                  ? 'min-h-11 shrink-0 rounded-sm bg-ink px-3 leading-9 font-semibold text-canvas'
-                  : 'min-h-11 shrink-0 rounded-sm px-3 leading-9 font-semibold text-ink hover:bg-surface-soft'
-              }
-              data-testid={`settings-tab-${tab.href.split('/').pop()}`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
-      {children}
-      <SettingsLegalLinks />
-      <LogoutButton />
+    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-3 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-10">
+      <aside className="hidden border-r border-hairline pr-7 lg:block">
+        <AccountMenu path={pathname} />
+      </aside>
+      <div className="min-w-0 space-y-5">
+        <Link
+          href="/settings"
+          className="focus-ring inline-flex min-h-11 items-center gap-2 text-sm font-semibold lg:hidden"
+        >
+          <ArrowLeft className="size-5" aria-hidden />내 정보
+        </Link>
+        {children}
+        <SettingsLegalLinks />
+      </div>
     </div>
   );
 }

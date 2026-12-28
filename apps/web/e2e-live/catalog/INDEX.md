@@ -72,7 +72,7 @@ Spec files: 72.
 | TRIP-044 | trip | 버킷 전환 — 예정/지난 여행 필터가 aria-pressed로 바뀌고 카드 집합이 분리된다 | P2 | desktop, mobile, mutating, a11y | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-044` |
 | TRIP-045 | trip | 대시보드 지도 — 카드의 '지도 장소 N개'와 지도 칩이 상세 장소 수와 일치 | P3 | desktop, mutating, search | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-045` |
 | TRIP-046 | trip | 10분 넘는 편집 세션 — 토큰 갱신 후에도 로그인 유지, 변경 저장 성공 | P2 | desktop, mutating, auth, perf | scripted | `specs/trip/trip-session.live.spec.ts#TRIP-046` |
-| TRIP-047 | trip | 모바일 생성 — '관리 열기'로 폼을 열어 1박2일 저장, 카드 확인 | P1 | mobile, mutating | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-047` |
+| TRIP-047 | trip | 모바일 생성 — '새 여행 만들기'로 폼을 열어 1박2일 저장, 카드 확인 | P1 | mobile, mutating | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-047` |
 | TRIP-048 | trip | 모바일 상세 — 패널이 열린 채 시작, 목록 끝 줄에서 일자 추가, 장소 추가/삭제, 헤더 '… · M곳' | P1 | mobile, mutating, search, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-048` |
 | TRIP-049 | trip | 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 '1일차 추가'가 구멍을 가리킨다 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-049` |
 | TRIP-050 | trip | 모바일 복사·삭제 — 시트 ⋯ 메뉴로 복사본 생성 후 삭제 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-050` |

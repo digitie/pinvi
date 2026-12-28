@@ -2,7 +2,7 @@ import { mockTripUser } from './tripUser';
 import { expect, test, type Page } from './fixtures';
 
 /**
- * T-314 리뷰 회귀 방지 — 모바일 앱 셸(하단 탭바/더보기 시트)과 대시보드 오류 상태.
+ * T-314 리뷰 회귀 방지 — 모바일 앱 셸(하단 탭바/프로필 메뉴)과 대시보드 오류 상태.
  * 각 항목은 적대적 리뷰가 실제로 재현한 실패 시나리오를 그대로 고정한다.
  */
 
@@ -82,7 +82,7 @@ test.describe('모바일 앱 셸', () => {
   });
 });
 
-test.describe('더보기 시트', () => {
+test.describe('프로필 메뉴', () => {
   test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
   test('버튼 시맨틱을 노출하고 라우팅·바깥 클릭으로 닫힌다', async ({ page }) => {
@@ -93,26 +93,25 @@ test.describe('더보기 시트', () => {
     });
     await page.goto('/trips');
 
-    const toggle = page.getByRole('button', { name: /더보기/ });
+    const toggle = page.getByRole('button', { name: '프로필 메뉴' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const sheetLink = page.getByTestId('app-nav--profile-mobile');
-    await expect(sheetLink).toBeVisible();
+    const menu = page.getByRole('dialog', { name: '프로필 메뉴' });
+    const account = menu.getByRole('link', { name: '내 정보' });
+    await expect(account).toHaveAttribute('href', '/settings');
+    await expect(account).toBeFocused();
 
-    // 바깥(본문) 클릭으로 닫힌다.
-    await page.getByRole('heading', { name: '여행', exact: true }).click();
+    // 메뉴와 겹치지 않는 상단 왼쪽 여백을 누른다.
+    await page.mouse.click(4, 4);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
-    // 시트 안에서 이동하면 도착 페이지에서 시트가 열린 채 남지 않는다.
     await toggle.click();
-    await page.getByTestId('app-nav--files-mobile').click();
+    await menu.getByRole('link', { name: '파일' }).click();
     await expect(page).toHaveURL(/\/files$/);
-    await expect(page.getByRole('button', { name: /더보기/ })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('app-nav--files-mobile')).toHaveAttribute('aria-current', 'page');
   });
 });
 
@@ -173,9 +172,18 @@ test.describe('320px 하단 탭바', () => {
   test('홈이 첫 탭이고 5칸 모두 44px 이상, 가로 넘침 없음', async ({ page }) => {
     await mockTripList(page, 1);
     await page.goto('/trips');
+    const header = page.getByRole('banner');
+    const profile = header.getByRole('button', { name: '프로필 메뉴' });
+    const logo = header.getByRole('link', { name: 'Pinvi 홈' });
+    await expect(profile).toBeVisible();
+    const profileBox = await profile.boundingBox();
+    const logoBox = await logo.boundingBox();
+    expect(profileBox!.x).toBeGreaterThan(logoBox!.x + logoBox!.width);
+    expect(profileBox!.y).toEqual(logoBox!.y);
+    expect(profileBox!.height).toBeGreaterThanOrEqual(44);
     const cells = page.locator('nav[aria-label="주요 메뉴"] > ul > li');
     await expect(cells).toHaveCount(5);
-    await expect(cells).toHaveText([/홈/, /여행/, /추천/, /지도/, /더보기/]);
+    await expect(cells).toHaveText([/홈/, /여행/, /추천/, /지도/, /파일/]);
     for (let i = 0; i < 5; i += 1) {
       const box = await cells.nth(i).locator('a, button').first().boundingBox();
       expect(box).not.toBeNull();

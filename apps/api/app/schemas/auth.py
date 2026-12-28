@@ -104,6 +104,11 @@ class PasswordResetConfirmRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=200)
 
 
+class ProfilePasswordResetConfirmRequest(PasswordResetConfirmRequest):
+    # 다른 탭에서 로그인한 계정이 바뀌면 이전 화면의 요청을 거절한다.
+    expected_user_id: uuid.UUID
+
+
 class AuthUserOAuthIdentity(BaseModel):
     provider: Literal["google", "naver", "kakao"]
     provider_email: str | None

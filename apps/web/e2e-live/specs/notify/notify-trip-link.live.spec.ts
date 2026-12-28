@@ -1,5 +1,5 @@
 /**
- * NTF — 여행 상세 '공유' 탭 > Telegram 알림 대상 (trip ↔ target link).
+ * NTF — 여행 상세 '공유' 탭 > Telegram으로 보내기 (trip ↔ target link).
  * Cases: NTF-008, 009, 010, 011.
  *
  * UI: apps/web/components/trips/TripTelegramTargets.tsx (rendered inside TripDetail.tsx
@@ -27,12 +27,12 @@ const section = (page: import('@playwright/test').Page) => page.getByTestId('tri
 async function openShareTab(page: import('@playwright/test').Page, tripId: string) {
   await page.goto(`/trips/${tripId}`);
   await openTripTab(page, '공유'); // opens the mobile drawer when needed
-  await expect(section(page).getByRole('heading', { name: 'Telegram 알림 대상' })).toBeVisible();
+  await expect(section(page).getByRole('heading', { name: 'Telegram으로 보내기' })).toBeVisible();
   // Section finished loading (both list calls resolved).
   await expect(section(page).getByText('불러오는 중…')).toHaveCount(0);
 }
 
-test.describe('NTF trip link — 공유 탭 Telegram 알림 대상', () => {
+test.describe('NTF trip link — 공유 탭 Telegram으로 보내기', () => {
   let apiBase = '';
   let tripId: string | null = null;
 
@@ -53,11 +53,11 @@ test.describe('NTF trip link — 공유 탭 Telegram 알림 대상', () => {
     const existing = await listTargets(page, apiBase); // real (non-e2e) targets of the test user, if any
     await openShareTab(page, tripId);
 
-    await expect(section(page)).toContainText('이 여행의 알림을 받을 대상을 연결합니다(최대 3개)');
+    await expect(section(page)).toContainText('그룹의 모든 멤버가 일정과 메모를 볼 수 있어요.');
     const link = section(page).getByRole('link', { name: '설정 > Telegram 알림' });
-    await expect(link).toHaveAttribute('href', '/settings/telegram');
+    if(existing.length)await expect(link).toHaveAttribute('href', '/settings/telegram');
     if (existing.length === 0) {
-      await expect(section(page).getByText('등록된 Telegram 대상이 없습니다. 먼저 설정에서 대상을 등록하세요.')).toBeVisible();
+      await expect(section(page).getByText('등록된 Telegram 대상이 없습니다. 이 여행의 일정을 받을 대화방을 먼저 연결해 주세요.')).toBeVisible();
       await expect(page.getByTestId('trip-telegram-select')).toHaveCount(0);
     } else {
       await expect(page.getByTestId('trip-telegram-select')).toBeVisible();
@@ -156,7 +156,7 @@ test.describe('NTF trip link — 공유 탭 Telegram 알림 대상', () => {
     await page.goto('/settings/telegram');
     await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes(`/users/me/telegram-targets/${created.data!.id}`)),
-      page.getByRole('list', { name: '연결된 Telegram 대상' }).getByRole('listitem').filter({ hasText: label }).getByRole('button', { name: `${label} 삭제` }).click(),
+      page.getByRole('list', { name: '연결된 Telegram 대상' }).getByRole('listitem').filter({ hasText: label }).getByRole('button', { name: `${label} 삭제` }).click().then(()=>page.getByTestId('telegram-delete-confirm-confirm').click()),
     ]);
     await openShareTab(page, tripId);
     await expect(page.getByTestId('trip-telegram-list')).toHaveCount(0);

@@ -58,12 +58,7 @@ type TripViewPoi = {
   feature_id: string | null;
   title: string | null;
   feature_resolution_state:
-    | 'not_linked'
-    | 'found'
-    | 'retired'
-    | 'suppressed'
-    | 'missing'
-    | 'unverified';
+    'not_linked' | 'found' | 'retired' | 'suppressed' | 'missing' | 'unverified';
 };
 
 type TripView = {
@@ -283,7 +278,7 @@ async function login(page: Page) {
 
 async function createTrip(page: Page, title: string) {
   await page.goto('/trips');
-  const managementButton = page.getByRole('button', { name: '관리 열기' });
+  const managementButton = page.getByRole('button', { name: '새 여행 만들기' });
   if (await managementButton.isVisible()) await managementButton.click();
   await page.getByTestId('trip-create-title').fill(title);
   await page.getByTestId('trip-create-region').fill('T-VN-11/16 실데이터 검증');
@@ -738,7 +733,9 @@ test.describe('Trip feature resolution live mutating flow', () => {
       await page.reload();
       const recoveredWeather = await finalDayWeather();
       await expect(recoveredWeather).toBeVisible();
-      await expect(recoveredWeather).not.toContainText('날씨 서비스를 일시적으로 사용할 수 없습니다.');
+      await expect(recoveredWeather).not.toContainText(
+        '날씨 서비스를 일시적으로 사용할 수 없습니다.',
+      );
       expect(
         proxy.batchRequests.some((items) =>
           items.some((item) => item.feature_id === missingFeatureId),
@@ -818,9 +815,7 @@ test.describe('Trip feature resolution live mutating flow', () => {
     }
   });
 
-  test('weather는 feature batch와 완전히 독립적으로 markers/forecast를 쓴다', async ({
-    page,
-  }) => {
+  test('weather는 feature batch와 완전히 독립적으로 markers/forecast를 쓴다', async ({ page }) => {
     test.skip(
       !weatherTripViewLiveEnabled,
       'PINVI_LIVE_WEATHER_TRIP_VIEW_E2E=1 일 때만 실행합니다(T-363/T-365).',
@@ -849,7 +844,14 @@ test.describe('Trip feature resolution live mutating flow', () => {
 
       // 같은 weather feature를 여러 날에 걸쳐 넣는다 — "날짜 fanout 없음"을 증명하려면
       // 날짜가 여럿이어야 한다(location마다 forecast 1회, 날짜 수와 무관).
-      await addFeaturePoi(page, tripId, realWeatherFeature, realWeatherFeature.feature_id, 'a01', 1);
+      await addFeaturePoi(
+        page,
+        tripId,
+        realWeatherFeature,
+        realWeatherFeature.feature_id,
+        'a01',
+        1,
+      );
       for (let dayIndex = 2; dayIndex <= longTripDayCount; dayIndex += 1) {
         await addFeaturePoi(
           page,

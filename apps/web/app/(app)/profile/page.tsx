@@ -4,7 +4,8 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
-import { LogoutButton } from '@/components/app/LogoutButton';
+import { ProfilePassword } from '@/components/app/ProfilePassword';
+import Link from 'next/link';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -17,7 +18,7 @@ import {
   putToPresigned,
 } from '@pinvi/domain';
 import type { AuthUser, OAuthProvider } from '@pinvi/schemas';
-import { ImageIcon, Link2, Loader2, Trash2, Unlink, Upload } from 'lucide-react';
+import { ChevronLeft, ImageIcon, Link2, Loader2, Trash2, Unlink, Upload } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type ChangeEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
@@ -190,7 +191,7 @@ function useProfilePageModel() {
     // 쿼리스트링을 지우는 history 정리만 한다(설정 없음 → setState 없는 순수 side effect).
     const params = new URLSearchParams(window.location.search);
     if (params.get('error')) {
-      window.history.replaceState(null, '', window.location.pathname);
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
     }
   }, []);
 
@@ -326,6 +327,14 @@ function useProfilePageModel() {
     onAvatarFile,
     onDeleteAvatar,
     onLinkProvider,
+    onPasswordReset: (user: AuthUser) => {
+      // 서버가 확인한 계정의 비밀번호 상태만 갱신한다.
+      setMe((current) =>
+        current?.user_id === user.user_id
+          ? { ...current, has_password: user.has_password }
+          : current,
+      );
+    },
     onUnlinkProvider,
     pendingConfirm,
     requestDeleteAvatar,
@@ -363,9 +372,26 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
     requestUnlink,
     setPendingConfirm,
   } = viewModel;
+
+  // 프로필을 다 읽어야 링크 대상이 생기므로 첫 화면에서도 해당 섹션으로 이동한다.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash === '#password' || hash === '#social') {
+      const target = document.getElementById(hash.slice(1));
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'start' });
+    }
+  }, []);
+
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-2xl space-y-6">
       <header className="space-y-2">
+        <Link
+          href="/settings"
+          className="focus-ring inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-semibold text-ink"
+        >
+          <ChevronLeft className="size-4" aria-hidden="true" />내 정보
+        </Link>
         <h1 className="text-2xl font-bold text-ink">프로필</h1>
         {me && (
           <p className="text-sm text-muted wrap-anywhere">
@@ -388,70 +414,82 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
 
       <ProfilePageSection1_0 viewModel={viewModel} />
 
-      {OAUTH_PROVIDER_NAMES.map((provider) => {
-        const label = OAUTH_PROVIDER_LABELS[provider];
-        const identity = oauthIdentities[provider];
-        const linkAction = `link-${provider}` as const;
-        const unlinkAction = `unlink-${provider}` as const;
-        return (
-          <section
-            key={provider}
-            className="space-y-3 rounded-sm border border-hairline bg-canvas p-4"
-          >
-            {/* 글자를 크게 키우면 버튼이 아래 줄로 내려간다. */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
-                <h2 className="text-sm font-semibold text-ink">{label}</h2>
-                <p className="mt-1 text-xs text-muted" data-testid={`${provider}-oauth-status`}>
-                  {identity
-                    ? `${identity.provider_email ?? '이메일 없음'} · 연결 ${formatDateTime(
-                        identity.linked_at,
-                      )}`
-                    : '연결되지 않음'}
-                </p>
+      {me && <ProfilePassword user={me} onReset={viewModel.onPasswordReset} />}
+
+      <section
+        id="social"
+        tabIndex={-1}
+        aria-labelledby="social-heading"
+        className="scroll-mt-6 border-t border-hairline pt-6"
+      >
+        <h2 id="social-heading" className="text-lg font-semibold text-ink">
+          소셜 계정 연결
+        </h2>
+        {OAUTH_PROVIDER_NAMES.map((provider) => {
+          const label = OAUTH_PROVIDER_LABELS[provider];
+          const identity = oauthIdentities[provider];
+          const linkAction = `link-${provider}` as const;
+          const unlinkAction = `unlink-${provider}` as const;
+          return (
+            <section
+              key={provider}
+              className="space-y-3 border-b border-hairline py-4 last:border-b-0"
+            >
+              {/* 글자를 크게 키우면 버튼이 아래 줄로 내려간다. */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
+                  <h3 className="text-sm font-semibold text-ink">{label}</h3>
+                  <p className="mt-1 text-xs text-muted" data-testid={`${provider}-oauth-status`}>
+                    {identity
+                      ? `${identity.provider_email ?? '이메일 없음'} · 연결 ${formatDateTime(
+                          identity.linked_at,
+                        )}`
+                      : '연결되지 않음'}
+                  </p>
+                </div>
+
+                {identity ? (
+                  <button
+                    type="button"
+                    onClick={(event) => requestUnlink(provider, event.currentTarget)}
+                    disabled={action !== null || !me?.has_password}
+                    className="inline-flex shrink-0 items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50"
+                    data-testid={`${provider}-oauth-unlink`}
+                  >
+                    {action === unlinkAction ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Unlink className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    해제
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onLinkProvider(provider)}
+                    disabled={action !== null || !enabledProviders[provider]}
+                    className={buttonClassName({ size: 'sm', className: 'shrink-0' })}
+                    data-testid={`${provider}-oauth-link`}
+                  >
+                    {action === linkAction ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Link2 className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    연결
+                  </button>
+                )}
               </div>
 
-              {identity ? (
-                <button
-                  type="button"
-                  onClick={(event) => requestUnlink(provider, event.currentTarget)}
-                  disabled={action !== null || !me?.has_password}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50"
-                  data-testid={`${provider}-oauth-unlink`}
-                >
-                  {action === unlinkAction ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Unlink className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  해제
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onLinkProvider(provider)}
-                  disabled={action !== null || !enabledProviders[provider]}
-                  className={buttonClassName({ size: 'sm', className: 'shrink-0' })}
-                  data-testid={`${provider}-oauth-link`}
-                >
-                  {action === linkAction ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Link2 className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  연결
-                </button>
+              {identity && !me?.has_password && (
+                <p className="text-xs text-muted">
+                  비밀번호를 먼저 설정해야 {label} 연결을 해제할 수 있습니다.
+                </p>
               )}
-            </div>
-
-            {identity && !me?.has_password && (
-              <p className="text-xs text-muted">
-                비밀번호를 먼저 설정해야 {label} 연결을 해제할 수 있습니다.
-              </p>
-            )}
-          </section>
-        );
-      })}
+            </section>
+          );
+        })}
+      </section>
 
       <ConfirmDialog
         open={pendingConfirm != null}
@@ -479,7 +517,6 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
         returnFocusRef={confirmTriggerRef}
         testId="profile-destructive-confirm"
       />
-      <LogoutButton />
     </div>
   );
 }
@@ -488,10 +525,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
   const { accountSectionRef, avatarAction, avatarSrc, me, onAvatarFile, requestDeleteAvatar } =
     viewModel;
   return (
-    <section
-      className="space-y-3 rounded-sm border border-hairline bg-canvas p-4"
-      data-testid="profile-avatar-section"
-    >
+    <section className="border-t border-hairline pt-6" data-testid="profile-avatar-section">
       {/* 삭제 성공 후 트리거가 사라지거나 비활성이면 포커스가 이 컨테이너로 돌아온다. */}
       <div
         ref={accountSectionRef}

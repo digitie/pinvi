@@ -187,8 +187,45 @@ test('/trips는 예정 여행을 날짜 오름차순으로 보여주고 지난 �
   ]);
   await expect(page.getByTestId('trip-list')).not.toContainText('속초 겨울 여행');
 
-  await page.getByRole('button', { name: '지난 여행', exact: true }).click();
+  await page.getByRole('button', { name: '과거', exact: true }).click();
   await expect(page.getByTestId('trip-list').locator('h2')).toHaveText(['속초 겨울 여행']);
+});
+
+test('/trips는 320px에서도 제목 옆 도구와 두 필터 그룹을 각각 한 줄에 담는다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockTripList(page);
+  await mockTripDetail(page);
+  await page.goto('/trips');
+
+  const card = page
+    .getByTestId('trip-list')
+    .getByRole('link', { name: /서울 주말 산책.*열기\/업데이트/ });
+  await expect(card).toHaveAttribute('href', `/trips/${tripId}`);
+  expect(await card.evaluate((el) => el.clientHeight)).toBeLessThan(120);
+
+  const trash = page.getByRole('link', { name: '휴지통' });
+  const manage = page.getByRole('button', { name: '새 여행 만들기' });
+  const refresh = page.getByRole('button', { name: '새로고침' });
+  await expect(trash).toHaveAttribute('href', '/trips/trash');
+  const title = await page.getByRole('heading', { name: '여행', exact: true }).boundingBox();
+  const totals = page.getByTestId('trip-totals');
+  await expect(totals).toHaveText('예정 1 · 과거 0 · 초안 1');
+  expect(await totals.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  for (const action of [trash, manage, refresh]) {
+    const box = await action.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(box!.y + box!.height / 2 - title!.y - title!.height / 2)).toBeLessThan(2);
+  }
+
+  const scope = page.getByRole('group', { name: '여행 소유 구분' });
+  const bucket = page.getByRole('group', { name: '여행 필터' });
+  expect((await scope.boundingBox())!.y).toEqual((await bucket.boundingBox())!.y);
+  await manage.click();
+  await expect(page.getByTestId('trip-create-title')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: '새 여행 닫기' }).click();
+  await expect(page.getByTestId('trip-create-title')).toBeHidden();
 });
 
 test.describe('/trips Samsung Internet 모바일 레이아웃', () => {
@@ -221,7 +258,7 @@ test.describe('/trips Samsung Internet 모바일 레이아웃', () => {
     await expect(page.getByTestId('trip-map')).toBeHidden();
     await expect(page.getByTestId('trip-create-title')).toBeHidden();
 
-    await page.getByRole('button', { name: '관리 열기' }).click();
+    await page.getByRole('button', { name: '새 여행 만들기' }).click();
     await expect(page.getByTestId('trip-create-title')).toBeVisible();
   });
 });
@@ -285,7 +322,9 @@ for (const viewport of NOTICE_VIEWPORTS.filter(({ width }) => width >= 1024)) {
   });
 }
 
-test('여행 더 보기는 다음 커서로 동행을 찾고 범위를 바꾸면 첫 페이지부터 조회한다', async ({ page }) => {
+test('여행 더 보기는 다음 커서로 동행을 찾고 범위를 바꾸면 첫 페이지부터 조회한다', async ({
+  page,
+}) => {
   const other = trip('부산 동행', {
     trip_id: '55555555-5555-4555-8555-555555555555',
     owner_user_id: '33333333-3333-4333-8333-333333333333',
@@ -313,4 +352,29 @@ test('여행 더 보기는 다음 커서로 동행을 찾고 범위를 바꾸면
   await expect(page.getByRole('button', { name: '여행 더 보기' })).toHaveCount(0);
   await page.getByRole('button', { name: '동행 여행' }).click();
   await expect(page.getByTestId('trip-list').locator('h2')).toHaveText(['부산 동행']);
+});
+
+test('과거 날짜로 저장한 초안은 모바일 과거 목록에서 바로 확인한다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 744 });
+  await mockTripDetail(page);
+  const past = trip('보관할 여행', { start_date: '2020-01-01', end_date: '2020-01-03' });
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/trips',
+    async (route, req) => {
+      if (req.method() === 'POST') return route.fulfill({ status: 201, json: { data: past } });
+      return route.fulfill({ json: { data: [] } });
+    },
+  );
+  await page.goto('/trips');
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
+  await page.getByTestId('trip-create-title').fill(past.title);
+  await page.getByTestId('trip-create-start').fill('2020-01-01');
+  await page.getByTestId('trip-create-end').fill('2020-01-03');
+  await page.getByTestId('trip-create-submit').click();
+  await expect(page.getByTestId('trip-list')).toContainText(past.title);
+  await expect(page.getByRole('button', { name: '과거', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByTestId('trip-create-title')).toBeHidden();
 });
