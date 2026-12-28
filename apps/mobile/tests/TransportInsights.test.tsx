@@ -3,6 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
 import { AirportInsights } from '../components/TransportInsights';
 
+vi.mock('@pinvi/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pinvi/hooks')>()),
+  useMinuteNow: () => Date.parse('2026-12-20T14:30:00Z'),
+}));
 const request = vi.hoisted(() =>
   vi.fn(async (): Promise<unknown> => ({
     stale: true,
@@ -75,4 +79,40 @@ it('긴 공항명과 변경된 운항 시각을 표시하고 20편 다음 목록
   expect(screen.getByText('23:45 · KP120')).toBeTruthy();
   fireEvent.click(toggle);
   expect(screen.queryByText(/KP100/)).toBeNull();
+});
+
+it('방향 변경은 같은 응답을 쓰고 지연으로 자정을 넘긴 편은 지난 편에서 제외한다', async () => {
+  const item = {
+    scheduled_at: '2026-12-20T10:00:00Z',
+    origin_airport: '김포',
+    destination_airport: '제주',
+    direction: 'departure',
+  };
+  vi.mocked(request)
+    .mockClear()
+    .mockImplementationOnce(async () => ({
+      iata_code: 'GMP',
+      local_date: '2026-12-20',
+      items: [
+        { ...item, flight_number: 'AA1' },
+        {
+          ...item,
+          direction: 'arrival',
+          flight_number: 'AB2',
+          estimated_at: '2026-12-20T15:10:00Z',
+        },
+      ],
+    }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AirportInsights iata="GMP" />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText('오늘 운항'));
+  fireEvent.click(await screen.findByText('지난 편 보기 · 1편'));
+  expect(screen.getByText('19:00 · AA1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '도착' }));
+  expect(screen.queryByText(/AA1/)).toBeNull();
+  expect(screen.getByText('00:10 (+1일) · AB2')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
 });

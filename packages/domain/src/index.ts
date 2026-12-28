@@ -60,3 +60,4 @@ export * from './appNavigation';
 export * from './mapStyle';
 
 export * from './placeEvidence';
+export * from './airportFlights';
