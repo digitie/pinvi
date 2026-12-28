@@ -10,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from './ScreenArea';
 import { colors } from '@pinvi/design-tokens';
 import { BookOpen, Flag } from 'lucide-react-native';
 import { aiReferences, compactAiHours, safeExternalUrl } from '@pinvi/domain';
@@ -487,7 +487,7 @@ function PlacePreview({
   if (!preview && !detail) return null;
   return (
     <Modal onRequestClose={close} animationType="slide">
-      <SafeAreaView className="flex-1 bg-canvas p-4">
+      <ScreenArea style={{ padding: 16 }}>
         <Button label={preview ? '사진 닫기' : '목록으로'} onPress={close} variant="secondary" />
         {preview ? (
           <PlaceImage key={preview.url} url={preview.url} alt={preview.alt} large />
@@ -515,7 +515,7 @@ function PlacePreview({
             </ScrollView>
           )
         )}
-      </SafeAreaView>
+      </ScreenArea>
     </Modal>
   );
 }

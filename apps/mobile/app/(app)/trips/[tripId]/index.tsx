@@ -2,7 +2,7 @@ import type { TripView } from '@pinvi/schemas';
 import { useMemo, useState } from 'react';
 import { ChipButton, ChipStrip } from '../../../../components/ChipStrip';
 import { Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from '../../../../components/ScreenArea';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -141,7 +141,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const { owner, mine, editable } = access;
   const visibleDays = chosen ? [chosen] : days;
   return (
-    <SafeAreaView className="flex-1 bg-canvas" edges={['bottom']}>
+    <ScreenArea edges={['bottom']}>
       <TripMapPanel
         savedFeatures={savedFeatures}
         ordinals={ordinals}
@@ -248,7 +248,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
           onClose={() => setSheetPoiId(null)}
         />
       ) : null}
-    </SafeAreaView>
+    </ScreenArea>
   );
 }
 

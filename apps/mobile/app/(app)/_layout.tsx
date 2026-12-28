@@ -1,5 +1,5 @@
 import { Redirect, Stack, usePathname, useGlobalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from '../../components/ScreenArea';
 import { invitePath, validSegment } from '../../lib/invites';
 import { useAuth } from '../../lib/auth';
 import { Loading } from '../../components/ui';
@@ -16,9 +16,9 @@ export default function AppLayout() {
 
   if (status === 'loading') {
     return (
-      <SafeAreaView className="flex-1 bg-canvas">
+      <ScreenArea>
         <Loading />
-      </SafeAreaView>
+      </ScreenArea>
     );
   }
   if (status === 'unauthenticated') {

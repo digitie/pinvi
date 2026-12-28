@@ -47,6 +47,24 @@ function isAuthFailure(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
 
+// 네이티브 저장소가 응답하지 않아도 시작 화면에 갇히지 않는다.
+// 읽기만 제한한다. 늦은 응답이 로그인이나 초대 상태를 다시 바꾸지 않는다.
+async function readAtStartup<T>(read: () => Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 4000);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * 모바일 인증 컨텍스트 — SecureStore 토큰 + `/mobile/auth/*` + `createAuthStore`.
  * 부팅 시 저장된 access 토큰으로 `/auth/me`를 시도한다(refresh 1회는 api.ts
@@ -101,11 +119,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     void (async () => {
       try {
-        const saved = await readPendingInvite();
+        const saved = await readAtStartup(readPendingInvite);
         if (!active) return;
         setInvite(saved);
-        // SecureStore 미지원/잠금 오류도 네트워크 복구와 같은 실패 경로에서 처리한다.
-        const token = await getAccessToken();
+        // 토큰을 읽지 못한 상태에서는 캐시만으로 로그인하지 않는다.
+        const token = await readAtStartup(getAccessToken);
+        if (!active) return;
         if (!token) {
           if (active) setStatus('unauthenticated');
           return;
@@ -124,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         // 네트워크/일시 오류 → 토큰을 지우지 않는다. 캐시 프로필로 부팅.
-        const cached = await getCachedUser();
+        const cached = await readAtStartup(getCachedUser);
         if (!active) {
           return;
         }

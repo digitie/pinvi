@@ -42,10 +42,15 @@ export async function refreshSession(): Promise<boolean> {
     if (!refresh) {
       return false;
     }
+    // 갱신은 공용 요청의 신호를 받지 않는 별도 호출이다. 한 번 멈춘 갱신이
+    // 이후 모든 401 요청을 영구 대기시키지 않도록 본문까지 시간을 제한한다.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
       // 래핑 fetcher를 거치지 않도록 전역 fetch를 직접 쓴다(401 재귀 방지).
       const res = await fetch(`${mobileConfig.apiBaseUrl}/mobile/auth/refresh`, {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refresh }),
       });
@@ -53,14 +58,19 @@ export async function refreshSession(): Promise<boolean> {
         return false;
       }
       const json: unknown = await res.json();
+      clearTimeout(timeout);
       const parsed = MobileAuthResponseSchema.safeParse((json as { data?: unknown }).data ?? json);
       if (!parsed.success) {
         return false;
       }
       await setTokens(parsed.data.access_token, parsed.data.refresh_token);
       return true;
-    } catch {
+    } catch (error) {
+      // 시간 초과를 인증 거부로 오인해 저장된 세션을 지우지 않는다.
+      if (controller.signal.aborted) throw error;
       return false;
+    } finally {
+      clearTimeout(timeout);
     }
   })();
   try {

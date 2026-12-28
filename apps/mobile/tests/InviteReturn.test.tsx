@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { readPendingInvite } from '../lib/pendingInvite';
@@ -9,9 +9,12 @@ import JoinScreen from '../app/join/[tripId]/[token]';
 
 const mock = vi.hoisted(() => ({
   storage: new Map<string, string>(),
+  read: vi.fn<(key: string) => Promise<string | null>>(),
   verifying: false,
   replace: vi.fn(),
   login: vi.fn(),
+  me: vi.fn(),
+  cached: vi.fn(),
   preview: vi.fn(),
   accept: vi.fn(),
   clear: vi.fn(),
@@ -19,7 +22,7 @@ const mock = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-secure-store', () => ({
-  getItemAsync: async (key: string) => mock.storage.get(key) ?? null,
+  getItemAsync: mock.read,
   setItemAsync: async (key: string, value: string) => {
     mock.storage.set(key, value);
   },
@@ -29,6 +32,7 @@ vi.mock('expo-secure-store', () => ({
 }));
 vi.mock('../lib/api', () => ({
   api: {
+    auth: { me: mock.me },
     mobileAuth: { login: mock.login },
     trips: { previewJoin: mock.preview, acceptJoin: mock.accept },
   },
@@ -38,7 +42,7 @@ vi.mock('../lib/api', () => ({
 vi.mock('../lib/user-cache', () => ({
   saveCachedUser: vi.fn(),
   clearCachedUser: vi.fn(),
-  getCachedUser: vi.fn(),
+  getCachedUser: mock.cached,
 }));
 vi.mock('../lib/stores', () => ({
   useAuthStore: (select: (state: typeof mock) => unknown) => select(mock),
@@ -83,6 +87,7 @@ function boot() {
 beforeEach(() => {
   vi.clearAllMocks();
   mock.storage.clear();
+  mock.read.mockImplementation(async (key) => mock.storage.get(key) ?? null);
   mock.preview.mockResolvedValue({
     title: '경주',
     status: 'available',
@@ -125,4 +130,38 @@ it('저장된 외부 경로나 오래된 초대는 복원하지 않는다', asyn
   expect(await readPendingInvite()).toBeNull();
   mock.storage.set(key, JSON.stringify({ link: { tripId: 'trip', invite: 'id' }, savedAt: 1 }));
   expect(await readPendingInvite()).toBeNull();
+});
+
+it('내 정보와 캐시를 모두 읽지 못해도 토큰을 보존하고 로그인 화면을 연다', async () => {
+  mock.storage.set('pinvi.access_token', 'sample');
+  mock.me.mockRejectedValueOnce(new Error('연결 실패'));
+  mock.cached.mockRejectedValueOnce(new Error('캐시 읽기 실패'));
+  const app = boot();
+  app.show('login');
+  await screen.findByText('인증 후 로그인');
+  expect(mock.cached).toHaveBeenCalledOnce();
+  expect(mock.storage.get('pinvi.access_token')).toBe('sample');
+  app.stop();
+});
+
+it('토큰 저장소가 응답하지 않아도 로그인 화면을 열고 뒤늦은 토큰을 무시한다', async () => {
+  vi.useFakeTimers();
+  const pending = new Promise<string>((resolve) => setTimeout(() => resolve('late'), 5000));
+  mock.read.mockResolvedValueOnce(null).mockReturnValueOnce(pending);
+  const app = boot();
+  try {
+    app.show('login');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    expect(screen.getByText('인증 후 로그인')).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(mock.me).not.toHaveBeenCalled();
+    expect(screen.getByText('인증 후 로그인')).toBeTruthy();
+  } finally {
+    app.stop();
+    vi.useRealTimers();
+  }
 });

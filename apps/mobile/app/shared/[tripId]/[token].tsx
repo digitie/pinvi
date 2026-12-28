@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from '../../../components/ScreenArea';
 import { useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { friendlyErrorText, placeWeatherCards, tripDaysToMapPoints } from '@pinvi/domain';
@@ -80,7 +80,7 @@ export default function SharedTripScreen() {
   const sharedDays = sharedQuery.data.days;
 
   return (
-    <SafeAreaView className="flex-1 bg-canvas" edges={['top', 'bottom']}>
+    <ScreenArea edges={['top', 'bottom']}>
       {/* 웹 공유 화면과 같이 교통 칩은 없다(`/transport/*`는 로그인 필요, NEAR-027). */}
       <TripMapPanel
         points={points}
@@ -134,6 +134,6 @@ export default function SharedTripScreen() {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenArea>
   );
 }

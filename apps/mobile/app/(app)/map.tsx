@@ -7,7 +7,7 @@ import type { RefObject } from 'react';
 import type { MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from '../../components/ScreenArea';
 import { VWorldMapView, type VWorldMapHandle } from '../../components/VWorldMap';
 import { useUserLocation } from '@pinvi/hooks';
 import {
@@ -177,7 +177,7 @@ export default function MapScreen() {
 
   const markers = exploreMarkers(places, transport, selectedTransport, location);
   return (
-    <SafeAreaView className="flex-1 bg-canvas" edges={['bottom']}>
+    <ScreenArea edges={['bottom']}>
       <View className="flex-1">
         {tokenQuery.isSuccess && autoCenter.resolved ? (
           <VWorldMapView
@@ -248,7 +248,7 @@ export default function MapScreen() {
           ) : null}
         </View>
       </View>
-    </SafeAreaView>
+    </ScreenArea>
   );
 }
 

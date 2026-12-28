@@ -9,7 +9,7 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from './ScreenArea';
 import { colors } from '@pinvi/design-tokens';
 
 /**
@@ -29,7 +29,7 @@ export function Screen({
 }) {
   const inner = <View className={`flex-1 px-6 py-4 ${contentClassName ?? ''}`}>{children}</View>;
   return (
-    <SafeAreaView className="flex-1 bg-canvas" edges={['top', 'bottom']}>
+    <ScreenArea edges={['top', 'bottom']}>
       {scroll ? (
         <ScrollView
           className="flex-1"
@@ -41,7 +41,7 @@ export function Screen({
       ) : (
         inner
       )}
-    </SafeAreaView>
+    </ScreenArea>
   );
 }
 
