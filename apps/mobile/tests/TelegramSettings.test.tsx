@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -14,8 +14,14 @@ const telegram = vi.hoisted(() => ({
   notifications: vi.fn(),
   previewItinerary: vi.fn(),
 }));
+const session = vi.hoisted(() => ({ userId: 'first' as string | null, focused: true }));
+vi.mock('../lib/auth', () => ({
+  useAuth: () => ({ user: session.userId ? { user_id: session.userId } : null }),
+}));
+vi.mock('expo-router', () => ({ useIsFocused: () => session.focused }));
+const get = vi.hoisted(() => vi.fn());
 const listPage = vi.hoisted(() => vi.fn());
-vi.mock('../lib/api', () => ({ api: { telegram, trips: { listPage } } }));
+vi.mock('../lib/api', () => ({ api: { telegram, trips: { listPage, get } } }));
 const prefs = {
   daily_enabled: false,
   weather_enabled: false,
@@ -32,15 +38,21 @@ const target = {
   last_verified_at: '2026-01-01',
 };
 function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  render(
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  const tree = () => (
     <QueryClientProvider client={client}>
       <TelegramSettingsScreen />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { client, refresh: () => view.rerender(tree()) };
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  session.userId = 'first';
+  session.focused = true;
   telegram.preferences.mockResolvedValue(prefs);
   telegram.patchPreferences.mockImplementation(async (changes) => ({ ...prefs, ...changes }));
   telegram.listTripTargets.mockResolvedValue([
@@ -64,6 +76,7 @@ it('기본값이 켜진 시스템 알림 중 변경한 항목만 저장한다', 
   press('알림 설정 저장');
   await screen.findByText('알림 설정을 저장했습니다.');
   expect(telegram.patchPreferences).toHaveBeenCalledWith({ trip_created_enabled: false });
+  expect(telegram.preferences).toHaveBeenCalledTimes(2);
 });
 it('주간 요약을 켜려면 검증된 대상과 올바른 시각이 필요하다', async () => {
   mount();
@@ -153,6 +166,7 @@ it('조회 실패 후 재시도하고 빈 일정 본문은 숨긴다', async () 
   press('다시 시도');
   await screen.findByText('보낼 일정이 없습니다.');
   expect(screen.queryByText('빈 본문')).toBeNull();
+  expect(get).not.toHaveBeenCalled();
 });
 it('발송 결과에 대상과 상태를 표시한다', async () => {
   telegram.notifications.mockResolvedValue([
@@ -206,4 +220,152 @@ it('여행을 변경할 때 이전 일차 선택과 본문을 초기화한다', 
     undefined,
     expect.anything(),
   );
+});
+
+function delayed<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+it('로그아웃 뒤 도착한 저장 응답은 비운 캐시에 설정을 다시 만들지 않는다', async () => {
+  const save = delayed<typeof prefs>();
+  telegram.patchPreferences.mockReturnValueOnce(save.promise);
+  const { client, refresh } = mount();
+  await screen.findByText('일간 브리프');
+  press('일간 브리프');
+  press('알림 설정 저장');
+  await waitFor(() => expect(telegram.patchPreferences).toHaveBeenCalledOnce());
+  session.userId = null;
+  client.clear();
+  refresh();
+  await act(async () => {
+    save.resolve({ ...prefs, send_time: '23:59' });
+  });
+  expect(client.getQueryCache().getAll()).toHaveLength(0);
+  expect(screen.queryByText('일간 브리프')).toBeNull();
+  expect(telegram.preferences).toHaveBeenCalledOnce();
+});
+
+it('계정 전환 후 이전 저장과 대화방 조회가 늦게 끝나도 새 계정에 섞이지 않는다', async () => {
+  const save = delayed<typeof prefs>();
+  const rooms = delayed<(typeof target)[]>();
+  telegram.patchPreferences.mockReturnValueOnce(save.promise);
+  telegram.listTargets.mockReturnValueOnce(rooms.promise).mockResolvedValue([]);
+  const { client, refresh } = mount();
+  await screen.findByText('일간 브리프');
+  press('일간 브리프');
+  press('알림 설정 저장');
+  await waitFor(() => expect(telegram.patchPreferences).toHaveBeenCalledOnce());
+  const next = { ...prefs, send_time: '12:34' };
+  telegram.preferences.mockResolvedValue(next);
+  session.userId = 'second';
+  refresh();
+  expect(screen.queryByDisplayValue('09:00')).toBeNull();
+  await screen.findByDisplayValue('12:34');
+  await screen.findByText('연결된 대상이 없습니다');
+  await act(async () => {
+    save.resolve({ ...prefs, send_time: '23:59' });
+    rooms.resolve([target]);
+  });
+  expect(client.getQueryData(['telegram', 'second', 'settings', 'preferences'])).toEqual(next);
+  expect(client.getQueryData(['telegram', 'second', 'settings', 'targets'])).toEqual([]);
+  expect(telegram.preferences).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('가족')).toBeNull();
+  expect(screen.queryByText('알림 설정을 저장했습니다.')).toBeNull();
+});
+
+it('전체가 너무 길면 여행 상세의 실제 일차로 개별 미리보기를 연다', async () => {
+  telegram.previewItinerary
+    .mockRejectedValueOnce(
+      Object.assign(new Error('길이 초과'), { code: 'TELEGRAM_MESSAGE_TOO_LARGE' }),
+    )
+    .mockResolvedValueOnce({ message: '셋째 날', day_indexes: [1, 3] });
+  get.mockResolvedValue({ days: [{ day_index: 1 }, { day_index: 3 }] });
+  await openPreview();
+  await screen.findByText('3일차');
+  expect(get).toHaveBeenCalledWith('trip');
+  expect(screen.queryByText('2일차')).toBeNull();
+  press('3일차');
+  await screen.findByText('셋째 날');
+  expect(telegram.previewItinerary).toHaveBeenLastCalledWith('trip', 3, expect.anything());
+  expect(get).toHaveBeenCalledOnce();
+});
+
+it('발송 대기 중 화면을 떠나면 주기 조회를 멈추고 복귀하면 다시 조회한다', async () => {
+  telegram.notifications.mockResolvedValue([
+    {
+      id: 'n',
+      category: 'itinerary',
+      created_at: '2026-10-01T01:00:00Z',
+      deliveries: [
+        {
+          id: 'd',
+          target_id: 'a',
+          status: 'pending',
+          sent_chunks: 0,
+          total_chunks: 1,
+          attempts: 0,
+        },
+      ],
+    },
+  ]);
+  const { refresh } = mount();
+  await screen.findByText('가족');
+  vi.useFakeTimers();
+  try {
+    press('발송 결과');
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(telegram.notifications).toHaveBeenCalledTimes(2);
+    session.focused = false;
+    refresh();
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(telegram.notifications).toHaveBeenCalledTimes(2);
+    session.focused = true;
+    refresh();
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(telegram.notifications).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('여행과 수신 대상, 미리보기, 발송 내역은 사용자별로 조회하고 이전 미리보기를 취소한다', async () => {
+  const old = delayed<{ message: string; day_indexes: number[] }>();
+  telegram.previewItinerary.mockReturnValueOnce(old.promise);
+  telegram.notifications.mockResolvedValue([]);
+  const { client, refresh } = mount();
+  press('발송 결과');
+  await screen.findByText('발송 내역이 없습니다.');
+  press('일정 미리보기');
+  await screen.findByText('제주');
+  press('제주');
+  await screen.findByText('수신 대상 1곳 · 가족');
+  const keys = client
+    .getQueryCache()
+    .getAll()
+    .map((query) => query.queryKey);
+  expect(keys).toEqual(
+    expect.arrayContaining([
+      ['telegram', 'first', 'notifications'],
+      ['telegram', 'first', 'ownedTrips'],
+      ['telegram', 'first', 'tripTargets', 'trip'],
+      ['telegram', 'first', 'preview', 'trip', undefined],
+    ]),
+  );
+  session.userId = 'second';
+  listPage.mockResolvedValue({ items: [], has_more: false });
+  refresh();
+  expect(telegram.previewItinerary.mock.calls[0]?.[2].signal.aborted).toBe(true);
+  press('일정 미리보기');
+  expect(screen.queryByText('제주')).toBeNull();
+  await screen.findByText('내가 만든 여행이 없습니다.');
+  await act(async () => {
+    old.resolve({ message: '이전 계정 일정', day_indexes: [1] });
+  });
+  expect(screen.queryByText('이전 계정 일정')).toBeNull();
+  expect(screen.queryByText('수신 대상 1곳 · 가족')).toBeNull();
 });

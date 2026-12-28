@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { TelegramTarget, TripResponse } from '@pinvi/schemas';
@@ -6,10 +7,12 @@ import { friendlyErrorText } from '@pinvi/domain';
 import { api } from '../lib/api';
 import { Body, Button, Card, ChipGroup, ErrorView, Loading, Muted, Subheading } from './ui';
 
-export function TelegramPreview() {
+type TripScope = { userId: string; tripId: string };
+
+export function TelegramPreview({ userId }: { userId: string }) {
   const [trip, setTrip] = useState<TripResponse>();
   const trips = useInfiniteQuery({
-    queryKey: ['telegram', 'ownedTrips'],
+    queryKey: ['telegram', userId, 'ownedTrips'],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.trips.listPage({ scope: 'owned', bucket: 'all', limit: 20, cursor: pageParam }),
@@ -22,8 +25,8 @@ export function TelegramPreview() {
         <Subheading>{trip.title}</Subheading>
         <Button variant="secondary" label="다른 여행 선택" onPress={() => setTrip(undefined)} />
         <Muted>미리보기만 표시하며 메시지를 발송하지 않습니다.</Muted>
-        <TripRecipients tripId={trip.trip_id} />
-        <Itinerary key={trip.trip_id} tripId={trip.trip_id} />
+        <TripRecipients userId={userId} tripId={trip.trip_id} />
+        <Itinerary userId={userId} key={trip.trip_id} tripId={trip.trip_id} />
       </Card>
     );
   const items = trips.data?.pages.flatMap((page) => page.items) ?? [];
@@ -58,9 +61,9 @@ export function TelegramPreview() {
   );
 }
 
-function TripRecipients({ tripId }: { tripId: string }) {
+function TripRecipients({ userId, tripId }: TripScope) {
   const linked = useQuery({
-    queryKey: ['telegram', 'tripTargets', tripId],
+    queryKey: ['telegram', userId, 'tripTargets', tripId],
     queryFn: () => api.telegram.listTripTargets(tripId),
     staleTime: 0,
   });
@@ -77,31 +80,32 @@ function TripRecipients({ tripId }: { tripId: string }) {
   );
 }
 
-function Itinerary({ tripId }: { tripId: string }) {
+function Itinerary({ userId, tripId }: TripScope) {
   const [day, setDay] = useState<number>();
   const [indexes, setIndexes] = useState<number[]>([]);
   const preview = useQuery({
-    queryKey: ['telegram', 'preview', tripId, day],
+    queryKey: ['telegram', userId, 'preview', tripId, day],
     queryFn: ({ signal }) => api.telegram.previewItinerary(tripId, day, { signal }),
     gcTime: 0,
     staleTime: 0,
     retry: false,
   });
   const days = preview.data?.day_indexes ?? indexes;
+  function selectDay(next: number | undefined, available: number[]) {
+    setIndexes(available);
+    setDay(next);
+  }
+  if (
+    day === undefined &&
+    preview.isError &&
+    'code' in preview.error &&
+    preview.error.code === 'TELEGRAM_MESSAGE_TOO_LARGE'
+  ) {
+    return <LongItinerary userId={userId} tripId={tripId} onSelect={selectDay} />;
+  }
   return (
     <>
-      <ChipGroup
-        label="미리볼 일정"
-        value={day === undefined ? 'all' : String(day)}
-        options={[
-          { value: 'all', label: '여행 전체' },
-          ...days.map((index) => ({ value: String(index), label: index + '일차' })),
-        ]}
-        onChange={(next) => {
-          setIndexes(days);
-          setDay(next === 'all' ? undefined : Number(next));
-        }}
-      />
+      <ItineraryDays days={days} day={day} onSelect={selectDay} />
       {preview.isFetching || preview.isPending ? (
         <Loading />
       ) : preview.isError ? (
@@ -112,6 +116,52 @@ function Itinerary({ tripId }: { tripId: string }) {
         <Body>{preview.data.message}</Body>
       )}
     </>
+  );
+}
+
+type SelectDay = (day: number | undefined, indexes: number[]) => void;
+
+// 전체 메시지가 길이 제한을 넘으면 응답에 일차 목록도 없어 여행 상세에서 가져온다.
+function LongItinerary({ userId, tripId, onSelect }: TripScope & { onSelect: SelectDay }) {
+  const fallback = useQuery({
+    queryKey: ['telegram', userId, 'dayIndexes', tripId],
+    queryFn: async () => (await api.trips.get(tripId)).days.map((item) => item.day_index),
+    retry: false,
+    gcTime: 0,
+  });
+  if (fallback.isPending) return <Loading />;
+  if (fallback.isError)
+    return (
+      <ErrorView message={friendlyErrorText(fallback.error)} onRetry={() => fallback.refetch()} />
+    );
+  if (!fallback.data.length) return <Muted>보낼 일정이 없습니다.</Muted>;
+  return (
+    <>
+      <ItineraryDays days={fallback.data} day={undefined} onSelect={onSelect} />
+      <Muted>전체 일정이 너무 깁니다. 미리볼 일차를 선택하세요.</Muted>
+    </>
+  );
+}
+
+function ItineraryDays({
+  days,
+  day,
+  onSelect,
+}: {
+  days: number[];
+  day: number | undefined;
+  onSelect: SelectDay;
+}) {
+  return (
+    <ChipGroup
+      label="미리볼 일정"
+      value={day === undefined ? 'all' : String(day)}
+      options={[
+        { value: 'all', label: '여행 전체' },
+        ...days.map((index) => ({ value: String(index), label: index + '일차' })),
+      ]}
+      onChange={(next) => onSelect(next === 'all' ? undefined : Number(next), days)}
+    />
   );
 }
 
@@ -135,12 +185,21 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
 });
 
-export function TelegramHistory({ targets }: { targets: TelegramTarget[] }) {
+export function TelegramHistory({
+  userId,
+  targets,
+}: {
+  userId: string;
+  targets: TelegramTarget[];
+}) {
+  const focused = useIsFocused();
   const history = useQuery({
-    queryKey: ['telegram', 'notifications'],
+    queryKey: ['telegram', userId, 'notifications'],
     queryFn: () => api.telegram.notifications(),
+    enabled: focused,
+    staleTime: 0,
     refetchInterval: (query) =>
-      query.state.data?.some((row) => row.deliveries.some((d) => d.status === 'pending'))
+      focused && query.state.data?.some((row) => row.deliveries.some((d) => d.status === 'pending'))
         ? 5000
         : false,
   });

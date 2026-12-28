@@ -17,22 +17,26 @@ import {
   Subheading,
 } from './ui';
 
-const preferencesKey = ['telegram', 'settings', 'preferences'] as const;
 const weekdays = ['월', '화', '수', '목', '금', '토', '일'].map((label, index) => ({
   value: String(index),
   label: label + '요일',
 }));
 
-export function TelegramPreferencesCard({ targets }: { targets: TelegramTarget[] }) {
+export function TelegramPreferencesCard({
+  userId,
+  targets,
+}: {
+  userId: string;
+  targets: TelegramTarget[];
+}) {
+  const preferencesKey = ['telegram', userId, 'settings', 'preferences'] as const;
   const client = useQueryClient();
   const query = useQuery({ queryKey: preferencesKey, queryFn: () => api.telegram.preferences() });
   const [draft, setDraft] = useState<Partial<TelegramPreferences>>({});
   const save = useMutation({
     mutationFn: (changes: Partial<TelegramPreferences>) => api.telegram.patchPreferences(changes),
-    onSuccess: (data) => {
-      client.setQueryData(preferencesKey, data);
-      setDraft({});
-    },
+    // 로그아웃으로 비운 캐시를 늦게 도착한 응답으로 다시 만들지 않는다.
+    onSuccess: () => client.invalidateQueries({ queryKey: preferencesKey, exact: true }),
   });
   if (query.isPending) return <Loading />;
   if (query.isError)
@@ -103,7 +107,7 @@ export function TelegramPreferencesCard({ targets }: { targets: TelegramTarget[]
         label="알림 설정 저장"
         loading={save.isPending}
         disabled={invalidTime || weekly.needsTarget || !Object.keys(changes).length}
-        onPress={() => save.mutate(changes)}
+        onPress={() => save.mutate(changes, { onSuccess: () => setDraft({}) })}
       />
       {save.isSuccess && <Muted>알림 설정을 저장했습니다.</Muted>}
     </Card>

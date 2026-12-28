@@ -3,6 +3,7 @@ import { Alert, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
+import { useAuth } from '../../../lib/auth';
 import { api } from '../../../lib/api';
 import { TelegramPreferencesCard } from '../../../components/TelegramPreferencesCard';
 import { TelegramPreview, TelegramHistory } from '../../../components/TelegramPreview';
@@ -25,9 +26,6 @@ import {
   Subheading,
 } from '../../../components/ui';
 
-const settingsKey = ['telegram', 'settings'] as const;
-const targetsKey = [...settingsKey, 'targets'] as const;
-
 function statusOf(t: TelegramTarget): string {
   if (!t.is_enabled) return '비활성';
   if (!t.last_verified_at) return '미검증';
@@ -36,7 +34,15 @@ function statusOf(t: TelegramTarget): string {
 
 /** Telegram 알림 대상 관리 — 웹 `(app)/settings/telegram` 대응. */
 export default function TelegramSettingsScreen() {
+  const { user } = useAuth();
+  // 계정이 바뀌면 입력 중인 대화방과 선택한 여행, 저장 상태도 함께 비운다.
+  return user ? <TelegramSettings key={user.user_id} userId={user.user_id} /> : null;
+}
+
+function TelegramSettings({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
+  const settingsKey = ['telegram', userId, 'settings'] as const;
+  const targetsKey = [...settingsKey, 'targets'] as const;
   const [chatId, setChatId] = useState('');
   const [label, setLabel] = useState('');
   const [isDefault, setIsDefault] = useState(false);
@@ -123,10 +129,12 @@ export default function TelegramSettingsScreen() {
             ]}
           />
         </View>
-        {section === 'preview' && <TelegramPreview />}
-        {section === 'history' && <TelegramHistory targets={targetsQuery.data ?? []} />}
+        {section === 'preview' && <TelegramPreview userId={userId} />}
+        {section === 'history' && (
+          <TelegramHistory userId={userId} targets={targetsQuery.data ?? []} />
+        )}
         <View style={{ display: section === 'settings' ? 'flex' : 'none' }} className="gap-5">
-          <TelegramPreferencesCard targets={targetsQuery.data ?? []} />
+          <TelegramPreferencesCard userId={userId} targets={targetsQuery.data ?? []} />
           <Body>
             Pinvi 봇을 대화방에 추가하고 Chat ID를 등록하세요. 그룹이나 채널에서는 다른 사람도
             알림을 볼 수 있습니다.
