@@ -1,3 +1,4 @@
+import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools } from '../../components/ExploreTools';
 import { useMapSelection } from '../../components/useMapSelection';
 import { useShelters } from '../../lib/mobility';
@@ -7,6 +8,7 @@ import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlac
 import type { RefObject } from 'react';
 import { nextViewport, type MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ProfileMenu } from '../../components/ProfileMenu';
 import { LocateFixed } from 'lucide-react-native';
 import { usePalette } from '../../lib/theme';
 import { Alert, View, Pressable, ActivityIndicator } from 'react-native';
@@ -202,11 +204,12 @@ function ActiveMapScreen() {
     );
   }
 
+  const ready = tokenQuery.isSuccess && autoCenter.resolved;
   const markers = exploreMarkers(places, transport, selectedTransport, location);
   return (
-    <ScreenArea edges={['bottom']}>
+    <ScreenArea edges={['top']}>
       <View className="flex-1">
-        {tokenQuery.isSuccess && autoCenter.resolved ? (
+        {ready ? (
           <MapSurface
             mapRef={mapRef}
             apiKey={tokenQuery.data.api_key}
@@ -238,32 +241,20 @@ function ActiveMapScreen() {
         )}
 
         {tools.overlay}
-        {tokenQuery.isSuccess && autoCenter.resolved && !tools.picking ? (
-          <View className="absolute left-3 right-3 top-3 gap-2">
-            {tools.controls}
-            <TransportChips
-              state={transport}
-              shelters={shelters}
-              onReset={tools.reset}
-              onMobilitySearch={() => {
-                tools.reset();
-                selection.openSearch();
-              }}
-              places={{
-                ...places,
-                setSelected: (values) => {
-                  if (shelters.active) shelters.toggle();
-                  places.setSelected(values);
-                },
-              }}
-            />
-            <FuelFreshness state={transport} />
-          </View>
-        ) : null}
-
-        {/* 오버레이 컨트롤 */}
+        <MapControls
+          ready={ready}
+          tools={tools}
+          transport={transport}
+          places={places}
+          shelters={shelters}
+          selection={selection}
+          camera={camera}
+          interacted={interacted}
+          mapRef={mapRef}
+        />
         <View
-          className="absolute bottom-5 left-5 right-5 gap-2"
+          className="absolute bottom-10 left-3 right-3 gap-2"
+          pointerEvents="box-none"
           style={{ maxHeight: tools.card ? '65%' : '90%' }}
         >
           {tools.card ?? (
@@ -288,6 +279,74 @@ function ActiveMapScreen() {
         </View>
       </View>
     </ScreenArea>
+  );
+}
+
+function MapControls({
+  ready,
+  tools,
+  transport,
+  places,
+  shelters,
+  selection,
+  camera,
+  interacted,
+  mapRef,
+}: {
+  ready: boolean;
+  tools: ReturnType<typeof useExploreTools>;
+  transport: ReturnType<typeof useMobileTransport>;
+  places: ReturnType<typeof useExplorePlaces>;
+  shelters: ReturnType<typeof useShelters>;
+  selection: ReturnType<typeof useMapSelection>;
+  camera: MapCamera | null;
+  interacted: RefObject<boolean>;
+  mapRef: RefObject<VWorldMapHandle | null>;
+}) {
+  return (
+    <>
+      {ready && !tools.picking ? (
+        <View className="absolute left-2 right-2 top-2 gap-2">
+          <View className="flex-row items-start gap-2">
+            <View className="flex-1 gap-2">{tools.controls}</View>
+            <View className="h-12 w-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-md">
+              <ProfileMenu />
+            </View>
+          </View>
+          <TransportChips
+            state={transport}
+            shelters={shelters}
+            onReset={tools.reset}
+            onMobilitySearch={() => {
+              tools.reset();
+              selection.openSearch();
+            }}
+            places={{
+              ...places,
+              setSelected: (values) => {
+                if (shelters.active) shelters.toggle();
+                places.setSelected(values);
+              },
+            }}
+          />
+          <FuelFreshness state={transport} />
+        </View>
+      ) : null}
+
+      {camera && !tools.picking && !tools.card && selection.showLocation ? (
+        <MapUtilities
+          camera={camera}
+          suggest={tools.suggest}
+          zoom={(delta) => {
+            interacted.current = true;
+            mapRef.current?.flyTo({
+              center: camera.center,
+              zoom: Math.min(20, Math.max(1, camera.zoom + delta)),
+            });
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -428,13 +487,6 @@ function MapLocationControls({
           <Muted>현재 위치가 국내 서비스 범위 밖이라 기본 위치(서울)를 표시합니다.</Muted>
         </Card>
       ) : null}
-      {consentStatus === 'missing' ? (
-        <Card className="gap-1">
-          <Muted>
-            위치 동의가 없어 내 위치 기능이 꺼져 있습니다. 버튼을 눌러 동의할 수 있습니다.
-          </Muted>
-        </Card>
-      ) : null}
       {/* 지도가 아직 mount되지 않았으면 `flyTo`가 무음 no-op이 된다 — 그동안은 눌리지 않게 한다. */}
       <Pressable
         accessibilityRole="button"
@@ -443,7 +495,7 @@ function MapLocationControls({
         disabled={pending}
         onPress={onMyLocation}
         className="self-start items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm"
-        style={{ width: 46, height: 46, marginBottom: 22 }}
+        style={{ width: 44, height: 44 }}
       >
         {pending ? <ActivityIndicator color={ink} /> : <LocateFixed color={ink} size={21} />}
       </Pressable>

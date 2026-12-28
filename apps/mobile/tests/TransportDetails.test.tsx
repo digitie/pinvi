@@ -99,7 +99,7 @@ it('상태 ID로 상세를 조회하고 오피넷 키로 비교하며 유종이 
   mount(<TransportMenus layer="fuel_station" featureId="state" />);
   fireEvent.click(await screen.findByText('중구 가격 분포'));
   expect(screen.getByText(/이하 · 3곳 · 이 주유소/)).toBeTruthy();
-  expect(screen.getByText(/A 저렴 · 평균 -10원/)).toBeTruthy();
+  expect(screen.getByLabelText(/A 저렴 · 평균 -10원/)).toBeTruthy();
   fireEvent.click(await screen.findByText('관측값 표 · 1건'));
   expect(screen.getByText('2026-12-28 01:00 · 1,700원/L')).toBeTruthy();
   fireEvent.click(screen.getByText('경유'));
@@ -297,6 +297,10 @@ it('휴게소는 방향별로 가격과 관측 시각을 구분하고 공식 메
   expect(screen.getByText('휴게소 주유·먹거리')).toBeTruthy();
   const blocks = screen.getAllByTestId('rest-area-station');
   expect(blocks).toHaveLength(2);
+  expect(
+    screen.getByText('경부고속도로 (부산 방향)').compareDocumentPosition(blocks[0]!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(blocks[0]?.textContent).toContain('1,794원/L');
   expect(blocks[0]?.textContent).not.toMatch(/경유|오래됨/);
   expect(blocks[1]?.textContent).toMatch(/서울 방향.*오래됨.*1,780원.*990원/);
@@ -412,6 +416,7 @@ it('주유소 마커 가격을 즉시 표시하고 상세와 등급이 도착하
   await act(async () => resolveDetail(station));
   await screen.findByText('A 저렴');
   expect(screen.getByTestId('transport-fuel-price-B027').textContent).toContain('1,700원/L');
+  expect(screen.getByTestId('fuel-selected-price').textContent).toContain('1,700원/L (A)');
   expect(screen.queryByText('1,689원/L')).toBeNull();
   expect(screen.queryByText('B 보통')).toBeNull();
   expect(screen.queryByText('주유소 유가')).toBeNull();

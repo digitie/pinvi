@@ -1,3 +1,4 @@
+import { PeriodField } from './PeriodField';
 import { useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +17,15 @@ import { roleLabels } from '../lib/invites';
 import { TripInvites } from './TripInvites';
 import { Button, Card, ChipGroup, ErrorBanner, Field, Muted, Subheading } from './ui';
 
-export function OwnerSharing({ tripId, view }: { tripId: string; view: TripView }) {
+export function OwnerSharing({
+  tripId,
+  view,
+  section,
+}: {
+  section?: 'invite' | 'share';
+  tripId: string;
+  view: TripView;
+}) {
   const { share_links, companions } = view;
   const [tab, setTab] = useState<'share' | 'invite'>('share');
   const queryClient = useQueryClient();
@@ -63,16 +72,18 @@ export function OwnerSharing({ tripId, view }: { tripId: string; view: TripView 
 
   return (
     <>
-      <ChipGroup
-        label="공유"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'share', label: '일정 공유' },
-          { value: 'invite', label: '동행 초대' },
-        ]}
-      />
-      {tab === 'invite' ? (
+      {!section && (
+        <ChipGroup
+          label="공유"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'share', label: '일정 공유' },
+            { value: 'invite', label: '동행 초대' },
+          ]}
+        />
+      )}
+      {(section ?? tab) === 'invite' ? (
         <>
           <EmailInvite tripId={tripId} companions={companions} />
           <TripInvites tripId={tripId} companions={companions} />
@@ -80,6 +91,30 @@ export function OwnerSharing({ tripId, view }: { tripId: string; view: TripView 
       ) : (
         <Card className="gap-3">
           <Subheading>공유 링크</Subheading>
+          <ChipGroup<TripShareLinkVisibility>
+            label="공유 권한"
+            value={visibility}
+            onChange={setVisibility}
+            options={(['view_only', 'comment', 'edit'] as const).map((value) => ({
+              value,
+              label: SHARE_VISIBILITY_LABEL[value],
+            }))}
+          />
+          <PeriodField
+            label="만료일 (선택, 한국 시간)"
+            value={date}
+            onChangeText={setDate}
+            error={expiry.error ?? undefined}
+          />
+          <Button
+            label="공유 링크 만들기"
+            disabled={!!expiry.error || revokeShareMutation.isPending}
+            onPress={() => {
+              setIssuedShareUrl(null);
+              createShareMutation.mutate();
+            }}
+            loading={createShareMutation.isPending}
+          />
           {share_links.length === 0 ? (
             <Muted>아직 공유 링크가 없습니다.</Muted>
           ) : (
@@ -134,32 +169,6 @@ export function OwnerSharing({ tripId, view }: { tripId: string; view: TripView 
               <Button label="숨기기" variant="ghost" onPress={() => setIssuedShareUrl(null)} />
             </View>
           ) : null}
-          <ChipGroup<TripShareLinkVisibility>
-            label="공유 권한"
-            value={visibility}
-            onChange={setVisibility}
-            options={(['view_only', 'comment', 'edit'] as const).map((value) => ({
-              value,
-              label: SHARE_VISIBILITY_LABEL[value],
-            }))}
-          />
-          <Field
-            label="만료일 (선택, 한국 시간)"
-            placeholder="YYYY-MM-DD"
-            value={date}
-            onChangeText={setDate}
-            maxLength={10}
-            error={expiry.error ?? undefined}
-          />
-          <Button
-            label="공유 링크 만들기"
-            disabled={!!expiry.error || revokeShareMutation.isPending}
-            onPress={() => {
-              setIssuedShareUrl(null);
-              createShareMutation.mutate();
-            }}
-            loading={createShareMutation.isPending}
-          />
         </Card>
       )}
     </>

@@ -1,3 +1,5 @@
+import { Select } from '../../../components/settings/Select';
+import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,10 +23,10 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
 import {
+  Heading,
   Body,
   Button,
   Card,
-  ChipGroup,
   Field,
   Muted,
   Screen,
@@ -60,6 +62,7 @@ function Reports({ userId }: { userId: string }) {
   });
   return (
     <Screen hasHeader>
+      <Heading className="mb-5">신고/이의제기</Heading>
       <View className="gap-5">
         <NewReport userId={userId} />
         <RequestFeedback
@@ -110,6 +113,7 @@ function Reports({ userId }: { userId: string }) {
           }
         </AccountRequests>
       </View>
+      <LegalLinks />
     </Screen>
   );
 }
@@ -189,10 +193,10 @@ function NewReport({ userId }: { userId: string }) {
     setForm((prev) => ({ ...prev, ...patch }));
   }
   return (
-    <Card className="gap-3">
+    <View className="gap-5 border-t border-hairline pt-5">
       <Subheading>새 신고</Subheading>
       <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
-        <ChipGroup
+        <Select
           label="대상"
           value={target}
           options={TARGET_OPTIONS}
@@ -208,7 +212,7 @@ function NewReport({ userId }: { userId: string }) {
           error={form.targetId && invalidId ? 'UUID 형식의 대상 ID를 입력하세요.' : undefined}
           onChangeText={(targetId) => edit({ targetId })}
         />
-        <ChipGroup label="사유" value={reason} options={REASON_OPTIONS} onChange={setReason} />
+        <Select label="사유" value={reason} options={REASON_OPTIONS} onChange={setReason} />
         <Field
           label="신고 내용"
           value={form.text}
@@ -216,7 +220,7 @@ function NewReport({ userId }: { userId: string }) {
           maxLength={2000}
           onChangeText={(text) => edit({ text })}
         />
-        <ChipGroup
+        <Select
           label="문제가 된 부분(선택)"
           options={[{ value: '', label: '선택 안 함' }, ...(EVIDENCE_FIELDS[target] ?? [])]}
           value={form.field}
@@ -248,6 +252,6 @@ function NewReport({ userId }: { userId: string }) {
         error={create.error}
         notice={create.data && `${create.data.report_id} 신고를 접수했습니다.`}
       />
-    </Card>
+    </View>
   );
 }

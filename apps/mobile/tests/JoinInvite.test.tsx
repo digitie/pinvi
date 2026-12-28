@@ -1,3 +1,4 @@
+import JoinResume from '../app/join/[tripId]/index';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -46,6 +47,9 @@ vi.mock('lucide-react-native', () =>
       'CalendarDays',
       'ChevronRight',
       'MapPin',
+      'LayoutDashboard',
+      'Newspaper',
+      'Paperclip',
     ].map((name) => [name, () => <span data-icon={name} />]),
   ),
 );
@@ -217,6 +221,8 @@ it('만료된 링크에서는 참여할 수 없다', async () => {
   trips.previewJoin.mockRejectedValue(new ApiError('NOT_FOUND', '만료', 404));
   open(<JoinScreen />);
   await screen.findByText(/초대가 만료/);
+  click('홈으로');
+  expect(state.replace).toHaveBeenCalledWith('/');
   expect(screen.queryByText('동행으로 참여')).toBeNull();
 });
 
@@ -474,4 +480,14 @@ it('인증을 마치고 프로필 작성 대기 중이어도 홈으로 복귀한
   state.user = { ...user, status: 'pending_profile' };
   open(<AuthLayout />);
   expect(screen.getByText('/')).toBeTruthy();
+});
+
+it('토큰 없는 초대는 같은 여행의 저장된 초대만 복구한다', () => {
+  state.pending = { tripId: 'other', token: 'other-token' };
+  const { show } = open(<JoinResume />);
+  expect(screen.getByText(/초대를 연 탭/)).toBeTruthy();
+  expect(trips.previewJoin).not.toHaveBeenCalled();
+  state.pending = { tripId: 'trip-1', token: 'saved' };
+  show(<JoinResume />);
+  expect(screen.getByText('/join/trip-1/saved')).toBeTruthy();
 });

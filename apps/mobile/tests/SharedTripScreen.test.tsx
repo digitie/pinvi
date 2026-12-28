@@ -37,6 +37,7 @@ vi.mock('../components/VWorldMap', () => ({
 
 vi.mock('expo-router', () => ({
   useIsFocused: () => true,
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   useLocalSearchParams: () => ({ tripId: 'trip-1', token: 'tok-1' }),
 }));
 
@@ -198,3 +199,4 @@ describe('모바일 공유 화면 지도', () => {
     expect(screen.getByText('경포대')).toBeTruthy();
   });
 });
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: null, status: 'unauthenticated' }) }));

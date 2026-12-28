@@ -190,3 +190,11 @@ it('이전 계정에서 늦게 도착한 첫 페이지가 현재 계정 목록�
   expect(screen.queryByText('봄 여행')).toBeNull();
   expect(screen.getByText('겨울 여행')).toBeTruthy();
 });
+
+it('긴 제목과 복원 동작을 한 행에 둔다', async () => {
+  const title = '긴 제목 '.repeat(12).trim();
+  trips.listPage.mockResolvedValue({ ...last, items: [{ ...first, title }] });
+  mount();
+  const name = await screen.findByText(title);
+  expect(name.parentElement?.nextElementSibling).toBe(screen.getByLabelText(title + ' 복원'));
+});

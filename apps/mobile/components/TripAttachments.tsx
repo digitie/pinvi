@@ -17,6 +17,7 @@ import {
 import { Body, Button, Card, ErrorBanner, ErrorView, Loading, Muted } from './ui';
 
 export type TripAttachmentsProps = AttachmentScope & {
+  initiallyExpanded?: boolean;
   readOnly?: boolean;
   knownCount?: number | null;
   title?: string;
@@ -42,7 +43,7 @@ function useAttachmentActions(props: TripAttachmentsProps & { userId: string }) 
   const client = useQueryClient();
   const { userId, tripId, dayIndex, poiId, knownCount, readOnly, onChanged } = props;
   const actions = attachmentActions(props);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!props.initiallyExpanded);
   const [confirm, setConfirm] = useState<string>();
   const session = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -182,6 +183,7 @@ function AttachmentRow({
 }: {
   item: TripAttachmentResponse;
   busy: boolean;
+  initiallyExpanded?: boolean;
   readOnly?: boolean;
   confirming: boolean;
   setConfirm: (id?: string) => void;

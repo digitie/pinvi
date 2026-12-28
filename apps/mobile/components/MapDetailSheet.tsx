@@ -95,6 +95,7 @@ export function MapActions({
   coord,
   phone,
   fuel = false,
+  hideContact = false,
   children,
 }: {
   title: string;
@@ -102,6 +103,7 @@ export function MapActions({
   phone?: string | null;
   coord?: { lat: number; lon: number } | null;
   fuel?: boolean;
+  hideContact?: boolean;
   children?: ReactNode;
 }) {
   const [directions, setDirections] = useState(false);
@@ -167,13 +169,34 @@ export function MapActions({
           ))}
         </View>
       ) : null}
-      {!fuel && address && address !== title ? (
+      {!fuel && !hideContact ? <MapContact title={title} address={address} phone={phone} /> : null}
+    </>
+  );
+}
+
+export function MapContact({
+  title,
+  address,
+  phone,
+}: {
+  title: string;
+  address?: string | null;
+  phone?: string | null;
+}) {
+  const { ink } = usePalette();
+  const href = phone ? telHref(phone) : null;
+  const call = () => {
+    if (href) void Linking.openURL(href).catch(() => Alert.alert('전화 앱을 열 수 없습니다.'));
+  };
+  return (
+    <>
+      {address && address !== title ? (
         <View className="flex-row gap-2 items-center">
           <MapPin size={16} color={ink} />
           <Text className="flex-1 text-body">{address}</Text>
         </View>
       ) : null}
-      {!fuel && href ? (
+      {href ? (
         <Pressable
           accessibilityRole="link"
           onPress={call}

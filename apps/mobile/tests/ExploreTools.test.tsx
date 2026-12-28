@@ -64,6 +64,7 @@ function Tools({ current }: { current: MapCamera }) {
   return (
     <>
       {tools.controls}
+      <button onClick={tools.suggest}>장소 제안</button>
       {tools.overlay}
       {tools.card}
       {tools.markers.map((m) => (

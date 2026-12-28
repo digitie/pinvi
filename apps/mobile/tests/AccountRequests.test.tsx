@@ -1,3 +1,4 @@
+import Consents from '../app/(app)/settings/consents';
 import { type ReactElement } from 'react';
 import { Linking } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import Withdrawal from '../app/(app)/settings/withdrawal';
 const { user, me, auth, logout, replace } = vi.hoisted(() => ({
   user: {
     listDsrRequests: vi.fn(),
+    getConsents: vi.fn(),
     createDsrRequest: vi.fn(),
     withdrawDsrRequest: vi.fn(),
     listContentReports: vi.fn(),
@@ -57,7 +59,9 @@ it('DSR 기간을 검증하고 빈 필드를 빼고 접수한 뒤 다시 조회�
   user.createDsrRequest.mockResolvedValue({ request_id: id });
   mount(<Dsr />);
   await screen.findByText('접수한 요청이 없습니다.');
+  press('열람');
   press('정정');
+  press('프로필 정보');
   press('여행 기록');
   input('요약', ' 정정 요청 ');
   input('대상 기간 시작(선택)', '2026-02-29');
@@ -98,7 +102,9 @@ it('신고 대상 변경 시 이전 증빙 필드를 제거하고 UUID와 링크
   user.createContentReport.mockResolvedValue({ report_id: id });
   mount(<Moderation />);
   await screen.findByText('접수한 신고가 없습니다.');
+  press('선택 안 함');
   press('제목');
+  press('여행');
   press('댓글');
   input('대상 ID', 'bad');
   input('신고 내용', ' 내용 ');
@@ -155,10 +161,11 @@ it('계정 변경 시 폼과 기존 요청을 지우고 새로 조회한다', as
   expect(screen.queryByDisplayValue('비공개')).toBeNull();
   expect(user.listDsrRequests).toHaveBeenCalledTimes(3);
 });
-it('웹 약관 다섯 문서와 탈퇴 안내의 개인정보 링크를 연다', () => {
+it('웹 약관 다섯 문서와 탈퇴 안내의 개인정보 링크를 연다', async () => {
   const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   const rerender = mount(<Legal />);
-  for (const button of screen.getAllByRole('button')) fireEvent.click(button);
+  for (const button of screen.getAllByRole('link')) fireEvent.click(button);
+  await waitFor(() => expect(open).toHaveBeenCalledTimes(5));
   expect(open.mock.calls.map((call) => call[0])).toEqual(
     ['terms-of-service', 'privacy-policy', 'lbs-terms', 'location-consent', 'data-sources'].map(
       (slug) => 'https://web.example/legal/' + slug,
@@ -166,6 +173,7 @@ it('웹 약관 다섯 문서와 탈퇴 안내의 개인정보 링크를 연다',
   );
   rerender(<Withdrawal />);
   press('개인정보 보관 및 파기 기준 보기');
+  await waitFor(() => expect(open).toHaveBeenCalledTimes(6));
   expect(open).toHaveBeenLastCalledWith('https://web.example/legal/privacy-policy');
 });
 async function review() {
@@ -208,4 +216,19 @@ it('탈퇴 재확인과 신청 성공 후 한 번만 세션을 종료한다', as
   expect(me).toHaveBeenCalledTimes(2);
   expect(user.deleteMe).toHaveBeenCalledTimes(1);
   expect(logout).toHaveBeenCalledTimes(1);
+});
+
+it('필수 동의 전문은 해당 약관을 열고 선택 동의에는 전문 링크를 붙이지 않는다', async () => {
+  const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  user.getConsents.mockResolvedValue([]);
+  mount(<Consents />);
+  const links = await screen.findAllByText('전문 보기');
+  expect(links).toHaveLength(4);
+  for (const link of links) fireEvent.click(link);
+  await waitFor(() => expect(open).toHaveBeenCalledTimes(4));
+  expect(open.mock.calls.map(([url]) => url)).toEqual(
+    ['terms-of-service', 'privacy-policy', 'lbs-terms', 'location-consent'].map(
+      (slug) => 'https://web.example/legal/' + slug,
+    ),
+  );
 });

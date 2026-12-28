@@ -1,9 +1,10 @@
+import { PublicScreen } from '../../../components/PublicScreen';
 import { ApiError } from '@pinvi/api-client';
 import { TripOutput } from '../../../components/TripOutput';
 import { lazy, Suspense, useMemo } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { ScreenArea } from '../../../components/ScreenArea';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   SHARE_VISIBILITY_LABEL,
@@ -14,16 +15,7 @@ import {
 import { api } from '../../../lib/api';
 import { useTripMapLinking } from '../../../lib/useTripMapLinking';
 import { useSharedVWorldToken } from '../../../lib/vworldToken';
-import {
-  Badge,
-  Body,
-  Card,
-  ErrorView,
-  Heading,
-  Loading,
-  Muted,
-  Screen,
-} from '../../../components/ui';
+import { Badge, Body, Card, Button, Heading, Loading, Muted, Screen } from '../../../components/ui';
 import { TripDayHeader } from '../../../components/TripDayHeader';
 import { TripMapPanel } from '../../../components/TripMap';
 import { TripPoiRow } from '../../../components/TripPoiRow';
@@ -79,20 +71,14 @@ export default function SharedTripScreen() {
     sharedQuery.error.status < 500;
   if (unavailable || !sharedQuery.data) {
     return (
-      <Screen>
-        <ErrorView
-          message={
-            sharedQuery.error
-              ? friendlyErrorText(sharedQuery.error)
-              : '공유 링크가 만료되었거나 올바르지 않습니다.'
-          }
-        />
-      </Screen>
+      <SharedTripError
+        error={sharedQuery.error}
+        onRetry={!unavailable && tripId && token ? () => sharedQuery.refetch() : undefined}
+      />
     );
   }
 
   const { trip, broken_feature_count, visibility } = sharedQuery.data;
-  const sharedDays = sharedQuery.data.days;
 
   return (
     <ScreenArea edges={['top', 'bottom']}>
@@ -131,32 +117,7 @@ export default function SharedTripScreen() {
             <Muted>새 일정을 불러오지 못했습니다. 마지막으로 확인한 일정입니다.</Muted>
           )}
           <TripOutput key={tripId + ':' + token} view={sharedQuery.data} />
-          {sharedDays.length === 0 ? (
-            <Muted>아직 일정이 없습니다.</Muted>
-          ) : (
-            sharedDays.map((day) => (
-              <Card key={day.day_index} className="gap-3">
-                <TripDayHeader day={day} />
-                {day.pois.length === 0 ? (
-                  <Muted>이 날의 장소가 없습니다.</Muted>
-                ) : (
-                  <View className="gap-2.5">
-                    {day.pois.map((poi) => (
-                      <TripPoiRow
-                        key={poi.poi_id}
-                        poi={poi}
-                        point={linking.pointById.get(poi.poi_id)}
-                        selected={poi.poi_id === linking.selectedPoiId}
-                        onPress={linking.selectFromList}
-                        registerRow={linking.registerRow}
-                        showNote={false}
-                      />
-                    ))}
-                  </View>
-                )}
-              </Card>
-            ))
-          )}
+          <SharedDays days={sharedQuery.data.days} linking={linking} />
           {(visibility === 'comment' || visibility === 'edit') && (
             <Suspense fallback={<Loading />}>
               <SharedParticipation
@@ -175,4 +136,56 @@ export default function SharedTripScreen() {
       </ScrollView>
     </ScreenArea>
   );
+}
+
+function SharedTripError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const router = useRouter();
+  return (
+    <PublicScreen plain>
+      <View className="gap-4 border-t-2 border-ink pt-6">
+        <Heading>공유 링크를 열 수 없어요</Heading>
+        <Body className="text-base">
+          {error ? friendlyErrorText(error) : '공유 토큰을 찾을 수 없습니다.'} 링크를 보낸 사람에게
+          새 링크를 요청하거나, 내 여행에서 직접 확인해 주세요.
+        </Body>
+        <View className="flex-row flex-wrap gap-3">
+          <Button label="홈으로" onPress={() => router.replace('/')} />
+          <Button variant="secondary" label="로그인" onPress={() => router.push('/login')} />
+          {onRetry ? <Button label="다시 시도" variant="ghost" onPress={onRetry} /> : null}
+        </View>
+      </View>
+    </PublicScreen>
+  );
+}
+
+function SharedDays({
+  days,
+  linking,
+}: {
+  days: Awaited<ReturnType<typeof api.trips.getShared>>['days'];
+  linking: ReturnType<typeof useTripMapLinking>;
+}) {
+  if (!days.length) return <Muted>아직 일정이 없습니다.</Muted>;
+  return days.map((day) => (
+    <Card key={day.day_index} className="gap-3">
+      <TripDayHeader day={day} />
+      {day.pois.length === 0 ? (
+        <Muted>이 날의 장소가 없습니다.</Muted>
+      ) : (
+        <View className="gap-2.5">
+          {day.pois.map((poi) => (
+            <TripPoiRow
+              key={poi.poi_id}
+              poi={poi}
+              point={linking.pointById.get(poi.poi_id)}
+              selected={poi.poi_id === linking.selectedPoiId}
+              onPress={linking.selectFromList}
+              registerRow={linking.registerRow}
+              showNote={false}
+            />
+          ))}
+        </View>
+      )}
+    </Card>
+  ));
 }

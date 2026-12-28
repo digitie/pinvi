@@ -8,14 +8,11 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import {
   Button,
-  Card,
   EmptyState,
   ErrorBanner,
   ErrorView,
   Loading,
-  Muted,
   Screen,
-  Subheading,
 } from '../../../components/ui';
 
 const trashKey = (userId: string, cursor?: string) =>
@@ -26,16 +23,15 @@ export default function TripTrashScreen() {
   if (status === 'loading') return <Loading />;
   if (!user?.user_id) return <EmptyState title="로그인 후 휴지통을 확인하세요." />;
   return (
-    <Screen hasHeader>
+    <Screen hasHeader contentClassName="px-4!">
       <View className="gap-3">
-        <Muted>
-          삭제한 여행은 30일 동안 초안으로 복원할 수 있습니다. 기한이 지나면 정리 작업에서 영구
-          삭제됩니다.
-        </Muted>
-        <Muted>
-          복원하면 기존 공개 범위와 아직 유효한 공유 링크도 다시 적용됩니다. 휴지통의 첨부는 이미
-          저장 용량에 포함되어 복원해도 사용량이 늘지 않습니다.
-        </Muted>
+        <Text className="text-sm leading-5 text-muted">
+          삭제한 여행은 30일 동안 초안으로 복원할 수 있습니다. 기한 이후 정리 작업에서 영구
+          삭제됩니다. 복원하면 기존 공개 범위와 아직 유효한 공유 링크도 다시 적용됩니다.
+        </Text>
+        <Text className="mb-3 text-sm leading-5 text-muted">
+          휴지통의 첨부도 저장 용량에 포함됩니다. 복원해도 사용 용량은 늘어나지 않습니다.
+        </Text>
         <TrashPages key={user.user_id} userId={user.user_id} />
       </View>
     </Screen>
@@ -107,7 +103,7 @@ function TrashPages({ userId }: { userId: string }) {
           disabled={busy || !cursors.length}
           onPress={() => move(cursors.slice(0, -1))}
         />
-        <Muted>{cursors.length + 1}페이지</Muted>
+        <Text className="text-sm leading-5 text-muted">{cursors.length + 1}페이지</Text>
         <Button
           className="flex-1"
           variant="secondary"
@@ -143,35 +139,42 @@ function TrashItems({
         const pending = restoring === trip.trip_id;
         const disabled = busy || trip.can_restore === false;
         return (
-          <Card key={trip.trip_id} className="gap-2">
-            <Subheading>{trip.title}</Subheading>
-            <Muted>
-              {trip.start_date ?? '날짜 미정'}
-              {trip.end_date ? ' ~ ' + trip.end_date : ''}
-            </Muted>
-            {trip.can_restore === false ? (
-              <Muted>보관 기한 만료 또는 정리 중 · 복원 불가</Muted>
-            ) : (
-              trip.trash_expires_at && (
-                <Muted>
-                  {new Date(trip.trash_expires_at).toLocaleString('ko-KR', {
-                    timeZone: 'Asia/Seoul',
-                  })}{' '}
-                  (KST)까지 복원 가능
-                </Muted>
-              )
-            )}
+          <View
+            key={trip.trip_id}
+            className="flex-row items-center gap-3 border-b border-hairline pb-4"
+          >
+            <View className="min-w-0 flex-1">
+              <Text className="font-semibold text-base leading-6 text-ink">{trip.title}</Text>
+              {trip.can_restore === false ? (
+                <Text className="text-sm leading-5 text-muted">
+                  보관 기한 만료 또는 정리 중 · 복원 불가
+                </Text>
+              ) : (
+                trip.trash_expires_at && (
+                  <Text className="text-sm leading-5 text-muted">
+                    {new Date(trip.trash_expires_at).toLocaleString('ko-KR', {
+                      timeZone: 'Asia/Seoul',
+                    })}{' '}
+                    (KST)까지 복원 가능
+                  </Text>
+                )
+              )}
+              <Text className="text-sm leading-5 text-muted">
+                {trip.start_date ?? '날짜 미정'}
+                {trip.end_date ? ' ~ ' + trip.end_date : ''}
+              </Text>
+            </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={trip.title + ' 복원'}
               accessibilityState={{ disabled, busy: pending }}
               disabled={disabled}
-              className={`min-h-12 items-center justify-center rounded-md border border-hairline ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
+              className={`min-h-11 px-4 items-center justify-center rounded-md border border-hairline ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
               onPress={() => onRestore(trip)}
             >
               <Text className="font-semibold text-ink">{pending ? '복원 중…' : '복원'}</Text>
             </Pressable>
-          </Card>
+          </View>
         );
       })}
     </>

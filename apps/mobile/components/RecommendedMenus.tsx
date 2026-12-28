@@ -21,7 +21,7 @@ import type {
   TransportItem,
 } from '@pinvi/schemas';
 import { Button, Muted } from './ui';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text, View, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Glyph } from './Glyph';
@@ -41,11 +41,13 @@ function unavailableDetail(error: unknown) {
 export function TransportMenus({
   showFuel = false,
   marker,
+  actions,
   layer,
   featureId,
 }: {
   showFuel?: boolean;
   marker?: FuelStationItem;
+  actions?: ReactNode;
   layer: 'rest_area' | 'fuel_station';
   featureId: string;
 }) {
@@ -59,9 +61,14 @@ export function TransportMenus({
   // 상세 응답이 늦거나 실패해도 선택한 마커의 가격표는 즉시 유지한다.
   if (marker) {
     if (data?.item.layer !== 'fuel_station' || data.item.feature_id !== marker.feature_id) {
-      return <FuelInfo item={marker} nowMs={now} />;
+      return (
+        <>
+          <FuelInfo item={marker} nowMs={now} />
+          {actions}
+        </>
+      );
     }
-    return <MenuDetail data={data} showFuel now={now} />;
+    return <MenuDetail data={data} showFuel now={now} actions={actions} />;
   }
   const title = layer === 'rest_area' ? '휴게소 주유·먹거리' : '주유소 유가';
   if (!data) {
@@ -84,12 +91,14 @@ export function TransportMenus({
   );
 }
 function MenuDetail({
+  actions,
   data,
   showFuel,
   title,
   now,
 }: {
   data: TransportDetailResponse;
+  actions?: ReactNode;
   showFuel: boolean;
   title?: string;
   now: number;
@@ -109,11 +118,15 @@ function MenuDetail({
         <FuelInsights
           key={stationId}
           stationId={stationId}
-          products={fuelStationPriceRows(item.prices ?? [], now).map((row) => row.key)}
+          rows={fuelStationPriceRows(item.prices ?? [], now)}
+          actions={actions}
           current={current}
         />
       ) : (
-        current()
+        <>
+          {current()}
+          {actions}
+        </>
       )}
       {data.food && data.food.menu_count > 0 ? (
         <FoodSection
@@ -416,9 +429,7 @@ function emptyFuelText(item: RestAreaItem) {
     : '이 휴게소에는 주유소가 없습니다.';
 }
 function Amenities({ item }: { item: RestAreaItem }) {
-  const route = item.route_name?.trim();
   const details = [
-    ['노선', route ? route + (item.direction ? ' (' + item.direction + ' 방향)' : '') : null],
     ['주유소', item.has_gas_station],
     ['LPG 충전', item.has_lpg_station],
     ['전기차 충전', item.has_ev_charger],
@@ -452,6 +463,20 @@ function RestAreaPrices({
   );
   return (
     <View className="gap-2">
+      {item.route_name || item.direction ? (
+        <Text className="text-sm font-pinvi-semibold text-ink">
+          {[
+            item.route_name?.trim(),
+            item.direction
+              ? item.route_name
+                ? '(' + item.direction + ' 방향)'
+                : item.direction + ' 방향'
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </Text>
+      ) : null}
       {!stations.length ? <Muted>{emptyFuelText(item)}</Muted> : null}
       {stations.map(({ item: station, key }, index) => {
         const observed = fuelDateTime(station.observed_at);

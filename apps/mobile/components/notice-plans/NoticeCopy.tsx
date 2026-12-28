@@ -1,3 +1,4 @@
+import { PeriodField } from '../PeriodField';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -104,16 +105,14 @@ function CopyFormView({ plan, close, userId }: Props & { userId: string }) {
             maxLength={200}
             onChangeText={(title) => update({ title })}
           />
-          <Field
+          <PeriodField
             label="시작일"
             value={form.startDate}
-            placeholder="YYYY-MM-DD"
             onChangeText={(startDate) => update({ startDate })}
           />
-          <Field
+          <PeriodField
             label="종료일"
             value={form.endDate}
-            placeholder="YYYY-MM-DD"
             onChangeText={(endDate) => update({ endDate })}
           />
           <ErrorBanner message={dateError?.message ?? null} />

@@ -1,5 +1,6 @@
 'use client';
 
+import { appNavigation, isAppTabActive as isActivePath } from '@pinvi/domain';
 import { ShellProfile } from '@/components/app/ShellProfile';
 import { SkipToContentLink } from '@/components/app/SkipToContentLink';
 import { Wordmark } from '@/components/app/Wordmark';
@@ -13,23 +14,8 @@ import type { ReactNode } from 'react';
  * nav: 데스크톱 = ink 밑줄 탭(활성 1개) · 모바일 = 하단 탭바 5개 · footer: 없음(앱 셸)
  * ground: bg-canvas(회색 ground 위 흰 카드 남발 폐기, T-314)
  */
-const NAV_ITEMS = [
-  // '홈' = 로그인 사용자의 개인 홈(/home, 셸 안) — 로그인 기본 목적지이자 첫 탭.
-  { href: '/home', label: '홈', icon: LayoutDashboard },
-  { href: '/trips', label: '여행', icon: CalendarDays },
-  { href: '/notice-plans', label: '추천', icon: Newspaper },
-  // '지도' = 실제 탐색 지도(/map). `/trips/map-shell`은 VWorld 렌더 스모크용 데모 셸이라
-  // nav에 걸지 않는다 — 걸어 두면 하드코딩 데모가 주 목적지가 되고 진짜 지도는 도달 불가였다(T-316).
-  { href: '/map', label: '지도', icon: Map },
-  { href: '/files', label: '파일', icon: Paperclip },
-] as const;
-
-function isActivePath(pathname: string, href: string): boolean {
-  if (href === '/trips') {
-    return pathname === '/trips' || pathname === '/trips/trash';
-  }
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
+const icons = { CalendarDays, LayoutDashboard, Map, Newspaper, Paperclip };
+const NAV_ITEMS = appNavigation.map((item) => ({ ...item, icon: icons[item.icon] }));
 
 interface ShellLayoutClasses {
   root: string;

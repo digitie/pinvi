@@ -1,8 +1,11 @@
+import { LayoutGrid, Fuel, TriangleAlert, Plane, Hamburger } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { useMinuteNow } from '@pinvi/hooks';
 
 import { fuelPinProps } from './mapPinLayout';
+import { MapActions, MapContact } from './MapDetailSheet';
 import { TransportCard } from './TransportCard';
-import { PlaceChips, type ExploreState } from './ExplorePlaces';
+import { MapChipIcon, MapChipButton, PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
 import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
@@ -147,15 +150,15 @@ export function TransportChips({
   state: ChipState;
   places?: ExploreState;
 }) {
+  const { ink } = usePalette();
   if (!state.visible && !places) return null;
   // 장소 칩이 없는 화면에서는 켠 교통 레이어가 없는 것이 '전체'다.
   const all = places ? places.all : !shelters?.active && state.enabled.size === 0;
   return (
     <>
       <ChipStrip>
-        <ChipButton
-          accessibilityRole="button"
-          aria-selected={all}
+        <MapChipButton
+          selected={all}
           onPress={() => {
             onReset?.();
             if (places?.all) {
@@ -166,10 +169,20 @@ export function TransportChips({
             places?.selectAll();
             state.enabled.forEach((layer) => state.toggle(layer));
           }}
-          className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
         >
-          <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
-        </ChipButton>
+          <MapChipIcon>
+            <LayoutGrid size={16} color={ink} />
+          </MapChipIcon>
+          <Text
+            className={
+              all
+                ? 'text-sm font-pinvi-semibold text-canvas'
+                : 'text-sm font-pinvi-semibold text-ink'
+            }
+          >
+            전체
+          </Text>
+        </MapChipButton>
         {places ? <PlaceChips state={places} /> : null}
         {state.visible && shelters ? <ShelterChip shelters={shelters} places={places} /> : null}
         {state.visible && shelters && onMobilitySearch ? (
@@ -224,26 +237,18 @@ export function TransportItemCard({
   return (
     <TransportCard
       fuel={item.layer === 'fuel_station'}
-      address={item.layer === 'fuel_station' ? subtitle : null}
       title={transportItemTitle(item)}
-      category={item.layer === 'airport' ? '공항' : transportLayerLabel(item.layer)}
-      coord={item.coord}
+      category={
+        item.layer === 'rest_area'
+          ? undefined
+          : item.layer === 'airport'
+            ? '공항'
+            : transportLayerLabel(item.layer)
+      }
+      coord={item.layer === 'fuel_station' || item.layer === 'rest_area' ? null : item.coord}
       onClose={onClose}
     >
-      {item.layer !== 'fuel_station' && subtitle && subtitle !== transportItemTitle(item) ? (
-        <Body>{subtitle}</Body>
-      ) : null}
-      {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
-      {item.layer === 'fuel_station' ? (
-        <TransportMenus
-          key={item.feature_id}
-          layer={item.layer}
-          featureId={item.feature_id}
-          marker={item}
-        />
-      ) : (
-        <FuelInfo item={item} nowMs={openedAt} />
-      )}
+      <TransportDetails item={item} subtitle={subtitle} openedAt={openedAt} />
       {freshness && state.receivedAt ? (
         <Muted>
           {transportFreshnessLabel(
@@ -253,12 +258,51 @@ export function TransportItemCard({
         </Muted>
       ) : null}
       {item.layer === 'rest_area' ? (
-        <TransportMenus layer={item.layer} featureId={item.feature_id} />
+        <>
+          <MapActions title={item.name} coord={item.coord} phone={item.phone} hideContact />
+          <TransportMenus layer={item.layer} featureId={item.feature_id} />
+        </>
       ) : null}
       {item.layer === 'fuel_station' ? (
         <StationContact address={subtitle} phone={item.phone} />
       ) : null}
     </TransportCard>
+  );
+}
+
+function TransportDetails({
+  item,
+  subtitle,
+  openedAt,
+}: {
+  item: TransportItem;
+  subtitle: string | null;
+  openedAt: number;
+}) {
+  return (
+    <>
+      {item.layer === 'rest_area' ? (
+        <MapContact title={item.name} address={subtitle} phone={item.phone} />
+      ) : null}
+      {item.layer !== 'rest_area' &&
+      item.layer !== 'fuel_station' &&
+      subtitle &&
+      subtitle !== transportItemTitle(item) ? (
+        <Body>{subtitle}</Body>
+      ) : null}
+      {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
+      {item.layer === 'fuel_station' ? (
+        <TransportMenus
+          key={item.feature_id}
+          layer={item.layer}
+          featureId={item.feature_id}
+          marker={item}
+          actions={<MapActions fuel title={item.name} coord={item.coord} address={subtitle} />}
+        />
+      ) : (
+        <FuelInfo item={item} nowMs={openedAt} />
+      )}
+    </>
   );
 }
 
@@ -271,6 +315,12 @@ function TransportChip({
   state: ChipState;
   places: ExploreState | undefined;
 }) {
+  const Icon = {
+    fuel_station: Fuel,
+    highway_incident: TriangleAlert,
+    airport: Plane,
+    rest_area: Hamburger,
+  }[meta.layer];
   const on = state.enabled.has(meta.layer);
   const result = state.results.find((r) => r.layer === meta.layer);
   const hint =
@@ -280,20 +330,21 @@ function TransportChip({
         ? ' · 불가'
         : '';
   return (
-    <ChipButton
-      accessibilityRole="button"
-      aria-selected={on}
+    <MapChipButton
+      selected={on}
       onPress={() => {
         if (places?.all) places.setSelected([]);
         state.toggle(meta.layer);
       }}
-      className={`min-h-11 justify-center rounded-full border px-4 ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
     >
-      <Text className={`text-sm font-medium ${on ? 'text-white' : 'text-body'}`}>
+      <MapChipIcon>
+        <Icon size={16} color={paletteHex(meta.layer === 'fuel_station' ? 'P-02' : 'P-14')} />
+      </MapChipIcon>
+      <Text className={`text-sm font-pinvi-semibold ${on ? 'text-canvas' : 'text-ink'}`}>
         {meta.label}
         {hint}
       </Text>
-    </ChipButton>
+    </MapChipButton>
   );
 }
 

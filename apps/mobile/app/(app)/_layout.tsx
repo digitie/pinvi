@@ -1,3 +1,5 @@
+import { BottomNavigation, Wordmark } from '../../components/AppNavigation';
+import { View } from 'react-native';
 import { usePalette } from '../../lib/theme';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import { Redirect, Stack, usePathname, useGlobalSearchParams } from 'expo-router';
@@ -14,7 +16,8 @@ import { Loading } from '../../components/ui';
 export default function AppLayout() {
   const palette = usePalette();
   const { invite } = useGlobalSearchParams();
-  const tripId = /^\/trips\/([^/]+)$/.exec(usePathname())?.[1];
+  const path = usePathname();
+  const tripId = /^\/trips\/([^/]+)$/.exec(path)?.[1];
   const { status } = useAuth();
 
   if (status === 'loading') {
@@ -31,37 +34,45 @@ export default function AppLayout() {
     return <Redirect href="/login" />;
   }
 
+  const branded = {
+    headerTitle: () => <Wordmark />,
+    headerBackVisible: false,
+    headerShadowVisible: false,
+  };
   return (
-    <Stack
-      screenOptions={{
-        headerShown: true,
-        headerRight: () => <ProfileMenu />,
-        statusBarStyle: palette.dark ? 'light' : 'dark',
-        headerTintColor: palette.ink,
-        headerStyle: { backgroundColor: palette.canvas },
-        headerTitleStyle: { color: palette.ink },
-        contentStyle: { backgroundColor: palette.canvas },
-      }}
-    >
-      <Stack.Screen name="index" options={{ title: 'Pinvi' }} />
-      <Stack.Screen name="files" options={{ title: '파일' }} />
-      <Stack.Screen name="trips/trash" options={{ title: '여행 휴지통' }} />
-      <Stack.Screen name="map" options={{ title: '지도' }} />
-      <Stack.Screen name="trips/index" options={{ title: 'Pinvi' }} />
-      <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
-      <Stack.Screen name="trips/[tripId]/index" options={{ title: '여행 상세' }} />
-      <Stack.Screen name="trips/[tripId]/edit" options={{ title: '여행 편집' }} />
-      <Stack.Screen name="trips/[tripId]/poi/[poiId]" options={{ title: '장소 편집' }} />
-      <Stack.Screen name="notice-plans/index" options={{ title: '추천 여행' }} />
-      <Stack.Screen name="settings/index" options={{ title: '설정' }} />
-      <Stack.Screen name="settings/telegram" options={{ title: 'Telegram 알림' }} />
-      <Stack.Screen name="settings/consents" options={{ title: '동의 관리' }} />
-      <Stack.Screen name="settings/mcp-tokens" options={{ title: 'MCP 토큰' }} />
-      <Stack.Screen name="settings/dsr" options={{ title: '개인정보 요청' }} />
-      <Stack.Screen name="settings/moderation" options={{ title: '신고 내역' }} />
-      <Stack.Screen name="settings/legal" options={{ title: '약관과 정책' }} />
-      <Stack.Screen name="settings/withdrawal" options={{ title: '회원 탈퇴' }} />
-      <Stack.Screen name="profile" options={{ title: '프로필' }} />
-    </Stack>
+    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
+      <Stack
+        screenOptions={{
+          headerShown: true,
+          headerRight: () => <ProfileMenu />,
+          statusBarStyle: palette.dark ? 'light' : 'dark',
+          headerTintColor: palette.ink,
+          headerStyle: { backgroundColor: palette.canvas },
+          headerTitleStyle: { color: palette.ink },
+          contentStyle: { backgroundColor: palette.canvas },
+        }}
+      >
+        <Stack.Screen name="index" options={branded} />
+        <Stack.Screen name="files" options={branded} />
+        <Stack.Screen name="trips/trash" options={{ title: '여행 휴지통' }} />
+        <Stack.Screen name="map" options={{ headerShown: false }} />
+        <Stack.Screen name="trips/index" options={branded} />
+        <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
+        <Stack.Screen name="trips/[tripId]/index" options={{ headerShown: false }} />
+        <Stack.Screen name="trips/[tripId]/edit" options={{ title: '여행 편집' }} />
+        <Stack.Screen name="trips/[tripId]/poi/[poiId]" options={{ title: '장소 편집' }} />
+        <Stack.Screen name="notice-plans/index" options={branded} />
+        <Stack.Screen name="settings/index" options={branded} />
+        <Stack.Screen name="settings/telegram" options={branded} />
+        <Stack.Screen name="settings/consents" options={branded} />
+        <Stack.Screen name="settings/mcp-tokens" options={branded} />
+        <Stack.Screen name="settings/dsr" options={branded} />
+        <Stack.Screen name="settings/moderation" options={branded} />
+        <Stack.Screen name="settings/legal" options={branded} />
+        <Stack.Screen name="settings/withdrawal" options={branded} />
+        <Stack.Screen name="profile" options={branded} />
+      </Stack>
+      <BottomNavigation path={path} />
+    </View>
   );
 }

@@ -1,3 +1,4 @@
+import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -12,9 +13,9 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { PolicyLink } from '../../../components/PolicyLink';
 import {
+  Heading,
   Body,
   Button,
-  Card,
   ErrorBanner,
   Field,
   Muted,
@@ -99,10 +100,10 @@ function Withdrawal({
     );
   return (
     <Screen hasHeader>
+      <Heading className="mb-5">회원 탈퇴 신청</Heading>
       <View className="gap-4">
         <WithdrawalInfo />
-        <Card className="gap-3">
-          <Muted>계속하려면 띄어쓰기를 포함해 ‘회원 탈퇴’를 입력해 주세요.</Muted>
+        <View className="gap-3 border-b border-hairline pb-5">
           <Field
             label="탈퇴 확인 문구"
             value={phrase}
@@ -114,6 +115,7 @@ function Withdrawal({
               setError(null);
             }}
           />
+          <Muted>계속하려면 띄어쓰기를 포함해 ‘회원 탈퇴’를 입력해 주세요.</Muted>
           <ErrorBanner message={error} />
           {review ? (
             <>
@@ -152,28 +154,33 @@ function Withdrawal({
               />
             </>
           )}
-        </Card>
+        </View>
       </View>
+      <LegalLinks />
     </Screen>
   );
 }
 
 function WithdrawalInfo() {
   return (
-    <Card className="gap-3">
+    <View className="gap-3 border-b border-hairline pb-5">
       <Subheading>탈퇴 전에 확인해 주세요</Subheading>
       <Body>
-        신청 즉시 모든 기기에서 로그아웃되고 다시 로그인할 수 없습니다. Telegram 알림 연결도
+        • 신청 즉시 모든 기기에서 로그아웃되고 다시 로그인할 수 없습니다. Telegram 알림 연결도
         삭제됩니다.
       </Body>
       <Body>
-        30일의 복구 유예 기간이 지나면 계정 정보를 삭제하거나 개인을 알아볼 수 없도록 처리합니다.
+        • 30일의 복구 유예 기간이 지나면 계정 정보를 삭제하거나 개인을 알아볼 수 없도록 처리합니다.
       </Body>
       <Body>
-        유예 기간이 끝나면 내가 소유한 여행은 가입을 마친 동행에게 넘어갑니다. 동행이 없는 여행은
+        • 유예 기간이 끝나면 내가 소유한 여행은 가입을 마친 동행에게 넘어갑니다. 동행이 없는 여행은
         휴지통으로 옮겨집니다.
       </Body>
-      <PolicyLink slug="privacy-policy" label="개인정보 보관 및 파기 기준 보기" />
-    </Card>
+      <PolicyLink
+        inline="개인정보 보관 및 파기 기준 보기"
+        slug="privacy-policy"
+        label="개인정보 보관 및 파기 기준 보기"
+      />
+    </View>
   );
 }

@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { colors } from '@pinvi/design-tokens';
 import Svg, { Path } from 'react-native-svg';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useFuelStationInsights } from '@pinvi/hooks';
 import {
   FUEL_PRODUCT_ORDER,
+  formatFuelPrice,
+  fuelGradeTone,
+  type FuelPriceRow,
   binText,
   distributionSummary,
   formatWon,
@@ -90,27 +93,69 @@ function Histogram({
   );
 }
 
-function Comparison({ data }: { data: FuelStationPriceDistributionResponse }) {
+function Comparison({
+  data,
+  price,
+}: {
+  data: FuelStationPriceDistributionResponse;
+  price?: number;
+}) {
   const { station, sigungu, product_code, generated_at, update_pending } = data.distribution;
   const label = productName(product_code);
-  if (station?.price == null) return <Muted>{label} 비교 가격이 없습니다.</Muted>;
+  if (station?.price == null || !station.comparisons.length)
+    return <Muted>{label} 비교 가격이 없습니다.</Muted>;
   return (
     <>
-      <Subheading>
-        {label} 비교 기준 {formatWon(station.price)}
-      </Subheading>
       <Muted>
-        {[statisticsStamp(generated_at), data.stale && '오래된 통계', update_pending && '갱신 중']
+        {[
+          price !== station.price && label + ' 등급 기준 ' + formatFuelPrice(station.price),
+          statisticsStamp(generated_at),
+          data.stale && '오래된 통계',
+          update_pending && '갱신 중',
+        ]
           .filter(Boolean)
           .join(' · ')}
       </Muted>
-      {station.comparisons.map((row) => (
-        <Body key={row.scope}>
-          {row.label} ·{' '}
-          {row.sufficient ? fuelGradeVerdict(row.grade, row.grade_label) : '비교 부족'} ·{' '}
-          {fuelAverageDiffText(row.difference)}
-        </Body>
-      ))}
+      <View className="flex-row justify-around gap-2">
+        {station.comparisons.map((row) => {
+          const tone = fuelGradeTone(row.grade);
+          const ring = {
+            cheap: 'border-emerald-500',
+            fair: 'border-blue-500',
+            pricey: 'border-amber-500',
+            expensive: 'border-red-500',
+            none: 'border-hairline',
+          }[tone];
+          const verdict = row.sufficient
+            ? fuelGradeVerdict(row.grade, row.grade_label)
+            : '비교 부족';
+          return (
+            <View
+              key={row.scope}
+              accessible
+              accessibilityLabel={[row.label, verdict, fuelAverageDiffText(row.difference)].join(
+                ' · ',
+              )}
+              className="flex-1 items-center gap-1"
+            >
+              <View
+                className={'h-20 w-20 items-center justify-center rounded-full border-4 ' + ring}
+              >
+                <Text className="text-xl font-pinvi-bold text-ink">
+                  {row.sufficient ? row.grade : '–'}
+                </Text>
+                <Text numberOfLines={1} className="text-xs text-body">
+                  {row.label}
+                </Text>
+              </View>
+              <Text className="text-sm font-pinvi-semibold text-ink">
+                {row.sufficient ? row.grade_label : '비교 부족'}
+              </Text>
+              <Text className="text-xs text-muted">{fuelAverageDiffText(row.difference)}</Text>
+            </View>
+          );
+        })}
+      </View>
       {sigungu ? (
         <Histogram area={sigungu} price={station.price} label={label} />
       ) : (
@@ -181,13 +226,34 @@ function PriceTrend({ data, code }: { data: FuelStationPriceTrendResponse; code:
   );
 }
 
+function fuelSelection(
+  rows: FuelPriceRow[],
+  product: FuelProductCode | null,
+  distribution: ReturnType<typeof useFuelStationInsights>['distribution'],
+  trend: ReturnType<typeof useFuelStationInsights>['trend'],
+) {
+  const available = new Set(rows.map((row) => row.key));
+  if (trend?.state === 'ok')
+    for (const row of trend.data.items)
+      if (row.price && row.price > 0) available.add(row.product_code);
+  const choices = FUEL_PRODUCT_ORDER.filter((code): code is FuelProductCode => available.has(code));
+  const code =
+    product ??
+    (distribution?.state === 'ok' ? distribution.data.distribution.product_code : choices[0]) ??
+    'B027';
+  const row = rows.find((r) => r.key === code);
+  return { choices, code, row };
+}
+
 export function FuelInsights({
   stationId,
-  products,
+  rows,
+  actions,
   current,
 }: {
   stationId: string;
-  products: string[];
+  rows: FuelPriceRow[];
+  actions?: ReactNode;
   current: (grades?: FuelProductGrade[]) => ReactNode;
 }) {
   const [product, setProduct] = useState<FuelProductCode | null>(null);
@@ -198,17 +264,17 @@ export function FuelInsights({
   );
   const [last, setLast] = useState<FuelStationPriceDistributionResponse | null>(null);
   if (distribution?.state === 'ok' && distribution.data !== last) setLast(distribution.data);
-  if (distribution?.state === 'disabled') return current();
+  if (distribution?.state === 'disabled')
+    return (
+      <>
+        {current()}
+        {actions}
+      </>
+    );
 
-  const available = new Set(products);
-  if (trend?.state === 'ok')
-    for (const row of trend.data.items)
-      if (row.price && row.price > 0) available.add(row.product_code);
-  const choices = FUEL_PRODUCT_ORDER.filter((code): code is FuelProductCode => available.has(code));
-  const code =
-    product ??
-    (distribution?.state === 'ok' ? distribution.data.distribution.product_code : choices[0]) ??
-    'B027';
+  const { choices, code, row } = fuelSelection(rows, product, distribution, trend);
+  const grades = last?.distribution.station?.product_grades;
+  const grade = grades?.find((g) => g.product_code === code && g.price === row?.price)?.grade;
   return (
     <View className="gap-2 py-2">
       {choices.length > 1 ? (
@@ -218,10 +284,21 @@ export function FuelInsights({
           onChange={(value) => setProduct(value as FuelProductCode)}
         />
       ) : null}
-      {current(last?.distribution.station?.product_grades)}
+      {row ? (
+        <Text
+          testID="fuel-selected-price"
+          className="text-xl font-pinvi-bold tabular-nums text-primary"
+        >
+          {row.label} {formatFuelPrice(row.price)}
+          {grade ? ' (' + grade + ')' : ''}
+          {row.old ? ' · 오래됨' : ''}
+        </Text>
+      ) : null}
       <TransportResult state={distribution} retry={retryDistribution} label="가격 비교">
-        {(data) => <Comparison data={data} />}
+        {(data) => <Comparison data={data} price={row?.price} />}
       </TransportResult>
+      {actions}
+      {current(grades)}
       <Subheading>최근 30일 유가</Subheading>
       <TransportResult state={trend} retry={retryTrend} label="가격 이력">
         {(data) => <PriceTrend key={code} data={data} code={code} />}

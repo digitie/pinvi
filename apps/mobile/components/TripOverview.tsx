@@ -11,34 +11,31 @@ import { fitCameraToPoints } from '../lib/tripMapCamera';
 import { VWorldMapView } from './VWorldMap';
 import { Button, Loading, Muted } from './ui';
 
-type Props = { trips: TripResponse[]; userId: string };
-export function TripOverview(props: Props) {
-  const focused = useIsFocused();
-  // 스택에 남은 목록 화면이 네이티브 지도와 상세 조회를 계속 유지하지 않게 한다.
-  return focused ? <OverviewData key={props.userId} {...props} /> : null;
-}
-
-function OverviewData({ trips }: Props) {
-  const queries = useQueries({
+export function useTripPoints(trips: TripResponse[]) {
+  return useQueries({
     queries: trips.map((trip) => ({
       queryKey: queryKeys.trips.detail(trip.trip_id),
+      queryFn: async () => api.trips.get(trip.trip_id),
+      select: (view: Awaited<ReturnType<typeof api.trips.get>>) =>
+        dashboardPoints(view.trip, view.days),
       staleTime: 0,
-      refetchOnMount: 'always' as const,
-      queryFn: () => api.trips.get(trip.trip_id),
       retry: 1,
     })),
   });
+}
+
+export function TripOverview({ queries }: { queries: ReturnType<typeof useTripPoints> }) {
+  const focused = useIsFocused();
+  if (!focused) return null;
   if (queries.some((q) => q.isPending || q.isFetching)) return <Loading />;
-  const points = queries.flatMap((q) =>
-    q.isSuccess && q.isFetchedAfterMount ? dashboardPoints(q.data.trip, q.data.days) : [],
-  );
+  const points = queries.flatMap((q) => (q.isSuccess && q.isFetchedAfterMount ? q.data : []));
   return (
     <>
       {queries.some((q) => q.isError) && (
         <Muted>일부 여행 장소를 지도에 표시하지 못했습니다.</Muted>
       )}
       {points.length ? (
-        <OverviewMap key={trips.map((t) => t.trip_id).join()} points={points} />
+        <OverviewMap key={points.map((p) => p.poiId).join()} points={points} />
       ) : (
         <Muted>지도에 표시할 장소가 없습니다.</Muted>
       )}
@@ -53,7 +50,7 @@ function OverviewMap({ points }: { points: TripDashboardMapPoint[] }) {
   const point = points.find((p) => p.poiId === selected);
   const target = fitCameraToPoints(
     points,
-    { width: Math.max(160, width - 48), height: 288 },
+    { width: Math.max(160, width - 32), height: 288 },
     { left: 32, right: 32, top: 32, bottom: 32 },
     { maxZoom: 15 },
   );

@@ -1,3 +1,19 @@
+import {
+  BedDouble,
+  Coffee,
+  Compass,
+  Hamburger,
+  Landmark,
+  MapPin,
+  Megaphone,
+  PartyPopper,
+  Plane,
+  Ship,
+  TrainFront,
+  UtensilsCrossed,
+  Check,
+} from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { ChipButton } from './ChipStrip';
 import {
   lazy,
@@ -6,6 +22,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -20,9 +37,9 @@ import {
 import type { FeatureSummary } from '@pinvi/schemas';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { apiClient } from '../lib/api';
-import { MapActions, MapDetailSheet } from './MapDetailSheet';
+import { MapContact, MapActions, MapDetailSheet } from './MapDetailSheet';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
-import { Body } from './ui';
+import { Body, Button } from './ui';
 import { Forecast } from './PlaceExtras';
 import { PlaceTransport } from './TransportInsights';
 
@@ -43,6 +60,38 @@ type ExploreOptions = {
   startWithAll: boolean;
 };
 
+const RECOMMENDATIONS = [
+  { id: 'concierge', label: 'Concierge 추천', description: '여행 영상 속 장소와 소개 시점' },
+  { id: 'tourism100', label: '한국관광 100선', description: '2013–2026 역대 7회 선정지' },
+  { id: 'campaign', label: '국가유산 방문자 여권 1', description: '가야 문명의 길 등 10개 코스' },
+  {
+    id: 'passport2',
+    label: '국가유산 방문자 여권 2',
+    description: '근대유산의 길 · 천연동굴의 길 · 한반도 공룡의 길',
+  },
+  { id: 'lighthouse', label: '등대 스탬프투어', description: '시즌 1–6 등대와 해양 전시관' },
+  { id: 'arboretum', label: '수목원·정원 스탬프투어', description: '2026 아름다운 동행 참여 기관' },
+  {
+    id: 'heritage',
+    label: '국가유산 등록 자료',
+    description: '유적과 소장 유물 포함 · 관람 가능 여부 확인 필요',
+  },
+  { id: 'forest', label: '숲 여행', description: '산림청 휴양림과 수목원' },
+] as const;
+
+const icons = {
+  장소: [MapPin, 'P-08'],
+  관광지: [Landmark, 'P-11'],
+  음식점: [UtensilsCrossed, 'P-01'],
+  카페: [Coffee, 'P-12'],
+  숙박: [BedDouble, 'P-10'],
+  역: [TrainFront, 'P-10'],
+  공항: [Plane, 'P-10'],
+  여객선: [Ship, 'P-10'],
+  휴게소: [Hamburger, 'P-06'],
+  '축제·행사': [PartyPopper, 'P-11'],
+  공지: [Megaphone, 'P-14'],
+} as const;
 const chips = [
   { label: '장소', kind: 'place' },
   ...EXPLORE_CATEGORIES,
@@ -111,12 +160,20 @@ export function useExplorePlaces(options: ExploreOptions) {
   const categoryGroups = exploreCategoryCodes(includesPlaces, ({ label }) =>
     selectedSet.has(label),
   );
-  const show = !!bbox && zoom != null && (all || active.length > 0);
+  const recommendations = RECOMMENDATIONS.filter((r) => selectedSet.has(r.id)).map((r) => r.id);
+  const show = !!bbox && zoom != null && (all || active.length > 0 || recommendations.length > 0);
   const query = useQuery({
-    queryKey: ['features', 'bounds', bbox, zoom, kinds, categoryGroups],
+    queryKey: ['features', 'bounds', bbox, zoom, kinds, categoryGroups, recommendations],
     queryFn: ({ signal }) =>
       featureApi(apiClient).inBounds(
-        { bbox: bbox!, zoom: zoom!, kinds, categoryGroups, limit: 100 },
+        {
+          bbox: bbox!,
+          zoom: zoom!,
+          kinds,
+          categoryGroups,
+          recommendations,
+          limit: recommendations.length ? 2000 : 100,
+        },
         { signal },
       ),
     enabled: show,
@@ -177,17 +234,110 @@ export function useExplorePlaces(options: ExploreOptions) {
   };
 }
 export type ExploreState = ReturnType<typeof useExplorePlaces>;
+function RecommendationChip({ state }: { state: ExploreState }) {
+  const { ink } = usePalette();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const selected = RECOMMENDATIONS.filter((r) => state.selectedSet.has(r.id)).map((r) => r.id);
+  const on = selected.length > 0;
+  return (
+    <>
+      <MapChipButton selected={on} onPress={() => setDraft(selected)}>
+        <MapChipIcon>
+          <Compass size={16} color={ink} />
+        </MapChipIcon>
+        <Text className={on ? 'font-pinvi-semibold text-canvas' : 'font-pinvi-semibold text-ink'}>
+          추천여행지
+        </Text>
+      </MapChipButton>
+      {draft && (
+        <MapDetailSheet title="추천여행지" onClose={() => setDraft(null)}>
+          {RECOMMENDATIONS.map(({ id, label, description }) => {
+            const checked = draft.includes(id);
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                className="flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
+                onPress={() => setDraft(checked ? draft.filter((v) => v !== id) : [...draft, id])}
+              >
+                <View className="h-5 w-5 items-center justify-center rounded-sm border border-hairline">
+                  {checked ? <Check size={16} color={ink} /> : null}
+                </View>
+                <View className="flex-1">
+                  <Text className="text-base font-pinvi-semibold text-ink">{label}</Text>
+                  <Text className="text-sm text-muted">{description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <View className="flex-row gap-3">
+            <Button label="초기화" variant="secondary" onPress={() => setDraft([])} />
+            <Button
+              className="flex-1"
+              label={draft.length ? '지도에 적용' : '선택 지우기'}
+              onPress={() => {
+                state.setSelected([
+                  ...EXPLORE_CATEGORIES.filter((c) => state.selectedSet.has(c.label)).map(
+                    (c) => c.label,
+                  ),
+                  ...draft,
+                ]);
+                setDraft(null);
+              }}
+            />
+          </View>
+        </MapDetailSheet>
+      )}
+    </>
+  );
+}
+export function MapChipIcon({ children }: { children: ReactNode }) {
+  return (
+    <View className="-ml-1 h-6 w-6 items-center justify-center rounded-full bg-canvas">
+      {children}
+    </View>
+  );
+}
+export function MapChipButton({
+  selected,
+  disabled,
+  onPress,
+  children,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <ChipButton
+      accessibilityRole="button"
+      aria-selected={selected}
+      disabled={disabled}
+      onPress={onPress}
+      className={
+        'min-h-11 flex-row items-center justify-center gap-1.5 rounded-full border px-3.5 shadow-sm active:opacity-75 ' +
+        (selected ? 'border-ink bg-ink' : 'border-hairline bg-canvas') +
+        (disabled ? ' opacity-60' : '')
+      }
+    >
+      {children}
+    </ChipButton>
+  );
+}
 export function PlaceChips({ state }: { state: ExploreState }) {
   return (
     <>
+      <RecommendationChip state={state} />
       {chips.map((c) => {
+        const [Icon, tone] = icons[c.label];
         const on = state.selectedSet.has(c.label);
         const disabled = state.includesPlaces && 'codes' in c;
         return (
-          <ChipButton
+          <MapChipButton
             key={c.label}
-            accessibilityRole="button"
-            aria-selected={on}
+            selected={on}
             disabled={disabled}
             onPress={() => {
               if (!on && 'codes' in c) state.zoomForCategory();
@@ -195,10 +345,20 @@ export function PlaceChips({ state }: { state: ExploreState }) {
                 on ? prev.filter((x) => x !== c.label) : [...prev, c.label],
               );
             }}
-            className={`min-h-11 justify-center rounded-full border px-4 ${disabled ? 'opacity-60' : ''} ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
           >
-            <Text className={on ? 'text-sm text-white' : 'text-sm text-body'}>{c.label}</Text>
-          </ChipButton>
+            <MapChipIcon>
+              <Icon size={16} color={paletteHex(tone)} />
+            </MapChipIcon>
+            <Text
+              className={
+                on
+                  ? 'text-sm font-pinvi-semibold text-canvas'
+                  : 'text-sm font-pinvi-semibold text-ink'
+              }
+            >
+              {c.label}
+            </Text>
+          </MapChipButton>
         );
       })}
     </>
@@ -228,10 +388,26 @@ export function ExploreCard({
     staleTime: 300000,
     retry: false,
   });
+  const service = info.menuRef != null || info.place?.facility_type === 'service_area';
+  const actions = (
+    <MapActions
+      title={item.name}
+      coord={item.coord}
+      phone={info.place?.phone}
+      hideContact={service}
+      address={service ? undefined : info.address}
+    >
+      {tripId !== null && item.kind === 'place' && (
+        <Suspense fallback={null}>
+          <AddMapPlace item={item} tripId={tripId} />
+        </Suspense>
+      )}
+    </MapActions>
+  );
   return (
     <MapDetailSheet
       title={item.name}
-      category={item.category_label}
+      category={service ? null : item.category_label}
       onClose={onClose}
       accessory={
         weather.data ? (
@@ -248,21 +424,15 @@ export function ExploreCard({
         ) : null
       }
     >
-      <MapActions
-        title={item.name}
-        coord={item.coord}
-        phone={info.place?.phone}
-        address={info.address}
-      >
-        {tripId !== null && item.kind === 'place' && (
-          <Suspense fallback={null}>
-            <AddMapPlace item={item} tripId={tripId} />
-          </Suspense>
-        )}
-      </MapActions>
+      {service ? (
+        <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
+      ) : (
+        actions
+      )}
       {forecast && weather.data ? <Forecast card={weather.data} /> : null}
       <View className="border-t border-hairline" />
       <PlaceTransport info={info} name={item.name} />
+      {service ? actions : null}
       {info.hours ? <Body>{info.hours.headline}</Body> : null}
       {info.introduction ? (
         <SourceIntroduction

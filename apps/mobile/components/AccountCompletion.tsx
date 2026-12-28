@@ -19,11 +19,18 @@ import {
   ErrorBanner,
   Field,
   type FieldHandle,
+  Heading,
   Muted,
   Subheading,
 } from './ui';
 
-export function AccountCompletion({ user }: { user: AuthUser }) {
+export function AccountCompletion({
+  user,
+  standalone = false,
+}: {
+  user: AuthUser;
+  standalone?: boolean;
+}) {
   const { refreshUser } = useAuth();
   const [nickname, setNickname] = useState(user.nickname ?? '');
   const [checked, setChecked] = useState<Partial<Record<ConsentType, boolean>>>({});
@@ -82,9 +89,14 @@ export function AccountCompletion({ user }: { user: AuthUser }) {
       setBusy(false);
     }
   }
+  const Container = standalone ? View : Card;
   return (
-    <Card className="gap-3">
-      <Subheading>추가 프로필 완성</Subheading>
+    <Container className="gap-3">
+      {standalone ? (
+        <Heading className="mb-4">프로필 완성하기</Heading>
+      ) : (
+        <Subheading>추가 프로필 완성</Subheading>
+      )}
       {submitted !== null ? (
         <>
           <Body>동의를 제출했습니다. 제출한 닉네임은 {submitted}입니다.</Body>
@@ -95,7 +107,7 @@ export function AccountCompletion({ user }: { user: AuthUser }) {
         <>
           <Field
             ref={nicknameRef}
-            label="닉네임"
+            label={standalone ? '닉네임 (필수)' : '닉네임'}
             value={nickname}
             error={nicknameError}
             onChangeText={(text) => {
@@ -105,33 +117,45 @@ export function AccountCompletion({ user }: { user: AuthUser }) {
             maxLength={80}
             editable={!busy}
           />
-          <Muted>저장하면 아래에서 동의한 항목도 함께 기록됩니다.</Muted>
+          {standalone ? (
+            <Body className="mt-7">필수 동의</Body>
+          ) : (
+            <Muted>저장하면 아래에서 동의한 항목도 함께 기록됩니다.</Muted>
+          )}
           {profileRequiredConsents.map((item) => (
-            <View key={item.type} className="gap-1">
-              <Checkbox
-                checked={!!checked[item.type]}
-                label={'[필수] ' + item.label}
-                onToggle={(v) => {
-                  if (!busy) setChecked((prev) => ({ ...prev, [item.type]: v }));
-                }}
-              />
-              <PolicyLink slug={item.slug} label={item.label + ' 전문 보기'} />
+            <View key={item.type} className="flex-row items-center gap-2">
+              <View className="flex-1">
+                <Checkbox
+                  checked={!!checked[item.type]}
+                  label={(standalone ? '(필수) ' : '[필수] ') + item.label}
+                  onToggle={(v) => {
+                    if (!busy) setChecked((prev) => ({ ...prev, [item.type]: v }));
+                  }}
+                />
+              </View>
+              <PolicyLink inline="전문 보기" slug={item.slug} label={item.label + ' 전문 보기'} />
             </View>
           ))}
+          {standalone && <Body>선택 동의</Body>}
           {profileOptionalConsents.map((item) => (
             <Checkbox
               key={item.type}
               checked={!!checked[item.type]}
-              label={'[선택] ' + item.label}
+              label={(standalone ? '(선택) ' : '[선택] ') + item.label}
               onToggle={(v) => {
                 if (!busy) setChecked((prev) => ({ ...prev, [item.type]: v }));
               }}
             />
           ))}
           <ErrorBanner message={error} />
-          <Button label="프로필 저장" onPress={submit} loading={busy} disabled={!required} />
+          <Button
+            label={standalone ? '완료' : '프로필 저장'}
+            onPress={submit}
+            loading={busy}
+            disabled={!required}
+          />
         </>
       )}
-    </Card>
+    </Container>
   );
 }

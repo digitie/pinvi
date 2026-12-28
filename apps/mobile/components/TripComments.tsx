@@ -19,8 +19,9 @@ import {
 
 type Props = { tripId: string; owner: string; viewer: string | null; token?: string };
 
-export function TripComments(props: Props) {
+export function TripComments(props: Props & { inline?: boolean }) {
   const [expanded, setOpen] = useState<boolean | null>(null);
+  if (props.inline) return <Comments {...props} />;
   const open = expanded ?? !!props.token;
   return (
     <Card className="gap-3">

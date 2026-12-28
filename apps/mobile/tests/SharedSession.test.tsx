@@ -1,11 +1,14 @@
+import SharedResume from '../app/shared/[tripId]/index';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, waitFor } from '@testing-library/react';
+import { render, waitFor, screen, fireEvent } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import SharedTripScreen from '../app/shared/[tripId]/[token]';
 import { api, setUnauthorizedHandler } from '../lib/api';
 import { getAccessToken, getRefreshToken } from '../lib/tokens';
 
+const replace = vi.hoisted(() => vi.fn());
 vi.mock('expo-router', () => ({
+  useRouter: () => ({ replace, push: vi.fn() }),
   useLocalSearchParams: () => ({ tripId: 'trip-1', token: 'share-1' }),
 }));
 vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => null }));
@@ -39,6 +42,8 @@ it('로그인 중 공유 일정과 지도 키가 모두 401이어도 세션을 �
       client.getQueryState(['mobile', 'vworld-token', 'shared', 'trip-1', 'share-1'])?.status,
     ).toBe('error');
   });
+  fireEvent.click(await screen.findByText('홈으로'));
+  expect(replace).toHaveBeenCalledWith('/');
   expect(unauthorized).not.toHaveBeenCalled();
   expect(getAccessToken).not.toHaveBeenCalled();
   expect(getRefreshToken).not.toHaveBeenCalled();
@@ -64,4 +69,12 @@ it('로그인이 필요한 요청은 401이면 기존대로 갱신을 시도하�
   );
   expect(fetcher.mock.calls[1]?.[0]).toBe('https://pinvi.example/api/v1/mobile/auth/refresh');
   expect(unauthorized).toHaveBeenCalledTimes(1);
+});
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: null, status: 'unauthenticated' }) }));
+
+it('공유 토큰이 없으면 원래 링크를 안내하고 내 여행으로 이동한다', () => {
+  render(<SharedResume />);
+  expect(screen.getByText('공유 화면으로 돌아가 주세요')).toBeTruthy();
+  fireEvent.click(screen.getByText('내 여행'));
+  expect(replace).toHaveBeenCalledWith('/trips');
 });

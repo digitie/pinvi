@@ -16,6 +16,13 @@ const places = vi.hoisted(() => ({
     places.picked = undefined;
   }),
 }));
+vi.mock('../components/ExploreSearch', () => ({
+  ExploreSearch: ({ choose }: { choose: (row: unknown) => void }) => (
+    <button onClick={() => choose({ name: '검색 위치', coord: { lon: 128, lat: 37 } })}>
+      결과 선택
+    </button>
+  ),
+}));
 vi.mock('../components/ExplorePlaces', () => ({
   ExploreSelection: () => (places.picked ? <div>{places.picked.feature_id}</div> : null),
   useExplorePlaces: () => ({
@@ -49,6 +56,36 @@ vi.mock('../components/VWorldMap', () => ({
 }));
 vi.mock('../components/TransportLayers', () => ({ TransportItemCard: () => null }));
 vi.mock('../lib/poiWeather', () => ({ usePoiWeatherPeekAll: () => () => null }));
+
+it('전체 지도 검색 결과를 지도에 표시하고 검색을 닫는다', () => {
+  const onSearch = vi.fn();
+  render(
+    <TripMapPanel
+      fullscreen
+      search
+      onSearch={onSearch}
+      points={[]}
+      selectedPoiId={null}
+      focus={null}
+      onSelectPoi={vi.fn()}
+      vworldToken={
+        {
+          isSuccess: true,
+          data: { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 },
+        } as VWorldTokenQuery
+      }
+      collapsed={false}
+      onToggleCollapsed={vi.fn()}
+      width={393}
+      height={851}
+    />,
+  );
+  fireEvent.click(screen.getByText('결과 선택'));
+  expect(onSearch).toHaveBeenCalledWith(false);
+  expect(within(screen.getByTestId('canvas')).getByText('검색 위치')).toBeTruthy();
+  fireEvent.click(screen.getByText('장소·주소 검색'));
+  expect(onSearch).toHaveBeenLastCalledWith(true);
+});
 
 it('여행 장소가 없어도 안내를 덮지 않고 지도 로딩과 실패 시 재시도는 유지한다', () => {
   const refetch = vi.fn();

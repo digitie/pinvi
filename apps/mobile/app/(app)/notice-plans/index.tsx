@@ -39,9 +39,10 @@ export default function NoticePlansScreen() {
     ({ item }: { item: NoticePlan }) => <PlanCard plan={item} open={setPanel} />,
     [],
   );
+  const filtering = Boolean(search.trim()) || category !== 'all';
   const close = () => setPanel(undefined);
   return (
-    <Screen hasHeader scroll={false}>
+    <Screen hasHeader scroll={false} contentClassName="px-4! pt-6!">
       <FlatList
         data={visible}
         keyExtractor={(plan) => plan.notice_plan_id}
@@ -52,13 +53,25 @@ export default function NoticePlansScreen() {
         onRefresh={() => void plans.refetch()}
         ListHeaderComponent={
           <View className="gap-3">
-            <Field
-              label="추천 여행 검색"
-              value={search}
-              onChangeText={setSearch}
-              placeholder="여행명, 목적지, 소개 또는 출처"
-            />
+            <Heading>추천 여행</Heading>
+            <Muted>공공 공지·행사에서 만든 일정을 내 여행으로 복사해 쓸 수 있어요.</Muted>
+            <View className="items-start border-b border-hairline-soft pb-4">
+              <Button
+                label="새로고침"
+                variant="secondary"
+                loading={plans.isRefetching}
+                onPress={() => void plans.refetch()}
+              />
+            </View>
             <ChipGroup options={[...noticePlanFilters]} value={category} onChange={setCategory} />
+            {(!!plans.data?.length || !!search) && (
+              <Field
+                label="추천 여행 검색"
+                value={search}
+                onChangeText={setSearch}
+                placeholder="여행명, 목적지, 소개 또는 출처"
+              />
+            )}
           </View>
         }
         ListEmptyComponent={
@@ -67,19 +80,23 @@ export default function NoticePlansScreen() {
           ) : plans.isError ? (
             <ErrorView message={friendlyErrorText(plans.error)} onRetry={() => plans.refetch()} />
           ) : (
-            <View className="gap-2">
-              <Muted>
+            <Card>
+              <Body className="font-bold">
                 {search.trim() ? '검색 결과가 없습니다.' : '표시할 추천 여행이 없습니다.'}
-              </Muted>
-              <Button
-                variant="secondary"
-                label="전체 보기"
-                onPress={() => {
-                  setSearch('');
-                  setCategory('all');
-                }}
-              />
-            </View>
+              </Body>
+              {!filtering ? (
+                <Muted>공개된 추천 여행이 생기면 이곳에 나타납니다.</Muted>
+              ) : (
+                <Button
+                  variant="secondary"
+                  label="전체 보기"
+                  onPress={() => {
+                    setSearch('');
+                    setCategory('all');
+                  }}
+                />
+              )}
+            </Card>
           )
         }
       />

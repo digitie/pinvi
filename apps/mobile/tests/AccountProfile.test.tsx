@@ -1,3 +1,5 @@
+import Signup from '../app/(auth)/signup';
+import Complete from '../app/(app)/profile-complete';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -33,7 +35,11 @@ const state = vi.hoisted(() => ({
     getAvatarDownloadUrl: vi.fn(),
   },
 }));
-vi.mock('../lib/api', () => ({ api: { auth: state.auth }, apiClient: { request: state.request } }));
+vi.mock('../lib/api', () => ({
+  api: { auth: state.auth },
+  apiClient: { request: state.request },
+  sharedApiClient: { request: vi.fn().mockRejectedValue(new Error('offline')) },
+}));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ ...state, status: 'authenticated' }) }));
 vi.mock('../lib/stores', () => ({
   useAuthStore: { getState: () => ({ authenticatedUserId: state.current }) },
@@ -44,7 +50,13 @@ vi.mock('../lib/config', () => ({
 vi.mock('../lib/pickAccountPhoto', () => ({ pickAccountPhoto: vi.fn() }));
 vi.mock('../lib/oauth', () => ({}));
 vi.mock('expo-web-browser', () => ({ openBrowserAsync: state.open }));
-vi.mock('expo-router', () => ({ Link: () => null, Redirect: () => null }));
+vi.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({}),
+  Stack: { Screen: () => null },
+  useRouter: () => ({}),
+  Link: () => null,
+  Redirect: () => null,
+}));
 beforeEach(() => {
   vi.clearAllMocks();
   state.user.status = 'active';
@@ -106,7 +118,7 @@ it('비밀번호 설정은 메일 요청 후 소유 계정 ID와 토큰만 사�
       body: JSON.stringify({ expected_user_id: 'one', token, new_password: 'password123' }),
     }),
   );
-  click('다시 로그인');
+  fireEvent.click(screen.getByRole('button', { name: '다시 로그인' }));
   expect(state.logout).toHaveBeenCalledOnce();
 });
 it('사진 삭제 확인을 취소하면 유지하고 확인 시 계정을 새로 고친다', async () => {
@@ -248,4 +260,23 @@ it('활성 계정의 프로필에는 동의를 다시 기록하는 수정 폼을
   expect(screen.queryByText('프로필 수정')).toBeNull();
   expect(screen.queryByText('추가 프로필 완성')).toBeNull();
   expect(state.request).not.toHaveBeenCalled();
+});
+
+it('필수 항목 전체 동의는 마케팅을 제외하고 개별 철회에 따라 갱신된다', () => {
+  render(<Signup />);
+  click('필수 항목 전체 동의');
+  expect(screen.getAllByText('✓')).toHaveLength(5);
+  expect(screen.getByRole('checkbox', { name: /마케팅/ }).textContent).not.toContain('✓');
+  expect(screen.getAllByText('전문')).toHaveLength(4);
+  fireEvent.click(screen.getAllByText(/^\(필수\)/)[0]!);
+  expect(screen.getAllByText('✓')).toHaveLength(3);
+  expect(screen.getByRole('checkbox', { name: '필수 항목 전체 동의' })).toBeTruthy();
+});
+it('프로필 완성은 대기 계정에서만 제공한다', () => {
+  const page = render(<Complete />);
+  expect(screen.queryByText('프로필 완성하기')).toBeNull();
+  state.user.status = 'pending_profile';
+  page.rerender(<Complete />);
+  expect(screen.getByText('프로필 완성하기')).toBeTruthy();
+  expect(screen.getAllByText('전문 보기')).toHaveLength(4);
 });

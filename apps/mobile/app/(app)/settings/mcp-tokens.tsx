@@ -1,5 +1,7 @@
+import { Select } from '../../../components/settings/Select';
+import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { McpToken } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
@@ -81,34 +83,14 @@ export default function McpTokensSettingsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
         <Heading>MCP 토큰</Heading>
 
-        <Card className="gap-3">
+        <View className="gap-5 border-t border-hairline pt-5">
           <Subheading>새 토큰</Subheading>
           <Field label="토큰 이름" value={name} onChangeText={setName} maxLength={120} />
-          <View className="gap-1.5">
-            <Text className="text-sm font-medium text-ink">만료</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {EXPIRY_OPTIONS.map((opt) => {
-                const active = expiry === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setExpiry(opt.value)}
-                    className={`rounded-sm border px-3 py-2 ${active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
-                  >
-                    <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-body'}`}>
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
+          <Select label="만료" options={EXPIRY_OPTIONS} value={expiry} onChange={setExpiry} />
           <Button
             label="발급"
             onPress={() => issueMutation.mutate()}
@@ -125,7 +107,8 @@ export default function McpTokensSettingsScreen() {
               </Text>
             </View>
           ) : null}
-        </Card>
+        </View>
+        <Subheading className="border-t border-hairline pt-5">토큰 목록</Subheading>
 
         {tokensQuery.isPending ? (
           <Loading />
@@ -135,7 +118,7 @@ export default function McpTokensSettingsScreen() {
             onRetry={() => tokensQuery.refetch()}
           />
         ) : tokensQuery.data.length === 0 ? (
-          <Muted>발급된 토큰이 없습니다.</Muted>
+          <Muted>발급한 토큰이 없습니다. 위에서 이름을 입력해 새 토큰을 만들 수 있습니다.</Muted>
         ) : (
           <View className="gap-3">
             {tokensQuery.data.map((token) => {
@@ -165,6 +148,7 @@ export default function McpTokensSettingsScreen() {
           </View>
         )}
       </View>
+      <LegalLinks />
     </Screen>
   );
 }

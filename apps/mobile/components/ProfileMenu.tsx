@@ -5,13 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
 
 const links = [
-  ['/profile', '내 정보'],
+  ['/settings', '내 정보'],
   ['/settings/telegram', '텔레그램 알림'],
   ['/', '홈'],
   ['/trips', '여행'],
-  ['/map', '지도'],
   ['/files', '파일'],
-  ['/settings', '설정'],
 ] as const;
 
 type MenuItem = (typeof links)[number];
@@ -59,8 +57,8 @@ export function ProfileMenu() {
         onPress={() => setOpen(true)}
         className="h-11 w-11 items-center justify-center"
       >
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-cta">
-          <Text className="font-bold text-white">{initial.toUpperCase()}</Text>
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-primary/10">
+          <Text className="font-bold text-cta">{initial.toUpperCase()}</Text>
         </View>
       </Pressable>
       <Modal transparent visible={open} onRequestClose={() => setOpen(false)}>

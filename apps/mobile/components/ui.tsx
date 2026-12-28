@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react-native';
 import { forwardRef, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -10,6 +11,8 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { ScreenArea } from './ScreenArea';
+import { Choice } from './Choice.android';
+import { usePalette } from '../lib/theme';
 import { colors } from '@pinvi/design-tokens';
 
 /**
@@ -86,7 +89,7 @@ export function Card({ children, className }: { children: ReactNode; className?:
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON_BG: Record<ButtonVariant, string> = {
-  primary: 'bg-primary',
+  primary: 'bg-cta',
   secondary: 'bg-surface-strong',
   ghost: 'bg-transparent',
   danger: 'bg-error-bg',
@@ -94,11 +97,13 @@ const BUTTON_BG: Record<ButtonVariant, string> = {
 const BUTTON_TEXT: Record<ButtonVariant, string> = {
   primary: 'text-white',
   secondary: 'text-ink',
-  ghost: 'text-primary',
+  ghost: 'text-cta',
   danger: 'text-error-text',
 };
 
 export function Button({
+  icon: Icon,
+  expanded,
   label,
   onPress,
   variant = 'primary',
@@ -110,28 +115,41 @@ export function Button({
   label: string;
   onPress: () => void;
   variant?: ButtonVariant;
+  icon?: LucideIcon;
+  expanded?: boolean;
   disabled?: boolean;
   loading?: boolean;
   selected?: boolean;
   className?: string;
 }) {
+  const palette = usePalette();
   const isOff = disabled || loading;
+  const foreground = variant === 'primary' ? colors['on-primary'] : palette.ink;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       aria-pressed={Platform.OS === 'web' ? selected : undefined}
-      accessibilityState={{ disabled: isOff, busy: loading, selected }}
+      accessibilityState={{ disabled: isOff, busy: loading, selected, expanded }}
       disabled={isOff}
+      style={{ minHeight: 48 }}
+      android_ripple={{
+        color: variant === 'primary' || palette.dark ? '#ffffff35' : '#00000015',
+        foreground: true,
+      }}
       onPress={onPress}
-      className={`min-h-12 flex-row items-center justify-center rounded-md px-4 py-3 ${BUTTON_BG[variant]} ${isOff ? 'opacity-50' : 'active:opacity-80'} ${className ?? ''}`}
+      className={`overflow-hidden flex-row items-center justify-center gap-2 rounded-full px-4 py-2.5 ${BUTTON_BG[variant]} ${isOff ? 'opacity-50' : 'active:opacity-80'} ${className ?? ''}`}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors['on-primary'] : colors.ink} />
-      ) : (
-        <Text className={`text-base font-semibold font-pinvi-semibold ${BUTTON_TEXT[variant]}`}>
-          {label}
-        </Text>
-      )}
+        <ActivityIndicator color={foreground} />
+      ) : Icon ? (
+        <Icon size={18} strokeWidth={2} color={foreground} />
+      ) : null}
+      <Text
+        className={`shrink text-center text-sm font-semibold font-pinvi-semibold ${BUTTON_TEXT[variant]}`}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -230,7 +248,7 @@ export function Checkbox({
       className="min-h-11 flex-row items-start gap-3 py-1.5"
     >
       <View
-        className={`mt-0.5 h-5 w-5 items-center justify-center rounded-sm border ${checked ? 'border-primary bg-primary' : 'border-border-strong bg-canvas'}`}
+        className={`mt-0.5 h-5 w-5 items-center justify-center rounded-sm border ${checked ? 'border-cta bg-cta' : 'border-border-strong bg-canvas'}`}
       >
         {checked ? <Text className="text-xs font-bold text-white">✓</Text> : null}
       </View>
@@ -254,6 +272,9 @@ export function ChipGroup<T extends string>({
   options: { value: T; label: string }[];
   onChange: (next: T) => void;
 }) {
+  if (Platform.OS === 'android' && options.length >= 5 && options.some((o) => o.value === value)) {
+    return <Choice label={label} value={value} options={options} onChange={onChange} />;
+  }
   return (
     <View className="gap-1.5">
       {label ? (
@@ -267,11 +288,12 @@ export function ChipGroup<T extends string>({
               key={opt.value}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
+              android_ripple={{ color: '#88888833' }}
               onPress={() => onChange(opt.value)}
-              className={`min-h-11 justify-center rounded-sm border px-3 py-2 ${active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+              className={`min-h-11 overflow-hidden justify-center rounded-xl border px-3 py-2 ${active ? 'border-ink bg-ink' : 'border-hairline bg-canvas'}`}
             >
               <Text
-                className={`text-sm font-medium font-pinvi-medium ${active ? 'text-white' : 'text-body'}`}
+                className={`text-sm font-medium font-pinvi-medium ${active ? 'text-canvas' : 'text-body'}`}
               >
                 {opt.label}
               </Text>

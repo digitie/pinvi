@@ -1,3 +1,6 @@
+import { PeriodField } from '../../../components/PeriodField';
+import { Select } from '../../../components/settings/Select';
+import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,10 +18,10 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
 import {
+  Heading,
   Body,
   Button,
   Card,
-  ChipGroup,
   ErrorBanner,
   Field,
   Muted,
@@ -55,6 +58,7 @@ function Requests({ userId }: { userId: string }) {
   });
   return (
     <Screen hasHeader>
+      <Heading className="mb-5">개인정보 요청</Heading>
       <View className="gap-5">
         <NewRequest userId={userId} />
         <RequestFeedback
@@ -118,6 +122,7 @@ function Requests({ userId }: { userId: string }) {
           }
         </AccountRequests>
       </View>
+      <LegalLinks />
     </Screen>
   );
 }
@@ -148,33 +153,29 @@ function NewRequest({ userId }: { userId: string }) {
     setForm((prev) => ({ ...prev, ...patch }));
   }
   return (
-    <Card className="gap-3">
+    <View className="gap-5 border-t border-hairline pt-5">
       <Subheading>새 요청</Subheading>
       <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
-        <ChipGroup label="유형" value={type} options={REQUEST_TYPE_OPTIONS} onChange={setType} />
+        <Select label="유형" value={type} options={REQUEST_TYPE_OPTIONS} onChange={setType} />
         <Field
           label="요약"
           value={form.summary}
           maxLength={500}
           onChangeText={(summary) => edit({ summary })}
         />
-        <ChipGroup
+        <Select
           label="대상 범위"
           value={form.scope}
           options={DSR_SCOPES}
           onChange={(scope) => edit({ scope })}
         />
-        <Field
+        <PeriodField
           label="대상 기간 시작(선택)"
-          placeholder="YYYY-MM-DD"
-          maxLength={10}
           value={form.periodFrom}
           onChangeText={(periodFrom) => edit({ periodFrom })}
         />
-        <Field
+        <PeriodField
           label="대상 기간 종료(선택)"
-          placeholder="YYYY-MM-DD"
-          maxLength={10}
           value={form.periodTo}
           onChangeText={(periodTo) => edit({ periodTo })}
         />
@@ -197,6 +198,6 @@ function NewRequest({ userId }: { userId: string }) {
         error={create.error}
         notice={create.data && `${create.data.request_id} 요청을 접수했습니다.`}
       />
-    </Card>
+    </View>
   );
 }

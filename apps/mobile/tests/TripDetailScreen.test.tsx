@@ -142,7 +142,9 @@ const TRIP_VIEW = {
     status: 'planned',
     owner_user_id: 'user-owner',
   },
-  companions: [{ user_id: 'user-viewer', role: 'viewer', joined_at: '2026-11-20' }],
+  companions: [
+    { companion_id: 'member-1', user_id: 'user-viewer', role: 'viewer', joined_at: '2026-11-20' },
+  ],
   days: [
     day(1, [
       poi('poi-a', '경포대', { lon: 128.9, lat: 37.8 }, 'P-01'),
@@ -161,6 +163,7 @@ vi.mock('../lib/api', () => ({
   api: {
     trips: {
       get: async () => TRIP_VIEW,
+      listComments: async () => [],
       createShareToken: vi.fn(),
       revokeShareToken: vi.fn(),
     },
@@ -177,7 +180,11 @@ vi.mock('../lib/api', () => ({
       ) {
         const layer = path.includes('/rest-areas/') ? 'rest_area' : 'fuel_station';
         return {
-          item: { layer, feature_id: path.split('/').pop(), ...(layer === 'fuel_station' ? { prices: [] } : {}) },
+          item: {
+            layer,
+            feature_id: path.split('/').pop(),
+            ...(layer === 'fuel_station' ? { prices: [] } : {}),
+          },
           food: path.endsWith('/fuel-1') ? unmatchedFood : mixedFood,
         };
       }
@@ -417,6 +424,7 @@ it.each([
 ] as const)('여행 상세에서 %s의 복사·보강 권한을 구분한다', async (user, copy, batch) => {
   auth.userId = user;
   renderScreen();
+  fireEvent.click(await screen.findByRole('button', { name: '여행 더보기' }));
   await screen.findByText('여행 내보내기');
   expect(!!screen.queryByText('여행 복사')).toBe(copy);
   expect(!!screen.queryByText('장소 AI 일괄 보강')).toBe(batch);
@@ -424,17 +432,17 @@ it.each([
 
 it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보내기를 독립적으로 실행한다', async () => {
   renderScreen();
+  fireEvent.click(await screen.findByRole('button', { name: '여행 더보기' }));
   const tools = within(await screen.findByTestId('trip-detail-tools', {}, { timeout: 5000 }));
   for (const [name, icon] of [
     ['편집', 'PencilLine'],
     ['여행 내보내기', 'Download'],
     ['여행 복사', 'Copy'],
     ['장소 AI 일괄 보강', 'Sparkles'],
-    ['여행 파일 · 펼치기', 'Paperclip'],
   ] as const) {
     const button = tools.getByRole('button', { name });
     expect(button.querySelector('[data-lucide]')?.getAttribute('data-lucide')).toBe(icon);
-    expect(button.style.minHeight).toBe('44px');
+    expect(button.style.minHeight).toBe('48px');
   }
   fireEvent.click(tools.getByText('여행 내보내기'));
   expect(tools.getByText('인쇄 · PDF 저장')).toBeTruthy();
@@ -445,20 +453,54 @@ it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보
   expect(pushTripRoute).toHaveBeenCalledExactlyOnceWith('/trips/trip-1/edit');
 });
 
+async function renderMap() {
+  const view = renderScreen();
+  fireEvent.click(await screen.findByRole('button', { name: '지도 보기' }));
+  return view;
+}
+
+it('일정부터 열고 파일과 공유, 동행, 댓글을 별도 탭으로 제공한다', async () => {
+  renderScreen();
+  await screen.findByTestId('trip-poi-row-poi-a');
+  expect(screen.queryByTestId('vworld-map')).toBeNull();
+  expect(screen.queryByTestId('trip-detail-tools')).toBeNull();
+  expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
+    '일정',
+    '파일',
+    '공유',
+    '동행',
+    '댓글',
+  ]);
+  fireEvent.click(screen.getByRole('tab', { name: '파일' }));
+  expect(screen.getByRole('button', { name: '1일차 파일 · 펼치기' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: '공유' }));
+  expect(screen.getByText('공유 링크 만들기')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: '동행' }));
+  expect(screen.getByText('동행 관리')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: '댓글' }));
+  expect(await screen.findByText('댓글 등록')).toBeTruthy();
+});
+
 describe('모바일 여행 상세 지도', () => {
   it('날짜를 고르면 해당 날짜의 순번 마커만 보이고 전체로 복귀한다', async () => {
     renderScreen();
-    await screen.findByTestId('vworld-map');
+    fireEvent.click(await screen.findByRole('button', { name: '여행 더보기' }));
     fireEvent.click(screen.getByRole('button', { name: 'Day 2' }));
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
+    await screen.findByTestId('vworld-map');
     expect(markers().filter((m) => m.id.startsWith('poi:'))).toMatchObject([
       { id: 'poi:poi-c', ordinal: 1, color: '#43A047', labelColor: '#000000' },
     ]);
+    fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
+    fireEvent.click(screen.getByRole('button', { name: '여행 더보기' }));
     fireEvent.click(screen.getAllByRole('button', { name: '전체' }).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
+    await screen.findByTestId('vworld-map');
     expect(markers().filter((m) => m.id.startsWith('poi:'))).toHaveLength(3);
   });
   it('마커는 원 안 아이콘과 이름 옆 현재 날씨를 싣고, 목록 줄은 좌표를 아는 장소만 날씨를 묻는다', async () => {
     server.weather = (path) => (path.includes('poi-b') ? rainyPoiCard() : emptyWeather(path));
-    renderScreen();
+    await renderMap();
     await screen.findByTestId('vworld-map');
     const poiA = () => markers().find((m) => m.id === 'poi:poi-a');
     const poiB = () => markers().find((m) => m.id === 'poi:poi-b');
@@ -480,7 +522,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('좌표 있는 여행 장소를 일자·마커 색 + 이름 라벨 마커로 그리고, 모두 담는 시점으로 연다', async () => {
-    renderScreen();
+    await renderMap();
     await screen.findByTestId('vworld-map');
     const poiMarkers = markers().filter((m) => m.id.startsWith('poi:'));
     expect(poiMarkers.map((m) => [m.id, m.label, m.color])).toEqual([
@@ -501,8 +543,7 @@ describe('모바일 여행 상세 지도', () => {
 
   it('여행 지도는 조회 대기 중에도 최신 줌을 따르고 고른 여행 장소를 유지한다', async () => {
     renderScreen();
-    await screen.findByTestId('vworld-map');
-    const row = screen.getByTestId('trip-poi-row-poi-b');
+    const row = await screen.findByTestId('trip-poi-row-poi-b');
     fireEvent.click(row);
     const move = (zoom: number) =>
       act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom }));
@@ -512,12 +553,12 @@ describe('모바일 여행 상세 지도', () => {
     move(16.5);
     fireEvent.click(screen.getByText('카페'));
     expect(map.zoomTo).toHaveBeenCalledOnce();
-    expect(map.flyTo).toHaveBeenCalledOnce();
+    expect(map.props?.initialCenter).toEqual([128.95, 37.77]);
     expect(row.getAttribute('aria-selected')).toBe('true');
   });
 
   it('여행 지도 확대 중에는 늦게 전달된 묶음 탭을 무시하고 새 범위로만 분류를 요청한다', async () => {
-    renderScreen();
+    await renderMap();
     await screen.findByTestId('vworld-map');
     const move = (zoom: number) =>
       act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom }));
@@ -546,17 +587,16 @@ describe('모바일 여행 상세 지도', () => {
 
   it('목록에서 장소를 누르면 그 줄을 고르고 지도를 그 장소로 옮긴다(같은 장소를 다시 눌러도)', async () => {
     renderScreen();
+    const row = await screen.findByTestId('trip-poi-row-poi-b');
+    fireEvent.click(row);
     await screen.findByTestId('vworld-map');
-    const row = screen.getByTestId('trip-poi-row-poi-b');
-    fireEvent.click(row);
-    await waitFor(() =>
-      expect(map.flyTo).toHaveBeenLastCalledWith({ center: [128.95, 37.77], zoom: 14 }),
-    );
-    expect(row.getAttribute('aria-selected')).toBe('true');
+    expect(map.props?.initialCenter).toEqual([128.95, 37.77]);
     expect(markers().find((m) => m.id === 'poi:poi-b')?.selected).toBe(true);
-
+    fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
+    expect(row.getAttribute('aria-selected')).toBe('true');
     fireEvent.click(row);
-    await waitFor(() => expect(map.flyTo).toHaveBeenCalledTimes(2));
+    await screen.findByTestId('vworld-map');
+    expect(map.props?.initialCenter).toEqual([128.95, 37.77]);
   });
 
   it('장소 정보 버튼은 목록의 지도 이동 버튼과 분리돼 선택을 바꾸지 않는다', async () => {
@@ -572,7 +612,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('지도에서 장소 마커를 누르면 목록의 그 줄이 강조된다', async () => {
-    renderScreen();
+    await renderMap();
     const marker = await screen.findByRole('button', { name: 'marker 오죽헌' });
     fireEvent.click(marker);
     await waitFor(() =>
@@ -584,7 +624,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('지도를 접으면 지도를 내리고, 접힌 채 목록에서 고르면 그 장소를 가운데로 펼친다', async () => {
-    renderScreen();
+    await renderMap();
     await screen.findByTestId('vworld-map');
     fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
     expect(screen.queryByTestId('vworld-map')).toBeNull();
@@ -599,7 +639,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('전체 보기는 모든 장소를 여백을 두고 fitBounds로 다시 담는다', async () => {
-    renderScreen();
+    await renderMap();
     await screen.findByTestId('vworld-map');
     fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
     expect(map.flyTo).not.toHaveBeenCalled();
@@ -615,7 +655,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('교통 칩(반경 모드)을 켜면 여행 장소 좌표로 조회하고 마커와 갱신 시각만 보인다', async () => {
-    renderScreen();
+    await renderMap();
     const chip = await screen.findByRole('button', { name: '주유소' });
     expect(screen.getByRole('button', { name: '교통 돌발' })).toBeTruthy();
     expect(nearRequests()).toEqual([]);
@@ -634,9 +674,7 @@ describe('모바일 여행 상세 지도', () => {
 
     expect(server.paths).not.toContain('/transport/fuel-stations/fuel-1');
     // 교통 마커를 누르면 카드가 열린다(여행 장소 선택은 바뀌지 않는다).
-    fireEvent.click(
-      screen.getByRole('button', { name: 'marker 주유소 강릉 주유소 상세 보기' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'marker 주유소 강릉 주유소 상세 보기' }));
     expect(await screen.findByText('강릉시 어딘가')).toBeTruthy();
     expect(await screen.findByText('AI 추천 · 공식 메뉴 미확인')).toBeTruthy();
     expect(screen.getByText('감자옹심이')).toBeTruthy();
@@ -649,7 +687,7 @@ describe('모바일 여행 상세 지도', () => {
 
   it('교통 기능이 꺼져 있으면 칩도 반경 조회도 없다', async () => {
     server.transportEnabled = false;
-    renderScreen();
+    await renderMap();
     await screen.findByTestId('vworld-map');
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -659,7 +697,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('지도 마커를 누르면 읽기 전용 장소 시트가 열리고, 요약만 보이며 항목은 접혀 있다', async () => {
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
     expect(screen.queryByTestId('trip-map-preview')).toBeNull();
@@ -675,7 +713,7 @@ describe('모바일 여행 상세 지도', () => {
 
   it('원천(고캠핑)이 휴장이라고 밝힌 장소는 시트 요약에 "현재 휴장" 배지와 기준일을 보인다(ADR-085)', async () => {
     server.closedFeature = 'feature-poi-b';
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 안목해변' }));
     const sheet = await screen.findByTestId('place-sheet');
     const badge = await within(sheet).findByTestId('place-sheet-closed');
@@ -694,7 +732,7 @@ describe('모바일 여행 상세 지도', () => {
 
   it('유가 자료에 오래 없는 주유소는 시트 요약에 "운영 여부 확인 필요"를 보인다', async () => {
     server.unconfirmedFeature = 'feature-poi-b';
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 안목해변' }));
     const sheet = await screen.findByTestId('place-sheet');
     const badge = await within(sheet).findByTestId('place-sheet-unconfirmed');
@@ -713,7 +751,7 @@ describe('모바일 여행 상세 지도', () => {
 
   it('장소 시트에 전날 영업과 주간 휴무, 예외일과 출처를 구분한다', async () => {
     server.nightHours = true;
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = within(await screen.findByTestId('place-sheet'));
     await waitFor(() =>
@@ -737,7 +775,7 @@ describe('모바일 여행 상세 지도', () => {
     try {
       server.nightHours = true;
       server.snapshotMinute = Date.parse('2026-12-19T01:00:00+09:00');
-      renderScreen();
+      await renderMap();
       fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
       const sheet = within(await screen.findByTestId('place-sheet'));
       await sheet.findByText('전날 영업 · 2026-12-19 01:00 기준');
@@ -761,7 +799,7 @@ describe('모바일 여행 상세 지도', () => {
     '장소 시트는 %s 상태 ID로만 추천을 읽고 주유소에는 휴게소 이름을 붙인다',
     async (layer, path) => {
       server.menuLayer = layer;
-      renderScreen();
+      await renderMap();
       fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
       const sheet = within(await screen.findByTestId('place-sheet'));
       expect(await sheet.findByText('AI 추천 메뉴')).toBeTruthy();
@@ -778,7 +816,7 @@ describe('모바일 여행 상세 지도', () => {
   it('상세 조회가 꺼진 휴게소는 상태 ID가 있어도 메뉴를 요청하지 않는다', async () => {
     server.menuLayer = 'rest_area';
     server.transportEnabled = false;
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     await screen.findByTestId('place-sheet-about-toggle');
     expect(server.paths.some((p) => p.startsWith('/transport/rest-areas/'))).toBe(false);
@@ -787,7 +825,7 @@ describe('모바일 여행 상세 지도', () => {
 
   it('시트를 바로 다시 열어도 조회 시각이 있는 장소 카드는 다시 읽는다', async () => {
     server.nightHours = true;
-    renderScreen();
+    await renderMap();
     const open = async () =>
       fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     await open();
@@ -805,7 +843,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('영업 정보: 저장된 전화가 있으면 카카오를 부르지 않고, 없으면 카카오 전화를 출처와 함께 보인다', async () => {
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     let sheet = await screen.findByTestId('place-sheet');
     fireEvent.click(within(sheet).getByTestId('place-sheet-hours-toggle'));
@@ -816,6 +854,7 @@ describe('모바일 여행 상세 지도', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
 
+    fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
     // 목록 줄의 '정보' 버튼으로도 연다.
     fireEvent.click(screen.getByRole('button', { name: '안목해변 장소 정보' }));
     sheet = await screen.findByTestId('place-sheet');
@@ -827,7 +866,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('저장한 여행 장소 마커를 누르면 출처가 있는 대표 사진을 보이고 소개에는 중복하지 않는다', async () => {
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = within(await screen.findByTestId('place-sheet'));
     const image = await sheet.findByTestId('place-sheet-introduction-image');
@@ -846,7 +885,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('TourAPI 소개가 있는 장소는 고정 항목 뒤(지도 앱 앞)에 소개 항목이 생기고 원본 비율 이미지·출처를 보인다', async () => {
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
     const toggle = await within(sheet).findByTestId('place-sheet-about-toggle');
@@ -881,7 +920,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('이용 안내 항목은 요금·출처와 무장애 배지(펼침)를 보인다', async () => {
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
     const toggle = await within(sheet).findByTestId('place-sheet-guide-toggle');
@@ -903,7 +942,7 @@ describe('모바일 여행 상세 지도', () => {
   });
 
   it('소개가 없는 장소는 소개 항목을 만들지 않는다', async () => {
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
     const sheet = await screen.findByTestId('place-sheet');
     await waitFor(() =>
@@ -923,10 +962,14 @@ describe('모바일 여행 상세 지도', () => {
   it('메모·지도 앱 항목, 보기 전용 동행에게는 편집 연결이 없다', async () => {
     auth.userId = 'user-viewer';
     renderScreen();
+    await screen.findByRole('tab', { name: '동행' });
+    expect(screen.queryByRole('tab', { name: '공유' })).toBeNull();
+    fireEvent.click(await screen.findByRole('tab', { name: '동행' }));
     await screen.findByRole('button', { name: '동행 나가기' });
     for (const name of ['편집', '공유 링크 만들기', '동행 초대']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
     fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
     const sheet = await screen.findByTestId('place-sheet');
     expect(within(sheet).queryByRole('button', { name: '장소 편집' })).toBeNull();
@@ -956,7 +999,7 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
     const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     server.supplements = (path) =>
       path.includes('poi-a') ? [wiki({ description: WIKI_LONG, truncated: true })] : [];
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
     const toggle = await within(sheet).findByTestId('place-sheet-wikipedia-toggle');
@@ -1019,7 +1062,7 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
 
   it('원천 소개문이 없으면 위키백과가 소개 항목 안(소개 자리) — 별도 위키백과 항목은 없다', async () => {
     server.supplements = (path) => (path.includes('poi-c') ? [wiki({ title: '오죽헌' })] : []);
-    renderScreen();
+    await renderMap();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
     const sheet = await screen.findByTestId('place-sheet');
     const about = await within(sheet).findByTestId('place-sheet-about-toggle');
@@ -1038,7 +1081,7 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
     for (const supplements of [[], [wiki({ revision_url: WIKI_ARTICLE })]]) {
       server.supplements = () => supplements;
       server.paths = [];
-      const view = renderScreen();
+      const view = await renderMap();
       fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
       const sheet = await screen.findByTestId('place-sheet');
       // 원천 소개 항목이 생길 때까지(= detail-card 응답 처리 뒤) 기다린 뒤 확인한다.

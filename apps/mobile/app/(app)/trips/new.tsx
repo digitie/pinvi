@@ -1,3 +1,4 @@
+import { PeriodField } from '../../../components/PeriodField';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -97,29 +98,23 @@ export default function NewTripScreen() {
             maxLength={120}
             placeholder="예: 제주"
           />
-          <Field
-            label="시작일 (YYYY-MM-DD, 선택)"
+          <PeriodField
+            label="시작일 (선택)"
             value={startDate}
             onChangeText={(v) => {
               setStartDate(v);
               setDateError(null);
             }}
             error={dateError?.field === 'startDate' ? dateError.message : undefined}
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            placeholder="2026-07-01"
           />
-          <Field
-            label="종료일 (YYYY-MM-DD, 선택)"
+          <PeriodField
+            label="종료일 (선택)"
             value={endDate}
             onChangeText={(v) => {
               setEndDate(v);
               setDateError(null);
             }}
             error={dateError?.field === 'endDate' ? dateError.message : undefined}
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            placeholder="2026-07-03"
           />
           <ChipGroup
             label="공개 범위"

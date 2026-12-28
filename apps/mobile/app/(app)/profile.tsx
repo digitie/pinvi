@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import type { AuthUser } from '@pinvi/schemas';
 import { useAuth } from '../../lib/auth';
@@ -10,7 +11,7 @@ import {
   Badge,
   Body,
   Button,
-  Card,
+  Muted,
   ErrorBanner,
   Heading,
   Screen,
@@ -29,6 +30,7 @@ export default function ProfileScreen() {
   return user ? <Profile key={user.user_id} user={user} /> : null;
 }
 function Profile({ user }: { user: AuthUser }) {
+  const { section } = useLocalSearchParams<{ section?: string }>();
   const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +46,12 @@ function Profile({ user }: { user: AuthUser }) {
   };
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
         <Heading>프로필</Heading>
         <ErrorBanner message={error} />
 
-        <Card className="gap-2">
+        <View className="gap-2 border-b border-hairline pb-5">
           <Subheading>{user.nickname ?? '닉네임 미설정'}</Subheading>
           <Body>{user.email}</Body>
           <View className="flex-row flex-wrap gap-2 pt-1">
@@ -61,12 +63,17 @@ function Profile({ user }: { user: AuthUser }) {
               ))}
             {user.email_verified_at ? <Badge label="이메일 인증됨" /> : null}
           </View>
-        </Card>
+        </View>
 
         {user.status === 'pending_profile' && <AccountCompletion user={user} />}
-        <AccountPhoto user={user} />
-        <AccountPassword user={user} />
-        <AccountConnections user={user} />
+        {section === 'password' && <AccountPassword user={user} />}
+        {section === 'social' && <AccountConnections user={user} />}
+        <View className="gap-2">
+          {!user.has_avatar && <Muted>등록된 이미지 없음</Muted>}
+          <AccountPhoto user={user} />
+        </View>
+        {section !== 'password' && <AccountPassword user={user} />}
+        {section !== 'social' && <AccountConnections user={user} />}
         <Button label="로그아웃" variant="danger" onPress={onLogout} loading={busy} />
       </View>
     </Screen>

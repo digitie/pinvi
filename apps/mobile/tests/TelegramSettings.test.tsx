@@ -21,6 +21,7 @@ const session = vi.hoisted(() => ({ userId: 'first' as string | null, focused: t
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: session.userId ? { user_id: session.userId } : null }),
 }));
+vi.mock('../lib/accountWeb', () => ({ accountWebOrigin: () => 'https://web.example' }));
 vi.mock('expo-router', () => ({ useIsFocused: () => session.focused }));
 const get = vi.hoisted(() => vi.fn());
 const listPage = vi.hoisted(() => vi.fn());
@@ -536,4 +537,19 @@ it('발송 중 로그아웃하면 늦은 응답이 계정 캐시를 다시 생�
     await result.promise;
   });
   expect(client.getQueryCache().getAll()).toHaveLength(0);
+});
+
+it('연결 전에는 등록 양식을 기본 알림보다 먼저 표시한다', async () => {
+  telegram.listTargets.mockResolvedValue([]);
+  mount();
+  const form = await screen.findByLabelText('Chat ID');
+  const preferences = await screen.findByText('기본 알림');
+  expect(form.compareDocumentPosition(preferences) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+it('연결된 대화방이 있으면 추가 연결을 눌러 양식을 연다', async () => {
+  mount();
+  await screen.findByText('새 대화방 연결');
+  expect(screen.queryByLabelText('Chat ID')).toBeNull();
+  press('새 대화방 연결');
+  expect(screen.getByLabelText('Chat ID')).toBeTruthy();
 });

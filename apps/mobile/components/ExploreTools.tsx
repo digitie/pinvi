@@ -1,5 +1,7 @@
+import { Search } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { useCallback, useState, type RefObject } from 'react';
-import { BackHandler, Platform, FlatList, Text, View } from 'react-native';
+import { BackHandler, Platform, Pressable, FlatList, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   paletteHex,
@@ -183,17 +185,17 @@ export function useExploreTools({
   }
   const press = markerPress({ panel, places, selection, interacted, open, close, markers });
   const picking = panel?.type === 'pick';
+  const ink = usePalette().ink;
   const controls = (
     <>
-      <View className="flex-row gap-2">
-        <Button
-          variant="secondary"
-          className="flex-1"
-          label="장소·주소 검색"
-          onPress={() => open({ type: 'search', bbox: camera ? exploreBbox(camera) : null })}
-        />
-        <Button variant="secondary" label="장소 제안" onPress={() => open({ type: 'pick' })} />
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        className="h-12 flex-row items-center gap-2 rounded-full border border-hairline bg-canvas px-4 shadow-md active:bg-surface-strong"
+        onPress={() => open({ type: 'search', bbox: camera ? exploreBbox(camera) : null })}
+      >
+        <Search size={20} color={ink} />
+        <Text className="text-base text-muted">장소·주소 검색</Text>
+      </Pressable>
       {retryWeather ? (
         <Button
           className="self-start"
@@ -219,6 +221,7 @@ export function useExploreTools({
     press,
     reset,
     controls,
+    suggest: () => open({ type: 'pick' }),
     overlay,
     card,
     picking,

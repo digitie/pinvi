@@ -49,7 +49,7 @@ function cards() {
 
 beforeEach(() => {
   listPage.mockReset();
-  get.mockReset();
+  get.mockReset().mockResolvedValue({ trip: trip('기본', null), days: [] });
   focus.active = true;
   push.mockReset();
 });
@@ -66,10 +66,11 @@ it('초안을 일정에도 집계하고 예정은 빠른 순, 과거는 최근 �
     ],
   });
   mount();
-  await screen.findByText('예정 4');
+  await screen.findByText(/^예정 4 ·/);
   expect(cards()).toEqual(['제주', '부산 2', '부산 10', '미정']);
-  fireEvent.click(screen.getByText('과거 2'));
+  fireEvent.click(screen.getByText('과거'));
   expect(cards()).toEqual(['경주', '서울']);
+  fireEvent.click(screen.getByLabelText('여행 검색 및 지도 도구'));
   fireEvent.click(screen.getByText('초안 2'));
   expect(cards()).toEqual(['서울', '미정']);
   expect(listPage).toHaveBeenCalledTimes(1);
@@ -98,7 +99,7 @@ it('현재 탭이 비어도 다음 페이지 재시도가 가능하고 중복을
   fireEvent.click(await screen.findByText('더보기'));
   fireEvent.click(await screen.findByText('더보기 다시 시도'));
   await screen.findByText('바다');
-  expect(screen.getByText('과거 1')).toBeTruthy();
+  expect(screen.getByText(/· 과거 1 ·/)).toBeTruthy();
   expect(screen.getByText('동행')).toBeTruthy();
   expect(screen.getByText('부산')).toBeTruthy();
   expect(screen.getByText('해변 산책')).toBeTruthy();
@@ -108,8 +109,9 @@ it('현재 탭이 비어도 다음 페이지 재시도가 가능하고 중복을
 it('검색과 새로고침에 선택한 범위를 유지하고 닫으면 검색어를 지운다', async () => {
   listPage.mockResolvedValue({ items: [] });
   mount();
-  await screen.findByText('예정 0');
+  await screen.findByText(/^예정 0 ·/);
   fireEvent.click(screen.getByText('동행 여행'));
+  fireEvent.click(screen.getByLabelText('여행 검색 및 지도 도구'));
   fireEvent.click(screen.getByLabelText('여행 검색'));
   fireEvent.change(screen.getByLabelText('여행 검색어'), { target: { value: ' 부산 ' } });
   await screen.findByText('검색 결과가 없습니다');
@@ -138,40 +140,38 @@ it('시작일이 지나도 오늘 끝나는 여행은 예정에 남긴다', asyn
     items: [{ ...trip('진행 중인 여행', '2000-01-01', 'in_progress'), end_date: today }],
   });
   mount();
-  await screen.findByText('예정 1');
+  await screen.findByText(/^예정 1 ·/);
   expect(cards()).toEqual(['진행 중인 여행']);
-  expect(screen.getByText('과거 0')).toBeTruthy();
+  expect(screen.getByText(/· 과거 0 ·/)).toBeTruthy();
 });
 
-it('제목과 세 개수는 한 행에, 검색·새로고침·새 여행은 다음 행에 표시한다', async () => {
+it('제목, 세 개수와 휴지통·새로고침·새 여행을 한 행에 표시한다', async () => {
   listPage.mockResolvedValue({
     items: Array.from({ length: 100 }, (_, i) => trip(String(i), null, 'draft')),
   });
   mount();
-  await screen.findByText('예정 100');
+  await screen.findByText(/^예정 100 ·/);
   const summary = screen.getByTestId('trip-summary');
   const actions = screen.getByTestId('trip-actions');
-  expect(summary.nextElementSibling).toBe(actions);
-  for (const label of ['여행', '예정 100', '과거 0', '초안 100']) {
+  expect(actions.parentElement).toBe(summary);
+  for (const label of ['여행', '예정 100 · 과거 0 · 초안 100']) {
     expect(summary.contains(screen.getByText(label))).toBe(true);
   }
   const buttons = Array.from(actions.querySelectorAll<HTMLElement>('[role="button"]'));
   expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-    '새 여행',
-    '여행 검색',
-    '지도에서 여행 보기',
-    '새로고침',
     '여행 휴지통',
+    '새로고침',
+    '새 여행',
   ]);
   expect(
     buttons.map((button) => button.querySelector('[data-icon]')?.getAttribute('data-icon')),
-  ).toEqual(['Plus', 'Search', 'Map', 'RefreshCw', 'Trash2']);
+  ).toEqual(['Trash2', 'RefreshCw', 'Plus']);
   for (const button of buttons) expect(button.style.height).toBe('44px');
   for (const button of buttons.slice(1)) expect(button.style.width).toBe('44px');
   expect(screen.queryByText(/초안도 종료일에/)).toBeNull();
   fireEvent.click(screen.getByLabelText('여행 휴지통'));
   expect(push).toHaveBeenCalledWith('/trips/trash');
-  fireEvent.click(screen.getByText('새 여행'));
+  fireEvent.click(screen.getByLabelText('새 여행'));
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
 
@@ -192,11 +192,15 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
     ],
   });
   const refresh = mount();
-  fireEvent.click(await screen.findByText('과거 1'));
-  expect(get).not.toHaveBeenCalled();
+  await screen.findByText(/· 과거 1 ·/);
+  fireEvent.click(screen.getByText('과거'));
+  await screen.findByText('지도 장소 1개');
+  expect(screen.queryByTestId('native-map')).toBeNull();
+  fireEvent.click(screen.getByLabelText('여행 검색 및 지도 도구'));
   fireEvent.click(screen.getByLabelText('지도에서 여행 보기'));
   await screen.findByTestId('native-map');
   expect(get).toHaveBeenCalledWith('경주');
+  expect(get).toHaveBeenCalledTimes(1);
   focus.active = false;
   refresh();
   expect(screen.queryByTestId('native-map')).toBeNull();
@@ -206,6 +210,9 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
   await screen.findByTestId('native-map');
   fireEvent.click(screen.getByLabelText('여행 지도 접기'));
   expect(screen.queryByTestId('native-map')).toBeNull();
+  get.mockResolvedValue({ trip: item, days: [] });
+  fireEvent.click(screen.getByLabelText('새로고침'));
+  await screen.findByText('지도 장소 0개');
 });
 it('여행 카드에 날짜 범위와 동행 여부를 표시하고 빈 설명은 생략한다', async () => {
   listPage.mockResolvedValue({
@@ -220,7 +227,7 @@ it('여행 카드에 날짜 범위와 동행 여부를 표시하고 빈 설명�
     ],
   });
   mount();
-  await screen.findByText('2099.02.01 – 02.03');
+  await screen.findByText('2099년 2월 1일 - 2099년 2월 3일');
   expect(
     screen.getByRole('button', { name: /겨울 바다, 동행, 예정, 강릉, .*해변 산책, 여행 열기/ }),
   ).toBeTruthy();
@@ -234,9 +241,11 @@ it('연도를 넘긴 일정은 양쪽 연도를 표시하고 미정 날짜와 �
     ],
   });
   mount();
-  await screen.findByText('2099.12.31 – 2100.01.02');
-  expect(screen.getByText('날짜 미정')).toBeTruthy();
+  await screen.findByText('2099년 12월 31일 - 2100년 1월 2일');
+  expect(screen.getByText('미정 - 미정')).toBeTruthy();
   expect(
-    screen.getByRole('button', { name: '미정 여행, 초안, 지역 미정, 날짜 미정, 여행 열기' }),
+    screen.getByRole('button', {
+      name: /미정 여행, 초안, 지역 미정, 미정 - 미정, 지도 장소 .*, 여행 열기/,
+    }),
   ).toBeTruthy();
 });

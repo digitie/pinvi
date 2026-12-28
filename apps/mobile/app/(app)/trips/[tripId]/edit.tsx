@@ -1,3 +1,4 @@
+import { PeriodField } from '../../../../components/PeriodField';
 import { ManualPoi } from '../../../../components/ManualPoi';
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
@@ -590,29 +591,23 @@ function TripBasicsCard({
         maxLength={120}
         placeholder="예: 제주"
       />
-      <Field
-        label="시작일 (YYYY-MM-DD)"
+      <PeriodField
+        label="시작일"
         value={form.startDate}
         onChangeText={(startDate) => {
           setForm({ ...form, startDate });
           setDateError(null);
         }}
         error={dateError?.field === 'startDate' ? dateError.message : undefined}
-        autoCapitalize="none"
-        keyboardType="numbers-and-punctuation"
-        placeholder="2026-07-01"
       />
-      <Field
-        label="종료일 (YYYY-MM-DD)"
+      <PeriodField
+        label="종료일"
         value={form.endDate}
         onChangeText={(endDate) => {
           setForm({ ...form, endDate });
           setDateError(null);
         }}
         error={dateError?.field === 'endDate' ? dateError.message : undefined}
-        autoCapitalize="none"
-        keyboardType="numbers-and-punctuation"
-        placeholder="2026-07-03"
       />
       <ChipGroup
         label="공개 범위"

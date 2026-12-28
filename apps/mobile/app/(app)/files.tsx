@@ -40,7 +40,7 @@ function downloadLink(response: DownloadUrlResponse) {
 export default function FilesScreen() {
   const { user } = useAuth();
   return (
-    <Screen scroll={false}>
+    <Screen hasHeader scroll={false} contentClassName="px-4! pt-6!">
       {user ? <FileLibrary key={user.user_id} userId={user.user_id} /> : <Loading />}
     </Screen>
   );
@@ -133,17 +133,7 @@ function FileLibrary({ userId }: { userId: string }) {
 
   return (
     <>
-      <View className="flex-row items-center justify-between">
-        <Heading>내 파일</Heading>
-        <Button
-          label="새로고침"
-          variant="ghost"
-          onPress={reload}
-          disabled={disabled}
-          loading={files.isRefetching}
-        />
-      </View>
-      <Muted>삭제한 여행·장소·첨부도 보존 중에는 저장 용량에 포함됩니다.</Muted>
+      <LibraryHeading total={files.data?.total} page={page} />
       <ErrorBanner message={error} />
       {files.isPending ? (
         <Loading />
@@ -153,43 +143,78 @@ function FileLibrary({ userId }: { userId: string }) {
         <FlatList
           data={files.data.items}
           keyExtractor={(item) => item.attachment_id}
-          ListHeaderComponent={
-            <Muted className="mt-3">
-              전체 {files.data.total.toLocaleString('ko-KR')}개 · {page}페이지
-            </Muted>
-          }
+          refreshing={files.isRefetching}
+          onRefresh={pending ? undefined : reload}
+          contentContainerStyle={{ paddingTop: 16 }}
           ListEmptyComponent={
             page === 1 ? <EmptyFiles /> : <EmptyState title="이 페이지에 파일이 없습니다" />
           }
           renderItem={renderFile}
           ListFooterComponent={
-            <View className="flex-row justify-between py-3">
-              {page > 1 ? (
-                <Button
-                  label="이전"
-                  variant="secondary"
-                  disabled={disabled}
-                  onPress={() => {
-                    clearError();
-                    previousPage();
-                  }}
-                />
-              ) : null}
-              {page * limit < files.data.total ? (
-                <Button
-                  label="다음"
-                  variant="secondary"
-                  disabled={disabled}
-                  onPress={() => {
-                    clearError();
-                    setPage(page + 1);
-                  }}
-                />
-              ) : null}
-            </View>
+            <FilePagination
+              page={page}
+              total={files.data.total}
+              disabled={disabled}
+              change={(next) => {
+                clearError();
+                setPage(next);
+              }}
+            />
           }
         />
       )}
+    </>
+  );
+}
+
+function FilePagination({
+  page,
+  total,
+  disabled,
+  change,
+}: {
+  page: number;
+  total: number;
+  disabled: boolean;
+  change: (page: number) => void;
+}) {
+  return (
+    <View className="flex-row justify-between py-3">
+      {page > 1 ? (
+        <Button
+          label="이전"
+          variant="secondary"
+          disabled={disabled}
+          onPress={() => {
+            change(page - 1);
+          }}
+        />
+      ) : null}
+      {page * limit < total ? (
+        <Button
+          label="다음"
+          variant="secondary"
+          disabled={disabled}
+          onPress={() => {
+            change(page + 1);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function LibraryHeading({ total, page }: { total: number | undefined; page: number }) {
+  return (
+    <>
+      {' '}
+      <Heading>파일</Heading>
+      {total !== undefined && (
+        <Muted className="mt-2">
+          {total.toLocaleString('ko-KR')}개{page > 1 ? ' · ' + page + '페이지' : ''}
+        </Muted>
+      )}
+      <Muted>삭제한 여행·장소·첨부도 보존 중에는 저장 용량에 포함됩니다.</Muted>
     </>
   );
 }

@@ -1,7 +1,9 @@
+import { PolicyLink } from '../../../components/PolicyLink';
+import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { Alert, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConsentType, UserConsent } from '@pinvi/schemas';
-import { friendlyErrorText } from '@pinvi/domain';
+import { profileRequiredConsents, friendlyErrorText } from '@pinvi/domain';
 import { api } from '../../../lib/api';
 import { confirmDestructive } from '../../../lib/confirm';
 import { CONSENTS_QUERY_KEY } from '../../../lib/consents';
@@ -9,13 +11,11 @@ import {
   Badge,
   Body,
   Button,
-  Card,
   ErrorView,
   Heading,
   Loading,
   Muted,
   Screen,
-  Subheading,
 } from '../../../components/ui';
 
 const CONSENTS: { type: ConsentType; label: string; required: boolean; note?: string }[] = [
@@ -75,7 +75,7 @@ export default function ConsentsSettingsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
         <View className="gap-1">
           <Heading>동의 관리</Heading>
@@ -90,15 +90,23 @@ export default function ConsentsSettingsScreen() {
             onRetry={() => consentsQuery.refetch()}
           />
         ) : (
-          <View className="gap-3">
+          <View className="gap-2 border-t border-hairline pt-5">
             {CONSENTS.map((meta) => {
+              const slug = profileRequiredConsents.find((doc) => doc.type === meta.type)?.slug;
               const status = statusOf(consentsQuery.data, meta.type);
               const canWithdraw = WITHDRAWABLE.includes(meta.type) && status === 'agreed';
               return (
-                <Card key={meta.type} className="gap-2">
+                <View key={meta.type} className="rounded-md border border-hairline px-4 py-3">
                   <View className="flex-row items-center gap-2">
-                    <Subheading className="flex-1">{meta.label}</Subheading>
+                    <Body className="shrink font-semibold text-ink">{meta.label}</Body>
                     <Badge label={meta.required ? '필수' : '선택'} />
+                    {slug && (
+                      <PolicyLink
+                        inline="전문 보기"
+                        slug={slug}
+                        label={meta.label + ' 전문 보기'}
+                      />
+                    )}
                   </View>
                   <Muted>
                     {STATUS_TEXT[status]}
@@ -106,6 +114,7 @@ export default function ConsentsSettingsScreen() {
                   </Muted>
                   {canWithdraw ? (
                     <Button
+                      className="mt-2 self-start"
                       label="철회"
                       variant="secondary"
                       loading={
@@ -115,12 +124,13 @@ export default function ConsentsSettingsScreen() {
                       onPress={() => onWithdraw(meta)}
                     />
                   ) : null}
-                </Card>
+                </View>
               );
             })}
           </View>
         )}
       </View>
+      <LegalLinks />
     </Screen>
   );
 }

@@ -380,3 +380,14 @@ it('탐색 주유소에는 웹과 같은 브랜드·가격 순서와 유종별 �
     '고속도로알뜰 (EX-OIL) 휘발유 1,794원, 경유 1,779원, LPG 1,268원 상세 보기',
   );
 });
+
+it('추천여행지 선택은 적용 후에만 지도 조회에 들어간다', async () => {
+  renderHarness(CAMERA);
+  fireEvent.click(await screen.findByText('추천여행지'));
+  fireEvent.click(screen.getByText('한국관광 100선'));
+  expect(requests.paths.some((p) => p.includes('recommendations='))).toBe(false);
+  fireEvent.click(screen.getByText('지도에 적용'));
+  await waitFor(() =>
+    expect(requests.paths.some((p) => p.includes('recommendations=tourism100'))).toBe(true),
+  );
+});
