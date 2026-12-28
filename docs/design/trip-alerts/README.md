@@ -1,6 +1,8 @@
 # 앱 푸시와 Telegram 알림 비교
 
 **설계 검토용** · 실제 발송과 운영 설정 변경은 없다. 아래 수치와 장소는 예시다. 같은 번호로 양쪽 채널을 비교한다.
+[Android 전체 시안 12쪽](Pinvi-Android-Alerts.pdf) · [Telegram 전체 시안 12쪽](Pinvi-Telegram-Alerts.pdf)
+
 
 | 기준 | Android | Telegram |
 |---|---|---|
