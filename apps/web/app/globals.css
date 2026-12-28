@@ -540,7 +540,7 @@ body {
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
-  max-width: calc(100% - 12px);
+  max-width: calc(100% - var(--trip-map-inset, 12px));
   padding: 0 8px 8px;
   gap: 8px;
 }
@@ -559,4 +559,11 @@ body {
   > .maplibregl-ctrl-attrib-button {
   top: 50%;
   transform: translateY(-50%);
+}
+
+/* 좁은 PC에서 일정과 상세 패널을 함께 열면 출처 전문을 다음 줄에 둔다. */
+@media (min-width: 1024px) and (max-width: 1280px) {
+  #trip-map-canvas .maplibregl-ctrl-bottom-right:has(> .maplibregl-compact-show) {
+    flex-wrap: wrap;
+  }
 }
