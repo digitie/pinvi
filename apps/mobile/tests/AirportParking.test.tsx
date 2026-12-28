@@ -95,3 +95,17 @@ it('점유율 경계와 증감 부호를 처리한다', () => {
   expect(comparisonDetail({ ...typical, difference_points: -3 })).toContain('-3%p');
   expect(comparisonDetail({ ...typical, difference_points: 0 })).toContain('±0%p');
 });
+
+it('요일별 비교는 시각을 맞추고 빈 관측과 여유 0면을 구별한다', () => {
+  render(<AirportParking data={data} />);
+  fireEvent.click(screen.getByRole('button', { name: '요일·시간대 통계' }));
+  fireEvent.click(screen.getByRole('button', { name: '요일별' }));
+  expect(screen.getByLabelText('월요일 0시, 0면')).toBeTruthy();
+  expect(screen.getByLabelText('일요일 0시, 6면')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /비교 시각/ }));
+  fireEvent.click(screen.getByText('2시'));
+  fireEvent.click(screen.getByRole('button', { name: '선택 완료' }));
+  expect(screen.getByLabelText('일요일 2시, 관측 없음')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '시간대별' }));
+  expect(screen.getByText('월요일 시간대별 평균 여유')).toBeTruthy();
+});

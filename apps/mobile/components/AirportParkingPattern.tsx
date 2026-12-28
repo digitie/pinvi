@@ -1,3 +1,5 @@
+import { SegmentedChoice } from './SegmentedChoice';
+import { Select } from './settings/Select';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
@@ -144,8 +146,9 @@ function DayStats({
     <>
       <Subheading>{row.weekday_name}요일 시간대별 평균 여유</Subheading>
       <Muted>
-        최근 {pattern.history_days}일 · 한국 시간(KST) · 주차장 관측 1건당 평균 여유 면수예요. 공항
-        전체 합계와 달라요.
+        최근 {pattern.history_days}일 · {row.weekday_name}요일 관측{' '}
+        {spaces.format(row.observations)}건 · 한국 시간(KST) · 주차장 관측 1건당 평균 여유 면수예요.
+        공항 전체 합계와 달라요.
       </Muted>
       <Chart cells={cells} max={max} current={current} />
       <Muted>
@@ -156,7 +159,64 @@ function DayStats({
   );
 }
 
+const hours = Array.from({ length: 24 }, (_, h) => ({ label: h + '시', value: String(h) }));
+
+function WeekComparison({
+  pattern,
+  hour,
+  choose,
+}: {
+  pattern: Pattern;
+  hour: number;
+  choose: (hour: number) => void;
+}) {
+  const rows = [...pattern.rows].sort((a, b) => a.weekday - b.weekday);
+  const max = Math.max(1, ...rows.map((row) => row.average_available_spaces[hour] ?? 0));
+  return (
+    <>
+      <Select
+        label="비교 시각 (한국 시간)"
+        value={String(hour)}
+        options={hours}
+        onChange={(v) => choose(Number(v))}
+      />
+      <Subheading>{hour}시 요일별 평균 여유</Subheading>
+      <Muted>
+        최근 {pattern.history_days}일 · 주차장 관측 1건당 평균 여유 면수예요. 공항 전체 합계와
+        달라요.
+      </Muted>
+      {rows.map((row) => {
+        const value = row.average_available_spaces[hour];
+        const display = value == null ? '관측 없음' : spaces.format(value) + '면';
+        return (
+          <View
+            key={row.weekday}
+            accessible
+            accessibilityLabel={row.weekday_name + '요일 ' + hour + '시, ' + display}
+            className="gap-2 rounded-xl bg-canvas p-3"
+          >
+            <View className="flex-row flex-wrap justify-between gap-2">
+              <Text className="font-pinvi-semibold text-ink">{row.weekday_name}요일</Text>
+              <Text className="font-pinvi-bold text-ink">{display}</Text>
+            </View>
+            {value != null && (
+              <View className="rounded-full bg-surface-strong h-2">
+                <View
+                  className="rounded-full bg-cta h-2"
+                  style={{ width: `${(100 * value) / max}%` }}
+                />
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
 export function AirportParkingPattern({ pattern, now }: { pattern: Pattern; now: number }) {
+  const [view, setView] = useState<'day' | 'hour'>('day');
+  const [chosenHour, chooseHour] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const { weekday, hour } = parkingClock(now);
@@ -173,13 +233,31 @@ export function AirportParkingPattern({ pattern, now }: { pattern: Pattern; now:
       />
       {open ? (
         <View className="gap-3 rounded-pv-group bg-surface-soft p-3">
-          <Weekdays
-            rows={pattern.rows}
-            selected={row.weekday}
-            today={weekday}
-            select={setSelected}
+          <SegmentedChoice
+            value={view}
+            options={[
+              { value: 'day', label: '시간대별' },
+              { value: 'hour', label: '요일별' },
+            ]}
+            onChange={setView}
           />
-          <DayStats row={row} pattern={pattern} current={weekday === row.weekday ? hour : null} />
+          {view === 'day' ? (
+            <>
+              <Weekdays
+                rows={pattern.rows}
+                selected={row.weekday}
+                today={weekday}
+                select={setSelected}
+              />
+              <DayStats
+                row={row}
+                pattern={pattern}
+                current={weekday === row.weekday ? hour : null}
+              />
+            </>
+          ) : (
+            <WeekComparison pattern={pattern} hour={chosenHour ?? hour} choose={chooseHour} />
+          )}
         </View>
       ) : null}
     </View>

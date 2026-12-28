@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import {
   cardTemporarilyClosed,
@@ -8,12 +9,20 @@ import {
 } from '@pinvi/domain';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import type { PoiDrag } from '../lib/usePoiDrag';
-import { Animated, Pressable, Text, View, type HostInstance } from 'react-native';
+import {
+  Animated,
+  Modal,
+  ScrollView,
+  Pressable,
+  Text,
+  View,
+  type HostInstance,
+} from 'react-native';
 import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
 import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
 import { PoiWeatherBadge } from './PoiWeatherBadge';
-import { Body, Muted } from './ui';
+import { Body, Button, Subheading, Muted } from './ui';
 
 type PoiRowProps = {
   drag?: PoiDrag;
@@ -284,6 +293,7 @@ function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
 
 export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
   const { aim, source, previewY } = drag;
+  if (drag.menu) return <MovementSheet menu={drag.menu} />;
   if (!source || !aim) return null;
   return (
     <>
@@ -310,5 +320,38 @@ export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
         </View>
       </Animated.View>
     </>
+  );
+}
+
+function MovementSheet({ menu }: { menu: NonNullable<PoiDrag['menu']> }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <Modal transparent onRequestClose={menu.close} visible>
+      <View className="flex-1 justify-end bg-scrim-modal">
+        <Pressable accessible={false} onPress={menu.close} className="flex-1" />
+        <View
+          accessibilityViewIsModal
+          className="max-h-4/5 rounded-t-pv-panel bg-canvas px-5 pt-4 gap-3"
+          style={{ paddingBottom: bottom + 16 }}
+        >
+          <Subheading>{menu.title}</Subheading>
+          <ScrollView contentContainerClassName="gap-2">
+            {menu.targets.length ? (
+              menu.targets.map(({ label, target }) => (
+                <Button
+                  key={label}
+                  label={label}
+                  variant="secondary"
+                  onPress={() => menu.select(target)}
+                />
+              ))
+            ) : (
+              <Body>옮길 수 있는 다른 장소나 날짜가 없어요.</Body>
+            )}
+          </ScrollView>
+          <Button label="닫기" onPress={menu.close} />
+        </View>
+      </View>
+    </Modal>
   );
 }
