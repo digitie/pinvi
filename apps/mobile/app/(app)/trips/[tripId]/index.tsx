@@ -72,7 +72,8 @@ function findSheetPlace(days: TripView['days'] | undefined, id: string | null) {
   if (id && days)
     for (const day of days) {
       const poi = day.pois.find((item) => item.poi_id === id);
-      if (poi) return { poi, date: day.effective_date ?? day.date ?? null };
+      if (poi)
+        return { poi, dayIndex: day.day_index, date: day.effective_date ?? day.date ?? null };
     }
   return null;
 }
@@ -174,6 +175,17 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         {mapOpen && (
           <View className="absolute inset-0">
             <TripMapPanel
+              poiTarget={
+                editable && memberId && days.length
+                  ? {
+                      userId: memberId,
+                      tripId,
+                      days,
+                      initialDay: chosen?.day_index,
+                      tripTitle: view.trip.title,
+                    }
+                  : undefined
+              }
               savedFeatures={savedFeatures}
               ordinals={ordinals}
               points={points}
@@ -322,6 +334,13 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               : null
           }
           canEdit={editable}
+          onShowInPlan={() => {
+            setSheetPoiId(null);
+            setMapOpen(false);
+            selectTab('일정');
+            setDayIndex(sheet.dayIndex);
+            requestAnimationFrame(() => linking.selectFromMap(sheet.poi.poi_id));
+          }}
           onClose={() => setSheetPoiId(null)}
         />
       ) : null}

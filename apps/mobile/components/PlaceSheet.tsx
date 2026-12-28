@@ -59,6 +59,7 @@ import type {
 import { type FeatureSourceInfo, useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
+import { MapEvidence } from './MapPlaceFacts';
 import { MapActions } from './MapDetailSheet';
 import { PlaceSources } from './PlaceSources';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
@@ -79,10 +80,19 @@ export interface PlaceSheetProps {
   coord: { lon: number; lat: number } | null;
   /** 편집할 수 있는 사람이면 장소 편집 화면(`poi/[poiId]`)으로 가는 버튼을 보인다. */
   canEdit: boolean;
+  onShowInPlan: () => void;
   onClose: () => void;
 }
 
-export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: PlaceSheetProps) {
+export function PlaceSheet({
+  visitDate,
+  tripId,
+  poi,
+  coord,
+  canEdit,
+  onShowInPlan,
+  onClose,
+}: PlaceSheetProps) {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
@@ -154,14 +164,14 @@ export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: 
         onMomentumScrollEnd={onScrollSettled}
       >
         <MapActions title={name} coord={coord} phone={station ? null : details?.phone} hideContact>
-          <View
-            accessible
-            accessibilityLabel="일정에 저장됨"
-            className="flex-row items-center gap-1"
+          <Pressable
+            accessibilityRole="button"
+            onPress={onShowInPlan}
+            className="min-h-11 flex-row items-center gap-1 rounded-sm border border-hairline px-3"
           >
             <Bookmark size={17} color={ink} fill={ink} />
-            <Text className="font-pinvi-semibold text-ink">저장</Text>
-          </View>
+            <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
+          </Pressable>
           {canEdit && (
             <Pressable
               accessibilityRole="button"
@@ -174,6 +184,7 @@ export function PlaceSheet({ visitDate, tripId, poi, coord, canEdit, onClose }: 
           )}
         </MapActions>
         {transport ? <PlaceTransport info={info} name={name} /> : null}
+        {info.detail ? <MapEvidence card={info.detail} /> : null}
         <SheetFacts
           info={info}
           name={name}

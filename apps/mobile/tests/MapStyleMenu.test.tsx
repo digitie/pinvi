@@ -111,3 +111,19 @@ it.each([240, 280, 320, 390])('%idp 화면에서도 축척은 현위치 버튼 �
   expect(scale).toBeGreaterThan(0);
   expect(scale + 2 * 12 + 3 * 48 + 3 * 8).toBeLessThanOrEqual(width);
 });
+
+it('지도 정보는 닫힌 채 시작하고 펼친 동안만 축척을 대체한다', () => {
+  const suggest = vi.fn();
+  render(<MapUtilities camera={{ center: [127, 37], zoom: 12 }} suggest={suggest} />);
+  const info = screen.getByLabelText('지도 정보');
+  expect(screen.getByTestId('map-scale')).toBeTruthy();
+  fireEvent.click(info);
+  expect(screen.queryByTestId('map-scale')).toBeNull();
+  expect(screen.getByText(/브이월드/)).toBeTruthy();
+  fireEvent.click(info);
+  expect(screen.getByTestId('map-scale')).toBeTruthy();
+  fireEvent.click(info);
+  fireEvent.click(screen.getByText('장소 제안'));
+  expect(suggest).toHaveBeenCalledOnce();
+  expect(screen.getByTestId('map-scale')).toBeTruthy();
+});

@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "org.digitie.pinvi",
-      "versionCode": 12,
+      "versionCode": 14,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.ACCESS_COARSE_LOCATION",

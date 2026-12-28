@@ -3,7 +3,7 @@ import { Modal, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { geoApi, queryKeys } from '@pinvi/api-client';
 import { buildManualPoiCreate, friendlyErrorText, geoCandidateAddressLabel } from '@pinvi/domain';
-import { CoordSchema, type TripViewDay } from '@pinvi/schemas';
+import { CoordSchema, type Coord, type TripViewDay } from '@pinvi/schemas';
 import { api, apiClient } from '../lib/api';
 import { tripAccess } from '../lib/invites';
 import { Button, ChipGroup, ErrorBanner, Field, Heading, Muted, Screen } from './ui';
@@ -20,11 +20,26 @@ export function ManualPoi(props: Props) {
   );
 }
 
-function ManualForm({ tripId, userId, days, close }: Props & { close: () => void }) {
-  const [chosenDay, setDay] = useState<number>();
+export function ManualForm({
+  tripId,
+  userId,
+  days,
+  close,
+  initialCoord,
+  initialDay,
+  tripTitle,
+  changeTrip,
+}: Props & {
+  close: () => void;
+  initialCoord?: Coord;
+  initialDay?: number;
+  tripTitle?: string;
+  changeTrip?: () => void;
+}) {
+  const [chosenDay, setDay] = useState<number | undefined>(initialDay);
   const day = chosenDay ?? days[0]!.day_index;
   const [title, setTitle] = useState('');
-  const location = useManualLocation(userId);
+  const location = useManualLocation(userId, initialCoord);
   const { coord, label, candidate, address } = location;
   const name = title.trim() || label;
   const active = days.some((item) => item.day_index === day);
@@ -37,6 +52,15 @@ function ManualForm({ tripId, userId, days, close }: Props & { close: () => void
       <Screen>
         <View className="gap-4 py-3">
           <Heading>장소 직접 추가</Heading>
+          {tripTitle && <Muted>{tripTitle}</Muted>}
+          {changeTrip && (
+            <Button
+              label="다른 여행 선택"
+              variant="secondary"
+              disabled={save.isPending}
+              onPress={changeTrip}
+            />
+          )}
           <ChipGroup
             label="추가할 일차"
             value={String(day)}
@@ -71,9 +95,9 @@ function ManualForm({ tripId, userId, days, close }: Props & { close: () => void
   );
 }
 
-function useManualLocation(userId: string) {
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
+function useManualLocation(userId: string, initial?: Coord) {
+  const [latitude, setLatitude] = useState(initial?.lat.toString() ?? '');
+  const [longitude, setLongitude] = useState(initial?.lon.toString() ?? '');
   const valid = /^\d+(?:\.\d+)?$/;
   const coord = CoordSchema.safeParse({
     lon: valid.test(longitude.trim()) ? Number(longitude) : null,
@@ -81,7 +105,7 @@ function useManualLocation(userId: string) {
   }).data;
   const address = useQuery({
     queryKey: ['manual-address', userId, coord],
-    enabled: false,
+    enabled: !!initial && coord?.lat === initial.lat && coord.lon === initial.lon,
     retry: false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
@@ -163,6 +187,7 @@ function useCreatePoi(tripId: string, userId: string, close: () => void) {
         client.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) }),
         client.invalidateQueries({ queryKey: queryKeys.trips.list({}) }),
         client.invalidateQueries({ queryKey: ['personal-home', userId] }),
+        client.invalidateQueries({ queryKey: ['map-place-trip', userId, tripId] }),
         client.invalidateQueries({ queryKey: ['telegram', userId, 'preview', tripId] }),
       ]),
     onError: () => {

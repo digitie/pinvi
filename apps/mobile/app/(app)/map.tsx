@@ -14,7 +14,8 @@ import { usePalette } from '../../lib/theme';
 import { Alert, View, Pressable, ActivityIndicator } from 'react-native';
 import { ScreenArea } from '../../components/ScreenArea';
 import { useIsFocused } from 'expo-router';
-import { MapSurface } from '../../components/MapSurface';
+import { PoiMapSurface } from '../../components/PoiMapSurface';
+import { useAuth } from '../../lib/auth';
 import type { VWorldMapHandle } from '../../components/VWorldMap';
 import { useUserLocation } from '@pinvi/hooks';
 import {
@@ -66,6 +67,7 @@ export default function MapScreen() {
 }
 
 function ActiveMapScreen() {
+  const { user } = useAuth();
   const mapRef = useRef<VWorldMapHandle>(null);
   const { location, error, loading, refresh } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
@@ -210,7 +212,8 @@ function ActiveMapScreen() {
     <ScreenArea edges={['top']}>
       <View className="flex-1">
         {ready ? (
-          <MapSurface
+          <PoiMapSurface
+            target={user ? { userId: user.user_id } : undefined}
             mapRef={mapRef}
             apiKey={tokenQuery.data.api_key}
             initialCenter={autoCenter.center}
@@ -251,7 +254,7 @@ function ActiveMapScreen() {
           camera={camera}
         />
         <View
-          className="absolute bottom-10 left-3 right-3 gap-2"
+          className="absolute bottom-[26px] left-3 right-3 gap-2"
           pointerEvents="box-none"
           style={{ maxHeight: tools.card ? '65%' : '90%' }}
         >

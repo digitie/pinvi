@@ -1,30 +1,54 @@
 import { MapStyleButton } from './MapStyleMenu';
 import { Info } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Alert, Text, View, Pressable, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { Text, View, Pressable, useWindowDimensions } from 'react-native';
 import { usePalette } from '../lib/theme';
 import type { MapCamera } from '../lib/cameraBbox';
 export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?: () => void }) {
   const { ink } = usePalette();
+  const [open, setOpen] = useState(false);
   return (
-    <View className="absolute bottom-10 right-3 flex-row items-center gap-2">
-      <MapStyleButton />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="지도 정보"
-        onPress={() =>
-          Alert.alert('지도 정보', '공간정보 오픈플랫폼 브이월드 | MapLibre', [
-            ...(suggest ? [{ text: '장소 제안', onPress: suggest }] : []),
-            { text: '닫기', style: 'cancel' },
-          ])
-        }
-        style={{ width: 48, height: 48 }}
-        className="items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
-      >
-        <Info color={ink} size={20} />
-      </Pressable>
-      <MapScale camera={camera} />
-    </View>
+    <>
+      <View className="absolute bottom-6 left-16">
+        <MapStyleButton />
+      </View>
+      <View pointerEvents="box-none" className="absolute bottom-0 right-0 flex-row items-end">
+        {open ? (
+          <View className="mb-1 max-w-44 rounded-md bg-canvas px-2 py-1 shadow-sm">
+            <Text className="text-xs text-ink">공간정보 오픈플랫폼 브이월드 | MapLibre</Text>
+            {suggest && (
+              <Pressable
+                accessibilityRole="button"
+                className="min-h-12 justify-center"
+                onPress={() => {
+                  setOpen(false);
+                  suggest();
+                }}
+              >
+                <Text className="font-pinvi-semibold text-primary">장소 제안</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <View pointerEvents="none" className="mb-2">
+            <MapScale camera={camera} />
+          </View>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="지도 정보"
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen((value) => !value)}
+          style={{ width: 48, height: 48, paddingRight: 4, paddingBottom: 4 }}
+          className="items-end justify-end"
+        >
+          <View className="size-7 items-center justify-center rounded-full bg-canvas shadow-sm">
+            <Info color={ink} size={18} />
+          </View>
+        </Pressable>
+      </View>
+    </>
   );
 }
 
