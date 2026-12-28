@@ -1,5 +1,7 @@
+import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import {
-  ChevronRight,
+  EllipsisVertical,
+  Check,
   Map as MapIcon,
   Plus,
   RefreshCw,
@@ -12,7 +14,7 @@ import { TripOverview, useTripPoints } from '../../../components/TripOverview';
 import { colors } from '@pinvi/design-tokens';
 import { TripListCard } from '../../../components/TripListCard';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import type { TripResponse } from '@pinvi/schemas';
@@ -78,7 +80,6 @@ export default function TripsScreen() {
   const debounced = useDebounce(query.trim().length >= 2 ? query.trim() : '', 300);
 
   const { user } = useAuth();
-  const palette = usePalette();
   const client = useQueryClient();
   const [toolsOpen, setToolsOpen] = useState(false);
   const router = useRouter();
@@ -87,16 +88,6 @@ export default function TripsScreen() {
   const q = searchOpen && query.trim().length >= 2 ? debounced : '';
   const trips = useTripPages(scope, q, user?.user_id);
   const groups = groupTrips(trips.data?.pages.flatMap((page) => page.items) ?? []);
-
-  function toggleTools() {
-    if (toolsOpen) {
-      setMapOpen(false);
-      setSearchOpen(false);
-      setQuery('');
-      if (tab === 'draft') setTab('future');
-    }
-    setToolsOpen(!toolsOpen);
-  }
 
   function refresh() {
     void trips.refetch();
@@ -110,189 +101,155 @@ export default function TripsScreen() {
   }
 
   return (
-    <Screen hasHeader contentClassName="px-4! pt-6!">
-      <View className="gap-2">
-        <View testID="trip-summary" className="mb-1 flex-row items-center gap-2">
-          <Heading>여행</Heading>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="여행 검색 및 지도 도구"
-            accessibilityValue={{
-              text: `예정 ${groups.future.length} · 과거 ${groups.past.length} · 초안 ${groups.draft.length}`,
-            }}
-            accessibilityState={{ expanded: toolsOpen }}
-            onPress={toggleTools}
-            className="min-h-11 flex-1 flex-row items-center active:opacity-60"
-          >
-            <Text numberOfLines={1} adjustsFontSizeToFit className="shrink text-sm text-muted">
-              {trips.data
-                ? `예정 ${groups.future.length} · 과거 ${groups.past.length} · 초안 ${groups.draft.length}`
-                : '예정 – · 과거 – · 초안 –'}
-            </Text>
-            <ChevronRight
-              size={14}
-              color={palette.ink}
-              opacity={0.6}
-              style={{ transform: [{ rotate: toolsOpen ? '270deg' : '90deg' }] }}
-            />
-          </Pressable>
-          <View testID="trip-actions" className="flex-row">
-            <ToolbarIcon
-              icon={Trash2}
-              label="여행 휴지통"
-              onPress={() => router.push('/trips/trash')}
-            />
-            <ToolbarIcon
-              icon={RefreshCw}
-              label="새로고침"
-              disabled={trips.isFetching}
-              busy={trips.isRefetching}
-              onPress={refresh}
-            />
-            <ToolbarIcon
-              primary
-              icon={Plus}
-              label="새 여행"
-              onPress={() => router.push('/trips/new')}
-            />
+    <Screen hasHeader scroll={false} contentClassName="px-0! py-0!">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 104 }}
+      >
+        <View className="gap-2">
+          <View testID="trip-summary" className="mb-1 flex-row items-center gap-2">
+            <Heading>여행</Heading>
+            <View className="flex-1">
+              <Text numberOfLines={1} adjustsFontSizeToFit className="shrink text-sm text-muted">
+                {trips.data
+                  ? `예정 ${groups.future.length} · 과거 ${groups.past.length} · 초안 ${groups.draft.length}`
+                  : '예정 – · 과거 – · 초안 –'}
+              </Text>
+            </View>
+            <View testID="trip-actions" className="flex-row">
+              <ToolbarIcon
+                icon={searchOpen ? X : Search}
+                label={searchOpen ? '검색 닫기' : '여행 검색'}
+                expanded={searchOpen}
+                onPress={() => {
+                  setQuery('');
+                  setToolsOpen(false);
+                  setSearchOpen(!searchOpen);
+                }}
+              />
+              <ToolbarIcon
+                icon={EllipsisVertical}
+                label="여행 목록 더보기"
+                expanded={toolsOpen}
+                onPress={() => setToolsOpen(!toolsOpen)}
+              />
+            </View>
           </View>
-        </View>
-        {toolsOpen && (
-          <TripTools
-            searchOpen={searchOpen}
+          {toolsOpen && (
+            <TripTools
+              mapOpen={mapOpen}
+              hasTrips={groups[tab].length > 0}
+              draftSelected={tab === 'draft'}
+              draftCount={groups.draft.length}
+              onToggleMap={() => setMapOpen(!mapOpen)}
+              onToggleDraft={() => setTab(tab === 'draft' ? 'future' : 'draft')}
+              onDismiss={() => setToolsOpen(false)}
+              refreshing={trips.isFetching}
+              onRefresh={refresh}
+              onTrash={() => router.push('/trips/trash')}
+            />
+          )}
+          {searchOpen ? (
+            <TextInput
+              autoFocus
+              accessibilityLabel="여행 검색어"
+              returnKeyType="search"
+              value={query}
+              onChangeText={setQuery}
+              placeholder="여행 검색 · 두 글자 이상"
+              maxLength={120}
+              placeholderTextColor={colors['muted-soft']}
+              autoCapitalize="none"
+              className="min-h-12 rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
+            />
+          ) : null}
+          <SegmentedChoice value={scope} options={tripScopes} onChange={setScope} />
+          <SegmentedChoice tabs value={tab} options={tabs} onChange={setTab} />
+          <TripResults
             mapOpen={mapOpen}
-            hasTrips={groups[tab].length > 0}
-            draftSelected={tab === 'draft'}
-            draftCount={groups.draft.length}
-            onToggleSearch={() => {
-              setQuery('');
-              setSearchOpen(!searchOpen);
-            }}
-            onToggleMap={() => setMapOpen(!mapOpen)}
-            onToggleDraft={() => setTab(tab === 'draft' ? 'future' : 'draft')}
+            trips={trips}
+            items={groups[tab]}
+            tab={tab}
+            scope={scope}
+            searching={!!q}
           />
-        )}
-        {searchOpen ? (
-          <TextInput
-            autoFocus
-            accessibilityLabel="여행 검색어"
-            returnKeyType="search"
-            value={query}
-            onChangeText={setQuery}
-            placeholder="여행 검색 · 두 글자 이상"
-            maxLength={120}
-            placeholderTextColor={colors['muted-soft']}
-            autoCapitalize="none"
-            className="min-h-11 rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
-          />
-        ) : null}
-        <View className="flex-row gap-2">
-          <Segments value={scope} options={tripScopes} onChange={setScope} weight={1.85} />
-          <Segments value={tab} options={tabs} onChange={setTab} weight={1} />
         </View>
-
-        <TripResults
-          mapOpen={mapOpen}
-          trips={trips}
-          items={groups[tab]}
-          tab={tab}
-          scope={scope}
-          searching={!!q}
-        />
-      </View>
+      </ScrollView>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="새 여행"
+        onPress={() => router.push('/trips/new')}
+        android_ripple={{ color: '#ffffff38' }}
+        className="absolute bottom-4 right-4 min-h-14 flex-row items-center justify-center gap-2 rounded-xl bg-cta px-5 shadow-md active:opacity-80"
+      >
+        <Plus color={colors['on-primary']} size={22} />
+        <Text className="text-base font-semibold text-on-primary">새 여행</Text>
+      </Pressable>
     </Screen>
   );
 }
 
 function TripTools({
-  searchOpen,
   mapOpen,
   hasTrips,
   draftSelected,
   draftCount,
-  onToggleSearch,
   onToggleMap,
   onToggleDraft,
+  onDismiss,
+  refreshing,
+  onRefresh,
+  onTrash,
 }: {
-  searchOpen: boolean;
   mapOpen: boolean;
   hasTrips: boolean;
   draftSelected: boolean;
   draftCount: number;
-  onToggleSearch: () => void;
   onToggleMap: () => void;
   onToggleDraft: () => void;
+  onDismiss: () => void;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onTrash: () => void;
 }) {
+  const palette = usePalette();
+  const actions = [
+    {
+      label: mapOpen ? '여행 지도 접기' : '지도에서 여행 보기',
+      icon: MapIcon,
+      disabled: !hasTrips && !mapOpen,
+      run: onToggleMap,
+    },
+    {
+      label: draftSelected ? '초안 필터 해제' : '초안만 보기 (' + draftCount + ')',
+      icon: Check,
+      run: onToggleDraft,
+    },
+    { label: '새로고침', icon: RefreshCw, disabled: refreshing, run: onRefresh },
+    { label: '여행 휴지통', icon: Trash2, run: onTrash },
+  ];
   return (
-    <View className="flex-row items-center gap-2">
-      <ToolbarIcon
-        icon={searchOpen ? X : Search}
-        label={searchOpen ? '검색 닫기' : '여행 검색'}
-        expanded={searchOpen}
-        onPress={onToggleSearch}
-      />
-      <ToolbarIcon
-        disabled={!hasTrips && !mapOpen}
-        icon={MapIcon}
-        label={mapOpen ? '여행 지도 접기' : '지도에서 여행 보기'}
-        expanded={mapOpen}
-        onPress={onToggleMap}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ selected: draftSelected }}
-        onPress={onToggleDraft}
-        className="min-h-11 justify-center px-2 active:opacity-60"
-      >
-        <Text className={draftSelected ? 'font-bold text-primary' : 'text-body'}>
-          초안 {draftCount}
-        </Text>
-      </Pressable>
+    <View className="self-end rounded-xl border border-hairline bg-surface-soft p-1">
+      {actions.map(({ label, icon: Icon, disabled, run }) => (
+        <Pressable
+          key={label}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          disabled={disabled}
+          onPress={() => {
+            onDismiss();
+            run();
+          }}
+          className={`min-h-12 flex-row items-center gap-3 px-4 active:opacity-60 ${disabled ? 'opacity-50' : ''}`}
+        >
+          <Icon size={19} color={palette.ink} />
+          <Text className="text-base text-ink">{label}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
-
-function Segments<T extends string>({
-  value,
-  options,
-  onChange,
-  weight,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
-  weight: number;
-}) {
-  return (
-    <View style={{ flex: weight }} className="flex-row rounded-md bg-surface-soft p-1">
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange(option.value)}
-            hitSlop={{ top: 4, bottom: 4 }}
-            style={{ flex: option.value === 'owned' ? 2.15 : option.value === 'joined' ? 1.6 : 1 }}
-            className={`min-h-9 items-center justify-center rounded-full overflow-hidden active:opacity-60 ${active ? 'bg-canvas shadow-sm' : ''}`}
-          >
-            <Text
-              adjustsFontSizeToFit
-              numberOfLines={1}
-              className={`max-w-full text-sm font-semibold ${active ? 'text-ink' : 'text-muted'}`}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 function ToolbarIcon({
-  primary = false,
   icon: Icon,
   label,
   expanded,
@@ -301,7 +258,7 @@ function ToolbarIcon({
   onPress,
 }: {
   icon: LucideIcon;
-  primary?: boolean;
+
   label: string;
   expanded?: boolean;
   busy?: boolean;
@@ -316,18 +273,14 @@ function ToolbarIcon({
       accessibilityState={{ expanded, disabled, busy }}
       disabled={disabled}
       onPress={onPress}
-      style={{ width: 44, height: 44 }}
+      style={{ width: 48, height: 48 }}
       android_ripple={{ color: '#88888840' }}
-      className={`items-center justify-center rounded-full overflow-hidden active:opacity-60 ${disabled ? 'opacity-50' : ''} ${expanded || primary ? 'bg-cta' : ''}`}
+      className={`items-center justify-center rounded-full overflow-hidden active:opacity-60 ${disabled ? 'opacity-50' : ''} ${expanded ? 'bg-cta' : ''}`}
     >
       {busy ? (
         <ActivityIndicator color={palette.ink} />
       ) : (
-        <Icon
-          size={20}
-          strokeWidth={2}
-          color={expanded || primary ? colors['on-primary'] : palette.ink}
-        />
+        <Icon size={20} strokeWidth={2} color={expanded ? colors['on-primary'] : palette.ink} />
       )}
     </Pressable>
   );

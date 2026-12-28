@@ -7,6 +7,8 @@ vi.mock('lucide-react-native', () =>
   Object.fromEntries(
     [
       'Plus',
+      'Check',
+      'EllipsisVertical',
       'Search',
       'X',
       'Trash2',
@@ -70,8 +72,8 @@ it('초안을 일정에도 집계하고 예정은 빠른 순, 과거는 최근 �
   expect(cards()).toEqual(['제주', '부산 2', '부산 10', '미정']);
   fireEvent.click(screen.getByText('과거'));
   expect(cards()).toEqual(['경주', '서울']);
-  fireEvent.click(screen.getByLabelText('여행 검색 및 지도 도구'));
-  fireEvent.click(screen.getByText('초안 2'));
+  fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
+  fireEvent.click(screen.getByLabelText('초안만 보기 (2)'));
   expect(cards()).toEqual(['서울', '미정']);
   expect(listPage).toHaveBeenCalledTimes(1);
   expect(listPage).toHaveBeenCalledWith(expect.objectContaining({ bucket: 'all' }));
@@ -111,13 +113,13 @@ it('검색과 새로고침에 선택한 범위를 유지하고 닫으면 검색�
   mount();
   await screen.findByText(/^예정 0 ·/);
   fireEvent.click(screen.getByText('동행 여행'));
-  fireEvent.click(screen.getByLabelText('여행 검색 및 지도 도구'));
   fireEvent.click(screen.getByLabelText('여행 검색'));
   fireEvent.change(screen.getByLabelText('여행 검색어'), { target: { value: ' 부산 ' } });
   await screen.findByText('검색 결과가 없습니다');
   const filtered = expect.objectContaining({ scope: 'joined', q: '부산' });
   expect(listPage).toHaveBeenLastCalledWith(filtered);
   const calls = listPage.mock.calls.length;
+  fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('새로고침'));
   await waitFor(() => expect(listPage).toHaveBeenCalledTimes(calls + 1));
   expect(listPage).toHaveBeenLastCalledWith(filtered);
@@ -145,7 +147,7 @@ it('시작일이 지나도 오늘 끝나는 여행은 예정에 남긴다', asyn
   expect(screen.getByText(/· 과거 0 ·/)).toBeTruthy();
 });
 
-it('제목, 세 개수와 휴지통·새로고침·새 여행을 한 행에 표시한다', async () => {
+it('제목, 세 개수와 검색·더보기를 한 행에 두고 새 여행은 분리한다', async () => {
   listPage.mockResolvedValue({
     items: Array.from({ length: 100 }, (_, i) => trip(String(i), null, 'draft')),
   });
@@ -159,18 +161,19 @@ it('제목, 세 개수와 휴지통·새로고침·새 여행을 한 행에 표�
   }
   const buttons = Array.from(actions.querySelectorAll<HTMLElement>('[role="button"]'));
   expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-    '여행 휴지통',
-    '새로고침',
-    '새 여행',
+    '여행 검색',
+    '여행 목록 더보기',
   ]);
   expect(
     buttons.map((button) => button.querySelector('[data-icon]')?.getAttribute('data-icon')),
-  ).toEqual(['Trash2', 'RefreshCw', 'Plus']);
-  for (const button of buttons) expect(button.style.height).toBe('44px');
-  for (const button of buttons.slice(1)) expect(button.style.width).toBe('44px');
+  ).toEqual(['Search', 'EllipsisVertical']);
+  for (const button of buttons) expect(button.style.height).toBe('48px');
+  for (const button of buttons.slice(1)) expect(button.style.width).toBe('48px');
   expect(screen.queryByText(/초안도 종료일에/)).toBeNull();
+  fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('여행 휴지통'));
   expect(push).toHaveBeenCalledWith('/trips/trash');
+  expect(summary.contains(screen.getByLabelText('새 여행'))).toBe(false);
   fireEvent.click(screen.getByLabelText('새 여행'));
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
@@ -196,7 +199,7 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
   fireEvent.click(screen.getByText('과거'));
   await screen.findByText('지도 장소 1개');
   expect(screen.queryByTestId('native-map')).toBeNull();
-  fireEvent.click(screen.getByLabelText('여행 검색 및 지도 도구'));
+  fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('지도에서 여행 보기'));
   await screen.findByTestId('native-map');
   expect(get).toHaveBeenCalledWith('경주');
@@ -208,9 +211,11 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
   focus.active = true;
   refresh();
   await screen.findByTestId('native-map');
+  fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('여행 지도 접기'));
   expect(screen.queryByTestId('native-map')).toBeNull();
   get.mockResolvedValue({ trip: item, days: [] });
+  fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('새로고침'));
   await screen.findByText('지도 장소 0개');
 });

@@ -97,7 +97,7 @@ export function TripPoiRow({
           accessibilityLabel={`${title} 장소 정보`}
           onPress={() => onInfo(poi.poi_id)}
           testID={`trip-poi-info-${poi.poi_id}`}
-          className="ml-1 mr-2 min-h-11 self-start justify-center rounded-sm px-2"
+          className="ml-1 mr-2 min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
         >
           <Text className={visit ? 'text-lg text-muted' : 'text-xs font-semibold text-primary'}>
             {visit ? '⋯' : '정보'}

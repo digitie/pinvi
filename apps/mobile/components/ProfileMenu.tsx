@@ -55,7 +55,7 @@ export function ProfileMenu() {
         accessibilityRole="button"
         accessibilityLabel="프로필 메뉴"
         onPress={() => setOpen(true)}
-        className="h-11 w-11 items-center justify-center"
+        className="h-12 w-12 items-center justify-center"
       >
         <View className="h-9 w-9 items-center justify-center rounded-full bg-primary-tint">
           <Text className="font-bold text-cta">{initial.toUpperCase()}</Text>

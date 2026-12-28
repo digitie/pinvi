@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   Ellipsis,
   List,
-  X,
   Paperclip,
 } from 'lucide-react-native';
 import { TripToolButton, TripToolCell } from '../../../../components/TripToolButton';
@@ -128,6 +127,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const colors = usePalette();
   useTripBack(mapOpen, tools, setMapOpen, setTools);
   const windowSize = useWindowDimensions();
+  const wideTabs = windowSize.width / windowSize.fontScale < 320;
   const days = view.days;
   const [dayIndex, setDayIndex] = useState<number | null>(null);
   const { chosen, points, savedFeatures, ordinals, dayWeatherCards, transport } = useTripMapData(
@@ -187,25 +187,32 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
           mapOpen={mapOpen}
           onToggle={() => (mapOpen ? setMapOpen(false) : openMap())}
         />
-        <View
-          style={{ display: mapOpen ? 'none' : 'flex', flex: 1 }}
-          className="rounded-t-lg border border-hairline bg-canvas"
-        >
-          <View className="mt-1.5 h-1 w-9 self-center rounded-full bg-surface-strong" />
+        <View style={{ display: mapOpen ? 'none' : 'flex', flex: 1 }} className="bg-canvas">
           <View className="flex-row items-center border-b border-hairline px-1">
-            {tabs.map((label) => (
-              <Pressable
-                key={label}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active === label }}
-                onPress={() => selectTab(label)}
-                className={`min-h-11 flex-1 items-center justify-center active:opacity-60 ${active === label ? 'border-b-2 border-ink' : ''}`}
-              >
-                <Text className={active === label ? 'font-bold text-ink' : 'text-muted'}>
-                  {label}
-                </Text>
-              </Pressable>
-            ))}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ flexGrow: 1 }}
+              scrollEnabled={wideTabs}
+            >
+              <View accessibilityRole="tablist" className="flex-row" style={{ flexGrow: 1 }}>
+                {tabs.map((label) => (
+                  <Pressable
+                    key={label}
+                    style={{ minWidth: wideTabs ? Math.max(64, 56 * windowSize.fontScale) : 48 }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active === label }}
+                    onPress={() => selectTab(label)}
+                    className={`min-h-12 flex-1 items-center justify-center active:opacity-60 ${active === label ? 'border-b-2 border-cta' : ''}`}
+                  >
+                    <Text className={active === label ? 'font-bold text-cta' : 'text-muted'}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="여행 더보기"
@@ -214,17 +221,9 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
                 setTools(!tools);
                 linking.scrollRef.current?.scrollTo({ y: 0 });
               }}
-              className="size-11 items-center justify-center active:opacity-50"
+              className="size-12 items-center justify-center active:opacity-50"
             >
               <Ellipsis color={colors.ink} size={19} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="목록 닫기"
-              onPress={() => openMap()}
-              className="size-11 items-center justify-center active:opacity-50"
-            >
-              <X size={19} color={colors.ink} />
             </Pressable>
           </View>
           <ScrollView
@@ -330,17 +329,17 @@ function TripHeader({
 
   return (
     <>
-      <View className="mx-2 my-2 min-h-14 flex-row items-center rounded-full border border-hairline bg-canvas px-1 shadow-sm">
+      <View className="min-h-16 flex-row items-center bg-canvas px-1 gap-1">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="뒤로"
-          className="size-11 items-center justify-center active:opacity-50"
+          className="size-12 items-center justify-center active:opacity-50"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/trips'))}
         >
           <ArrowLeft size={20} color={colors.ink} />
         </Pressable>
         <View className="flex-1">
-          <Text numberOfLines={1} className="text-sm font-bold text-ink">
+          <Text numberOfLines={2} className="text-base font-bold text-ink">
             {trip.title}
           </Text>
           <Text numberOfLines={1} className="text-xs text-muted">
@@ -351,14 +350,14 @@ function TripHeader({
           accessibilityRole="button"
           accessibilityLabel={mapOpen ? '일정 목록 보기' : '지도 보기'}
           onPress={onToggle}
-          className="min-h-11 flex-row items-center gap-1 rounded-full bg-ink px-3 active:opacity-70"
+          className="min-h-12 flex-row items-center gap-1 rounded-full bg-primary-tint px-3 active:opacity-70"
         >
           {mapOpen ? (
-            <List size={16} color={colors.canvas} />
+            <List size={16} color={colors.ink} />
           ) : (
-            <MapIcon color={colors.canvas} size={16} />
+            <MapIcon color={colors.ink} size={16} />
           )}
-          <Text className="text-sm font-semibold text-canvas">{mapOpen ? '목록' : '지도'}</Text>
+          <Text className="text-sm font-semibold text-ink">{mapOpen ? '목록' : '지도'}</Text>
         </Pressable>
         <ProfileMenu />
       </View>
@@ -400,7 +399,7 @@ function Itinerary({
           return (
             <View
               key={day.day_index}
-              className={`border-t border-hairline px-2 pb-2 ${i === 0 ? 'border-l-2 border-l-ink bg-surface-soft' : ''}`}
+              className={`px-2 pb-2 ${i ? 'border-t border-hairline' : ''}`}
             >
               <View className="flex-row items-center">
                 <Pressable
@@ -423,7 +422,7 @@ function Itinerary({
                   accessibilityRole="button"
                   accessibilityLabel={day.day_index + '일차 파일 보기'}
                   onPress={() => selectTab('파일', day.day_index)}
-                  className="size-11 items-center justify-center active:opacity-60"
+                  className="size-12 items-center justify-center active:opacity-60"
                 >
                   <Paperclip size={16} color={colors.ink} />
                 </Pressable>
@@ -431,7 +430,7 @@ function Itinerary({
                   accessibilityRole="button"
                   accessibilityLabel={day.day_index + '일차 더보기'}
                   onPress={() => setExpanded(show ? null : day.day_index)}
-                  className="size-11 items-center justify-center active:opacity-60"
+                  className="size-12 items-center justify-center active:opacity-60"
                 >
                   <Ellipsis color={colors.ink} size={19} />
                 </Pressable>
@@ -449,7 +448,7 @@ function Itinerary({
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => openMap(true)}
-                  className="mb-2 min-h-11 justify-center rounded-lg border border-hairline bg-canvas px-3 shadow-sm active:opacity-60"
+                  className="mb-2 min-h-12 justify-center rounded-lg border border-hairline bg-canvas px-3 shadow-sm active:opacity-60"
                 >
                   <Text className="text-muted">장소·주소 검색</Text>
                 </Pressable>
@@ -686,7 +685,7 @@ function DaySelector({
               onPress={() => {
                 onSelect(day?.day_index ?? null);
               }}
-              className={`min-h-11 justify-center rounded-full border px-4 ${active ? 'bg-primary border-primary' : 'bg-canvas border-hairline'}`}
+              className={`min-h-12 justify-center rounded-full border px-4 ${active ? 'bg-primary border-primary' : 'bg-canvas border-hairline'}`}
             >
               <Text className={active ? 'text-white' : 'text-body'}>
                 {day ? 'Day ' + day.day_index + (day.date ? ' · ' + day.date : '') : '전체'}

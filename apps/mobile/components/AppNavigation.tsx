@@ -46,7 +46,7 @@ export function BottomNavigation({ path }: { path: string }) {
     return null;
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={{ backgroundColor: palette.canvas }}>
-      <View className="flex-row border-t border-hairline-soft" accessibilityRole="tablist">
+      <View className="flex-row bg-surface-soft" accessibilityRole="tablist">
         {appNavigation.map(({ href, label, icon }) => {
           const selected = isAppTabActive(current, href);
           const Icon = icons[icon];
@@ -59,13 +59,17 @@ export function BottomNavigation({ path }: { path: string }) {
               aria-selected={selected}
               android_ripple={{ color: palette.dark ? '#ffffff20' : '#00000010' }}
               onPress={() => router.navigate(href === '/home' ? '/' : href)}
-              className="min-h-14 flex-1 items-center justify-center gap-1 pt-1.5 pb-2"
+              className="min-h-[76px] flex-1 items-center justify-center gap-1 pt-1.5 pb-2"
             >
-              <Icon
-                size={19}
-                color={selected ? palette.ink : palette.dark ? '#c4c4ca' : colors.muted}
-                strokeWidth={selected ? 2.35 : 1.75}
-              />
+              <View
+                className={`h-8 w-14 items-center justify-center rounded-full ${selected ? 'bg-primary-tint' : ''}`}
+              >
+                <Icon
+                  size={23}
+                  color={selected ? palette.ink : palette.dark ? '#c4c4ca' : colors.muted}
+                  strokeWidth={selected ? 2.35 : 1.75}
+                />
+              </View>
               <Text
                 numberOfLines={1}
                 className={
@@ -76,7 +80,6 @@ export function BottomNavigation({ path }: { path: string }) {
               >
                 {label}
               </Text>
-              {selected && <View className="absolute bottom-0.5 h-0.5 w-6 rounded-full bg-ink" />}
             </Pressable>
           );
         })}

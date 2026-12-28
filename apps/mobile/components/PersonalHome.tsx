@@ -24,7 +24,7 @@ function TripLink({ trip, featured = false }: { trip: HomeTripCard; featured?: b
       accessibilityRole="button"
       className={
         featured
-          ? 'gap-2 rounded-sm border border-hairline p-5 active:opacity-60'
+          ? 'gap-2 rounded-xl border border-hairline p-4 active:opacity-60'
           : 'min-h-14 flex-row items-center gap-3 py-2 active:opacity-60'
       }
       onPress={() => router.push(`/trips/${trip.trip_id}`)}
@@ -81,11 +81,11 @@ export function HomeSummary({ home }: { home: UserHome }) {
     ['다녀온 지역', stats.region_count, '/' + SIDO_TOTAL],
   ] as const;
   return (
-    <View className="gap-8">
+    <View className="gap-5">
       {next?.start_date ? (
         <TripLink featured trip={next} />
       ) : (
-        <View className="rounded-sm border border-hairline p-5">
+        <View className="rounded-xl border border-hairline p-4">
           <Text className="text-sm font-semibold leading-5 text-ink">
             {stats.trip_count ? '예정된 여행이 없습니다.' : '아직 여행이 없습니다.'}
           </Text>
@@ -101,11 +101,11 @@ export function HomeSummary({ home }: { home: UserHome }) {
         </View>
       )}
       <View className="gap-2">
-        <View className="flex-row flex-wrap gap-y-5 border-y border-hairline py-5">
+        <View className="flex-row flex-wrap gap-y-3 border-y border-hairline py-3">
           {rows.map(([label, value, unit], index) => (
             <View key={label} className="w-1/2 gap-1" style={{ paddingLeft: (index % 2) * 8 }}>
               <Text className="text-sm leading-5 text-muted">{label}</Text>
-              <Text className="text-3xl font-bold leading-8 text-ink">
+              <Text className="text-2xl font-bold leading-8 text-ink">
                 {value}
                 <Text className="text-sm font-semibold text-muted">{unit}</Text>
               </Text>

@@ -46,6 +46,8 @@ vi.mock('lucide-react-native', () =>
       'Map',
       'CalendarDays',
       'ChevronRight',
+      'EllipsisVertical',
+      'Check',
       'MapPin',
       'LayoutDashboard',
       'Newspaper',

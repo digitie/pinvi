@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'pinvi.range'
+version = '1.0.0'
+
+android {
+  namespace 'pinvi.range'
+}
+
+dependencies {
+  implementation 'com.google.android.material:material:1.13.0'
+}
