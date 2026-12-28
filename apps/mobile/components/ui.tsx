@@ -20,7 +20,7 @@ import {
 import { ScreenArea } from './ScreenArea';
 import { Choice } from './Choice.android';
 import { usePalette } from '../lib/theme';
-import { colors } from '@pinvi/design-tokens';
+import { colors, spacing } from '@pinvi/design-tokens';
 
 /**
  * 모바일 RN UI 키트(NativeWind). 웹 shadcn/ui 대응 — 각자 구현(frontend.md §2.1).
@@ -92,15 +92,15 @@ export function Card({ children, className }: { children: ReactNode; className?:
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON_BG: Record<ButtonVariant, string> = {
-  primary: 'bg-cta',
-  secondary: 'bg-surface-strong',
+  primary: 'bg-cta dark:bg-primary-disabled',
+  secondary: 'bg-surface-soft',
   ghost: 'bg-transparent',
   danger: 'bg-error-bg',
 };
 const BUTTON_TEXT: Record<ButtonVariant, string> = {
-  primary: 'text-white',
+  primary: 'text-on-primary dark:text-plus',
   secondary: 'text-ink',
-  ghost: 'text-cta',
+  ghost: 'text-cta dark:text-primary-disabled',
   danger: 'text-error-text',
 };
 
@@ -127,36 +127,90 @@ export function Button({
 }) {
   const palette = usePalette();
   const isOff = disabled || loading;
-  const foreground = variant === 'primary' ? colors['on-primary'] : palette.ink;
+  const inactive = disabled && !loading;
+  const primary = variant === 'primary';
+  const foreground = primary ? (palette.dark ? colors.plus : colors['on-primary']) : palette.ink;
+  const background = inactive ? 'bg-surface-strong' : BUTTON_BG[variant];
+  const text = inactive ? 'text-muted' : BUTTON_TEXT[variant];
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      aria-busy={loading}
+      aria-expanded={expanded}
+      style={{ minHeight: primary ? spacing[12] + spacing[1] : spacing[12], minWidth: spacing[12] }}
       aria-pressed={Platform.OS === 'web' ? selected : undefined}
       accessibilityState={{ disabled: isOff, busy: loading, selected, expanded }}
       disabled={isOff}
-      style={{ minHeight: 48 }}
-      android_ripple={{
-        color: variant === 'primary' || palette.dark ? '#ffffff35' : '#00000015',
-        foreground: true,
-      }}
+      android_ripple={{ foreground: true }}
       onPress={onPress}
-      className={`overflow-hidden flex-row items-center justify-center gap-2 rounded-full px-4 py-2.5 ${BUTTON_BG[variant]} ${isOff ? 'opacity-50' : 'active:opacity-80'} ${className ?? ''}`}
+      className={`overflow-hidden flex-row items-center justify-center gap-2 rounded-full py-2.5 ${background} ${isOff ? '' : 'active:opacity-80 active:rounded-pv-control'} ${className ?? ''}`}
     >
-      {loading ? (
-        <ActivityIndicator color={foreground} />
-      ) : Icon ? (
-        <Icon size={18} strokeWidth={2} color={foreground} />
-      ) : null}
-      <Text
-        className={`shrink text-center text-sm font-semibold font-pinvi-semibold ${BUTTON_TEXT[variant]}`}
-      >
-        {label}
-      </Text>
+      <ButtonContent
+        label={label}
+        icon={Icon}
+        foreground={inactive ? colors.muted : foreground}
+        loading={loading}
+        primary={primary}
+        text={text}
+      />
     </Pressable>
   );
 }
 
+function ButtonContent({
+  label,
+  icon: Icon,
+  foreground,
+  loading,
+  primary,
+  text,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  foreground: string;
+  loading: boolean;
+  primary: boolean;
+  text: string;
+}) {
+  return (
+    <View
+      className={
+        Icon
+          ? 'shrink flex-row items-center justify-center gap-2 px-4'
+          : 'shrink items-center justify-center px-7'
+      }
+    >
+      {loading ? (
+        <ActivityIndicator
+          accessibilityLabel="처리 중"
+          color={foreground}
+          className={Icon ? '' : 'absolute left-1'}
+        />
+      ) : Icon ? (
+        <Icon size={20} strokeWidth={2} color={foreground} />
+      ) : null}
+      <Text
+        className={`shrink text-center font-semibold font-pinvi-semibold ${primary ? 'text-base' : 'text-sm'} ${text}`}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function fieldColors(dark: boolean, active: boolean, error?: string) {
+  return {
+    accent: dark ? colors['primary-disabled'] : colors.cta,
+    muted: dark ? colors['border-strong'] : colors.muted,
+    labelTone: error
+      ? 'text-error-text'
+      : active
+        ? 'text-cta dark:text-primary-disabled'
+        : 'text-muted',
+    underline: error ? 'bg-error-text' : 'bg-cta dark:bg-primary-disabled',
+  };
+}
 /** 라벨 + TextInput + 오류 메시지(공용 validateForm 결과 결선용). */
 export type FieldHandle = ComponentRef<typeof TextInput>;
 export const Field = forwardRef<
@@ -167,33 +221,33 @@ export const Field = forwardRef<
   const { dark, ink } = usePalette();
   const input = useRef<FieldHandle>(null);
   useImperativeHandle(ref, () => input.current!, []);
-  const accent = error ? (dark ? '#ffb4ab' : '#b3261e') : dark ? '#ff94af' : '#ac103e';
-  const muted = dark ? '#c1bec8' : '#615f68';
+  const disabled = props.editable === false || props.readOnly === true;
+  const active = focused && !disabled;
+  const { accent, muted, labelTone, underline } = fieldColors(dark, active, error);
+  const highlighted = active || !!error;
   return (
     <View className="gap-1.5">
       <Pressable
         accessible={false}
         onPress={() => input.current?.focus()}
-        disabled={props.editable === false}
-        style={{ minHeight: 56, backgroundColor: dark ? '#343439' : '#ececf1' }}
-        className="flex-row items-center gap-3 rounded-xl px-4 py-1.5 overflow-hidden"
+        disabled={disabled}
+        style={{ minHeight: spacing[12] + spacing[2] }}
+        className={`flex-row items-center gap-3 px-4 py-2 overflow-hidden bg-surface-strong ${highlighted ? 'rounded-t-pv-option rounded-b-checkbox' : 'rounded-pv-option'} ${disabled ? 'opacity-60' : ''}`}
       >
         {Icon && <Icon size={20} color={ink} />}
         <View className="flex-1">
-          <Text
-            accessible={false}
-            style={{ color: focused || error ? accent : muted, fontSize: 12 }}
-            className="font-pinvi-medium"
-          >
+          <Text accessible={false} className={`text-xs font-pinvi-medium ${labelTone}`}>
             {label}
           </Text>
           <TextInput
             ref={input}
             accessibilityLabel={label}
+            accessibilityHint={error}
+            accessibilityState={{ disabled }}
             placeholderTextColor={muted}
             cursorColor={accent}
             underlineColorAndroid="transparent"
-            className={`min-h-[28px] p-0 text-base text-ink ${className ?? ''}`}
+            className={`min-h-7 p-0 text-base text-ink ${className ?? ''}`}
             {...props}
             onFocus={(event) => {
               setFocused(true);
@@ -205,16 +259,15 @@ export const Field = forwardRef<
             }}
           />
         </View>
-        {(focused || !!error) && (
+        {highlighted && (
           <View
             pointerEvents="none"
-            style={{ backgroundColor: accent, height: 2 }}
-            className="absolute bottom-0 left-0 right-0"
+            className={`absolute bottom-0 left-0 right-0 h-0.75 ${underline}`}
           />
         )}
       </Pressable>
       {error ? (
-        <Text className="text-xs text-error-text" accessibilityLiveRegion="polite">
+        <Text className="px-3 text-sm text-error-text" accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : null}
@@ -288,13 +341,15 @@ export function Checkbox({
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
+      aria-checked={checked}
+      style={{ minHeight: spacing[12] }}
       onPress={() => onToggle(!checked)}
-      className="min-h-[48px] flex-row items-start gap-3 py-1.5"
+      className="flex-row items-center gap-3 rounded-md py-2 active:bg-surface-soft"
     >
       <View
-        className={`mt-0.5 h-5 w-5 items-center justify-center rounded-sm border ${checked ? 'border-cta bg-cta' : 'border-border-strong bg-canvas'}`}
+        className={`h-6 w-6 items-center justify-center rounded-sm border ${checked ? 'border-cta bg-cta' : 'border-border-strong bg-canvas'}`}
       >
-        {checked ? <Text className="text-xs font-bold text-white">✓</Text> : null}
+        {checked ? <Text className="text-sm font-bold text-on-primary">✓</Text> : null}
       </View>
       <View className="flex-1">
         <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
@@ -319,28 +374,39 @@ export function ChipGroup<T extends string>({
   if (Platform.OS === 'android' && options.length >= 5 && options.some((o) => o.value === value)) {
     return <Choice label={label} value={value} options={options} onChange={onChange} />;
   }
+  const web = Platform.OS === 'web';
   return (
     <View className="gap-1.5">
       {label ? (
         <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
       ) : null}
-      <View className="flex-row flex-wrap gap-2">
+      <View
+        accessibilityRole={web ? 'none' : 'radiogroup'}
+        accessibilityLabel={label}
+        className="flex-row flex-wrap gap-1.5"
+      >
         {options.map((opt) => {
           const active = value === opt.value;
           return (
             <Pressable
               key={opt.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              android_ripple={{ color: '#88888833' }}
-              onPress={() => onChange(opt.value)}
-              className={`min-h-[48px] overflow-hidden justify-center rounded-xl px-3 py-2 ${active ? 'bg-ink' : 'bg-surface-soft'}`}
+              accessibilityRole={web ? 'button' : 'radio'}
+              accessibilityLabel={opt.label}
+              accessibilityState={web ? { selected: active } : { checked: active }}
+              aria-pressed={web ? active : undefined}
+              style={{ minHeight: spacing[12], minWidth: spacing[12] }}
+              android_ripple={{ foreground: true }}
+              onPress={() => {
+                if (!active) onChange(opt.value);
+              }}
+              className={`max-w-full overflow-hidden flex-row items-center justify-center gap-2 px-3 py-2 active:opacity-75 ${active ? 'rounded-md bg-primary-tint' : 'rounded-full bg-surface-soft'}`}
             >
-              <Text
-                className={`text-sm font-medium font-pinvi-medium ${active ? 'text-canvas' : 'text-body'}`}
+              <View
+                className={`size-4 items-center justify-center rounded-full border-2 ${active ? 'border-ink' : 'border-muted'}`}
               >
-                {opt.label}
-              </Text>
+                {active && <View className="size-2 rounded-full bg-ink" />}
+              </View>
+              <Text className="shrink text-sm font-pinvi-semibold text-ink">{opt.label}</Text>
             </Pressable>
           );
         })}
