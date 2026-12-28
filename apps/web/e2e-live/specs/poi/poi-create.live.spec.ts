@@ -4,6 +4,7 @@
  * Every test creates its own `[e2e]` trip and removes POIs + trip in afterEach.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import { choosePoiMenu, createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
 import {
   createManualPoi,
@@ -13,7 +14,6 @@ import {
   gotoTrip,
   longPressMap,
   manualDialog,
-  mapStats,
   markerLegend,
   openPanelIfMobile,
   poiRow,
@@ -86,7 +86,7 @@ test.describe('POI create (desktop)', () => {
     await expect(legend).toHaveAttribute('data-feature-resolution-state', 'not_linked');
     await expect(legend).toHaveAttribute('data-marker-color', 'P-08');
     await expect(legend).toHaveAttribute('data-marker-icon', 'marker');
-    await expect(mapStats(page)).toContainText('장소 1곳');
+    await expect(tripPins(page)).toHaveCount(1, { timeout: 15_000 });
     await expect(dayBadge(page, 1)).toHaveText('1곳');
     await snap(page, 'POI-001', 'created');
   });
@@ -153,9 +153,10 @@ test.describe('POI create (desktop)', () => {
     await snap(page, 'POI-011', 'edited');
   });
 
-  test('POI-012 my-POI 삭제 — 목록·지도·통계에서 제거', async ({ page }) => {
+  test('POI-012 my-POI 삭제 — 목록과 지도에서 제거', async ({ page }) => {
     const id = await freshTrip(page, 'POI 삭제');
     const { title, poiId } = await createManualPoi(page, id, e2eName('삭제'));
+    await expect(tripPins(page)).toHaveCount(1, { timeout: 15_000 });
     const del = page.waitForResponse(
       (r) =>
         r.request().method() === 'DELETE' &&
@@ -166,7 +167,7 @@ test.describe('POI create (desktop)', () => {
     expect((await del).status()).toBe(204);
     await expect(poiRow(page, title)).toHaveCount(0);
     await expect(markerLegend(page)).toHaveCount(0);
-    await expect(mapStats(page)).toContainText('장소 0곳');
+    await expect(tripPins(page)).toHaveCount(0, { timeout: 15_000 });
     await expect(dayBadge(page, 1)).toHaveText('0곳');
     await snap(page, 'POI-012', 'deleted');
   });
@@ -233,7 +234,7 @@ test.describe('POI create (mobile)', () => {
     const name = e2eName('롱프레스');
     await submitManualDialog(page, id, name);
     await expect(markerLegend(page).filter({ hasText: name })).toHaveCount(1);
-    await expect(mapStats(page)).toContainText('장소 1곳');
+    await expect(tripPins(page)).toHaveCount(1, { timeout: 15_000 });
     await openPanelIfMobile(page);
     await expect(poiRow(page, name)).toHaveCount(1);
     await snap(page, 'POI-002', 'created');

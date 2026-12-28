@@ -1,3 +1,12 @@
+import {
+  Map as MapIcon,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { TripOverview } from '../../../components/TripOverview';
 import { colors } from '@pinvi/design-tokens';
 import { TripListCard } from '../../../components/TripListCard';
@@ -9,6 +18,7 @@ import type { TripResponse } from '@pinvi/schemas';
 import { queryKeys } from '@pinvi/api-client';
 import { useDebounce } from '@pinvi/hooks';
 import { friendlyErrorText, compareTripsBySchedule, isPastTrip } from '@pinvi/domain';
+import { usePalette } from '../../../lib/theme';
 import { useAuth } from '../../../lib/auth';
 import { tripScopes, type TripScope } from '../../../lib/tripScope';
 import { api } from '../../../lib/api';
@@ -69,6 +79,7 @@ export default function TripsScreen() {
 
   const { user } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const q = searchOpen && query.trim().length >= 2 ? debounced : '';
   const trips = useTripPages(scope, q, user?.user_id);
   const groups = groupTrips(trips.data?.pages.flatMap((page) => page.items) ?? []);
@@ -79,6 +90,9 @@ export default function TripsScreen() {
         <TripSummary tab={tab} onChange={setTab} groups={trips.data ? groups : undefined} />
         <TripActions
           trips={trips}
+          hasTrips={groups[tab].length > 0}
+          mapOpen={mapOpen}
+          onToggleMap={() => setMapOpen((open) => !open)}
           searchOpen={searchOpen}
           onToggleSearch={() => {
             setQuery('');
@@ -101,11 +115,14 @@ export default function TripsScreen() {
         ) : null}
         <ChipGroup value={scope} options={tripScopes} onChange={setScope} />
 
-        <TripNotes
-          hasMore={trips.hasNextPage}
-          showDraft={tab === 'draft' || groups.draft.length > 0}
+        <TripResults
+          mapOpen={mapOpen}
+          trips={trips}
+          items={groups[tab]}
+          tab={tab}
+          scope={scope}
+          searching={!!q}
         />
-        <TripResults trips={trips} items={groups[tab]} tab={tab} scope={scope} searching={!!q} />
       </View>
     </Screen>
   );
@@ -137,7 +154,7 @@ function TripSummary({
             accessibilityRole="button"
             accessibilityState={{ selected: tab === value }}
             onPress={() => onChange(value)}
-            className={`min-h-11 min-w-0 flex-1 items-center justify-center rounded-md ${tab === value ? 'bg-primary' : 'active:opacity-60'}`}
+            className={`min-h-11 min-w-0 flex-1 items-center justify-center rounded-md ${tab === value ? 'bg-cta' : 'active:opacity-60'}`}
           >
             <Text
               numberOfLines={1}
@@ -153,82 +170,111 @@ function TripSummary({
   );
 }
 
-function TripActions({
-  trips,
-  searchOpen,
-  onToggleSearch,
+function ToolbarIcon({
+  icon: Icon,
+  label,
+  expanded,
+  busy,
+  disabled,
+  onPress,
 }: {
-  trips: ReturnType<typeof useTripPages>;
-  searchOpen: boolean;
-  onToggleSearch: () => void;
+  icon: LucideIcon;
+  label: string;
+  expanded?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
 }) {
-  const router = useRouter();
+  const palette = usePalette();
   return (
-    <View testID="trip-actions" className="flex-row items-center gap-2">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={searchOpen ? '검색 닫기' : '여행 검색'}
-        accessibilityState={{ expanded: searchOpen }}
-        onPress={onToggleSearch}
-        className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
-      >
-        <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-semibold text-body">
-          {searchOpen ? '닫기' : '검색'}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="새로고침"
-        accessibilityState={{ disabled: trips.isFetching, busy: trips.isRefetching }}
-        disabled={trips.isFetching}
-        onPress={() => void trips.refetch()}
-        className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
-      >
-        {trips.isRefetching ? (
-          <ActivityIndicator color={colors.muted} />
-        ) : (
-          <Text className="text-2xl text-body">↻</Text>
-        )}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="여행 휴지통"
-        onPress={() => router.push('/trips/trash')}
-        className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
-      >
-        <Text className="text-sm font-semibold text-body">휴지통</Text>
-      </Pressable>
-      <Button
-        className="min-w-0 flex-1"
-        label="+ 새 여행"
-        onPress={() => router.push('/trips/new')}
-      />
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded, disabled, busy }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ width: 44, height: 44 }}
+      className={`items-center justify-center rounded-md border active:opacity-60 ${disabled ? 'opacity-50' : ''} ${expanded ? 'border-cta bg-cta' : 'border-hairline bg-canvas'}`}
+    >
+      {busy ? (
+        <ActivityIndicator color={palette.ink} />
+      ) : (
+        <Icon size={20} strokeWidth={2} color={expanded ? colors['on-primary'] : palette.ink} />
+      )}
+    </Pressable>
   );
 }
 
-function TripNotes({ hasMore, showDraft }: { hasMore: boolean; showDraft: boolean }) {
+function TripActions({
+  trips,
+  searchOpen,
+  mapOpen,
+  onToggleSearch,
+  onToggleMap,
+  hasTrips,
+}: {
+  trips: ReturnType<typeof useTripPages>;
+  hasTrips: boolean;
+  searchOpen: boolean;
+  mapOpen: boolean;
+  onToggleSearch: () => void;
+  onToggleMap: () => void;
+}) {
+  const router = useRouter();
   return (
-    <>
-      {hasMore ? <Muted>불러온 여행 기준입니다. 더보기로 다음 여행을 확인하세요.</Muted> : null}
-      {showDraft ? (
-        <Muted>
-          초안도 종료일에 따라 예정 또는 과거에 포함됩니다. 날짜 미정은 예정에 표시됩니다.
-        </Muted>
-      ) : null}
-    </>
+    <View testID="trip-actions" className="flex-row items-center gap-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="새 여행"
+        style={{ height: 44 }}
+        className="min-w-0 flex-1 flex-row items-center justify-center gap-1 rounded-md bg-cta px-1 active:bg-cta-hover"
+        onPress={() => router.push('/trips/new')}
+      >
+        <Plus size={18} color={colors['on-primary']} strokeWidth={2.25} />
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className="shrink font-pinvi-semibold text-sm font-semibold text-on-primary"
+        >
+          새 여행
+        </Text>
+      </Pressable>
+      <ToolbarIcon
+        icon={searchOpen ? X : Search}
+        label={searchOpen ? '검색 닫기' : '여행 검색'}
+        expanded={searchOpen}
+        onPress={onToggleSearch}
+      />
+      <ToolbarIcon
+        disabled={!hasTrips && !mapOpen}
+        icon={MapIcon}
+        label={mapOpen ? '여행 지도 접기' : '지도에서 여행 보기'}
+        expanded={mapOpen}
+        onPress={onToggleMap}
+      />
+      <ToolbarIcon
+        icon={RefreshCw}
+        label="새로고침"
+        disabled={trips.isFetching}
+        busy={trips.isRefetching}
+        onPress={() => void trips.refetch()}
+      />
+      <ToolbarIcon icon={Trash2} label="여행 휴지통" onPress={() => router.push('/trips/trash')} />
+    </View>
   );
 }
 
 type TripFilters = { tab: Tab; scope: TripScope; searching: boolean };
 
 function TripResults({
+  mapOpen,
   trips,
   items,
   tab,
   scope,
   searching,
 }: TripFilters & {
+  mapOpen: boolean;
   trips: ReturnType<typeof useTripPages>;
   items: TripResponse[];
 }) {
@@ -245,10 +291,13 @@ function TripResults({
   );
   return (
     <>
+      {trips.hasNextPage && <Muted>불러온 여행 기준</Muted>}
       {!sorted.length ? (
         <EmptyTrips tab={tab} scope={scope} searching={searching} hasMore={trips.hasNextPage} />
       ) : null}
-      {sorted.length > 0 && user && <TripOverview trips={sorted} userId={user.user_id} />}
+      {mapOpen && sorted.length > 0 && user && (
+        <TripOverview trips={sorted} userId={user.user_id} />
+      )}
       {sorted.map((trip) => (
         <TripListCard
           key={trip.trip_id}

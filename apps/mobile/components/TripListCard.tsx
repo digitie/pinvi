@@ -1,9 +1,9 @@
 import { Pressable, Text, View } from 'react-native';
-import { MapPin } from 'lucide-react-native';
-import { colors } from '@pinvi/design-tokens';
-import { tripRegion, formatTripDate, formatTripDateRange } from '@pinvi/domain';
+import { CalendarDays, ChevronRight, MapPin } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
+import { tripRegion, formatTripDate } from '@pinvi/domain';
 import type { TripResponse, TripStatus } from '@pinvi/schemas';
-import { Badge, Body } from './ui';
+import { Badge } from './ui';
 
 const STATUS_LABELS: Record<TripStatus, string> = {
   draft: '초안',
@@ -12,6 +12,15 @@ const STATUS_LABELS: Record<TripStatus, string> = {
   completed: '완료',
   archived: '보관',
 };
+
+function schedule({ start_date: start, end_date: end }: TripResponse) {
+  if (!start && !end) return '날짜 미정';
+  if (!start) return formatTripDate(end) + '까지';
+  if (!end) return formatTripDate(start) + '부터';
+  if (start === end) return formatTripDate(start);
+  const last = start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end;
+  return start.replaceAll('-', '.') + ' – ' + last.replaceAll('-', '.');
+}
 
 export function TripListCard({
   trip,
@@ -22,15 +31,11 @@ export function TripListCard({
   joined: boolean;
   onPress: () => void;
 }) {
-  const { start_date: start, end_date: end } = trip;
-  const dates =
-    start && end && start !== end
-      ? formatTripDateRange(start, end)
-      : start || end
-        ? formatTripDate(start ?? end)
-        : '날짜 미정';
+  const palette = usePalette();
+  const dates = schedule(trip);
   const region = tripRegion(trip);
   const status = STATUS_LABELS[trip.status];
+  const description = trip.description?.trim();
   return (
     <Pressable
       accessibilityRole="button"
@@ -40,36 +45,40 @@ export function TripListCard({
         status,
         region,
         dates,
-        trip.description,
+        description,
         '여행 열기',
       ]
         .filter(Boolean)
         .join(', ')}
       onPress={onPress}
-      className="flex-row items-center gap-2 rounded-md border border-hairline bg-canvas p-3 active:bg-surface-soft"
+      className="gap-2 rounded-xl border border-hairline bg-canvas p-4 active:bg-surface-soft"
     >
-      <View className="min-w-0 flex-1 gap-1.5">
-        <View className="flex-row items-start gap-2">
-          <Text numberOfLines={2} className="flex-1 font-pinvi-bold text-base font-bold text-ink">
-            {trip.title}
-          </Text>
-          <Badge label={status} />
-        </View>
-        <View className="flex-row items-center gap-1.5">
-          <MapPin size={14} color={colors.muted} />
-          <Text numberOfLines={1} className="flex-1 text-sm text-muted">
-            {region}
-          </Text>
-          {joined ? <Badge label="동행" /> : null}
-        </View>
-        <Body>{dates}</Body>
-        {trip.description ? (
-          <Text numberOfLines={2} className="text-sm text-muted">
-            {trip.description}
-          </Text>
-        ) : null}
+      <View className="flex-row items-center gap-2">
+        <Text
+          numberOfLines={2}
+          className="min-w-0 flex-1 font-pinvi-bold text-lg font-bold text-ink"
+        >
+          {trip.title}
+        </Text>
+        <ChevronRight size={18} color={palette.ink} opacity={0.65} />
       </View>
-      <Text className="text-xl text-muted">›</Text>
+      <View className="flex-row items-center gap-1.5">
+        <CalendarDays size={16} color={palette.ink} opacity={0.65} />
+        <Text className="min-w-0 flex-1 text-sm font-medium tabular-nums text-body">{dates}</Text>
+      </View>
+      <View className="flex-row items-center gap-1.5">
+        <MapPin size={16} color={palette.ink} opacity={0.65} />
+        <Text numberOfLines={1} className="min-w-0 flex-1 text-sm text-body">
+          {region}
+        </Text>
+        {joined && <Badge label="동행" />}
+        <Badge label={status} />
+      </View>
+      {description ? (
+        <Text numberOfLines={2} className="text-sm leading-5 text-muted">
+          {description}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }

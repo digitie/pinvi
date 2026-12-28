@@ -6,6 +6,7 @@
  * Runs only under the mobile project; desktop skips.
  */
 import { expect, test } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import {
   createTrip,
   deleteTrip,
@@ -101,7 +102,7 @@ test.describe('TRIP mobile', () => {
     await closePanel(page);
     await waitForMapIdle(page);
     await expect(mapMarkers(page)).toHaveCount(1);
-    await expect(page.getByTestId('trip-map-stats')).toContainText('장소 1곳');
+    await expect(tripPins(page)).toHaveCount(1, { timeout: 15_000 });
 
     await openPanel(page);
     await selectDay(page, '1일차');

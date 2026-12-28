@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import {
   buildTripCalendar,
@@ -8,21 +8,27 @@ import {
 } from '@pinvi/domain';
 import { Button, Muted } from './ui';
 
-export function TripOutput({ view }: { view: TripExportSource }) {
+export function TripOutput({
+  view,
+  renderTrigger,
+}: {
+  view: TripExportSource;
+  renderTrigger?: (open: () => void) => ReactNode;
+}) {
   const [model, setModel] = useState<ReturnType<typeof buildTripExport>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  if (!model)
-    return (
-      <Button
-        label="여행 내보내기"
-        variant="secondary"
-        onPress={() => {
-          setMessage('');
-          setModel(buildTripExport(view));
-        }}
-      />
+  if (!model) {
+    const open = () => {
+      setMessage('');
+      setModel(buildTripExport(view));
+    };
+    return renderTrigger ? (
+      renderTrigger(open)
+    ) : (
+      <Button label="여행 내보내기" variant="secondary" onPress={open} />
     );
+  }
   const calendar = buildTripCalendar(model);
   const output = async (kind: 'calendar' | 'print') => {
     if (busy) return;
@@ -45,7 +51,7 @@ export function TripOutput({ view }: { view: TripExportSource }) {
     }
   };
   return (
-    <View className="gap-2">
+    <View className="w-full gap-2">
       <Muted>
         {model.title} · 캘린더 일정 {calendar.events}건 · 제외 {calendar.omitted}건
       </Muted>

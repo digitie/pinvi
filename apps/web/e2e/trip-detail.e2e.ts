@@ -3144,12 +3144,12 @@ for (const viewport of [
       expect(dot.x).toBeGreaterThan(info.x + info.width);
       expect(dot.x + dot.width).toBeLessThan(viewport.width);
 
-      // 검색창·칩·확대 버튼·통계·출처 표시·손잡이는 서로, 그리고 패널과 겹치지 않는다.
+      // 검색창·칩·확대 버튼·내 위치 버튼·출처 표시·손잡이는 서로, 그리고 패널과 겹치지 않는다.
       const free = {
         search: page.getByTestId('trip-map-place-search').locator('form'),
         chips: page.getByTestId('map-filter-chips'),
         zoom: page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group'),
-        stats: page.getByTestId('trip-map-stats'),
+        location: page.getByTestId('map-my-location'),
         attribution: page.locator('.maplibregl-ctrl-attrib'),
       };
       const expectClear = async (leftEdge: number) => {

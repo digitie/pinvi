@@ -1,8 +1,10 @@
+import { restAreaFood } from './fixtures/restAreaFood';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiError } from '@pinvi/api-client';
+import { TransportItemCard } from '../components/TransportLayers';
 import { TransportMenus } from '../components/RecommendedMenus';
 import { PlaceTransport } from '../components/TransportInsights';
 import { PlaceDetailCardSchema } from '@pinvi/schemas';
@@ -250,4 +252,177 @@ it('일시 장애는 재시도하고 등록된 배편이 없는 날을 구별한
   mount(place(port));
   fireEvent.click(await screen.findByText('다시 시도'));
   await screen.findByText('오늘은 등록된 배편이 없어요.');
+});
+
+const area = {
+  layer: 'rest_area',
+  feature_id: 'area',
+  route_name: '경부고속도로',
+  direction: '부산',
+  has_gas_station: true,
+  has_ev_charger: false,
+  fuel_prices: [
+    {
+      service_area_name: '서울만남(부산)주유소',
+      direction: '하',
+      oil_company: 'AD',
+      observed_at: '2026-12-28T06:00:00+09:00',
+      gasoline_price: 1794,
+      diesel_price: 0,
+    },
+    {
+      direction: '서울',
+      oil_company: 'GS칼텍스',
+      observed_at: '2026-12-10T06:00:00+09:00',
+      gasoline_price: 1780,
+      lpg_price: 990,
+    },
+  ],
+};
+it('휴게소는 방향별로 가격과 관측 시각을 구분하고 공식 메뉴를 표시한다', async () => {
+  request.mockResolvedValue({
+    item: area,
+    fuel_price_freshness: { stale: true },
+    food: {
+      ...restAreaFood,
+      price_min: 5000,
+      price_max: 9000,
+      price_median: 7000,
+      menus: [{ name: '비빔밥', tags: ['best'], season: 'summer', price: 9000 }],
+      menu_updated_on: '2026-12-20',
+    },
+  });
+  mount(<TransportMenus showFuel layer="rest_area" featureId="area" />);
+  await screen.findByText('부산 방향');
+  expect(screen.getByText('휴게소 주유·먹거리')).toBeTruthy();
+  const blocks = screen.getAllByTestId('rest-area-station');
+  expect(blocks).toHaveLength(2);
+  expect(blocks[0]?.textContent).toContain('1,794원/L');
+  expect(blocks[0]?.textContent).not.toMatch(/경유|오래됨/);
+  expect(blocks[1]?.textContent).toMatch(/서울 방향.*오래됨.*1,780원.*990원/);
+  expect(screen.getByText(/유가 정보가 늦게/)).toBeTruthy();
+  expect(screen.getByText('경부고속도로 (부산 방향)')).toBeTruthy();
+  expect(screen.getByText('대표·여름')).toBeTruthy();
+  expect(screen.getByText('9,000원')).toBeTruthy();
+  expect(screen.getByText(/가격대 5,000~9,000원 · 중앙 7,000원/)).toBeTruthy();
+  expect(screen.getByText(/메뉴 갱신 2026-12-20/)).toBeTruthy();
+  fireEvent.click(screen.getByText('데이터 출처'));
+  expect(screen.getByText('고속도로 휴게소 유가 정보 · 한국도로공사')).toBeTruthy();
+});
+it('유가가 없는 휴게소도 대표·계절 메뉴를 따로 펼친다', async () => {
+  const list = Array.from({ length: 7 }, (_, i) => ({ name: '음식' + i, tags: [] }));
+  request.mockResolvedValue({
+    item: { ...area, fuel_prices: [], has_gas_station: false },
+    food: {
+      ...restAreaFood,
+      menus: undefined,
+      featured: list,
+      seasonal: [{ name: '떡국', season: 'winter', tags: [] }],
+    },
+  });
+  mount(<TransportMenus showFuel layer="rest_area" featureId="area" />);
+  await screen.findByText('이 휴게소에는 주유소가 없습니다.');
+  expect(screen.queryByText('음식6')).toBeNull();
+  fireEvent.click(screen.getByText('1개 더 보기'));
+  expect(screen.getByText('음식6')).toBeTruthy();
+  expect(screen.getByText('겨울')).toBeTruthy();
+  expect(screen.getAllByText('가격 정보 없음')).toHaveLength(8);
+});
+it('주유소에는 연결된 휴게소명과 거리를 표시하고 동일 가격의 등급만 붙인다', async () => {
+  const data = comparison('B027');
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/state')
+      ? { ...station, food: { ...restAreaFood, paired_distance_m: 15.6 } }
+      : path.endsWith('price-history')
+        ? trend
+        : {
+            distribution: {
+              ...data.distribution,
+              station: {
+                ...data.distribution.station,
+                product_grades: [
+                  { product_code: 'B027', price: 1700, grade: 'A', grade_label: '저렴' },
+                  { product_code: 'D047', price: 999, grade: 'B' },
+                ],
+              },
+            },
+          },
+  );
+  mount(<TransportMenus showFuel layer="fuel_station" featureId="state" />);
+  await screen.findByText('A 저렴');
+  expect(screen.getByText(restAreaFood.rest_area_name + ' 먹거리')).toBeTruthy();
+  expect(screen.getByText('이 주유소가 있는 휴게소 · 16m')).toBeTruthy();
+  expect(screen.getByTestId('transport-fuel-price-D047').textContent).not.toContain('B');
+});
+
+function mountStationMarker() {
+  return mount(
+    <TransportItemCard
+      item={{
+        layer: 'fuel_station',
+        feature_id: 'state',
+        category: '06020000',
+        marker_icon: 'fuel',
+        marker_color: 'P-08',
+        coord: { lon: 127, lat: 37 },
+        name: '지도 주유소',
+        address: { road: '서울로', jibun: null },
+        brand_name: '마커 상표',
+        prices: [
+          {
+            product_key: 'gasoline',
+            product_code: 'B027',
+            product_name: '휘발유',
+            price: 1689,
+            collected_at: '2026-12-27T16:00:00Z',
+          },
+        ],
+      }}
+      state={{ results: [], receivedAt: null }}
+      onClose={vi.fn()}
+    />,
+  );
+}
+
+it('주유소 마커 가격을 즉시 표시하고 상세와 등급이 도착하면 가격표 하나만 갱신한다', async () => {
+  let resolveDetail!: (value: typeof station) => void;
+  const pending = new Promise<typeof station>((resolve) => {
+    resolveDetail = resolve;
+  });
+  const data = comparison('B027');
+  request.mockImplementation((path: string) => {
+    if (path.endsWith('/state')) return pending;
+    if (path.endsWith('price-history')) return Promise.resolve(trend);
+    return Promise.resolve({
+      distribution: {
+        ...data.distribution,
+        station: {
+          ...data.distribution.station,
+          product_grades: [
+            { product_code: 'B027', price: 1700, grade: 'A', grade_label: '저렴' },
+            { product_code: 'D047', price: 1500, grade: 'B', grade_label: '보통' },
+          ],
+        },
+      },
+    });
+  });
+  mountStationMarker();
+  expect(screen.getByText('1,689원/L')).toBeTruthy();
+  expect(screen.getByText('마커 상표')).toBeTruthy();
+  await act(async () => resolveDetail(station));
+  await screen.findByText('A 저렴');
+  expect(screen.getByTestId('transport-fuel-price-B027').textContent).toContain('1,700원/L');
+  expect(screen.queryByText('1,689원/L')).toBeNull();
+  expect(screen.queryByText('B 보통')).toBeNull();
+  expect(screen.queryByText('주유소 유가')).toBeNull();
+  expect(request.mock.calls.filter(([path]) => path.endsWith('/state'))).toHaveLength(1);
+});
+it('주유소 상세 요청이 실패해도 마커의 유가와 상표가 남는다', async () => {
+  request.mockRejectedValueOnce(new Error('조회 실패'));
+  await act(async () => {
+    mountStationMarker();
+  });
+  expect(request).toHaveBeenCalledOnce();
+  expect(screen.getByText('1,689원/L')).toBeTruthy();
+  expect(screen.getByText('마커 상표')).toBeTruthy();
 });

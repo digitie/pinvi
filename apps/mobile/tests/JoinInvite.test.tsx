@@ -34,6 +34,21 @@ const trips = vi.hoisted(() => ({
   listPage: vi.fn(),
   leaveTrip: vi.fn(),
 }));
+vi.mock('lucide-react-native', () =>
+  Object.fromEntries(
+    [
+      'Plus',
+      'Search',
+      'X',
+      'Trash2',
+      'RefreshCw',
+      'Map',
+      'CalendarDays',
+      'ChevronRight',
+      'MapPin',
+    ].map((name) => [name, () => <span data-icon={name} />]),
+  ),
+);
 vi.mock('../lib/api', () => ({ api: { trips } }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({

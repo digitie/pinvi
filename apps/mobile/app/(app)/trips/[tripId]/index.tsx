@@ -1,5 +1,8 @@
+import { Download, PencilLine } from 'lucide-react-native';
+import { TripToolButton, TripToolCell } from '../../../../components/TripToolButton';
 import { TripAttachments } from '../../../../components/TripAttachments';
 import { TripDayWeatherSummary } from '../../../../components/TripDayWeatherSummary';
+import { TripActions } from '../../../../components/TripActions';
 import { TripOutput } from '../../../../components/TripOutput';
 import { DayOptimize } from '../../../../components/DayOptimize';
 import type { TripView } from '@pinvi/schemas';
@@ -24,7 +27,6 @@ import { useVWorldToken } from '../../../../lib/vworldToken';
 import {
   Badge,
   Body,
-  Button,
   Card,
   ErrorView,
   Heading,
@@ -129,7 +131,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const transport = useTripTransport({ active: true, points });
 
   const linking = useTripMapLinking(points);
-  const { user, status } = useAuth();
+  const { user } = useAuth();
   // 읽기 전용 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
   const sheet = findSheetPlace(days, sheetPoiId);
@@ -174,18 +176,12 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         keyboardShouldPersistTaps="handled"
       >
         <View ref={linking.contentRef} className="gap-5 px-6 py-4">
-          <TripSummary view={view} access={access} />
-          <TripOutput view={view} />
-          <TripAttachments tripId={tripId} title="여행 파일" readOnly={!editable} />
-          {status === 'authenticated' && user && (owner || mine) && (
-            <TripLive
-              key={'live:' + user.user_id}
-              tripId={tripId}
-              day={chosen?.day_index ?? null}
-              userId={user.user_id}
-              members={view.companions}
-            />
-          )}
+          <TripHeader
+            tripId={tripId}
+            view={view}
+            access={access}
+            dayIndex={chosen?.day_index ?? null}
+          />
           {days.length === 0 ? (
             <Muted>아직 일정이 없습니다.</Muted>
           ) : (
@@ -272,10 +268,44 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   );
 }
 
+function TripHeader({
+  tripId,
+  view,
+  access,
+  dayIndex,
+}: {
+  tripId: string;
+  view: TripView;
+  access: ReturnType<typeof tripAccess>;
+  dayIndex: number | null;
+}) {
+  const { user, status } = useAuth();
+  const memberId =
+    status === 'authenticated' && (access.owner || access.mine) ? user?.user_id : undefined;
+  return (
+    <View className="gap-3">
+      <TripSummary view={view} access={access} />
+      <View testID="trip-detail-tools" className="gap-2">
+        <TripTools view={view} editable={access.editable} />
+        {memberId && <TripActions tripId={tripId} userId={memberId} access={access} />}
+        <TripAttachments tripId={tripId} title="여행 파일" readOnly={!access.editable} />
+      </View>
+      {memberId && (
+        <TripLive
+          key={'live:' + memberId}
+          tripId={tripId}
+          day={dayIndex}
+          userId={memberId}
+          members={view.companions}
+        />
+      )}
+    </View>
+  );
+}
+
 function TripSummary({ view, access }: { view: TripView; access: ReturnType<typeof tripAccess> }) {
-  const router = useRouter();
   const { trip, broken_feature_count } = view;
-  const { owner, mine, editable } = access;
+  const { owner, mine } = access;
   return (
     <View className="gap-2">
       <Heading>{trip.title}</Heading>
@@ -292,13 +322,32 @@ function TripSummary({ view, access }: { view: TripView; access: ReturnType<type
           <Badge label={`정보 사용 불가 ${broken_feature_count}`} />
         ) : null}
       </View>
+    </View>
+  );
+}
+
+function TripTools({ view, editable }: { view: TripView; editable: boolean }) {
+  const router = useRouter();
+  return (
+    <View className="flex-row flex-wrap gap-2">
       {editable ? (
-        <Button
-          label="편집"
-          variant="secondary"
-          onPress={() => router.push(`/trips/${trip.trip_id}/edit`)}
-        />
+        <TripToolCell>
+          <TripToolButton
+            primary
+            icon={PencilLine}
+            label="편집"
+            onPress={() => router.push(`/trips/${view.trip.trip_id}/edit`)}
+          />
+        </TripToolCell>
       ) : null}
+      <TripOutput
+        view={view}
+        renderTrigger={(open) => (
+          <TripToolCell>
+            <TripToolButton icon={Download} label="여행 내보내기" onPress={open} />
+          </TripToolCell>
+        )}
+      />
     </View>
   );
 }

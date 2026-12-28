@@ -217,7 +217,7 @@
     - 새 여행 D+21~22 지역 '서울' → 1일차 경복궁·국립중앙박물관, 2일차 남산공원·서울역 검색·추가(장소 배지 우선)
   expected:
     - 일자별 행 수·추가 순서 일치, 탭 배지 'N곳'
-    - 헤더 '2일 · 4개 장소', 지도 마커 4개, 지도 칩 '장소 4곳'
+    - 헤더 '2일 · 4개 장소', 지도 핀 4개, 마커 범례 4개
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -233,7 +233,7 @@
   steps:
     - 1일차 부산역·해운대해수욕장, 2일차 감천문화마을, '해운대 호텔'(카카오/네이버 행)
   expected:
-    - 4개 장소 적재, 헤더/마커/칩 일치
+    - 4개 장소 적재, 헤더·지도 핀·마커 범례의 장소 수 일치
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -250,7 +250,7 @@
   steps:
     - 1일차 경포해변, '안목해변 카페'(외부), 2일차 정동진, '강릉 횟집'(외부)
   expected:
-    - 4개 장소 적재, 헤더/마커/칩 일치
+    - 4개 장소 적재, 헤더·지도 핀·마커 범례의 장소 수 일치
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -267,7 +267,7 @@
   steps:
     - 1일차 성산일출봉, 2일차 한라산, 3일차 협재해수욕장
   expected:
-    - 3개 장소, 헤더 '3일 · 3개 장소', 마커 3개
+    - 3개 장소, 헤더 '3일 · 3개 장소', 지도 핀 3개, 마커 범례 3개
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -284,7 +284,7 @@
   steps:
     - 1일차 설악산국립공원·신흥사, 2일차 울산바위, '속초 펜션'(외부)
   expected:
-    - 4개 장소, 헤더/마커/칩 일치
+    - 4개 장소, 헤더·지도 핀·마커 범례의 장소 수 일치
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -300,7 +300,7 @@
   steps:
     - 1일차 화엄사·지리산국립공원, 2일차 지리산 천왕봉
   expected:
-    - 3개 장소, 헤더/마커/칩 일치
+    - 3개 장소, 헤더·지도 핀·마커 범례의 장소 수 일치
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -317,7 +317,7 @@
   steps:
     - 1일차 불국사·석굴암, 2일차 첨성대·국립경주박물관
   expected:
-    - 4개 장소, 헤더/마커/칩 일치
+    - 4개 장소, 헤더·지도 핀·마커 범례의 장소 수 일치
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -334,7 +334,7 @@
   steps:
     - 1일차 안동하회마을·병산서원, 2일차 도산서원
   expected:
-    - 3개 장소, 헤더/마커/칩 일치
+    - 3개 장소, 헤더·지도 핀·마커 범례의 장소 수 일치
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -350,7 +350,7 @@
   steps:
     - 1일차 독도박물관, 2일차 나리분지, 3일차 저동항
   expected:
-    - 3개 장소, 헤더 '3일 · 3개 장소'
+    - 3개 장소, 헤더 '3일 · 3개 장소', 지도 핀 3개, 마커 범례 3개
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -398,7 +398,7 @@
   notes: ADR-055 F2 — 409 DAY_HAS_POIS → force 재요청.
 
 - id: TRIP-023
-  title: 일자 숨기기/표시 — 지도 통계와 마커가 보이는 일자만 반영, 마지막 일자는 숨길 수 없음
+  title: 일자 숨기기/표시 — 표시한 일자의 핀만 지도에 반영, 마지막 일자는 숨길 수 없음
   priority: P2
   tags: [desktop, mutating, search]
   preconditions:
@@ -408,8 +408,9 @@
   steps:
     - 1박2일, 1일차 안동하회마을·2일차 도산서원 → '2일차 지도 표시' 체크 해제 → 다시 체크
   expected:
-    - 해제: 칩 '1일 표시'·'장소 1곳', 마커 1개(data-day-index=1), '2일차 지도 표시' 체크 해제(목록의 '· 숨김' 글자는 없어짐), '1일차 지도 표시' 체크박스 비활성
-    - 재체크: '2일 표시', 마커 2개
+    - 최초 지도 핀 2개와 마커 범례 2개
+    - 해제: 지도 핀 1개, 마커 범례 1개(data-day-index=1), '2일차 지도 표시' 체크 해제(목록의 '· 숨김' 글자는 없어짐), '1일차 지도 표시' 체크박스 비활성
+    - 재체크: 지도 핀 2개, 1일차와 2일차 마커 범례 각 1개
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -852,7 +853,7 @@
     - 날짜 없는 여행 → 상세(시트가 열리고 펼친 채 시작) → 목록 끝 '1일차 추가'(trip-add-day) → 성산일출봉 추가 → 헤더 '지도' → 지도 확인 → 다시 열기 → 삭제
   expected:
     - 시트 보임 + 'trip-panel-expand' 이름 '패널 줄이기', trip-add-day 1개(레이아웃 공통)
-    - 헤더 둘째 줄 '날짜 미정 · 1곳' → '날짜 미정 · 0곳'(일수 없음), 마커 1개
+    - 헤더 둘째 줄 '날짜 미정 · 1곳' → '날짜 미정 · 0곳'(일수 없음), 삭제 전 지도 핀 1개와 마커 범례 1개
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted

@@ -8,11 +8,10 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
 import {
-  buildMapLinks,
   EXPLORE_CATEGORIES,
   INDIVIDUAL_MARKER_ZOOM,
   exploreCategoryCodes,
@@ -21,10 +20,10 @@ import {
 import type { FeatureSummary } from '@pinvi/schemas';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { apiClient } from '../lib/api';
-import { MAP_APP_NAME } from '../lib/mapApps';
+import { MapActions, MapDetailSheet } from './MapDetailSheet';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
-import { Body, Button, Card, Muted, Subheading } from './ui';
-import { Forecast, MapLinkButton } from './PlaceExtras';
+import { Body } from './ui';
+import { Forecast } from './PlaceExtras';
 import { PlaceTransport } from './TransportInsights';
 
 import { VisitGuides } from './VisitGuide';
@@ -218,6 +217,7 @@ export function ExploreCard({
   onClose: () => void;
   tripId?: string | null;
 }) {
+  const [forecast, setForecast] = useState(false);
   const info = useFeatureSourceInfo(item.feature_id);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const weather = useQuery({
@@ -229,49 +229,51 @@ export function ExploreCard({
     retry: false,
   });
   return (
-    <Card className="shrink gap-2">
-      <View className="flex-row items-center gap-2">
-        <Subheading className="flex-1">{item.name}</Subheading>
-        <Button label="닫기" variant="secondary" onPress={onClose} />
-      </View>
-      <ScrollView contentContainerStyle={{ gap: 10 }}>
+    <MapDetailSheet
+      title={item.name}
+      category={item.category_label}
+      onClose={onClose}
+      accessory={
+        weather.data ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="날씨 예보"
+            accessibilityState={{ expanded: forecast }}
+            onPress={() => setForecast(!forecast)}
+            className="rounded-sm border border-hairline justify-center px-3"
+            style={{ minHeight: 44 }}
+          >
+            <WeatherBadge compact card={weather.data} />
+          </Pressable>
+        ) : null
+      }
+    >
+      <MapActions
+        title={item.name}
+        coord={item.coord}
+        phone={info.place?.phone}
+        address={info.address}
+      >
         {tripId !== null && item.kind === 'place' && (
           <Suspense fallback={null}>
             <AddMapPlace item={item} tripId={tripId} />
           </Suspense>
         )}
-        {!info.place?.facility_type && item.category_label ? (
-          <Muted>{item.category_label}</Muted>
-        ) : null}
-        {info.address && info.address !== item.name ? <Body>{info.address}</Body> : null}
-        {item.coord ? (
-          <View className="flex-row gap-2">
-            {buildMapLinks({ name: item.name, ...item.coord }, { appName: MAP_APP_NAME }).map(
-              (link) => (
-                <MapLinkButton key={link.provider} link={link} />
-              ),
-            )}
-          </View>
-        ) : null}
-        <PlaceTransport info={info} name={item.name} />
-        {info.hours ? <Body>{info.hours.headline}</Body> : null}
-        {info.introduction ? (
-          <SourceIntroduction
-            introduction={info.introduction}
-            failedImageUrls={failed}
-            onImageError={(url) => setFailed((prev) => new Set(prev).add(url))}
-          />
-        ) : null}
-        {info.wikipedia ? <WikipediaIntroduction wikipedia={info.wikipedia} /> : null}
-        <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
-        {weather.data ? (
-          <>
-            <WeatherBadge card={weather.data} />
-            <Forecast card={weather.data} />
-          </>
-        ) : null}
-      </ScrollView>
-    </Card>
+      </MapActions>
+      {forecast && weather.data ? <Forecast card={weather.data} /> : null}
+      <View className="border-t border-hairline" />
+      <PlaceTransport info={info} name={item.name} />
+      {info.hours ? <Body>{info.hours.headline}</Body> : null}
+      {info.introduction ? (
+        <SourceIntroduction
+          introduction={info.introduction}
+          failedImageUrls={failed}
+          onImageError={(url) => setFailed((prev) => new Set(prev).add(url))}
+        />
+      ) : null}
+      {info.wikipedia ? <WikipediaIntroduction wikipedia={info.wikipedia} /> : null}
+      <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
+    </MapDetailSheet>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { colors } from '@pinvi/design-tokens';
 import Svg, { Path } from 'react-native-svg';
 import { View } from 'react-native';
@@ -22,6 +22,7 @@ import {
 } from '@pinvi/domain';
 import type {
   FuelProductCode,
+  FuelProductGrade,
   FuelSigunguDistribution,
   FuelStationPriceDistributionResponse,
   FuelStationPriceTrendResponse,
@@ -180,14 +181,25 @@ function PriceTrend({ data, code }: { data: FuelStationPriceTrendResponse; code:
   );
 }
 
-export function FuelInsights({ stationId, products }: { stationId: string; products: string[] }) {
+export function FuelInsights({
+  stationId,
+  products,
+  current,
+}: {
+  stationId: string;
+  products: string[];
+  current: (grades?: FuelProductGrade[]) => ReactNode;
+}) {
   const [product, setProduct] = useState<FuelProductCode | null>(null);
   const { distribution, trend, retryDistribution, retryTrend } = useFuelStationInsights(
     apiClient,
     stationId,
     product,
   );
-  if (distribution?.state === 'disabled') return null;
+  const [last, setLast] = useState<FuelStationPriceDistributionResponse | null>(null);
+  if (distribution?.state === 'ok' && distribution.data !== last) setLast(distribution.data);
+  if (distribution?.state === 'disabled') return current();
+
   const available = new Set(products);
   if (trend?.state === 'ok')
     for (const row of trend.data.items)
@@ -206,6 +218,7 @@ export function FuelInsights({ stationId, products }: { stationId: string; produ
           onChange={(value) => setProduct(value as FuelProductCode)}
         />
       ) : null}
+      {current(last?.distribution.station?.product_grades)}
       <TransportResult state={distribution} retry={retryDistribution} label="가격 비교">
         {(data) => <Comparison data={data} />}
       </TransportResult>

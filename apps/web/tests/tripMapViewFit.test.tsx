@@ -65,7 +65,6 @@ vi.mock('@/components/map/MapLayerStatusCard', () => ({
 vi.mock('@/components/map/MapFilterChips', () => ({
   MapFilterChips: () => null,
   MapChipStatusLine: () => null,
-  MapLimitNotice: () => null,
 }));
 vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,

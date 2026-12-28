@@ -7,7 +7,13 @@ import { usePoiWeather } from '../lib/poiWeather';
 import { WeatherIcon } from './WeatherIcon';
 
 /** 아이콘 + 현재 기온 + 오늘 최고/최저(웹 `WeatherBadge` 대응). 보일 값이 없으면 아무것도 그리지 않는다. */
-export function WeatherBadge({ card }: { card: FeatureWeatherCard | null }) {
+export function WeatherBadge({
+  card,
+  compact = false,
+}: {
+  card: FeatureWeatherCard | null;
+  compact?: boolean;
+}) {
   const now = useMinuteNow();
   const current = useMemo(() => (now ? currentWeather(card, now) : null), [card, now]);
   const range = useMemo(() => (now ? todayRange(card, now) : null), [card, now]);
@@ -27,9 +33,9 @@ export function WeatherBadge({ card }: { card: FeatureWeatherCard | null }) {
       testID="weather-badge"
       className="flex-row items-center gap-1 self-start"
     >
-      <WeatherIcon condition={current.condition} night={current.night} size={14} />
+      <WeatherIcon condition={current.condition} night={current.night} size={20} />
       <Text className="text-xs font-semibold text-ink">{formatTemp(current.temp)}</Text>
-      {range ? (
+      {range && !compact ? (
         <Text className="text-xs text-muted">
           {formatTemp(range.max)}/{formatTemp(range.min)}
         </Text>

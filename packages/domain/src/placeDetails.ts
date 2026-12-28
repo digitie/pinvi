@@ -141,3 +141,17 @@ export function placeDetailsRefreshErrorMessage(error: unknown): string {
 
 /** 장소 정보 출처 이름표(원천 → 화면 문구). 데이터 출처 고지 대조 시험(web `dataSourcesCoverage.test.ts`)이 읽는다. */
 export const PLACE_DETAIL_SOURCE_LABELS: Readonly<Record<string, string>> = SOURCE_LABELS;
+
+/** 한 장소에 실패 시 재시도 한 번까지 청구될 수 있다. 접수 결과는 다시 확인을 요구하지 않는다. */
+export function aiBackfillNotice(count: number, submitted: boolean) {
+  if (!count) return { maximum: null, message: '새로 검색할 장소가 없습니다.' };
+  if (submitted)
+    return {
+      maximum: null,
+      message: `${count}곳을 대기열에 추가했습니다. 조사가 끝나는 대로 장소 상세에 표시됩니다.`,
+    };
+  return {
+    maximum: count,
+    message: `미검색 장소 ${count}곳을 확인합니다. 중복 장소를 제외하고 실패 시 1회 재시도를 포함해 최대 ${count * 2}회의 유료 검색이 발생합니다. 지원하지 않는 장소는 제외됩니다.`,
+  };
+}

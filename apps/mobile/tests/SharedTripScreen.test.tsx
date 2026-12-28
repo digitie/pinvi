@@ -36,6 +36,7 @@ vi.mock('../components/VWorldMap', () => ({
 }));
 
 vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ tripId: 'trip-1', token: 'tok-1' }),
 }));
 

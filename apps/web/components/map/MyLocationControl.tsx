@@ -78,7 +78,7 @@ export type MyLocationControlState = ReturnType<typeof useMyLocationControl>;
  */
 export function MyLocationControl({
   state,
-  className = 'absolute bottom-10 right-3 z-10',
+  className = 'absolute bottom-14 left-3 z-10',
   hidden = false,
 }: {
   state: MyLocationControlState;
@@ -96,7 +96,7 @@ export function MyLocationControl({
     <>
       <div
         ref={setRoot}
-        className={`pointer-events-none flex flex-col items-end gap-1 ${className}`}
+        className={`pointer-events-none flex flex-col items-start gap-1 ${className}`}
         style={lift != null ? { bottom: lift } : undefined}
         data-map-overlay=""
         data-lifted={lift != null ? 'true' : 'false'}
@@ -118,6 +118,7 @@ export function MyLocationControl({
           title={MODE_LABEL[mode]}
           aria-pressed={mode === 'follow'}
           aria-busy={mode === 'locating'}
+          data-map-location-control=""
           data-testid="map-my-location"
           data-follow-mode={mode}
           data-follow-ready={state.ready ? 'true' : 'false'}

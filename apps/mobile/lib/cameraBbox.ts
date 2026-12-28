@@ -37,3 +37,17 @@ export function cameraBbox(camera: MapCamera, precision?: number): string | null
   if (precision !== undefined) return toBboxParam(w, s, e, n, precision);
   return [w, s, e, n].map((v) => v.toFixed(3)).join(',');
 }
+
+export function samePoint(a?: [number, number], b?: [number, number]) {
+  return a === b || (a?.[0] === b?.[0] && a?.[1] === b?.[1]);
+}
+
+export function nextViewport(previous: MapCamera | null, next: MapCamera): MapCamera {
+  return previous &&
+    previous.zoom === next.zoom &&
+    samePoint(previous.center, next.center) &&
+    samePoint(previous.bounds?.ne, next.bounds?.ne) &&
+    samePoint(previous.bounds?.sw, next.bounds?.sw)
+    ? previous
+    : next;
+}

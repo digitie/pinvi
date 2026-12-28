@@ -7,6 +7,7 @@
  * also a valid prod path (ADR-054 auto feature-request).
  */
 import { expect, test } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import {
   createTrip,
   deleteTrip,
@@ -202,7 +203,7 @@ for (const sc of STYLES) {
     await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(sc.nights + 1, total));
     await waitForMapIdle(page);
     await expect(mapMarkers(page)).toHaveCount(total);
-    await expect(page.getByTestId('trip-map-stats')).toContainText(`장소 ${total}곳`);
+    await expect(tripPins(page)).toHaveCount(total, { timeout: 15_000 });
     await shot(page, sc.id, 'loaded');
   });
 }

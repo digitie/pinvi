@@ -15,6 +15,16 @@ import type { PoiCreate, PoiMoveRequest, PoiReorderRequest, PoiUpdate } from '@p
 
 /** `docs/api/pois.md` 정본 POI API. */
 export const poiApi = (client: ApiClient) => ({
+  /** maximum을 생략하면 건수만 조회한다. 유료 보강에는 사용자가 확인한 양의 정수만 보낸다. */
+  aiBackfill: (tripId: string, maximum?: number) =>
+    client.request(`/trips/${encodeURIComponent(tripId)}/pois/ai-backfill`, {
+      method: 'POST',
+      body: JSON.stringify(
+        maximum === undefined ? {} : { maximum: z.number().int().positive().parse(maximum) },
+      ),
+      schema: z.object({ count: z.number().int().nonnegative() }),
+    }),
+
   create: (tripId: string, body: PoiCreate) =>
     client.request(`/trips/${tripId}/pois`, {
       method: 'POST',

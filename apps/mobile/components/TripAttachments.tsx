@@ -1,3 +1,5 @@
+import { Paperclip } from 'lucide-react-native';
+import { TripToolButton } from './TripToolButton';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -101,9 +103,10 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
   const busy = action.isPending;
   return (
     <View className="gap-2">
-      <Button
+      <TripToolButton
+        icon={Paperclip}
+        expanded={expanded}
         label={`${title}${count == null ? '' : ' ' + count + '개'} · ${expanded ? '접기' : '펼치기'}`}
-        variant="secondary"
         disabled={busy}
         onPress={() => {
           setConfirm(undefined);

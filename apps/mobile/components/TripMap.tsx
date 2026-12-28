@@ -1,5 +1,6 @@
+import { fuelPinProps } from './mapPinLayout';
 import { ExploreSelection, useExplorePlaces } from './ExplorePlaces';
-import type { MapCamera } from '../lib/cameraBbox';
+import { nextViewport, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
@@ -10,7 +11,7 @@ import {
   isPlannedFeature,
   placeCurrentWeather,
   pointsBounds,
-  transportLayerStatusText,
+  transportMapStatus,
   transportMarkerId,
   type TripMapPoint,
   type WeatherConditionKind,
@@ -21,7 +22,9 @@ import { usePoiWeatherPeekAll } from '../lib/poiWeather';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TransportChips, TransportItemCard } from './TransportLayers';
 import { Button, Muted } from './ui';
-import { VWorldMapView, type VWorldMapHandle } from './VWorldMap';
+import { useIsFocused } from 'expo-router';
+import { MapSurface } from './MapSurface';
+import type { VWorldMapHandle } from './VWorldMap';
 import type { PlatformMarkerItem } from './VWorldMap.types';
 
 /** 여행 장소가 없을 때의 시점 — 전국(웹 여행 지도와 같다). */
@@ -107,6 +110,7 @@ export interface TripMapPanelProps {
  * 접으면 지도를 내리고(unmount) 펼침 막대만 남긴다 — 목록을 넓게 쓸 수 있다.
  */
 export function TripMapPanel(props: TripMapPanelProps) {
+  const focused = useIsFocused();
   const { collapsed, onToggleCollapsed, transport = null, points, width, height } = props;
   const transportVisible = Boolean(transport && (transport.visible || props.tripId));
   const mapRef = useRef<VWorldMapHandle>(null);
@@ -127,7 +131,7 @@ export function TripMapPanel(props: TripMapPanelProps) {
   };
   return (
     <View className="border-b border-hairline bg-canvas" testID="trip-map-panel">
-      {collapsed ? null : (
+      {collapsed || !focused ? null : (
         <TripMapCanvas
           {...props}
           mapRef={mapRef}
@@ -138,7 +142,6 @@ export function TripMapPanel(props: TripMapPanelProps) {
         />
       )}
       {preview ? <SharedPoiPreview point={preview} onClose={() => setPicked(null)} /> : null}
-      {collapsed || !transport ? null : <TripTransportStatus transport={transport} />}
       <TripMapControls
         collapsed={collapsed}
         onFitAll={!collapsed && points.length > 1 ? fitAll : undefined}
@@ -261,7 +264,10 @@ function TripMapCanvas({
   }, [focus, points, mapRef]);
 
   // 장소가 바뀌면(편집 뒤 돌아옴 등) 다시 모두 담는다. 같은 값이면 지도를 건드리지 않는다.
-  const pointsKey = points.map((p) => `${p.poiId}@${p.lon},${p.lat}`).join(';');
+  const pointsKey = useMemo(
+    () => points.map((p) => `${p.poiId}@${p.lon},${p.lat}`).join(';'),
+    [points],
+  );
   const fittedKeyRef = useRef(pointsKey);
   useEffect(() => {
     if (fittedKeyRef.current === pointsKey) return;
@@ -287,6 +293,17 @@ function TripMapCanvas({
     [places.items, savedFeatures],
   );
   const activeFeatureId = places.feature ? 'feature:' + places.feature.feature_id : null;
+  const fuelPins = useMemo(() => {
+    const pins = new Map<string, ReturnType<typeof fuelPinProps>>();
+    for (const result of transport?.results ?? []) {
+      if (result.status !== 'ok' || result.layer !== 'fuel_station') continue;
+      for (const item of result.items) {
+        if (item.layer === 'fuel_station' && item.coord)
+          pins.set(transportMarkerId(item.layer, item.feature_id), fuelPinProps(item));
+      }
+    }
+    return pins;
+  }, [transport?.results]);
   const markers = useMemo<PlatformMarkerItem[]>(
     () => [
       // 주변 장소 이름은 카드에서만 보인다. 묶음 개수와 마커의 접근성 이름은 유지한다.
@@ -305,8 +322,8 @@ function TripMapCanvas({
         }),
       ...(transport?.markers ?? []).map((m) => ({
         ...m,
-        // 교통 항목은 여행 장소보다 작은 원(이름 없음) — 누르면 카드.
-        compact: true,
+        ...fuelPins.get(m.id),
+        compact: !fuelPins.has(m.id),
         zIndex: 1,
         selected:
           selectedTransport != null &&
@@ -336,6 +353,7 @@ function TripMapCanvas({
       activeFeatureId,
       savedMarkers,
       transport?.markers,
+      fuelPins,
       points,
       selectedPoiId,
       selectedTransport,
@@ -356,16 +374,15 @@ function TripMapCanvas({
   return (
     <View style={{ height }} testID="trip-map">
       {tokenQuery.isSuccess ? (
-        <VWorldMapView
-          ref={mapRef}
+        <MapSurface
+          mapRef={mapRef}
           apiKey={tokenQuery.data.api_key}
-          mapType="base"
           initialCenter={initial.center}
           initialZoom={initial.zoom}
           markers={markers}
           onCameraChanged={(camera) => {
             lastZoomRef.current = camera.zoom;
-            if (tripId) setViewport(camera);
+            if (tripId) setViewport((previous) => nextViewport(previous, camera));
           }}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
@@ -378,7 +395,6 @@ function TripMapCanvas({
             }
             setSelectedTransportId(transport?.itemForMarker(id) ? id : null);
           }}
-          style={{ flex: 1 }}
         />
       ) : (
         <View className="flex-1 items-center justify-center">
@@ -397,12 +413,11 @@ function TripMapCanvas({
   );
 }
 
-/** 켠 레이어의 상태 줄 — "주유소 · 12곳 · 여행 장소 10km 이내 · 5분 전 갱신"(웹 레이어 패널과 같은 문구). */
 export function TripTransportStatus({ transport }: { transport: TripTransportState }) {
   if (!transport.visible) return null;
   const lines = TRANSPORT_LAYER_META.filter((meta) => transport.enabled.has(meta.layer)).flatMap(
     (meta) => {
-      const text = transportLayerStatusText({
+      const status = transportMapStatus({
         meta,
         layerStatus: transport.status?.layers.find((s) => s.layer === meta.layer),
         result: transport.results.find((r) => r.layer === meta.layer),
@@ -413,14 +428,25 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
         receivedAt: transport.receivedAt,
         nowMs: transport.nowMs,
       });
-      return text ? [{ layer: meta.layer, text: `${meta.label} · ${text}` }] : [];
+      return status ? [{ ...meta, ...status }] : [];
     },
   );
   if (lines.length === 0) return null;
   return (
-    <View testID="trip-transport-status" className="px-4 pt-1.5">
+    <View testID="trip-transport-status" className="pt-1.5" style={{ pointerEvents: 'none' }}>
       {lines.map((line) => (
-        <Muted key={line.layer}>{line.text}</Muted>
+        <Text
+          key={line.layer}
+          className="text-xs font-semibold"
+          style={{
+            color: '#111827',
+            textShadowColor: '#fff',
+            textShadowRadius: 3,
+            textShadowOffset: { width: 0, height: 0 },
+          }}
+        >
+          {line.compact ? line.text : line.label + ' · ' + line.text}
+        </Text>
       ))}
     </View>
   );
@@ -476,8 +502,9 @@ function TripOverlays({
   return (
     <>
       {transport && (transport.visible || tripId) ? (
-        <View className="absolute left-3 right-3 top-3">
+        <View className="absolute left-3 right-3 top-3" style={{ pointerEvents: 'box-none' }}>
           <TransportChips state={transport} places={tripId ? places : undefined} />
+          <TripTransportStatus transport={transport} />
         </View>
       ) : null}
 

@@ -130,23 +130,25 @@ test.describe('CORE mobile', () => {
       annotate(testInfo, 'scope', '밀어서 여닫기는 로컬 e2e(trip-list-sheet)가 확인한다 — 여기서는 단추 경로만');
     });
 
-    test('CORE-021 통계 칩이 남쪽 핀을 가리지 않는다(#623)', async ({ page }) => {
-      // #623의 조건부 하단 여백 회귀. 실제 SVG 핀을 통계 칩이 가리지 않아야 한다.
+    test('CORE-021 내 위치 버튼이 남쪽 핀을 가리지 않는다(#623)', async ({ page }) => {
+      // #623의 조건부 하단 여백 회귀. 실제 여행 핀을 내 위치 버튼이 가리지 않아야 한다.
       await page.goto(`/trips/${tripId}`);
       await waitForMapCanvas(page);
       await revealTripMap(page); // the sheet starts expanded over the map (2026-12-12)
       const pins = tripPins(page);
       await expect(pins).toHaveCount(2, { timeout: 15_000 });
       await page.waitForTimeout(1500);
-      const stats = (await page.getByTestId('trip-map-stats').boundingBox()) as Box;
+      const location = page.getByTestId('map-my-location');
+      await expect(location).toBeVisible();
+      const locationBox = (await location.boundingBox()) as Box;
       const n = await pins.count();
       let southern: Box | null = null;
       for (let i = 0; i < n; i++) {
         const b = (await pins.nth(i).boundingBox()) as Box;
         if (!southern || b.y > southern.y) southern = b;
       }
-      await shot(page, 'CORE-021', 'stats-vs-pin');
-      expect(intersects(southern!, stats, 4), 'southern pin overlaps stats chips (#623)').toBe(false);
+      await shot(page, 'CORE-021', 'location-vs-pin');
+      expect(intersects(southern!, locationBox, 4), 'southern pin overlaps location button (#623)').toBe(false);
     });
 
     test('CORE-022 오버레이 키보드 Tab 순서 — 검색창이 캔버스·마커보다 먼저', async ({ page }) => {

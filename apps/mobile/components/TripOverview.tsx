@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { queryKeys } from '@pinvi/api-client';
 import { useQueries } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { View, useWindowDimensions } from 'react-native';
 import type { TripResponse } from '@pinvi/schemas';
 import { dashboardPoints, type TripDashboardMapPoint } from '@pinvi/domain';
@@ -13,18 +13,11 @@ import { Button, Loading, Muted } from './ui';
 
 type Props = { trips: TripResponse[]; userId: string };
 export function TripOverview(props: Props) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button
-        label={open ? '여행 지도 접기' : '지도에서 여행 보기'}
-        variant="secondary"
-        onPress={() => setOpen(!open)}
-      />
-      {open && <OverviewData key={props.userId} {...props} />}
-    </>
-  );
+  const focused = useIsFocused();
+  // 스택에 남은 목록 화면이 네이티브 지도와 상세 조회를 계속 유지하지 않게 한다.
+  return focused ? <OverviewData key={props.userId} {...props} /> : null;
 }
+
 function OverviewData({ trips }: Props) {
   const queries = useQueries({
     queries: trips.map((trip) => ({
@@ -60,17 +53,18 @@ function OverviewMap({ points }: { points: TripDashboardMapPoint[] }) {
   const point = points.find((p) => p.poiId === selected);
   const target = fitCameraToPoints(
     points,
-    { width: Math.max(160, width - 40), height: 288 },
+    { width: Math.max(160, width - 48), height: 288 },
     { left: 32, right: 32, top: 32, bottom: 32 },
     { maxZoom: 15 },
   );
   if (token.isPending) return <Loading />;
-  if (!token.data?.api_key || !target)
+  if (token.isError || !token.data?.api_key || !target)
     return <Button label="지도 다시 시도" onPress={() => void token.refetch()} />;
   return (
     <>
       <View className="h-72 overflow-hidden rounded-md">
         <VWorldMapView
+          style={{ flex: 1 }}
           apiKey={token.data.api_key}
           initialCenter={target.center}
           initialZoom={target.zoom}

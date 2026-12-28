@@ -1,0 +1,62 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { PanResponder, Text } from 'react-native';
+import { afterEach, expect, it, vi } from 'vitest';
+import { PlaceSheetFrame } from '../components/PlaceSheetFrame';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function setup(summaryRatio?: number) {
+  const create = vi.spyOn(PanResponder, 'create');
+  const onExpand = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <PlaceSheetFrame
+      reducedMotion
+      summaryRatio={summaryRatio}
+      name="경포대"
+      header={<Text>경포대</Text>}
+      expanded={false}
+      onExpand={onExpand}
+      onClose={onClose}
+    >
+      <Text>내용</Text>
+    </PlaceSheetFrame>,
+  );
+  const pan = create.mock.calls[0]![0];
+  const release = (dy: number, vy = 0) =>
+    pan.onPanResponderRelease?.(
+      {} as never,
+      { dy, vy } as Parameters<NonNullable<typeof pan.onPanResponderRelease>>[1],
+    );
+  return { onExpand, onClose, release };
+}
+
+it('손잡이로 확장하고 배경으로 닫는다', () => {
+  const { onExpand, onClose } = setup();
+  fireEvent.click(screen.getByRole('button', { name: '장소 정보 펼치기' }));
+  expect(onExpand).toHaveBeenCalledWith(true);
+  fireEvent.click(screen.getByRole('button', { name: '장소 정보 닫기' }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('짧은 움직임을 무시하고 위로 끌면 확장, 아래로 쓸면 닫는다', () => {
+  const { onExpand, onClose, release } = setup(0.65);
+  release(5);
+  expect(onExpand).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  release(-80);
+  expect(onExpand).toHaveBeenCalledWith(true);
+  release(25, 1);
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [undefined, 456],
+  [0.65, 549],
+  [1, 780],
+] as const)('요약 비율 %s를 적용하되 확장 높이를 넘지 않는다', (ratio, expected) => {
+  setup(ratio);
+  expect(screen.getByTestId('place-sheet').parentElement?.style.height).toBe(expected + 'px');
+});

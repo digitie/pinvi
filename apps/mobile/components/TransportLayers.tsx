@@ -1,3 +1,6 @@
+import { useMinuteNow } from '@pinvi/hooks';
+import { usePalette } from '../lib/theme';
+import { fuelPinProps } from './mapPinLayout';
 import { TransportCard } from './TransportCard';
 import { PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
@@ -83,8 +86,9 @@ export function useMobileTransport(camera: MapCamera | null) {
               {
                 id: transportMarkerId(item.layer, item.feature_id),
                 coordinate: [item.coord.lon, item.coord.lat] as [number, number],
-                color: paletteHex(item.marker_color),
-                ariaLabel: transportItemTitle(item),
+                ...(item.layer === 'fuel_station'
+                  ? fuelPinProps(item)
+                  : { color: paletteHex(item.marker_color), ariaLabel: transportItemTitle(item) }),
               },
             ]
           : [],
@@ -218,14 +222,27 @@ export function TransportItemCard({
   const subtitle = subtitleOf(item);
   return (
     <TransportCard
+      fuel={item.layer === 'fuel_station'}
+      address={item.layer === 'fuel_station' ? subtitle : null}
       title={transportItemTitle(item)}
       category={item.layer === 'airport' ? '공항' : transportLayerLabel(item.layer)}
       coord={item.coord}
       onClose={onClose}
     >
-      {subtitle && subtitle !== transportItemTitle(item) ? <Body>{subtitle}</Body> : null}
+      {item.layer !== 'fuel_station' && subtitle && subtitle !== transportItemTitle(item) ? (
+        <Body>{subtitle}</Body>
+      ) : null}
       {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
-      <FuelInfo item={item} nowMs={openedAt} />
+      {item.layer === 'fuel_station' ? (
+        <TransportMenus
+          key={item.feature_id}
+          layer={item.layer}
+          featureId={item.feature_id}
+          marker={item}
+        />
+      ) : (
+        <FuelInfo item={item} nowMs={openedAt} />
+      )}
       {freshness && state.receivedAt ? (
         <Muted>
           {transportFreshnessLabel(
@@ -234,9 +251,10 @@ export function TransportItemCard({
           {freshness.stale ? ' · 오래된 정보' : ''}
         </Muted>
       ) : null}
-      {item.layer === 'fuel_station' || item.layer === 'rest_area' ? (
+      {item.layer === 'rest_area' ? (
         <TransportMenus layer={item.layer} featureId={item.feature_id} />
       ) : null}
+      {item.layer === 'fuel_station' && subtitle ? <Body>{subtitle}</Body> : null}
     </TransportCard>
   );
 }
@@ -295,5 +313,31 @@ function ShelterChip({
     >
       <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>졸음쉼터</Text>
     </ChipButton>
+  );
+}
+
+export function FuelFreshness({ state }: { state: MobileTransportState }) {
+  const now = useMinuteNow();
+  const { dark } = usePalette();
+  const result = state.results.find((r) => r.layer === 'fuel_station' && r.status === 'ok');
+  if (!result?.freshness || !state.receivedAt || !now) return null;
+  const age = transportFreshnessAgeSeconds(result.freshness, state.receivedAt, now);
+  return (
+    <Text
+      pointerEvents="none"
+      style={{
+        alignSelf: 'flex-start',
+        fontSize: 13,
+        fontWeight: '600',
+        marginLeft: 8,
+        color: dark ? 'white' : '#18181b',
+        textShadowColor: dark ? 'black' : 'white',
+        textShadowRadius: 3,
+        textShadowOffset: { width: 0, height: 0 },
+      }}
+    >
+      {transportFreshnessLabel(age)}
+      {result.freshness.stale ? ' · 오래된 정보' : ''}
+    </Text>
   );
 }

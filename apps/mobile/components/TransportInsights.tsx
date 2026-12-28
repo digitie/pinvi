@@ -118,7 +118,12 @@ export function PlaceTransport({
       ) : null}
       {ferry ? <FerryInsights key={ferry} portKey={ferry} /> : null}
       {menuRef ? (
-        <TransportMenus showFuel layer={menuRef.kind} featureId={menuRef.state_feature_id} />
+        <TransportMenus
+          key={menuRef.state_feature_id}
+          showFuel
+          layer={menuRef.kind}
+          featureId={menuRef.state_feature_id}
+        />
       ) : null}
     </>
   );

@@ -74,3 +74,34 @@ describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
     expect(compact?.getAttribute('data-anchor')).toBe('default');
   });
 });
+
+it('가격표 너비와 무관하게 상표 중심을 좌표에 두고 가격을 눌러도 주유소를 선택한다', () => {
+  const onFeaturePress = vi.fn();
+  const marker = {
+    id: 'transport:fuel_station:gas',
+    coordinate: [127, 37] as [number, number],
+    color: '#007aff',
+    ariaLabel: '주유소 가족 SK에너지 휘발유 1,797원 상세 보기',
+    fuel: {
+      brand: { code: 'SKE', name: 'SK에너지', logo: 'sk.gif' },
+      priceLines: ['휘 1,797', '경 1,797', '고 2,297'],
+    },
+  };
+  render(
+    <VWorldMapView
+      apiKey="k"
+      initialCenter={[127, 37]}
+      initialZoom={13}
+      markers={[marker]}
+      onFeaturePress={onFeaturePress}
+    />,
+  );
+  const button = screen.getByRole('button', { name: marker.ariaLabel });
+  expect(button.dataset.anchor).toBe('left');
+  expect(button.dataset.offset).toBe('-33,0');
+  expect(screen.getByTestId('fuel-brand-icon')).toBeTruthy();
+  const prices = screen.getByTestId('fuel-station-marker-price');
+  expect(prices.textContent).toBe('휘 1,797\n경 1,797\n고 2,297');
+  fireEvent.click(prices);
+  expect(onFeaturePress).toHaveBeenCalledWith(marker);
+});

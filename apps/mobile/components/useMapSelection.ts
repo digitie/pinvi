@@ -52,6 +52,6 @@ export function useMapSelection(
     press,
     closeSearch: () => setSearching(false),
     closeTransport: () => setSelectedTransportId(null),
-    showLocation: !searching && !shelters.detail,
+    showLocation: !searching && !shelters.detail && !places.feature && !selectedTransport,
   };
 }

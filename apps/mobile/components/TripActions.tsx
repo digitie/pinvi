@@ -1,0 +1,125 @@
+import { Copy, Sparkles } from 'lucide-react-native';
+import { TripToolButton, TripToolCell } from './TripToolButton';
+import { useRef, useState } from 'react';
+import { Modal, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@pinvi/api-client';
+import { aiBackfillNotice, friendlyErrorText } from '@pinvi/domain';
+import { api } from '../lib/api';
+import type { tripAccess } from '../lib/invites';
+import { Body, Button, Card, ErrorBanner, Subheading } from './ui';
+
+type Props = { tripId: string; userId: string; access: ReturnType<typeof tripAccess> };
+
+export function TripActions({ tripId, userId, access }: Props) {
+  if (!access.owner && !access.mine) return null;
+  // 여행이나 계정이 바뀌면 이전 조회 건수와 유료 확인 창을 함께 버린다.
+  return (
+    <View key={tripId + ':' + userId} className="flex-row flex-wrap gap-2">
+      <CopyTrip tripId={tripId} userId={userId} />
+      {access.owner && <BackfillPlaces tripId={tripId} />}
+    </View>
+  );
+}
+
+function CopyTrip({ tripId, userId }: Pick<Props, 'tripId' | 'userId'>) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const busy = useRef(false);
+  const copy = useMutation({
+    retry: false,
+    networkMode: 'always',
+    mutationFn: () => api.trips.copy(tripId),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.trips.list({}) });
+      void client.invalidateQueries({ queryKey: ['personal-home', userId] });
+      void client.invalidateQueries({ queryKey: ['telegram', userId, 'ownedTrips'] });
+    },
+    onSettled: () => {
+      busy.current = false;
+    },
+  });
+  function submit() {
+    if (busy.current) return;
+    busy.current = true;
+    copy.mutate(undefined, {
+      onSuccess: ({ trip }) => router.push('/trips/' + trip.trip_id),
+    });
+  }
+  return (
+    <TripToolCell>
+      <TripToolButton icon={Copy} label="여행 복사" loading={copy.isPending} onPress={submit} />
+      {copy.isError && <ErrorBanner message={friendlyErrorText(copy.error)} />}
+    </TripToolCell>
+  );
+}
+
+function BackfillPlaces({ tripId }: { tripId: string }) {
+  const busy = useRef(false);
+  const [notice, setNotice] = useState<ReturnType<typeof aiBackfillNotice> | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dismiss = () => setNotice(null);
+
+  // 접수는 자동 재시도하지 않는다. 실패하거나 대상 수가 바뀌면 다시 조회해 확인받는다.
+  async function request(maximum?: number) {
+    if (busy.current) return;
+    busy.current = true;
+    setChecking(true);
+    setError(null);
+    dismiss();
+    try {
+      const result = await api.pois.aiBackfill(tripId, maximum);
+      setNotice(aiBackfillNotice(result.count, maximum !== undefined));
+    } catch (err) {
+      setError(friendlyErrorText(err));
+    } finally {
+      busy.current = false;
+      setChecking(false);
+    }
+  }
+  return (
+    <TripToolCell>
+      <TripToolButton
+        icon={Sparkles}
+        label="장소 AI 일괄 보강"
+        loading={checking}
+        onPress={() => request()}
+      />
+      <ErrorBanner message={error} />
+      {notice && (
+        <Modal transparent onRequestClose={dismiss}>
+          <View className="flex-1 justify-center bg-scrim-sheet px-5">
+            <Card className="gap-4">
+              <Subheading>장소 AI 일괄 보강</Subheading>
+              <Body>{notice.message}</Body>
+              {notice.maximum === null ? (
+                <Button label="확인" onPress={dismiss} />
+              ) : (
+                <PaidConfirmation maximum={notice.maximum} cancel={dismiss} start={request} />
+              )}
+            </Card>
+          </View>
+        </Modal>
+      )}
+    </TripToolCell>
+  );
+}
+
+function PaidConfirmation({
+  maximum,
+  cancel,
+  start,
+}: {
+  maximum: number;
+  cancel: () => void;
+  start: (maximum: number) => void;
+}) {
+  return (
+    <View className="flex-row gap-2">
+      <Button label="취소" className="flex-1" variant="secondary" onPress={cancel} />
+      <Button label="보강 시작" className="flex-1" onPress={() => start(maximum)} />
+    </View>
+  );
+}

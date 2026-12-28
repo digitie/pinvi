@@ -50,14 +50,20 @@ vi.mock('../components/VWorldMap', () => ({
 // 기기에서 읽는 모션 감소 설정을 활성화한 상태로 장소 시트를 연다.
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 
+const pushTripRoute = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ userId: 'user-owner' as string | null }));
 vi.mock('../lib/auth', () => ({
-  useAuth: () => ({ user: auth.userId ? { user_id: auth.userId } : null }),
+  useAuth: () => ({
+    status: auth.userId ? 'authenticated' : 'unauthenticated',
+    user: auth.userId ? { user_id: auth.userId } : null,
+  }),
 }));
 
+vi.mock('../components/TripLive', () => ({ TripLive: () => null }));
 vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ tripId: 'trip-1' }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushTripRoute }),
 }));
 
 const emptyWeather = (path: string): unknown => ({
@@ -171,7 +177,7 @@ vi.mock('../lib/api', () => ({
       ) {
         const layer = path.includes('/rest-areas/') ? 'rest_area' : 'fuel_station';
         return {
-          item: { layer, feature_id: path.split('/').pop() },
+          item: { layer, feature_id: path.split('/').pop(), ...(layer === 'fuel_station' ? { prices: [] } : {}) },
           food: path.endsWith('/fuel-1') ? unmatchedFood : mixedFood,
         };
       }
@@ -222,6 +228,13 @@ vi.mock('../lib/api', () => ({
               layer: 'fuel_station',
               status: 'ok',
               truncated: false,
+              freshness: {
+                source_collected_at: '2026-10-23T09:00:00+09:00',
+                loaded_at: '2026-10-23T09:05:00+09:00',
+                age_seconds: 7200,
+                max_age_seconds: 172800,
+                stale: false,
+              },
               items: [
                 {
                   layer: 'fuel_station',
@@ -391,8 +404,45 @@ beforeEach(() => {
   server.snapshotMinute = undefined;
   server.closedFeature = null;
   server.unconfirmedFeature = null;
+  pushTripRoute.mockClear();
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
+});
+
+it.each([
+  ['user-owner', true, true],
+  ['user-viewer', true, false],
+  ['outside', false, false],
+  [null, false, false],
+] as const)('여행 상세에서 %s의 복사·보강 권한을 구분한다', async (user, copy, batch) => {
+  auth.userId = user;
+  renderScreen();
+  await screen.findByText('여행 내보내기');
+  expect(!!screen.queryByText('여행 복사')).toBe(copy);
+  expect(!!screen.queryByText('장소 AI 일괄 보강')).toBe(batch);
+});
+
+it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보내기를 독립적으로 실행한다', async () => {
+  renderScreen();
+  const tools = within(await screen.findByTestId('trip-detail-tools', {}, { timeout: 5000 }));
+  for (const [name, icon] of [
+    ['편집', 'PencilLine'],
+    ['여행 내보내기', 'Download'],
+    ['여행 복사', 'Copy'],
+    ['장소 AI 일괄 보강', 'Sparkles'],
+    ['여행 파일 · 펼치기', 'Paperclip'],
+  ] as const) {
+    const button = tools.getByRole('button', { name });
+    expect(button.querySelector('[data-lucide]')?.getAttribute('data-lucide')).toBe(icon);
+    expect(button.style.minHeight).toBe('44px');
+  }
+  fireEvent.click(tools.getByText('여행 내보내기'));
+  expect(tools.getByText('인쇄 · PDF 저장')).toBeTruthy();
+  expect(tools.getByText('여행 복사')).toBeTruthy();
+  expect(pushTripRoute).not.toHaveBeenCalled();
+  fireEvent.click(tools.getByText('내보내기 닫기'));
+  fireEvent.click(tools.getByText('편집'));
+  expect(pushTripRoute).toHaveBeenCalledExactlyOnceWith('/trips/trip-1/edit');
 });
 
 describe('모바일 여행 상세 지도', () => {
@@ -564,7 +614,7 @@ describe('모바일 여행 상세 지도', () => {
     expect(options.paddingPx.bottom).toBeGreaterThan(0);
   });
 
-  it('교통 칩(반경 모드)을 켜면 여행 장소 좌표로 조회하고 마커·반경 상태 줄을 보인다', async () => {
+  it('교통 칩(반경 모드)을 켜면 여행 장소 좌표로 조회하고 마커와 갱신 시각만 보인다', async () => {
     renderScreen();
     const chip = await screen.findByRole('button', { name: '주유소' });
     expect(screen.getByRole('button', { name: '교통 돌발' })).toBeTruthy();
@@ -577,21 +627,21 @@ describe('모바일 여행 상세 지도', () => {
     expect(query.get('layers')).toBe('fuel_station');
 
     const status = await screen.findByTestId('trip-transport-status');
-    await waitFor(() =>
-      expect(within(status).getByText(/주유소 · 1곳 · 여행 장소 10km 이내/)).toBeTruthy(),
-    );
+    await waitFor(() => expect(status.textContent).toBe('2시간 전 갱신'));
     await waitFor(() =>
       expect(markers().map((m) => m.id)).toContain('transport:fuel_station:fuel-1'),
     );
 
     expect(server.paths).not.toContain('/transport/fuel-stations/fuel-1');
     // 교통 마커를 누르면 카드가 열린다(여행 장소 선택은 바뀌지 않는다).
-    fireEvent.click(screen.getByRole('button', { name: 'marker 강릉 주유소' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'marker 주유소 강릉 주유소 상세 보기' }),
+    );
     expect(await screen.findByText('강릉시 어딘가')).toBeTruthy();
     expect(await screen.findByText('AI 추천 · 공식 메뉴 미확인')).toBeTruthy();
     expect(screen.getByText('감자옹심이')).toBeTruthy();
     expect(screen.queryByText('AI 추천 메뉴')).toBeNull();
-    expect(screen.getByText(restAreaFood.rest_area_name)).toBeTruthy();
+    expect(screen.getByText(restAreaFood.rest_area_name + ' 먹거리')).toBeTruthy();
     expect(server.paths).toContain('/transport/fuel-stations/fuel-1');
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByText('강릉시 어딘가')).toBeNull());
@@ -716,9 +766,10 @@ describe('모바일 여행 상세 지도', () => {
       const sheet = within(await screen.findByTestId('place-sheet'));
       expect(await sheet.findByText('AI 추천 메뉴')).toBeTruthy();
       expect(server.paths).toContain(`/transport/${path}/state-7`);
-      expect(sheet.getByText('황태해장국')).toBeTruthy();
-      expect(sheet.getByText('들깨칼국수')).toBeTruthy();
-      expect(Boolean(sheet.queryByText(restAreaFood.rest_area_name))).toBe(
+      const recommendations = within(sheet.getByTestId('menu-recommendations'));
+      expect(recommendations.getByText('황태해장국')).toBeTruthy();
+      expect(recommendations.getByText('들깨칼국수')).toBeTruthy();
+      expect(Boolean(sheet.queryByText(restAreaFood.rest_area_name + ' 먹거리'))).toBe(
         layer === 'fuel_station',
       );
     },

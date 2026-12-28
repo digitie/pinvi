@@ -32,7 +32,7 @@ export function MapLayerStatusCard({
   return (
     <section
       aria-label="교통 레이어 상태"
-      className={`pointer-events-auto mt-2 max-h-[50dvh] overflow-y-auto rounded-md border border-hairline bg-canvas px-3 py-2 text-xs text-ink shadow-card empty:hidden ${className}`}
+      className={`pointer-events-none mt-2 max-h-[50dvh] overflow-y-auto bg-transparent text-xs text-ink empty:hidden ${className}`}
       data-map-overlay=""
       data-map-fit-panel={fitPanel ? '' : undefined}
       data-testid="map-layer-status"

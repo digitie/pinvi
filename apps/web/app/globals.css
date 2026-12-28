@@ -534,3 +534,29 @@ body {
   inset: auto;
   inline-size: 100%;
 }
+
+/* 축척 너비가 줌에 따라 달라져도 출처 버튼은 그 왼쪽에 붙인다. */
+.maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale):has(> .maplibregl-compact) {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  max-width: calc(100% - 12px);
+  padding: 0 8px 8px;
+  gap: 8px;
+}
+.maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale)
+  > .maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.maplibregl-ctrl-bottom-right:has(> .maplibregl-compact) > .maplibregl-ctrl-scale {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale)
+  > .maplibregl-ctrl-attrib.maplibregl-compact
+  > .maplibregl-ctrl-attrib-button {
+  top: 50%;
+  transform: translateY(-50%);
+}

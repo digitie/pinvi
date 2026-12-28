@@ -4,6 +4,7 @@
  * mobile but the panel toggling adds no coverage).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import { createTrip, deleteTrip, loginAsUser, waitForMapIdle } from '../../helpers/live';
 import {
   createManualPoi,
@@ -14,7 +15,6 @@ import {
   manualDialog,
   mapSearchContainer,
   mapSearchInput,
-  mapStats,
   markerLegend,
   pickSearchRow,
   poiList,
@@ -123,7 +123,7 @@ test('POI-009 my-POI vs Map feature — 범례 속성 비교 (map:heritage 안�
   // manual rows carry no resolution icon (not_linked → featureResolutionNotice null)
   const manualRow = poiList(page).getByRole('listitem').filter({ hasText: manualName });
   await expect(manualRow.locator('svg[aria-label]')).toHaveCount(0);
-  await expect(mapStats(page)).toContainText('장소 2곳');
+  await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
   await snap(page, 'POI-009', 'compare');
 });
 
@@ -172,7 +172,7 @@ test('POI-017 같은 Map 장소를 같은 일자에 두 번 추가 (map:heritage
   const name = (first.body.feature_snapshot as { name: string }).name;
   await expect(poiList(page).getByRole('listitem').filter({ hasText: name })).toHaveCount(2);
   await expect(dayBadge(page, 1)).toHaveText('2곳');
-  await expect(mapStats(page)).toContainText('장소 2곳');
+  await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
   await snap(page, 'POI-017', 'duplicate');
 });
 
@@ -187,8 +187,10 @@ test('POI-018 같은 장소를 1일차·2일차에 추가 (map:tourist 고씨굴
   expect(second.body.day_index).toBe(2);
   await expect(dayBadge(page, 2)).toHaveText('1곳');
   await expect(dayBadge(page, 1)).toHaveText('1곳');
-  await expect(mapStats(page)).toContainText('2일 표시');
-  await expect(mapStats(page)).toContainText('장소 2곳');
+  for (const day of [1, 2]) {
+    await expect(page.locator(`[data-testid="trip-map-marker-style"][data-day-index="${day}"]`)).toHaveCount(1);
+  }
+  await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
   await snap(page, 'POI-018', 'two-days');
 });
 

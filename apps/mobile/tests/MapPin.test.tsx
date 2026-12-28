@@ -57,3 +57,11 @@ it('바깥 마커에 이미 있는 순번과 이름은 따로 낭독하지 않�
   expect(pin.getByText('2').closest('[aria-hidden="true"]')).toBeTruthy();
   expect(pin.getByText('경포대').closest('[aria-hidden="true"]')).toBeTruthy();
 });
+
+it('상표와 가격이 없으면 일반 주유기만 표시한다', () => {
+  const { container, queryByTestId } = render(
+    <MapPin color="#0066ff" compact fuel={{ brand: null, priceLines: [] }} />,
+  );
+  expect(container.querySelector('[data-lucide="Fuel"]')).toBeTruthy();
+  expect(queryByTestId('fuel-station-marker-price')).toBeNull();
+});

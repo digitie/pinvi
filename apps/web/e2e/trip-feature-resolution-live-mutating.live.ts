@@ -621,10 +621,15 @@ test.describe('Trip feature resolution live mutating flow', () => {
       await expect(page.getByLabel('장소 정보 사용 불가').first()).toBeVisible();
       await expect(page.getByText('정보 사용 불가 2곳').first()).toBeVisible();
       const tripMap = page.getByRole('region', { name: '여행 지도' });
-      await expect(tripMap.getByText(`${longTripDayCount}일 표시`, { exact: true })).toBeVisible();
-      await expect(
-        tripMap.getByText(`장소 ${longTripDayCount + 5}곳`, { exact: true }),
-      ).toBeVisible();
+      await expect(tripMap.locator('.maplibregl-marker.trip-map-marker')).toHaveCount(
+        longTripDayCount + 5,
+        { timeout: 15_000 },
+      );
+      for (let day = 1; day <= longTripDayCount; day += 1) {
+        await expect(
+          tripMap.locator(`[data-testid="trip-map-marker-style"][data-day-index="${day}"]`),
+        ).toHaveCount(day === 1 ? 6 : 1);
+      }
       await expect(page.getByText(/라이브러리에서 삭제된 장소/)).toHaveCount(0);
       // 2026-12-12: 여행 상세의 장소 행은 `장소 날씨` 요약을 보이지만 예보 범위 밖 안내·일출일몰은 일자 ⓘ로
       // 옮겼다 — 장소별 상태(found/no_data/retired/suppressed/missing)는 아래 API 단언이 보고, 화면은 마지막

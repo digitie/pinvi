@@ -1,3 +1,5 @@
+import { Route } from 'lucide-react-native';
+import { TripToolButton } from './TripToolButton';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,7 +18,7 @@ export function DayOptimize(props: Day) {
   return open ? (
     <Preview {...props} onClose={() => setOpen(false)} />
   ) : (
-    <Button label="동선 최적화" variant="secondary" onPress={() => setOpen(true)} />
+    <TripToolButton icon={Route} label="동선 최적화" onPress={() => setOpen(true)} />
   );
 }
 

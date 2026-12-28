@@ -7,6 +7,7 @@
  * longer lifts limit//2 in-bbox rows client-side (2026-11-16, SRCH-002).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { tripPins } from '../../helpers/core';
 import { createTrip, deleteTrip, e2ePrefix, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
 import { desktopOnly, featureRows, insideBbox, runSearch, searchRows } from '../../helpers/search';
 
@@ -94,7 +95,7 @@ test.describe('SRCH region bias + add from search (trip, mutating)', () => {
     expect(name).toContain('소수서원');
     await page.goto(`/trips/${trip.id}`);
     await expect(page.getByTestId('trip-poi-list').locator('li').filter({ hasText: '소수서원' }).first()).toBeVisible({ timeout: 15_000 });
-    await expect.soft(page.getByRole('region', { name: '여행 지도' }).getByText('장소 1곳', { exact: true })).toBeVisible();
+    await expect.soft(tripPins(page)).toHaveCount(1, { timeout: 15_000 });
     await shot(page, 'SRCH-017', 'poi-added');
   });
 

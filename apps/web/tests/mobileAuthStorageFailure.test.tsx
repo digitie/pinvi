@@ -15,6 +15,7 @@ vi.mock('../../mobile/lib/api', () => ({
   api: { auth: { me: api.me } },
   endSession: api.endSession,
   persistSession: api.persistSession,
+  getSessionRevision: () => 0,
   setUnauthorizedHandler: vi.fn(),
 }));
 vi.mock('../../mobile/lib/tokens', () => ({ getAccessToken: api.getAccessToken }));

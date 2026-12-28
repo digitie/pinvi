@@ -871,6 +871,8 @@ it('추천을 분류와 교차하고 계정에서 복원한다. 전체를 눌러
     { recommendations },
   ]);
   expect(prefs.saveRecommendations).toHaveBeenCalledWith(recommendations, true, 'user-a');
+  expect(chip('map-recommendations')).toHaveAccessibleName('추천여행지');
+  expect(screen.queryByTestId('map-result-summary')).toBeNull();
   expect(await tap(group(RESTAURANT))).toEqual([{ recommendations, categoryGroups: [RESTAURANT] }]);
   first.unmount();
   h.requests = [];

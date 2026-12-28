@@ -184,14 +184,14 @@
   steps:
     - '[e2e] 여행 생성(11/05–11/08) → 1일차에 고씨굴·하회마을 추가 → 새로고침'
   expected:
-    - .trip-map-marker 2개가 캔버스 직후 표시, 통계칩 '장소 2곳', legend 2개
+    - .trip-map-marker 2개가 캔버스 직후 표시, legend 2개
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-map.live.spec.ts#CORE-011
   notes: vworld-map-web ClusterLayer가 지나간 load를 기다리던 결함(#613 재vendor) 회귀 방지.
 
 - id: CORE-012
-  title: fitBounds가 검색 카드·교통 패널·통계칩 아래에 핀을 숨기지 않는다(#619) — desktop+mobile
+  title: fitBounds가 검색 카드·교통 패널·내 위치 버튼 아래에 핀을 숨기지 않는다(#619) — desktop+mobile
   priority: P1
   tags: [desktop, mobile, mutating, poi]
   preconditions:
@@ -200,10 +200,10 @@
   data_sources: [map:heritage, map:tourist, transport:status]
   steps:
     - CORE-011 여행 진입(모바일은 펼친 채 시작하는 시트를 헤더 토글로 닫음) → 핀 2개·교통 상태 수신 대기(1.5s)
-    - 핀·검색카드·칩 줄·교통 상태 카드·통계칩 boundingBox 비교
+    - 핀·검색카드·칩 줄·교통 상태 카드·내 위치 버튼 boundingBox 비교
   expected:
     - 모든 핀이 지도 surface 안, 검색카드/칩 줄(map-filter-chips)/교통 상태 카드(map-layer-status, 있으면)와 겹치지 않음
-    - 데스크톱: 통계칩과도 겹치지 않음(모바일 통계칩은 CORE-021)
+    - 데스크톱과 모바일 모두 내 위치 버튼과 겹치지 않음
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-map.live.spec.ts#CORE-012
@@ -346,14 +346,14 @@
   notes: 밀어서 여닫기는 로컬 e2e(trip-list-sheet)가 확인한다.
 
 - id: CORE-021
-  title: 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정)
+  title: 모바일 내 위치 버튼이 남쪽 핀을 가리지 않는다(#623)
   priority: P2
   tags: [mobile, mutating, poi]
   preconditions:
     - account: test@test.com
   data_sources: [map:heritage, map:tourist]
   steps:
-    - 2핀 여행 진입 → 가장 남쪽 핀 bbox vs trip-map-stats bbox
+    - 2핀 여행 진입 → 가장 남쪽 핀 bbox vs map-my-location bbox
   expected:
     - 겹치지 않음(정상 단언 — 실패하면 #623 재현)
   cleanup: [여행 삭제]

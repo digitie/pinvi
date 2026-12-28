@@ -156,10 +156,6 @@ export function mapMarkers(page: Page): Locator {
   return page.getByTestId('trip-map-marker-style');
 }
 
-export function mapStats(page: Page): Locator {
-  return page.getByTestId('trip-map-stats');
-}
-
 /**
  * HTML5 drag of POI row `from` onto row `to` (TripPoiList.tsx `draggable` li + onDrop). The dragged row
  * ends up at index `to`: moving up drops on the upper half of the target row (before it), moving down

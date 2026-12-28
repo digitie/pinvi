@@ -1,3 +1,4 @@
+import { usePalette } from '../lib/theme';
 import { colors } from '@pinvi/design-tokens';
 import {
   WEATHER_TONES,
@@ -18,21 +19,31 @@ const TONE_HEX: Record<WeatherTone, string> = {
   muted: colors.muted,
 };
 
+const DARK_TONE_HEX: Record<WeatherTone, string> = {
+  warning: '#ffd166',
+  primary: '#7dd3fc',
+  error: '#ffa9a9',
+  muted: '#d4deed',
+};
+
 /** 날씨 상태 아이콘(웹 `WeatherIcon` 대응 — 같은 상태는 같은 그림·색 의미). */
 export function WeatherIcon({
   condition,
   night = false,
-  size = 14,
+  size = 20,
+  lightSurface = false,
 }: {
   condition: WeatherConditionKind;
   night?: boolean;
   size?: number;
+  lightSurface?: boolean;
 }) {
+  const tones = usePalette().dark && !lightSurface ? DARK_TONE_HEX : TONE_HEX;
   return (
     <Glyph
       name={weatherGlyphName(condition, night)}
       size={size}
-      color={TONE_HEX[WEATHER_TONES[condition]]}
+      color={tones[WEATHER_TONES[condition]]}
       strokeWidth={2}
     />
   );

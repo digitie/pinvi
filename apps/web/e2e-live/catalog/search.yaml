@@ -242,7 +242,7 @@
   preconditions: [account: test@test.com (user)]
   data_sources: [map:heritage]
   steps: ["'[e2e] SRCH-017' 여행 → searchAndAddPlace(1, '소수서원')"]
-  expected: [trip-poi-list에 '소수서원' 행, 여행 지도 region에 '장소 1곳'(soft)]
+  expected: [trip-poi-list에 '소수서원' 행, 여행 지도 핀 1개(soft)]
   cleanup: [생성한 여행 삭제]
   automation: scripted
   spec: specs/search/search-region.live.spec.ts#SRCH-017

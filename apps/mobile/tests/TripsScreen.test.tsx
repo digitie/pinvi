@@ -3,20 +3,43 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import TripsScreen from '../app/(app)/trips/index';
 
+vi.mock('lucide-react-native', () =>
+  Object.fromEntries(
+    [
+      'Plus',
+      'Search',
+      'X',
+      'Trash2',
+      'RefreshCw',
+      'Map',
+      'CalendarDays',
+      'ChevronRight',
+      'MapPin',
+    ].map((name) => [name, () => <span data-icon={name} />]),
+  ),
+);
+const { get, focus } = vi.hoisted(() => ({ get: vi.fn(), focus: { active: true } }));
+vi.mock('../lib/vworldToken', () => ({ useVWorldToken: () => ({ data: { api_key: 'mock' } }) }));
 const { listPage, push } = vi.hoisted(() => ({ listPage: vi.fn(), push: vi.fn() }));
-vi.mock('../lib/api', () => ({ api: { trips: { listPage } } }));
+vi.mock('../lib/api', () => ({ api: { trips: { listPage, get } } }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'me' } }) }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push }), useLocalSearchParams: () => ({}) }));
+vi.mock('expo-router', () => ({
+  useIsFocused: () => focus.active,
+  useRouter: () => ({ push }),
+  useLocalSearchParams: () => ({}),
+}));
 function trip(title: string, date: string | null, status = 'planned') {
   return { trip_id: title, title, start_date: date, end_date: date, status, owner_user_id: 'me' };
 }
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <TripsScreen />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return () => view.rerender(tree());
 }
 function cards() {
   return screen
@@ -26,6 +49,8 @@ function cards() {
 
 beforeEach(() => {
   listPage.mockReset();
+  get.mockReset();
+  focus.active = true;
   push.mockReset();
 });
 
@@ -130,11 +155,88 @@ it('제목과 세 개수는 한 행에, 검색·새로고침·새 여행은 다�
   for (const label of ['여행', '예정 100', '과거 0', '초안 100']) {
     expect(summary.contains(screen.getByText(label))).toBe(true);
   }
-  for (const label of ['여행 검색', '새로고침', '+ 새 여행']) {
-    expect(actions.contains(screen.getByRole('button', { name: label }))).toBe(true);
-  }
-  fireEvent.click(screen.getByText('+ 새 여행'));
+  const buttons = Array.from(actions.querySelectorAll<HTMLElement>('[role="button"]'));
+  expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+    '새 여행',
+    '여행 검색',
+    '지도에서 여행 보기',
+    '새로고침',
+    '여행 휴지통',
+  ]);
+  expect(
+    buttons.map((button) => button.querySelector('[data-icon]')?.getAttribute('data-icon')),
+  ).toEqual(['Plus', 'Search', 'Map', 'RefreshCw', 'Trash2']);
+  for (const button of buttons) expect(button.style.height).toBe('44px');
+  for (const button of buttons.slice(1)) expect(button.style.width).toBe('44px');
+  expect(screen.queryByText(/초안도 종료일에/)).toBeNull();
+  fireEvent.click(screen.getByLabelText('여행 휴지통'));
+  expect(push).toHaveBeenCalledWith('/trips/trash');
+  fireEvent.click(screen.getByText('새 여행'));
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
 
-vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => null }));
+vi.mock('../components/VWorldMap', () => ({
+  VWorldMapView: () => <div data-testid="native-map" />,
+}));
+
+it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며 복귀 후 탭을 유지한다', async () => {
+  const item = trip('경주', '2002-03-01');
+  listPage.mockResolvedValue({ items: [item] });
+  get.mockResolvedValue({
+    trip: item,
+    days: [
+      {
+        day_index: 1,
+        pois: [{ poi_id: 'poi', title: '첨성대', feature: { coord: { lon: 129.22, lat: 35.83 } } }],
+      },
+    ],
+  });
+  const refresh = mount();
+  fireEvent.click(await screen.findByText('과거 1'));
+  expect(get).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('지도에서 여행 보기'));
+  await screen.findByTestId('native-map');
+  expect(get).toHaveBeenCalledWith('경주');
+  focus.active = false;
+  refresh();
+  expect(screen.queryByTestId('native-map')).toBeNull();
+  expect(cards()).toEqual(['경주']);
+  focus.active = true;
+  refresh();
+  await screen.findByTestId('native-map');
+  fireEvent.click(screen.getByLabelText('여행 지도 접기'));
+  expect(screen.queryByTestId('native-map')).toBeNull();
+});
+it('여행 카드에 날짜 범위와 동행 여부를 표시하고 빈 설명은 생략한다', async () => {
+  listPage.mockResolvedValue({
+    items: [
+      {
+        ...trip('겨울 바다', '2099-02-01'),
+        end_date: '2099-02-03',
+        owner_user_id: 'friend',
+        region_hint: '강릉',
+        description: '  해변 산책  ',
+      },
+    ],
+  });
+  mount();
+  await screen.findByText('2099.02.01 – 02.03');
+  expect(
+    screen.getByRole('button', { name: /겨울 바다, 동행, 예정, 강릉, .*해변 산책, 여행 열기/ }),
+  ).toBeTruthy();
+});
+
+it('연도를 넘긴 일정은 양쪽 연도를 표시하고 미정 날짜와 공백 설명을 구분한다', async () => {
+  listPage.mockResolvedValue({
+    items: [
+      { ...trip('새해 여행', '2099-12-31'), end_date: '2100-01-02' },
+      { ...trip('미정 여행', null, 'draft'), description: '   ' },
+    ],
+  });
+  mount();
+  await screen.findByText('2099.12.31 – 2100.01.02');
+  expect(screen.getByText('날짜 미정')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: '미정 여행, 초안, 지역 미정, 날짜 미정, 여행 열기' }),
+  ).toBeTruthy();
+});

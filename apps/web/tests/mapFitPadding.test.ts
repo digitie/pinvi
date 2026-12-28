@@ -280,13 +280,13 @@ describe('fitBoundsClear', () => {
   });
 });
 
-describe('하단 통계 칩 맞춤 여백', () => {
-  it('핀 꼬리를 통계 칩 위로 띄우며 위쪽 여백도 보존한다', () => {
+describe('하단 내 위치 버튼 맞춤 여백', () => {
+  it('핀 꼬리를 내 위치 버튼 위로 띄우며 위쪽 여백도 보존한다', () => {
     const surface = rect(0, 800);
-    const stats = rect(700, 36);
-    const padding = fitPaddingForOverlay(surface, rect(88, 44), PIN_HEIGHT, stats);
+    const locationButton = rect(700, 44);
+    const padding = fitPaddingForOverlay(surface, rect(88, 44), PIN_HEIGHT, locationButton);
     expect(padding.top).toBe(132 + PIN_HEIGHT + OVERLAY_GAP);
-    expect(surface.bottom - padding.bottom).toBeLessThanOrEqual(stats.top - OVERLAY_GAP);
+    expect(surface.bottom - padding.bottom).toBeLessThanOrEqual(locationButton.top - OVERLAY_GAP);
   });
 
   it('상하 오버레이가 높아도 fitBounds에 양수 높이를 남긴다', () => {

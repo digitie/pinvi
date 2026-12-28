@@ -23,12 +23,13 @@ export function VWorldMapView({ markers = [], onFeaturePress, ...props }: Platfo
           id={marker.id}
           lngLat={marker.coordinate}
           {...(mapPinPlacement(marker) ?? {})}
-          zIndex={marker.zIndex}
+          zIndex={marker.fuel && marker.selected ? 5 : marker.zIndex}
           ariaLabel={marker.ariaLabel ?? marker.label}
           onPress={() => onFeaturePress?.(marker)}
         >
           <MapPin
             color={marker.color ?? '#717171'}
+            fuel={marker.fuel}
             label={marker.label}
             selected={marker.selected}
             compact={marker.compact}

@@ -1,5 +1,47 @@
+import {
+  fuelBrand,
+  fuelMarkerPriceLines,
+  fuelMarkerPriceSpeech,
+  fuelStationPriceRows,
+  resolveMarkerStyle,
+  transportLayerLabel,
+  type FuelBrand,
+} from '@pinvi/domain';
+import type { FuelStationItem } from '@pinvi/schemas';
+
+export const FUEL_CHIP_WIDTH = 66;
+export interface FuelPin {
+  brand: FuelBrand | null;
+  priceLines: string[];
+}
+
+/** 탐색·여행 지도 모두 웹과 같은 판매 유종, 순서, 접근성 이름을 사용한다. */
+export function fuelPinProps(item: FuelStationItem) {
+  const rows = fuelStationPriceRows(item.prices ?? [], 0);
+  const brand = fuelBrand(item.brand_code, item.brand_name);
+  const style = resolveMarkerStyle({
+    upstreamColor: item.marker_color,
+    upstreamIcon: item.marker_icon,
+    upstreamCategory: item.category,
+  });
+  return {
+    fuel: { brand, priceLines: fuelMarkerPriceLines(rows) },
+    color: style.hex,
+    ariaLabel: [
+      transportLayerLabel(item.layer),
+      item.name,
+      brand?.name,
+      fuelMarkerPriceSpeech(rows),
+      '상세 보기',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
+}
+
 /** `MapPin` 모양을 정하는 마커 속성. */
 export interface MapPinShape {
+  fuel?: FuelPin;
   ordinal?: number;
   label?: string;
   compact?: boolean;
@@ -26,7 +68,9 @@ export function mapPinSize({ compact, selected, icon, ordinal }: MapPinShape): n
  */
 export function mapPinPlacement(
   marker: MapPinShape,
-): { anchor: 'top'; offset: [number, number] } | null {
+): { anchor: 'left' | 'top'; offset: [number, number] } | null {
+  // 오른쪽 가격표의 너비·행 수와 무관하게 상표 중심을 좌표에 고정한다.
+  if (marker.fuel) return { anchor: 'left', offset: [-FUEL_CHIP_WIDTH / 2, 0] };
   if (!marker.label) return null;
   return { anchor: 'top', offset: [0, -mapPinSize(marker) / 2] };
 }

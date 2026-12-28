@@ -2034,7 +2034,6 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     selectedDay,
     selectedPoi,
     selectedPoiId,
-    visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
     stationTrail,
@@ -2080,60 +2079,14 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         chrome="flush"
       />
       {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
-      <TripMapStats
-        mobile={mobileWebLayout}
-        hidden={mobileWebLayout && selectedPoi != null && !preview}
-        placeCount={mapPoints.length}
-        dayCount={visibleLayerCount}
-      />
+      {!mobileWebLayout && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-(--trip-map-inset) right-0"
+          data-map-fit-area=""
+        />
+      )}
     </section>
-  );
-}
-
-/** 지도 왼쪽 아래 통계 칩. */
-function TripMapStats({
-  mobile,
-  hidden,
-  placeCount,
-  dayCount,
-}: {
-  mobile: boolean;
-  hidden: boolean;
-  placeCount: number;
-  dayCount: number;
-}) {
-  if (mobile)
-    return (
-      <div
-        data-testid="trip-map-stats"
-        style={hidden ? { display: 'none' } : undefined}
-        data-map-fit-bottom=""
-        // 축척 막대·출처 표기(아래 ~40px) 위 — 맞춤의 아래 기준이라 더 내리면 아래쪽 핀이 축척 막대에 가린다.
-        className="pointer-events-none absolute bottom-16 left-3 z-10 flex flex-wrap gap-2"
-      >
-        {/* 모바일은 칩 하나로 줄인다 — 지도 아래쪽을 덜 가린다(소유자 2026-11-16 지도 비율). */}
-        <span className="rounded-full border border-hairline bg-canvas px-3 py-1 text-xs font-semibold text-ink shadow-card">
-          장소 {placeCount}곳 · {dayCount}일 표시
-        </span>
-      </div>
-    );
-  const chip = 'rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card';
-  return (
-    // 왼쪽 패널들에 가려지지 않은 지도 영역. 지도 맞춤도 이 상자의 왼쪽 끝을 읽는다(`fitLeftInset`).
-    <div
-      className="pointer-events-none absolute inset-y-0 left-(--trip-map-inset) right-0 z-10 @container"
-      data-map-fit-area=""
-    >
-      <div
-        data-testid="trip-map-stats"
-        data-map-fit-bottom=""
-        // 남은 폭이 좁으면 축척 막대·출처 표시 위로 올리고 세로로 쌓는다.
-        className="absolute bottom-4 left-0 flex gap-2 @max-md:bottom-24 @max-md:flex-col @max-md:items-start"
-      >
-        <span className={chip}>{dayCount}일 표시</span>
-        <span className={chip}>장소 {placeCount}곳</span>
-      </div>
-    </div>
   );
 }
 

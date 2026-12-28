@@ -32,7 +32,7 @@ import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
 import { MapFeaturesError } from '@/components/map/MapFeaturesError';
 import { partialFeaturesMessage } from '@/lib/partialFeatures';
-import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
@@ -65,7 +65,6 @@ import { copyText } from '@kor-travel/ui/share-text';
 import {
   explorePointFromFeature,
   explorePointFromSearch,
-  shownPlaceCount,
   splitServerClusters,
   splitUnclustered,
   toExplorePoints,
@@ -297,7 +296,6 @@ function useFeatureMapViewModel({
   const pendingFetchRef = useRef<MapLibreMap | null>(null);
 
   const [viewportSource, setViewportSource] = useState<'cache' | 'network' | null>(null);
-  const loaded = viewportSource !== null;
 
   // 분류 칩(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). 상태·상태 줄은 여행 지도와 같은 훅이다 — 조회는
   // 실효 쿼리(`filterQueryRef`)로 하고, 칩이 실효 쿼리를 바꾸면 곧바로 다시 조회한다(같은 쿼리면 부르지 않는다).
@@ -857,7 +855,6 @@ function useFeatureMapViewModel({
     zoomIntoCluster,
     zoomAnnouncement,
     handleViewportChange,
-    loaded,
     viewportSource,
     loading,
     mapRef,
@@ -1299,8 +1296,6 @@ function FeatureMapViewView0Part0({
     mapRef,
     fetchInBounds,
     loading,
-    loaded,
-    points,
     notice,
     transport,
     openTransportDetail,
@@ -1385,12 +1380,6 @@ function FeatureMapViewView0Part0({
             )}
           </div>
         )}
-        {loaded && !loading && !error && points.length > 0 && (
-          <MapLimitNotice
-            sources={filters.recommendations?.length}
-            count={filters.recommendations?.length ? shownPlaceCount(points) : 0}
-          />
-        )}
         <MapChipStatusLine status={chipStatus} className={belowChips} />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (
@@ -1440,9 +1429,10 @@ function FeatureMapViewView0Part0({
           </div>
         )}
       </div>
-      {/* 오른쪽 아래, 축척 막대·출처 표기(아래 ~80px) 위 — 여행 지도와 같은 자리(구글·네이버 지도의 내 위치 버튼).
-          전체 화면에서 bottom-4/10이면 축척 막대와 겹쳤다. */}
-      <MyLocationControl state={myLocation} className="absolute bottom-24 right-3" />
+      <MyLocationControl
+        state={myLocation}
+        className="absolute bottom-14 left-(--map-inset) z-10"
+      />
       {/* 자동 센터링 결정의 관측 창구. CI e2e에는 VWorld 키가 없어 실제 카메라를 볼 수 없으므로
                 결정 자체를 노출해야 검증된다. 좌표는 4자리로 절사해 원좌표를 DOM에 싣지 않는다. */}
       <div

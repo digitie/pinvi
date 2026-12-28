@@ -31,7 +31,18 @@ vi.mock('lucide-react-native', async () => {
     ...Object.values(MARKER_ICON_GLYPHS),
     ...WEATHER_GLYPH_NAMES,
     'BookOpen',
+    'PencilLine',
+    'Download',
+    'Copy',
+    'Paperclip',
+    'Route',
     'Flag',
+    'LocateFixed',
+    'MapPin',
+    'Navigation',
+    'Phone',
+    'Share2',
+    'X',
   ]);
   return Object.fromEntries(
     [...names].map((name) => [
@@ -53,3 +64,5 @@ vi.mock('react-native-svg', async () => {
       createElement('span', { 'data-svg-uri': props.uri, 'data-fill': props.fill }),
   };
 });
+
+vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));

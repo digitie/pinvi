@@ -162,6 +162,17 @@ function transportFailureText(reason: TransportFailureReason | null | undefined)
  * 처음 읽은 상태(`layerStatus`)는 조회가 나가지 않는 화면(지도를 띄우지 못함)에서만 쓴다. 조회가 나가면 그 결과가 답이다.
  */
 export function transportLayerStatusText(input: TransportLayerStatusInput): string | null {
+  return formatTransportStatus(input, false);
+}
+
+/** 지도 주유소는 갱신 시각과 주의 문구만 표시한다. 오류·로딩·돌발은 레이어 이름을 유지한다. */
+export function transportMapStatus(input: TransportLayerStatusInput) {
+  const compact = input.meta.layer === 'fuel_station' && input.result?.status === 'ok';
+  const text = formatTransportStatus(input, compact);
+  return text ? { text, compact } : null;
+}
+
+function formatTransportStatus(input: TransportLayerStatusInput, compact: boolean): string | null {
   const { meta, layerStatus, result } = input;
   // 낮은 확대에서는 조회하지 않는다 — 안내는 칩을 켤 때 한 번만 띄운다(`transportZoomInText`). 여행 장소 반경 모드는
   // 줌과 무관하게 조회한다.
@@ -172,10 +183,11 @@ export function transportLayerStatusText(input: TransportLayerStatusInput): stri
   }
   if (result.status === 'disabled') return '정보를 지금 제공하지 않아요.';
   if (result.status !== 'ok') return transportFailureText(result.reason);
-  const parts: string[] = [`${result.items.length}곳`];
+  const parts: string[] = compact ? [] : [`${result.items.length}곳`];
   const radius = input.nearMode ? input.radiusM?.[meta.layer] : undefined;
-  if (radius != null) parts.push(transportRadiusLabel(radius));
-  if (result.truncated) parts.push(input.nearMode ? '가까운 곳만 표시' : '일부만 표시 — 확대하세요');
+  if (radius != null && (!compact || result.truncated)) parts.push(transportRadiusLabel(radius));
+  if (result.truncated)
+    parts.push(input.nearMode ? '가까운 곳만 표시' : '일부만 표시 — 확대하세요');
   if (result.freshness && input.receivedAt != null) {
     parts.push(
       transportFreshnessLabel(
@@ -184,7 +196,7 @@ export function transportLayerStatusText(input: TransportLayerStatusInput): stri
     );
     if (result.freshness.stale) parts.push('오래된 정보');
   }
-  return parts.join(' · ');
+  return parts.join(' · ') || null;
 }
 
 const META_BY_LAYER = new Map(TRANSPORT_LAYER_META.map((meta) => [meta.layer, meta]));

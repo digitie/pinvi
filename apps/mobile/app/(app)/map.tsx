@@ -5,11 +5,15 @@ import { SearchResults, ShelterDetail } from '../../components/MobilitySearch';
 import { paletteHex as shelterColor } from '@pinvi/domain';
 import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
-import type { MapCamera } from '../../lib/cameraBbox';
+import { nextViewport, type MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { LocateFixed } from 'lucide-react-native';
+import { usePalette } from '../../lib/theme';
+import { Alert, View, Pressable, ActivityIndicator } from 'react-native';
 import { ScreenArea } from '../../components/ScreenArea';
-import { VWorldMapView, type VWorldMapHandle } from '../../components/VWorldMap';
+import { useIsFocused } from 'expo-router';
+import { MapSurface } from '../../components/MapSurface';
+import type { VWorldMapHandle } from '../../components/VWorldMap';
 import { useUserLocation } from '@pinvi/hooks';
 import {
   AUTO_CENTER_ZOOM,
@@ -27,6 +31,7 @@ import { useVWorldToken } from '../../lib/vworldToken';
 import { Body, Button, Card, Heading, Muted, Screen, Subheading } from '../../components/ui';
 import {
   TransportChips,
+  FuelFreshness,
   TransportItemCard,
   useMobileTransport,
 } from '../../components/TransportLayers';
@@ -53,6 +58,12 @@ const AUTO_CENTER_TIMEOUT_MS = 3_000;
 let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null } | null = null;
 
 export default function MapScreen() {
+  // 탭이 스택에 남아도 지도와 위치·교통 조회 구독은 함께 해제한다.
+  const focused = useIsFocused();
+  return focused ? <ActiveMapScreen /> : null;
+}
+
+function ActiveMapScreen() {
   const mapRef = useRef<VWorldMapHandle>(null);
   const { location, error, loading, refresh } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
@@ -110,6 +121,7 @@ export default function MapScreen() {
   // 화면이 사라졌는지만 추적한다. effect 재실행으로 취소하면 진행 중이던 측위 결과가 버려진다.
   const unmountedRef = useRef(false);
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
     };
@@ -153,12 +165,19 @@ export default function MapScreen() {
         {
           text: '동의하고 사용',
           onPress: () => {
+            if (unmountedRef.current) return;
             setGranting(true);
             consent
               .grant()
-              .then(() => refresh())
-              .catch((err: unknown) => Alert.alert('동의 저장 실패', friendlyErrorText(err)))
-              .finally(() => setGranting(false));
+              .then(() => {
+                if (!unmountedRef.current) return refresh();
+              })
+              .catch((err: unknown) => {
+                if (!unmountedRef.current) Alert.alert('동의 저장 실패', friendlyErrorText(err));
+              })
+              .finally(() => {
+                if (!unmountedRef.current) setGranting(false);
+              });
           },
         },
       ],
@@ -188,10 +207,9 @@ export default function MapScreen() {
     <ScreenArea edges={['bottom']}>
       <View className="flex-1">
         {tokenQuery.isSuccess && autoCenter.resolved ? (
-          <VWorldMapView
-            ref={mapRef}
+          <MapSurface
+            mapRef={mapRef}
             apiKey={tokenQuery.data.api_key}
-            mapType="base"
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
             markers={[
@@ -210,11 +228,8 @@ export default function MapScreen() {
                 selected: shelters.selected === site,
               })),
             ]}
-            onCameraChanged={(next) =>
-              setCamera({ center: next.center, zoom: next.zoom, bounds: next.bounds })
-            }
+            onCameraChanged={(next) => setCamera((previous) => nextViewport(previous, next))}
             onFeaturePress={(marker) => tools.press((marker as { id?: unknown }).id)}
-            style={{ flex: 1 }}
           />
         ) : (
           <View className="flex-1 items-center justify-center">
@@ -242,6 +257,7 @@ export default function MapScreen() {
                 },
               }}
             />
+            <FuelFreshness state={transport} />
           </View>
         ) : null}
 
@@ -394,6 +410,8 @@ function MapLocationControls({
   granting: boolean;
   onMyLocation: () => void;
 }) {
+  const ink = usePalette().ink;
+  const pending = loading || granting || consentStatus === 'loading' || !resolved;
   return (
     <>
       {error ? (
@@ -418,11 +436,17 @@ function MapLocationControls({
         </Card>
       ) : null}
       {/* 지도가 아직 mount되지 않았으면 `flyTo`가 무음 no-op이 된다 — 그동안은 눌리지 않게 한다. */}
-      <Button
-        label="현재 위치로"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="현재 위치로"
+        accessibilityState={{ busy: pending, disabled: pending }}
+        disabled={pending}
         onPress={onMyLocation}
-        loading={loading || granting || consentStatus === 'loading' || !resolved}
-      />
+        className="self-start items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm"
+        style={{ width: 46, height: 46, marginBottom: 22 }}
+      >
+        {pending ? <ActivityIndicator color={ink} /> : <LocateFixed color={ink} size={21} />}
+      </Pressable>
     </>
   );
 }

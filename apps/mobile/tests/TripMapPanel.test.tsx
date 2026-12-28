@@ -1,8 +1,13 @@
+import type { TripTransportState } from '../lib/useTripTransport';
+import { transportMarkerId } from '@pinvi/domain';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { PlatformMarkerItem } from '../components/VWorldMap.types';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TripMapPanel } from '../components/TripMap';
+
+const route = vi.hoisted(() => ({ focused: true }));
+vi.mock('expo-router', () => ({ useIsFocused: () => route.focused }));
 
 const places = vi.hoisted(() => ({
   items: [] as { feature_id: string; same_feature_ids?: string[] }[],
@@ -33,6 +38,8 @@ vi.mock('../components/VWorldMap', () => ({
           aria-label={marker.ariaLabel}
           aria-pressed={marker.selected}
           data-z={marker.zIndex}
+          data-brand={marker.fuel?.brand?.logo}
+          data-prices={marker.fuel?.priceLines.join('|')}
         >
           {marker.label}
         </button>
@@ -68,6 +75,16 @@ it('여행 장소가 없어도 안내를 덮지 않고 지도 로딩과 실패 �
   );
   expect(screen.getByTestId('canvas')).toBeTruthy();
   expect(screen.queryByText(/장소가 없습니다/)).toBeNull();
+  route.focused = false;
+  const ready = panel({
+    isSuccess: true,
+    data: { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 },
+  });
+  rerender(ready);
+  expect(screen.queryByTestId('canvas')).toBeNull();
+  route.focused = true;
+  rerender(<TripMapPanel {...ready.props} />);
+  expect(screen.getByTestId('canvas')).toBeTruthy();
   rerender(panel({ isError: true }));
   fireEvent.click(screen.getByText('다시 시도'));
   expect(refetch).toHaveBeenCalledOnce();
@@ -136,4 +153,52 @@ it('주변 장소는 카드에만 이름을 쓰고 선택한 핀을 위로 올�
   expect(Number(active.dataset.z)).toBeGreaterThan(Number(other.dataset.z));
   expect(screen.getAllByText('솔숲')).toHaveLength(1);
   expect(active.textContent).toBe('');
+});
+
+it('여행 근처 주유소에 브랜드와 판매 가격을 붙인다', () => {
+  places.items = [];
+  places.picked = undefined;
+  const id = transportMarkerId('fuel_station', 'f');
+  const transport = {
+    visible: false,
+    markers: [{ id, coordinate: [127, 37], ariaLabel: '솔빛' }],
+    results: [
+      {
+        status: 'ok',
+        layer: 'fuel_station',
+        items: [
+          {
+            layer: 'fuel_station',
+            feature_id: 'f',
+            coord: { lon: 127, lat: 37 },
+            name: '솔빛',
+            brand_code: 'SOL',
+            prices: [{ product_code: 'B027', product_key: 'gasoline', price: 1833 }],
+          },
+        ],
+      },
+    ],
+  } as unknown as TripTransportState;
+  render(
+    <TripMapPanel
+      points={[]}
+      selectedPoiId={null}
+      focus={null}
+      onSelectPoi={vi.fn()}
+      vworldToken={
+        {
+          isSuccess: true,
+          data: { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 },
+        } as VWorldTokenQuery
+      }
+      collapsed={false}
+      onToggleCollapsed={vi.fn()}
+      width={390}
+      height={260}
+      transport={transport}
+    />,
+  );
+  const button = screen.getByRole('button', { name: /솔빛 S-OIL/ });
+  expect(button.dataset.brand).toBe('soil.gif');
+  expect(button.dataset.prices).toBe('휘 1,833');
 });

@@ -6,7 +6,7 @@
  * Selector sources (PinVi main a07257e7):
  *  - apps/web/components/trips/TripMapView.tsx       trip-map-surface, trip-map-marker-style, trip-map-detail-open
  *  - apps/web/components/trips/TripManualPoiDialog.tsx manual-poi-dialog, manual-poi-address, manual-poi-submit, label '이름'
- *  - apps/web/components/trips/TripDetail.tsx         trip-detail-panel, trip-map-place-search, trip-map-stats, poi-mutation-error, poi-add-notice, tabs '일정/파일/…', day tabs 'N일차'
+ *  - apps/web/components/trips/TripDetail.tsx         trip-detail-panel, trip-map-place-search, poi-mutation-error, poi-add-notice, tabs '일정/파일/…', day tabs 'N일차'
  *  - apps/web/components/trips/TripPoiList.tsx        trip-poi-list, trip-poi-menu(장소 편집·삭제·파일)
  *  - apps/web/components/trips/TripAttachments.tsx    attachment-input, trip-attachment-list, trip-attachment-toggle, '다운로드', '삭제', '파일 없음'
  *  - apps/web/components/map/MapSearchBox.tsx         map-search, label '장소·주소 검색', map-search-result-<source>, alert '검색 결과가 없습니다.'
@@ -76,10 +76,6 @@ export function dayBadge(page: Page, dayIndex: number): Locator {
   return page.getByRole('tab', { name: `${dayIndex}일차`, exact: true }).locator('span', {
     hasText: /^\d+곳$/,
   });
-}
-
-export function mapStats(page: Page): Locator {
-  return page.getByTestId('trip-map-stats');
 }
 
 export function markerLegend(page: Page): Locator {
