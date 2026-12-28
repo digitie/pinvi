@@ -3,14 +3,23 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
 import { AirportInsights } from '../components/TransportInsights';
 
+vi.mock('@pinvi/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pinvi/hooks')>()),
+  useMinuteNow: () => Date.parse('2026-12-20T14:30:00Z'),
+}));
 const request = vi.hoisted(() =>
-  vi.fn(async () => ({
+  vi.fn(async (): Promise<unknown> => ({
     stale: true,
+    totals: { lot_count: 0, available_spaces: null, total_spaces: null },
+    typical_now: { comparison: 'insufficient' },
+    weekday_hour_available: false,
     lots: [
       {
         parking_lot_name: '국내선',
         available_spaces: 0,
         total_spaces: 250,
+        comparison: 'insufficient',
+        occupied_spaces: 250,
         observed_at: '2026-12-20T10:00:00+09:00',
         fresh: false,
       },
@@ -32,5 +41,78 @@ it('공항 주차를 펼칠 때만 조회하고 남은 자리 0과 오래된 관
   fireEvent.click(screen.getByText('공항 주차장'));
   await screen.findByText('국내선 · 여유 0 / 250면');
   expect(screen.getByText(/오래된 정보/)).toBeTruthy();
+  expect(screen.getByText(/10:00 KST/)).toBeTruthy();
+  expect(screen.getByText(/점유 100%/)).toBeTruthy();
+  expect(screen.queryByText('요일·시간대 통계')).toBeNull();
+  expect(screen.queryByText(/평소/)).toBeNull();
   expect(request).toHaveBeenCalledWith('/transport/airports/iata/GMP/parking', expect.anything());
+});
+
+it('긴 공항명과 변경된 운항 시각을 표시하고 20편 다음 목록을 펼치고 접는다', async () => {
+  const flight = {
+    scheduled_at: '2026-12-20T14:30:00Z',
+    estimated_at: '2026-12-20T14:45:00Z',
+    origin_airport: '김포국제공항 국내선 제1여객터미널',
+    destination_airport: '제주국제공항',
+    direction: 'departure',
+    status: '지연',
+  };
+  const flights = {
+    iata_code: 'GMP',
+    local_date: '2026-12-20',
+    sample: false,
+    items: Array.from({ length: 21 }, (_, i) => ({ ...flight, flight_number: 'KP' + (100 + i) })),
+  };
+  vi.mocked(request).mockImplementationOnce(async () => flights);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AirportInsights iata="GMP" />
+    </QueryClientProvider>,
+  );
+  const toggle = screen.getByRole('button', { name: '오늘 운항' });
+  fireEvent.click(toggle);
+  await screen.findByText('23:45 · KP100');
+  expect(screen.getAllByText('기존 예정 23:30')).toHaveLength(20);
+  expect(screen.getAllByText(/김포국제공항 국내선 제1여객터미널 → 제주국제공항/)).toHaveLength(20);
+  expect(screen.queryByText(/KP120/)).toBeNull();
+  fireEvent.click(screen.getByText('운항 더 보기'));
+  expect(screen.getByText('23:45 · KP120')).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(screen.queryByText(/KP100/)).toBeNull();
+});
+
+it('방향 변경은 같은 응답을 쓰고 지연으로 자정을 넘긴 편은 지난 편에서 제외한다', async () => {
+  const item = {
+    scheduled_at: '2026-12-20T10:00:00Z',
+    origin_airport: '김포',
+    destination_airport: '제주',
+    direction: 'departure',
+  };
+  vi.mocked(request)
+    .mockClear()
+    .mockImplementationOnce(async () => ({
+      iata_code: 'GMP',
+      local_date: '2026-12-20',
+      items: [
+        { ...item, flight_number: 'AA1' },
+        {
+          ...item,
+          direction: 'arrival',
+          flight_number: 'AB2',
+          estimated_at: '2026-12-20T15:10:00Z',
+        },
+      ],
+    }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AirportInsights iata="GMP" />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText('오늘 운항'));
+  fireEvent.click(await screen.findByText('지난 편 보기 · 1편'));
+  expect(screen.getByText('19:00 · AA1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '도착' }));
+  expect(screen.queryByText(/AA1/)).toBeNull();
+  expect(screen.getByText('00:10 (+1일) · AB2')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
 });

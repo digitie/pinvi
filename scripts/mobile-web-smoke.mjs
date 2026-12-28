@@ -30,7 +30,7 @@ try {
     await page.getByPlaceholder('you@example.com').waitFor();
     await page.evaluate(() => document.fonts.ready);
     const style = await page
-      .getByText('로그인', { exact: true })
+      .getByText('다시 오셨네요', { exact: true })
       .first()
       .evaluate((el) => ({
         color: getComputedStyle(el).color,
@@ -54,8 +54,8 @@ try {
     assert.deepEqual(field, {
       inputBorder: '0px',
       surfaceBorder: '0px',
-      background: 'rgb(236, 236, 241)',
-      radius: '32px',
+      background: 'rgb(242, 242, 242)',
+      radius: '16px',
       minHeight: '56px',
     });
     await email.fill('not-an-email');

@@ -93,7 +93,7 @@ export function AccountCompletion({
   return (
     <Container className="gap-3">
       {standalone ? (
-        <Heading className="mb-4">프로필 완성하기</Heading>
+        <Heading className="mb-2 text-pv-title">프로필 완성하기</Heading>
       ) : (
         <Subheading>추가 프로필 완성</Subheading>
       )}
@@ -118,24 +118,29 @@ export function AccountCompletion({
             editable={!busy}
           />
           {standalone ? (
-            <Body className="mt-7">필수 동의</Body>
+            <Body className="mt-4 font-pinvi-semibold">필수 동의</Body>
           ) : (
             <Muted>저장하면 아래에서 동의한 항목도 함께 기록됩니다.</Muted>
           )}
-          {profileRequiredConsents.map((item) => (
-            <View key={item.type} className="flex-row items-center gap-2">
-              <View className="flex-1">
-                <Checkbox
-                  checked={!!checked[item.type]}
-                  label={(standalone ? '(필수) ' : '[필수] ') + item.label}
-                  onToggle={(v) => {
-                    if (!busy) setChecked((prev) => ({ ...prev, [item.type]: v }));
-                  }}
-                />
+          <View className="gap-pv-seam overflow-hidden rounded-pv-group">
+            {profileRequiredConsents.map((item) => (
+              <View
+                key={item.type}
+                className="flex-row items-center gap-2 bg-surface-strong px-3 py-2"
+              >
+                <View className="flex-1">
+                  <Checkbox
+                    checked={!!checked[item.type]}
+                    label={(standalone ? '(필수) ' : '[필수] ') + item.label}
+                    onToggle={(v) => {
+                      if (!busy) setChecked((prev) => ({ ...prev, [item.type]: v }));
+                    }}
+                  />
+                </View>
+                <PolicyLink inline="전문 보기" slug={item.slug} label={item.label + ' 전문 보기'} />
               </View>
-              <PolicyLink inline="전문 보기" slug={item.slug} label={item.label + ' 전문 보기'} />
-            </View>
-          ))}
+            ))}
+          </View>
           {standalone && <Body>선택 동의</Body>}
           {profileOptionalConsents.map((item) => (
             <Checkbox

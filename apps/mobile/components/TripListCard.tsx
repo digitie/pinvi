@@ -14,11 +14,13 @@ const STATUS_LABELS: Record<TripStatus, string> = {
 
 export function TripListCard({
   trip,
+  featured = false,
   joined,
   pointCount,
   onPress,
 }: {
   trip: TripResponse;
+  featured?: boolean;
   joined: boolean;
   pointCount?: number;
   onPress: () => void;
@@ -45,36 +47,27 @@ export function TripListCard({
         .filter(Boolean)
         .join(', ')}
       onPress={onPress}
-      className="flex-row items-center gap-2 rounded-md border border-hairline bg-canvas px-3 py-2.5 active:bg-surface-soft"
+      className={`min-h-[48px] flex-row items-center gap-2 rounded-pv-highlight p-4 active:opacity-70 ${featured ? 'bg-primary-tint' : 'bg-surface-soft'}`}
     >
-      <View className="flex-1 gap-1">
-        <View className="flex-row items-center gap-1.5">
-          <Text
-            numberOfLines={1}
-            className="shrink font-pinvi-bold text-base font-bold leading-6 text-ink"
-          >
-            {trip.title}
-          </Text>
-          {joined && (
-            <Text className="rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-primary">
-              동행
-            </Text>
-          )}
-          <Text className="ml-auto rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted">
-            {status}
-          </Text>
+      <View className="flex-1 gap-2">
+        <View className="flex-row items-center gap-2">
+          {joined && <Text className="font-semibold text-sm text-ink">동행</Text>}
+          <Text className="text-sm font-semibold text-ink">{status}</Text>
         </View>
+        <Text numberOfLines={2} className="font-pinvi-bold text-xl font-bold text-ink">
+          {trip.title}
+        </Text>
         <View className="flex-row items-center gap-1">
           <MapPin size={14} color={palette.ink} opacity={0.65} />
-          <Text numberOfLines={1} className="flex-1 text-xs leading-4 text-muted">
+          <Text numberOfLines={1} className="flex-1 text-sm leading-5 text-muted">
             {region}
           </Text>
           <MapIcon size={14} color={palette.ink} opacity={0.65} />
-          <Text className="text-xs leading-4 text-muted">{places}</Text>
+          <Text className="text-sm leading-5 text-muted">{places}</Text>
         </View>
         <View className="flex-row items-center gap-1">
           <CalendarDays size={14} color={palette.ink} opacity={0.65} />
-          <Text className="flex-1 text-xs leading-4 text-body">{dates}</Text>
+          <Text className="flex-1 text-sm leading-5 text-body">{dates}</Text>
         </View>
         {!!description && (
           <Text numberOfLines={2} className="text-sm leading-5 text-muted">

@@ -48,6 +48,8 @@ export default function SignupScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const confirmRef = useRef<FieldHandle>(null);
   const [nickname, setNickname] = useState('');
   const [consents, setConsents] = useState<ConsentState>({});
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -78,6 +80,10 @@ export default function SignupScreen() {
       nickname,
       consents: consentItems,
     });
+    if (confirmation !== password) {
+      setFieldErrors({ ...result.fieldErrors, confirmation: '두 비밀번호가 일치하지 않아요.' });
+      return;
+    }
     setFieldErrors(result.fieldErrors);
     if (!result.success || !result.data) {
       return;
@@ -101,10 +107,10 @@ export default function SignupScreen() {
   };
 
   return (
-    <PublicScreen>
+    <PublicScreen plain compact>
       <View className="gap-6">
         <View className="gap-2">
-          <Heading>회원가입</Heading>
+          <Heading className="text-pv-title">회원가입</Heading>
           <Body>이메일 인증을 마치면 바로 여행을 만들 수 있어요.</Body>
         </View>
 
@@ -120,9 +126,8 @@ export default function SignupScreen() {
             inputMode="email"
             returnKeyType="next"
             onSubmitEditing={() => passwordRef.current?.focus()}
-            className="border-border-strong"
           />
-          <View className="mt-7 gap-2">
+          <View className="gap-1">
             <Field
               ref={passwordRef}
               label="비밀번호"
@@ -131,11 +136,25 @@ export default function SignupScreen() {
               error={fieldErrors.password}
               secureTextEntry
               returnKeyType="next"
-              onSubmitEditing={() => nicknameRef.current?.focus()}
-              className="border-border-strong"
+              autoComplete="new-password"
+              onSubmitEditing={() => confirmRef.current?.focus()}
             />
             <Muted>8자 이상</Muted>
           </View>
+          <Field
+            ref={confirmRef}
+            label="비밀번호 확인"
+            secureTextEntry
+            autoComplete="new-password"
+            value={confirmation}
+            error={fieldErrors.confirmation}
+            onChangeText={(text) => {
+              setConfirmation(text);
+              setFieldErrors((prev) => ({ ...prev, confirmation: '' }));
+            }}
+            returnKeyType="next"
+            onSubmitEditing={() => nicknameRef.current?.focus()}
+          />
           <Field
             ref={nicknameRef}
             label="닉네임"
@@ -143,12 +162,11 @@ export default function SignupScreen() {
             onChangeText={setNickname}
             error={fieldErrors.nickname}
             returnKeyType="done"
-            className="border-border-strong"
           />
         </View>
 
-        <View className="mt-5 gap-2 border-t border-hairline pt-4">
-          <View className="border-b border-hairline pb-2">
+        <View className="gap-pv-seam overflow-hidden rounded-pv-group">
+          <View className="bg-primary-tint px-4 py-2">
             <Checkbox
               label="필수 항목 전체 동의"
               checked={allRequired}
@@ -164,7 +182,7 @@ export default function SignupScreen() {
             <Muted className="text-error-text">{fieldErrors.consents}</Muted>
           ) : null}
           {REQUIRED_CONSENTS.map((item) => (
-            <View key={item.type} className="flex-row items-center gap-2">
+            <View key={item.type} className="flex-row items-center gap-2 bg-surface-soft px-4 py-2">
               <View className="flex-1">
                 <Checkbox
                   checked={!!consents[item.type]}
@@ -173,25 +191,33 @@ export default function SignupScreen() {
                   summary={consentSummaries[item.type]}
                 />
               </View>
-              <PolicyLink inline="전문" slug={item.slug} label={item.label + ' 전문 보기'} />
+              <PolicyLink inline="전문 보기" slug={item.slug} label={item.label + ' 전문 보기'} />
             </View>
           ))}
           {OPTIONAL_CONSENTS.map((item) => (
-            <Checkbox
-              key={item.type}
-              checked={!!consents[item.type]}
-              onToggle={(next) => toggle(item.type, next)}
-              label={'(선택) ' + item.label}
-              summary={item.summary}
-            />
+            <View key={item.type} className="bg-surface-soft px-4 py-2">
+              <Checkbox
+                checked={!!consents[item.type]}
+                onToggle={(next) => toggle(item.type, next)}
+                label={'(선택) ' + item.label}
+                summary={item.summary}
+              />
+            </View>
           ))}
-          {!allRequired && <Muted>필수 약관 4개에 동의하면 가입할 수 있어요.</Muted>}
+          {!allRequired && (
+            <Muted className="px-4 py-2">필수 약관 4개에 동의하면 가입할 수 있어요.</Muted>
+          )}
         </View>
-        <Button label="회원가입" onPress={onSubmit} loading={loading} disabled={!allRequired} />
+        <Button
+          label="인증 메일 받기"
+          onPress={onSubmit}
+          loading={loading}
+          disabled={!allRequired}
+        />
 
         <View className="flex-row items-center justify-center gap-1">
           <Body>이미 계정이 있으신가요?</Body>
-          <Link href="/login" className="text-sm font-semibold text-primary">
+          <Link href="/login" className="min-h-12 px-3 py-4 text-sm font-semibold text-cta">
             로그인
           </Link>
         </View>

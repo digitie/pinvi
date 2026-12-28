@@ -153,6 +153,15 @@ function summarize(card: TripWeatherCard | undefined, date: string, now: number)
     parts: parts.join(' · '),
     slots,
     source: providers.join(' · '),
+    asOf: card.asof
+      ? new Date(card.asof).toLocaleString('ko-KR', {
+          timeZone: 'Asia/Seoul',
+          month: 'long',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : null,
   };
 }
 
@@ -168,15 +177,25 @@ function WeatherValues({
       {summary.parts ? (
         <View className="flex-row items-center gap-2">
           {summary.condition && summary.condition !== 'unknown' ? (
-            <WeatherIcon condition={summary.condition} night={summary.night} size={18} />
+            <WeatherIcon condition={summary.condition} night={summary.night} size={26} />
           ) : null}
-          <Body className="flex-1">{summary.parts}</Body>
+          <Body className="flex-1 font-semibold text-ink">{summary.parts}</Body>
         </View>
       ) : null}
       {summary.slots.map((line) => (
-        <Body key={line}>{line}</Body>
+        <View key={line} className="rounded-pv-label bg-surface-soft px-3 py-2">
+          <Body>{line}</Body>
+        </View>
       ))}
-      <Muted>{[summary.source, stale && '오래된 정보'].filter(Boolean).join(' · ')}</Muted>
+      <View className="flex-row flex-wrap items-center gap-2">
+        {summary.source && <Muted>{summary.source}</Muted>}
+        {summary.asOf && <Muted>{summary.asOf} 기준 (KST)</Muted>}
+        {stale && (
+          <Muted className="rounded-full bg-warning-bg px-3 py-1 text-warning-text">
+            오래된 정보
+          </Muted>
+        )}
+      </View>
     </>
   );
 }
@@ -211,7 +230,13 @@ export function TripDayWeatherSummary({ tripId, day, canEdit }: Props) {
   if (!model) return null;
   const { poi, date, summary, stale, refreshable, message } = model;
   return (
-    <View className="gap-1.5 rounded-md bg-surface-soft p-3">
+    <View
+      className={
+        summary && !stale
+          ? 'gap-2 rounded-pv-card bg-success-bg p-4'
+          : 'gap-2 rounded-pv-card bg-surface-soft p-4'
+      }
+    >
       <Muted>날씨 · {poi.title?.trim() || '첫 장소'} 기준</Muted>
       {summary ? <WeatherValues summary={summary} stale={stale} /> : <Body>{message}</Body>}
       {canEdit && refreshable ? (

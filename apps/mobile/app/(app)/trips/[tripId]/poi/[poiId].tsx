@@ -33,7 +33,12 @@ type PoiForm = PoiDetailForm & { dayIndex: number };
 function selectPoi(view: TripView, poiId: string) {
   for (const day of view.days) {
     const poi = day.pois.find((p) => p.poi_id === poiId);
-    if (poi) return { poi, form: { ...poiDetailForm(poi), dayIndex: day.day_index } };
+    if (poi)
+      return {
+        ordinal: day.pois.indexOf(poi) + 1,
+        poi,
+        form: { ...poiDetailForm(poi), dayIndex: day.day_index },
+      };
   }
   return null;
 }
@@ -55,7 +60,12 @@ export default function PoiEditScreen() {
       selected: selectPoi(view, poiId),
       days: view.days.map((day) => ({
         value: String(day.day_index),
-        label: day.day_index + '일차' + (day.title ? ' · ' + day.title : ''),
+        date: day.effective_date ?? day.date,
+        label:
+          day.day_index +
+          '일차' +
+          ((day.effective_date ?? day.date) ? ' · ' + (day.effective_date ?? day.date) : '') +
+          (day.title ? ' · ' + day.title : ''),
       })),
       editable: tripAccess(view, user?.user_id).editable,
     }),
@@ -124,6 +134,7 @@ export default function PoiEditScreen() {
     );
   }
 
+  const visitDay = poiQuery.data.days.find((day) => day.value === String(form.dayIndex));
   const onSave = () => {
     const message = validatePoiDetails(form);
     if (message) return setError(message);
@@ -144,18 +155,34 @@ export default function PoiEditScreen() {
   return (
     <Screen hasHeader>
       <View className="gap-4 py-2">
-        <Heading>{poi.title ?? '제목 없는 장소'}</Heading>
+        <View className="gap-1 rounded-pv-control bg-surface-soft p-4">
+          <Muted>장소 이름</Muted>
+          <Heading>{poi.title ?? '제목 없는 장소'}</Heading>
+          <Muted>
+            {serverForm.dayIndex}일차 · {poiQuery.data.selected?.ordinal}번째 장소
+          </Muted>
+        </View>
         {poiQuery.data.days.length > 1 && (
           <ChipGroup
-            label="일자 이동"
+            label="방문일 · 일자 이동"
             value={String(form.dayIndex)}
             options={poiQuery.data.days}
             onChange={(day) => change({ dayIndex: Number(day) })}
           />
         )}
-        <PoiDetailFields form={form} currency={poi.currency} change={change} />
+        <PoiDetailFields
+          date={visitDay?.date}
+          form={form}
+          currency={poi.currency}
+          change={change}
+        />
         <ErrorBanner message={error} />
-        <Button label="저장" onPress={onSave} loading={saveMutation.isPending} />
+        <Button
+          className="min-h-14"
+          label="저장"
+          onPress={onSave}
+          loading={saveMutation.isPending}
+        />
       </View>
     </Screen>
   );

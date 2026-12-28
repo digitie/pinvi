@@ -1,3 +1,4 @@
+import { mapSelected } from './mapControl';
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   Alert,
@@ -54,19 +55,22 @@ export function MapDetailSheet({
               accessibilityRole="header"
               className="font-pinvi-bold text-ink"
               numberOfLines={expanded ? 3 : 2}
-              style={{ fontSize: 18, lineHeight: 24 }}
+              style={{ fontSize: expanded ? 24 : 20, lineHeight: expanded ? 32 : 26 }}
             >
               {title}
             </Text>
-            {category ? <Text className="text-sm text-muted">{category}</Text> : null}
+            {category ? (
+              <Text numberOfLines={expanded ? 3 : 1} className="text-sm text-muted">
+                {category}
+              </Text>
+            ) : null}
           </View>
-          {accessory}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="닫기"
             onPress={onClose}
-            className="items-center justify-center rounded-full"
-            style={{ minWidth: 44, minHeight: 44 }}
+            className="items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
+            style={{ minWidth: 48, minHeight: 48 }}
           >
             <X size={22} color={ink} />
           </Pressable>
@@ -80,6 +84,7 @@ export function MapDetailSheet({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: 10, paddingBottom: 16 }}
       >
+        {accessory}
         {children}
       </ScrollView>
     </PlaceSheetFrame>
@@ -93,6 +98,7 @@ export function MapActions({
   phone,
   fuel = false,
   hideContact = false,
+  sharePlace = false,
   children,
 }: {
   title: string;
@@ -101,28 +107,29 @@ export function MapActions({
   coord?: { lat: number; lon: number } | null;
   fuel?: boolean;
   hideContact?: boolean;
+  sharePlace?: boolean;
   children?: ReactNode;
 }) {
   const [directions, setDirections] = useState(false);
   const [copied, setCopied] = useState(false);
-  const ink = usePalette().ink;
+  const { ink, canvas } = usePalette();
   const href = phone ? telHref(phone) : null;
   const action = (label: string, Icon: typeof Phone, press: () => void, primary = false) => (
     <Pressable
       accessibilityRole="button"
       onPress={press}
-      style={{ minHeight: 44 }}
+      style={{ minHeight: 48, minWidth: 48 }}
       className={
         'flex-row items-center justify-center gap-1 ' +
-        (fuel
-          ? primary
-            ? 'rounded-full bg-primary px-3'
-            : 'rounded-full bg-surface-soft px-3'
-          : 'rounded-sm border border-hairline px-4')
+        (primary
+          ? 'rounded-full px-4 active:opacity-80 ' + mapSelected
+          : 'rounded-full bg-surface-soft active:bg-surface-strong px-3')
       }
     >
-      <Icon size={15} color={primary ? 'white' : ink} />
-      <Text className={primary ? 'font-pinvi-semibold text-white' : 'font-pinvi-semibold text-ink'}>
+      <Icon size={18} color={primary ? canvas : ink} />
+      <Text
+        className={primary ? 'font-pinvi-semibold text-canvas' : 'font-pinvi-semibold text-ink'}
+      >
         {label}
       </Text>
     </Pressable>
@@ -134,6 +141,16 @@ export function MapActions({
     <>
       <View className="flex-row flex-wrap items-center gap-2">
         {children}
+        {!fuel && address && sharePlace
+          ? action(
+              '공유',
+              Share2,
+              () =>
+                void Share.share({
+                  message: address === title ? title : [title, address].join('\n'),
+                }).catch(() => Alert.alert('주소를 공유하지 못했습니다.')),
+            )
+          : null}
         {fuel && address ? (
           <>
             {action(
@@ -156,7 +173,7 @@ export function MapActions({
             })}
           </>
         ) : null}
-        {coord ? action('길찾기', Navigation, () => setDirections(!directions)) : null}
+        {coord ? action('길찾기', Navigation, () => setDirections(!directions), !fuel) : null}
         {!fuel && href ? action('전화', Phone, call) : null}
       </View>
       {coord && directions ? (
@@ -197,11 +214,11 @@ export function MapContact({
         <Pressable
           accessibilityRole="link"
           onPress={call}
-          hitSlop={6}
+          style={{ minHeight: 48, minWidth: 48 }}
           className="flex-row gap-2 items-center"
         >
           <Phone size={16} color={ink} />
-          <Text className="text-body underline">{phone}</Text>
+          <Text className="shrink text-body underline">{phone}</Text>
         </Pressable>
       ) : null}
     </>

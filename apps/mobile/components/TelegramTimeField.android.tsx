@@ -28,13 +28,13 @@ export function TelegramTimeField({ value, disabled, onChange }: TimeProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={'발송 시각 (KST) ' + value}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={open}
-      android_ripple={{ color: '#88888833' }}
-      className="min-h-[56px] flex-row items-center justify-between gap-3 overflow-hidden rounded-xl bg-surface-soft px-4 py-2"
+      className="min-h-14 flex-row flex-wrap items-center justify-between gap-3 rounded-pv-highlight bg-primary-tint px-4 py-4 active:opacity-70"
     >
       <Body className="flex-1">발송 시각 (KST)</Body>
-      <Body className="font-pinvi-medium">{value}</Body>
+      <Body className="font-pinvi-bold text-pv-title text-ink tabular-nums">{value}</Body>
       <Muted>변경</Muted>
     </Pressable>
   );

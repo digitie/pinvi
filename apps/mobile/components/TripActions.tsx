@@ -27,6 +27,7 @@ function CopyTrip({ tripId, userId }: Pick<Props, 'tripId' | 'userId'>) {
   const router = useRouter();
   const client = useQueryClient();
   const busy = useRef(false);
+  const [confirming, setConfirming] = useState(false);
   const copy = useMutation({
     retry: false,
     networkMode: 'always',
@@ -43,13 +44,33 @@ function CopyTrip({ tripId, userId }: Pick<Props, 'tripId' | 'userId'>) {
   function submit() {
     if (busy.current) return;
     busy.current = true;
+    setConfirming(false);
     copy.mutate(undefined, {
       onSuccess: ({ trip }) => router.push('/trips/' + trip.trip_id),
     });
   }
   return (
     <TripToolCell>
-      <TripToolButton icon={Copy} label="여행 복사" loading={copy.isPending} onPress={submit} />
+      <TripToolButton
+        icon={Copy}
+        label="여행 복사"
+        loading={copy.isPending}
+        onPress={() => setConfirming(true)}
+      />
+      {confirming && (
+        <Modal transparent onRequestClose={() => setConfirming(false)}>
+          <View className="flex-1 justify-center bg-scrim-sheet px-5" accessibilityViewIsModal>
+            <Card className="gap-4 rounded-pv-panel">
+              <Subheading>여행을 복사할까요?</Subheading>
+              <Body>
+                새 여행을 만들고 복사한 일정으로 이동합니다. 원래 여행은 그대로 유지됩니다.
+              </Body>
+              <Button label="복사하기" onPress={submit} />
+              <Button variant="secondary" label="취소" onPress={() => setConfirming(false)} />
+            </Card>
+          </View>
+        </Modal>
+      )}
       {copy.isError && <ErrorBanner message={friendlyErrorText(copy.error)} />}
     </TripToolCell>
   );
@@ -97,7 +118,10 @@ function BackfillPlaces({ tripId }: { tripId: string }) {
               {notice.maximum === null ? (
                 <Button label="확인" onPress={dismiss} />
               ) : (
-                <PaidConfirmation maximum={notice.maximum} cancel={dismiss} start={request} />
+                <>
+                  <Body>이미 검색한 장소의 결과는 그대로 유지됩니다.</Body>
+                  <PaidConfirmation maximum={notice.maximum} cancel={dismiss} start={request} />
+                </>
               )}
             </Card>
           </View>

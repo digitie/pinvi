@@ -4,6 +4,7 @@ import type { UserHome } from '@pinvi/schemas';
 import { HomeSummary } from '../components/PersonalHome';
 const push = vi.hoisted(() => vi.fn());
 vi.mock('lucide-react-native', () => ({
+  ArrowUpRight: () => null,
   CalendarDays: () => null,
   ChevronRight: () => null,
   MapPin: () => null,
@@ -42,9 +43,11 @@ const home: UserHome = {
 };
 it('다음 동행 여행을 열고 출발일까지 표시한다', () => {
   render(<HomeSummary home={home} />);
+  expect(screen.getByText(/1박 2일/)).toBeTruthy();
   expect(screen.getByText('D-3')).toBeTruthy();
   expect(screen.getByText('동행')).toBeTruthy();
-  fireEvent.click(screen.getByText('새해여행'));
+  expect(screen.getByText('새해여행')).toBeTruthy();
+  fireEvent.click(screen.getByText('일정 열기'));
   expect(push).toHaveBeenCalledWith('/trips/' + home.next_trip?.trip_id);
 });
 it('일정이 없으면 여행 만들기로 연결한다', () => {
@@ -53,7 +56,7 @@ it('일정이 없으면 여행 만들기로 연결한다', () => {
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
 
-it('날짜 미정 여행은 예정 수에 더하지 않고 지역 다음에 계획 중으로 표시한다', () => {
+it('날짜 미정 여행은 예정 수에 더하지 않고 지역 앞에 계획 중으로 표시한다', () => {
   const undated = {
     ...home.next_trip!,
     phase: 'undated' as const,
@@ -72,11 +75,13 @@ it('날짜 미정 여행은 예정 수에 더하지 않고 지역 다음에 계�
       }}
     />,
   );
+  fireEvent.click(screen.getByText('모두 보기'));
+  expect(push).toHaveBeenCalledWith('/trips');
   expect(screen.getByText('예정된 여행이 없습니다.')).toBeTruthy();
   expect(screen.getByText('전체 여행 1개 · 예정 0개 · 날짜 미정 1개')).toBeTruthy();
   expect(screen.getByText('날짜 미정 · 청송 · 장소 2곳')).toBeTruthy();
   expect(
     screen.getByText('서울').compareDocumentPosition(screen.getByText('계획 중인 여행')) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+      Node.DOCUMENT_POSITION_PRECEDING,
   ).toBeTruthy();
 });

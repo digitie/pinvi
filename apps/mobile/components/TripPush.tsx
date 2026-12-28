@@ -1,13 +1,15 @@
+import { View } from 'react-native';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { Card, Subheading, Button, Body, Muted, ErrorBanner, ChipGroup } from './ui';
+import { Subheading, Button, Body, Muted, ErrorBanner, ChipGroup } from './ui';
 
 export function TripPush({ tripId, days }: { tripId: string; days: { day_index: number }[] }) {
   const [scope, setScope] = useState('all');
   return (
-    <Card className="gap-3">
+    <View className="gap-3 rounded-pv-group bg-surface-soft p-4">
       <Subheading>내 기기에 일정 보내기</Subheading>
+      <Muted>보낼 범위를 고르고 내용과 기기 수를 확인하세요.</Muted>
       <ChipGroup
         value={scope}
         onChange={setScope}
@@ -16,8 +18,12 @@ export function TripPush({ tripId, days }: { tripId: string; days: { day_index: 
           ...days.map((d) => ({ value: String(d.day_index), label: d.day_index + '일차' })),
         ]}
       />
-      <Preview key={scope} tripId={tripId} day_index={scope === 'all' ? null : Number(scope)} />
-    </Card>
+      <Preview
+        key={tripId + ':' + scope}
+        tripId={tripId}
+        day_index={scope === 'all' ? null : Number(scope)}
+      />
+    </View>
   );
 }
 
@@ -51,8 +57,10 @@ function Preview({ tripId, day_index }: { tripId: string; day_index: number | nu
       {preview.isError && <ErrorBanner message="미리보기를 만들지 못했어요." />}
       {data && (
         <>
-          <Muted>내 Android 기기 {data.device_count}대</Muted>
-          <Body>{data.text}</Body>
+          <View className="rounded-pv-card bg-canvas gap-2 p-4">
+            <Subheading>내 Android 기기 {data.device_count}대</Subheading>
+            <Body>{data.text}</Body>
+          </View>
           {!data.device_count ? (
             <Muted>여행 알림 설정에서 기기를 등록해 주세요.</Muted>
           ) : send.isSuccess ? (

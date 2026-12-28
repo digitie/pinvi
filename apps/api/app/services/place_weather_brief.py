@@ -212,12 +212,68 @@ def render_place_weather(brief: PlaceWeatherBrief, *, limit: int | None = None) 
         places = [places[i] for i in sorted([0, *ranked][: max(0, limit)])]
     lines = []
     for place in places:
-        detail = (
-            f"하루 {_describe(place.daily)}"
-            if place.daily
-            else f"오전 {_describe(place.morning)} · 오후 {_describe(place.afternoon)}"
-        )
-        lines.append(f"{place.name} · {detail}")
+        lines.append(f"{place.name} · {_place_detail(place)}")
     if len(places) < len(brief.places):
         lines.append(f"외 {len(brief.places) - len(places)}곳")
     return "\n".join(lines)
+
+
+def _place_detail(place: PlaceWeather) -> str:
+    if place.daily:
+        return f"하루 {_describe(place.daily)}"
+    return f"오전 {_describe(place.morning)} · 오후 {_describe(place.afternoon)}"
+
+
+def render_push_weather(brief: PlaceWeatherBrief, title: str) -> tuple[str, str, str | None]:
+    """접힌 알림은 전체 방문지에서 강수와 안개를 찾고, 펼친 알림은 방문 순서로 세 곳을 보여 준다."""
+    places = brief.places
+    if not places:
+        return title, render_place_weather(brief), None
+
+    affected: set[int] = set()
+    periods = set()
+    hazards = set()
+    for index, place in enumerate(places):
+        for side, period in (
+            ("오전", place.morning),
+            ("오후", place.afternoon),
+            ("하루", place.daily),
+        ):
+            if period and period.icon in {"rain", "snow", "sleet", "fog"}:
+                affected.add(index)
+                periods.add(side)
+                hazards.add(period.icon)
+
+    ranked = sorted(
+        range(len(places)), key=lambda i: (i in affected, _importance(places[i])), reverse=True
+    )
+    first = places[ranked[0]]
+    if affected:
+        side_label = (
+            next(iter(periods)) + " " if len(periods) == 1 and "하루" not in periods else ""
+        )
+        labels = []
+        if hazards & {"rain", "sleet"}:
+            labels.append("비")
+        if hazards & {"snow", "sleet"}:
+            labels.append("눈")
+        if "fog" in hazards:
+            labels.append("안개")
+        hazard = "·".join(labels)
+        title = f"{title.split(' · ', 1)[0]} · {side_label}{hazard} 예보"
+        more = f" 외 {len(affected) - 1}곳" if len(affected) > 1 else ""
+        body = f"{summary(first.name, 28)}{more}에 {hazard} 예보"
+    else:
+        body = f"{summary(first.name, 28)} · {_place_detail(first)}"
+
+    day = brief.date
+    weekday = "월화수목금토일"[day.weekday()]
+    lines = [f"{day.month}월 {day.day}일 {weekday}요일 · {len(places)}곳"]
+    selected = ranked[:3]
+    for i in sorted(selected):
+        place = places[i]
+        times = summary(", ".join(place.times), 32) or "시간 미정"
+        lines.extend((f"{summary(place.name, 32)} · {times}", _place_detail(place)))
+    if len(places) > len(selected):
+        lines.append(f"외 {len(places) - len(selected)}곳")
+    return title, body, "\n".join(lines)

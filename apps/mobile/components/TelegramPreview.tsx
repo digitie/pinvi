@@ -1,8 +1,9 @@
 import { TelegramTripTargets } from './TelegramTripTargets';
+import { chatName } from './TelegramTargetLabel';
 import { useTelegramDelivery } from '../lib/useTelegramDelivery';
-import { canReceive, targetName, telegramDeliveryScope } from '@pinvi/domain';
+import { canReceive, telegramDeliveryScope } from '@pinvi/domain';
 import { useState } from 'react';
-import { useIsFocused } from 'expo-router';
+
 import { View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { TelegramTarget, TripResponse } from '@pinvi/schemas';
@@ -24,14 +25,16 @@ export function TelegramPreview({ userId }: { userId: string }) {
   });
   if (trip)
     return (
-      <Card className="gap-3">
-        <Subheading>{trip.title}</Subheading>
-        <Button variant="secondary" label="다른 여행 선택" onPress={() => setTrip(undefined)} />
-        <Muted>보낼 일정과 수신 대화방을 확인하세요.</Muted>
+      <View className="gap-4">
+        <View className="gap-2 rounded-pv-highlight bg-success-bg p-4">
+          <Subheading>{trip.title}</Subheading>
+          <Button variant="secondary" label="다른 여행 선택" onPress={() => setTrip(undefined)} />
+          <Muted>보낼 일정과 수신 대화방을 확인하세요.</Muted>
+        </View>
         <TelegramTripTargets userId={userId} tripId={trip.trip_id} />
         <TripRecipients userId={userId} tripId={trip.trip_id} />
         <Itinerary userId={userId} key={trip.trip_id} tripId={trip.trip_id} />
-      </Card>
+      </View>
     );
   const items = trips.data?.pages.flatMap((page) => page.items) ?? [];
   return (
@@ -80,8 +83,8 @@ function TripRecipients(props: TripScope) {
   const recipients = linked.data.filter(canReceive);
   if (!recipients.length) return <Muted>이 여행에 연결된 검증된 대화방이 없습니다.</Muted>;
   return (
-    <Muted>
-      수신 대상 {recipients.length}곳 · {recipients.map(targetName).join(', ')}
+    <Muted className="rounded-pv-control bg-success-bg p-3 text-success-text">
+      수신 대상 {recipients.length}곳 · {recipients.map(chatName).join(', ')}
     </Muted>
   );
 }
@@ -120,7 +123,9 @@ function Itinerary({ userId, tripId }: TripScope) {
         <Muted>보낼 일정이 없습니다.</Muted>
       ) : (
         <>
-          <Body>{preview.data.message}</Body>
+          <View className="rounded-pv-card bg-surface-soft p-4">
+            <Body>{preview.data.message}</Body>
+          </View>
           {preview.data.content_digest && (
             <SendItinerary
               key={preview.data.content_digest + String(day)}
@@ -182,94 +187,7 @@ function ItineraryDays({
   );
 }
 
-const categories: Record<string, string> = {
-  itinerary: '일정 보내기',
-  planning_error: '예약 알림 실패',
-  daily_brief: '일간 브리프',
-  weekly_summary: '주간 요약',
-  weather_alert: '기상 특보 발표',
-  weather_alert_error: '기상 특보 확인 실패',
-};
-const statuses = {
-  pending: '대기 중',
-  sent: '전송 완료',
-  skipped: '전송 생략',
-  failed: '전송 실패',
-};
-const dateFormat = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  dateStyle: 'short',
-  timeStyle: 'short',
-});
-
-export function TelegramHistory({
-  userId,
-  targets,
-}: {
-  userId: string;
-  targets: TelegramTarget[];
-}) {
-  const focused = useIsFocused();
-  const history = useQuery({
-    queryKey: ['telegram', userId, 'notifications'],
-    queryFn: () => api.telegram.notifications(),
-    enabled: focused,
-    staleTime: 0,
-    refetchInterval: (query) =>
-      focused && query.state.data?.some((row) => row.deliveries.some((d) => d.status === 'pending'))
-        ? 5000
-        : false,
-  });
-  return (
-    <View className="gap-3">
-      <Subheading>최근 발송 내역</Subheading>
-      <Button
-        label="새로고침"
-        variant="secondary"
-        loading={history.isFetching}
-        onPress={() => history.refetch()}
-      />
-      {history.isPending ? (
-        <Loading />
-      ) : history.isError ? (
-        <ErrorView message={friendlyErrorText(history.error)} />
-      ) : history.data.length === 0 ? (
-        <Muted>발송 내역이 없습니다.</Muted>
-      ) : (
-        history.data.map((row) => (
-          <Card key={row.id} className="gap-2">
-            <Body>{categories[row.category] ?? '알림'}</Body>
-            <Muted>{dateFormat.format(new Date(row.created_at))} (KST)</Muted>
-            {row.error_message && <Muted>{row.error_message}</Muted>}
-            {!row.deliveries.length && !row.error_message && <Muted>발송 대상 없음</Muted>}
-            {row.deliveries.map((d) => {
-              const target = targets.find((t) => t.id === d.target_id);
-              return (
-                <View key={d.id}>
-                  <Body>
-                    {target?.telegram_label ||
-                      target?.title_snapshot ||
-                      target?.telegram_chat_id ||
-                      '대상 정보 없음'}{' '}
-                    · {statuses[d.status]}
-                  </Body>
-                  <Muted>
-                    {d.sent_chunks}/{d.total_chunks}건 · 시도 {d.attempts}회
-                  </Muted>
-                  {d.status === 'pending' && d.retry_at && (
-                    <Muted>재시도 예정 {dateFormat.format(new Date(d.retry_at))} (KST)</Muted>
-                  )}
-                  {d.error_message && <Muted>{d.error_message}</Muted>}
-                </View>
-              );
-            })}
-          </Card>
-        ))
-      )}
-    </View>
-  );
-}
-
+export { TelegramHistory } from './TelegramHistory';
 type SendProps = TripScope & { digest: string; day: number | undefined };
 
 function SendItinerary(props: SendProps) {
@@ -309,7 +227,7 @@ function ConfirmSend({ recipients, submit }: { recipients: TelegramTarget[]; sub
   return (
     <>
       <Body>
-        {recipients.map(targetName).join(', ')}에 위 일정을 보냅니다. 대화방의 모든 참여자가 볼 수
+        {recipients.map(chatName).join(', ')}에 위 일정을 보냅니다. 대화방의 모든 참여자가 볼 수
         있습니다.
       </Body>
       <Button

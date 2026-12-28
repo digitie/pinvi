@@ -146,3 +146,32 @@ it('저장 실패 시 최신 순서를 다시 받고 날짜 선택은 그대로 
   expect(refresh).toHaveBeenCalledOnce();
   expect(onDrop).not.toHaveBeenCalled();
 });
+
+it('손잡이를 누르면 현재 날짜의 가능한 순서와 빈 날짜도 선택할 수 있다', async () => {
+  const { start, drop, result, onDrop } = setup();
+  start();
+  drop(170);
+  const menu = result.current.menu!;
+  expect(menu.targets.map((x) => x.label)).toEqual([
+    '아래로 이동',
+    '2일차 끝으로 이동',
+    '3일차 끝으로 이동',
+  ]);
+  expect(move).not.toHaveBeenCalled();
+  act(() => menu.select(menu.targets[2]!.target));
+  expect(result.current.menu).toBeNull();
+  await waitFor(() => expect(onDrop).toHaveBeenCalledWith(3));
+  expect(move).toHaveBeenCalledExactlyOnceWith('t', 'a', 7, { day_index: 3, before_poi_id: null });
+});
+it('열린 위치 선택은 취소하거나 편집 권한이 사라지면 저장하지 않는다', () => {
+  const { start, drop, result, rerender } = setup();
+  start();
+  drop(170);
+  act(() => result.current.menu!.close());
+  expect(result.current.menu).toBeNull();
+  start();
+  drop(170);
+  rerender(false);
+  expect(result.current.menu).toBeNull();
+  expect(move).not.toHaveBeenCalled();
+});

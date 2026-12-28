@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.fcm import DeliveryResult, FCMClient
+from app.clients.fcm import MAX_MESSAGE_BYTES, DeliveryResult, FCMClient, encode_message
 from app.core.config import settings
 from app.db.session import async_session_factory
 from app.models.travel_notification import PushDelivery as Delivery
@@ -66,6 +66,7 @@ async def enqueue_push(
     targets: Sequence[Device] | None = None,
     fingerprint: str | None = None,
     trip_versions: dict[str, int] | None = None,
+    weather_expanded: str | None = None,
 ) -> bool:
     selected = await devices(db, user_id) if targets is None else targets
     if not selected:
@@ -82,6 +83,7 @@ async def enqueue_push(
             payload={
                 "title": title[:90],
                 "body": body[:540],
+                **({"weather_expanded": weather_expanded} if weather_expanded else {}),
                 "version": trip.version if trip else None,
                 "fingerprint": fingerprint,
                 "trip_versions": trip_versions,
@@ -164,7 +166,7 @@ def message_for(event: Event, device: Device, now: datetime) -> dict[str, Any]:
     if not device.preview and event.kind != "test":
         title = "Pinvi 기상특보" if alert else "Pinvi 여행 알림"
         body = "앱을 열어 확인하세요."
-    return {
+    message: dict[str, Any] = {
         "token": decrypt_token(device.token_ciphertext or ""),
         "data": data,
         "notification": {"title": title, "body": body},
@@ -179,6 +181,14 @@ def message_for(event: Event, device: Device, now: datetime) -> dict[str, Any]:
             },
         },
     }
+    expanded = event.payload.get("weather_expanded")
+    if device.preview and event.kind in {"daily", "departure_brief"} and isinstance(expanded, str):
+        # Android FCM 및 Expo의 BigTextStyle에 직접 전달한다. 탭용 data에는 위치를 넣지 않는다.
+        android_content = message["android"]["notification"]
+        android_content["body"] = f"{body}\n{expanded}"
+        if len(encode_message(message)) > MAX_MESSAGE_BYTES:
+            del android_content["body"]
+    return message
 
 
 async def allowed(db: AsyncSession, row: Delivery, event: Event, device: Device) -> bool:

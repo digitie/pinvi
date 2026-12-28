@@ -46,6 +46,8 @@ vi.mock('lucide-react-native', () =>
       'Map',
       'CalendarDays',
       'ChevronRight',
+      'ChevronDown',
+      'SlidersHorizontal',
       'EllipsisVertical',
       'Check',
       'MapPin',
@@ -223,8 +225,9 @@ it('만료된 링크에서는 참여할 수 없다', async () => {
   trips.previewJoin.mockRejectedValue(new ApiError('NOT_FOUND', '만료', 404));
   open(<JoinScreen />);
   await screen.findByText(/초대가 만료/);
-  click('홈으로');
-  expect(state.replace).toHaveBeenCalledWith('/');
+  click('내 여행으로');
+  expect(state.replace).toHaveBeenCalledWith('/trips');
+  expect(state.logout).not.toHaveBeenCalled();
   expect(screen.queryByText('동행으로 참여')).toBeNull();
 });
 
@@ -295,7 +298,9 @@ it.each([
   ['동행 제외', trips.removeMember, ['person']],
 ] as const)('소유자 관리 %s 확인 후 갱신', async (label, method, args) => {
   open(owner);
-  await screen.findByText('참여 신청 1건');
+  await screen.findByText('신청 1');
+  if (method === trips.decideJoinRequest) click('신청 1');
+  else if (method !== trips.revokeJoinInvite) click('동행 1');
   click(label);
   expect(method).not.toHaveBeenCalled();
   click('확인');
@@ -325,7 +330,10 @@ it('여행 목록은 전체로 시작하고 소유와 동행 범위를 따로 �
     ['내가 만든 여행', 'owned'],
     ['동행 여행', 'joined'],
   ] as const) {
-    click(label);
+    if (scope !== 'all') {
+      click('여행 범위 선택');
+      click(label);
+    }
     await waitFor(() =>
       expect(trips.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ scope })),
     );
@@ -402,6 +410,7 @@ it('이메일 대기 초대는 새 링크를 만들지 않고 기존 초대를 �
       ]}
     />,
   );
+  click('동행 1');
   click('초대 이메일 재발송');
   expect(trips.reissueEmailInvite).not.toHaveBeenCalled();
   click('확인');
@@ -436,6 +445,7 @@ it.each([
   ['보기·댓글', 'viewer'],
 ])('소유자는 공동 소유자를 %s 역할로 변경할 수 있다', async (label, role) => {
   open(<TripInvites tripId="trip-1" companions={[{ ...member, role: 'co_owner' }]} />);
+  click('동행 1');
   click(label + '으로 변경');
   await screen.findByText(/공동 소유자 권한이 사라집니다/);
   click('확인');
@@ -463,7 +473,10 @@ it('더보기는 각 목록에서 받은 다음 커서를 사용하고 다른 �
     ['내가 만든 여행', 'owned'],
     ['동행 여행', 'joined'],
   ] as const) {
-    click(label);
+    if (scope !== 'all') {
+      click('여행 범위 선택');
+      click(label);
+    }
     await screen.findByText(scope + ' 처음');
     expect(screen.queryByText(/ 다음$/)).toBeNull();
     click('더보기');

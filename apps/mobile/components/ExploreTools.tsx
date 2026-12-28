@@ -190,11 +190,11 @@ export function useExploreTools({
     <>
       <Pressable
         accessibilityRole="button"
-        className="h-12 flex-row items-center gap-2 rounded-full border border-hairline bg-canvas px-4 shadow-md active:bg-surface-strong"
+        className="min-h-[48px] flex-row items-center gap-2 rounded-full border border-hairline bg-canvas px-4 shadow-md active:bg-surface-strong"
         onPress={() => open({ type: 'search', bbox: camera ? exploreBbox(camera) : null })}
       >
         <Search size={20} color={ink} />
-        <Text className="text-base text-muted">장소·주소 검색</Text>
+        <Text className="flex-1 text-base text-muted">장소·주소 검색</Text>
       </Pressable>
       {retryWeather ? (
         <Button
@@ -233,7 +233,7 @@ type PanelActions = { open: (panel: Panel) => void; close: () => void };
 function CoordinatePicker({ camera, open, close }: PanelActions & { camera: MapCamera | null }) {
   const center = camera && CoordSchema.safeParse({ lon: camera.center[0], lat: camera.center[1] });
   return (
-    <Card className="gap-2">
+    <Card className="gap-3 rounded-pv-panel">
       <Muted>
         {center && !center.success
           ? '국내 서비스 범위에서 선택하세요.'
@@ -263,9 +263,14 @@ function PlaceChoices({ items, open, close }: PanelActions & { items: FeatureSum
     [open],
   );
   return (
-    <Card className="shrink gap-2">
+    <Card className="shrink gap-3 rounded-pv-panel">
       <Subheading>같은 위치의 장소 {items.length}곳</Subheading>
-      <FlatList data={items} keyExtractor={(item) => item.feature_id} renderItem={renderChoice} />
+      <FlatList
+        contentContainerStyle={{ gap: 6 }}
+        data={items}
+        keyExtractor={(item) => item.feature_id}
+        renderItem={renderChoice}
+      />
       <Button label="닫기" variant="secondary" onPress={close} />
     </Card>
   );

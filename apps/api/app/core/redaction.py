@@ -247,8 +247,7 @@ class SecretRedactingFilter(logging.Filter):
 
     filter는 logging이 예외를 잡아 주지 않는 자리다(`Filterer.filter`) — 여기서 난 예외는
     로그를 남긴 앱 코드로 샌다. 그래서 실패하면 **fail-closed**로 통과시킨다:
-    - 메시지 단계 실패: msg를 고정 문구로, args를 None으로. uvicorn access 레코드라면
-      AccessFormatter가 튜플을 풀지 못해 그 한 줄은 logging 오류로 바뀐다(비밀은 새지 않는다).
+    - 메시지 단계 실패: msg를 고정 문구로, args를 None으로. 5개 인자가 필수인 접근 기록은 버린다.
     - 예외 단계 실패: exc_info를 지우고 exc_text를 고정 문구로. 로거 단위 filter라면 뒤의 모든
       handler가 traceback 없이 받는다.
     """
@@ -259,6 +258,8 @@ class SecretRedactingFilter(logging.Filter):
         except Exception:
             record.msg = _UNREDACTABLE
             record.args = None
+        if record.name == "uvicorn.access" and record.args is None:
+            return False
         try:
             if record.exc_info and not record.exc_text:
                 record.exc_text = logging.Formatter().formatException(record.exc_info)
@@ -307,6 +308,17 @@ class SecretRedactingFilter(logging.Filter):
             return
         redacted = redact_secrets(message)
         if redacted != message:
+            # 경로가 token으로 끝나면 공통 규칙이 뒤의 HTTP/1.1까지 비밀값으로 본다.
+            # 인자별 마스킹 후 표준 프로토콜 표기만 바뀐 경우에는 5개 인자를 그대로 둔다.
+            if (
+                record.name == "uvicorn.access"
+                and record.msg == '%s - "%s %s HTTP/%s" %d'
+                and isinstance(record.args, tuple)
+                and len(record.args) == 5
+                and record.args[3] in ("1.0", "1.1", "2", "3")
+                and redacted == f'{message.rpartition(" HTTP/")[0]} {REDACTED}" {record.args[4]}'
+            ):
+                return
             for marker, address in addresses.items():
                 redacted = redacted.replace(marker, address)
             record.msg = redacted

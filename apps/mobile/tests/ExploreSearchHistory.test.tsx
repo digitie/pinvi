@@ -37,6 +37,8 @@ it('기기에 저장한 검색어를 계정별로 다시 검색하고 삭제한�
   fireEvent.click(await screen.findByLabelText('강구항 다시 검색'));
   await waitFor(() => expect(request).toHaveBeenCalledOnce());
   clear();
+  expect(screen.queryByText('영덕군 강구면')).toBeNull();
+  fireEvent.click(screen.getByText('검색 예시 보기'));
   fireEvent.click(screen.getByText('영덕군 강구면'));
   clear();
   await screen.findByLabelText('영덕군 강구면 삭제');

@@ -6,9 +6,10 @@ import TripsScreen from '../app/(app)/trips/index';
 vi.mock('lucide-react-native', () =>
   Object.fromEntries(
     [
+      'ChevronDown',
       'Plus',
       'Check',
-      'EllipsisVertical',
+      'SlidersHorizontal',
       'Search',
       'X',
       'Trash2',
@@ -70,6 +71,8 @@ it('초안을 일정에도 집계하고 예정은 빠른 순, 과거는 최근 �
   mount();
   await screen.findByText(/^예정 4 ·/);
   expect(cards()).toEqual(['제주', '부산 2', '부산 10', '미정']);
+  fireEvent.click(screen.getByLabelText('초안'));
+  expect(cards()).toEqual(['서울', '미정']);
   fireEvent.click(screen.getByText('과거'));
   expect(cards()).toEqual(['경주', '서울']);
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
@@ -112,6 +115,7 @@ it('검색과 새로고침에 선택한 범위를 유지하고 닫으면 검색�
   listPage.mockResolvedValue({ items: [] });
   mount();
   await screen.findByText(/^예정 0 ·/);
+  fireEvent.click(screen.getByText('전체 여행'));
   fireEvent.click(screen.getByText('동행 여행'));
   fireEvent.click(screen.getByLabelText('여행 검색'));
   fireEvent.change(screen.getByLabelText('여행 검색어'), { target: { value: ' 부산 ' } });
@@ -147,7 +151,7 @@ it('시작일이 지나도 오늘 끝나는 여행은 예정에 남긴다', asyn
   expect(screen.getByText(/· 과거 0 ·/)).toBeTruthy();
 });
 
-it('제목, 세 개수와 검색·더보기를 한 행에 두고 새 여행은 분리한다', async () => {
+it('제목과 집계 아래 검색·더보기를 두고 새 여행은 분리한다', async () => {
   listPage.mockResolvedValue({
     items: Array.from({ length: 100 }, (_, i) => trip(String(i), null, 'draft')),
   });
@@ -155,7 +159,8 @@ it('제목, 세 개수와 검색·더보기를 한 행에 두고 새 여행은 �
   await screen.findByText(/^예정 100 ·/);
   const summary = screen.getByTestId('trip-summary');
   const actions = screen.getByTestId('trip-actions');
-  expect(actions.parentElement).toBe(summary);
+  expect(summary.contains(actions)).toBe(false);
+  expect(summary.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   for (const label of ['여행', '예정 100 · 과거 0 · 초안 100']) {
     expect(summary.contains(screen.getByText(label))).toBe(true);
   }
@@ -166,7 +171,7 @@ it('제목, 세 개수와 검색·더보기를 한 행에 두고 새 여행은 �
   ]);
   expect(
     buttons.map((button) => button.querySelector('[data-icon]')?.getAttribute('data-icon')),
-  ).toEqual(['Search', 'EllipsisVertical']);
+  ).toEqual(['Search', 'SlidersHorizontal']);
   for (const button of buttons) expect(button.style.height).toBe('48px');
   for (const button of buttons.slice(1)) expect(button.style.width).toBe('48px');
   expect(screen.queryByText(/초안도 종료일에/)).toBeNull();

@@ -1,6 +1,7 @@
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import {
-  EllipsisVertical,
+  SlidersHorizontal,
+  ChevronDown,
   Check,
   Map as MapIcon,
   Plus,
@@ -39,6 +40,7 @@ type Tab = 'future' | 'past' | 'draft';
 const tabs: { value: Tab; label: string }[] = [
   { value: 'future', label: '예정' },
   { value: 'past', label: '과거' },
+  { value: 'draft', label: '초안' },
 ];
 
 function useTripPages(scope: TripScope, debounced: string, userId: string | undefined) {
@@ -81,6 +83,8 @@ export default function TripsScreen() {
 
   const { user } = useAuth();
   const client = useQueryClient();
+  const palette = usePalette();
+  const [scopeOpen, setScopeOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -110,31 +114,70 @@ export default function TripsScreen() {
           <View testID="trip-summary" className="mb-1 flex-row items-center gap-2">
             <Heading>여행</Heading>
             <View className="flex-1">
-              <Text numberOfLines={1} adjustsFontSizeToFit className="shrink text-sm text-muted">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                className="shrink text-right text-sm text-muted"
+              >
                 {trips.data
                   ? `예정 ${groups.future.length} · 과거 ${groups.past.length} · 초안 ${groups.draft.length}`
                   : '예정 – · 과거 – · 초안 –'}
               </Text>
             </View>
+          </View>
+          <SegmentedChoice value={tab} options={tabs} onChange={setTab} />
+          <View className="flex-row items-center justify-between">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="여행 범위 선택"
+              accessibilityValue={{ text: tripScopes.find((item) => item.value === scope)?.label }}
+              accessibilityState={{ expanded: scopeOpen }}
+              onPress={() => {
+                setScopeOpen(!scopeOpen);
+                setToolsOpen(false);
+              }}
+              className="min-h-[48px] flex-row items-center gap-1 active:opacity-60"
+            >
+              <Text className="text-base font-bold text-ink">
+                {scope === 'all'
+                  ? '전체 여행'
+                  : tripScopes.find((item) => item.value === scope)?.label}
+              </Text>
+              <ChevronDown size={16} color={palette.ink} />
+            </Pressable>
             <View testID="trip-actions" className="flex-row">
               <ToolbarIcon
                 icon={searchOpen ? X : Search}
                 label={searchOpen ? '검색 닫기' : '여행 검색'}
                 expanded={searchOpen}
                 onPress={() => {
+                  setScopeOpen(false);
                   setQuery('');
                   setToolsOpen(false);
                   setSearchOpen(!searchOpen);
                 }}
               />
               <ToolbarIcon
-                icon={EllipsisVertical}
+                icon={SlidersHorizontal}
                 label="여행 목록 더보기"
                 expanded={toolsOpen}
-                onPress={() => setToolsOpen(!toolsOpen)}
+                onPress={() => {
+                  setScopeOpen(false);
+                  setToolsOpen(!toolsOpen);
+                }}
               />
             </View>
           </View>
+          {scopeOpen && (
+            <SegmentedChoice
+              value={scope}
+              options={tripScopes}
+              onChange={(value) => {
+                setScope(value);
+                setScopeOpen(false);
+              }}
+            />
+          )}
           {toolsOpen && (
             <TripTools
               mapOpen={mapOpen}
@@ -164,8 +207,7 @@ export default function TripsScreen() {
               className="min-h-[56px] rounded-full bg-surface-soft px-4 py-2.5 text-base text-ink"
             />
           ) : null}
-          <SegmentedChoice value={scope} options={tripScopes} onChange={setScope} />
-          <SegmentedChoice tabs value={tab} options={tabs} onChange={setTab} />
+
           <TripResults
             mapOpen={mapOpen}
             trips={trips}
@@ -181,7 +223,7 @@ export default function TripsScreen() {
         accessibilityLabel="새 여행"
         onPress={() => router.push('/trips/new')}
         android_ripple={{ color: '#ffffff38' }}
-        className="absolute bottom-4 right-4 min-h-14 flex-row items-center justify-center gap-2 rounded-xl bg-cta px-5 shadow-md active:opacity-80"
+        className="absolute bottom-4 right-4 min-h-14 flex-row items-center justify-center gap-2 rounded-full bg-cta px-6 active:opacity-80"
       >
         <Plus color={colors['on-primary']} size={22} />
         <Text className="text-base font-semibold text-on-primary">새 여행</Text>
@@ -241,7 +283,7 @@ function TripTools({
             onDismiss();
             run();
           }}
-          className={`min-h-12 flex-row items-center gap-3 px-4 active:opacity-60 ${disabled ? 'opacity-50' : ''}`}
+          className={`min-h-[48px] flex-row items-center gap-3 px-4 active:opacity-60 ${disabled ? 'opacity-50' : ''}`}
         >
           <Icon size={19} color={palette.ink} />
           <Text className="text-base text-ink">{label}</Text>
@@ -351,6 +393,7 @@ function TripRows({
       {items.map((trip, index) => (
         <TripListCard
           key={trip.trip_id}
+          featured={index === 0}
           trip={trip}
           pointCount={
             queries[index]?.isFetchedAfterMount && queries[index]?.isSuccess
@@ -378,7 +421,7 @@ function EmptyTrips({ tab, scope, searching, hasMore }: TripFilters & { hasMore:
   if (tab === 'draft') return <EmptyState title="초안 여행이 없습니다" />;
   const past = tab === 'past';
   return (
-    <View className="gap-1 rounded-sm border border-hairline p-6">
+    <View className="gap-1 rounded-pv-panel bg-surface-soft p-6">
       {scope === 'joined' ? (
         <Text className="text-sm text-muted">
           {past

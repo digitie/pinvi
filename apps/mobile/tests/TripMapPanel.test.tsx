@@ -26,7 +26,8 @@ vi.mock('../components/ExploreSearch', () => ({
 vi.mock('../components/ExplorePlaces', () => ({
   ExploreSelection: () => (places.picked ? <div>{places.picked.feature_id}</div> : null),
   useExplorePlaces: () => ({
-    markers: places.items.map((item) => ({
+    markers: places.items.map((item, index) => ({
+      coordinate: [127 + index, 37],
       id: 'feature:' + item.feature_id,
       label: item.feature_id,
     })),
@@ -34,14 +35,22 @@ vi.mock('../components/ExplorePlaces', () => ({
     clusters: [],
     feature: places.picked,
     closeFeature: places.close,
+    press: vi.fn(),
   }),
 }));
 vi.mock('../components/VWorldMap', () => ({
-  VWorldMapView: ({ markers }: { markers: PlatformMarkerItem[] }) => (
+  VWorldMapView: ({
+    markers,
+    onFeaturePress,
+  }: {
+    markers: PlatformMarkerItem[];
+    onFeaturePress?: (marker: PlatformMarkerItem) => void;
+  }) => (
     <div data-testid="canvas">
       {markers.map((marker) => (
         <button
           key={marker.id}
+          onClick={() => onFeaturePress?.(marker)}
           aria-label={marker.ariaLabel}
           aria-pressed={marker.selected}
           data-z={marker.zIndex}
@@ -238,4 +247,50 @@ it('여행 근처 주유소에 브랜드와 판매 가격을 붙인다', () => {
   const button = screen.getByRole('button', { name: /솔빛 S-OIL/ });
   expect(button.dataset.brand).toBe('soil.gif');
   expect(button.dataset.prices).toBe('휘 1,833');
+});
+
+it('공유 지도에서 핀을 선택하고 미리보기를 닫아도 지도는 유지된다', () => {
+  const select = vi.fn();
+  render(
+    <TripMapPanel
+      points={[
+        {
+          poiId: 'p',
+          featureId: null,
+          dayIndex: 2,
+          title: '경포대',
+          lon: 128,
+          lat: 37,
+          color: '#000000',
+          markerColor: 'P-02',
+          labelColor: '#ffffff',
+          markerSource: 'fallback',
+          icon: 'cafe',
+          category: null,
+          kind: null,
+          featureResolutionState: 'not_linked',
+        },
+      ]}
+      selectedPoiId="p"
+      focus={null}
+      onSelectPoi={select}
+      vworldToken={
+        {
+          isSuccess: true,
+          data: { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 },
+        } as VWorldTokenQuery
+      }
+      collapsed={false}
+      onToggleCollapsed={vi.fn()}
+      width={320}
+      height={260}
+    />,
+  );
+  const canvas = screen.getByTestId('canvas');
+  fireEvent.click(within(canvas).getByRole('button', { name: '경포대' }));
+  expect(select).toHaveBeenCalledWith('p');
+  expect(screen.getByTestId('trip-map-preview').textContent).toContain('2일차 · 경포대');
+  fireEvent.click(screen.getByLabelText('장소 미리보기 닫기'));
+  expect(screen.queryByTestId('trip-map-preview')).toBeNull();
+  expect(screen.getByTestId('canvas')).toBe(canvas);
 });

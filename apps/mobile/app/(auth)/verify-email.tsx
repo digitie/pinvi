@@ -80,8 +80,25 @@ export default function VerifyEmailScreen() {
     <Screen>
       <View className="flex-1 justify-center gap-6">
         <View className="gap-2">
-          <Heading>이메일 인증</Heading>
-          <VerificationMessage state={state} error={error} email={email} dispatched={dispatched} />
+          <View className="gap-2 rounded-pv-panel bg-primary-tint p-5">
+            <Body>이메일 인증</Body>
+            <Heading className="text-pv-title">
+              {state === 'error' ? '인증 링크를 확인해 주세요' : '받은편지함 확인'}
+            </Heading>
+          </View>
+          <View className="rounded-pv-group bg-surface-soft p-4">
+            <VerificationMessage
+              state={state}
+              error={error}
+              email={email}
+              dispatched={dispatched}
+            />
+          </View>
+          {state === 'pending' && (
+            <Body className="rounded-pv-control bg-success-bg p-4 text-success-text">
+              메일이 없다면 스팸함도 확인해 주세요.
+            </Body>
+          )}
           <Muted>웹에서 인증을 마쳤다면 앱에서 로그인해 주세요.</Muted>
           {pendingInvite ? <Body>로그인하면 동행 초대로 돌아갑니다.</Body> : null}
         </View>

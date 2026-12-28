@@ -1,3 +1,4 @@
+import { colors } from '@pinvi/design-tokens';
 import { useCallback, useImperativeHandle, useRef } from 'react';
 import { View, type ViewStyle } from 'react-native';
 import { Marker, VWorldMapView, type MapLibreMap, type VWorldLayerType } from 'vworld-map-web';
@@ -22,9 +23,9 @@ function markerCircle(marker: MarkerItem): ViewStyle {
     width: size,
     height: size,
     borderRadius: size / 2,
-    backgroundColor: marker.color ?? 'red',
+    backgroundColor: marker.color ?? colors.primary,
     borderWidth: marker.selected ? 3 : marker.highlighted ? 2 : 0,
-    borderColor: 'white',
+    borderColor: colors.canvas,
   };
 }
 
@@ -98,14 +99,15 @@ export function WebVWorldMap({
             key={marker.id}
             lngLat={marker.coordinate}
             {...(mapPinPlacement(marker) ?? {})}
-            zIndex={marker.zIndex}
+            zIndex={marker.selected ? Math.max(5, marker.zIndex ?? 0) : marker.zIndex}
             ariaLabel={marker.ariaLabel ?? marker.title ?? marker.label}
             interactionId={marker.id}
             onClick={() => onFeaturePress?.(marker)}
           >
             {usesCustomPin(marker) ? (
               <MapPin
-                color={marker.color ?? '#717171'}
+                groupCount={marker.groupCount}
+                color={marker.color ?? colors.muted}
                 label={marker.label}
                 selected={marker.selected}
                 compact={marker.compact}

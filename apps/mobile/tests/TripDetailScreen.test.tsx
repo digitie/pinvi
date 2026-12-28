@@ -104,6 +104,8 @@ const server = vi.hoisted(() => ({
 function poi(id: string, title: string, coord: { lon: number; lat: number } | null, color: string) {
   return {
     poi_id: id,
+    planned_arrival_at:
+      id === 'poi-a' ? '2026-11-20T02:59:00Z' : id === 'poi-b' ? '2026-11-20T03:00:00Z' : null,
     rise_set:
       id === 'poi-a'
         ? {
@@ -459,13 +461,19 @@ it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보
   ] as const) {
     const button = tools.getByRole('button', { name });
     expect(button.querySelector('[data-lucide]')?.getAttribute('data-lucide')).toBe(icon);
-    expect(button.style.minHeight).toBe('48px');
+    expect(
+      parseFloat(button.style.minHeight || button.style.getPropertyValue('min-size')),
+    ).toBeGreaterThanOrEqual(48);
   }
   fireEvent.click(tools.getByText('여행 내보내기'));
-  expect(tools.getByText('인쇄 · PDF 저장')).toBeTruthy();
-  expect(tools.getByText('여행 복사')).toBeTruthy();
+  const sheet = within(await screen.findByTestId('trip-export-sheet'));
+  expect(sheet.getByText('인쇄 · PDF 저장')).toBeTruthy();
+  expect(sheet.getByText('캘린더 저장 (.ics)')).toBeTruthy();
+  expect(sheet.queryByText('여행 복사')).toBeNull();
+  expect(sheet.queryByText('장소 AI 일괄 보강')).toBeNull();
   expect(pushTripRoute).not.toHaveBeenCalled();
-  fireEvent.click(tools.getByText('내보내기 닫기'));
+  fireEvent.click(sheet.getByText('내보내기 닫기'));
+  expect(screen.queryByTestId('trip-export-sheet')).toBeNull();
   fireEvent.click(tools.getByText('편집'));
   expect(pushTripRoute).toHaveBeenCalledExactlyOnceWith('/trips/trip-1/edit');
 });
@@ -503,6 +511,7 @@ it('일정부터 열고 파일과 공유, 동행, 댓글을 별도 탭으로 제
   fireEvent.click(screen.getByRole('tab', { name: '공유' }));
   expect(screen.getByText('공유 링크 만들기')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: '동행' }));
+  fireEvent.click(screen.getByRole('button', { name: /^동행 [0-9]+$/ }));
   expect(screen.getByText('동행 관리')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: '댓글' }));
   expect(await screen.findByText('댓글 등록')).toBeTruthy();
@@ -519,6 +528,15 @@ describe('모바일 여행 상세 지도', () => {
     fireEvent.click(screen.getByLabelText('프로필 메뉴'));
     fireEvent.click(await screen.findByText('지도 종류'));
     expect(screen.getByRole('radio', { name: '어두운 지도' })).toBeTruthy();
+  });
+
+  it('한국 시각 정오를 기준으로 오전·오후와 미정 시간을 나눈다', async () => {
+    renderScreen();
+    expect(
+      within(await screen.findByTestId('trip-poi-row-poi-a')).getByText('11:59 · 오전'),
+    ).toBeTruthy();
+    expect(within(screen.getByTestId('trip-poi-row-poi-b')).getByText('12:00 · 오후')).toBeTruthy();
+    expect(within(screen.getByTestId('trip-poi-row-poi-c')).getByText('시간 미정')).toBeTruthy();
   });
 
   it('목록에서 날짜를 선택해도 다른 날을 유지하고 지도는 해당 날짜만 담는다', async () => {
@@ -542,8 +560,10 @@ describe('모바일 여행 상세 지도', () => {
   });
   it('날짜를 고르면 해당 날짜의 순번 마커만 보이고 전체로 복귀한다', async () => {
     renderScreen();
-    fireEvent.click(await screen.findByRole('button', { name: '여행 더보기' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Day 2' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^2일차(?: ·|$)/ }));
+    expect(
+      screen.getByRole('button', { name: '2일차 지도 범위' }).getAttribute('aria-selected'),
+    ).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
     await screen.findByTestId('vworld-map');
     expect(markers().filter((m) => m.id.startsWith('poi:'))).toMatchObject([

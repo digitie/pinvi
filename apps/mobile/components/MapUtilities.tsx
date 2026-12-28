@@ -1,4 +1,4 @@
-import { mapStylePosition } from './mapControl';
+import { mapControl, mapStylePosition } from './mapControl';
 import { MapStyleButton } from './MapStyleMenu';
 import { Info } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,20 +14,28 @@ export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?:
       <View style={mapStylePosition} className="absolute">
         <MapStyleButton />
       </View>
-      <View pointerEvents="box-none" className="absolute bottom-0 right-0 flex-row items-end">
+      <View
+        pointerEvents="box-none"
+        style={{
+          bottom: 0,
+          right: 0,
+          left: mapStylePosition.left + mapControl.width + 8,
+        }}
+        className="absolute flex-row justify-end items-end gap-1"
+      >
         {open ? (
-          <View className="mb-1 max-w-44 rounded-md bg-canvas px-2 py-1 shadow-sm">
+          <View className="mb-1 min-w-0 flex-1 rounded-pv-map-control bg-canvas px-3 py-2 shadow-sm">
             <Text className="text-xs text-ink">공간정보 오픈플랫폼 브이월드 | MapLibre</Text>
             {suggest && (
               <Pressable
                 accessibilityRole="button"
-                className="min-h-12 justify-center"
+                className="min-h-[48px] justify-center"
                 onPress={() => {
                   setOpen(false);
                   suggest();
                 }}
               >
-                <Text className="font-pinvi-semibold text-primary">장소 제안</Text>
+                <Text className="font-pinvi-semibold text-ink underline">장소 제안</Text>
               </Pressable>
             )}
           </View>
@@ -41,9 +49,10 @@ export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?:
           accessibilityLabel="지도 정보"
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen((value) => !value)}
-          style={{ width: 48, height: 48, paddingRight: 4, paddingBottom: 4 }}
-          className="items-end justify-end"
+          style={mapControl}
+          className="items-center justify-center rounded-full bg-canvas shadow-sm active:bg-surface-strong"
         >
+          {/* MapLibre의 기본 표시 위치에 맞추고 바깥 터치 영역은 48dp로 유지한다. */}
           <View className="size-7 items-center justify-center rounded-full bg-canvas shadow-sm">
             <Info color={ink} size={18} />
           </View>

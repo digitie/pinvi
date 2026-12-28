@@ -45,6 +45,8 @@ function useAttachmentActions(props: TripAttachmentsProps & { userId: string }) 
   const actions = attachmentActions(props);
   const [expanded, setExpanded] = useState(!!props.initiallyExpanded);
   const [confirm, setConfirm] = useState<string>();
+  const [upload, setUpload] = useState<AbortController | null>(null);
+  const [saving, setSaving] = useState(false);
   const session = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +78,32 @@ function useAttachmentActions(props: TripAttachmentsProps & { userId: string }) 
         return false;
       }
       if (readOnly) return false;
-      if (request.kind === 'upload') return uploadAttachment(actions, signal);
+      if (request.kind === 'upload') {
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        signal.addEventListener('abort', cancel);
+        setUpload(controller);
+        try {
+          const changed = await uploadAttachment(
+            {
+              ...actions,
+              create: (body) => {
+                setSaving(true);
+                return actions.create(body);
+              },
+            },
+            controller.signal,
+          );
+          return changed;
+        } catch (error) {
+          if (controller.signal.aborted) return false;
+          throw error;
+        } finally {
+          signal.removeEventListener('abort', cancel);
+          setUpload(null);
+          setSaving(false);
+        }
+      }
       if (request.id !== confirm) return false;
       await actions.remove(request.id);
       return true;
@@ -94,11 +121,12 @@ function useAttachmentActions(props: TripAttachmentsProps & { userId: string }) 
       if (session.current) onChanged?.();
     },
   });
-  return { expanded, setExpanded, confirm, setConfirm, list, action };
+  return { expanded, setExpanded, confirm, setConfirm, list, action, upload, saving };
 }
 
 function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
-  const { expanded, setExpanded, confirm, setConfirm, list, action } = useAttachmentActions(props);
+  const { expanded, setExpanded, confirm, setConfirm, list, action, upload, saving } =
+    useAttachmentActions(props);
   const count = list.data?.length ?? props.knownCount;
   const title = props.title ?? '첨부 파일';
   const busy = action.isPending;
@@ -127,6 +155,19 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
                 action.mutate({ kind: 'upload' });
               }}
             />
+          )}
+          {upload && (
+            <View
+              className="gap-2 rounded-pv-control bg-primary-tint p-4"
+              accessibilityLiveRegion="polite"
+            >
+              <Body>
+                {title} · {saving ? '첨부 저장 중' : '파일 업로드 중'}
+              </Body>
+              {!saving && (
+                <Button label="업로드 취소" variant="secondary" onPress={() => upload.abort()} />
+              )}
+            </View>
           )}
           {action.error && (
             <ErrorBanner
@@ -190,6 +231,7 @@ function AttachmentRow({
   perform: (action: Action) => void;
 }) {
   const id = item.attachment_id;
+  const [more, setMore] = useState(false);
   return (
     <Card className="gap-2">
       <Body>{item.original_filename}</Body>
@@ -227,15 +269,19 @@ function AttachmentRow({
             {!readOnly && (
               <Button
                 className="flex-1"
-                variant="danger"
-                label="삭제"
+                variant="ghost"
+                label="더보기"
+                expanded={more}
                 disabled={busy}
-                onPress={() => setConfirm(id)}
+                onPress={() => setMore(!more)}
               />
             )}
           </>
         )}
       </View>
+      {!readOnly && more && !confirming && (
+        <Button label="삭제" variant="secondary" disabled={busy} onPress={() => setConfirm(id)} />
+      )}
     </Card>
   );
 }

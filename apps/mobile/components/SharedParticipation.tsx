@@ -27,7 +27,11 @@ export default function SharedParticipation(props: Props) {
   const viewer = status === 'authenticated' ? (user?.user_id ?? null) : null;
   const { trip, token, editable } = props;
   return (
-    <View className="gap-3" key={viewer}>
+    <View className="gap-3" key={JSON.stringify([trip.trip_id, token, viewer])}>
+      <View className="gap-1 rounded-pv-control bg-primary-tint p-4">
+        <Subheading>{editable ? '편집 가능한 공유 링크' : '댓글 가능한 공유 링크'}</Subheading>
+        <Muted>링크로 열어 본 여행입니다. 동행으로 참여하려면 별도 초대가 필요해요.</Muted>
+      </View>
       {!viewer && status !== 'loading' && (
         <>
           <Muted>

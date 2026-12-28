@@ -162,6 +162,8 @@ it.each(cases)(
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(download.download_url));
     expect(open).toHaveBeenCalledWith(...args, 'ticket');
     await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(screen.queryByText('삭제')).toBeNull();
+    press('더보기');
     press('삭제');
     press('취소');
     expect(remove).not.toHaveBeenCalled();
@@ -265,4 +267,22 @@ it('업로드 중 화면을 떠나면 PUT을 중단하고 메타데이터를 등
   finish({ status: 204 });
   await waitFor(() => expect(client.isMutating()).toBe(0));
   expect(t.createAttachment).not.toHaveBeenCalled();
+});
+
+it('전송 중 취소하면 첨부를 등록하지 않고 새 업로드를 허용한다', async () => {
+  t.listAttachments.mockResolvedValue([]);
+  put.mockImplementationOnce(
+    (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('취소')))),
+  );
+  const { client } = mount();
+  press(/펼치기/);
+  await screen.findByText('첨부 파일이 없습니다.');
+  press('파일 추가');
+  await waitFor(() => expect(put).toHaveBeenCalledOnce());
+  press('업로드 취소');
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(t.createAttachment).not.toHaveBeenCalled();
+  press('파일 추가');
+  await waitFor(() => expect(t.createAttachment).toHaveBeenCalledOnce());
 });

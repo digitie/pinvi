@@ -8,7 +8,10 @@ export function RequestFeedback({ error, notice }: { error: unknown; notice?: st
   if (error) return <ErrorBanner message={friendlyErrorText(error)} />;
   if (!notice) return null;
   return (
-    <Text accessibilityLiveRegion="polite" className="text-sm text-ink">
+    <Text
+      accessibilityLiveRegion="polite"
+      className="rounded-pv-control bg-success-bg p-4 text-sm text-success-text"
+    >
       {notice}
     </Text>
   );
@@ -26,7 +29,7 @@ export function AccountRequests<T>({
   children: (items: T[]) => ReactNode;
 }) {
   return (
-    <View className="gap-3">
+    <View className="gap-2">
       <View className="flex-row items-center justify-between gap-2">
         <Subheading className="flex-1">{title}</Subheading>
         <Button

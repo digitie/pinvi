@@ -78,7 +78,7 @@ export function PlaceSheetFrame({
         />
         <Animated.View style={{ height }}>
           <View
-            className="flex-1 overflow-hidden rounded-t-lg border border-hairline bg-canvas px-4"
+            className="flex-1 overflow-hidden rounded-t-xl bg-canvas px-4"
             style={{ paddingBottom: insets.bottom + 12 }}
             accessibilityLabel={name + ' 장소 정보'}
             testID="place-sheet"
@@ -89,9 +89,10 @@ export function PlaceSheetFrame({
                 accessibilityLabel={expanded ? '장소 정보 접기' : '장소 정보 펼치기'}
                 accessibilityState={{ expanded }}
                 onPress={() => onExpand(!expanded)}
-                className="h-9 items-center justify-center"
+                style={{ minHeight: 48 }}
+                className="items-center justify-center"
               >
-                <View className="h-1.5 w-12 rounded-full bg-muted" />
+                <View className="h-[4px] w-[36px] rounded-full bg-muted" />
               </Pressable>
               {header}
             </View>

@@ -1,8 +1,19 @@
-import { ferryPortKey, stationLines } from '@pinvi/domain';
+import { useMinuteNow } from '@pinvi/hooks';
+import { SegmentedChoice } from './SegmentedChoice';
+import {
+  flightBoard,
+  flightChanged,
+  kstDayOffset,
+  kstDate,
+  type FlightDirection,
+  ferryPortKey,
+  stationLines,
+} from '@pinvi/domain';
+import { AirportParking } from './AirportParking';
 import { RailInsights } from './RailInsights';
 import { FerryInsights } from './FerryInsights';
 import { PlaceSources } from './PlaceSources';
-import type { AirportFlightsResponse, AirportParkingResponse } from '@pinvi/schemas';
+import type { AirportFlightsResponse } from '@pinvi/schemas';
 import type { FeatureSourceInfo } from '../lib/featureIntroduction';
 import { TransportMenus } from './RecommendedMenus';
 import { useState } from 'react';
@@ -21,8 +32,9 @@ export function AirportInsights({ iata }: { iata: string }) {
     retry: false,
     staleTime: 60000,
   });
+  const today = kstDate(useMinuteNow());
   const flights = useQuery({
-    queryKey: ['transport', 'flights', iata],
+    queryKey: ['transport', 'flights', iata, today],
     queryFn: ({ signal }) => transportApi(apiClient).airportFlights(iata, { signal }),
     enabled: open === 'flights',
     retry: false,
@@ -32,15 +44,19 @@ export function AirportInsights({ iata }: { iata: string }) {
   const active = open === 'parking' ? parking : flights;
   return (
     <View className="gap-2">
-      <View className="flex-row gap-2">
+      <View className="flex-row flex-wrap gap-2">
         <Button
           label="공항 주차장"
-          variant="secondary"
+          selected={open === 'parking'}
+          expanded={open === 'parking'}
+          variant={open === 'parking' ? 'primary' : 'secondary'}
           onPress={() => setOpen(open === 'parking' ? null : 'parking')}
         />
         <Button
           label="오늘 운항"
-          variant="secondary"
+          selected={open === 'flights'}
+          expanded={open === 'flights'}
+          variant={open === 'flights' ? 'primary' : 'secondary'}
           onPress={() => setOpen(open === 'flights' ? null : 'flights')}
         />
       </View>
@@ -48,48 +64,107 @@ export function AirportInsights({ iata }: { iata: string }) {
       {open && active.isError ? (
         <Button label="다시 시도" variant="secondary" onPress={() => void active.refetch()} />
       ) : null}
-      {open === 'parking' && parking.data ? <ParkingList data={parking.data} /> : null}
-      {open === 'flights' && flights.data ? <FlightsList data={flights.data} /> : null}
+      {open === 'parking' && parking.data ? (
+        <AirportParking key={iata} data={parking.data} />
+      ) : null}
+      {open === 'flights' && flights.data ? (
+        <FlightsList key={iata + today} data={flights.data} />
+      ) : null}
     </View>
   );
 }
 
-function ParkingList({ data }: { data: AirportParkingResponse }) {
-  return (
-    <>
-      {data.lots.length === 0 ? <Muted>주차 정보가 없습니다.</Muted> : null}
-      {data.lots.map((lot) => (
-        <View key={[lot.terminal, lot.category, lot.parking_lot_name].join('|')}>
-          <Body>
-            {lot.parking_lot_name} · 여유 {lot.available_spaces} / {lot.total_spaces}면
-          </Body>
-          <Muted>
-            {lot.congestion_label} {lot.observed_at}{' '}
-            {data.stale || !lot.fresh ? '· 오래된 정보' : ''}
-          </Muted>
-        </View>
-      ))}
-    </>
-  );
-}
+const flightTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const pageSize = 20;
 
 function FlightsList({ data }: { data: AirportFlightsResponse }) {
+  const [direction, setDirection] = useState<FlightDirection>(() =>
+    data.items.some((f) => f.direction === 'departure') ? 'departure' : 'arrival',
+  );
+  const { upcoming, past } = flightBoard(data.items, direction, useMinuteNow());
+  const [showPast, togglePast] = useState(false);
   return (
     <>
       <Muted>
         {data.local_date} · 한국 시간 {data.sample ? '· 예시 데이터' : ''}
       </Muted>
-      {data.items.length === 0 ? <Muted>운항 정보가 없습니다.</Muted> : null}
-      {data.items.map((f) => (
-        <Body key={[f.flight_number, f.direction, f.scheduled_at].join('|')}>
-          {new Date(f.estimated_at ?? f.scheduled_at).toLocaleTimeString('ko-KR', {
-            timeZone: 'Asia/Seoul',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}{' '}
-          · {f.flight_number} {f.origin_airport} → {f.destination_airport} {f.status}
-        </Body>
+      <SegmentedChoice
+        value={direction}
+        options={[
+          { value: 'departure', label: '출발' },
+          { value: 'arrival', label: '도착' },
+        ]}
+        onChange={(next) => {
+          setDirection(next);
+          togglePast(false);
+        }}
+      />
+      {past.length > 0 && (
+        <Button
+          variant="secondary"
+          expanded={showPast}
+          label={showPast ? '지난 편 접기' : '지난 편 보기 · ' + past.length + '편'}
+          onPress={() => togglePast(!showPast)}
+        />
+      )}
+      {showPast && past.length > 0 && (
+        <FlightRows key={'past' + direction} items={past} date={data.local_date} />
+      )}
+      {upcoming.length === 0 ? (
+        <Muted>{past.length ? '남은 운항이 없습니다.' : '운항 정보가 없습니다.'}</Muted>
+      ) : (
+        <FlightRows key={direction} items={upcoming} date={data.local_date} />
+      )}
+    </>
+  );
+}
+
+function displayFlight(iso: string, date: string) {
+  const day = kstDayOffset(iso, date);
+  return (
+    flightTime.format(new Date(iso)) + (day === 0 ? '' : ' (' + (day > 0 ? '+' : '') + day + '일)')
+  );
+}
+
+function FlightRows({ items, date }: { items: AirportFlightsResponse['items']; date: string }) {
+  const [limit, setLimit] = useState(pageSize);
+  return (
+    <>
+      {items.slice(0, limit).map((f) => (
+        <View
+          className="gap-1 rounded-md bg-surface-soft p-3"
+          key={[
+            f.flight_number,
+            f.direction,
+            f.scheduled_at,
+            f.origin_airport,
+            f.destination_airport,
+          ].join('|')}
+        >
+          <View className="flex-row flex-wrap justify-between gap-2">
+            <Body>
+              {displayFlight(f.estimated_at ?? f.scheduled_at, date)} · {f.flight_number}
+            </Body>
+            {f.status ? <Body>{f.status}</Body> : null}
+          </View>
+          <Muted>
+            {f.origin_airport} → {f.destination_airport}
+          </Muted>
+          {flightChanged(f) ? <Muted>기존 예정 {displayFlight(f.scheduled_at, date)}</Muted> : null}
+        </View>
       ))}
+      {items.length > limit ? (
+        <Button
+          variant="secondary"
+          label="운항 더 보기"
+          onPress={() => setLimit((n) => n + pageSize)}
+        />
+      ) : null}
     </>
   );
 }

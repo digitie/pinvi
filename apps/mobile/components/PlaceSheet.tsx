@@ -1,3 +1,4 @@
+import { mapWeather } from './mapControl';
 import { usePalette } from '../lib/theme';
 import { useReducedMotion } from 'react-native-reanimated';
 import { featureCategory } from '@pinvi/hooks/mobility';
@@ -148,10 +149,6 @@ export function PlaceSheet({
           expanded={expanded}
           onClose={onClose}
           visit={visitLabel(view, poi.poi_id)}
-          phone={details?.phone}
-          notice={featureResolutionNotice(poi.feature_resolution_state)}
-          weather={weather}
-          onForecast={coord ? jumpToForecast : undefined}
         />
       }
     >
@@ -166,11 +163,25 @@ export function PlaceSheet({
         onScrollEndDrag={onScrollSettled}
         onMomentumScrollEnd={onScrollSettled}
       >
-        <MapActions title={name} coord={coord} phone={station ? null : details?.phone} hideContact>
+        <SheetSummary
+          info={info}
+          phone={details?.phone}
+          notice={featureResolutionNotice(poi.feature_resolution_state)}
+          weather={weather}
+          onForecast={coord ? jumpToForecast : undefined}
+        />
+        <MapActions
+          title={name}
+          address={info.address}
+          coord={coord}
+          phone={station ? null : details?.phone}
+          hideContact
+          sharePlace
+        >
           <Pressable
             accessibilityRole="button"
             onPress={onShowInPlan}
-            className="min-h-[48px] flex-row items-center gap-1 rounded-sm border border-hairline px-3"
+            className="min-h-[48px] flex-row items-center gap-1 rounded-full bg-surface-soft active:bg-surface-strong px-3"
           >
             <Bookmark size={17} color={ink} fill={ink} />
             <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
@@ -180,7 +191,7 @@ export function PlaceSheet({
               accessibilityRole="button"
               accessibilityLabel="장소 편집"
               onPress={openEditor}
-              className="min-h-[48px] min-w-[48px] items-center justify-center rounded-sm border border-hairline"
+              className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
             >
               <PencilLine size={16} color={ink} />
             </Pressable>
@@ -299,7 +310,7 @@ function LinkText({ url, label, testID }: { url: string | null; label: string; t
     <Text
       accessibilityRole="link"
       onPress={() => void Linking.openURL(url)}
-      className="text-sm text-primary"
+      className="min-h-[48px] min-w-[48px] py-3 text-sm text-ink underline"
       testID={testID}
     >
       {label}
@@ -471,28 +482,16 @@ function SheetHeader({
   expanded,
   onClose,
   visit,
-  phone,
-  notice,
-  weather,
-  onForecast,
 }: {
   name: string;
   info: FeatureSourceInfo;
   expanded: boolean;
   onClose: () => void;
   visit: string | null;
-  phone?: string | null;
-  notice: string | null;
-  weather: ReturnType<typeof usePoiWeather>;
-  onForecast?: (() => void) | undefined;
 }) {
   const { ink } = usePalette();
-  const now = useMinuteNow();
-  const card: FeatureWeatherCard | null = 'card' in weather ? weather.card : null;
-  const { closure, operationUnconfirmed } = info;
   const station = stationLines(info.place);
   const subtitle = [featureCategory(info.place), visit].filter(Boolean).join(' · ');
-  const alerts = useMemo(() => (now ? activeAlerts(card, now) : []), [card, now]);
   return (
     <View className="gap-1 pb-2">
       <View className="flex-row items-start gap-2">
@@ -500,7 +499,7 @@ function SheetHeader({
           <Text
             accessibilityRole="header"
             numberOfLines={expanded ? undefined : 2}
-            className="font-pinvi-bold text-lg text-ink"
+            className="font-pinvi-bold text-xl text-ink"
             testID="place-sheet-title"
           >
             {name}
@@ -523,32 +522,39 @@ function SheetHeader({
             </Text>
           ) : null}
         </View>
-        {onForecast && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="날씨 예보"
-            onPress={onForecast}
-            className="min-h-[48px] justify-center rounded-full bg-surface-soft px-3"
-          >
-            {now && currentWeather(card, now) ? (
-              <WeatherBadge compact card={card} />
-            ) : (
-              <View className="flex-row items-center gap-1">
-                <CloudSun size={18} color={ink} />
-                <Text className="text-xs text-ink">날씨</Text>
-              </View>
-            )}
-          </Pressable>
-        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="닫기"
           onPress={onClose}
-          className="h-11 w-11 items-center justify-center"
+          className="h-[48px] w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
         >
           <X size={22} color={ink} />
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+function SheetSummary({
+  info,
+  phone,
+  notice,
+  weather,
+  onForecast,
+}: {
+  info: FeatureSourceInfo;
+  phone?: string | null;
+  notice: string | null;
+  weather: ReturnType<typeof usePoiWeather>;
+  onForecast?: (() => void) | undefined;
+}) {
+  const { ink } = usePalette();
+  const now = useMinuteNow();
+  const card: FeatureWeatherCard | null = 'card' in weather ? weather.card : null;
+  const { closure, operationUnconfirmed } = info;
+  const alerts = useMemo(() => (now ? activeAlerts(card, now) : []), [card, now]);
+  return (
+    <>
       {closure && <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />}
       {operationUnconfirmed && (
         <OperationUnconfirmedNotice
@@ -562,7 +568,29 @@ function SheetHeader({
           {alerts.map((a) => a.title).join(', ')}
         </Text>
       )}
-    </View>
+      {onForecast && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="날씨 예보"
+          onPress={onForecast}
+          className={
+            'min-h-[56px] flex-row flex-wrap items-center justify-between px-4 py-2 active:opacity-80 ' +
+            mapWeather
+          }
+        >
+          {now && currentWeather(card, now) ? (
+            <View>
+              <WeatherBadge card={card} />
+            </View>
+          ) : (
+            <View className="flex-row items-center gap-1">
+              <CloudSun size={18} color={ink} />
+            </View>
+          )}
+          <Text className="font-pinvi-semibold text-ink">날씨 예보</Text>
+        </Pressable>
+      )}
+    </>
   );
 }
 
@@ -712,7 +740,7 @@ function HoursDisclosure({
           if (!hoursOpen) onExpand();
           setHoursOpen(!hoursOpen);
         }}
-        className="min-h-[48px] flex-row items-center gap-3"
+        className="min-h-[56px] flex-row items-center gap-3 rounded-pv-map-control bg-surface-soft px-3 py-2 active:bg-surface-strong"
       >
         <Clock size={20} color={ink} />
         <View className="flex-1">

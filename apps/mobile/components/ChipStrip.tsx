@@ -1,3 +1,4 @@
+import { spacing } from '@pinvi/design-tokens';
 import {
   createContext,
   useCallback,
@@ -28,6 +29,7 @@ export function ChipButton({
   'aria-selected': ariaSelected,
   onPress,
   onLayout,
+  className,
   ...props
 }: PressableProps) {
   const selected = ariaSelected ?? props.accessibilityState?.selected;
@@ -55,8 +57,18 @@ export function ChipButton({
     <Pressable
       {...props}
       ref={button}
+      style={(state) => [
+        { minHeight: spacing[12], minWidth: spacing[12] },
+        typeof props.style === 'function' ? props.style(state) : props.style,
+      ]}
+      android_ripple={props.android_ripple ?? { foreground: true }}
+      className={`active:opacity-75 ${className ?? ''}`}
       aria-pressed={Platform.OS === 'web' ? selected : undefined}
-      accessibilityState={{ ...props.accessibilityState, selected }}
+      accessibilityState={{
+        ...props.accessibilityState,
+        disabled: props.disabled ?? props.accessibilityState?.disabled,
+        selected,
+      }}
       onLayout={(event) => {
         const { x, width } = event.nativeEvent.layout;
         center.current = width > 0 ? x + width / 2 : null;
@@ -68,7 +80,7 @@ export function ChipButton({
           dragged.current = false;
           return;
         }
-        onPress?.(e);
+        if (!props.disabled) onPress?.(e);
       }}
     />
   );
@@ -139,7 +151,8 @@ export function ChipStrip({ children }: { children: ReactNode }) {
             ref={ref}
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerClassName="gap-2"
             scrollEventThrottle={16}
             onLayout={(e) => {
               viewport.current = e.nativeEvent.layout.width;

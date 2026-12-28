@@ -441,3 +441,23 @@ def test_join_invitation_redacts_link_in_request_and_return_url() -> None:
         path = slash.join(("", "join", trip, "invite_example"))
         assert "invite_example" not in redact_secrets(path)
     assert redact_secrets(f"/trips/{trip}/join-preview") == f"/trips/{trip}/join-preview"
+
+
+def test_access_redaction_failure_never_reaches_tuple_formatter() -> None:
+    """접근 로그를 가릴 수 없으면 원문과 깨진 인자를 포매터에 넘기지 않는다."""
+
+    class Unprintable:
+        def __str__(self) -> str:
+            raise ValueError("가림 실패")
+
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("203.0.113.0", "GET", Unprintable(), "1.1", 200),
+        None,
+    )
+    assert SecretRedactingFilter().filter(record) is False
+    assert record.args is None

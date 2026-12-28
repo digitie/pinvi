@@ -10,7 +10,7 @@ import { AirportInsights } from './TransportInsights';
 import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
-import { Text, Alert, Linking, Pressable } from 'react-native';
+import { View, Text, Alert, Linking, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer } from '@pinvi/schemas';
@@ -288,7 +288,12 @@ function TransportDetails({
       item.layer !== 'fuel_station' &&
       subtitle &&
       subtitle !== transportItemTitle(item) ? (
-        <Body>{subtitle}</Body>
+        <View className="flex-row items-center gap-3 rounded-lg bg-surface-soft p-4">
+          {item.layer === 'highway_incident' ? <IncidentIcon /> : null}
+          <View className="flex-1">
+            <Body>{subtitle}</Body>
+          </View>
+        </View>
       ) : null}
       {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
       {item.layer === 'fuel_station' ? (
@@ -304,6 +309,11 @@ function TransportDetails({
       )}
     </>
   );
+}
+
+function IncidentIcon() {
+  const { ink } = usePalette();
+  return <TriangleAlert size={24} color={ink} />;
 }
 
 function TransportChip({

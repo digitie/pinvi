@@ -127,7 +127,7 @@ it('복원 실패 후 항목을 유지하고 재시도에 성공하면 첫 페�
   await screen.findByText('봄 여행');
   press('봄 여행 복원');
   await waitFor(() => expect(trips.restore).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(screen.getByText('복원')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('여행 복원')).toBeTruthy());
   expect(trips.listPage).toHaveBeenCalledTimes(1);
   trips.listPage.mockResolvedValue(empty);
   press('봄 여행 복원');
@@ -191,7 +191,7 @@ it('이전 계정에서 늦게 도착한 첫 페이지가 현재 계정 목록�
   expect(screen.getByText('겨울 여행')).toBeTruthy();
 });
 
-it('긴 제목과 복원 동작을 한 행에 둔다', async () => {
+it('긴 제목 바로 다음에 복원 동작을 둔다', async () => {
   const title = '긴 제목 '.repeat(12).trim();
   trips.listPage.mockResolvedValue({ ...last, items: [{ ...first, title }] });
   mount();

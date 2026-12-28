@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,16 +14,20 @@ const mock = vi.hoisted(() => ({
   push: vi.fn(),
   subscribe: vi.fn(),
   history: vi.fn(),
+  telegramHistory: vi.fn(async () => [] as unknown[]),
   get: vi.fn(),
   brief: vi.fn(),
   preview: vi.fn(),
   send: vi.fn(),
+  sync: vi.fn(async () => ({ enabled: false, preview: false, message: '' })),
+  section: '',
   prefs: vi.fn(),
   patch: vi.fn(),
 }));
 vi.mock('../lib/api', () => ({
   getSessionRevision: () => 1,
   api: {
+    telegram: { notifications: mock.telegramHistory, listTargets: async () => [] },
     trips: {
       get: mock.get,
       getDayWeatherBrief: mock.brief,
@@ -39,15 +44,21 @@ vi.mock('../lib/api', () => ({
 vi.mock('../lib/devicePush', () => ({
   requestInitialPermission: async () => {},
   subscribe: mock.subscribe,
-  syncDevice: async () => ({ enabled: false }),
+  syncDevice: mock.sync,
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'request' }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'mine' } }) }));
 vi.mock('expo-router', () => ({
-  useRouter: () => ({ push: mock.push }),
+  Stack: { Screen: () => null },
+  useRouter: () => ({ push: mock.push, back: vi.fn(), canGoBack: () => true }),
   useRootNavigationState: () => ({ key: 'root' }),
   useIsFocused: () => true,
-  useLocalSearchParams: () => ({ tripId: mock.tripId, day_index: '1', date: mock.date }),
+  useLocalSearchParams: () => ({
+    section: mock.section,
+    tripId: mock.tripId,
+    day_index: '1',
+    date: mock.date,
+  }),
 }));
 function mount(child: ReactNode) {
   return render(
@@ -136,9 +147,10 @@ it('only patches the changed channel', async () => {
   };
   mock.prefs.mockResolvedValue(prefs);
   mock.patch.mockResolvedValue(prefs);
+  mock.section = 'categories';
   mount(<Notifications />);
   fireEvent.click(await screen.findByText('일간 일정'));
-  fireEvent.click(screen.getByText('설정 저장'));
+  fireEvent.click(screen.getByText('1개 항목 켜기 · 저장'));
   await waitFor(() => expect(mock.patch).toHaveBeenCalledWith({ push: { daily: true } }));
 });
 it('requires confirmation and keeps the preview fingerprint and retry id', async () => {
@@ -156,4 +168,127 @@ it('requires confirmation and keeps the preview fingerprint and retry id', async
   expect(mock.send.mock.calls).toEqual(
     Array(2).fill([mock.tripId, { day_index: 1, fingerprint: 'fp', request_id: 'request' }]),
   );
+});
+
+it('출발 전 앱 알림과 Telegram 선택을 구분해 저장한다', async () => {
+  mock.section = '';
+  const prefs = {
+    push: { departure_days: [7], weekday: 0, send_time: '07:00' },
+    telegram: { departure_days: [1] },
+  };
+  mock.prefs.mockResolvedValue(prefs);
+  mock.patch.mockResolvedValue(prefs);
+  mount(<Notifications />);
+  fireEvent.click(await screen.findByText('알림 종류'));
+  expect(mock.push).toHaveBeenCalledWith('/settings/notifications?section=categories');
+  fireEvent.click(screen.getByLabelText('앱 알림 2일 전'));
+  fireEvent.click(screen.getByText('Telegram 및 자동 알림 관리'));
+  fireEvent.click(screen.getByLabelText('Telegram 하루 전'));
+  fireEvent.click(screen.getByText('설정 저장'));
+  await waitFor(() =>
+    expect(mock.patch).toHaveBeenLastCalledWith({
+      push: { departure_days: [7, 2] },
+      telegram: { departure_days: [] },
+    }),
+  );
+});
+it('발송 내역은 다음 페이지를 이어서 표시한다', async () => {
+  mock.section = 'history';
+  mock.history.mockResolvedValueOnce({ items: [], next_cursor: 'next' }).mockResolvedValueOnce({
+    items: [{ id: '1', status: 'failed', kind: 'departure_brief', created_at: '2026-01-02' }],
+  });
+  mount(<Notifications />);
+  fireEvent.click(await screen.findByText('더 보기'));
+  await screen.findByText(/· 실패/);
+  expect(mock.history).toHaveBeenLastCalledWith({ cursor: 'next' });
+});
+
+it('기기 연결 오류를 복구해도 계정 설정을 바꾸지 않는다', async () => {
+  const os = Platform.OS;
+  Object.assign(Platform, { OS: 'android' });
+  try {
+    mock.section = '';
+    mock.patch.mockClear();
+    mock.prefs.mockResolvedValue({
+      push: { departure_days: [], weekday: 0, send_time: '07:00' },
+      telegram: { departure_days: [] },
+    });
+    mock.sync
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ enabled: true, preview: false, message: '' });
+    mount(<Notifications />);
+    fireEvent.click(await screen.findByText('다시 연결'));
+    await screen.findByText(/알림 허용됨/);
+    expect(screen.getByText('일정 상세 표시')).toBeTruthy();
+    expect(screen.getByText('테스트 알림 보내기')).toBeTruthy();
+    expect(mock.patch).not.toHaveBeenCalled();
+  } finally {
+    Object.assign(Platform, { OS: os });
+  }
+});
+
+it('앱과 Telegram 내역을 날짜순으로 구분하고 실패한 대화방의 설정을 연다', async () => {
+  mock.section = 'history';
+  mock.history.mockResolvedValue({
+    items: [{ id: '1', status: 'sent', kind: 'departure', created_at: '2026-01-02T07:00:00Z' }],
+    next_cursor: null,
+  });
+  mock.telegramHistory.mockResolvedValue([
+    {
+      id: '1',
+      category: 'daily_brief',
+      created_at: '2026-01-02T16:00:00Z',
+      deliveries: [{ id: 'a', status: 'failed', attempts: 1, sent_chunks: 0, total_chunks: 1 }],
+    },
+  ]);
+  mount(<Notifications />);
+  await screen.findByText('대화방 설정');
+  expect(screen.getByText(/앱 · .*발송 접수/)).toBeTruthy();
+  const days = screen.getAllByText(/2026년 1월/);
+  expect(days.map((d) => d.textContent)).toEqual(['2026년 1월 3일', '2026년 1월 2일']);
+  fireEvent.click(screen.getByText('앱 알림'));
+  expect(screen.queryByText('대화방 설정')).toBeNull();
+  fireEvent.click(screen.getByText('Telegram'));
+  expect(screen.queryByText(/앱 · .*발송 접수/)).toBeNull();
+  fireEvent.click(screen.getByText('대화방 설정'));
+  expect(mock.push).toHaveBeenCalledWith('/settings/telegram');
+});
+it('시간 미정 장소도 오전과 오후를 표시하고 실제 오후 강수 예보만 안내한다', async () => {
+  const forecast = { label: '비', icon: 'rain', temperature_c: 6, precipitation_probability: 70 };
+  mock.brief.mockResolvedValue({
+    date: mock.date,
+    places: [
+      { name: '강구항', times: [], morning: forecast, afternoon: forecast, daily: null },
+      { name: '항구', times: ['10:00'], morning: forecast, afternoon: null, daily: null },
+    ],
+  });
+  mount(<WeatherBrief />);
+  await screen.findByText('방문 시간 미정');
+  expect(screen.getByText('오전')).toBeTruthy();
+  expect(screen.getByText('오전 · 방문 예정')).toBeTruthy();
+  expect(screen.getByText('강구항')).toBeTruthy();
+  expect(screen.queryByText('항구')).toBeNull();
+});
+it('알림 권한 차단은 연결 재시도 대신 시스템 설정으로 안내한다', async () => {
+  const os = Platform.OS;
+  Object.assign(Platform, { OS: 'android' });
+  try {
+    mock.section = '';
+    mock.sync.mockResolvedValueOnce({
+      enabled: false,
+      preview: false,
+      message: '시스템 설정에서 알림을 허용해 주세요.',
+    });
+    mock.prefs.mockResolvedValue({
+      push: { departure_days: [], weekday: 1, send_time: '09:00' },
+      telegram: { departure_days: [] },
+    });
+    mount(<Notifications />);
+    await screen.findByText('시스템 설정에서 알림을 허용해 주세요.');
+    expect(screen.getByText('시스템 알림 설정 열기')).toBeTruthy();
+    expect(screen.queryByText('다시 연결')).toBeNull();
+    expect(screen.queryByText('테스트 알림 보내기')).toBeNull();
+  } finally {
+    Object.assign(Platform, { OS: os });
+  }
 });

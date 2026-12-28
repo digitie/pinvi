@@ -14,18 +14,7 @@ import { friendlyErrorText } from '@pinvi/domain';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { roleLabels, validSegment, type InviteLink } from '../lib/invites';
-import {
-  Badge,
-  Body,
-  Button,
-  Card,
-  ErrorBanner,
-  Heading,
-  Loading,
-  Muted,
-  Screen,
-  Subheading,
-} from './ui';
+import { Badge, Body, Button, ErrorBanner, Heading, Loading, Muted, Screen } from './ui';
 
 const notices: Partial<Record<InviteStatus, string>> = {
   joined: '이미 참여한 여행입니다.',
@@ -38,7 +27,7 @@ const notices: Partial<Record<InviteStatus, string>> = {
 
 function inviteError(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.status === 404)
+    if (error.status === 404 || error.status === 410)
       return '초대가 만료되었거나 더 이상 유효하지 않아요. 초대한 사람에게 새 링크를 요청해 주세요.';
     if (error.status === 403) return notices.wrong_account!;
     if (error.status === 409) return '초대 상태가 바뀌었습니다. 다시 확인해 주세요.';
@@ -50,7 +39,7 @@ export function MissingInvite() {
   const router = useRouter();
   return (
     <PublicScreen plain>
-      <View className="gap-6 border-t-2 border-ink pt-5">
+      <View className="gap-6 pt-3">
         <Muted>동행 초대</Muted>
         <Heading>여행 초대 확인</Heading>
         <Body>초대를 연 탭으로 돌아가거나 받은 초대 링크를 다시 열어 주세요.</Body>
@@ -201,7 +190,7 @@ function InviteConsent({ link }: { link: InviteLink }) {
   const busy = invitation.pending || auth.switching;
   return (
     <PublicScreen plain>
-      <View className="gap-4 border-t-2 border-ink pt-5">
+      <View className="gap-4 pt-3">
         <Muted>동행 초대</Muted>
         <Heading>여행 초대 확인</Heading>
         {preview.isLoading ? (
@@ -209,7 +198,21 @@ function InviteConsent({ link }: { link: InviteLink }) {
         ) : preview.isError ? (
           <>
             <Body className="text-base">{inviteError(preview.error)}</Body>
-            <View className="flex-row gap-3">
+            {user &&
+              preview.error instanceof ApiError &&
+              [404, 410].includes(preview.error.status) && (
+                <>
+                  <Body className="rounded-pv-control bg-primary-tint p-4">
+                    현재 계정은 로그인 상태예요.
+                  </Body>
+                  <Button
+                    label="내 여행으로"
+                    disabled={busy}
+                    onPress={() => router.replace('/trips')}
+                  />
+                </>
+              )}
+            <View className="flex-row flex-wrap gap-3">
               <Button
                 variant="ghost"
                 label="홈으로"
@@ -263,7 +266,7 @@ function InviteCard({
   const { loginError, login } = auth;
   const info = preview.data;
   return (
-    <Card className="gap-3">
+    <View className="gap-3">
       <InviteSummary info={info} member={member} />
       <ErrorBanner message={error ?? loginError} />
       {member ? (
@@ -290,7 +293,7 @@ function InviteCard({
           />
         </>
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -304,16 +307,25 @@ function InviteSummary({ info, member }: { info: Preview; member: boolean }) {
     <>
       {info ? (
         <>
-          <Subheading>{info.title}</Subheading>
-          <Muted>
-            {[info.start_date, info.end_date].filter(Boolean).join(' ~ ') || '날짜 미정'}
-          </Muted>
-          {member ? <MembershipBadge info={info} /> : <InviteTerms info={info} />}
+          <View className="rounded-pv-panel rounded-br-lg bg-cta gap-3 px-5 py-6">
+            <Heading className="text-on-primary!">{info.title}</Heading>
+            <Body className="text-on-primary!">
+              {[info.start_date, info.end_date].filter(Boolean).join(' ~ ') || '날짜 미정'}
+            </Body>
+          </View>
+          {(!member || info.status === 'owner' || !('mode' in info)) && (
+            <View className="rounded-pv-control bg-surface-soft p-4 gap-2">
+              {!member && <Muted>참여 권한</Muted>}
+              {member ? <MembershipBadge info={info} /> : <InviteTerms info={info} />}
+            </View>
+          )}
         </>
       ) : (
         <Body>이메일로 받은 초대입니다. 초대받은 주소를 인증한 계정으로 참여해 주세요.</Body>
       )}
-      {user ? <Body>현재 계정 · {user.email}</Body> : null}
+      {user ? (
+        <Body className="rounded-pv-control bg-surface-soft p-4">현재 계정 · {user.email}</Body>
+      ) : null}
       {status && notices[status] ? <Body>{notices[status]}</Body> : null}
     </>
   );
@@ -342,7 +354,9 @@ function InviteTerms({ info }: { info: JoinPreview | EmailInvitePreview }) {
         {group ? '소유자가 승인하면 동행으로 참여합니다.' : '수락하면 내 여행에 추가됩니다.'}
       </Body>
       {info.expires_at ? (
-        <Muted>만료 {new Date(info.expires_at).toLocaleString('ko-KR')}</Muted>
+        <Muted>
+          만료 {new Date(info.expires_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} (KST)
+        </Muted>
       ) : null}
     </>
   );

@@ -1,3 +1,6 @@
+import { spacing } from '@pinvi/design-tokens';
+import { Check } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { Pressable, Text, View } from 'react-native';
 
 export function SegmentedChoice<T extends string>({
@@ -11,12 +14,11 @@ export function SegmentedChoice<T extends string>({
   onChange: (value: T) => void;
   tabs?: boolean;
 }) {
+  const { ink } = usePalette();
   return (
     <View
       className={
-        tabs
-          ? 'flex-row border-b border-hairline'
-          : 'flex-row overflow-hidden rounded-full bg-surface-soft p-1'
+        tabs ? 'flex-row flex-wrap border-b border-hairline' : 'flex-row flex-wrap gap-pv-seam'
       }
     >
       {options.map((item) => {
@@ -26,23 +28,23 @@ export function SegmentedChoice<T extends string>({
             key={item.value}
             accessibilityRole="button"
             accessibilityLabel={item.label}
+            accessibilityState={{ selected }}
             aria-selected={selected}
-            onPress={() => onChange(item.value)}
-            android_ripple={{ color: '#88888833' }}
-            className={`min-h-[48px] flex-1 flex-row items-center justify-center px-1 active:opacity-70  ${selected && !tabs ? 'rounded-full bg-primary-tint' : ''}`}
+            style={{ minHeight: spacing[12], minWidth: spacing[12] }}
+            onPress={() => {
+              if (!selected) onChange(item.value);
+            }}
+            android_ripple={{ foreground: true }}
+            className={`flex-1 flex-row items-center overflow-hidden justify-center gap-1 px-2 py-2 active:opacity-75 ${tabs ? '' : selected ? 'rounded-md bg-primary-tint' : 'rounded-full bg-surface-soft'}`}
           >
-            {selected && !tabs && (
-              <Text accessible={false} className="mr-1 font-bold text-ink">
-                ✓
-              </Text>
-            )}
+            {selected && !tabs && <Check size={16} color={ink} accessible={false} />}
             <Text
-              className={`shrink text-center text-sm font-semibold ${selected && tabs ? 'text-cta' : 'text-ink'}`}
+              className={`shrink text-center text-sm font-pinvi-semibold ${selected && tabs ? 'text-cta dark:text-primary-disabled' : 'text-ink'}`}
             >
               {item.label}
             </Text>
             {selected && tabs && (
-              <View className="absolute bottom-0 h-1 w-16 rounded-t-full bg-cta" />
+              <View className="absolute bottom-0 h-1 w-2/3 rounded-t-full bg-cta dark:bg-primary-disabled" />
             )}
           </Pressable>
         );

@@ -174,6 +174,7 @@ export function usePoiDrag(options: Options) {
     () => days.map((day) => ({ dayIndex: day.day_index, poiIds: day.pois.map((p) => p.poi_id) })),
     [days],
   );
+  const [picked, setPicked] = useState<Place | null>(null);
   const { move, saving } = useMovePlace(options, orders);
   const { session, source, setSource, aim, setAim, previewY, cancel } = useDragSession(
     enabled,
@@ -238,19 +239,22 @@ export function usePoiDrag(options: Options) {
     if (!drag) return;
     const target = targetAt(drag, scroll.current.offset, layout.current, orders);
     cancel();
-    move(drag.source, target);
+    if (!drag.moving) setPicked(drag.source);
+    else move(drag.source, target);
   }
   function handle(place: Place): ViewProps {
     return {
       accessibilityRole: 'adjustable',
       accessibilityLabel: (place.title || '장소') + ' 순서 이동',
-      accessibilityHint: '위아래로 끌어 다른 위치나 날짜로 옮깁니다',
+      accessibilityHint: '눌러 이동할 위치를 고르거나 위아래로 끌어 옮깁니다',
       accessibilityState: { disabled: saving },
       accessibilityActions: [
+        { name: 'activate', label: '위치 선택' },
         { name: 'decrement', label: '위로 이동' },
         { name: 'increment', label: '아래로 이동' },
       ],
       onAccessibilityAction: ({ nativeEvent: { actionName } }) => {
+        if (actionName === 'activate' && enabled && !saving) setPicked(place);
         if (actionName === 'increment' || actionName === 'decrement')
           move(
             place,
@@ -269,7 +273,25 @@ export function usePoiDrag(options: Options) {
       onResponderTerminate: cancel,
     };
   }
+  const pickedDay =
+    picked &&
+    enabled &&
+    days.find((day) =>
+      day.pois.some((poi) => poi.poi_id === picked.poi_id && poi.version === picked.version),
+    );
   return {
+    menu:
+      picked && pickedDay
+        ? {
+            title: picked.title || '장소',
+            targets: movementOptions(orders, picked.poi_id, pickedDay.day_index),
+            close: () => setPicked(null),
+            select: (target: PoiMoveTarget) => {
+              setPicked(null);
+              move(picked, target);
+            },
+          }
+        : null,
     scrollProps: { ...scrollProps, scrollEnabled: !source },
     onDayLayout,
     onRowLayout,
@@ -280,3 +302,17 @@ export function usePoiDrag(options: Options) {
   };
 }
 export type PoiDrag = ReturnType<typeof usePoiDrag>;
+
+function movementOptions(orders: PoiDayOrder[], id: string, day: number) {
+  const items: { label: string; target: PoiMoveTarget }[] = [];
+  for (const direction of ['up', 'down'] as const) {
+    const target = poiStepMoveTarget(orders, id, direction);
+    if (target?.dayIndex === day)
+      items.push({ label: direction === 'up' ? '위로 이동' : '아래로 이동', target });
+  }
+  for (const { dayIndex } of orders) {
+    if (dayIndex !== day)
+      items.push({ label: dayIndex + '일차 끝으로 이동', target: { dayIndex, beforePoiId: null } });
+  }
+  return items;
+}

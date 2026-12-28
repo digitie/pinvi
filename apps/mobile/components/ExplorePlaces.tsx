@@ -1,3 +1,5 @@
+import { spacing } from '@pinvi/design-tokens';
+import { mapSelected, mapWeather } from './mapControl';
 import {
   BedDouble,
   Coffee,
@@ -196,6 +198,7 @@ export function useExplorePlaces(options: ExploreOptions) {
     if (item.coord)
       markers.push({
         id: 'feature:' + item.feature_id,
+        selected: item.feature_id === featureId,
         coordinate: [item.coord.lon, item.coord.lat],
         color: paletteHex(item.marker_color),
         icon: item.marker_icon,
@@ -207,6 +210,7 @@ export function useExplorePlaces(options: ExploreOptions) {
     const label = cluster.feature_count + '곳';
     markers.push({
       id: 'cluster:' + cluster.cluster_key,
+      groupCount: cluster.feature_count,
       coordinate: [cluster.coord.lon, cluster.coord.lat],
       color: paletteHex('P-08'),
       label,
@@ -261,6 +265,7 @@ function RecommendationChip({ state }: { state: ExploreState }) {
                 key={id}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked }}
+                style={{ minHeight: spacing[12] }}
                 className="flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
                 onPress={() => setDraft(checked ? draft.filter((v) => v !== id) : [...draft, id])}
               >
@@ -320,8 +325,10 @@ export function MapChipButton({
       disabled={disabled}
       onPress={onPress}
       className={
-        'min-h-[48px] flex-row items-center justify-center gap-1.5 rounded-full border px-3.5 shadow-sm active:opacity-75 ' +
-        (selected ? 'border-ink bg-ink' : 'border-hairline bg-canvas') +
+        'flex-row items-center justify-center gap-1.5 border px-3.5 shadow-sm active:opacity-75 ' +
+        (selected
+          ? 'rounded-pv-option border-transparent ' + mapSelected
+          : 'rounded-full border-hairline bg-canvas') +
         (disabled ? ' opacity-60' : '')
       }
     >
@@ -437,6 +444,7 @@ export function ExploreCard({
       coord={item.coord}
       phone={info.place?.phone}
       hideContact
+      sharePlace
       address={info.address}
     >
       {tripId !== null && item.kind === 'place' && (
@@ -458,10 +466,16 @@ export function ExploreCard({
             accessibilityLabel="날씨 예보"
             accessibilityState={{ expanded: forecast }}
             onPress={() => setForecast(!forecast)}
-            className="rounded-sm border border-hairline justify-center px-3"
-            style={{ minHeight: 44 }}
+            className={
+              'flex-row flex-wrap items-center justify-between px-4 py-2 active:opacity-80 ' +
+              mapWeather
+            }
+            style={{ minHeight: 48 }}
           >
-            <WeatherBadge compact card={weather.data} />
+            <View>
+              <WeatherBadge card={weather.data} />
+            </View>
+            <Text className="font-pinvi-semibold text-ink">날씨 예보</Text>
           </Pressable>
         ) : null
       }

@@ -51,7 +51,13 @@ it.each(['owner', 'viewer', 'editor'])(
     expect(!!screen.queryByText('장소 AI 일괄 보강')).toBe(user === 'owner');
     const copy = screen.getByText('여행 복사');
     fireEvent.click(copy);
+    expect(mock.copy).not.toHaveBeenCalled();
+    await press('취소');
+    expect(mock.copy).not.toHaveBeenCalled();
     fireEvent.click(copy);
+    const confirm = screen.getByText('복사하기');
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
     await waitFor(() => expect(mock.push).toHaveBeenCalledExactlyOnceWith('/trips/new'));
     expect(mock.copy).toHaveBeenCalledExactlyOnceWith('one/two');
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['trips', 'list', {}] });
@@ -64,6 +70,7 @@ it('복사가 실패하면 이동하거나 자동 재시도하지 않는다', as
   mock.copy.mockRejectedValue(new Error('복사 실패'));
   mount();
   await press('여행 복사');
+  await press('복사하기');
   await screen.findByText('복사 실패');
   expect(mock.push).not.toHaveBeenCalled();
   expect(mock.copy).toHaveBeenCalledOnce();
@@ -153,6 +160,7 @@ it('복사 응답이 계정 변경 뒤에 도착해도 이전 여행으로 이�
   );
   const { change } = mount();
   await press('여행 복사');
+  await press('복사하기');
   await waitFor(() => expect(mock.copy).toHaveBeenCalledOnce());
   change('viewer');
   await act(async () => {

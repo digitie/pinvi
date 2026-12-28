@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated';
 import { useState } from 'react';
 import { Modal, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ export default function MapPoiDialog({ target, coord, close }: Props) {
 }
 
 function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; close: () => void }) {
+  const reduced = useReducedMotion();
   const [tripId, choose] = useState<string>();
   const detail = useQuery({
     queryKey: ['map-place-trip', userId, tripId],
@@ -43,10 +45,13 @@ function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; cl
     );
   }
   return (
-    <Modal animationType="slide" onRequestClose={close}>
+    <Modal animationType={reduced ? 'none' : 'slide'} onRequestClose={close}>
       <Screen scroll={false}>
         <View className="flex-1 gap-4 py-3">
-          <Heading>지도에서 장소 추가</Heading>
+          <View className="gap-1 rounded-lg bg-surface-soft p-4">
+            <Heading>지도에서 장소 추가</Heading>
+            <Muted>선택한 위치를 담을 여행을 고르세요.</Muted>
+          </View>
           {!tripId ? (
             <TripPicker userId={userId} choose={choose} />
           ) : (

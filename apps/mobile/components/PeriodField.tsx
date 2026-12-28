@@ -6,5 +6,13 @@ export function PeriodField(props: {
   value: string;
   onChangeText: (value: string) => void;
 }) {
-  return <Field {...props} placeholder="YYYY-MM-DD" maxLength={10} />;
+  return (
+    <Field
+      {...props}
+      autoCorrect={false}
+      autoCapitalize="none"
+      placeholder="YYYY-MM-DD"
+      maxLength={10}
+    />
+  );
 }

@@ -55,6 +55,6 @@ it('성공한 이메일만 계정별로 보관하고 재선택은 입력만 하�
   fireEvent.click(screen.getByLabelText('one@example.org 삭제'));
   await waitFor(() => expect(screen.queryByText('one@example.org')).toBeNull());
   fireEvent.click(screen.getByText('전체 삭제'));
-  await waitFor(() => expect(screen.queryByText('최근 공유한 사람')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('최근 초대한 사람')).toBeNull());
   expect(localStorage.length).toBe(1);
 });

@@ -1,3 +1,5 @@
+import { mapControl, mapSelected } from './mapControl';
+import { usePalette } from '../lib/theme';
 import { useState } from 'react';
 import { colors } from '@pinvi/design-tokens';
 import { Image, Text, View } from 'react-native';
@@ -14,11 +16,12 @@ export interface MapPinWeather {
 }
 
 /**
- * 작은 원 마커 + (있으면) 원 안 아이콘·상자 없는 이름 라벨·이름 옆 현재 날씨 — 웹 여행 지도(#755) 대응.
+ * 작은 원 마커 + (있으면) 원 안 아이콘·선택 시 강조하는 이름 라벨·이름 옆 현재 날씨 — 웹 여행 지도(#755) 대응.
  * 라벨은 원 아래에 붙는다. 원 중심을 좌표에 맞추는 자리는 `mapPinPlacement`가 정한다. 날씨를 모르면
  * 날씨 아이콘을 그리지 않는다.
  */
 export function MapPin({
+  groupCount,
   fuel,
   ordinal,
   labelColor,
@@ -29,6 +32,7 @@ export function MapPin({
   icon,
   weather,
 }: {
+  groupCount?: number;
   fuel?: FuelPin;
   ordinal?: number;
   labelColor?: string;
@@ -39,6 +43,23 @@ export function MapPin({
   icon?: string;
   weather?: MapPinWeather | null;
 }) {
+  const palette = usePalette();
+  if (groupCount !== undefined)
+    return (
+      <View
+        aria-hidden
+        style={mapControl}
+        className="items-center justify-center rounded-full border-2 border-canvas bg-pv-map-selected shadow-sm"
+      >
+        <Text
+          adjustsFontSizeToFit
+          numberOfLines={1}
+          className="px-1 font-pinvi-bold text-base text-canvas"
+        >
+          {groupCount}
+        </Text>
+      </View>
+    );
   if (fuel) return <FuelMarker fuel={fuel} color={color} selected={selected} />;
   const size = mapPinSize({ compact, selected, icon, ordinal });
   // 접근성 이름은 바깥 마커가 읽는다. 순번·이름·날씨를 따로 다시 읽지 않는다.
@@ -51,7 +72,7 @@ export function MapPin({
         borderRadius: size / 2,
         backgroundColor: color,
         borderWidth: selected ? 3 : 2,
-        borderColor: '#ffffff',
+        borderColor: colors.canvas,
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -61,31 +82,42 @@ export function MapPin({
           numberOfLines={1}
           adjustsFontSizeToFit
           className="text-sm font-pinvi-bold"
-          style={{ color: labelColor ?? '#ffffff' }}
+          style={{ color: labelColor ?? colors['on-primary'] }}
         >
           {ordinal}
         </Text>
       ) : icon && !compact ? (
-        <MarkerIcon icon={icon} size={Math.round(size * 0.6)} color="#ffffff" />
+        <MarkerIcon icon={icon} size={Math.round(size * 0.6)} color={colors['on-primary']} />
       ) : null}
     </View>
   );
-  if (!label) return circle;
+  // 이름 핀은 원 위에 여백을 넣으면 좌표가 어긋난다. 아래쪽으로만 터치 영역을 늘린다.
+  if (!label)
+    return (
+      <View
+        aria-hidden
+        style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+      >
+        {circle}
+      </View>
+    );
   return (
-    <View aria-hidden style={{ alignItems: 'center' }}>
+    <View aria-hidden style={{ minWidth: 48, minHeight: 48, alignItems: 'center' }}>
       {circle}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+      <View
+        className={selected ? 'rounded-full px-2 py-1 ' + mapSelected : undefined}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+      >
         <Text
           numberOfLines={1}
+          className={selected ? 'text-canvas' : 'text-ink'}
           style={{
             lineHeight: 16,
             maxWidth: LABEL_MAX_WIDTH,
             fontSize: 11,
             fontWeight: selected ? '700' : '600',
-            color: '#222222',
-            // 상자 없이 바탕지도 위에서 읽히도록 흰 테두리(halo).
-            textShadowColor: '#ffffff',
-            textShadowRadius: 3,
+            textShadowColor: selected ? 'transparent' : palette.canvas,
+            textShadowRadius: selected ? 0 : 3,
             textShadowOffset: { width: 0, height: 0 },
           }}
         >
@@ -95,7 +127,7 @@ export function MapPin({
           // 아이콘은 halo를 못 두르므로 흰 바탕 원 위에 그린다.
           <View
             testID="map-pin-weather"
-            style={{ borderRadius: 8, backgroundColor: '#ffffff', padding: 1 }}
+            style={{ borderRadius: 8, backgroundColor: colors.canvas, padding: 1 }}
           >
             <WeatherIcon
               lightSurface
@@ -126,7 +158,7 @@ function FuelMarker({
     <View
       aria-hidden
       testID="fuel-station-marker"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+      style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4 }}
     >
       <View
         style={{

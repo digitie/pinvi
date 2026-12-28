@@ -20,7 +20,7 @@ import {
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { ArrowLeft, ArrowUpRight, History, MapPin, X } from 'lucide-react-native';
+import { ArrowLeft, ArrowUpRight, History, Search, MapPin, X } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { ScreenArea } from './ScreenArea';
 import { Body, Button, ErrorView, Loading, Muted, Subheading } from './ui';
@@ -100,12 +100,12 @@ function Result({
   const description = row.road_address ?? row.address ?? searchResultCategory(row);
   const disabled = !row.coord && !row.feature_id;
   return (
-    <View className="border-b border-hairline py-2">
+    <View className="mb-1 rounded-pv-control bg-surface-soft px-4 py-2">
       <Pressable
         accessibilityRole="button"
         disabled={disabled}
         onPress={() => choose(row)}
-        className="min-h-12 justify-center gap-1 py-2"
+        className="min-h-[48px] justify-center gap-1 py-2"
       >
         <Muted>{mapSearchSources[row.source]}</Muted>
         <Subheading>{row.name}</Subheading>
@@ -137,6 +137,7 @@ function SearchSuggestions({
   submit: (value: string) => void;
 }) {
   const { ink } = usePalette();
+  const [examples, setExamples] = useState(false);
   return (
     <>
       {history.terms.length > 0 && (
@@ -146,62 +147,81 @@ function SearchSuggestions({
             <Pressable
               accessibilityRole="button"
               onPress={history.clear}
-              className="min-h-12 justify-center"
+              className="min-h-[48px] justify-center"
             >
               <Muted>전체 삭제</Muted>
             </Pressable>
           </View>
-          {history.terms.map((item) => (
-            <View key={item} className="flex-row items-center">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item + ' 다시 검색'}
-                onPress={() => submit(item)}
-                className="min-h-[48px] flex-1 flex-row gap-3 items-center"
-              >
-                <History color={ink} size={20} />
-                <View className="flex-1">
-                  <Body>{item}</Body>
-                </View>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item + ' 삭제'}
-                onPress={() => history.remove(item)}
-                className="size-[48px] items-center justify-center"
-              >
-                <X size={18} color={ink} />
-              </Pressable>
-            </View>
-          ))}
+          <View className="gap-0.5 overflow-hidden rounded-pv-group">
+            {history.terms.map((item) => (
+              <View key={item} className="flex-row items-center bg-surface-soft pl-3">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={item + ' 다시 검색'}
+                  onPress={() => submit(item)}
+                  className="min-h-[60px] flex-1 flex-row gap-3 items-center"
+                >
+                  <View className="size-9 rounded-full bg-primary-tint items-center justify-center">
+                    <History color={ink} size={20} />
+                  </View>
+                  <View className="flex-1">
+                    <Body>{item}</Body>
+                  </View>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={item + ' 삭제'}
+                  onPress={() => history.remove(item)}
+                  className="size-[48px] items-center justify-center"
+                >
+                  <X size={18} color={ink} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
         </View>
       )}
-      <Subheading>검색 예시</Subheading>
-      {(
-        [
-          ['장소명', '강구항'],
-          ['지역명', '영덕군 강구면'],
-          ['도로명 주소', '영덕군 군청길 116'],
-        ] as const
-      ).map(([kind, name]) => (
-        <Pressable
-          key={kind}
-          accessibilityRole="button"
-          accessibilityLabel={name + ' 검색'}
-          onPress={() => {
-            submit(name);
-          }}
-          style={{ minHeight: 64 }}
-          className="flex-row items-center gap-3"
-        >
-          <MapPin size={21} color={ink} />
-          <View className="flex-1">
-            <Subheading>{name}</Subheading>
-            <Muted>{kind}</Muted>
-          </View>
-          <ArrowUpRight size={18} color={ink} />
-        </Pressable>
-      ))}
+      {history.terms.length ? (
+        <>
+          <Muted>주소나 장소를 두 글자 이상 입력해 주세요.</Muted>
+          <Button
+            variant="ghost"
+            label={examples ? '검색 예시 접기' : '검색 예시 보기'}
+            onPress={() => setExamples(!examples)}
+          />
+        </>
+      ) : (
+        <Subheading>검색 예시</Subheading>
+      )}
+      {(!history.terms.length || examples) && (
+        <>
+          {(
+            [
+              ['장소명', '강구항'],
+              ['지역명', '영덕군 강구면'],
+              ['도로명 주소', '영덕군 군청길 116'],
+            ] as const
+          ).map(([kind, name]) => (
+            <Pressable
+              key={kind}
+              accessibilityRole="button"
+              accessibilityLabel={name + ' 검색'}
+              onPress={() => {
+                submit(name);
+              }}
+              style={{ minHeight: 64 }}
+              className="flex-row items-center gap-3"
+            >
+              <MapPin size={21} color={ink} />
+              <View className="flex-1">
+                <Subheading>{name}</Subheading>
+                <Muted>{kind}</Muted>
+              </View>
+              <ArrowUpRight size={18} color={ink} />
+            </Pressable>
+          ))}
+        </>
+      )}
     </>
   );
 }
@@ -248,6 +268,11 @@ function SearchField({
         onChangeText={update}
         onSubmitEditing={submit}
       />
+      {!input.length && (
+        <View className="size-[48px] items-center justify-center">
+          <Search size={21} color={ink} />
+        </View>
+      )}
       {input.length > 0 && (
         <Pressable
           accessibilityRole="button"

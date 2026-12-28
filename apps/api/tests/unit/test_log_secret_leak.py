@@ -162,6 +162,8 @@ def test_uvicorn_access_line_keeps_args_shape_and_hides_inbound_token() -> None:
     trip_id = "11111111-1111-4111-8111-111111111111"
     try:
         for path in (
+            "/api/v1/mobile/vworld/token",
+            f"/api/v1/mobile/shared/{trip_id}/{SECRET}/vworld/token",
             f"/api/v1/auth/reset?token={SECRET}",
             f"/api/v1/trips/{trip_id}/shared/{SECRET}",
             f"/api/v1/storage/downloads/{SECRET}",
@@ -172,6 +174,8 @@ def test_uvicorn_access_line_keeps_args_shape_and_hides_inbound_token() -> None:
         access.propagate = saved_propagate
 
     lines = stream.getvalue()
+    assert "GET /api/v1/mobile/vworld/token HTTP/1.1" in lines
+    assert f"GET /api/v1/mobile/shared/{trip_id}/[REDACTED]/vworld/token HTTP/1.1" in lines
     assert "GET /api/v1/auth/reset?token=[REDACTED] HTTP/1.1" in lines
     assert f"GET /api/v1/trips/{trip_id}/shared/[REDACTED] HTTP/1.1" in lines
     assert "GET /api/v1/storage/downloads/[REDACTED] HTTP/1.1" in lines

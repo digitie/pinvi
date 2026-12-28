@@ -1,4 +1,4 @@
-import { UserRound, X } from 'lucide-react-native';
+import { Send, UserRound, X } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { useRecentInviteEmails } from '@pinvi/hooks';
 import { useAuth } from '../lib/auth';
@@ -86,7 +86,7 @@ export function OwnerSharing({
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'share', label: '일정 공유' },
+            { value: 'share', label: '보기 링크' },
             { value: 'invite', label: '동행 초대' },
           ]}
         />
@@ -99,6 +99,10 @@ export function OwnerSharing({
       ) : (
         <Card className="gap-3">
           <Subheading>공유 링크</Subheading>
+          <Muted>
+            링크를 받은 사람은 설정한 권한으로 여행을 열 수 있어요. 동행으로 추가하려면 동행 초대를
+            이용하세요.
+          </Muted>
           <ChipGroup<TripShareLinkVisibility>
             label="공유 권한"
             value={visibility}
@@ -123,13 +127,20 @@ export function OwnerSharing({
             }}
             loading={createShareMutation.isPending}
           />
+          <Subheading>
+            공유 링크 관리 · 사용 중{' '}
+            {share_links.filter((link) => shareLinkStatus(link) === 'active').length}개
+          </Subheading>
           {share_links.length === 0 ? (
             <Muted>아직 공유 링크가 없습니다.</Muted>
           ) : (
             share_links.map((link) => {
               const state = shareLinkStatus(link);
               return (
-                <View key={link.share_id} className="flex-row items-center gap-2">
+                <View
+                  key={link.share_id}
+                  className="flex-row items-center gap-2 rounded-pv-control bg-canvas p-3"
+                >
                   <View className="flex-1">
                     <Text className="text-sm text-ink">
                       {SHARE_VISIBILITY_LABEL[link.visibility] ?? link.visibility}
@@ -204,8 +215,8 @@ function EmailInvite({
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) }),
   });
   return (
-    <Card className="gap-3">
-      <Subheading>이메일로 동행 초대</Subheading>
+    <View className="gap-4 py-2">
+      <Subheading className="text-2xl!">함께 갈 사람</Subheading>
       <Field
         label="이메일"
         value={email}
@@ -220,6 +231,42 @@ function EmailInvite({
         maxLength={320}
         error={email ? (invalid ?? undefined) : undefined}
       />
+      {recent.emails.length > 0 && (
+        <View>
+          <View className="flex-row items-center justify-between">
+            <Subheading>최근 초대한 사람</Subheading>
+            <Button variant="ghost" label="전체 삭제" onPress={recent.clear} />
+          </View>
+          <View className="overflow-hidden rounded-pv-group gap-0.5">
+            {recent.emails.map((address) => (
+              <View key={address} className="flex-row items-center gap-2 bg-surface-soft pl-3">
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={send.isPending}
+                  className="min-h-15 flex-1 flex-row items-center gap-3"
+                  onPress={() => {
+                    send.reset();
+                    setEmail(address);
+                  }}
+                >
+                  <View className="size-9 rounded-full bg-primary-tint items-center justify-center">
+                    <UserRound color={ink} size={20} />
+                  </View>
+                  <Text className="flex-1 text-ink">{address}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={address + ' 삭제'}
+                  className="min-h-12 min-w-12 items-center justify-center"
+                  onPress={() => recent.remove(address)}
+                >
+                  <X size={18} color={ink} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
       <ChipGroup<TripCompanionRole>
         label="초대 권한"
         value={role}
@@ -237,43 +284,12 @@ function EmailInvite({
       {send.isError && <ErrorBanner message={friendlyErrorText(send.error)} />}
       {send.isSuccess && <Muted>초대 이메일을 발송했습니다.</Muted>}
       <Button
+        icon={Send}
         label="초대 이메일 보내기"
         loading={send.isPending}
         disabled={!!invalid}
         onPress={() => send.mutate(email.trim(), { onSuccess: () => setEmail('') })}
       />
-      {recent.emails.length > 0 && (
-        <View>
-          <View className="flex-row items-center justify-between">
-            <Subheading>최근 공유한 사람</Subheading>
-            <Button variant="ghost" label="전체 삭제" onPress={recent.clear} />
-          </View>
-          {recent.emails.map((address) => (
-            <View key={address} className="flex-row items-center gap-2">
-              <Pressable
-                accessibilityRole="button"
-                disabled={send.isPending}
-                className="min-h-[48px] flex-1 flex-row items-center gap-3"
-                onPress={() => {
-                  send.reset();
-                  setEmail(address);
-                }}
-              >
-                <UserRound color={ink} size={20} />
-                <Text className="flex-1 text-ink">{address}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={address + ' 삭제'}
-                className="min-h-[48px] min-w-[48px] items-center justify-center"
-                onPress={() => recent.remove(address)}
-              >
-                <X size={18} color={ink} />
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
-    </Card>
+    </View>
   );
 }

@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Modal, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -39,6 +40,7 @@ export function ManualForm({
   const [chosenDay, setDay] = useState<number | undefined>(initialDay);
   const day = chosenDay ?? days[0]!.day_index;
   const [title, setTitle] = useState('');
+  const reduced = useReducedMotion();
   const location = useManualLocation(userId, initialCoord);
   const { coord, label, candidate, address } = location;
   const name = title.trim() || label;
@@ -48,11 +50,13 @@ export function ManualForm({
     if (!save.isPending) close();
   };
   return (
-    <Modal onRequestClose={cancel} animationType="slide">
+    <Modal onRequestClose={cancel} animationType={reduced ? 'none' : 'slide'}>
       <Screen>
         <View className="gap-4 py-3">
-          <Heading>장소 직접 추가</Heading>
-          {tripTitle && <Muted>{tripTitle}</Muted>}
+          <View className="gap-1 rounded-lg bg-surface-soft p-4">
+            <Heading>장소 직접 추가</Heading>
+            {tripTitle && <Muted>{tripTitle}</Muted>}
+          </View>
           {changeTrip && (
             <Button
               label="다른 여행 선택"

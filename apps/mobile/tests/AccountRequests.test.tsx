@@ -58,17 +58,22 @@ afterEach(() => vi.restoreAllMocks());
 it('DSR 기간을 검증하고 빈 필드를 빼고 접수한 뒤 다시 조회한다', async () => {
   user.createDsrRequest.mockResolvedValue({ request_id: id });
   mount(<Dsr />);
-  await screen.findByText('접수한 요청이 없습니다.');
   press('열람');
   press('정정');
+  press('선택 완료');
   press('프로필 정보');
   press('여행 기록');
+  press('선택 완료');
   input('요약', ' 정정 요청 ');
+  fireEvent.click(screen.getByLabelText('요청 목록'));
+  await screen.findByText('접수한 요청이 없습니다.');
+  press('새 요청');
+  expect((screen.getByLabelText('요약') as HTMLInputElement).value).toBe(' 정정 요청 ');
   input('대상 기간 시작(선택)', '2026-02-29');
-  press('접수');
+  press('요청 제출');
   expect(user.createDsrRequest).not.toHaveBeenCalled();
   input('대상 기간 시작(선택)', '2026-02-01');
-  press('접수');
+  press('요청 제출');
   await screen.findByText(/요청을 접수했습니다/);
   expect(user.createDsrRequest).toHaveBeenCalledWith({
     request_type: 'correction',
@@ -89,6 +94,7 @@ it('진행 중인 요청만 확인 후 철회한다', async () => {
     items: [row, { ...row, request_id: 'done', status: 'completed' }],
   });
   mount(<Dsr />);
+  fireEvent.click(screen.getByLabelText('요청 목록'));
   await screen.findByText('철회');
   press('철회');
   press('취소');
@@ -102,10 +108,13 @@ it('신고 대상 변경 시 이전 증빙 필드를 제거하고 UUID와 링크
   user.createContentReport.mockResolvedValue({ report_id: id });
   mount(<Moderation />);
   await screen.findByText('접수한 신고가 없습니다.');
+  press('새 신고');
   press('선택 안 함');
   press('제목');
+  press('선택 완료');
   press('여행');
   press('댓글');
+  press('선택 완료');
   input('대상 ID', 'bad');
   input('신고 내용', ' 내용 ');
   press('신고 접수');
@@ -152,9 +161,11 @@ it('반려된 신고에만 이의제기하고 빈 사유를 막는다', async ()
 it('계정 변경 시 폼과 기존 요청을 지우고 새로 조회한다', async () => {
   user.listDsrRequests.mockRejectedValueOnce(new Error('network'));
   const rerender = mount(<Dsr />);
+  fireEvent.click(screen.getByLabelText('요청 목록'));
   await screen.findByText('다시 시도');
   press('다시 시도');
   await screen.findByText('접수한 요청이 없습니다.');
+  press('새 요청');
   input('요약', '비공개');
   auth.mockReturnValue({ user: { user_id: 'other' }, logout });
   rerender(<Dsr />);

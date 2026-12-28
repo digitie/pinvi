@@ -1,3 +1,4 @@
+import { TripPeriodSummary } from './TripPeriodSummary';
 import { PeriodField } from './PeriodField';
 
 export type TripPeriodProps = {
@@ -19,6 +20,7 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
         value={end}
         onChangeText={(value) => onChange(start, value)}
       />
+      <TripPeriodSummary start={start} end={end} />
     </>
   );
 }

@@ -1,7 +1,9 @@
+import { spacing } from '@pinvi/design-tokens';
+import { TripPeriodSummary } from './TripPeriodSummary';
 import { requireNativeModule } from 'expo';
 import { CalendarDays, ChevronRight, X } from 'lucide-react-native';
 import { useRef } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Keyboard, Pressable, Text, View } from 'react-native';
 import { usePalette } from '../lib/theme';
 import type { TripPeriodProps } from './TripPeriod';
 
@@ -27,6 +29,7 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
 
   async function open() {
     if (opening.current) return;
+    Keyboard.dismiss();
     opening.current = true;
     try {
       const picker = requireNativeModule<RangePicker>('PinviRange');
@@ -40,33 +43,35 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
   }
 
   return (
-    <View className="flex-row items-center rounded-xl bg-surface-soft">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={value ? label + ', ' + value : label}
-        onPress={open}
-        className="min-h-[56px] flex-1 flex-row items-center gap-3 px-4 active:bg-surface-strong"
-      >
-        <CalendarDays size={20} color={ink} />
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          className="flex-1 text-sm font-pinvi-semibold tabular-nums text-ink"
-        >
-          {value || label}
-        </Text>
-        <ChevronRight size={18} color={ink} />
-      </Pressable>
-      {value ? (
+    <View className="gap-1">
+      <View className="flex-row items-center overflow-hidden rounded-pv-option bg-surface-strong">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="여행 기간 지우기"
-          onPress={() => onChange('', '')}
-          className="min-h-[48px] w-[48px] items-center justify-center active:bg-surface-strong"
+          accessibilityLabel={value ? label + ', ' + value : label}
+          onPress={open}
+          style={{ minHeight: spacing[12] + spacing[2] }}
+          className="flex-1 flex-row items-center gap-3 px-4 active:bg-primary-tint"
         >
-          <X size={18} color={ink} />
+          <CalendarDays size={20} color={ink} />
+          <View className="flex-1 gap-1 py-2">
+            {value ? <Text className="text-xs font-pinvi-medium text-muted">{label}</Text> : null}
+            <Text className="text-base tabular-nums text-ink">{value || label}</Text>
+          </View>
+          <ChevronRight size={18} color={ink} />
         </Pressable>
-      ) : null}
+        {value ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="여행 기간 지우기"
+            onPress={() => onChange('', '')}
+            style={{ minHeight: spacing[12], width: spacing[12] }}
+            className="items-center justify-center active:bg-primary-tint"
+          >
+            <X size={18} color={ink} />
+          </Pressable>
+        ) : null}
+      </View>
+      <TripPeriodSummary start={start} end={end} />
     </View>
   );
 }

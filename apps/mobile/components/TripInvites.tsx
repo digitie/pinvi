@@ -255,7 +255,9 @@ function Members({
   );
 }
 
-export function TripInvites({ tripId, companions }: Props) {
+type InviteTab = 'requests' | 'people' | 'links';
+
+function useInviteManagement(tripId: string) {
   const client = useQueryClient();
   const [previous, setPrevious] = useState<JoinInvite | null>(null);
   const [change, setChange] = useState<Change | null>(null);
@@ -286,53 +288,73 @@ export function TripInvites({ tripId, companions }: Props) {
   const busy = create.isPending || update.isPending;
   const issued = create.data;
   const error = create.error || update.error;
+  return {
+    previous,
+    setPrevious,
+    change,
+    setChange,
+    shareFailed,
+    setShareFailed,
+    list,
+    refresh,
+    create,
+    update,
+    busy,
+    issued,
+    error,
+  };
+}
+
+type InviteManagement = ReturnType<typeof useInviteManagement>;
+
+function IssuedLink({ state }: { state: InviteManagement }) {
+  const { issued, create, shareFailed, setShareFailed } = state;
+  if (!issued) return null;
   return (
-    <Card className="gap-4">
-      <Subheading>동행 초대</Subheading>
-      <InviteForm onIssue={create.mutate} busy={busy} />
-      {issued ? (
-        <Modal transparent onRequestClose={() => create.reset()}>
-          <View className="flex-1 justify-center bg-scrim-sheet px-6">
-            <Card className="gap-2">
-              <Subheading>새 동행 초대 링크</Subheading>
-              <Body>
-                {roleLabels[issued.role]} · {issued.email || issued.max_uses + '명'}
-              </Body>
-              <Text selectable className="text-sm text-ink">
-                {issued.url}
-              </Text>
-              <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
-              <Button
-                label="초대 링크 공유"
-                onPress={() => {
-                  void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
-                }}
-              />
-              {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
-              <Button label="숨기기" variant="ghost" onPress={() => create.reset()} />
-            </Card>
-          </View>
-        </Modal>
-      ) : null}
-      <ErrorBanner message={error ? friendlyErrorText(error) : null} />
-      {update.isSuccess && update.variables.success ? (
-        <Body>{update.variables.success}</Body>
-      ) : null}
-      <Button
-        label="신청 및 링크 새로고침"
-        variant="secondary"
-        onPress={() => void refresh()}
-        disabled={busy || list.isFetching}
-      />
-      {list.isPending ? (
-        <Loading />
-      ) : list.isError ? (
-        <ErrorView message={friendlyErrorText(list.error)} />
-      ) : (
+    <Modal transparent onRequestClose={() => create.reset()}>
+      <View className="flex-1 justify-center bg-scrim-sheet px-6">
+        <Card className="gap-2">
+          <Subheading>새 동행 초대 링크</Subheading>
+          <Body>
+            {roleLabels[issued.role]} · {issued.email || issued.max_uses + '명'}
+          </Body>
+          <Text selectable className="text-sm text-ink">
+            {issued.url}
+          </Text>
+          <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
+          <Button
+            label="초대 링크 공유"
+            onPress={() => {
+              void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
+            }}
+          />
+          {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
+          <Button label="숨기기" variant="ghost" onPress={() => create.reset()} />
+        </Card>
+      </View>
+    </Modal>
+  );
+}
+
+function InviteLists({
+  tab,
+  tripId,
+  state,
+}: {
+  tab: InviteTab;
+  tripId: string;
+  state: InviteManagement;
+}) {
+  const { list, busy, setChange, previous, setPrevious, issued, create } = state;
+  if (list.isPending) return <Loading />;
+  if (list.isError) return <ErrorView message={friendlyErrorText(list.error)} />;
+  return (
+    <>
+      {tab === 'requests' && (
         <>
           <Subheading>참여 신청 {list.data.requests.length}건</Subheading>
           {list.data.requests.map((r) => (
-            <View key={r.request_id} className="gap-2">
+            <View key={r.request_id} className="gap-2 rounded-pv-control bg-canvas p-4">
               <Body>
                 {r.nickname} · {roleLabels[r.role]}
               </Body>
@@ -358,6 +380,10 @@ export function TripInvites({ tripId, companions }: Props) {
               </View>
             </View>
           ))}
+        </>
+      )}
+      {tab === 'links' && (
+        <>
           <Subheading>발급한 초대 링크</Subheading>
           <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
           {list.data.invites.map((i) => {
@@ -369,7 +395,7 @@ export function TripInvites({ tripId, companions }: Props) {
                   ? '모집 완료'
                   : null;
             return (
-              <View key={i.invite_id} className="gap-2">
+              <View key={i.invite_id} className="gap-2 rounded-pv-control bg-canvas p-4">
                 <Body>
                   {i.email ||
                     (i.email_bound ? '이메일 제한' : i.mode === 'group' ? '단체' : '개인')}{' '}
@@ -382,6 +408,10 @@ export function TripInvites({ tripId, companions }: Props) {
                 {closed ? (
                   previous?.invite_id === i.invite_id ? (
                     <>
+                      <Muted>
+                        새 링크를 발급해도 이전 링크는 다시 열리지 않아요. 이미 참여한 동행은
+                        유지됩니다.
+                      </Muted>
                       <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
                       <Button
                         label="재발급 취소"
@@ -418,9 +448,53 @@ export function TripInvites({ tripId, companions }: Props) {
           })}
         </>
       )}
-      <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
+    </>
+  );
+}
+
+export function TripInvites({ tripId, companions }: Props) {
+  const state = useInviteManagement(tripId);
+  const { previous, change, setChange, list, refresh, create, update, busy, error } = state;
+  const [tab, setTab] = useState<InviteTab>('links');
+  return (
+    <Card className="gap-4">
+      <Subheading>동행 초대</Subheading>
+      <ChipGroup
+        value={tab}
+        onChange={(next) => {
+          if (!busy) setTab(next);
+        }}
+        options={[
+          { value: 'requests', label: list.data ? '신청 ' + list.data.requests.length : '신청' },
+          { value: 'people', label: '동행 ' + companions.length },
+          { value: 'links', label: '초대 링크' },
+        ]}
+      />
+      {tab === 'links' && !list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
+        <InviteForm onIssue={create.mutate} busy={busy} />
+      )}
+      <IssuedLink state={state} />
+      <ErrorBanner message={error ? friendlyErrorText(error) : null} />
+      {update.isSuccess && update.variables.success ? (
+        <Body>{update.variables.success}</Body>
+      ) : null}
+      <Button
+        label="신청 및 링크 새로고침"
+        variant="secondary"
+        onPress={() => void refresh()}
+        disabled={busy || list.isFetching}
+      />
+      <InviteLists tab={tab} tripId={tripId} state={state} />
+      {tab === 'people' && (
+        <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
+      )}
       {change ? (
-        <Modal transparent onRequestClose={() => setChange(null)}>
+        <Modal
+          transparent
+          onRequestClose={() => {
+            if (!busy) setChange(null);
+          }}
+        >
           <View className="flex-1 justify-center bg-scrim-sheet px-6">
             <Card className="gap-2">
               <Body>{change.prompt}</Body>

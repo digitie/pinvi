@@ -56,3 +56,17 @@ it('다른 플랫폼은 기존 시작일과 종료일 입력을 사용한다', (
   fireEvent.change(screen.getByLabelText('종료일 (선택)'), { target: { value: '2028-01-04' } });
   expect(change).toHaveBeenCalledWith('2028-01-01', '2028-01-04');
 });
+
+it('윤일을 포함한 숙박 일수와 역순 오류를 입력값 변경 없이 표시한다', () => {
+  const change = vi.fn();
+  const field = (end: string) => <TripPeriod start="2028-02-28" end={end} onChange={change} />;
+  const { rerender } = render(field('2028-03-01'));
+  expect(screen.getByText('2박 3일')).toBeTruthy();
+  rerender(field('2028-02-28'));
+  expect(screen.getByText('당일 여행')).toBeTruthy();
+  rerender(field('2028-02-27'));
+  expect(screen.getByText(/종료일을 시작일/)).toBeTruthy();
+  rerender(field('2028-02-31'));
+  expect(screen.queryByText(/박 .*일/)).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+});

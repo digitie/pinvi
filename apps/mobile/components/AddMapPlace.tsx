@@ -1,3 +1,6 @@
+import { CalendarPlus, MapPinned } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { FlatList, Modal, ScrollView, View } from 'react-native';
 import {
@@ -42,6 +45,8 @@ export function AddToItinerary({ item, tripId }: { item: Addable; tripId?: strin
 }
 
 function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: string }) {
+  const reduced = useReducedMotion();
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [tripId, setTripId] = useState(initialTrip);
   const saving = useIsMutating({ mutationKey: ['add-map-place', userId, item.feature_id] }) > 0;
@@ -51,6 +56,7 @@ function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: stri
   return (
     <>
       <Button
+        icon={CalendarPlus}
         label="일정에 추가"
         onPress={() => {
           setTripId(initialTrip);
@@ -58,12 +64,19 @@ function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: stri
         }}
       />
       {open && (
-        <Modal transparent onRequestClose={close}>
+        <Modal transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={close}>
           <View className="flex-1 justify-end bg-scrim-sheet">
-            <View className="max-h-[80%] gap-3 rounded-t-lg bg-canvas px-5 pb-8 pt-4">
+            <View
+              style={{
+                paddingBottom: insets.bottom + 16,
+                borderTopLeftRadius: 28,
+                borderTopRightRadius: 28,
+              }}
+              className="max-h-[85%] gap-3 bg-canvas px-5 pt-4"
+            >
               <View className="flex-row items-center gap-2">
                 <Subheading className="flex-1">{item.name}</Subheading>
-                <Button label="닫기" disabled={saving} variant="secondary" onPress={close} />
+                <Button label="닫기" disabled={saving} variant="ghost" onPress={close} />
               </View>
               {tripId ? (
                 <DayPicker
@@ -127,6 +140,8 @@ function TripOption({ trip, choose }: { trip: TripResponse; choose: (id: string)
   return (
     <Button
       variant="secondary"
+      icon={MapPinned}
+      className="justify-start"
       label={[trip.title, trip.start_date].filter(Boolean).join(' · ')}
       onPress={() => choose(trip.trip_id)}
     />

@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   current: 'one',
   login: vi.fn(),
   request: vi.fn(),
+  guest: vi.fn(),
   refreshUser: vi.fn(),
   logout: vi.fn(),
   open: vi.fn(),
@@ -38,7 +39,7 @@ const state = vi.hoisted(() => ({
 vi.mock('../lib/api', () => ({
   api: { auth: state.auth },
   apiClient: { request: state.request },
-  sharedApiClient: { request: vi.fn().mockRejectedValue(new Error('offline')) },
+  sharedApiClient: { request: state.guest },
 }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ ...state, status: 'authenticated' }) }));
 vi.mock('../lib/stores', () => ({
@@ -128,6 +129,8 @@ it('사진 삭제 확인을 취소하면 유지하고 확인 시 계정을 새�
   state.user.has_avatar = true;
   state.auth.getAvatarDownloadUrl.mockResolvedValue({ download_url: 'https://example.org/photo' });
   mount();
+  expect(screen.queryByText('사진 삭제')).toBeNull();
+  click('사진 편집');
   click('사진 삭제');
   click('취소');
   expect(state.auth.deleteAvatar).not.toHaveBeenCalled();
@@ -270,7 +273,7 @@ it('필수 항목 전체 동의는 마케팅을 제외하고 개별 철회에 �
   click('필수 항목 전체 동의');
   expect(screen.getAllByText('✓')).toHaveLength(5);
   expect(screen.getByRole('checkbox', { name: /마케팅/ }).textContent).not.toContain('✓');
-  expect(screen.getAllByText('전문')).toHaveLength(4);
+  expect(screen.getAllByText('전문 보기')).toHaveLength(4);
   fireEvent.click(screen.getAllByText(/^\(필수\)/)[0]!);
   expect(screen.getAllByText('✓')).toHaveLength(3);
   expect(screen.getByRole('checkbox', { name: '필수 항목 전체 동의' })).toBeTruthy();
@@ -282,4 +285,47 @@ it('프로필 완성은 대기 계정에서만 제공한다', () => {
   page.rerender(<Complete />);
   expect(screen.getByText('프로필 완성하기')).toBeTruthy();
   expect(screen.getAllByText('전문 보기')).toHaveLength(4);
+});
+
+it('가입 비밀번호가 다르면 입력과 필수 동의를 유지한다', () => {
+  render(<Signup />);
+  input('이메일', state.user.email);
+  input('닉네임', '별');
+  input('비밀번호', 'password123');
+  input('비밀번호 확인', 'password124');
+  click('필수 항목 전체 동의');
+  click('인증 메일 받기');
+  expect(screen.getByText('두 비밀번호가 일치하지 않아요.')).toBeTruthy();
+  expect(screen.getByDisplayValue('별')).toBeTruthy();
+  expect(screen.getAllByText('✓')).toHaveLength(5);
+});
+it('로그인 전 재설정은 세션 없이 올바른 출처의 링크만 사용한다', async () => {
+  state.current = '';
+  state.guest.mockResolvedValueOnce({ accepted: true }).mockResolvedValueOnce(state.user);
+  render(<Login />);
+  input('이메일', state.user.email);
+  click('비밀번호 재설정');
+  click('비밀번호 재설정 메일 받기');
+  await screen.findByLabelText('새 비밀번호');
+  expect(state.guest).toHaveBeenCalledWith(
+    '/auth/password/reset-request',
+    expect.objectContaining({ body: JSON.stringify({ email: state.user.email }) }),
+  );
+  const token = 'b'.repeat(43);
+  input('새 비밀번호', 'password123');
+  input('새 비밀번호 확인', 'password123');
+  input('비밀번호 재설정 링크', 'https://other.example/reset-password?token=' + token);
+  click('비밀번호 저장');
+  await screen.findByText(/링크를 확인해 주세요/);
+  expect(state.guest).toHaveBeenCalledOnce();
+  input('비밀번호 재설정 링크', 'https://web.example.org/reset-password?token=' + token);
+  click('비밀번호 저장');
+  await screen.findByText('다시 로그인');
+  expect(state.guest).toHaveBeenLastCalledWith(
+    '/auth/password/reset',
+    expect.objectContaining({ body: JSON.stringify({ token, new_password: 'password123' }) }),
+  );
+  expect(state.request).not.toHaveBeenCalled();
+  click('다시 로그인');
+  expect(screen.getByLabelText('비밀번호')).toBeTruthy();
 });

@@ -117,6 +117,8 @@ it('오래된 날씨를 수동 갱신하면 해당 여행과 첫 장소만 다�
   const input = day({ state: 'found', card_key: 'rain' });
   input.weather_cards.rain!.is_stale = true;
   const invalidate = mount(input);
+  expect(screen.getByText('오래된 정보')).toBeTruthy();
+  expect(screen.getByText(/기준 \(KST\)/)).toBeTruthy();
   fireEvent.click(screen.getByText('날씨 새로고침'));
   await screen.findByText('날씨를 다시 확인했습니다. 예보는 보통 열흘 앞까지만 있습니다.');
   expect(refreshDayWeather).toHaveBeenCalledExactlyOnceWith('trip', 2, { poi_id: 'first' });

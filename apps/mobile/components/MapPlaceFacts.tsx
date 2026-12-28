@@ -20,7 +20,7 @@ export function FactLink({ url, label }: { url?: string | null; label: string })
     <Pressable
       accessibilityRole="link"
       className="flex-row items-center gap-2 py-1"
-      style={{ minHeight: 44 }}
+      style={{ minHeight: 48, minWidth: 48 }}
       onPress={() => void Linking.openURL(href).catch(() => Alert.alert('링크를 열 수 없습니다.'))}
     >
       <ExternalLink size={16} color={ink} />
@@ -45,7 +45,7 @@ function Collection({ name, rounds }: ReturnType<typeof recommendationGroups>[nu
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         className="flex-row items-center gap-2"
-        style={{ minHeight: 44 }}
+        style={{ minHeight: 48, minWidth: 48 }}
         onPress={() => setOpen(!open)}
       >
         <Award size={18} color={ink} />
@@ -124,14 +124,13 @@ function OpeningHours({ info }: { info: FeatureSourceInfo }) {
   const headline = hours?.headline || info.place?.business_hours;
   return (
     <>
-      {' '}
       {headline && hours ? (
         <View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="영업 정보"
             accessibilityState={{ expanded: open }}
-            className="flex-row items-center gap-2 min-h-[48px]"
+            className="flex-row items-center gap-2 min-h-[48px] rounded-pv-map-control bg-surface-soft px-3 py-2 active:bg-surface-strong"
             onPress={() => setOpen(!open)}
           >
             <Clock size={17} color={ink} />

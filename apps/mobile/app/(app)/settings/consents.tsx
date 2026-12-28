@@ -1,3 +1,6 @@
+import { useRouter } from 'expo-router';
+import { FileLock2 } from 'lucide-react-native';
+import { SettingsRow } from '../../../components/SettingsRow';
 import { PolicyLink } from '../../../components/PolicyLink';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { Alert, View } from 'react-native';
@@ -49,6 +52,7 @@ const STATUS_TEXT: Record<'agreed' | 'withdrawn' | 'none', string> = {
 
 /** 동의 관리 — 웹 `(app)/settings/consents` 대응. 현황 확인 + 선택 항목 철회. */
 export default function ConsentsSettingsScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const consentsQuery = useQuery({
     queryKey: CONSENTS_QUERY_KEY,
@@ -78,7 +82,7 @@ export default function ConsentsSettingsScreen() {
     <Screen hasHeader>
       <View className="gap-5 py-2">
         <View className="gap-1">
-          <Heading>동의 관리</Heading>
+          <Heading className="text-pv-title">약관과 동의</Heading>
           <Body>동의 현황을 확인하고 선택 항목을 철회할 수 있습니다.</Body>
         </View>
 
@@ -90,16 +94,25 @@ export default function ConsentsSettingsScreen() {
             onRetry={() => consentsQuery.refetch()}
           />
         ) : (
-          <View className="gap-3">
+          <View className="gap-pv-seam overflow-hidden rounded-pv-group">
             {CONSENTS.map((meta) => {
               const slug = profileRequiredConsents.find((doc) => doc.type === meta.type)?.slug;
               const status = statusOf(consentsQuery.data, meta.type);
               const canWithdraw = WITHDRAWABLE.includes(meta.type) && status === 'agreed';
               return (
-                <View key={meta.type} className="gap-1 rounded-xl bg-surface-soft px-4 py-3">
+                <View key={meta.type} className="gap-1 rounded-md bg-surface-soft px-4 py-3">
                   <View className="flex-row flex-wrap items-center gap-2">
                     <Body className="shrink font-pinvi-semibold text-ink">{meta.label}</Body>
                     <Badge label={meta.required ? '필수' : '선택'} />
+                    <Badge
+                      label={STATUS_TEXT[status]}
+                      className={
+                        status === 'agreed' ? 'rounded-full! bg-primary-tint!' : 'rounded-full!'
+                      }
+                    />
+                  </View>
+                  {meta.note && <Muted>{meta.note}</Muted>}
+                  <View className="flex-row flex-wrap items-center justify-between gap-2">
                     {slug && (
                       <PolicyLink
                         inline="전문 보기"
@@ -107,28 +120,33 @@ export default function ConsentsSettingsScreen() {
                         label={meta.label + ' 전문 보기'}
                       />
                     )}
+
+                    {canWithdraw ? (
+                      <Button
+                        className="mt-2 self-end"
+                        label="철회"
+                        variant="danger"
+                        loading={
+                          withdrawMutation.isPending && withdrawMutation.variables === meta.type
+                        }
+                        disabled={withdrawMutation.isPending}
+                        onPress={() => onWithdraw(meta)}
+                      />
+                    ) : null}
                   </View>
-                  <Muted>
-                    {STATUS_TEXT[status]}
-                    {meta.note ? ` · ${meta.note}` : ''}
-                  </Muted>
-                  {canWithdraw ? (
-                    <Button
-                      className="mt-2 self-end"
-                      label="철회"
-                      variant="danger"
-                      loading={
-                        withdrawMutation.isPending && withdrawMutation.variables === meta.type
-                      }
-                      disabled={withdrawMutation.isPending}
-                      onPress={() => onWithdraw(meta)}
-                    />
-                  ) : null}
                 </View>
               );
             })}
           </View>
         )}
+        <View className="overflow-hidden rounded-pv-group">
+          <SettingsRow
+            icon={FileLock2}
+            title="개인정보 요청"
+            hint="열람 및 정정 등"
+            onPress={() => router.push('/settings/dsr')}
+          />
+        </View>
       </View>
       <LegalLinks />
     </Screen>
