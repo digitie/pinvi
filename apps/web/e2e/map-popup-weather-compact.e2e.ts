@@ -935,9 +935,16 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     canvasOnly();
     const marker = page.locator('.maplibregl-marker.trip-map-feature-marker').first();
     await expect(marker).toBeVisible({ timeout: 20_000 });
+    await marker.hover();
+    await expect(marker).toHaveAccessibleName(MAP_FEATURE.name);
+    await expect(marker).toContainText(MAP_FEATURE.name);
     await marker.click();
     const card = page.getByTestId('trip-map-popup-card');
     await expect(card).toBeVisible();
+    await expect(card).toContainText(MAP_FEATURE.name);
+    await marker.dispatchEvent('mouseenter');
+    await expect(marker).toHaveAccessibleName(MAP_FEATURE.name);
+    await expect(marker).not.toContainText(MAP_FEATURE.name);
     await expect(card).toHaveAttribute('data-loaded', 'true');
     await expect(card.getByTestId('feature-popup-address')).toContainText('강원 춘천시 중앙로 12');
     await expect(card.getByRole('img', { name: /^현재 기온 6°C/ })).toBeVisible();
@@ -1040,9 +1047,16 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await closeMobileTripPanel(page);
     const marker = page.locator('.maplibregl-marker.trip-map-feature-marker').first();
     await expect(marker).toBeVisible({ timeout: 20_000 });
+    await marker.hover();
+    await expect(marker).toHaveAccessibleName(MAP_FEATURE.name);
+    await expect(marker).not.toContainText(MAP_FEATURE.name);
     await marker.click();
     const card = page.getByTestId('trip-map-popup-card');
     await expect(card).toBeVisible();
+    await expect(card).toContainText(MAP_FEATURE.name);
+    await marker.dispatchEvent('mouseenter');
+    await expect(marker).toHaveAccessibleName(MAP_FEATURE.name);
+    await expect(marker).not.toContainText(MAP_FEATURE.name);
     await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
     await recordPopupSize(page, 'mobile-trip');
     await card.getByTestId('trip-map-detail-open').click();
@@ -1917,13 +1931,14 @@ test.describe('컴팩트 팝업·날씨 — 작은 여행 지도', () => {
     const panel = page.getByTestId('trip-detail-panel');
     await expect(panel).toBeVisible();
     await page.getByRole('button', { name: '패널 줄이기' }).tap();
-    const dot = page
-      .locator('.trip-map-feature-marker')
-      .getByTestId('circle-place-marker-dot')
-      .first();
+    const marker = page.locator('.trip-map-feature-marker').first();
+    const dot = marker.getByTestId('circle-place-marker-dot');
     await moveMarker(page, dot, 125, 230);
     await dot.tap();
     await expect(panel).toBeHidden();
+    await expect(page.getByTestId('trip-map-popup-card')).toContainText(MAP_FEATURE.name);
+    await expect(marker).toHaveAccessibleName(MAP_FEATURE.name);
+    await expect(marker).not.toContainText(MAP_FEATURE.name);
     await previewActions(page, 'trip-map');
     await page.getByRole('button', { name: '일정 목록 보기', exact: true }).tap();
     await expect(panel).toBeVisible();
