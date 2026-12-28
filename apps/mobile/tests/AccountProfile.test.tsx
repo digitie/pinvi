@@ -1,7 +1,7 @@
 import Signup from '../app/(auth)/signup';
 import Complete from '../app/(app)/profile-complete';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@pinvi/api-client';
 import Profile from '../app/(app)/profile';
@@ -110,7 +110,10 @@ it('비밀번호 설정은 메일 요청 후 소유 계정 ID와 토큰만 사�
   await screen.findByText('새 비밀번호가 일치하지 않습니다.');
   expect(state.request).toHaveBeenCalledOnce();
   input('새 비밀번호 확인', 'password123');
-  click('비밀번호 저장');
+  // RN Web은 PressResponder의 disabled와 onPress를 effect에서 교체한다.
+  await act(async () => {
+    click('비밀번호 저장');
+  });
   await screen.findByText('다시 로그인');
   expect(state.request).toHaveBeenLastCalledWith(
     '/auth/me/password/reset',
