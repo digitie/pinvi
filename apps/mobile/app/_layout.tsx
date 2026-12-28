@@ -1,3 +1,4 @@
+import { usePalette } from '../lib/theme';
 import { tokens } from '@kor-travel/tokens';
 import { colors } from '@pinvi/design-tokens';
 import { useFonts } from 'expo-font';
@@ -26,6 +27,7 @@ const FONT_LOAD_TIMEOUT_MS = 4000;
  * `(auth)`(비인증), `shared`(익명 공유 뷰).
  */
 export default function RootLayout() {
+  const palette = usePalette();
   const [fontsLoaded, fontError] = useFonts({
     [fontFamily + '-Regular']: require('pretendard/dist/public/static/Pretendard-Regular.otf'),
     [fontFamily + '-Medium']: require('pretendard/dist/public/static/Pretendard-Medium.otf'),
@@ -53,7 +55,7 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError && !fontTimedOut) {
     // null 대신 보이는 부팅 화면 — 멈춰도 "흰 화면"과 구별된다.
     return (
-      <View style={bootStyles.center} testID="boot-loading">
+      <View style={[bootStyles.center, { backgroundColor: palette.canvas }]} testID="boot-loading">
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -63,8 +65,13 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }} />
+          <StatusBar style={palette.dark ? 'light' : 'dark'} />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: palette.canvas },
+            }}
+          />
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

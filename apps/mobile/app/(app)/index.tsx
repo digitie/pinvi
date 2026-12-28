@@ -13,8 +13,6 @@ import { Body, Button, Heading, Muted, Screen, Subheading } from '../../componen
 const TILES: { href: Href; title: string; description: string }[] = [
   { href: '/notice-plans', title: '추천 여행', description: '큐레이션 일정 둘러보기' },
   { href: '/map', title: '지도', description: '주변 장소 탐색' },
-  { href: '/settings', title: '설정', description: '알림·동의·토큰' },
-  { href: '/profile', title: '프로필', description: '계정·소셜 연결' },
 ];
 
 export default function HomeScreen() {

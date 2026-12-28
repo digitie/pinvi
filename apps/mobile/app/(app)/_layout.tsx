@@ -1,5 +1,7 @@
+import { usePalette } from '../../lib/theme';
+import { ProfileMenu } from '../../components/ProfileMenu';
 import { Redirect, Stack, usePathname, useGlobalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenArea } from '../../components/ScreenArea';
 import { invitePath, validSegment } from '../../lib/invites';
 import { useAuth } from '../../lib/auth';
 import { Loading } from '../../components/ui';
@@ -10,15 +12,16 @@ import { Loading } from '../../components/ui';
  * SecureStore 토큰 상태로 클라이언트 가드한다.
  */
 export default function AppLayout() {
+  const palette = usePalette();
   const { invite } = useGlobalSearchParams();
   const tripId = /^\/trips\/([^/]+)$/.exec(usePathname())?.[1];
   const { status } = useAuth();
 
   if (status === 'loading') {
     return (
-      <SafeAreaView className="flex-1 bg-canvas">
+      <ScreenArea>
         <Loading />
-      </SafeAreaView>
+      </ScreenArea>
     );
   }
   if (status === 'unauthenticated') {
@@ -32,10 +35,12 @@ export default function AppLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerTintColor: '#222222',
-        headerStyle: { backgroundColor: '#ffffff' },
-        headerTitleStyle: { color: '#222222' },
-        contentStyle: { backgroundColor: '#ffffff' },
+        headerRight: () => <ProfileMenu />,
+        statusBarStyle: palette.dark ? 'light' : 'dark',
+        headerTintColor: palette.ink,
+        headerStyle: { backgroundColor: palette.canvas },
+        headerTitleStyle: { color: palette.ink },
+        contentStyle: { backgroundColor: palette.canvas },
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Pinvi' }} />
