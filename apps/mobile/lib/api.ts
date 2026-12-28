@@ -31,15 +31,34 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 
 // 동시 요청이 401을 동시에 만나도 refresh는 한 번만 — 진행 중 promise를 공유한다.
 let refreshInFlight: Promise<boolean> | null = null;
+let sessionRevision = 0;
+let tokenWrites = Promise.resolve();
+
+// 로그인, 회전, 삭제가 겹쳐도 SecureStore에는 요청 순서대로 기록한다.
+function writeSession(write: () => Promise<void>) {
+  const pending = tokenWrites.then(write);
+  tokenWrites = pending.catch(() => undefined);
+  return pending;
+}
+
+function advanceSession() {
+  sessionRevision += 1;
+  refreshInFlight = null;
+}
+
+function requireSameSession(revision: number) {
+  if (revision !== sessionRevision) throw new Error('로그인 세션이 변경되었습니다.');
+}
 
 /** 저장된 refresh 토큰으로 새 토큰을 발급받아 SecureStore에 저장한다. 성공 시 true. */
 export async function refreshSession(): Promise<boolean> {
   if (refreshInFlight) {
     return refreshInFlight;
   }
-  refreshInFlight = (async () => {
+  const revision = sessionRevision;
+  const pending = (async () => {
     const refresh = await getRefreshToken();
-    if (!refresh) {
+    if (!refresh || revision !== sessionRevision) {
       return false;
     }
     // 갱신은 공용 요청의 신호를 받지 않는 별도 호출이다. 한 번 멈춘 갱신이
@@ -63,7 +82,8 @@ export async function refreshSession(): Promise<boolean> {
       if (!parsed.success) {
         return false;
       }
-      await setTokens(parsed.data.access_token, parsed.data.refresh_token);
+      if (revision !== sessionRevision) return false;
+      await writeSession(() => setTokens(parsed.data.access_token, parsed.data.refresh_token));
       return true;
     } catch (error) {
       // 시간 초과를 인증 거부로 오인해 저장된 세션을 지우지 않는다.
@@ -73,24 +93,29 @@ export async function refreshSession(): Promise<boolean> {
       clearTimeout(timeout);
     }
   })();
+  refreshInFlight = pending;
   try {
-    return await refreshInFlight;
+    return await pending;
   } finally {
-    refreshInFlight = null;
+    if (refreshInFlight === pending) refreshInFlight = null;
   }
 }
 
 // 401을 만나면 refresh 후 1회 재시도하는 fetch 래퍼.
 const refreshingFetcher: typeof fetch = async (input, init) => {
+  const revision = sessionRevision;
   const res = await fetch(input, init);
+  requireSameSession(revision);
   if (res.status !== 401) {
     return res;
   }
   const refreshed = await refreshSession();
+  requireSameSession(revision);
   if (!refreshed) {
     return res; // 원래 401 그대로 — ApiClient가 onUnauthorized 호출
   }
   const token = await getAccessToken();
+  requireSameSession(revision);
   const retryInit: RequestInit = {
     ...init,
     headers: {
@@ -98,7 +123,9 @@ const refreshingFetcher: typeof fetch = async (input, init) => {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   };
-  return fetch(input, retryInit);
+  const retry = await fetch(input, retryInit);
+  requireSameSession(revision);
+  return retry;
 };
 
 export const apiClient = new ApiClient({
@@ -135,7 +162,8 @@ export const api = {
 
 /** 로그인/verify 성공 응답의 토큰을 SecureStore에 저장한다. */
 export async function persistSession(result: MobileAuthResult): Promise<void> {
-  await setTokens(result.access_token, result.refresh_token);
+  advanceSession();
+  await writeSession(() => setTokens(result.access_token, result.refresh_token));
 }
 
 /** 로그아웃 — 서버 세션 폐기 시도 후 로컬 토큰 제거(실패해도 로컬은 비운다). */
@@ -148,7 +176,8 @@ export async function endSession(): Promise<void> {
       // 네트워크 실패여도 로컬 토큰은 제거한다.
     }
   }
-  await clearTokens();
+  advanceSession();
+  await writeSession(clearTokens);
 }
 
 // RN Web Image does not forward native source headers. Read protected images through
