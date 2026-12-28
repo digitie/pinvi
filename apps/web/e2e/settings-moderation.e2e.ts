@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test, type Route } from './fixtures';
 
 const reportId = '11111111-1111-4111-8111-111111111111';
@@ -87,6 +88,7 @@ test('사용자 신고/이의제기 설정 화면에서 접수와 appeal을 수�
     await fulfillJson(route, { data: rows[0] });
   });
 
+  await mockTripUser(page);
   await page.goto('/settings/moderation');
   await expect(page.getByRole('heading', { name: '신고/이의제기' })).toBeVisible();
   await expect(page.getByTestId('settings-tab-moderation')).toBeVisible();

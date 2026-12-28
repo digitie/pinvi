@@ -108,8 +108,149 @@ async def send(client: Any, trip_id: str, cookies: Any, **body: Any) -> Any:
 async def delivery(session_factory: Any) -> TelegramDelivery:
     async with session_factory() as db:
         value = await db.scalar(select(TelegramDelivery))
-        assert value is not None
+        assert isinstance(value, TelegramDelivery)
         return value
+
+
+async def test_manual_preview_rechecks_exact_message(
+    client: Any,
+    verified_user: Any,
+    other_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    provider: Provider,
+) -> None:
+    from app.models.poi import TripDayPoi
+    from app.models.trip_day import TripDay
+
+    trip_id, target_id, cookies = await setup_trip(
+        client, verified_user, auth_cookies, session_factory
+    )
+    async with session_factory() as db:
+        day = await db.get(TripDay, (uuid.UUID(trip_id), 1))
+        day.note = "일자 메모 확인"
+        poi = TripDayPoi(
+            trip_id=uuid.UUID(trip_id),
+            day_index=1,
+            sort_order="a0",
+            feature_snapshot={"name": "광안리"},
+            added_by_user_id=uuid.UUID(verified_user[0]),
+            user_note="개인 메모 확인",
+            planned_arrival_at=datetime(2026, 11, 5, 1, 30, tzinfo=UTC),
+            planned_departure_at=datetime(2026, 11, 5, 2, 45, tzinfo=UTC),
+        )
+        db.add(poi)
+        await db.flush()
+        poi_id = poi.attachment_id
+        await db.commit()
+
+    path = f"/trips/{trip_id}/telegram/preview"
+    denied = await client.get(path, cookies=auth_cookies(other_user[0]))
+    assert denied.status_code == 403
+    assert "개인 메모" not in denied.text
+    whole = await client.get(path, cookies=cookies)
+    assert "no-store" in whole.headers["cache-control"]
+    assert "2일차" in whole.json()["data"]["message"]
+    selected = (await client.get(path, params={"day_index": 1}, cookies=cookies)).json()["data"]
+    assert selected["day_indexes"] == [1, 2]
+    assert "2일차" not in selected["message"]
+    assert "일자 메모: 일자 메모 확인" in selected["message"]
+    assert "광안리 · 도착 10:30 / 출발 11:45" in selected["message"]
+    assert "메모: 개인 메모 확인" in selected["message"]
+    body = {
+        "scope": "day",
+        "day_index": 1,
+        "expected_target_ids": [target_id],
+        "expected_content_digest": selected["content_digest"],
+    }
+    async with session_factory() as db:
+        changed = await db.get(TripDayPoi, poi_id)
+        changed.user_note = "편집자가 추가한 메모"
+        await db.commit()
+    conflict = await send(client, trip_id, cookies, **body)
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "TELEGRAM_CONTENT_CHANGED"
+    assert "편집자가 추가한 메모" not in conflict.text
+    async with session_factory() as db:
+        assert await db.scalar(select(TelegramNotification)) is None
+        assert await db.scalar(select(TelegramDelivery)) is None
+
+    latest = (await client.get(path, params={"day_index": 1}, cookies=cookies)).json()["data"]
+    assert "편집자가 추가한 메모" in latest["message"]
+    assert latest["content_digest"] != selected["content_digest"]
+    request_id = str(uuid.uuid4())
+    body["expected_content_digest"] = latest["content_digest"]
+    accepted = await send(client, trip_id, cookies, request_id=request_id, **body)
+    assert accepted.status_code == 202, accepted.text
+    async with session_factory() as db:
+        row = await db.scalar(select(TelegramNotification))
+        assert "".join(row.chunks) == latest["message"]
+        changed = await db.get(TripDayPoi, poi_id)
+        changed.planned_departure_at = None
+        await db.commit()
+    retried = await send(client, trip_id, cookies, request_id=request_id, **body)
+    assert retried.json()["data"]["id"] == accepted.json()["data"]["id"]
+    assert (await send(client, trip_id, cookies, **body)).status_code == 409
+    body["expected_content_digest"] = selected["content_digest"]
+    mismatch = await send(client, trip_id, cookies, request_id=request_id, **body)
+    assert mismatch.status_code == 422
+    assert provider.sent == []
+
+
+async def test_manual_expected_targets_under_trip_lock(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any, provider: Provider
+) -> None:
+    trip_id, first, cookies = await setup_trip(client, verified_user, auth_cookies, session_factory)
+    async with session_factory() as db:
+        other = TelegramTarget(
+            user_id=uuid.UUID(verified_user[0]),
+            telegram_chat_id="-100637",
+            last_verified_at=datetime.now(UTC),
+        )
+        db.add(other)
+        await db.flush()
+        second = str(other.id)
+        db.add(TripTelegramTarget(trip_id=uuid.UUID(trip_id), telegram_target_id=other.id))
+        await db.commit()
+
+    for invalid in ([], ["invalid"], [str(uuid.uuid4()) for _ in range(4)]):
+        response = await send(client, trip_id, cookies, expected_target_ids=invalid)
+        assert response.status_code == 422
+
+    # 화면에서 확인한 뒤 다른 창이 연결을 추가했거나 같은 수의 다른 대상으로 바꾼 경우.
+    for stale in ([first], [first, str(uuid.uuid4())]):
+        response = await send(client, trip_id, cookies, expected_target_ids=stale)
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "TELEGRAM_TARGETS_CHANGED"
+    async with session_factory() as db:
+        assert await db.scalar(select(TelegramNotification)) is None
+        assert await db.scalar(select(TelegramDelivery)) is None
+
+    request_id = str(uuid.uuid4())
+    accepted = await send(
+        client, trip_id, cookies, request_id=request_id, expected_target_ids=[second, first]
+    )
+    assert accepted.status_code == 202, accepted.text
+    data = accepted.json()["data"]
+    assert {row["target_id"] for row in data["deliveries"]} == {first, second}
+
+    for target_id in (first, second):
+        removed = await client.delete(
+            f"/trips/{trip_id}/telegram-targets/{target_id}", cookies=cookies
+        )
+        assert removed.status_code == 204
+    # 마지막 연결까지 사라지면 새 요청은 충돌하지만 이미 접수된 요청은 최초 응답을 돌려준다.
+    stale_response = await send(client, trip_id, cookies, expected_target_ids=[first, second])
+    assert stale_response.status_code == 409
+    repeated = await send(
+        client, trip_id, cookies, request_id=request_id, expected_target_ids=[first, second, first]
+    )
+    assert repeated.json()["data"]["id"] == data["id"]
+    mismatch = await send(
+        client, trip_id, cookies, request_id=request_id, expected_target_ids=[first]
+    )
+    assert mismatch.status_code == 422
+    assert provider.sent == []
 
 
 async def test_manual_idempotency_snapshot_and_scope(
@@ -335,6 +476,83 @@ async def test_owner_only_and_preferences_validation(
     )
     assert good.status_code == 200, good.text
     assert good.json()["data"]["send_time"] == "07:30"
+
+
+async def test_0123_downgrade_preserves_boundary_audit(session_factory: Any) -> None:
+    from alembic.config import Config
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import text
+    from sqlalchemy.engine import Connection
+
+    from tests.integration import test_cache_target_causal_canary as canary
+
+    await canary.test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence(
+        session_factory
+    )
+
+    def round_trip(conn: Connection) -> None:
+        script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("20261228_0123")
+        assert script is not None
+        audit = text(
+            "SELECT transaction_id, schema_revision, evidence_sha256 "
+            "FROM app.ktm_cache_target_boundary_audits"
+        )
+        original = conn.execute(audit).one()
+        assert original.schema_revision == "20261228_0123"
+        with Operations.context(MigrationContext.configure(conn)):
+            script.module.downgrade()
+            assert conn.execute(audit).one() == original
+            script.module.upgrade()
+            assert conn.execute(audit).one() == original
+
+    # 시험용 트랜잭션 안에서만 DDL을 실행한다.
+    async with session_factory() as db:
+        await (await db.connection()).run_sync(round_trip)
+        await db.rollback()
+
+
+async def test_system_preferences_preserve_omitted_flags_and_schedule_consent(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any
+) -> None:
+    from app.models.telegram_notification import TelegramPreferences
+
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    path = "/users/me/telegram-notification-preferences"
+    initial = (await client.get(path, cookies=cookies)).json()["data"]
+    assert initial["trip_created_enabled"] is initial["companion_invited_enabled"] is True
+    assert (
+        initial["daily_enabled"] is initial["weekly_enabled"] is initial["weather_enabled"] is False
+    )
+
+    async def generation() -> uuid.UUID:
+        async with session_factory() as db:
+            row = await db.get(TelegramPreferences, uuid.UUID(user_id))
+            assert isinstance(row, TelegramPreferences)
+            return row.generation
+
+    legacy = {"daily_enabled": True, "send_time": "07:45"}
+    assert (await client.put(path, json=legacy, cookies=cookies)).status_code == 200
+    before = await generation()
+    for flag in ("trip_created_enabled", "companion_invited_enabled"):
+        response = await client.put(path, json={flag: False}, cookies=cookies)
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["daily_enabled"] is True
+        assert response.json()["data"]["send_time"] == "07:45"
+    assert await generation() == before
+    response = await client.put(path, json={**legacy, "send_time": "09:00"}, cookies=cookies)
+    assert response.status_code == 200, response.text
+    saved = (await client.get(path, cookies=cookies)).json()["data"]
+    assert saved["trip_created_enabled"] is saved["companion_invited_enabled"] is False
+    assert saved["send_time"] == "09:00"
+    assert await generation() != before
+    response = await client.put(
+        path, json={**legacy, "trip_created_enabled": True}, cookies=cookies
+    )
+    assert response.json()["data"]["trip_created_enabled"] is True
+    assert response.json()["data"]["companion_invited_enabled"] is False
 
 
 async def test_enqueue_does_not_take_multiple_destination_locks(

@@ -22,12 +22,15 @@ import {
 import type { TripCreate, TripResponse, TripStatus } from '@pinvi/schemas';
 import {
   CalendarDays,
+  ChevronRight,
   Loader2,
   Map as MapIcon,
   MapPin,
   RefreshCw,
   Save,
-  SlidersHorizontal,
+  Plus,
+  X,
+  Trash2,
 } from 'lucide-react';
 import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import Link from 'next/link';
@@ -59,7 +62,7 @@ type TripScope = (typeof SCOPES)[number]['value'];
 
 const BUCKETS: { value: TripListTab; label: string }[] = [
   { value: 'future', label: '예정' },
-  { value: 'past', label: '지난 여행' },
+  { value: 'past', label: '과거' },
 ];
 
 const TRIP_TITLE_COLLATOR = new Intl.Collator('ko-KR', {
@@ -112,7 +115,7 @@ function compareTripsBySchedule(a: TripResponse, b: TripResponse): number {
 function visibleTrips(trips: TripResponse[], bucket: TripListTab): TripResponse[] {
   return trips
     .filter((trip) => (bucket === 'past' ? isPastTrip(trip) : !isPastTrip(trip)))
-    .sort(compareTripsBySchedule);
+    .sort(bucket === 'past' ? (a, b) => compareTripsBySchedule(b, a) : compareTripsBySchedule);
 }
 
 function validateDateRange(startDate: string, endDate: string): string | null {
@@ -298,7 +301,6 @@ function useTripDashboardModel() {
   );
   const upcomingCount = useMemo(() => trips.filter((trip) => !isPastTrip(trip)).length, [trips]);
   const pastCount = useMemo(() => trips.filter((trip) => isPastTrip(trip)).length, [trips]);
-  const draftCount = useMemo(() => trips.filter((trip) => trip.status === 'draft').length, [trips]);
   const selectedMapPoint = useMemo(
     () => filteredMapPoints.find((point) => point.poiId === selectedPoiId) ?? null,
     [filteredMapPoints, selectedPoiId],
@@ -353,7 +355,8 @@ function useTripDashboardModel() {
       const created = await tripApi(apiClient).create(body);
       if (scope === 'joined') changeScope('owned');
       else setTrips((current) => [created, ...current]);
-      setBucket('future');
+      setBucket(isPastTrip(created) ? 'past' : 'future');
+      setMobileToolsOpen(false);
       setTitle('');
       setRegionHint('');
       setStartDate('');
@@ -373,7 +376,6 @@ function useTripDashboardModel() {
     createFormRef,
     creating,
     dateError,
-    draftCount,
     endDate,
     filteredMapPoints,
     filteredTrips,
@@ -407,9 +409,11 @@ type TripDashboardView0Model = Extract<
   ReturnType<typeof useTripDashboardModel>,
   { renderBranch: 'render0' }
 >;
+const headerActionClass =
+  'focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-surface-soft aria-expanded:bg-surface-strong';
+
 function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model }) {
   const {
-    draftCount,
     formError,
     loadTrips,
     loading,
@@ -420,53 +424,69 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
     setMobileToolsOpen,
     upcomingCount,
   } = viewModel;
+  const toolsLabel = mobileToolsOpen ? '새 여행 닫기' : '새 여행 만들기';
   return (
-    <div className="space-y-5">
-      {' '}
-      <header className="flex flex-col gap-3 border-b border-hairline pb-5 md:flex-row md:items-end md:justify-between">
-        {' '}
-        <div>
-          {' '}
-          <h1 className="text-2xl font-bold tracking-tight text-ink md:text-3xl">여행</h1>{' '}
-          <p className="mt-2 text-sm text-muted">
-            {' '}
-            {viewModel.cursor && '불러온 여행 기준 · '}예정 {upcomingCount} · 지난 여행 {pastCount}{' '}
-            · 초안 {draftCount}{' '}
-          </p>{' '}
-        </div>{' '}
-        <div className="flex flex-wrap gap-2">
-          {' '}
+    <div className="min-w-0 space-y-3">
+      <header className="flex flex-wrap items-center gap-x-1 min-[380px]:gap-x-2">
+        <h1 className="shrink-0 text-xl min-[380px]:text-2xl font-bold tracking-tight text-ink">
+          여행
+        </h1>
+        <p
+          data-testid="trip-totals"
+          className="whitespace-nowrap text-xs tracking-tight tabular-nums text-muted min-[380px]:text-sm"
+        >
+          {viewModel.cursor && <span className="sr-only">불러온 여행 기준 </span>}예정{' '}
+          {upcomingCount} · 과거 {pastCount} · 초안{' '}
+          {viewModel.trips.filter((t) => t.status === 'draft').length}
+          {viewModel.cursor && '⁺'}
+        </p>
+        <div className="ml-auto flex shrink-0">
+          <Link
+            href="/trips/trash"
+            aria-label="휴지통"
+            title="휴지통"
+            className={headerActionClass}
+          >
+            <Trash2 className="size-5" aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => void loadTrips()}
+            aria-label="새로고침"
+            title="새로고침"
+            className={headerActionClass}
+            {...pendingProps(loading)}
+          >
+            <RefreshCw className={loading ? 'size-5 animate-spin' : 'size-5'} aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={() => setMobileToolsOpen((open) => !open)}
             aria-controls="trip-dashboard-create"
             aria-expanded={mobileToolsOpen}
-            className={`min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft ${
-              mobileWebLayout ? 'inline-flex' : 'inline-flex lg:hidden'
-            }`}
+            aria-label={toolsLabel}
+            title={toolsLabel}
+            className={
+              headerActionClass +
+              ' min-[430px]:w-auto min-[430px]:gap-1 min-[430px]:px-2 text-sm font-semibold ' +
+              (mobileWebLayout ? '' : 'lg:hidden')
+            }
           >
-            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            {mobileToolsOpen ? '관리 닫기' : '관리 열기'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void loadTrips();
-            }}
-            className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-            {...pendingProps(loading)}
-          >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            {mobileToolsOpen ? (
+              <X className="size-4" aria-hidden />
             ) : (
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <Plus className="size-5" aria-hidden />
             )}
-            새로고침
+            <span className="hidden min-[430px]:inline">
+              {mobileToolsOpen ? '닫기' : '새 여행'}
+            </span>
           </button>
         </div>
       </header>
       {message && (
-        <p className="rounded-sm bg-success-bg px-3 py-2 text-sm text-success-text">{message}</p>
+        <p role="status" className="rounded-sm bg-success-bg px-3 py-2 text-sm text-success-text">
+          {message}
+        </p>
       )}
       {formError && (
         // 저장(쓰기) 실패 전용 배너 — 목록 로드 실패는 아래 목록 자리 패널이 담당한다(중복 금지).
@@ -483,7 +503,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
       >
         <TripDashboardSection0_0 viewModel={viewModel} />
 
-        <aside className="space-y-4" aria-label="여행 관리">
+        <aside className="min-w-0 space-y-3" aria-label="여행 관리">
           <TripDashboardSection0_1 viewModel={viewModel} />
 
           <TripDashboardSection0_2 viewModel={viewModel} />
@@ -592,14 +612,16 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
         mobileToolsOpen ? 'block' : 'hidden'
       } rounded-sm border border-hairline bg-canvas p-4 ${mobileWebLayout ? '' : 'lg:block'}`}
     >
-      <form onSubmit={onCreate} className="space-y-3">
+      <form noValidate onSubmit={onCreate} className="space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-ink">
-          <Save className="h-4 w-4 text-primary" aria-hidden="true" />새 여행 저장
+          <Save className="h-4 w-4 text-primary" aria-hidden="true" />새 여행 만들기
         </div>
         <FormField
           ref={titleRef}
           id="trip-create-title"
           label="제목"
+          required
+          aria-required="true"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           className="min-h-11 focus:border-primary"
@@ -610,7 +632,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
         />
         <FormField
           id="trip-create-region"
-          label="지역"
+          label="지역 (선택)"
           value={regionHint}
           onChange={(event) => setRegionHint(event.target.value)}
           className="min-h-11 focus:border-primary"
@@ -618,7 +640,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
           placeholder="부산"
           data-testid="trip-create-region"
         />
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 min-[380px]:grid-cols-2 [&_input]:min-w-0 [&_input]:px-1.5">
           <FormField
             id="trip-create-start"
             label="시작일"
@@ -663,41 +685,61 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
   );
 }
 
+const filterButtonClass =
+  'focus-ring group min-h-11 min-w-11 grow rounded-sm text-muted hover:text-ink aria-pressed:text-ink';
+const filterLabelClass =
+  'flex min-h-9 items-center justify-center whitespace-nowrap rounded-sm px-0.5 min-[380px]:px-1 group-aria-pressed:bg-canvas group-aria-pressed:shadow-card';
+
 function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0Model }) {
   const { bucket, filteredTrips, listError, loadTrips, loading, setBucket } = viewModel;
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap gap-1" role="group" aria-label="여행 소유 구분">
-        {SCOPES.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={viewModel.scope === value}
-            disabled={viewModel.creating}
-            onClick={() => viewModel.changeScope(value)}
-            className="focus-ring min-h-11 rounded-sm px-2 text-sm font-semibold text-muted hover:bg-surface-soft aria-pressed:bg-surface-soft aria-pressed:text-ink"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {/* 필터는 탭이 아니라 토글 그룹 — role=tab은 tabpanel/roving tabindex 계약을 요구한다. */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="여행 필터">
-        {BUCKETS.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            onClick={() => setBucket(item.value)}
-            className={
-              bucket === item.value
-                ? 'focus-ring min-h-11 rounded-sm bg-ink px-4 text-sm font-semibold text-canvas'
-                : 'focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-4 text-sm font-semibold text-ink hover:bg-surface-soft'
-            }
-            aria-pressed={bucket === item.value}
-          >
-            {item.label}
-          </button>
-        ))}
+    <section className="space-y-2">
+      {/* 두 필터는 독립적으로 선택한다. 표시 영역만 줄이고 터치 높이는 44px로 유지한다. */}
+      <div className="flex flex-wrap gap-2 text-xs font-semibold min-[380px]:text-sm">
+        <div
+          className="flex grow rounded-md bg-surface-strong px-1"
+          role="group"
+          aria-label="여행 소유 구분"
+        >
+          {SCOPES.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-label={label}
+              aria-pressed={viewModel.scope === value}
+              disabled={viewModel.creating}
+              onClick={() => viewModel.changeScope(value)}
+              className={filterButtonClass}
+            >
+              <span className={filterLabelClass}>
+                {value === 'owned' ? (
+                  <>
+                    내가 만든<span className="hidden min-[380px]:inline">&nbsp;여행</span>
+                  </>
+                ) : (
+                  label
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div
+          className="flex grow rounded-md bg-surface-strong px-1"
+          role="group"
+          aria-label="여행 필터"
+        >
+          {BUCKETS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setBucket(item.value)}
+              className={filterButtonClass}
+              aria-pressed={bucket === item.value}
+            >
+              <span className={filterLabelClass}>{item.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
@@ -800,7 +842,7 @@ function TripDashboardSection0_2Part0({ viewModel }: { viewModel: TripDashboardV
           aria-controls="trip-dashboard-create"
           className={buttonClassName({ variant: 'secondary', className: 'mt-4' })}
         >
-          새 여행 만들기
+          여행 추가하기
         </button>
       ) : null}
     </div>
@@ -823,45 +865,44 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
           <Link
             key={trip.trip_id}
             href={`/trips/${trip.trip_id}`}
-            className={
+            className={`focus-ring flex items-center gap-2 rounded-md border bg-canvas px-3 py-2.5 transition-colors ${
               selected
-                ? 'block rounded-sm border border-primary bg-canvas p-4 shadow-card'
-                : 'block rounded-sm border border-hairline bg-canvas p-4 transition-[background-color,border-color,outline-color] hover:border-primary hover:bg-surface-soft'
-            }
+                ? 'border-primary shadow-card'
+                : 'border-hairline hover:border-primary hover:bg-surface-soft'
+            }`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-base font-bold text-ink">{trip.title}</h2>
-                  {joined && (
-                    <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-1 text-xs font-semibold text-primary">
-                      동행
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 flex items-center gap-1 text-sm text-muted">
-                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{tripRegion(trip)}</span>
-                </p>
+            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h2 className="truncate text-base font-bold text-ink">{trip.title}</h2>
+                {joined && (
+                  <span className="shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-primary">
+                    동행
+                  </span>
+                )}
               </div>
-              <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-1 text-xs font-semibold text-muted">
+              <p className="col-start-1 row-start-2 flex min-w-0 items-center gap-1 text-xs text-muted">
+                <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{tripRegion(trip)}</span>
+              </p>
+              <span className="col-start-2 row-start-1 justify-self-end rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted">
                 {STATUS_LABEL[trip.status]}
               </span>
+              <p className="col-span-2 flex items-center gap-1 text-xs text-body">
+                <CalendarDays className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+                {formatDateRange(trip)}
+              </p>
+              <p className="col-start-2 row-start-2 flex items-center gap-1 text-xs text-muted">
+                <MapIcon className="size-3.5" aria-hidden="true" />
+                지도 장소 {tripPointCount}개
+              </p>
+              {trip.description && (
+                <p className="col-span-2 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">
+                  {trip.description}
+                </p>
+              )}
             </div>
-            <p className="mt-3 flex items-center gap-1 text-sm text-body">
-              <CalendarDays className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-              {formatDateRange(trip)}
-            </p>
-            <p className="mt-2 flex items-center gap-1 text-xs text-muted">
-              <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              지도 장소 {tripPointCount}개
-            </p>
-            {trip.description && (
-              <p className="mt-2 line-clamp-2 text-sm text-muted">{trip.description}</p>
-            )}
-            <span className="mt-3 inline-flex min-h-11 items-center rounded-sm border border-hairline px-3 text-sm font-semibold text-ink">
-              {joined ? '여행 열기' : '열기/업데이트'}
-            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span className="sr-only">{joined ? '여행 열기' : '열기/업데이트'}</span>
           </Link>
         );
       })}

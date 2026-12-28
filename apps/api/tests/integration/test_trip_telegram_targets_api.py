@@ -89,7 +89,7 @@ async def test_duplicate_link_conflicts(
     assert again.json()["error"]["code"] == "ALREADY_LINKED"
 
 
-async def test_fourth_link_exceeds_limit(
+async def test_fourth_link_exceeds_limit_until_target_is_deleted(
     client: Any,
     verified_user: tuple[str, str],
     auth_cookies: Any,
@@ -99,6 +99,7 @@ async def test_fourth_link_exceeds_limit(
     cookies = auth_cookies(user_id)
     trip_id = await _make_trip(client, cookies, "한도 테스트")
 
+    linked_ids = []
     for i in range(3):
         tid = await _seed_target(session_factory, user_id=user_id, chat_id=f"-10033{i}")
         ok = await client.post(
@@ -107,6 +108,7 @@ async def test_fourth_link_exceeds_limit(
             cookies=cookies,
         )
         assert ok.status_code == 201, ok.text
+        linked_ids.append(tid)
 
     fourth = await _seed_target(session_factory, user_id=user_id, chat_id="-100999")
     over = await client.post(
@@ -118,6 +120,18 @@ async def test_fourth_link_exceeds_limit(
     body = over.json()["error"]
     assert body["code"] == "MAX_TARGETS_REACHED"
     assert body["reason"] == "max_targets_reached"
+
+    # 여행에서 따로 연결을 끊지 않아도 계정에서 삭제한 대상의 자리는 비어야 한다.
+    deleted = await client.delete(f"/users/me/telegram-targets/{linked_ids[0]}", cookies=cookies)
+    assert deleted.status_code == 204
+    replacement = await client.post(
+        f"/trips/{trip_id}/telegram-targets",
+        json={"telegram_target_id": fourth},
+        cookies=cookies,
+    )
+    assert replacement.status_code == 201, replacement.text
+    listed = await client.get(f"/trips/{trip_id}/telegram-targets", cookies=cookies)
+    assert {row["id"] for row in listed.json()["data"]} == {*linked_ids[1:], fourth}
 
 
 async def test_link_unknown_target_404(

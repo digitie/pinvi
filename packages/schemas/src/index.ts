@@ -823,12 +823,16 @@ export {
   TelegramTargetCreateSchema,
   TelegramTargetSchema,
   TelegramPreferencesSchema,
+  TelegramItineraryPreviewSchema,
+  TelegramSendRequestSchema,
   TelegramNotificationSchema,
 } from './telegram';
 export type {
   TelegramTarget,
   TelegramTargetCreate,
   TelegramPreferences,
+  TelegramItineraryPreview,
+  TelegramSendRequest,
   TelegramNotification,
 } from './telegram';
 export {

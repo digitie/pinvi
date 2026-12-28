@@ -1,3 +1,4 @@
+import { mockTripUser } from './tripUser';
 import { expect, test } from './fixtures';
 
 test('사용자 MCP 토큰 발급 폼이 시각적 라벨을 갖는다(label↔input 연결)', async ({ page }) => {
@@ -9,6 +10,7 @@ test('사용자 MCP 토큰 발급 폼이 시각적 라벨을 갖는다(label↔i
     },
   );
 
+  await mockTripUser(page);
   await page.goto('/settings/mcp-tokens');
   await expect(page.getByRole('heading', { name: 'MCP 토큰' })).toBeVisible();
 

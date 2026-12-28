@@ -16164,6 +16164,18 @@
         "title": "Envelope[StorageRetentionStatus]",
         "type": "object"
       },
+      "Envelope_TelegramItineraryPreview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TelegramItineraryPreview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[TelegramItineraryPreview]",
+        "type": "object"
+      },
       "Envelope_TelegramNotificationResponse_": {
         "properties": {
           "data": {
@@ -32664,6 +32676,34 @@
         "title": "ProfileCompleteRequest",
         "type": "object"
       },
+      "ProfilePasswordResetConfirmRequest": {
+        "properties": {
+          "expected_user_id": {
+            "format": "uuid",
+            "title": "Expected User Id",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 43,
+            "minLength": 43,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "new_password",
+          "expected_user_id"
+        ],
+        "title": "ProfilePasswordResetConfirmRequest",
+        "type": "object"
+      },
       "PublicBeachList": {
         "description": "해수욕장 공개 목록 payload.",
         "properties": {
@@ -36070,6 +36110,33 @@
         "title": "TelegramDeliveryResponse",
         "type": "object"
       },
+      "TelegramItineraryPreview": {
+        "properties": {
+          "content_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "day_indexes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Day Indexes",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "content_digest",
+          "day_indexes"
+        ],
+        "title": "TelegramItineraryPreview",
+        "type": "object"
+      },
       "TelegramNotificationResponse": {
         "properties": {
           "category": {
@@ -36136,6 +36203,11 @@
       },
       "TelegramPreferencesBody": {
         "properties": {
+          "companion_invited_enabled": {
+            "default": true,
+            "title": "Companion Invited Enabled",
+            "type": "boolean"
+          },
           "daily_enabled": {
             "default": false,
             "title": "Daily Enabled",
@@ -36146,6 +36218,11 @@
             "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
             "title": "Send Time",
             "type": "string"
+          },
+          "trip_created_enabled": {
+            "default": true,
+            "title": "Trip Created Enabled",
+            "type": "boolean"
           },
           "weather_enabled": {
             "default": false,
@@ -36180,6 +36257,57 @@
         "title": "TelegramPreferencesBody",
         "type": "object"
       },
+      "TelegramPreferencesPatch": {
+        "additionalProperties": false,
+        "description": "명시한 항목만 변경한다. 주간 대상만 null로 해제할 수 있다.",
+        "properties": {
+          "companion_invited_enabled": {
+            "title": "Companion Invited Enabled",
+            "type": "boolean"
+          },
+          "daily_enabled": {
+            "title": "Daily Enabled",
+            "type": "boolean"
+          },
+          "send_time": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Send Time",
+            "type": "string"
+          },
+          "trip_created_enabled": {
+            "title": "Trip Created Enabled",
+            "type": "boolean"
+          },
+          "weather_enabled": {
+            "title": "Weather Enabled",
+            "type": "boolean"
+          },
+          "weekly_day": {
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekly Day",
+            "type": "integer"
+          },
+          "weekly_enabled": {
+            "title": "Weekly Enabled",
+            "type": "boolean"
+          },
+          "weekly_target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Target Id"
+          }
+        },
+        "title": "TelegramPreferencesPatch",
+        "type": "object"
+      },
       "TelegramSendRequest": {
         "properties": {
           "day_index": {
@@ -36193,6 +36321,36 @@
               }
             ],
             "title": "Day Index"
+          },
+          "expected_content_digest": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Content Digest"
+          },
+          "expected_target_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Target Ids"
           },
           "request_id": {
             "format": "uuid",
@@ -54217,6 +54375,104 @@
         ]
       }
     },
+    "/auth/me/password/reset": {
+      "post": {
+        "operationId": "profile_password_reset_auth_me_password_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfilePasswordResetConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AuthUser_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Profile Password Reset",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/me/password/reset-request": {
+      "post": {
+        "operationId": "profile_password_reset_request_auth_me_password_reset_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PasswordResetRequestResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Profile Password Reset Request",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/auth/oauth/providers": {
       "get": {
         "description": "현재 사용 중인 OAuth provider 목록.",
@@ -63594,6 +63850,74 @@
         ]
       }
     },
+    "/trips/{trip_id}/telegram/preview": {
+      "get": {
+        "operationId": "preview_itinerary_trips__trip_id__telegram_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "day_index",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelegramItineraryPreview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Preview Itinerary",
+        "tags": [
+          "telegram"
+        ]
+      }
+    },
     "/trips/{trip_id}/telegram/send": {
       "post": {
         "operationId": "send_itinerary_trips__trip_id__telegram_send_post",
@@ -64867,6 +65191,53 @@
           "telegram"
         ]
       },
+      "patch": {
+        "operationId": "patch_preferences_users_me_telegram_notification_preferences_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramPreferencesPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelegramPreferencesBody_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Patch Preferences",
+        "tags": [
+          "telegram"
+        ]
+      },
       "put": {
         "operationId": "update_preferences_users_me_telegram_notification_preferences_put",
         "requestBody": {
@@ -65098,6 +65469,101 @@
           }
         ],
         "summary": "Delete Telegram Target",
+        "tags": [
+          "telegram"
+        ]
+      }
+    },
+    "/users/me/telegram-targets/{target_id}/default": {
+      "put": {
+        "operationId": "set_telegram_default_users_me_telegram_targets__target_id__default_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelegramTargetResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Set Telegram Default",
+        "tags": [
+          "telegram"
+        ]
+      }
+    },
+    "/users/me/telegram-targets/{target_id}/test": {
+      "post": {
+        "operationId": "test_telegram_delivery_users_me_telegram_targets__target_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Target Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Test Telegram Delivery",
         "tags": [
           "telegram"
         ]

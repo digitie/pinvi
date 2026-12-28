@@ -161,11 +161,11 @@ test('[TRIP-006] 지난 날짜 여행 — "지난 여행" 버킷에만 보이고
   await page.goto('/trips');
   await bucketButton(page, '예정').click();
   await expect(tripListCard(page, title)).toHaveCount(0);
-  await bucketButton(page, '지난 여행').click();
+  await bucketButton(page, '과거').click();
   await expect(tripListCard(page, title)).toBeVisible();
   await expect(page.getByRole('heading', { name: '여행', level: 1 })).toBeVisible();
-  // dashboard summary line: "예정 N · 지난 여행 M · 초안 K" — M must be ≥ 1 now
-  await expect(page.getByText(/예정 \d+ · 지난 여행 [1-9]\d* · 초안 \d+/)).toBeVisible();
+  // dashboard summary line: "예정 N · 과거 M · 초안 K" — M must be ≥ 1 now
+  await expect(page.getByText(/예정 \d+ · 과거 [1-9]\d* · 초안 \d+/)).toBeVisible();
   await shot(page, 'TRIP-006', 'past-bucket');
 });
 

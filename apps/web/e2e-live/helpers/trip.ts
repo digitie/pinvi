@@ -278,7 +278,7 @@ export function tripListCard(page: Page, title: string): Locator {
   return page.getByTestId('trip-list').getByRole('link').filter({ hasText: title });
 }
 
-export function bucketButton(page: Page, label: '예정' | '지난 여행'): Locator {
+export function bucketButton(page: Page, label: '예정' | '과거'): Locator {
   return page.getByRole('group', { name: '여행 필터' }).getByRole('button', { name: label });
 }
 

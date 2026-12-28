@@ -1461,3 +1461,8 @@ trip_day_rise_sets·trip_poi_rise_sets를 삭제한다. 일출·일몰·월출·
 은퇴했다. POI 표는 채우는 job이 없어 운영에서 전부 `pending_fetch`였다(2026-11-16 8,966행). 운영 KASI 성공 행
 표본 25건과 astral 값은 해·달 모두 ±1분이었다. downgrade는 0100 baseline 구조로 빈 표를 다시 만든다.
 
+## Telegram 시스템 알림 수신 설정 (0123)
+
+`app.telegram_notification_preferences`의 `trip_created_enabled`와 `companion_invited_enabled`는 각각 여행 생성과 동행 초대 알림을 제어한다. 두 열은 `boolean NOT NULL DEFAULT true`이며 발송에는 사용자가 지정한 검증된 활성 기본 대상이 필요하다. 설정 행이 없을 때도 같은 규칙을 적용한다. 대상 등록·활성화와 일정·특보 수신 동의는 변경하지 않는다.
+
+`ops_console.ops_outbox`의 `block_legacy_telegram_lease` 트리거는 0123 발송 정책 표시가 없는 워커의 사용자 알림 예약·갱신을 차단한다. 표시는 워커 트랜잭션에만 적용한다. [운영 복귀](runbooks/deploy.md#3-rollback) 시 DB는 유지한다. 시험용 downgrade에서는 0123 감사 기록이 있으면 이전 CHECK를 `NOT VALID`로 복원해 기존 이력을 보존하고 새 행에 이전 계약을 적용한다.

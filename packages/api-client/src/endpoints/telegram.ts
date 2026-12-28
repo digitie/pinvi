@@ -2,10 +2,18 @@ import {
   TelegramTargetCreateSchema,
   TelegramTargetSchema,
   TelegramPreferencesSchema,
+  TelegramItineraryPreviewSchema,
+  TelegramSendRequestSchema,
   TelegramNotificationSchema,
 } from '@pinvi/schemas';
 import { z } from 'zod';
 import type { ApiClient } from '../client';
+
+const telegramPreferencesPatchSchema = TelegramPreferencesSchema.partial()
+  .strict()
+  .refine((changes) => Object.values(changes).some((value) => value !== undefined), {
+    message: '변경할 알림 설정을 선택하세요.',
+  });
 
 /** `/users/me/telegram-targets` — `docs/integrations/telegram.md` §6 (T-106). */
 export const telegramApi = (client: ApiClient) => ({
@@ -28,6 +36,15 @@ export const telegramApi = (client: ApiClient) => ({
       schema: TelegramTargetSchema,
     }),
 
+  setDefaultTarget: (targetId: string) =>
+    client.request(`/users/me/telegram-targets/${targetId}/default`, {
+      method: 'PUT',
+      schema: TelegramTargetSchema,
+    }),
+
+  testTarget: (targetId: string) =>
+    client.requestNoContent(`/users/me/telegram-targets/${targetId}/test`, { method: 'POST' }),
+
   deleteTarget: (targetId: string) =>
     client.requestNoContent(`/users/me/telegram-targets/${targetId}`, {
       method: 'DELETE',
@@ -44,14 +61,40 @@ export const telegramApi = (client: ApiClient) => ({
       body: JSON.stringify(TelegramPreferencesSchema.parse(body)),
       schema: TelegramPreferencesSchema,
     }),
-  sendItinerary: (tripId: string, requestId: string, dayIndex?: number) =>
+  patchPreferences: (changes: z.input<typeof telegramPreferencesPatchSchema>) =>
+    client.request('/users/me/telegram-notification-preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(telegramPreferencesPatchSchema.parse(changes)),
+      schema: TelegramPreferencesSchema,
+    }),
+  previewItinerary: (tripId: string, dayIndex?: number, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/trips/${tripId}/telegram/preview${dayIndex === undefined ? '' : `?day_index=${dayIndex}`}`,
+      {
+        method: 'GET',
+        schema: TelegramItineraryPreviewSchema,
+        signal: opts?.signal,
+        cache: 'no-store',
+      },
+    ),
+  sendItinerary: (
+    tripId: string,
+    requestId: string,
+    dayIndex?: number,
+    expectedTargetIds?: string[],
+    expectedContentDigest?: string,
+  ) =>
     client.request(`/trips/${tripId}/telegram/send`, {
       method: 'POST',
-      body: JSON.stringify({
-        request_id: requestId,
-        scope: dayIndex === undefined ? 'trip' : 'day',
-        ...(dayIndex === undefined ? {} : { day_index: dayIndex }),
-      }),
+      body: JSON.stringify(
+        TelegramSendRequestSchema.parse({
+          request_id: requestId,
+          scope: dayIndex === undefined ? 'trip' : 'day',
+          day_index: dayIndex,
+          expected_target_ids: expectedTargetIds,
+          expected_content_digest: expectedContentDigest,
+        }),
+      ),
       schema: TelegramNotificationSchema,
     }),
   notifications: (tripId?: string) =>

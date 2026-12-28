@@ -28,6 +28,8 @@ export const TelegramTargetSchema = z.object({
 export type TelegramTarget = z.infer<typeof TelegramTargetSchema>;
 
 export const TelegramPreferencesSchema = z.object({
+  trip_created_enabled: z.boolean().optional(),
+  companion_invited_enabled: z.boolean().optional(),
   weather_enabled: z.boolean(),
   daily_enabled: z.boolean(),
   weekly_enabled: z.boolean(),
@@ -36,6 +38,34 @@ export const TelegramPreferencesSchema = z.object({
   weekly_target_id: z.string().uuid().nullable(),
 });
 export type TelegramPreferences = z.infer<typeof TelegramPreferencesSchema>;
+
+const contentDigest = z.string().regex(/^[0-9a-f]{64}$/);
+export const TelegramItineraryPreviewSchema = z.object({
+  message: z.string().min(1),
+  content_digest: contentDigest,
+  day_indexes: z.array(z.number().int().positive()),
+});
+export type TelegramItineraryPreview = z.infer<typeof TelegramItineraryPreviewSchema>;
+
+const telegramSendBase = z.object({
+  expected_content_digest: contentDigest.optional(),
+  request_id: z.string().uuid(),
+  expected_target_ids: z
+    .array(z.string().uuid().toLowerCase())
+    .transform((ids) => [...new Set(ids)].sort())
+    .pipe(z.array(z.string()).min(1).max(3))
+    .optional(),
+});
+
+export const TelegramSendRequestSchema = z
+  .discriminatedUnion('scope', [
+    telegramSendBase.extend({ scope: z.literal('trip'), day_index: z.undefined().optional() }),
+    telegramSendBase.extend({ scope: z.literal('day'), day_index: z.number().int().positive() }),
+  ])
+  .refine((body) => !body.expected_content_digest || !!body.expected_target_ids, {
+    message: '미리보기 확인 시 수신자 목록도 필요합니다.',
+  });
+export type TelegramSendRequest = z.infer<typeof TelegramSendRequestSchema>;
 
 export const TelegramNotificationSchema = z.object({
   id: z.string().uuid(),

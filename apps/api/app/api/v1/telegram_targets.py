@@ -25,6 +25,8 @@ from app.services.telegram_targets import (
     create_target,
     delete_target,
     list_targets,
+    select_default,
+    test_delivery,
     verify_existing,
 )
 
@@ -157,4 +159,39 @@ async def delete_telegram_target(
         await delete_target(db, target_id=target_id, user_id=uuid.UUID(current_user_id))
     except TelegramTargetNotFoundError as exc:
         raise _not_found(exc) from exc
+    await db.commit()
+
+
+@router.put("/{target_id}/default", response_model=Envelope[TelegramTargetResponse])
+async def set_telegram_default(
+    target_id: uuid.UUID, current_user_id: CurrentUserId, db: DbSession
+) -> Envelope[TelegramTargetResponse]:
+    try:
+        row = await select_default(db, target_id=target_id, user_id=uuid.UUID(current_user_id))
+    except TelegramTargetNotFoundError as exc:
+        raise _not_found(exc) from exc
+    except TelegramTargetVerifyError as exc:
+        raise _verify_http(exc) from exc
+    result = Envelope.of(_response(row))
+    await db.commit()
+    return result
+
+
+@router.post("/{target_id}/test", status_code=status.HTTP_204_NO_CONTENT)
+async def test_telegram_delivery(
+    target_id: uuid.UUID, current_user_id: CurrentUserId, db: DbSession, client: TelegramClientDep
+) -> None:
+    try:
+        await test_delivery(
+            db,
+            target_id=target_id,
+            user_id=uuid.UUID(current_user_id),
+            bot_token=_system_bot_token(),
+            client=client,
+        )
+    except TelegramTargetNotFoundError as exc:
+        raise _not_found(exc) from exc
+    except TelegramTargetVerifyError as exc:
+        await db.commit()
+        raise _verify_http(exc) from exc
     await db.commit()

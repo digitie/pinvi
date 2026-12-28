@@ -5,6 +5,7 @@ import { LoadFailure } from '@/components/app/LoadFailure';
 import { apiClient } from '@/lib/api';
 import { telegramApi } from '@pinvi/api-client';
 import type { TelegramNotification, TelegramTarget } from '@pinvi/schemas';
+import { ChevronRight, History } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 const displayFormatter1 = new Intl.DateTimeFormat('ko-KR', {
@@ -37,10 +38,12 @@ export function TelegramNotificationHistory({
   tripId,
   refreshKey = 0,
   targets = [],
+  collapsible = false,
 }: {
   tripId?: string;
   refreshKey?: number;
   targets?: TelegramTarget[];
+  collapsible?: boolean;
 }) {
   const sequence = useRef(0);
   const [rows, setRows] = useState<TelegramNotification[] | null>(null);
@@ -82,7 +85,7 @@ export function TelegramNotificationHistory({
     return () => clearInterval(timer);
   }, [pending, tripId]);
 
-  return (
+  const content = (
     <section
       className="space-y-3"
       aria-label="Telegram 발송 내역"
@@ -143,5 +146,24 @@ export function TelegramNotificationHistory({
         </ul>
       )}
     </section>
+  );
+
+  if (!collapsible) return content;
+  return (
+    <details
+      key={refreshKey}
+      open={!!error || refreshKey > 0}
+      className="group border-t border-hairline"
+    >
+      <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center gap-3 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        <History className="size-4" aria-hidden="true" />
+        전송 이력
+        <ChevronRight
+          className="ml-auto size-4 text-muted group-open:rotate-90"
+          aria-hidden="true"
+        />
+      </summary>
+      {content}
+    </details>
   );
 }

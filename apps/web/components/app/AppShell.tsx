@@ -1,26 +1,16 @@
 'use client';
 
-import { BackPopover } from '@/components/ui/BackPopover';
-import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { ShellProfile } from '@/components/app/ShellProfile';
 import { SkipToContentLink } from '@/components/app/SkipToContentLink';
 import { Wordmark } from '@/components/app/Wordmark';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import {
-  CalendarDays,
-  LayoutDashboard,
-  Map,
-  MoreHorizontal,
-  Newspaper,
-  Paperclip,
-  Settings,
-  UserCircle,
-} from 'lucide-react';
+import { CalendarDays, LayoutDashboard, Map, Newspaper, Paperclip } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useId, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 /* Hallmark · genre: modern-minimal · macrostructure: Workbench(app) · design-system: DESIGN.md · designed-as-app
- * nav: 데스크톱 = ink 밑줄 탭(활성 1개) · 모바일 = 하단 탭바 4 + 더보기 시트 · footer: 없음(앱 셸)
+ * nav: 데스크톱 = ink 밑줄 탭(활성 1개) · 모바일 = 하단 탭바 5개 · footer: 없음(앱 셸)
  * ground: bg-canvas(회색 ground 위 흰 카드 남발 폐기, T-314)
  */
 const NAV_ITEMS = [
@@ -32,30 +22,11 @@ const NAV_ITEMS = [
   // nav에 걸지 않는다 — 걸어 두면 하드코딩 데모가 주 목적지가 되고 진짜 지도는 도달 불가였다(T-316).
   { href: '/map', label: '지도', icon: Map },
   { href: '/files', label: '파일', icon: Paperclip },
-  { href: '/settings/mcp-tokens', label: '설정', icon: Settings },
-  { href: '/profile', label: '프로필', icon: UserCircle },
 ] as const;
-
-// 모바일 하단 탭바 1순위 = **앱 셸 안에 머무는** 목적지 4개 + 더보기 = 5칸(320px에서 칸당 64px, 높이 56px).
-// 홈이 첫 탭이고, 파일은 더보기로 내렸다(2026-11-17 소유자 결정).
-// `/profile`은 셸 밖(auth 레이아웃)이라 탭바가 사라지므로 더보기 시트로 내린다(T-314 리뷰 P2/P3).
-const MOBILE_PRIMARY_HREFS = ['/home', '/trips', '/notice-plans', '/map'] as const;
-const MOBILE_PRIMARY = NAV_ITEMS.filter((item) =>
-  (MOBILE_PRIMARY_HREFS as readonly string[]).includes(item.href),
-);
-const MOBILE_SECONDARY = NAV_ITEMS.filter(
-  (item) => !(MOBILE_PRIMARY_HREFS as readonly string[]).includes(item.href),
-);
-// 셸 밖으로 나가는 목적지 — 접근성 이름에 이동 사실을 명시한다.
-const LEAVES_APP_SHELL: readonly string[] = ['/profile'];
 
 function isActivePath(pathname: string, href: string): boolean {
   if (href === '/trips') {
     return pathname === '/trips' || pathname === '/trips/trash';
-  }
-  if (href.startsWith('/settings')) {
-    // /settings/* 전체를 "설정" 탭으로 묶는다(consents·telegram·dsr·moderation 포함).
-    return pathname === '/settings' || pathname.startsWith('/settings/');
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -99,7 +70,7 @@ function shellLayoutClasses(route: {
       ? 'flex min-h-dvh flex-col bg-canvas lg:h-dvh lg:min-h-[560px]'
       : 'flex min-h-dvh flex-col bg-canvas',
     header,
-    headerRow: `${headerRow} py-3`,
+    headerRow: `${headerRow} py-1.5 lg:py-3`,
     main: route.mobileTripDetail ? main : `app-shell-main ${main} px-4 pt-6 md:px-6 md:pt-8`,
   };
 }
@@ -122,8 +93,6 @@ export function AppShell(...args: Parameters<typeof useAppShellModel>) {
 function useAppShellModel({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const mobileWebLayout = useMobileWebLayout();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreSheetId = useId();
   const pathParts = pathname.split('/').filter(Boolean);
   const tripDetailRoute =
     pathParts.length === 2 &&
@@ -140,16 +109,6 @@ function useAppShellModel({ children }: { children: ReactNode }) {
     desktopTripDetail,
     mobileTripDetail,
   });
-  const secondaryActive = MOBILE_SECONDARY.some((item) => isActivePath(pathname, item.href));
-
-  // 라우트가 바뀌면 시트를 닫는다 — 네이티브 <details>는 클라이언트 네비게이션 후에도 열린 채 남았다.
-  // effect 대신 렌더 중 조정(react-hooks/set-state-in-effect가 막는 effect 내부 동기 setState를 피한다).
-  const [prevPathname, setPrevPathname] = useState(pathname);
-  if (pathname !== prevPathname) {
-    setPrevPathname(pathname);
-    setMoreOpen(false);
-  }
-
   return {
     renderBranch: 'render0' as const,
     children,
@@ -157,11 +116,9 @@ function useAppShellModel({ children }: { children: ReactNode }) {
     layout,
     mobileTripDetail,
     mobileWebLayout,
-    moreOpen,
-    moreSheetId,
     pathname,
-    secondaryActive,
-    setMoreOpen,
+    // 모바일 탐색 지도는 숨겨진 헤더 대신 검색창 옆에 같은 메뉴를 둔다.
+    showProfile: !tripDetailRoute && !(exploreMapRoute && mobileWebLayout),
   };
 }
 
@@ -173,11 +130,8 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
     layout,
     mobileTripDetail,
     mobileWebLayout,
-    moreOpen,
-    moreSheetId,
     pathname,
-    secondaryActive,
-    setMoreOpen,
+    showProfile,
   } = viewModel;
   return (
     <div
@@ -194,7 +148,7 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
             <Wordmark href="/home" />
             {/* 데스크톱: 가로 탭. 모바일에서는 하단 탭바가 대신하므로 숨긴다(가로 스크롤 nav 폐기). */}
             <nav
-              className="app-shell-desktop-nav hidden gap-1 text-sm lg:flex"
+              className="app-shell-desktop-nav ml-auto hidden gap-1 text-sm lg:flex"
               aria-label="사용자 메뉴"
             >
               {NAV_ITEMS.map((item) => {
@@ -219,6 +173,8 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                 );
               })}
             </nav>
+            {/* 여행 상세에는 자체 프로필이 있다. 경로가 바뀌면 열린 메뉴도 함께 정리한다. */}
+            {showProfile && <ShellProfile key={pathname} />}
           </div>
         </header>
       )}
@@ -227,14 +183,14 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
         {children}
       </main>
 
-      {/* 모바일 하단 탭바 — 4 + 더보기. 데스크톱(lg)에서는 상단 탭이 대신한다. */}
+      {/* 모바일 하단 탭바 — 상단과 같은 다섯 목적지. 데스크톱(lg)에서는 상단 탭이 대신한다. */}
       {!mobileTripDetail && (
         <nav
           className="app-shell-tabbar fixed inset-x-0 bottom-0 z-nav border-t border-hairline bg-canvas lg:hidden"
           aria-label="주요 메뉴"
         >
           <ul className="m-0 grid list-none grid-cols-5 p-0 pb-[env(safe-area-inset-bottom)]">
-            {MOBILE_PRIMARY.map((item) => {
+            {NAV_ITEMS.map((item) => {
               const active = isActivePath(pathname, item.href);
               const Icon = item.icon;
               return (
@@ -257,70 +213,6 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                 </li>
               );
             })}
-            <li className="relative" data-testid="app-nav-more">
-              <BackPopover open={moreOpen && mobileWebLayout} onOpenChange={setMoreOpen}>
-                <PopoverTrigger asChild>
-                  {/* details/summary는 display:flex를 주면 Blink가 disclosure 시맨틱을 잃는다 —
-                  button + aria-expanded/aria-controls로 상태를 직접 노출한다(T-314 리뷰 P2). */}
-                  <button
-                    type="button"
-                    aria-expanded={moreOpen}
-                    aria-controls={moreSheetId}
-                    className={`focus-ring flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${
-                      secondaryActive ? 'text-ink' : 'text-muted hover:text-ink'
-                    }`}
-                    data-testid="app-nav-more-toggle"
-                  >
-                    <MoreHorizontal className="size-5" aria-hidden="true" />
-                    <span>
-                      더보기
-                      {secondaryActive ? <span className="sr-only"> (현재 위치 포함)</span> : null}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`h-0.5 w-6 rounded-full ${secondaryActive ? 'bg-ink' : 'bg-transparent'}`}
-                    />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  id={moreSheetId}
-                  aria-label="더보기 메뉴"
-                  side="top"
-                  align="end"
-                  alignOffset={8}
-                  sideOffset={8}
-                  onOpenAutoFocus={(event) => event.preventDefault()}
-                  className="z-panel block w-48 rounded-md border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
-                >
-                  <ul className="m-0 list-none p-0">
-                    {MOBILE_SECONDARY.map((item) => {
-                      const active = isActivePath(pathname, item.href);
-                      const Icon = item.icon;
-                      const leaves = LEAVES_APP_SHELL.includes(item.href);
-                      return (
-                        <li key={item.href}>
-                          <Link
-                            href={item.href}
-                            aria-current={active ? 'page' : undefined}
-                            onClick={() => setMoreOpen(false)}
-                            className={`focus-ring flex min-h-11 items-center gap-2 rounded-sm px-3 text-sm font-semibold ${
-                              active
-                                ? 'text-ink'
-                                : 'text-muted hover:bg-surface-soft hover:text-ink'
-                            }`}
-                            data-testid={`${navTestId(item.href)}-mobile`}
-                          >
-                            <Icon className="size-4" aria-hidden="true" />
-                            {item.label}
-                            {leaves ? <span className="sr-only">(앱 메뉴 밖으로 이동)</span> : null}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </PopoverContent>
-              </BackPopover>
-            </li>
           </ul>
         </nav>
       )}

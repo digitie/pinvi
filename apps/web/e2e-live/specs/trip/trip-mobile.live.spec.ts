@@ -1,6 +1,6 @@
 /**
  * TRIP-047 … TRIP-051 — mobile (390x844) variants of the key flows. Mobile layout is chosen by
- * viewport (`(max-width: 1023px)`, lib/useMobileWebLayout.ts): create form behind '관리 열기',
+ * viewport (`(max-width: 1023px)`, lib/useMobileWebLayout.ts): create form behind '새 여행 만들기',
  * detail sheet open + expanded on load (closable via the header toggle), add-day as the last row of the
  * day list (`trip-add-day`), trip edit/copy/delete in the sheet ⋯ menu.
  * Runs only under the mobile project; desktop skips.
@@ -54,7 +54,7 @@ test.describe('TRIP mobile', () => {
     }
   });
 
-  test('[TRIP-047] 모바일 생성 — "관리 열기"로 폼을 열어 1박2일 저장, 카드 확인', async ({ page }) => {
+  test('[TRIP-047] 모바일 생성 — "새 여행 만들기"로 폼을 열어 1박2일 저장, 카드 확인', async ({ page }) => {
     await page.goto('/trips');
     await expect(page.getByRole('region', { name: '전체 여행 지도' })).toBeHidden();
     await revealCreateForm(page);

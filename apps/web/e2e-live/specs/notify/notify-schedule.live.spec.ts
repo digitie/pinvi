@@ -89,8 +89,8 @@ const prefsForm = (page: Page) => page.getByTestId('telegram-notification-prefer
 
 async function savePrefsViaForm(page: Page): Promise<number> {
   const [res] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith(PREFS_PATH)),
-    prefsForm(page).getByRole('button', { name: '예약 설정 저장' }).click(),
+    page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(PREFS_PATH)),
+    prefsForm(page).getByRole('button', { name: '알림 설정 저장' }).click(),
   ]);
   return res.status();
 }
@@ -101,7 +101,7 @@ async function openShareTab(page: Page, tripId: string): Promise<void> {
   await page.goto(`/trips/${tripId}`);
   await openTripTab(page, '공유');
   await expect(
-    tripSection(page).getByRole('heading', { name: 'Telegram 알림 대상' }),
+    tripSection(page).getByRole('heading', { name: 'Telegram으로 보내기' }),
   ).toBeVisible();
   await expect(tripSection(page).getByText('불러오는 중…')).toHaveCount(0);
 }
@@ -147,7 +147,7 @@ test.describe('NTF 예약·일정 전송', () => {
     if (!original!.weather_enabled) await weather.check();
     await form.getByLabel('발송 시각 (KST)').fill(SAFE_SEND_TIME);
     expect(await savePrefsViaForm(page)).toBe(200);
-    await expect(form.getByRole('status')).toHaveText('예약 설정을 저장했습니다.');
+    await expect(form.getByRole('status')).toHaveText('알림 설정을 저장했습니다.');
     await page.reload();
     await expect(prefsForm(page).getByLabel('여행 중 기상 특보 발표')).toBeChecked();
     expect((await getPrefs(page, apiBase)).weather_enabled).toBe(true);
@@ -186,11 +186,11 @@ test.describe('NTF 예약·일정 전송', () => {
     // 주간을 켜고 대상을 고르지 않으면 브라우저 필수 검증이 막는다 — PUT 0건.
     let puts = 0;
     page.on('request', (r) => {
-      if (r.method() === 'PUT' && r.url().endsWith(PREFS_PATH)) puts += 1;
+      if (r.method() === 'PATCH' && r.url().endsWith(PREFS_PATH)) puts += 1;
     });
     await prefsForm(page).getByLabel('주간 여행 요약').check();
     await prefsForm(page).getByLabel('주간 요약 대상').selectOption('');
-    await prefsForm(page).getByRole('button', { name: '예약 설정 저장' }).click();
+    await prefsForm(page).getByRole('button', { name: '알림 설정 저장' }).click();
     expect(
       await prefsForm(page)
         .getByLabel('주간 요약 대상')
@@ -223,10 +223,10 @@ test.describe('NTF 예약·일정 전송', () => {
       end: isoDateFromToday(21),
     }));
     await openShareTab(page, tripId);
-    await expect(page.getByTestId('telegram-send-itinerary')).toBeDisabled();
+    await expect(page.getByTestId('telegram-send-itinerary')).toHaveCount(0);
     const history = tripSection(page).getByTestId('telegram-notification-history');
     await expect(history).toContainText('발송 내역이 없습니다.');
-    await expect(tripSection(page).getByLabel('보낼 일정')).toContainText('2일차');
+    await expect(tripSection(page).getByText(/등록된 Telegram 대상이 없습니다|받는 대화방/).first()).toBeVisible();
 
     const send = (id: string, data: Record<string, unknown>) =>
       withRateLimitRetry('POST telegram/send', () =>
@@ -282,7 +282,7 @@ test.describe('NTF 예약·일정 전송', () => {
     const isSend = (r: { request(): { method(): string }; url(): string }) =>
       r.request().method() === 'POST' && r.url().endsWith(`/trips/${tripId}/telegram/send`);
     for (const scope of ['여행 전체', '2일차']) {
-      await tripSection(page).getByLabel('보낼 일정').selectOption({ label: scope });
+      await tripSection(page).getByRole('button',{name:scope,exact:true}).click();
       const [res] = await Promise.all([page.waitForResponse(isSend), button.click()]);
       expect(res.status(), `send ${scope}`).toBe(202);
     }
@@ -346,7 +346,7 @@ test.describe('NTF 예약·일정 전송', () => {
     const form = prefsForm(page);
     await form.getByLabel('발송 시각 (KST)').fill(SAFE_SEND_TIME);
     await form.getByLabel('주간 여행 요약').check();
-    await form.getByLabel('주간 요약 대상').selectOption({ label });
+    await form.getByLabel('주간 요약 대상').selectOption(created.data!.id);
     expect(await savePrefsViaForm(page)).toBe(200);
     await page.reload();
     await expect(prefsForm(page).getByLabel('주간 요약 대상')).toHaveValue(created.data!.id);

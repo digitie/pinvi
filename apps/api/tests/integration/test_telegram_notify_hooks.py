@@ -190,6 +190,51 @@ async def test_companion_invite_enqueues_for_existing_user(
     assert skipped.error_code == "NO_TARGET"
 
 
+@pytest.mark.parametrize(
+    ("category", "other"),
+    [("trip_created", "companion_invited"), ("companion_invited", "trip_created")],
+)
+async def test_system_opt_out_before_and_after_enqueue(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    session_factory: Any,
+    fake_telegram: _FakeTelegram,
+    category: str,
+    other: str,
+) -> None:
+    from app.services.telegram_outbox import enqueue_user_notification, process_system_outbox
+
+    user_id, _ = verified_user
+    target_id = await _seed_target(session_factory, user_id=user_id, chat_id="-100333")
+    cookies = auth_cookies(user_id)
+    path = "/users/me/telegram-notification-preferences"
+
+    async def queue(event: str) -> uuid.UUID | None:
+        async with session_factory() as db:
+            result = await enqueue_user_notification(
+                db, category=event, user_id=uuid.UUID(user_id), text=event
+            )
+            await db.commit()
+            return result
+
+    assert await queue(category) is not None
+    response = await client.put(path, json={f"{category}_enabled": False}, cookies=cookies)
+    assert response.status_code == 200, response.text
+    assert await queue(category) is None
+    result = await process_system_outbox()
+    assert (result.sent, result.skipped) == (0, 1)
+    (row,) = await outbox_rows(session_factory)
+    assert row.error_code == "PREFERENCE_DISABLED"
+    assert fake_telegram.sent == []
+    assert (await _target(session_factory, target_id)).last_send_status is None
+
+    # 한 종류의 수신 거부는 다른 종류의 발송을 막지 않는다.
+    assert await queue(other) is not None
+    assert (await process_system_outbox()).sent == 1
+    assert [sent["text"] for sent in fake_telegram.sent] == [other]
+
+
 async def test_rate_limited_send_waits_for_provider_retry_after(
     verified_user: tuple[str, str],
     session_factory: Any,
@@ -283,6 +328,94 @@ async def test_bot_forbidden_disables_target_and_bumps_generation(
     assert after.is_enabled is False
     assert after.generation != before.generation
     assert after.last_send_status == "failed:bot_forbidden"
+
+
+@pytest.mark.parametrize(
+    "state", ["missing", "disabled", "unverified", "deleted", "duplicate", "valid"]
+)
+async def test_legacy_message_only_uses_verified_explicit_default(
+    session_factory: Any,
+    verified_user: tuple[str, str],
+    fake_telegram: _FakeTelegram,
+    state: str,
+) -> None:
+    from app.models.telegram_outbox import TelegramNotificationOutbox
+    from app.models.telegram_target import TelegramTarget
+    from app.services.telegram_outbox import process_system_outbox, sweep_legacy_outbox
+
+    user_id, _ = verified_user
+    now = datetime.now(UTC)
+    async with session_factory() as db:
+        if state != "missing":
+            db.add(
+                TelegramTarget(
+                    user_id=uuid.UUID(user_id),
+                    telegram_chat_id="1234",
+                    is_default=True,
+                    is_enabled=state != "disabled",
+                    last_verified_at=None if state == "unverified" else now,
+                    deleted_at=now if state == "deleted" else None,
+                )
+            )
+        # 여행용으로 등록한 그룹에는 시스템 알림이 흘러가면 안 된다.
+        db.add(
+            TelegramTarget(
+                user_id=uuid.UUID(user_id),
+                telegram_chat_id="-100555",
+                is_default=state == "duplicate",
+                is_enabled=True,
+                last_verified_at=now,
+            )
+        )
+        db.add(
+            TelegramNotificationOutbox(
+                category="companion_invited",
+                payload={"user_id": user_id, "text": "초대"},
+                status="pending",
+            )
+        )
+        await db.commit()
+
+    assert await sweep_legacy_outbox() == 1
+    result = await process_system_outbox()
+    if state == "valid":
+        assert [sent["chat_id"] for sent in fake_telegram.sent] == ["1234"]
+    else:
+        assert fake_telegram.sent == []
+        assert result.skipped == 1
+        (row,) = await outbox_rows(session_factory)
+        assert row.error_code == "NO_TARGET"
+
+
+async def test_legacy_worker_cannot_claim_or_renew_user_delivery(
+    session_factory: Any, verified_user: tuple[str, str], fake_telegram: _FakeTelegram
+) -> None:
+    from kortravelcommon.ops.outbox import claim_messages, renew_lease
+
+    from app.core.ops_console import LEDGER
+    from app.services.telegram_outbox import process_system_outbox, send_limits
+
+    user_id, _ = verified_user
+    await _seed_target(session_factory, user_id=user_id, chat_id="111")
+    # 새 워커 실행 뒤에도 공용 엔진을 사용하는 이전 워커에는 정책 표시가 없어야 한다.
+    assert (await process_system_outbox()).claimed == 0
+    async with session_factory() as db:
+        await seed_outbox_row(
+            db, category="trip_created", status="pending", recipient=f"user:{user_id}"
+        )
+        await seed_outbox_row(db, category="security_incident", status="pending")
+        await db.commit()
+        conn = await db.connection()
+        claimed = await claim_messages(conn, LEDGER, send_limits(), channel="telegram")
+        assert [m.recipient for m in claimed] == ["admin"]
+        # 교체 직전 이미 예약한 사용자 행의 갱신도 이전 워커에서는 막는다.
+        await conn.execute(text("SET LOCAL pinvi.telegram_delivery_policy = '0123'"))
+        (message,) = await claim_messages(conn, LEDGER, send_limits(), channel="telegram")
+        assert message.recipient == f"user:{user_id}"
+        await conn.execute(text("RESET pinvi.telegram_delivery_policy"))
+        assert not await renew_lease(conn, LEDGER, send_limits(), message)
+        await db.rollback()
+    assert fake_telegram.sent == []
 
 
 async def test_no_target_is_skipped_terminal(

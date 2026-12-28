@@ -9,7 +9,7 @@
  * Selectors are read from `apps/web` on origin/main 620b6046:
  *  - app/(auth)/login/page.tsx            login-email / login-password / login-submit (disabled until hydrated)
  *  - app/(admin)/admin/login/page.tsx     data-testid=admin-login + [data-slot=login-username|login-password|login-submit]
- *  - components/trips/TripDashboard.tsx   trip-create-* / '관리 열기' / '초안 여행을 저장했습니다.' / trip-list
+ *  - components/trips/TripDashboard.tsx   trip-create-* / '새 여행 만들기' / '초안 여행을 저장했습니다.' / trip-list
  *  - components/trips/TripDetail.tsx      trip-detail-panel / '일정 목록 보기' / #trip-panel-plan / day tabs (role=tab, `${n}일차`)
  *  - components/map/MapSearchBox.tsx      map-search / '장소·주소 검색' / map-search-result-{source} + badge labels
  *  - components/trips/TripPoiList.tsx     trip-poi-list (ol > li)
@@ -529,11 +529,11 @@ export interface CreateTripOptions {
   region?: string;
 }
 
-/** Mobile dashboard hides the create form behind '관리 열기' (TripDashboard.tsx). */
+/** Mobile dashboard hides the create form behind '새 여행 만들기' (TripDashboard.tsx). */
 export async function revealCreateForm(page: Page): Promise<void> {
   const form = page.locator('#trip-dashboard-create');
   if (await form.isVisible()) return;
-  await page.getByRole('button', { name: '관리 열기' }).click();
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   await expect(form).toBeVisible();
 }
 
@@ -1329,8 +1329,11 @@ const SHARE_URL_BANNER = '[data-testid="new-share-url"] code';
 /** Telegram chat ids: the settings form input, the settings target list and the trip target list. */
 const TELEGRAM_CHAT_IDS = [
   '[data-testid="telegram-chat-id"]',
-  '[aria-label="연결된 Telegram 대상"] .font-mono',
-  '[data-testid="trip-telegram-list"] .font-mono',
+  '[aria-label="연결된 Telegram 대상"]',
+  '[data-testid="trip-telegram-list"]',
+  '[data-testid="trip-telegram-select"]',
+  '[data-testid="telegram-notification-preferences"] select',
+  '[aria-label="보낼 일정 미리보기"]',
 ].join(', ');
 
 export async function shot(

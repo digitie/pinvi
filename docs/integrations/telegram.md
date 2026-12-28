@@ -79,7 +79,7 @@ CREATE TABLE app.telegram_system_notification_outbox (
 
 ### 2.4 일정·예약 알림 (0104, #636/#638)
 
-- telegram_notification_preferences: 사용자 기본 off 동의, KST 시각·요일·주간 대상과 동의 generation.
+- telegram_notification_preferences: 일간·주간·특보는 기본 해제다. 여행 생성·동행 초대는 0123부터 각각 `trip_created_enabled`·`companion_invited_enabled`로 제어한다. 두 값은 기본 true이며 생략하면 기존 설정을 유지한다.
 - telegram_notifications: 사용자별 고유 발생키, 최초 메시지 snapshot, 예약 기준 날짜·만료와 안전한 부모 오류.
 - telegram_notification_deliveries: 대상·연결 generation, chunk 진행, 시도·재시도 시각과 정제 오류.
 - 대상 검증·재연결은 generation으로 구분한다. 기존 system outbox와 분리해 기존 batch의 잠금을 중간에 풀지 않는다.
@@ -160,6 +160,11 @@ async def verify_target(token: str, chat_id: str) -> dict:
 
 verify 재실행.
 
+기본 대화방 변경과 연결 시험도 등록한 본인만 요청할 수 있다.
+
+- `PUT /users/me/telegram-targets/{id}/default`는 활성 상태이며 검증된 대화방 하나를 계정 기본값으로 지정한다. 여행에 연결하는 것만으로는 기본 대화방이 되지 않는다.
+- `POST /users/me/telegram-targets/{id}/test`는 숫자 ID를 사용하는 대화방으로 여행·계정 정보가 없는 고정 문구를 보낸다. 성공하면 204다. 계정별, 대화방별로 각각 분당 3회까지 허용한다. 봇 차단이 확인되면 대상을 비활성화한다.
+
 ### 6.4 `DELETE /users/me/telegram-targets/{id}`
 
 soft delete. trip 연결도 함께 끊음.
@@ -175,6 +180,9 @@ soft delete. trip 연결도 함께 끊음.
 ### 6.6 `DELETE /trips/{trip_id}/telegram-targets/{target_id}`
 
 ### 6.7 일정·예약과 발송 결과
+
+- 웹은 `GET /trips/{trip_id}/telegram/preview`로 실제 발송 본문을 표시한다. 선택한 일차는 `day_index`로 지정한다. 전송 시 `expected_target_ids`와 `expected_content_digest`를 전달하고, 변경으로 409가 오면 자동으로 발송하지 않는다.
+- `PATCH /users/me/telegram-notification-preferences`는 수정한 필드만 저장한다. 여행 공유의 매일 발송 설정은 계정 전체의 `daily_enabled`에만 적용한다.
 
 - POST /trips/{trip_id}/telegram/send: 소유자만 사용한다. request_id(UUID), scope(trip/day), day 범위의 day_index를 받아202와 발송 식별자를 반환한다. 같은 요청 ID는 최초 snapshot을 유지하며 다른 의미로 재사용하면422다. 사용자당 대기 중인 수동 전송이 3건이면 새 요청은 429 `TELEGRAM_SEND_BACKLOG`다(같은 요청 ID 재시도는 상한과 무관).
 - GET/PUT /users/me/telegram-notification-preferences: 기본 off 일간·주간 설정과 KST 시각·요일·본인 주간 대상을 조회·저장한다. 무효화된 대상이 수신 해제를 막지 않는다.
@@ -216,8 +224,9 @@ raw_log_excerpt 같은 민감 정보는 별도 endpoint (`/admin/debug/request/{
 시스템 알림 outbox(§2.3)는 API lifespan worker 하나가 common `process_outbox`로 보낸다 — 예약 잠금(`ops_console`
 namespace, lock key 3) 아래 수신자별 순번·전송 한도(수신자 초당 1·분당 18건, 봇 초당 25건) 안에서 lease를 걸고,
 transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 재시도는 30초·5분·30분·1시간·4시간(최대 5회,
-`max(정책 간격, retry_after)`)이고 400·401·403·404는 영구 실패다. 대상 해석(default → 최신 enabled)·봇/Admin chat 미설정
-건너뜀은 `resolve`, 대상 `last_send_status`와 `bot_forbidden`(403) 비활성화·세대 변경은 `on_result`가 한다. 운영 경보
+`max(정책 간격, retry_after)`)이고 400·401·403·404는 영구 실패다. 사용자 알림은 사용자가 직접 기본으로 지정한 활성·검증 완료 대상만 허용한다.
+기본 대상이 없거나 삭제·비활성·미검증 상태이면 다른 그룹으로 보내지 않고 `NO_TARGET`으로 건너뛴다.
+`resolve`는 이전 큐에서 옮긴 행과 재시도에도 최신 수신 설정과 기본 대상을 확인한다. 대상 `last_send_status`와 `bot_forbidden`(403) 비활성화·세대 변경은 `on_result`가 한다. 운영 경보
 (`KT_OPS_TELEGRAM_BOT_TOKEN`)는 다른 봇이라 전송 예산을 나누지 않는다. 끝난 행은 본문 30일·행 90일 뒤 기간 고정 함수
 `ops_console.purge_outbox_expired`로 정리한다. `PINVI_TELEGRAM_API_BASE`는 common 1.8.0 `TelegramOutboxSender(api_base=…)`로
 이 경로에도 쓰인다 — common이 주소를 검사해 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 받는다(점 있는 공인 host의

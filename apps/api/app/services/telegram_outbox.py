@@ -39,14 +39,16 @@ from kortravelcommon.ops.outbox import (
     enqueue,
     process_outbox,
 )
-from sqlalchemy import text
+from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.ops_console import LEDGER
 from app.middleware.api_call_logging import ApiCallLoggingTransport
+from app.models.telegram_notification import TelegramPreferences
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection
     from sqlalchemy.ext.asyncio import AsyncConnection
 
 logger = logging.getLogger(__name__)
@@ -84,6 +86,20 @@ def send_limits(batch_size: int | None = None) -> SendLimits:
     )
 
 
+async def _user_notification_enabled(
+    conn: AsyncConnection, user_id: uuid.UUID, category: str
+) -> bool:
+    flag = {
+        "trip_created": TelegramPreferences.trip_created_enabled,
+        "companion_invited": TelegramPreferences.companion_invited_enabled,
+    }.get(category)
+    if flag is None:
+        return True
+    # 설정 행이 없는 기존 사용자는 종전과 같은 발송 정책을 따른다.
+    enabled = await conn.scalar(select(flag).where(TelegramPreferences.user_id == user_id))
+    return enabled is not False
+
+
 async def enqueue_user_notification(
     db: AsyncSession,
     *,
@@ -93,6 +109,9 @@ async def enqueue_user_notification(
 ) -> uuid.UUID | None:
     """사용자 알림을 outbox에 적재한다(전송은 worker). commit은 호출자."""
     conn = await db.connection()
+    # 수신을 꺼 둔 동안 발생한 알림은 다시 켜도 보내지 않는다.
+    if not await _user_notification_enabled(conn, user_id, category):
+        return None
     return await enqueue(
         conn,
         LEDGER,
@@ -165,7 +184,9 @@ class _SystemOutboxDelivery:
             user_id = uuid.UUID(message.recipient.removeprefix("user:"))
         except ValueError:
             return SendOutcome(error_code="BAD_RECIPIENT", permanent=True)
-        target = await self._default_target(user_id)
+        target = await self._default_target(user_id, message.category)
+        if isinstance(target, SendOutcome):
+            return target
         if target is None:
             return SendOutcome(skipped=True, error_code="NO_TARGET")
         target_id, generation, chat_id, thread_id = target
@@ -177,25 +198,30 @@ class _SystemOutboxDelivery:
         return destination
 
     async def _default_target(
-        self, user_id: uuid.UUID
-    ) -> tuple[uuid.UUID, uuid.UUID, str, str | None] | None:
-        """default(없으면 최신 enabled) 대상 — 옛 `telegram_notify.deliver_user_notification`과 같은 순서."""
+        self, user_id: uuid.UUID, category: str
+    ) -> tuple[uuid.UUID, uuid.UUID, str, str | None] | SendOutcome | None:
+        """사용자가 기본으로 지정한 검증된 대화방만 허용한다. 여행별 연결은 별개다."""
         from app.db import session as db_session
 
         async with db_session.engine.connect() as conn:
-            row = (
+            # 대기·재시도 중 수신을 철회했거나 이전 버전에서 적재한 행도 확인한다.
+            if not await _user_notification_enabled(conn, user_id, category):
+                return SendOutcome(skipped=True, error_code="PREFERENCE_DISABLED")
+            rows = (
                 await conn.execute(
                     text(
                         "SELECT id, generation, telegram_chat_id, telegram_message_thread_id "
                         "FROM app.telegram_targets WHERE user_id = :user_id "
-                        "AND deleted_at IS NULL AND is_enabled "
-                        "ORDER BY is_default DESC, created_at DESC LIMIT 1"
+                        "AND deleted_at IS NULL AND is_default AND is_enabled "
+                        "AND last_verified_at IS NOT NULL LIMIT 2"
                     ),
                     {"user_id": user_id},
                 )
-            ).first()
-        if row is None:
+            ).all()
+        # 중복 기본 대상도 임의로 고르지 않는다.
+        if len(rows) != 1:
             return None
+        row = rows[0]
         return row.id, row.generation, row.telegram_chat_id, row.telegram_message_thread_id
 
     async def on_result(
@@ -242,10 +268,17 @@ async def process_system_outbox(
     """한 바퀴 — common `process_outbox`(예약 commit → 건마다 lease 갱신 → 전송 → 결과 commit)."""
     from app.db import session as db_session
 
+    # 공용 풀을 그대로 쓰되 0123의 예약·갱신 표시는 이 워커의 트랜잭션에만 둔다.
+    worker_engine = db_session.engine.execution_options()
+
+    @event.listens_for(worker_engine.sync_engine, "begin")
+    def mark_delivery_policy(conn: Connection) -> None:
+        conn.exec_driver_sql("SET LOCAL pinvi.telegram_delivery_policy = '0123'")
+
     delivery = _SystemOutboxDelivery()
     async with _make_http_client() as http:
         return await process_outbox(
-            db_session.engine,
+            worker_engine,
             LEDGER,
             send_limits(batch_size),
             channel=CHANNEL,

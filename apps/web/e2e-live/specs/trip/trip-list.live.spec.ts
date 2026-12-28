@@ -95,7 +95,7 @@ test('[TRIP-043] 여행 삭제 → 휴지통 → 복원 — 목록·상세에서
 
   await deleteTripViaUi(page);
   await expect(tripListCard(page, title)).toHaveCount(0);
-  await bucketButton(page, '지난 여행').click();
+  await bucketButton(page, '과거').click();
   await expect(tripListCard(page, title)).toHaveCount(0);
   await page.goto(`/trips/${id}`);
   await expect(page.getByTestId('trip-detail-error')).toBeVisible();
@@ -141,8 +141,8 @@ test('[TRIP-044] 버킷 전환 — 예정/지난 여행 필터가 aria-pressed�
   await expect(tripListCard(page, future)).toBeVisible();
   await expect(tripListCard(page, past)).toHaveCount(0);
 
-  await bucketButton(page, '지난 여행').click();
-  await expect(bucketButton(page, '지난 여행')).toHaveAttribute('aria-pressed', 'true');
+  await bucketButton(page, '과거').click();
+  await expect(bucketButton(page, '과거')).toHaveAttribute('aria-pressed', 'true');
   await expect(bucketButton(page, '예정')).toHaveAttribute('aria-pressed', 'false');
   await expect(tripListCard(page, past)).toBeVisible();
   await expect(tripListCard(page, future)).toHaveCount(0);

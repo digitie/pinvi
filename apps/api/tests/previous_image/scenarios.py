@@ -86,3 +86,48 @@ async def test_previous_image_reads_link_member(
     assert (await client.get(path, cookies=member)).status_code == 200
     assert (await client.delete(f"{path}/members/{companion_id}", cookies=owner)).status_code == 204
     assert (await client.get(path, cookies=member)).status_code == 403
+
+
+async def test_previous_image_preserves_telegram_opt_outs(
+    client: Any, session_factory: Any, verified_user: Any, auth_cookies: Any
+) -> None:
+    import uuid
+
+    from kortravelcommon.ops.outbox import claim_messages
+
+    from app.core.ops_console import LEDGER
+    from app.services.telegram_outbox import CHANNEL, enqueue_user_notification, send_limits
+
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    path = "/users/me/telegram-notification-preferences"
+    async with session_factory() as db:
+        await db.execute(
+            text("""
+                INSERT INTO app.telegram_notification_preferences
+                    (user_id, trip_created_enabled, companion_invited_enabled)
+                VALUES (:user_id, false, false)
+            """),
+            {"user_id": user_id},
+        )
+        await db.commit()
+    assert (await client.get(path, cookies=cookies)).status_code == 200
+    response = await client.put(path, json={"send_time": "09:00"}, cookies=cookies)
+    assert response.status_code == 200, response.text
+    async with session_factory() as db:
+        row = await db.execute(
+            text("""
+                SELECT trip_created_enabled, companion_invited_enabled, send_time
+                FROM app.telegram_notification_preferences WHERE user_id = :user_id
+            """),
+            {"user_id": user_id},
+        )
+        assert row.one() == (False, False, "09:00")
+
+        # 이전 코드는 수신 거부를 모르고 적재해도 사용자 알림의 발송 권한을 얻지 못한다.
+        assert await enqueue_user_notification(
+            db, category="trip_created", user_id=uuid.UUID(user_id), text="여행"
+        )
+        assert not await claim_messages(
+            await db.connection(), LEDGER, send_limits(), channel=CHANNEL
+        )
