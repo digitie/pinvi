@@ -65,6 +65,17 @@ function Period({
   );
 }
 
+// The brief omits place IDs. Distinguish duplicate stops without keying by itinerary position.
+function keyedPlaces(places: TripWeatherBriefPlace[]) {
+  const counts = new Map<string, number>();
+  return places.map((place) => {
+    const identity = JSON.stringify([place.name, place.times]);
+    const occurrence = counts.get(identity) ?? 0;
+    counts.set(identity, occurrence + 1);
+    return { place, key: identity + ':' + occurrence };
+  });
+}
+
 function Place({ place }: { place: TripWeatherBriefPlace }) {
   const { times, morning, afternoon, daily } = place;
   const hours = times.flatMap((time) =>
@@ -146,8 +157,8 @@ export function TripDayForecast({
           </div>
           {brief.places.length ? (
             <ol className="mt-4 divide-y divide-hairline border-t border-hairline">
-              {brief.places.map((place, index) => (
-                <Place key={index} place={place} />
+              {keyedPlaces(brief.places).map(({ place, key }) => (
+                <Place key={key} place={place} />
               ))}
             </ol>
           ) : (

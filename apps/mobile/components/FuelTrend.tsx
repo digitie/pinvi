@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors } from '@pinvi/design-tokens';
@@ -61,7 +61,7 @@ function Line({
 export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse; code: string }) {
   const [receivedAt] = useState(() => Date.now());
   const [count, setCount] = useState(0);
-  const [width, setWidth] = useState(0);
+  const chartWidth = useRef(0);
   const [selected, setSelected] = useState<number>();
   const series = FUEL_PRODUCT_ORDER.map((product, i) => ({
     product,
@@ -99,8 +99,11 @@ export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse;
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="유가 그래프에서 관측값 확인"
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          onLayout={(e) => {
+            chartWidth.current = e.nativeEvent.layout.width;
+          }}
           onPress={(event) => {
+            const width = chartWidth.current;
             const pos = width ? (event.nativeEvent.locationX * 300) / width : 300;
             setSelected(
               times.reduce((best, at) =>

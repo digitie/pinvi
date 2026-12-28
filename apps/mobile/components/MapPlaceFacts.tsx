@@ -117,45 +117,14 @@ export function MapEvidence({ card }: { card: FeatureDetailCard }) {
   );
 }
 
-export function MapPlaceFacts({ info }: { info: FeatureSourceInfo }) {
+function OpeningHours({ info }: { info: FeatureSourceInfo }) {
   const { ink } = usePalette();
   const [open, setOpen] = useState(false);
-  const { detail: card, hours } = info;
-  if (!card) return null;
-  const period =
-    card.kind === 'notice' || card.kind === 'event'
-      ? [card.start_date, card.end_date].filter(Boolean).join(' ~ ')
-      : null;
+  const hours = info.hours;
   const headline = hours?.headline || info.place?.business_hours;
   return (
     <>
-      {card.containing_areas?.map((area) => {
-        const hazard = area.area_kind === 'hazard_zone';
-        const Icon = hazard ? TriangleAlert : Trees;
-        return (
-          <View
-            key={area.area_kind + area.name}
-            className="flex-row items-center gap-2 rounded-sm bg-surface-soft px-2 py-1 self-start"
-          >
-            <Icon size={16} color={ink} />
-            <Text
-              className={hazard ? 'text-sm text-error-text shrink' : 'text-sm text-body shrink'}
-            >
-              {containingAreaLabel(area)}
-            </Text>
-          </View>
-        );
-      })}
-      {period ? (
-        <View className="flex-row items-center gap-2">
-          <Clock size={16} color={ink} />
-          <Body>{period}</Body>
-        </View>
-      ) : null}
-      {card.kind === 'event' && card.venue && card.venue.trim() !== card.address_line?.trim() ? (
-        <Body>{card.venue}</Body>
-      ) : null}
-      {card.kind === 'notice' && card.body ? <Body>{card.body}</Body> : null}
+      {' '}
       {headline && hours ? (
         <View>
           <Pressable
@@ -197,6 +166,49 @@ export function MapPlaceFacts({ info }: { info: FeatureSourceInfo }) {
       ) : headline ? (
         <Body>{headline}</Body>
       ) : null}
+    </>
+  );
+}
+
+export function MapPlaceFacts({ info }: { info: FeatureSourceInfo }) {
+  const { ink } = usePalette();
+  const { detail: card } = info;
+  if (!card) return null;
+  const period =
+    card.kind === 'notice' || card.kind === 'event'
+      ? [card.start_date, card.end_date].filter(Boolean).join(' ~ ')
+      : null;
+
+  return (
+    <>
+      {card.containing_areas?.map((area) => {
+        const hazard = area.area_kind === 'hazard_zone';
+        const Icon = hazard ? TriangleAlert : Trees;
+        return (
+          <View
+            key={area.area_kind + area.name}
+            className="flex-row items-center gap-2 rounded-sm bg-surface-soft px-2 py-1 self-start"
+          >
+            <Icon size={16} color={ink} />
+            <Text
+              className={hazard ? 'text-sm text-error-text shrink' : 'text-sm text-body shrink'}
+            >
+              {containingAreaLabel(area)}
+            </Text>
+          </View>
+        );
+      })}
+      {period ? (
+        <View className="flex-row items-center gap-2">
+          <Clock size={16} color={ink} />
+          <Body>{period}</Body>
+        </View>
+      ) : null}
+      {card.kind === 'event' && card.venue && card.venue.trim() !== card.address_line?.trim() ? (
+        <Body>{card.venue}</Body>
+      ) : null}
+      {card.kind === 'notice' && card.body ? <Body>{card.body}</Body> : null}
+      <OpeningHours info={info} />
       {card.kind === 'price'
         ? card.items.map((item, idx) => (
             <View

@@ -371,6 +371,47 @@ export function PlaceChips({ state }: { state: ExploreState }) {
 // 일반 장소를 열 때만 로그인 세션과 일정 편집 화면을 불러온다.
 const AddMapPlace = lazy(() => import('./AddMapPlace'));
 
+function ExploreFacts({
+  info,
+  item,
+}: {
+  info: ReturnType<typeof useFeatureSourceInfo>;
+  item: FeatureSummary;
+}) {
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const service = info.menuRef != null || info.place?.facility_type === 'service_area';
+  return (
+    <>
+      {' '}
+      {info.retryDetail ? (
+        <Button label="상세 정보 다시 시도" variant="secondary" onPress={info.retryDetail} />
+      ) : null}
+      {info.detail ? <MapEvidence card={info.detail} /> : null}
+      {service ? <PlaceTransport info={info} name={item.name} /> : null}
+      {info.introduction ? (
+        <SourceIntroduction
+          introduction={info.introduction}
+          failedImageUrls={failed}
+          onImageError={(url) => setFailed((prev) => new Set(prev).add(url))}
+        />
+      ) : null}
+      {!info.introduction && info.wikipedia ? (
+        <WikipediaIntroduction wikipedia={info.wikipedia} />
+      ) : null}
+      <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
+      <MapPlaceFacts info={info} />
+      {!service ? <PlaceTransport info={info} name={item.name} /> : null}
+      <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
+      {info.introduction && info.wikipedia ? (
+        <WikipediaIntroduction wikipedia={info.wikipedia} />
+      ) : null}
+      {info.detail?.homepage_url ? (
+        <FactLink label="홈페이지" url={info.detail.homepage_url} />
+      ) : null}
+    </>
+  );
+}
+
 export function ExploreCard({
   item,
   onClose,
@@ -382,7 +423,6 @@ export function ExploreCard({
 }) {
   const [forecast, setForecast] = useState(false);
   const info = useFeatureSourceInfo(item.feature_id);
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const weather = useQuery({
     queryKey: ['feature', 'weather', item.feature_id, item.coord],
     queryFn: ({ signal }) =>
@@ -391,7 +431,6 @@ export function ExploreCard({
     staleTime: 300000,
     retry: false,
   });
-  const service = info.menuRef != null || info.place?.facility_type === 'service_area';
   const actions = (
     <MapActions
       title={item.name}
@@ -435,31 +474,7 @@ export function ExploreCard({
       ) : null}
       {actions}
       {forecast && weather.data ? <Forecast card={weather.data} /> : null}
-      {info.retryDetail ? (
-        <Button label="상세 정보 다시 시도" variant="secondary" onPress={info.retryDetail} />
-      ) : null}
-      {info.detail ? <MapEvidence card={info.detail} /> : null}
-      {service ? <PlaceTransport info={info} name={item.name} /> : null}
-      {info.introduction ? (
-        <SourceIntroduction
-          introduction={info.introduction}
-          failedImageUrls={failed}
-          onImageError={(url) => setFailed((prev) => new Set(prev).add(url))}
-        />
-      ) : null}
-      {!info.introduction && info.wikipedia ? (
-        <WikipediaIntroduction wikipedia={info.wikipedia} />
-      ) : null}
-      <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
-      <MapPlaceFacts info={info} />
-      {!service ? <PlaceTransport info={info} name={item.name} /> : null}
-      <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
-      {info.introduction && info.wikipedia ? (
-        <WikipediaIntroduction wikipedia={info.wikipedia} />
-      ) : null}
-      {info.detail?.homepage_url ? (
-        <FactLink label="홈페이지" url={info.detail.homepage_url} />
-      ) : null}
+      <ExploreFacts info={info} item={item} />
     </MapDetailSheet>
   );
 }

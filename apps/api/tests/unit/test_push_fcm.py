@@ -60,3 +60,42 @@ async def test_direct_send_renews_once_and_preserves_utf8(monkeypatch: pytest.Mo
         assert (await client.send({"notification": {"title": "🌧️ 오후 비"}})).status == "accepted"
         assert (await client.send({"data": {"text": "눈" * 1400}})).status == "oversize"
     assert len(calls) == 4
+
+
+def test_retry_expiry_and_ambiguous_result() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.travel_notification import PushDelivery
+    from app.services.push_outbox import finish
+
+    now = datetime.now(UTC)
+    row = PushDelivery(attempts=1)
+    finish(row, fcm.DeliveryResult("retry", 150), now, now + timedelta(hours=1))
+    assert row.status == "pending" and row.next_attempt_at == now + timedelta(seconds=150)
+    finish(row, fcm.DeliveryResult("retry", 150), now, now + timedelta(minutes=1))
+    assert row.status == "expired"
+    finish(row, fcm.DeliveryResult("unknown"), now, now + timedelta(hours=1))
+    assert row.status == "unknown"
+    row.attempts = 5
+    finish(row, fcm.DeliveryResult("retry"), now, now + timedelta(hours=1))
+    assert row.status == "failed"
+
+
+@pytest.mark.parametrize("days", [1, 2, 7])
+def test_trip_departure_one_summary_per_day(days: int) -> None:
+    from datetime import date, timedelta
+    from uuid import uuid4
+
+    from app.models.travel_notification import TravelNotificationPreference
+    from app.models.trip import Trip
+    from app.models.trip_day import TripDay
+    from app.services.push_planner import scheduled
+
+    today = date(2026, 12, 28)
+    trip = Trip(trip_id=uuid4(), title="해돋이", start_date=today + timedelta(days=days))
+    pref = TravelNotificationPreference(departure_days=[1, 2, 7], daily=True)
+    result = scheduled(trip, [TripDay(day_index=1)], pref, today)
+    assert len(result) == 1 and result[0].kind == "departure_brief"
+    assert result[0].target == trip.start_date
+    trip.status = "archived"
+    assert not scheduled(trip, [TripDay(day_index=1)], pref, today)

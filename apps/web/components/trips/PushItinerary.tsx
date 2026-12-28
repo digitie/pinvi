@@ -13,8 +13,7 @@ export function PushItinerary({ onSent }: { onSent: () => void }) {
   const [trip, setTrip] = useState('');
   const [days, setDays] = useState<number[]>([]);
   const [day, setDay] = useState<number | null>(null);
-  const [preview, setPreview] = useState<TripNotificationPreview>();
-  const [requestId, setRequestId] = useState('');
+  const [preview, setPreview] = useState<TripNotificationPreview & { requestId: string }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -59,8 +58,7 @@ export function PushItinerary({ onSent }: { onSent: () => void }) {
     setPreview(undefined);
     try {
       const result = await tripApi(apiClient).previewNotification(trip, { day_index: day });
-      setRequestId(crypto.randomUUID());
-      setPreview(result);
+      setPreview({ ...result, requestId: crypto.randomUUID() });
     } catch {
       setMessage('미리보기를 준비하지 못했어요. 여행과 기기 연결을 확인해 주세요.');
     } finally {
@@ -75,7 +73,7 @@ export function PushItinerary({ onSent }: { onSent: () => void }) {
       await tripApi(apiClient).sendNotification(trip, {
         day_index: day,
         fingerprint: preview.fingerprint,
-        request_id: requestId,
+        request_id: preview.requestId,
       });
       setPreview(undefined);
       onSent();

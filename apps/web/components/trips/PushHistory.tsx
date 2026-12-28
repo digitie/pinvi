@@ -7,6 +7,12 @@ import { apiClient } from '@/lib/api';
 import { SettingsSection } from '@/components/app/SettingsSurface';
 import { buttonClassName } from '@/components/ui/button-styles';
 
+const sentAt = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+});
+
 const kinds: Record<string, string> = {
   departure_brief: '출발 전 여행 날씨',
   daily: '일간 일정',
@@ -72,7 +78,7 @@ export function PushHistory() {
             <div>
               <strong>{kinds[item.kind] ?? item.kind}</strong>
               <time className="block text-muted" dateTime={item.created_at}>
-                {new Date(item.created_at).toLocaleString('ko-KR')}
+                {sentAt.format(new Date(item.created_at))} KST
               </time>
             </div>
             <span>{statuses[item.status] ?? item.status}</span>

@@ -200,6 +200,72 @@ function fuelSelection(
   return { choices, code, row };
 }
 
+function CertificationBadges({
+  station,
+}: {
+  station?: FuelStationPriceDistributionResponse['station'];
+}) {
+  if (!station || (!station.is_kpetro && !station.is_electronic)) return null;
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {station.is_kpetro === true ? (
+        <Text
+          accessibilityLabel="품질인증 · 오피넷에 품질인증 주유소로 표시된 곳입니다."
+          className="rounded-full bg-success-text px-3 py-1 text-xs font-pinvi-semibold text-on-primary"
+        >
+          품질인증
+        </Text>
+      ) : null}
+      {station.is_electronic === true ? (
+        <Text
+          accessibilityLabel="전산보고 · 석유 거래상황 전산보고 주유소입니다."
+          className="rounded-full bg-surface-strong px-3 py-1 text-xs font-pinvi-semibold text-ink"
+        >
+          전산보고
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ProductSummary({
+  choices,
+  code,
+  row,
+  grades,
+  onChange,
+}: ReturnType<typeof fuelSelection> & {
+  grades?: FuelProductGrade[];
+  onChange: (code: FuelProductCode) => void;
+}) {
+  const grade = grades?.find((g) => g.product_code === code && g.price === row?.price)?.grade;
+  return (
+    <>
+      {choices.length > 1 ? (
+        <ChipGroup
+          label="비교 유종"
+          value={code}
+          options={choices.map((value) => ({ value, label: productName(value) }))}
+          onChange={(value) => {
+            const choice = choices.find((candidate) => candidate === value);
+            if (choice) onChange(choice);
+          }}
+        />
+      ) : null}
+      {row ? (
+        <Text
+          testID="fuel-selected-price"
+          className="text-xl font-pinvi-bold tabular-nums text-primary"
+        >
+          {row.label} {formatFuelPrice(row.price)}
+          {grade ? ' (' + grade + ')' : ''}
+          {row.old ? ' · 오래됨' : ''}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 export function FuelInsights({
   item,
   stationId,
@@ -232,48 +298,17 @@ export function FuelInsights({
 
   const { choices, code, row } = fuelSelection(rows, product, distribution);
   const grades = last?.distribution.station?.product_grades;
-  const grade = grades?.find((g) => g.product_code === code && g.price === row?.price)?.grade;
   return (
     <View className="gap-2 py-2">
-      {choices.length > 1 ? (
-        <ChipGroup
-          label="비교 유종"
-          value={code}
-          options={choices.map((value) => ({ value, label: productName(value) }))}
-          onChange={(value) => setProduct(value as FuelProductCode)}
-        />
-      ) : null}
-      {row ? (
-        <Text
-          testID="fuel-selected-price"
-          className="text-xl font-pinvi-bold tabular-nums text-primary"
-        >
-          {row.label} {formatFuelPrice(row.price)}
-          {grade ? ' (' + grade + ')' : ''}
-          {row.old ? ' · 오래됨' : ''}
-        </Text>
-      ) : null}
+      <ProductSummary
+        choices={choices}
+        code={code}
+        row={row}
+        grades={grades}
+        onChange={setProduct}
+      />
       {actions}
-      {last?.station?.is_kpetro === true || last?.station?.is_electronic === true ? (
-        <View className="flex-row flex-wrap gap-2">
-          {last.station.is_kpetro === true ? (
-            <Text
-              accessibilityLabel="품질인증 · 오피넷에 품질인증 주유소로 표시된 곳입니다."
-              className="rounded-full bg-success-text px-3 py-1 text-xs font-pinvi-semibold text-on-primary"
-            >
-              품질인증
-            </Text>
-          ) : null}
-          {last.station.is_electronic === true ? (
-            <Text
-              accessibilityLabel="전산보고 · 석유 거래상황 전산보고 주유소입니다."
-              className="rounded-full bg-surface-strong px-3 py-1 text-xs font-pinvi-semibold text-ink"
-            >
-              전산보고
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
+      <CertificationBadges station={last?.station} />
       {current(grades)}
       {!distribution && last ? <Comparison data={last} /> : null}
       <TransportResult state={distribution} retry={retryDistribution} label="가격 비교">

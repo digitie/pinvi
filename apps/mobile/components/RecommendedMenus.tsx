@@ -80,29 +80,15 @@ export function TransportMenus({
   }
   const title = layer === 'rest_area' ? '휴게소 주유·먹거리' : '주유소 유가';
   if (!data) {
-    if (unavailableDetail(error)) return null;
-    if (!showFuel)
-      return layer === 'rest_area' && error ? (
-        <Button variant="secondary" label="먹거리 다시 시도" onPress={() => void refetch()} />
-      ) : null;
     return (
-      <View className="gap-2 border-t border-hairline pt-3">
-        <SectionTitle text={title} />
-        {isPending ? (
-          <Muted>
-            {layer === 'rest_area' ? '휴게소 정보 불러오는 중…' : '주유소 유가 불러오는 중…'}
-          </Muted>
-        ) : (
-          <>
-            <Muted>
-              {layer === 'rest_area'
-                ? '휴게소 정보를 잠시 불러올 수 없습니다.'
-                : '주유소 유가를 잠시 불러올 수 없습니다.'}
-            </Muted>
-            <Button variant="secondary" label="다시 시도" onPress={() => void refetch()} />
-          </>
-        )}
-      </View>
+      <DetailStatus
+        layer={layer}
+        title={title}
+        showFuel={showFuel}
+        error={error}
+        isPending={isPending}
+        refetch={refetch}
+      />
     );
   }
   const item = data.item;
@@ -117,6 +103,47 @@ export function TransportMenus({
     />
   );
 }
+function DetailStatus({
+  layer,
+  title,
+  showFuel,
+  error,
+  isPending,
+  refetch,
+}: {
+  layer: 'rest_area' | 'fuel_station';
+  title: string;
+  showFuel: boolean;
+  error: unknown;
+  isPending: boolean;
+  refetch: () => void;
+}) {
+  if (unavailableDetail(error)) return null;
+  if (!showFuel)
+    return layer === 'rest_area' && error ? (
+      <Button variant="secondary" label="먹거리 다시 시도" onPress={() => void refetch()} />
+    ) : null;
+  return (
+    <View className="gap-2 border-t border-hairline pt-3">
+      <SectionTitle text={title} />
+      {isPending ? (
+        <Muted>
+          {layer === 'rest_area' ? '휴게소 정보 불러오는 중…' : '주유소 유가 불러오는 중…'}
+        </Muted>
+      ) : (
+        <>
+          <Muted>
+            {layer === 'rest_area'
+              ? '휴게소 정보를 잠시 불러올 수 없습니다.'
+              : '주유소 유가를 잠시 불러올 수 없습니다.'}
+          </Muted>
+          <Button variant="secondary" label="다시 시도" onPress={() => void refetch()} />
+        </>
+      )}
+    </View>
+  );
+}
+
 function MenuDetail({
   place,
   actions,
@@ -136,57 +163,22 @@ function MenuDetail({
   const layer = item.layer;
   const stationId =
     item.layer === 'fuel_station' && data.fuel_insights_available ? item.natural_key?.trim() : null;
-  const station = item.layer === 'fuel_station' ? item : null;
-  const address = station?.address?.road ?? station?.address?.jibun;
-  const extraAddress = address?.trim() === place?.address_line?.trim() ? null : address;
-  const extraPhone =
-    station?.phone?.replace(/[^0-9]/g, '') === place?.phone?.replace(/[^0-9]/g, '')
-      ? null
-      : station?.phone;
-  const controls =
-    actions ??
-    (station && address ? <MapActions fuel title={station.name} address={address} /> : null);
-  const rows = station ? fuelStationPriceRows(station.prices ?? [], now) : [];
-  const facilities = station ? fuelStationFacilities(station) : [];
   return (
     <View className={title ? 'gap-3 border-t border-hairline pt-3' : 'gap-3'}>
       {title ? <SectionTitle text={title} /> : null}
-      {station && data.operation_unconfirmed === true ? (
+      {item.layer === 'fuel_station' && data.operation_unconfirmed === true ? (
         <Text className="font-pinvi-semibold text-warning-text">
           운영 여부 확인 필요 · 90일 넘게 유가 정보가 없습니다.
         </Text>
       ) : null}
-      {station ? (
-        <>
-          <FuelBrandLine brand={fuelBrand(station.brand_code, station.brand_name)} />
-          {stationId ? (
-            <FuelInsights
-              key={stationId}
-              item={station}
-              stationId={stationId}
-              rows={rows}
-              actions={controls}
-              current={(grades) => <Prices rows={rows} grades={grades} />}
-            />
-          ) : (
-            <>
-              {controls}
-              <Prices rows={rows} />
-              <LegacyFuelHistory key={station.feature_id} featureId={station.feature_id} />
-            </>
-          )}
-          {facilities.length || (!actions && (extraAddress || extraPhone)) ? (
-            <View className="gap-2">
-              <SectionTitle text="주유소 정보" />
-              {!actions ? (
-                <MapContact title={station.name} address={extraAddress} phone={extraPhone} />
-              ) : null}
-              {facilities.length ? <Muted>편의시설 · {facilities.join(' · ')}</Muted> : null}
-              <Muted>실제 운영 여부는 방문 전 주유소에 확인하세요.</Muted>
-            </View>
-          ) : null}
-          <Source rows={rows} base={station.source_last_seen_at} />
-        </>
+      {item.layer === 'fuel_station' ? (
+        <StationPanel
+          station={item}
+          stationId={stationId}
+          place={place}
+          actions={actions}
+          now={now}
+        />
       ) : showFuel ? (
         <FuelInfo item={item} nowMs={now} stale={data.fuel_price_freshness?.stale} />
       ) : null}
@@ -197,6 +189,78 @@ function MenuDetail({
           paired={layer === 'fuel_station'}
         />
       ) : null}
+    </View>
+  );
+}
+
+function StationPanel({
+  station,
+  stationId,
+  place,
+  actions,
+  now,
+}: {
+  station: FuelStationItem;
+  stationId?: string | null;
+  place?: PlaceContact | null;
+  actions?: ReactNode;
+  now: number;
+}) {
+  const address = station.address?.road ?? station.address?.jibun;
+  const controls =
+    actions ?? (address ? <MapActions fuel title={station.name} address={address} /> : null);
+  const rows = fuelStationPriceRows(station.prices ?? [], now);
+  return (
+    <>
+      <FuelBrandLine brand={fuelBrand(station.brand_code, station.brand_name)} />
+      {stationId ? (
+        <FuelInsights
+          key={stationId}
+          item={station}
+          stationId={stationId}
+          rows={rows}
+          actions={controls}
+          current={(grades) => <Prices rows={rows} grades={grades} />}
+        />
+      ) : (
+        <>
+          {controls}
+          <Prices rows={rows} />
+          <LegacyFuelHistory key={station.feature_id} featureId={station.feature_id} />
+        </>
+      )}
+      <StationDetails station={station} place={place} address={address} showContact={!actions} />
+      <Source rows={rows} base={station.source_last_seen_at} />
+    </>
+  );
+}
+
+function StationDetails({
+  station,
+  place,
+  address,
+  showContact,
+}: {
+  station: FuelStationItem;
+  place?: PlaceContact | null;
+  address?: string | null;
+  showContact: boolean;
+}) {
+  const facilities = fuelStationFacilities(station);
+  const extraAddress = address?.trim() === place?.address_line?.trim() ? null : address;
+  const extraPhone =
+    station.phone?.replace(/[^0-9]/g, '') === place?.phone?.replace(/[^0-9]/g, '')
+      ? null
+      : station.phone;
+  if (!facilities.length && (!showContact || (!extraAddress && !extraPhone))) return null;
+  return (
+    <View className="gap-2">
+      <SectionTitle text="주유소 정보" />
+      {showContact ? (
+        <MapContact title={station.name} address={extraAddress} phone={extraPhone} />
+      ) : null}
+      {facilities.length ? <Muted>편의시설 · {facilities.join(' · ')}</Muted> : null}
+      <Muted>실제 운영 여부는 방문 전 주유소에 확인하세요.</Muted>
     </View>
   );
 }

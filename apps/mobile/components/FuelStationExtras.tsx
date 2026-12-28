@@ -11,7 +11,11 @@ import {
   withOccurrenceKeys,
   type FuelBrand,
 } from '@pinvi/domain';
-import type { FuelStationItem, FuelStationPriceDistributionResponse } from '@pinvi/schemas';
+import type {
+  FuelPriceHistoryResponse,
+  FuelStationItem,
+  FuelStationPriceDistributionResponse,
+} from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { usePalette } from '../lib/theme';
 import { Glyph } from './Glyph';
@@ -108,19 +112,6 @@ export function LegacyFuelHistory({ featureId }: { featureId: string }) {
     staleTime: 60000,
   });
   const data = history.data;
-  const sold =
-    data?.items.filter((point): point is typeof point & { price: number } =>
-      isFuelPriceSold(point.price),
-    ) ?? [];
-  const groups = new Map<string, typeof sold>();
-  for (const point of sold.sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at))) {
-    const group = groups.get(point.product_key) ?? [];
-    if (group.length < 7) group.push(point);
-    groups.set(point.product_key, group);
-  }
-  const products = [...groups].sort(([a], [b]) =>
-    (FUEL_PRODUCT_CODE_BY_KEY[a] ?? a).localeCompare(FUEL_PRODUCT_CODE_BY_KEY[b] ?? b),
-  );
   return (
     <>
       <Button
@@ -135,33 +126,48 @@ export function LegacyFuelHistory({ featureId }: { featureId: string }) {
           <Button variant="secondary" label="다시 시도" onPress={() => void history.refetch()} />
         ) : data?.status !== 'available' || data.feature_id !== featureId ? (
           <Muted>가격 추이는 아직 제공되지 않습니다.</Muted>
-        ) : !sold.length ? (
-          <Muted>최근 30일 동안 표시할 판매 가격이 없습니다.</Muted>
         ) : (
-          <>
-            {products.map(([product, points]) => (
-              <View key={product}>
-                <Text className="font-pinvi-semibold text-ink">
-                  {fuelProductLabel(product, points[0]?.product_name)}
-                </Text>
-                {withOccurrenceKeys(points, (p) => p.product_key + p.observed_at).map(
-                  ({ item, key }) => (
-                    <View
-                      key={key}
-                      className="flex-row flex-wrap justify-between gap-1 border-b border-hairline py-2"
-                    >
-                      <Text className="text-body">{fuelDateTime(item.observed_at)}</Text>
-                      <Text className="font-pinvi-semibold tabular-nums text-ink">
-                        {formatFuelPrice(item.price)}
-                      </Text>
-                    </View>
-                  ),
-                )}
-              </View>
-            ))}
-            {data.truncated && <Muted>최근 기록만 보입니다.</Muted>}
-          </>
+          <HistoryProducts data={data} />
         ))}
+    </>
+  );
+}
+
+function HistoryProducts({ data }: { data: FuelPriceHistoryResponse }) {
+  const sold = data.items.filter((point): point is typeof point & { price: number } =>
+    isFuelPriceSold(point.price),
+  );
+  const groups = new Map<string, typeof sold>();
+  for (const point of sold.sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at))) {
+    const group = groups.get(point.product_key) ?? [];
+    if (group.length < 7) group.push(point);
+    groups.set(point.product_key, group);
+  }
+  const products = [...groups].sort(([a], [b]) =>
+    (FUEL_PRODUCT_CODE_BY_KEY[a] ?? a).localeCompare(FUEL_PRODUCT_CODE_BY_KEY[b] ?? b),
+  );
+  if (!products.length) return <Muted>최근 30일 동안 표시할 판매 가격이 없습니다.</Muted>;
+  return (
+    <>
+      {products.map(([product, points]) => (
+        <View key={product}>
+          <Text className="font-pinvi-semibold text-ink">
+            {fuelProductLabel(product, points[0]?.product_name)}
+          </Text>
+          {withOccurrenceKeys(points, (p) => p.product_key + p.observed_at).map(({ item, key }) => (
+            <View
+              key={key}
+              className="flex-row flex-wrap justify-between gap-1 border-b border-hairline py-2"
+            >
+              <Text className="text-body">{fuelDateTime(item.observed_at)}</Text>
+              <Text className="font-pinvi-semibold tabular-nums text-ink">
+                {formatFuelPrice(item.price)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ))}
+      {data.truncated && <Muted>최근 기록만 보입니다.</Muted>}
     </>
   );
 }

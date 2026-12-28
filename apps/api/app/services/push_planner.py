@@ -80,6 +80,15 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                     Trip.deleted_at.is_(None),
                     Trip.status != "archived",
                     Trip.start_date <= today + timedelta(days=7),
+                    (Trip.end_date >= today)
+                    | (Trip.start_date >= today)
+                    | select(TripDay.trip_id)
+                    .where(
+                        TripDay.trip_id == Trip.trip_id,
+                        TripDay.date.in_([today, today + timedelta(days=1)]),
+                    )
+                    .exists()
+                    | Trip.end_date.is_(None),
                 )
                 .order_by(Trip.start_date)
             )
@@ -94,10 +103,14 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
         version = pref.version
         pending = []
         week = []
+        week_versions = {}
         for trip in trips:
             if trip.start_date and today <= trip.start_date < today + timedelta(days=7):
+                week_versions[str(trip.trip_id)] = trip.version
                 week.append(f"{trip.start_date:%m.%d} {trip.title}")
-            if not pref.daily and not pref.departure_days:
+            if not pref.daily and (
+                not trip.start_date or (trip.start_date - today).days not in pref.departure_days
+            ):
                 continue
             days = list(
                 await db.scalars(
@@ -154,6 +167,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                 user_id=uid,
                 key=f"weekly:{today}",
                 kind="weekly",
+                trip_versions=week_versions,
                 title=f"이번 주 여행 {len(week)}건",
                 body=" · ".join(week),
                 version=version,

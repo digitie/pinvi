@@ -65,6 +65,7 @@ async def enqueue_push(
     target_date: date | None = None,
     targets: Sequence[Device] | None = None,
     fingerprint: str | None = None,
+    trip_versions: dict[str, int] | None = None,
 ) -> bool:
     selected = await devices(db, user_id) if targets is None else targets
     if not selected:
@@ -83,6 +84,7 @@ async def enqueue_push(
                 "body": body[:540],
                 "version": trip.version if trip else None,
                 "fingerprint": fingerprint,
+                "trip_versions": trip_versions,
             },
             expires_at=expires,
         )
@@ -194,9 +196,23 @@ async def allowed(db: AsyncSession, row: Delivery, event: Event, device: Device)
         pref = await db.get(Preference, (event.user_id, "push"))
         if not pref or pref.version != row.consent_version:
             return False
+    if event.kind == "weekly":
+        expected = event.payload.get("trip_versions")
+        if not expected:
+            return False
+        versions = await db.execute(
+            select(Trip.trip_id, Trip.version).where(
+                Trip.owner_user_id == event.user_id,
+                Trip.deleted_at.is_(None),
+                Trip.status != "archived",
+                Trip.trip_id.in_([UUID(key) for key in expected]),
+            )
+        )
+        if {str(tid): revision for tid, revision in versions} != expected:
+            return False
     if event.trip_id:
         trip = await db.get(Trip, event.trip_id)
-        if not trip or trip.deleted_at:
+        if not trip or trip.deleted_at or trip.status == "archived":
             return False
         if event.kind == "trip_join_approved":
             from app.services.trip import TripNotFoundError, TripPermissionError, get_trip_access
