@@ -128,12 +128,20 @@ const refreshingFetcher: typeof fetch = async (input, init) => {
   return retry;
 };
 
+// 토큰을 읽는 동안 계정이 바뀌면 이전 요청을 새 계정으로 전송하지 않는다.
+async function readSessionAccessToken() {
+  const revision = sessionRevision;
+  const token = await getAccessToken();
+  requireSameSession(revision);
+  return token;
+}
+
 export const apiClient = new ApiClient({
   // 모바일 네트워크는 웹보다 느리고 401 → refresh → 재시도가 같은 예산 안에서 일어난다.
   // 웹 기본(30초)을 그대로 상속하면 정상 요청이 잘릴 수 있어 명시적으로 60초를 준다(T-316).
   timeoutMs: 60_000,
   baseUrl: mobileConfig.apiBaseUrl,
-  getAuthToken: () => getAccessToken(),
+  getAuthToken: readSessionAccessToken,
   fetcher: refreshingFetcher,
   onUnauthorized: () => onUnauthorized?.(),
 });
@@ -188,7 +196,7 @@ export async function readManagedPhoto(path: string, signal: AbortSignal): Promi
   const url = new URL(path, base);
   if (url.origin !== base.origin || !url.pathname.startsWith('/api/v1/'))
     throw new Error('Invalid photo URL');
-  const token = await getAccessToken();
+  const token = await readSessionAccessToken();
   if (!token) throw new Error('No session');
   const response = await refreshingFetcher(url.href, {
     signal,
