@@ -8,7 +8,7 @@ import type { AuthUser, OAuthProvider } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAuthStore } from '../lib/stores';
-import { Body, Button, Card, ErrorBanner, Muted, Subheading } from './ui';
+import { Badge, Body, Button, Card, ErrorBanner, Muted, Subheading } from './ui';
 
 type Provider = OAuthProvider['provider'];
 export function AccountConnections({ user }: { user: AuthUser }) {
@@ -66,8 +66,8 @@ export function AccountConnections({ user }: { user: AuthUser }) {
     }
   }
   return (
-    <Card className="gap-3">
-      <Subheading>소셜 연결</Subheading>
+    <Card className="gap-3 rounded-pv-group!">
+      <Subheading>연결 계정</Subheading>
       <ErrorBanner message={error} />
       {providers.isError && (
         <Button label="연결 가능한 계정 다시 불러오기" onPress={() => void providers.refetch()} />
@@ -77,11 +77,18 @@ export function AccountConnections({ user }: { user: AuthUser }) {
           if (identity)
             return (
               <View key={provider} className="gap-2">
-                <Body>
-                  {label} · {identity.provider_email ?? identity.display_name ?? '연결됨'}
-                </Body>
+                <View className="flex-row items-center gap-2">
+                  <Body className="flex-1">
+                    {[label, identity.provider_email ?? identity.display_name]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Body>
+                  <Badge label="연결됨" className="rounded-full! bg-primary-tint! px-3! py-1!" />
+                </View>
                 {!user.has_password ? (
-                  <Muted>비밀번호를 먼저 설정해야 {label} 연결을 해제할 수 있습니다.</Muted>
+                  <Muted className="rounded-pv-control bg-success-bg p-3 text-success-text!">
+                    비밀번호를 먼저 설정해야 {label} 연결을 해제할 수 있습니다.
+                  </Muted>
                 ) : confirm === provider ? (
                   <>
                     <Muted>{label} 계정 연결을 해제할까요?</Muted>

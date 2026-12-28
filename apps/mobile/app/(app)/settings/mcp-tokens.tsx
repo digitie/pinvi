@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react-native';
 import { Select } from '../../../components/settings/Select';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
@@ -38,9 +39,9 @@ function addDays(days: number): string {
 }
 
 function tokenStatus(token: McpToken): string {
-  if (token.revoked_at) return 'revoked';
-  if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) return 'expired';
-  return 'active';
+  if (token.revoked_at) return '회수됨';
+  if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) return '만료됨';
+  return '사용 중';
 }
 
 /** MCP 토큰 — 웹 `(app)/settings/mcp-tokens` 대응. 발급(원문 1회 표시) + 회수. */
@@ -54,6 +55,7 @@ export default function McpTokensSettingsScreen() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: MCP_KEY });
 
   const issueMutation = useMutation({
+    gcTime: 0,
     mutationFn: () =>
       api.user.issueMcpToken(
         expiry === 'never'
@@ -85,30 +87,42 @@ export default function McpTokensSettingsScreen() {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-        <Heading>MCP 토큰</Heading>
+        <Heading className="text-pv-title">MCP 토큰</Heading>
 
         <View className="gap-4">
-          <Subheading>새 토큰</Subheading>
           <Field label="토큰 이름" value={name} onChangeText={setName} maxLength={120} />
           <Select label="만료" options={EXPIRY_OPTIONS} value={expiry} onChange={setExpiry} />
           <Button
-            label="발급"
+            icon={KeyRound}
+            label="토큰 발급"
+            disabled={!name.trim()}
             onPress={() => issueMutation.mutate()}
             loading={issueMutation.isPending}
           />
 
           {issued ? (
-            <View className="gap-1.5 rounded-xl bg-success-bg p-4">
+            <View className="gap-1.5 rounded-pv-group bg-success-bg p-4">
               <Body className="text-success-text">
                 발급된 토큰 (지금만 표시됩니다 — 길게 눌러 복사):
               </Body>
               <Text selectable className="font-mono text-sm text-success-text">
                 {issued}
               </Text>
+              <Button
+                label="토큰 원문 숨기기"
+                onPress={() => {
+                  setIssued(null);
+                  issueMutation.reset();
+                }}
+                variant="secondary"
+              />
             </View>
           ) : null}
         </View>
-        <Subheading className="pt-2">토큰 목록</Subheading>
+        <Muted className="rounded-pv-control bg-primary-tint p-4 text-ink!">
+          토큰 원문은 다른 사람과 공유하지 마세요.
+        </Muted>
+        <Subheading className="pt-2">발급한 토큰</Subheading>
 
         {tokensQuery.isPending ? (
           <Loading />
@@ -124,24 +138,31 @@ export default function McpTokensSettingsScreen() {
             {tokensQuery.data.map((token) => {
               const revoked = Boolean(token.revoked_at);
               return (
-                <Card key={token.token_id} className="gap-2">
+                <Card key={token.token_id} className="gap-2 rounded-pv-group!">
                   <View className="flex-row items-center gap-2">
                     <Subheading className="flex-1">{token.name}</Subheading>
-                    <Badge label={tokenStatus(token)} />
-                  </View>
-                  <Muted className="font-mono">{token.masked_token}</Muted>
-                  <Muted>만료: {token.expires_at ? token.expires_at.slice(0, 10) : '무기한'}</Muted>
-                  {!revoked ? (
-                    <Button
-                      label="회수"
-                      variant="danger"
-                      loading={
-                        revokeMutation.isPending && revokeMutation.variables === token.token_id
-                      }
-                      disabled={revokeMutation.isPending}
-                      onPress={() => onRevoke(token)}
+                    <Badge
+                      label={tokenStatus(token)}
+                      className="rounded-full! bg-primary-tint! px-3! py-1!"
                     />
-                  ) : null}
+                  </View>
+
+                  <View className="flex-row flex-wrap items-center justify-between gap-2">
+                    <Muted>
+                      만료일 · {token.expires_at ? token.expires_at.slice(0, 10) : '무기한'}
+                    </Muted>
+                    {!revoked ? (
+                      <Button
+                        label="회수"
+                        variant="danger"
+                        loading={
+                          revokeMutation.isPending && revokeMutation.variables === token.token_id
+                        }
+                        disabled={revokeMutation.isPending}
+                        onPress={() => onRevoke(token)}
+                      />
+                    ) : null}
+                  </View>
                 </Card>
               );
             })}

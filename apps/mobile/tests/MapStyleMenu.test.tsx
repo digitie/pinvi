@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Appearance, Dimensions } from 'react-native';
+import { Appearance, Dimensions, Platform } from 'react-native';
 import { mapStyleOptions } from '@pinvi/domain';
 import { MapSurface } from '../components/MapSurface';
 import { MapUtilities } from '../components/MapUtilities';
@@ -84,19 +84,20 @@ it('지도 프로필에서 위성 지도를 고르면 메뉴가 닫힌다', asyn
 });
 
 it('설정 화면의 지도 종류는 화면 테마 선택과 독립적이다', () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android');
   render(
     <QueryClientProvider client={new QueryClient()}>
       <SettingsScreen />
       {map()}
     </QueryClientProvider>,
   );
-  expect(screen.getByText('화면 테마')).toBeTruthy();
-  const theme = screen.getByRole('button', { name: '기기 설정' });
-  expect(theme.getAttribute('aria-selected')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: '지도 종류' }));
+  expect(screen.getByText('앱 테마')).toBeTruthy();
+  const theme = screen.getByRole('radio', { name: '기기 설정 따름' });
+  expect(theme.getAttribute('aria-checked')).toBe('true');
   fireEvent.click(screen.getByRole('radio', { name: '회색 지도' }));
+  expect(theme.getAttribute('aria-checked')).toBe('true');
   expect(screen.getByTestId('map').getAttribute('data-style')).toBe('gray');
-  expect(theme.getAttribute('aria-selected')).toBe('true');
+  expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(2);
 });
 
 it.each([240, 280, 320, 390])('%idp 화면에서도 축척은 현위치 버튼 공간을 남긴다', (width) => {

@@ -1,3 +1,4 @@
+import { AccountPassword } from '../../components/AccountPassword';
 import { ResendVerification } from '../../components/ResendVerification';
 import { useController, useForm } from 'react-hook-form';
 import { useState } from 'react';
@@ -57,7 +58,7 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [unverified, setUnverified] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [rememberGoogle, setRememberGoogle] = useState(true);
+  const [resetting, setResetting] = useState(false);
   const { ink } = usePalette();
   const [visible, setVisible] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
@@ -67,7 +68,7 @@ export default function LoginScreen() {
     setError(null);
     setGoogleLoading(true);
     try {
-      const result = await loginWithGoogle({ rememberMe: rememberGoogle });
+      const result = await loginWithGoogle({ rememberMe });
       await adoptSession(result);
       // 성공 시 상태 전환 → 그룹 가드가 홈으로 이동.
     } catch (err) {
@@ -108,15 +109,24 @@ export default function LoginScreen() {
     }
   });
 
+  if (resetting)
+    return (
+      <Screen>
+        <View className="gap-4">
+          <Heading className="text-pv-title">비밀번호 재설정</Heading>
+          <AccountPassword initialEmail={email.field.value} onReturn={() => setResetting(false)} />
+        </View>
+      </Screen>
+    );
   return (
     <Screen>
-      <View className="flex-1 pt-5 gap-5">
+      <View className="flex-1 pt-3 gap-5">
         <View className="gap-2">
           <View className="flex-row items-center gap-2 mb-3">
             <MapPin color={ink} size={24} />
             <Body className="font-pinvi-bold! text-lg!">Pinvi</Body>
           </View>
-          <Heading>다시 만나 반가워요</Heading>
+          <Heading className="text-pv-title">다시 오셨네요</Heading>
           <Body>Pinvi 계정으로 여행을 계획하고 기록하세요.</Body>
         </View>
 
@@ -160,18 +170,18 @@ export default function LoginScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={visible ? '비밀번호 숨기기' : '비밀번호 표시'}
-              className="absolute right-1 top-1 size-[48px] items-center justify-center"
+              className="absolute right-1 top-1 size-12 items-center justify-center"
               onPress={() => setVisible(!visible)}
             >
               <Muted>{visible ? '숨김' : '표시'}</Muted>
             </Pressable>
           </View>
-          <View className="rounded-xl px-3 py-1 bg-surface-soft">
+          <View className="rounded-pv-control px-3 py-2 bg-surface-soft">
             <Checkbox
               checked={rememberMe}
               onToggle={setRememberMe}
               label="로그인 유지"
-              summary="켜면 이 기기에서 1년 동안 로그인 상태를 유지합니다. 끄면 마지막 사용 후 7일까지 유지됩니다."
+              summary="이메일과 Google 로그인에 함께 적용돼요. 켜면 1년, 끄면 마지막 사용 후 최대 7일간 유지돼요."
             />
           </View>
           <Button
@@ -180,35 +190,37 @@ export default function LoginScreen() {
               void onSubmit();
             }}
             loading={loading}
+            disabled={googleLoading}
           />
 
-          <View className="flex-row items-center gap-3 py-1">
-            <View className="h-px flex-1 bg-hairline" />
-            <Muted>또는</Muted>
-            <View className="h-px flex-1 bg-hairline" />
-          </View>
-          <View className="rounded-xl px-3 py-1 bg-surface-soft">
-            <Checkbox
-              label="Google 로그인 유지"
-              summary="이 기기에서 1년간 유지해요. 공용 기기에서는 꺼 주세요."
-              checked={rememberGoogle}
-              onToggle={setRememberGoogle}
-            />
-          </View>
           <Button
             icon={Link2}
             label="Google로 로그인"
             variant="secondary"
             onPress={onGoogle}
             loading={googleLoading}
+            disabled={loading}
           />
         </View>
 
-        <View className="flex-row items-center justify-center gap-1">
-          <Body>아직 계정이 없으신가요?</Body>
-          <Link href="/signup" className="min-h-[48px] py-4 px-2 text-sm font-semibold text-cta">
+        <View className="flex-row flex-wrap items-center justify-between gap-1">
+          <Link href="/signup" className="min-h-12 py-4 px-2 text-sm font-semibold text-cta">
             회원가입
           </Link>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="비밀번호 재설정"
+            className="min-h-12 justify-center px-2 active:opacity-60"
+            disabled={loading || googleLoading}
+            onPress={() => {
+              form.resetField('password');
+              setVisible(false);
+              setError(null);
+              setResetting(true);
+            }}
+          >
+            <Body className="font-pinvi-semibold">비밀번호 재설정</Body>
+          </Pressable>
         </View>
       </View>
     </Screen>

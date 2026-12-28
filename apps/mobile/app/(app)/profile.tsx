@@ -48,12 +48,16 @@ function Profile({ user }: { user: AuthUser }) {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-        <Heading>프로필</Heading>
+        <Heading className="text-pv-title">프로필 편집</Heading>
         <ErrorBanner message={error} />
 
+        {section === 'password' && <AccountPassword user={user} />}
+        {section === 'social' && <AccountConnections user={user} />}
+        <AccountPhoto user={user} />
         <View className="gap-2 rounded-pv-group bg-surface-soft p-4">
+          <Muted>표시 이름</Muted>
           <Subheading>{user.nickname ?? '닉네임 미설정'}</Subheading>
-          <Muted>로그인 계정</Muted>
+          <Muted>이메일</Muted>
           <Body>{user.email}</Body>
           <View className="flex-row flex-wrap gap-2 pt-1">
             <Badge label={STATUS_LABELS[user.status] ?? user.status} />
@@ -67,12 +71,7 @@ function Profile({ user }: { user: AuthUser }) {
         </View>
 
         {user.status === 'pending_profile' && <AccountCompletion user={user} />}
-        {section === 'password' && <AccountPassword user={user} />}
-        {section === 'social' && <AccountConnections user={user} />}
-        <View className="gap-2">
-          {!user.has_avatar && <Muted>등록된 이미지 없음</Muted>}
-          <AccountPhoto user={user} />
-        </View>
+        <Subheading>계정 관리</Subheading>
         {section !== 'password' && <AccountPassword user={user} />}
         {section !== 'social' && <AccountConnections user={user} />}
         <Button label="로그아웃" variant="secondary" onPress={onLogout} loading={busy} />

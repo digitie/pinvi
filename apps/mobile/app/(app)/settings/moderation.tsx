@@ -1,3 +1,4 @@
+import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { Select } from '../../../components/settings/Select';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
@@ -22,16 +23,7 @@ import {
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
-import {
-  Heading,
-  Body,
-  Button,
-  Card,
-  Field,
-  Muted,
-  Screen,
-  Subheading,
-} from '../../../components/ui';
+import { Badge, Heading, Body, Button, Card, Field, Muted, Screen } from '../../../components/ui';
 
 const requestKey = (userId: string) => ['content-reports', userId] as const;
 
@@ -41,6 +33,7 @@ export default function ModerationScreen() {
 }
 
 function Reports({ userId }: { userId: string }) {
+  const [tab, setTab] = useState<'new' | 'list'>('list');
   const client = useQueryClient();
   const query = useQuery({
     queryKey: requestKey(userId),
@@ -62,56 +55,71 @@ function Reports({ userId }: { userId: string }) {
   });
   return (
     <Screen hasHeader>
-      <Heading className="mb-5">신고/이의제기</Heading>
+      <Heading className="mb-4 text-pv-title">신고 관리</Heading>
       <View className="gap-5">
-        <NewReport userId={userId} />
-        <RequestFeedback
-          error={appeal.error}
-          notice={appeal.data && `${appeal.data.report_id} 신고에 이의제기를 제출했습니다.`}
+        <SegmentedChoice
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'list', label: '신고 목록' },
+            { value: 'new', label: '새 신고' },
+          ]}
         />
-        <AccountRequests<ContentReportRecord>
-          title="신고 목록"
-          empty="접수한 신고가 없습니다."
-          query={query}
-        >
-          {(items) =>
-            items.map((row) => (
-              <Card key={row.report_id} className="gap-2">
-                <Body>{row.target_id}</Body>
-                <Muted>
-                  {TARGET_LABEL[row.target_type]} · {REASON_LABEL[row.reason_code]} ·{' '}
-                  {STATUS_LABEL[row.status]} · 접수{' '}
-                  {new Date(row.created_at).toLocaleString('ko-KR')}
-                </Muted>
-                {row.resolution_summary || row.appeal_summary ? (
-                  <Body>{row.resolution_summary ?? row.appeal_summary}</Body>
-                ) : null}
-                {APPEALABLE.has(row.status) &&
-                  (selected === row.report_id ? (
-                    <Appeal
-                      initial={row.appeal_summary ?? ''}
-                      busy={appeal.isPending}
-                      submit={(reason) => appeal.mutate({ id: row.report_id, reason })}
-                      cancel={() => {
-                        setSelected(undefined);
-                        appeal.reset();
-                      }}
-                    />
-                  ) : (
-                    <Button
-                      label="이의제기"
-                      variant="secondary"
-                      disabled={appeal.isPending}
-                      onPress={() => {
-                        appeal.reset();
-                        setSelected(row.report_id);
-                      }}
-                    />
-                  ))}
-              </Card>
-            ))
-          }
-        </AccountRequests>
+        <View style={{ display: tab === 'new' ? 'flex' : 'none' }}>
+          <NewReport userId={userId} />
+        </View>
+        <View style={{ display: tab === 'list' ? 'flex' : 'none' }} className="gap-3">
+          <RequestFeedback
+            error={appeal.error}
+            notice={appeal.data && `${appeal.data.report_id} 신고에 이의제기를 제출했습니다.`}
+          />
+          <AccountRequests<ContentReportRecord>
+            title="신고 목록"
+            empty="접수한 신고가 없습니다."
+            query={query}
+          >
+            {(items) =>
+              items.map((row) => (
+                <Card key={row.report_id} className="gap-2 rounded-pv-group!">
+                  <Badge
+                    label={STATUS_LABEL[row.status]}
+                    className="rounded-full! bg-primary-tint! px-3! py-1!"
+                  />
+                  <Body>{row.target_id}</Body>
+                  <Muted>
+                    {TARGET_LABEL[row.target_type]} · {REASON_LABEL[row.reason_code]} · 접수{' '}
+                    {new Date(row.created_at).toLocaleString('ko-KR')}
+                  </Muted>
+                  {row.resolution_summary || row.appeal_summary ? (
+                    <Body>{row.resolution_summary ?? row.appeal_summary}</Body>
+                  ) : null}
+                  {APPEALABLE.has(row.status) &&
+                    (selected === row.report_id ? (
+                      <Appeal
+                        initial={row.appeal_summary ?? ''}
+                        busy={appeal.isPending}
+                        submit={(reason) => appeal.mutate({ id: row.report_id, reason })}
+                        cancel={() => {
+                          setSelected(undefined);
+                          appeal.reset();
+                        }}
+                      />
+                    ) : (
+                      <Button
+                        label="이의제기"
+                        variant="secondary"
+                        disabled={appeal.isPending}
+                        onPress={() => {
+                          appeal.reset();
+                          setSelected(row.report_id);
+                        }}
+                      />
+                    ))}
+                </Card>
+              ))
+            }
+          </AccountRequests>
+        </View>
       </View>
       <LegalLinks />
     </Screen>
@@ -140,6 +148,10 @@ function Appeal({
         onChangeText={setReason}
         maxLength={2000}
       />
+      <View className="flex-row flex-wrap justify-between gap-2">
+        <Muted>개인정보는 적지 마세요.</Muted>
+        <Muted>{reason.length}자 / 2,000자</Muted>
+      </View>
       <Button
         label="이의제기 제출"
         loading={busy}
@@ -194,8 +206,7 @@ function NewReport({ userId }: { userId: string }) {
   }
   return (
     <View className="gap-4">
-      <Subheading>새 신고</Subheading>
-      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-4">
+      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
         <Select
           label="대상"
           value={target}

@@ -31,6 +31,8 @@ it.each([
   );
   await screen.findByText(status);
   expect(screen.getByText('Google')).toBeTruthy();
+  expect(screen.queryByText('앱 테마')).toBeNull();
+  expect(screen.getByText('지도 배경')).toBeTruthy();
   fireEvent.click(screen.getByText('비밀번호 변경'));
   fireEvent.click(screen.getByText('소셜 계정 연결'));
   fireEvent.click(screen.getByText('고급 설정'));
@@ -49,6 +51,8 @@ it('발급 전 만료 기간을 변경하고 토큰 목록을 확인할 수 있�
   await screen.findByText(/발급한 토큰이 없습니다/);
   fireEvent.click(screen.getByText('30일'));
   fireEvent.click(screen.getByText('90일'));
+  expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(1);
+  fireEvent.click(screen.getByText('선택 완료'));
   expect(screen.getByText('90일')).toBeTruthy();
   expect(screen.queryByText('30일')).toBeNull();
 });

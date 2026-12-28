@@ -1,4 +1,5 @@
 import { PeriodField } from '../../../components/PeriodField';
+import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { Select } from '../../../components/settings/Select';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
@@ -18,6 +19,7 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
 import {
+  Badge,
   Heading,
   Body,
   Button,
@@ -26,7 +28,6 @@ import {
   Field,
   Muted,
   Screen,
-  Subheading,
 } from '../../../components/ui';
 
 const requestKey = (userId: string) => ['dsr', userId] as const;
@@ -37,6 +38,7 @@ export default function DsrScreen() {
 }
 
 function Requests({ userId }: { userId: string }) {
+  const [tab, setTab] = useState<'new' | 'list'>('new');
   const client = useQueryClient();
   const query = useQuery({
     queryKey: requestKey(userId),
@@ -58,69 +60,85 @@ function Requests({ userId }: { userId: string }) {
   });
   return (
     <Screen hasHeader>
-      <Heading className="mb-5">개인정보 요청</Heading>
+      <Heading className="mb-4 text-pv-title">개인정보 요청</Heading>
       <View className="gap-5">
-        <NewRequest userId={userId} />
-        <RequestFeedback
-          error={withdraw.error}
-          notice={withdraw.isSuccess ? `${withdraw.variables} 요청을 철회했습니다.` : undefined}
+        <SegmentedChoice
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'new', label: '새 요청' },
+            { value: 'list', label: '요청 목록' },
+          ]}
         />
-        <AccountRequests<DsrRequestRecord>
-          title="요청 목록"
-          empty="접수한 요청이 없습니다."
-          query={query}
-        >
-          {(items) =>
-            items.map((row) => (
-              <Card key={row.request_id} className="gap-2">
-                <Body>{row.request_summary}</Body>
-                <Muted>{row.request_id}</Muted>
-                <Muted>
-                  {REQUEST_TYPE_LABEL[row.request_type]} · {STATUS_LABEL[row.status]} · 마감{' '}
-                  {new Date(row.due_at).toLocaleString('ko-KR')}
-                </Muted>
-                {row.response_overdue && <ErrorBanner message="처리 기한이 지났습니다." />}
-                {row.result_summary || row.rejection_reason ? (
-                  <Body>{row.result_summary ?? row.rejection_reason}</Body>
-                ) : null}
-                {OPEN_STATUSES.has(row.status) &&
-                  (confirmId === row.request_id ? (
-                    <>
-                      <Body>
-                        이 요청을 철회할까요? 철회하면 되돌릴 수 없습니다. 필요하면 새로 요청할 수
-                        있습니다.
-                      </Body>
+        <View style={{ display: tab === 'new' ? 'flex' : 'none' }}>
+          <NewRequest userId={userId} />
+        </View>
+        <View style={{ display: tab === 'list' ? 'flex' : 'none' }} className="gap-3">
+          <RequestFeedback
+            error={withdraw.error}
+            notice={withdraw.isSuccess ? `${withdraw.variables} 요청을 철회했습니다.` : undefined}
+          />
+          <AccountRequests<DsrRequestRecord>
+            title="요청 목록"
+            empty="접수한 요청이 없습니다."
+            query={query}
+          >
+            {(items) =>
+              items.map((row) => (
+                <Card key={row.request_id} className="gap-2 rounded-pv-group!">
+                  <Badge
+                    label={STATUS_LABEL[row.status]}
+                    className="rounded-full! bg-primary-tint! px-3! py-1!"
+                  />
+                  <Body>{row.request_summary}</Body>
+                  <Muted>{row.request_id}</Muted>
+                  <Muted>
+                    {REQUEST_TYPE_LABEL[row.request_type]} · 마감{' '}
+                    {new Date(row.due_at).toLocaleString('ko-KR')}
+                  </Muted>
+                  {row.response_overdue && <ErrorBanner message="처리 기한이 지났습니다." />}
+                  {row.result_summary || row.rejection_reason ? (
+                    <Body>{row.result_summary ?? row.rejection_reason}</Body>
+                  ) : null}
+                  {OPEN_STATUSES.has(row.status) &&
+                    (confirmId === row.request_id ? (
+                      <>
+                        <Body>
+                          이 요청을 철회할까요? 철회하면 되돌릴 수 없습니다. 필요하면 새로 요청할 수
+                          있습니다.
+                        </Body>
+                        <Button
+                          label="철회 확정"
+                          variant="danger"
+                          loading={withdraw.isPending}
+                          onPress={() => withdraw.mutate(row.request_id)}
+                        />
+                        <Button
+                          label="취소"
+                          variant="secondary"
+                          disabled={withdraw.isPending}
+                          onPress={() => {
+                            setConfirmId(undefined);
+                            withdraw.reset();
+                          }}
+                        />
+                      </>
+                    ) : (
                       <Button
-                        label="철회 확정"
-                        variant="danger"
-                        loading={withdraw.isPending}
-                        onPress={() => withdraw.mutate(row.request_id)}
-                      />
-                      <Button
-                        label="취소"
+                        label="철회"
                         variant="secondary"
                         disabled={withdraw.isPending}
                         onPress={() => {
-                          setConfirmId(undefined);
                           withdraw.reset();
+                          setConfirmId(row.request_id);
                         }}
                       />
-                    </>
-                  ) : (
-                    <Button
-                      label="철회"
-                      variant="secondary"
-                      disabled={withdraw.isPending}
-                      onPress={() => {
-                        withdraw.reset();
-                        setConfirmId(row.request_id);
-                      }}
-                    />
-                  ))}
-              </Card>
-            ))
-          }
-        </AccountRequests>
+                    ))}
+                </Card>
+              ))
+            }
+          </AccountRequests>
+        </View>
       </View>
       <LegalLinks />
     </Screen>
@@ -154,8 +172,7 @@ function NewRequest({ userId }: { userId: string }) {
   }
   return (
     <View className="gap-4">
-      <Subheading>새 요청</Subheading>
-      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-4">
+      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
         <Select label="유형" value={type} options={REQUEST_TYPE_OPTIONS} onChange={setType} />
         <Field
           label="요약"
@@ -189,7 +206,7 @@ function NewRequest({ userId }: { userId: string }) {
         />
       </View>
       <Button
-        label="접수"
+        label="요청 제출"
         loading={create.isPending}
         disabled={!form.summary.trim() || !!periodError}
         onPress={() => create.mutate()}

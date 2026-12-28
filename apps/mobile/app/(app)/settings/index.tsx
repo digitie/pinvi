@@ -1,7 +1,7 @@
 import { SettingsRow } from '../../../components/SettingsRow';
 import type { syncDevice } from '../../../lib/devicePush';
-import { AppearanceSetting } from '../../../components/AppearanceSetting';
-import { MapStyleSetting } from '../../../components/MapStyleMenu';
+import { OptionRows } from '../../../components/settings/OptionRows';
+import { useMapStyle, useScreenTheme } from '../../../lib/useMapStyle';
 import { useState } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { skipToken, useQuery } from '@tanstack/react-query';
@@ -19,7 +19,7 @@ import {
   LogOut,
   type LucideIcon,
 } from 'lucide-react-native';
-import { accountProviderLabels, safeExternalUrl } from '@pinvi/domain';
+import { accountProviderLabels, safeExternalUrl, mapStyleOptions } from '@pinvi/domain';
 import { useAuth } from '../../../lib/auth';
 import { api } from '../../../lib/api';
 import { usePalette } from '../../../lib/theme';
@@ -28,8 +28,7 @@ import { Body, ErrorBanner, Heading, Muted, Screen, Subheading } from '../../../
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { ink, dark } = usePalette();
-  const ripple = { color: dark ? '#ffffff24' : '#00000014', foreground: true };
+  const { ink } = usePalette();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const status = useDeviceSummary(user?.user_id);
@@ -87,14 +86,14 @@ export default function SettingsScreen() {
   }
   return (
     <Screen hasHeader>
-      <Heading className="mt-2">설정</Heading>
+      <Heading className="mt-2 text-pv-title">설정</Heading>
       <ProfileRow />
       {groups.map((group, index) => (
         <View key={group.label} className="gap-2 pt-4">
           <Text accessibilityRole="header" className="px-1 text-sm font-pinvi-semibold text-ink">
             {group.label}
           </Text>
-          <View className="gap-0.5 overflow-hidden rounded-pv-group">
+          <View className="gap-pv-seam overflow-hidden rounded-pv-group">
             {group.items.map(([href, title, icon, hint]) => (
               <SettingsRow
                 key={title}
@@ -105,25 +104,7 @@ export default function SettingsScreen() {
               />
             ))}
           </View>
-          {index === 0 && (
-            <>
-              <Text
-                accessibilityRole="header"
-                className="mt-2 px-1 text-sm font-pinvi-semibold text-ink"
-              >
-                화면
-              </Text>
-              <View className="gap-0.5 overflow-hidden rounded-pv-group">
-                <View className="bg-surface-soft px-3 pt-3 pb-1">
-                  <AppearanceSetting />
-                </View>
-                <MapStyleSetting />
-              </View>
-              <Muted>
-                지도를 자동으로 설정하면 화면 테마에 따라 밝은 지도와 어두운 지도가 전환됩니다.
-              </Muted>
-            </>
-          )}
+          {index === 0 && <DisplaySettings />}
         </View>
       ))}
       <View className="mt-5 flex-row flex-wrap items-center justify-between gap-2">
@@ -132,8 +113,8 @@ export default function SettingsScreen() {
           accessibilityState={{ disabled: busy, busy }}
           disabled={busy}
           onPress={signOut}
-          android_ripple={ripple}
-          className="min-h-[48px] overflow-hidden rounded-full bg-surface-strong flex-row items-center gap-2 px-5 active:opacity-60"
+
+          className="min-h-12 overflow-hidden rounded-full bg-surface-strong flex-row items-center gap-2 px-5 active:opacity-60"
         >
           <LogOut size={17} color={ink} />
           <Body>로그아웃</Body>
@@ -141,8 +122,8 @@ export default function SettingsScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/settings/withdrawal')}
-          android_ripple={ripple}
-          className="min-h-[48px] overflow-hidden rounded-full justify-center px-5 active:bg-surface-soft"
+
+          className="min-h-12 overflow-hidden rounded-full justify-center px-5 active:bg-surface-soft"
         >
           <Text className="text-sm font-pinvi-medium text-error-text">회원 탈퇴</Text>
         </Pressable>
@@ -155,8 +136,7 @@ export default function SettingsScreen() {
 function ProfileRow() {
   const { user } = useAuth();
   const router = useRouter();
-  const { ink, dark } = usePalette();
-  const ripple = { color: dark ? '#ffffff24' : '#00000014', foreground: true };
+  const { ink } = usePalette();
   const avatar = useQuery({
     queryKey: ['profile-photo', user?.user_id, user?.avatar_updated_at],
     queryFn: () => api.auth.getAvatarDownloadUrl(),
@@ -170,8 +150,8 @@ function ProfileRow() {
     <Pressable
       accessibilityRole="button"
       onPress={() => router.push('/profile')}
-      android_ripple={ripple}
-      className="mt-3 min-h-[80px] overflow-hidden rounded-pv-highlight bg-primary-tint flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
+
+      className="mt-3 min-h-20 overflow-hidden rounded-pv-highlight bg-primary-tint flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
     >
       {user?.has_avatar && uri ? (
         <Image source={{ uri }} className="h-12 w-12 rounded-full" />
@@ -219,4 +199,44 @@ function useTelegramSummary(owner?: string) {
       : connected
         ? connected + '개 연결됨'
         : '미연결';
+}
+
+const themes = [
+  { value: 'auto', label: '기기 설정 따름' },
+  { value: 'light', label: '밝게' },
+  { value: 'dark', label: '어둡게' },
+] as const;
+
+function DisplaySettings() {
+  const maps = mapStyleOptions.map((option) => ({
+    ...option,
+    label:
+      option.value === 'auto'
+        ? Platform.OS === 'web'
+          ? '기기 설정 따름'
+          : '앱 테마 따름'
+        : option.label,
+  }));
+  const { theme, setTheme } = useScreenTheme();
+  const { choice, setChoice } = useMapStyle();
+  return (
+    <>
+      {Platform.OS !== 'web' && (
+        <>
+          <Text
+            accessibilityRole="header"
+            className="mt-3 px-1 text-sm font-pinvi-semibold text-ink"
+          >
+            앱 테마
+          </Text>
+          <OptionRows label="앱 테마" value={theme} options={themes} onChange={setTheme} />
+        </>
+      )}
+      <Text accessibilityRole="header" className="mt-3 px-1 text-sm font-pinvi-semibold text-ink">
+        지도 배경
+      </Text>
+      <OptionRows label="지도 배경" value={choice} options={maps} onChange={setChoice} />
+      <Muted>지도를 직접 선택하면 테마를 바꿔도 지도 배경이 유지돼요.</Muted>
+    </>
+  );
 }

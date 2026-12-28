@@ -100,10 +100,11 @@ function Withdrawal({
     );
   return (
     <Screen hasHeader>
-      <Heading className="mb-5">회원 탈퇴 신청</Heading>
+      <Heading className="mb-4 text-pv-title">탈퇴를 신청할까요?</Heading>
       <View className="gap-4">
         <WithdrawalInfo />
         <View className="gap-4">
+          <Subheading>본인 확인</Subheading>
           <Field
             label="탈퇴 확인 문구"
             value={phrase}
@@ -140,17 +141,17 @@ function Withdrawal({
           ) : (
             <>
               <Button
-                label="내 정보로 돌아가기"
-                variant="secondary"
-                disabled={busy}
-                onPress={() => router.replace('/settings')}
-              />
-              <Button
                 label="탈퇴 신청 계속하기"
                 variant="danger"
                 disabled={!matches}
                 loading={busy}
                 onPress={() => void proceed()}
+              />
+              <Button
+                label="내 정보로 돌아가기"
+                variant="ghost"
+                disabled={busy}
+                onPress={() => router.replace('/settings')}
               />
             </>
           )}
@@ -163,7 +164,7 @@ function Withdrawal({
 
 function WithdrawalInfo() {
   return (
-    <View className="gap-3 rounded-xl bg-surface-soft p-4">
+    <View className="gap-3 rounded-pv-group bg-surface-soft p-4">
       <Subheading>탈퇴 전에 확인해 주세요</Subheading>
       <Body>
         • 신청 즉시 모든 기기에서 로그아웃되고 다시 로그인할 수 없습니다. Telegram 알림 연결도
