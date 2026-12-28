@@ -2,6 +2,7 @@
   "expo": {
     "name": "Pinvi",
     "slug": "pinvi",
+    "icon": "./assets/icon.png",
     "owner": "digitie",
     "scheme": "pinvi",
     "version": "0.1.0",

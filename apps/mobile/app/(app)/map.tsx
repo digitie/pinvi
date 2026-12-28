@@ -164,10 +164,7 @@ export default function MapScreen() {
           <Heading>지도</Heading>
           <Card className="gap-2">
             <Subheading>지도를 불러올 수 없습니다</Subheading>
-            <Muted>
-              VWorld 지도 키를 발급받지 못했습니다. API 서버 연결과 키
-              설정(`PINVI_VWORLD_API_KEY`)을 확인한 뒤 다시 시도하세요.
-            </Muted>
+            <Muted>네트워크 연결을 확인한 뒤 다시 시도하세요.</Muted>
             <Button label="다시 시도" variant="secondary" onPress={() => tokenQuery.refetch()} />
           </Card>
         </View>

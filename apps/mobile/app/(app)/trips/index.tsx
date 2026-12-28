@@ -36,16 +36,24 @@ function dateRange(start: string | null, end: string | null): string {
   return start ?? end ?? '';
 }
 
-function useTripPages(scope: TripScope, debounced: string) {
+type Tab = 'future' | 'past' | 'draft';
+const tabs: { value: Tab; label: string }[] = [
+  { value: 'future', label: '예정' },
+  { value: 'past', label: '과거' },
+  { value: 'draft', label: '초안' },
+];
+
+function useTripPages(scope: TripScope, debounced: string, tab: Tab) {
   const { user } = useAuth();
   return useInfiniteQuery({
-    queryKey: [...queryKeys.trips.list({ bucket: 'all' }), user?.user_id, scope, debounced],
+    queryKey: [...queryKeys.trips.list({ bucket: 'all' }), user?.user_id, scope, debounced, tab],
     staleTime: 0,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.trips.listPage({
         scope,
-        bucket: 'all',
+        bucket: tab === 'draft' ? 'all' : tab,
+        status: tab === 'draft' ? 'draft' : undefined,
         q: debounced || undefined,
         limit: 50,
         cursor: pageParam,
@@ -61,31 +69,37 @@ export default function TripsScreen() {
   const [scope, setScope] = useState<TripScope>(
     initial === 'owned' || initial === 'joined' ? initial : 'all',
   );
+  const [tab, setTab] = useState<Tab>('future');
   const [query, setQuery] = useState('');
-  const debounced = useDebounce(query, 300);
+  const debounced = useDebounce(query.trim().length >= 2 ? query.trim() : '', 300);
 
   return (
     <Screen>
       <View className="gap-4 py-2">
+        <View className="flex-row items-center justify-between">
+          <Subheading>여행</Subheading>
+          <ChipGroup value={tab} options={tabs} onChange={setTab} />
+        </View>
         <Button label="+ 새 여행" onPress={() => router.push('/trips/new')} />
         <ChipGroup value={scope} options={tripScopes} onChange={setScope} />
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="여행 검색"
+          placeholder="여행 검색 · 두 글자 이상"
+          maxLength={120}
           placeholderTextColor="#929292"
           autoCapitalize="none"
           className="min-h-11 rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
         />
 
-        <TripResults scope={scope} debounced={debounced} />
+        <TripResults tab={tab} scope={scope} debounced={debounced} />
       </View>
     </Screen>
   );
 }
 
-function TripResults({ scope, debounced }: { scope: TripScope; debounced: string }) {
-  const tripsQuery = useTripPages(scope, debounced);
+function TripResults({ scope, debounced, tab }: { tab: Tab; scope: TripScope; debounced: string }) {
+  const tripsQuery = useTripPages(scope, debounced, tab);
   if (tripsQuery.isPending) return <Loading />;
   if (tripsQuery.isError && !tripsQuery.isFetchNextPageError) {
     return (
