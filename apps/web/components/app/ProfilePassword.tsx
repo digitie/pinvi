@@ -173,6 +173,7 @@ export function ProfilePassword({ user, onReset }: ProfilePasswordProps) {
           <Button
             size="sm"
             variant="secondary"
+            className="max-w-full whitespace-normal! wrap-anywhere"
             loading={requesting}
             onClick={() => void requestReset()}
           >

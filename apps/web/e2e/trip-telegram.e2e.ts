@@ -68,6 +68,11 @@ test('trip 상세에서 Telegram 대상을 연결하고 해제한다', async ({ 
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: ALL }) });
   });
+  await page.route(`**/trips/${tripId}/telegram/preview`, async (route) => {
+    await route.fulfill({
+      json: { data: { message: '부산 2박 3일', content_digest: 'a'.repeat(64), day_indexes: [] } },
+    });
+  });
   // trip-link 목록/연결/해제 (stateful).
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/telegram-targets$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
@@ -111,6 +116,8 @@ test('trip 상세에서 Telegram 대상을 연결하고 해제한다', async ({ 
   // 초기: A 연결됨.
   await expect(page.getByTestId('trip-telegram-list')).toContainText('가족 단톡');
 
+  await expect(section.getByText('보낼 일정이 없습니다.')).toBeVisible();
+  await expect(section.getByTestId('telegram-send-itinerary')).toBeDisabled();
   // B 연결.
   await page.getByTestId('trip-telegram-select').selectOption(targetB);
   await page.getByTestId('trip-telegram-link').click();

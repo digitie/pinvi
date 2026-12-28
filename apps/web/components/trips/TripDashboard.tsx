@@ -433,7 +433,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
         </h1>
         <p
           data-testid="trip-totals"
-          className="whitespace-nowrap text-xs tracking-tight tabular-nums text-muted min-[380px]:text-sm"
+          className="max-w-full text-xs tracking-tight tabular-nums text-muted min-[380px]:text-sm"
         >
           {viewModel.cursor && <span className="sr-only">불러온 여행 기준 </span>}예정{' '}
           {upcomingCount} · 과거 {pastCount} · 초안{' '}

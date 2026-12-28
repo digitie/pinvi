@@ -1746,7 +1746,8 @@ test.describe('모바일 지도 오버레이', () => {
     );
     const mapBox = (await page.getByTestId('trip-detail-map').boundingBox())!;
     const formBox = (await form.boundingBox())!;
-    expect(Math.round(formBox.y - mapBox.y)).toBe(64);
+    // 프로필 버튼을 포함한 상단 바(8 + 56px)와 검색창 사이 여백은 8px이다.
+    expect(Math.round(formBox.y - mapBox.y)).toBe(72);
 
     const chipsRow = page.getByTestId('map-filter-chips');
     await expect(page.getByTestId('transport-layer-toggle-highway_incident')).toBeAttached();
