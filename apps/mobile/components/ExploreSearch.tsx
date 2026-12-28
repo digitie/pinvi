@@ -20,7 +20,7 @@ import {
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { ArrowLeft, ArrowUpRight, MapPin, X } from 'lucide-react-native';
+import { ArrowLeft, ArrowUpRight, History, MapPin, X } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { ScreenArea } from './ScreenArea';
 import { Body, Button, ErrorView, Loading, Muted, Subheading } from './ui';
@@ -138,15 +138,18 @@ export function ExploreSearch({
                         accessibilityRole="button"
                         accessibilityLabel={item + ' 다시 검색'}
                         onPress={() => submit(item)}
-                        className="min-h-12 flex-1 justify-center"
+                        className="min-h-[48px] flex-1 flex-row gap-3 items-center"
                       >
-                        <Body>{item}</Body>
+                        <History color={ink} size={20} />
+                        <View className="flex-1">
+                          <Body>{item}</Body>
+                        </View>
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={item + ' 삭제'}
                         onPress={() => history.remove(item)}
-                        className="size-12 items-center justify-center"
+                        className="size-[48px] items-center justify-center"
                       >
                         <X size={18} color={ink} />
                       </Pressable>

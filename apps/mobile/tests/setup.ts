@@ -44,6 +44,8 @@ vi.mock('lucide-react-native', async () => {
     'ExternalLink',
     'ChevronUp',
     'Clock',
+    'History',
+    'UserRound',
     'Bookmark',
     'NotebookPen',
     'RefreshCw',

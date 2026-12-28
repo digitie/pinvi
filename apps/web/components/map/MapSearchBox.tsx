@@ -19,7 +19,7 @@ import {
   routeSummaryLine,
 } from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
-import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
+import { History, Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface MapSearchBoxProps {
@@ -323,6 +323,7 @@ export function MapSearchBox({
                   void runSearch(term);
                 }}
               >
+                <History className="mr-3 inline size-4 text-muted" aria-hidden="true" />
                 {term}
               </button>
               <button

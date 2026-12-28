@@ -3,7 +3,7 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useRef, useState, type RefObject } from 'react';
-import { Loader2, UserPlus, Users, X } from 'lucide-react';
+import { Loader2, UserRound, UserPlus, Users, X } from 'lucide-react';
 import { authApi, tripApi, type InviteRole } from '@pinvi/api-client';
 import type { TripCompanionResponse, TripCompanionRole } from '@pinvi/schemas';
 import { Button } from '@/components/ui/Button';
@@ -313,6 +313,7 @@ function EmailInviteForm({
                   setEmail(address);
                 }}
               >
+                <UserRound className="mr-3 inline size-4 text-muted" aria-hidden="true" />
                 {address}
               </button>
               <button

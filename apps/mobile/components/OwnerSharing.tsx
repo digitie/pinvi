@@ -1,3 +1,5 @@
+import { UserRound, X } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { useRecentInviteEmails } from '@pinvi/hooks';
 import { useAuth } from '../lib/auth';
 import { PeriodField } from './PeriodField';
@@ -189,6 +191,7 @@ function EmailInvite({
   companions: TripView['companions'];
 }) {
   const client = useQueryClient();
+  const { ink } = usePalette();
   const recent = useRecentInviteEmails(useAuth().user?.user_id, inviteStorage);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TripCompanionRole>('viewer');
@@ -250,21 +253,22 @@ function EmailInvite({
               <Pressable
                 accessibilityRole="button"
                 disabled={send.isPending}
-                className="min-h-11 flex-1 justify-center"
+                className="min-h-[48px] flex-1 flex-row items-center gap-3"
                 onPress={() => {
                   send.reset();
                   setEmail(address);
                 }}
               >
-                <Text className="text-ink">{address}</Text>
+                <UserRound color={ink} size={20} />
+                <Text className="flex-1 text-ink">{address}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={address + ' 삭제'}
-                className="min-h-11 min-w-11 items-center justify-center"
+                className="min-h-[48px] min-w-[48px] items-center justify-center"
                 onPress={() => recent.remove(address)}
               >
-                <Muted>삭제</Muted>
+                <X size={18} color={ink} />
               </Pressable>
             </View>
           ))}
