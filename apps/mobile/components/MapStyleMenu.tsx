@@ -25,7 +25,7 @@ function StyleOptions({ onSelect }: { onSelect: () => void }) {
               onSelect();
             }}
             className={
-              'min-h-[48px] flex-row items-center gap-2 rounded-[16px] px-3 active:bg-surface-strong ' +
+              'min-h-[48px] flex-row items-center gap-2 rounded-pv-option px-3 active:bg-surface-strong ' +
               (selected ? mapTonal : '')
             }
           >

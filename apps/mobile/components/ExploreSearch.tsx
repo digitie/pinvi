@@ -100,7 +100,7 @@ function Result({
   const description = row.road_address ?? row.address ?? searchResultCategory(row);
   const disabled = !row.coord && !row.feature_id;
   return (
-    <View className="mb-1 rounded-2xl bg-surface-soft px-4 py-2">
+    <View className="mb-1 rounded-pv-control bg-surface-soft px-4 py-2">
       <Pressable
         accessibilityRole="button"
         disabled={disabled}
@@ -152,7 +152,7 @@ function SearchSuggestions({
               <Muted>전체 삭제</Muted>
             </Pressable>
           </View>
-          <View className="gap-0.5 overflow-hidden rounded-[24px]">
+          <View className="gap-0.5 overflow-hidden rounded-pv-group">
             {history.terms.map((item) => (
               <View key={item} className="flex-row items-center bg-surface-soft pl-3">
                 <Pressable

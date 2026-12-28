@@ -86,12 +86,12 @@ export default function NewTripScreen() {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ padding: 18, gap: 12 }}
           >
-            <Heading className="text-[28px]">어디로 떠나세요?</Heading>
+            <Heading className="text-pv-title">어디로 떠나세요?</Heading>
             <Text className="mb-1 text-sm leading-5 text-body">
               제목만 입력해도 여행을 만들 수 있어요.
             </Text>
             <Field maxLength={200} label="여행 제목 · 필수" value={title} onChangeText={setTitle} />
-            <View className="gap-[2px] overflow-hidden rounded-[24px] bg-surface-soft">
+            <View className="gap-pv-seam overflow-hidden rounded-pv-group bg-surface-soft">
               <Field
                 icon={MapPin}
                 maxLength={120}

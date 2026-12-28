@@ -62,7 +62,7 @@ export function AccountPhoto({ user }: { user: AuthUser }) {
     }
   }
   return (
-    <Card className="gap-3 rounded-[28px]! rounded-br-lg! bg-primary-tint!">
+    <Card className="gap-3 rounded-pv-panel! rounded-br-lg! bg-primary-tint!">
       <View className="flex-row items-center gap-3">
         {user.has_avatar && uri ? (
           <Image

@@ -740,7 +740,7 @@ function HoursDisclosure({
           if (!hoursOpen) onExpand();
           setHoursOpen(!hoursOpen);
         }}
-        className="min-h-[56px] flex-row items-center gap-3 rounded-[18px] bg-surface-soft px-3 py-2 active:bg-surface-strong"
+        className="min-h-[56px] flex-row items-center gap-3 rounded-pv-map-control bg-surface-soft px-3 py-2 active:bg-surface-strong"
       >
         <Clock size={20} color={ink} />
         <View className="flex-1">

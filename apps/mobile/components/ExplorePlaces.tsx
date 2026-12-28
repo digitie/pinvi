@@ -323,7 +323,7 @@ export function MapChipButton({
       className={
         'min-h-[48px] flex-row items-center justify-center gap-1.5 border px-3.5 shadow-sm active:opacity-75 ' +
         (selected
-          ? 'rounded-[16px] border-transparent ' + mapSelected
+          ? 'rounded-pv-option border-transparent ' + mapSelected
           : 'rounded-full border-hairline bg-canvas') +
         (disabled ? ' opacity-60' : '')
       }

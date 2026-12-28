@@ -57,7 +57,7 @@ function Summary({ data, now }: { data: AirportParkingResponse; now: number }) {
   const { available_spaces: free, total_spaces: capacity, observed_at: time } = totals;
   if (free == null && typical.comparison === 'insufficient') return null;
   return (
-    <View className="gap-3 rounded-[24px] bg-primary-tint p-4">
+    <View className="gap-3 rounded-pv-group bg-primary-tint p-4">
       {free != null && capacity != null ? (
         <View className="gap-1">
           <Muted>최근 30분 내 관측한 주차장 {totals.lot_count}곳</Muted>
@@ -115,7 +115,7 @@ export function AirportParking({ data }: { data: AirportParkingResponse }) {
   return (
     <View className="gap-3">
       {data.stale ? (
-        <Text className="rounded-2xl bg-warning-bg p-3 text-sm text-warning-text">
+        <Text className="rounded-pv-control bg-warning-bg p-3 text-sm text-warning-text">
           수집이 늦어지고 있어요. 관측 시각을 확인해 주세요.
         </Text>
       ) : null}
@@ -126,7 +126,7 @@ export function AirportParking({ data }: { data: AirportParkingResponse }) {
       {data.lots.length === 0 ? (
         <Muted>주차 정보가 없습니다.</Muted>
       ) : (
-        <View className="gap-0.5 overflow-hidden rounded-[22px]">
+        <View className="gap-0.5 overflow-hidden rounded-pv-lots">
           {withOccurrenceKeys(data.lots, (lot) =>
             [lot.terminal, lot.category, lot.parking_lot_name].join('|'),
           ).map(({ item, key }) => (

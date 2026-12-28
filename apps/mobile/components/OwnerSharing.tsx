@@ -226,7 +226,7 @@ function EmailInvite({
             <Subheading>최근 공유한 사람</Subheading>
             <Button variant="ghost" label="전체 삭제" onPress={recent.clear} />
           </View>
-          <View className="overflow-hidden rounded-[24px] gap-0.5">
+          <View className="overflow-hidden rounded-pv-group gap-0.5">
             {recent.emails.map((address) => (
               <View key={address} className="flex-row items-center gap-2 bg-surface-soft pl-3">
                 <Pressable

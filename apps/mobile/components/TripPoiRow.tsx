@@ -70,7 +70,7 @@ export function TripPoiRow({
       collapsable={false}
       onLayout={drag?.onRowLayout(poi.poi_id)}
       style={drag?.source?.poi_id === poi.poi_id ? { opacity: 0.4 } : undefined}
-      className={`flex-row ${ordinal === 1 ? 'rounded-t-3xl' : 'rounded-t-md'} ${visit?.count && ordinal === visit.count ? 'rounded-b-3xl' : 'rounded-b-md'} ${selected ? 'bg-primary-tint' : 'bg-surface-soft'}`}
+      className={`flex-row ${ordinal === 1 ? 'rounded-t-pv-card' : 'rounded-t-md'} ${visit?.count && ordinal === visit.count ? 'rounded-b-pv-card' : 'rounded-b-md'} ${selected ? 'bg-primary-tint' : 'bg-surface-soft'}`}
     >
       <Pressable
         accessibilityRole="button"

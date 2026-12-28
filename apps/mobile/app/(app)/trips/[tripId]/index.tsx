@@ -350,7 +350,7 @@ function TripTabBar({
               accessibilityRole="tab"
               accessibilityState={{ selected: active === label }}
               onPress={() => selectTab(label)}
-              className={`min-h-12 flex-1 items-center justify-center active:opacity-60 ${active === label ? 'rounded-2xl bg-primary-tint' : 'rounded-full bg-surface-soft'}`}
+              className={`min-h-12 flex-1 items-center justify-center active:opacity-60 ${active === label ? 'rounded-pv-control bg-primary-tint' : 'rounded-full bg-surface-soft'}`}
             >
               <Text className={active === label ? 'font-bold text-ink' : 'text-muted'}>
                 {label}
@@ -522,7 +522,7 @@ function Itinerary({
               className="gap-0.5 pb-2"
             >
               <View
-                className={`flex-row items-center ${selected ? 'rounded-2xl bg-primary-tint pl-3' : ''}`}
+                className={`flex-row items-center ${selected ? 'rounded-pv-control bg-primary-tint pl-3' : ''}`}
               >
                 <Pressable
                   accessibilityRole="button"
@@ -573,7 +573,7 @@ function Itinerary({
                 </View>
               )}
               {date && (
-                <View className="mb-2 overflow-hidden rounded-3xl bg-success-bg">
+                <View className="mb-2 overflow-hidden rounded-pv-card bg-success-bg">
                   <TripDayWeatherSummary tripId={tripId} day={day} canEdit={editable} />
                   <Link
                     className="min-h-12 px-4 py-4 font-semibold text-ink"
@@ -824,7 +824,7 @@ function DaySelector({
                 day ? [day.day_index + '일차', label].filter(Boolean).join(' · ') : '전체'
               }
               onPress={() => onSelect(day?.day_index ?? null)}
-              className={`min-h-16 min-w-12 items-center justify-center px-3 ${active ? 'rounded-2xl bg-cta' : 'rounded-full bg-surface-soft'}`}
+              className={`min-h-16 min-w-12 items-center justify-center px-3 ${active ? 'rounded-pv-control bg-cta' : 'rounded-full bg-surface-soft'}`}
             >
               {label && (
                 <Text className={active ? 'text-xs text-on-primary' : 'text-xs text-muted'}>

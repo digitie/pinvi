@@ -421,7 +421,7 @@ function EmptyTrips({ tab, scope, searching, hasMore }: TripFilters & { hasMore:
   if (tab === 'draft') return <EmptyState title="초안 여행이 없습니다" />;
   const past = tab === 'past';
   return (
-    <View className="gap-1 rounded-[28px] bg-surface-soft p-6">
+    <View className="gap-1 rounded-pv-panel bg-surface-soft p-6">
       {scope === 'joined' ? (
         <Text className="text-sm text-muted">
           {past

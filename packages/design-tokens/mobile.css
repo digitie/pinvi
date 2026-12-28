@@ -1,0 +1,23 @@
+/* Pinvi 모바일 전용 NativeWind 테마. 지도 위 표면은 타일 색이 비치지 않게 한다. */
+@theme {
+  --color-pv-trip-feature: #a91048;
+  --color-pv-trip-stats: #d5f3ed;
+  --color-pv-map-tonal: #ffdae2;
+  --color-pv-map-selected: #aa1046;
+  --color-pv-map-weather: #d5f4eb;
+
+  --text-pv-title: 28px;
+  --spacing-pv-seam: 2px;
+
+  /* 컨트롤과 카드는 글꼴 비례, 나머지는 고정 크기다. */
+  --radius-pv-control: 1rem;
+  --radius-pv-card: 1.5rem;
+  --radius-pv-label: 12px;
+  --radius-pv-option: 16px;
+  --radius-pv-map-control: 18px;
+  --radius-pv-lots: 22px;
+  --radius-pv-group: 24px;
+  --radius-pv-highlight: 26px;
+  --radius-pv-panel: 28px;
+  --radius-pv-hero: 36px;
+}

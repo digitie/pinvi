@@ -47,7 +47,7 @@ export function TripListCard({
         .filter(Boolean)
         .join(', ')}
       onPress={onPress}
-      className={`min-h-[48px] flex-row items-center gap-2 rounded-[26px] p-4 active:opacity-70 ${featured ? 'bg-primary-tint' : 'bg-surface-soft'}`}
+      className={`min-h-[48px] flex-row items-center gap-2 rounded-pv-highlight p-4 active:opacity-70 ${featured ? 'bg-primary-tint' : 'bg-surface-soft'}`}
     >
       <View className="flex-1 gap-2">
         <View className="flex-row items-center gap-2">

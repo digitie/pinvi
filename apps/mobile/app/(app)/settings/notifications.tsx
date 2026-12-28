@@ -153,8 +153,8 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
       <View
         className={
           connected
-            ? 'rounded-[26px] bg-success-bg px-4 py-3'
-            : 'rounded-[26px] bg-surface-soft px-4 py-3'
+            ? 'rounded-pv-highlight bg-success-bg px-4 py-3'
+            : 'rounded-pv-highlight bg-surface-soft px-4 py-3'
         }
       >
         <Toggle
@@ -173,7 +173,7 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
       {failed ? (
         <View className="gap-3">
           <Heading>기기 연결이 필요해요</Heading>
-          <View className="rounded-[22px] bg-surface-soft p-4 gap-1">
+          <View className="rounded-pv-lots bg-surface-soft p-4 gap-1">
             <Subheading>기기 등록</Subheading>
             <Body>연결 상태와 Google Play 서비스를 확인해 주세요.</Body>
             <Muted>연결 후 기존에 선택한 알림을 그대로 받을 수 있어요.</Muted>
@@ -187,7 +187,7 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
       {active && (
         <>
           <Subheading>이 휴대폰의 잠금 화면</Subheading>
-          <View className="rounded-[20px] bg-surface-soft px-4 py-1">
+          <View className="rounded-lg bg-surface-soft px-4 py-1">
             <Toggle
               checked={!!device.data?.preview}
               disabled={busy}
@@ -318,7 +318,7 @@ function Preferences({
   return (
     <View pointerEvents={save.isPending ? 'none' : 'auto'} className="gap-3">
       {subview ? (
-        <Text className="rounded-[24px] bg-success-bg p-4 text-sm font-pinvi-semibold text-success-text">
+        <Text className="rounded-pv-group bg-success-bg p-4 text-sm font-pinvi-semibold text-success-text">
           저장하면 모든 기기에 적용돼요.
         </Text>
       ) : null}
@@ -358,7 +358,7 @@ function Categories({ push, edit, pending }: PushEditor & { pending: boolean }) 
   return groups.map((group) => (
     <View key={group.title} className="gap-2">
       <Subheading>{group.title}</Subheading>
-      <View className="gap-0.5 overflow-hidden rounded-[24px]">
+      <View className="gap-0.5 overflow-hidden rounded-pv-group">
         {group.keys.map((key) => (
           <View key={key} className="bg-surface-soft rounded-md px-4 py-2">
             <Toggle
@@ -438,8 +438,8 @@ function Overview({
               accessibilityLabel={(channel === 'push' ? '앱 알림 ' : 'Telegram ') + label}
               className={
                 selected
-                  ? 'min-h-12 flex-1 items-center justify-center rounded-2xl bg-primary-tint'
-                  : 'min-h-12 flex-1 items-center justify-center rounded-2xl bg-surface-soft'
+                  ? 'min-h-12 flex-1 items-center justify-center rounded-pv-control bg-primary-tint'
+                  : 'min-h-12 flex-1 items-center justify-center rounded-pv-control bg-surface-soft'
               }
               onPress={() =>
                 setDraft({
@@ -467,7 +467,7 @@ function Overview({
       {departures('push')}
       <Muted>출발일이 있는 여행에 적용돼요.</Muted>
       <Subheading>모든 기기에 적용</Subheading>
-      <View className="gap-0.5 overflow-hidden rounded-[24px]">
+      <View className="gap-0.5 overflow-hidden rounded-pv-group">
         <SettingsRow
           title="알림 종류"
           icon={List}

@@ -143,7 +143,9 @@ function PlanCard({
   return (
     <View
       className={
-        featured ? 'mb-2 gap-3 rounded-[32px] bg-cta p-5' : 'gap-2 rounded-2xl bg-surface-soft p-4'
+        featured
+          ? 'mb-2 gap-3 rounded-xl bg-cta p-5'
+          : 'gap-2 rounded-pv-control bg-surface-soft p-4'
       }
     >
       <View className="flex-row items-center gap-2">

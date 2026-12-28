@@ -233,7 +233,7 @@ type PanelActions = { open: (panel: Panel) => void; close: () => void };
 function CoordinatePicker({ camera, open, close }: PanelActions & { camera: MapCamera | null }) {
   const center = camera && CoordSchema.safeParse({ lon: camera.center[0], lat: camera.center[1] });
   return (
-    <Card className="gap-3 rounded-[28px]">
+    <Card className="gap-3 rounded-pv-panel">
       <Muted>
         {center && !center.success
           ? '국내 서비스 범위에서 선택하세요.'
@@ -263,7 +263,7 @@ function PlaceChoices({ items, open, close }: PanelActions & { items: FeatureSum
     [open],
   );
   return (
-    <Card className="shrink gap-3 rounded-[28px]">
+    <Card className="shrink gap-3 rounded-pv-panel">
       <Subheading>같은 위치의 장소 {items.length}곳</Subheading>
       <FlatList
         contentContainerStyle={{ gap: 6 }}

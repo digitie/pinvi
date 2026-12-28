@@ -1,5 +1,10 @@
 @media (prefers-color-scheme: dark) {
   :root {
+    --color-pv-trip-feature: #ffb1c7;
+    --color-pv-trip-stats: #123e39;
+    --color-pv-map-tonal: #592338;
+    --color-pv-map-selected: #ffb1c5;
+    --color-pv-map-weather: #143e39;
     --color-canvas: #19191c;
     --color-surface-soft: #232327;
     --color-surface-strong: #34343a;

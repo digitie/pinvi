@@ -130,7 +130,7 @@ function OpeningHours({ info }: { info: FeatureSourceInfo }) {
             accessibilityRole="button"
             accessibilityLabel="영업 정보"
             accessibilityState={{ expanded: open }}
-            className="flex-row items-center gap-2 min-h-[48px] rounded-[18px] bg-surface-soft px-3 py-2 active:bg-surface-strong"
+            className="flex-row items-center gap-2 min-h-[48px] rounded-pv-map-control bg-surface-soft px-3 py-2 active:bg-surface-strong"
             onPress={() => setOpen(!open)}
           >
             <Clock size={17} color={ink} />

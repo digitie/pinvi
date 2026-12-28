@@ -24,7 +24,7 @@ export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?:
         className="absolute flex-row justify-end items-end gap-1"
       >
         {open ? (
-          <View className="mb-1 min-w-0 flex-1 rounded-[18px] bg-canvas px-3 py-2 shadow-sm">
+          <View className="mb-1 min-w-0 flex-1 rounded-pv-map-control bg-canvas px-3 py-2 shadow-sm">
             <Text className="text-xs text-ink">공간정보 오픈플랫폼 브이월드 | MapLibre</Text>
             {suggest && (
               <Pressable

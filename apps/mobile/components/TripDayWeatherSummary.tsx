@@ -211,7 +211,7 @@ export function TripDayWeatherSummary({ tripId, day, canEdit }: Props) {
   if (!model) return null;
   const { poi, date, summary, stale, refreshable, message } = model;
   return (
-    <View className="gap-1.5 rounded-3xl bg-success-bg px-4 pt-3 pb-2">
+    <View className="gap-1.5 rounded-pv-card bg-success-bg px-4 pt-3 pb-2">
       <Muted>날씨 · {poi.title?.trim() || '첫 장소'} 기준</Muted>
       {summary ? <WeatherValues summary={summary} stale={stale} /> : <Body>{message}</Body>}
       {canEdit && refreshable ? (

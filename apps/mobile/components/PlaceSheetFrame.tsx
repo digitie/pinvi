@@ -78,7 +78,7 @@ export function PlaceSheetFrame({
         />
         <Animated.View style={{ height }}>
           <View
-            className="flex-1 overflow-hidden rounded-t-[32px] bg-canvas px-4"
+            className="flex-1 overflow-hidden rounded-t-xl bg-canvas px-4"
             style={{ paddingBottom: insets.bottom + 12 }}
             accessibilityLabel={name + ' 장소 정보'}
             testID="place-sheet"

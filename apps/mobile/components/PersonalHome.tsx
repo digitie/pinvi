@@ -29,7 +29,7 @@ function TripLink({ trip, featured = false }: { trip: HomeTripCard; featured?: b
         <View className="flex-row items-center justify-between">
           <Subheading>{trip.phase === 'ongoing' ? '지금 여행 중' : '다음 여행'}</Subheading>
           {!!badge && (
-            <Text className="rounded-2xl bg-primary-tint px-4 py-2 font-bold text-ink">
+            <Text className="rounded-pv-control bg-primary-tint px-4 py-2 font-bold text-ink">
               {badge}
             </Text>
           )}
@@ -37,13 +37,13 @@ function TripLink({ trip, featured = false }: { trip: HomeTripCard; featured?: b
         <Pressable
           accessibilityRole="button"
           onPress={open}
-          className="gap-4 rounded-[36px] bg-[#a91048] p-5 active:opacity-80 dark:bg-[#ffb1c7]"
+          className="gap-4 rounded-pv-hero bg-pv-trip-feature p-5 active:opacity-80"
         >
           <View className="flex-row items-center gap-2">
             <Text
               numberOfLines={2}
               style={{ color: foreground }}
-              className="flex-1 font-pinvi-bold text-[28px] font-bold"
+              className="flex-1 font-pinvi-bold text-pv-title font-bold"
             >
               {trip.title}
             </Text>
@@ -116,7 +116,7 @@ export function HomeSummary({ home }: { home: UserHome }) {
       {next?.start_date ? (
         <TripLink featured trip={next} />
       ) : (
-        <View className="rounded-[32px] bg-primary-tint p-5">
+        <View className="rounded-xl bg-primary-tint p-5">
           <Text className="text-sm font-semibold leading-5 text-ink">
             {stats.trip_count ? '예정된 여행이 없습니다.' : '아직 여행이 없습니다.'}
           </Text>
@@ -144,14 +144,14 @@ export function HomeSummary({ home }: { home: UserHome }) {
             <ChevronRight size={16} color={palette.ink} />
           </Pressable>
         </View>
-        <View className="gap-[2px] overflow-hidden rounded-[24px]">
+        <View className="gap-pv-seam overflow-hidden rounded-pv-group">
           {home.upcoming_trips.map((trip) => (
             <TripLink key={trip.trip_id} trip={trip} />
           ))}
         </View>
       </View>
       <View className="gap-2">
-        <View className="flex-row flex-wrap gap-y-3 rounded-[24px] bg-[#d5f3ed] p-4 dark:bg-[#123e39]">
+        <View className="flex-row flex-wrap gap-y-3 rounded-pv-group bg-pv-trip-stats p-4">
           {rows.map(([label, value, unit], index) => (
             <View key={label} className="w-1/2 gap-1" style={{ paddingLeft: (index % 2) * 8 }}>
               <Text className="text-sm leading-5 text-muted">{label}</Text>
@@ -186,7 +186,7 @@ export function HomeSummary({ home }: { home: UserHome }) {
         <View className="gap-2">
           <Subheading>최근 다녀온 여행</Subheading>
           {home.recent_trips.length ? (
-            <View className="gap-[2px] overflow-hidden rounded-[24px]">
+            <View className="gap-pv-seam overflow-hidden rounded-pv-group">
               {home.recent_trips.map((trip) => (
                 <TripLink key={trip.trip_id} trip={trip} />
               ))}

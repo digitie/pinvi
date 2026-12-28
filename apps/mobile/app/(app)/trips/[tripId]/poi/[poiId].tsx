@@ -155,7 +155,7 @@ export default function PoiEditScreen() {
   return (
     <Screen hasHeader>
       <View className="gap-4 py-2">
-        <View className="gap-1 rounded-2xl bg-surface-soft p-4">
+        <View className="gap-1 rounded-pv-control bg-surface-soft p-4">
           <Muted>장소 이름</Muted>
           <Heading>{poi.title ?? '제목 없는 장소'}</Heading>
           <Muted>

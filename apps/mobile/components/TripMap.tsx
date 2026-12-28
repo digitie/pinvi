@@ -187,7 +187,7 @@ function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: ()
   return (
     <View
       testID="trip-map-preview"
-      className="mx-3 mt-2 flex-row items-center gap-3 rounded-[24px] bg-surface-soft py-2 pl-4 pr-2"
+      className="mx-3 mt-2 flex-row items-center gap-3 rounded-pv-group bg-surface-soft py-2 pl-4 pr-2"
     >
       <View className="flex-1" accessibilityLiveRegion="polite">
         <Text numberOfLines={2} className="text-base font-pinvi-bold text-ink">
@@ -591,7 +591,7 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
       {lines.map((line) => (
         <Text
           key={line.layer}
-          className="self-start rounded-[12px] bg-canvas px-3 py-1 text-xs font-pinvi-semibold text-ink"
+          className="self-start rounded-pv-label bg-canvas px-3 py-1 text-xs font-pinvi-semibold text-ink"
         >
           {line.compact ? line.text : line.label + ' · ' + line.text}
         </Text>

@@ -38,7 +38,7 @@ function Period({
   selected?: boolean;
 }) {
   return (
-    <View className={'flex-1 gap-1 rounded-2xl p-2 ' + (selected ? 'bg-success-bg' : '')}>
+    <View className={'flex-1 gap-1 rounded-pv-control p-2 ' + (selected ? 'bg-success-bg' : '')}>
       <Muted>
         {title}
         {selected ? ' · 방문 예정' : ''}
@@ -110,7 +110,7 @@ export default function WeatherBrief() {
             {brief.places.map((place, i) => {
               const visit = visitPeriods(place.times);
               return (
-                <View key={i + place.name} className="gap-3 rounded-3xl bg-surface-soft p-4">
+                <View key={i + place.name} className="gap-3 rounded-pv-card bg-surface-soft p-4">
                   <View className="flex-row flex-wrap items-center justify-between gap-1">
                     <Subheading>
                       {i + 1}. {place.name}

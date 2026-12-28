@@ -172,7 +172,7 @@ export function AirportParkingPattern({ pattern, now }: { pattern: Pattern; now:
         onPress={() => setOpen(!open)}
       />
       {open ? (
-        <View className="gap-3 rounded-[24px] bg-surface-soft p-3">
+        <View className="gap-3 rounded-pv-group bg-surface-soft p-3">
           <Weekdays
             rows={pattern.rows}
             selected={row.weekday}

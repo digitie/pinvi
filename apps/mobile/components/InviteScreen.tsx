@@ -293,14 +293,14 @@ function InviteSummary({ info, member }: { info: Preview; member: boolean }) {
     <>
       {info ? (
         <>
-          <View className="rounded-[28px] rounded-br-lg bg-cta gap-3 px-5 py-6">
+          <View className="rounded-pv-panel rounded-br-lg bg-cta gap-3 px-5 py-6">
             <Heading className="text-on-primary!">{info.title}</Heading>
             <Body className="text-on-primary!">
               {[info.start_date, info.end_date].filter(Boolean).join(' ~ ') || '날짜 미정'}
             </Body>
           </View>
           {(!member || info.status === 'owner' || !('mode' in info)) && (
-            <View className="rounded-2xl bg-surface-soft p-4 gap-2">
+            <View className="rounded-pv-control bg-surface-soft p-4 gap-2">
               {member ? <MembershipBadge info={info} /> : <InviteTerms info={info} />}
             </View>
           )}
@@ -309,7 +309,7 @@ function InviteSummary({ info, member }: { info: Preview; member: boolean }) {
         <Body>이메일로 받은 초대입니다. 초대받은 주소를 인증한 계정으로 참여해 주세요.</Body>
       )}
       {user ? (
-        <Body className="rounded-2xl bg-surface-soft p-4">현재 계정 · {user.email}</Body>
+        <Body className="rounded-pv-control bg-surface-soft p-4">현재 계정 · {user.email}</Body>
       ) : null}
       {status && notices[status] ? <Body>{notices[status]}</Body> : null}
     </>

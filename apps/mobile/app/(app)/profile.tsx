@@ -51,7 +51,7 @@ function Profile({ user }: { user: AuthUser }) {
         <Heading>프로필</Heading>
         <ErrorBanner message={error} />
 
-        <View className="gap-2 rounded-[24px] bg-surface-soft p-4">
+        <View className="gap-2 rounded-pv-group bg-surface-soft p-4">
           <Subheading>{user.nickname ?? '닉네임 미설정'}</Subheading>
           <Muted>로그인 계정</Muted>
           <Body>{user.email}</Body>

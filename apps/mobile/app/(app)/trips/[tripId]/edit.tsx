@@ -456,7 +456,7 @@ function TripDayList({
         days.map((day) => {
           const ids = idsForDay(day.day_index);
           return (
-            <View key={day.day_index} className="gap-0.5 rounded-3xl bg-surface-soft p-3">
+            <View key={day.day_index} className="gap-0.5 rounded-pv-card bg-surface-soft p-3">
               <View
                 collapsable={false}
                 ref={register('day:' + day.day_index)}
@@ -574,7 +574,7 @@ function TripBasicsCard({
   onSave: () => void;
 }) {
   return (
-    <View className="gap-3 rounded-3xl bg-surface-soft p-4">
+    <View className="gap-3 rounded-pv-card bg-surface-soft p-4">
       <Subheading>기본 정보</Subheading>
       <ErrorBanner message={formError} />
       <Field

@@ -3,6 +3,7 @@
 @import 'tailwindcss/utilities.css';
 @import 'nativewind/theme';
 @import '@pinvi/design-tokens/theme.css';
+@import '@pinvi/design-tokens/mobile.css';
 @import '@pinvi/design-tokens/mobile-dark.css';
 
 /* 공통 패키지의 className을 포함한다. utilities는 RN Web 기본값보다 우선한다. */

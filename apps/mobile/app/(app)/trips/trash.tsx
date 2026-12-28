@@ -28,7 +28,7 @@ export default function TripTrashScreen() {
   return (
     <Screen hasHeader contentClassName="px-4!">
       <View className="gap-3">
-        <Heading className="text-[28px]">삭제한 여행</Heading>
+        <Heading className="text-pv-title">삭제한 여행</Heading>
         <Text className="text-sm leading-5 text-muted">
           삭제한 여행은 30일 동안 초안으로 복원할 수 있습니다. 기한 이후 정리 작업에서 영구
           삭제됩니다. 복원하면 기존 공개 범위와 아직 유효한 공유 링크도 다시 적용됩니다.
@@ -147,8 +147,8 @@ function TrashItems({
             key={trip.trip_id}
             className={
               index === 0
-                ? 'gap-4 rounded-[28px] bg-surface-soft p-5'
-                : 'flex-row items-center gap-3 rounded-[20px] bg-surface-soft p-4'
+                ? 'gap-4 rounded-pv-panel bg-surface-soft p-5'
+                : 'flex-row items-center gap-3 rounded-lg bg-surface-soft p-4'
             }
           >
             <View className={index === 0 ? 'gap-1' : 'min-w-0 flex-1 gap-1'}>

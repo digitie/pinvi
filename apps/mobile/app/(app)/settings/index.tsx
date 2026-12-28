@@ -94,7 +94,7 @@ export default function SettingsScreen() {
           <Text accessibilityRole="header" className="px-1 text-sm font-pinvi-semibold text-ink">
             {group.label}
           </Text>
-          <View className="gap-0.5 overflow-hidden rounded-[24px]">
+          <View className="gap-0.5 overflow-hidden rounded-pv-group">
             {group.items.map(([href, title, icon, hint]) => (
               <SettingsRow
                 key={title}
@@ -113,7 +113,7 @@ export default function SettingsScreen() {
               >
                 화면
               </Text>
-              <View className="gap-0.5 overflow-hidden rounded-[24px]">
+              <View className="gap-0.5 overflow-hidden rounded-pv-group">
                 <View className="bg-surface-soft px-3 pt-3 pb-1">
                   <AppearanceSetting />
                 </View>
@@ -171,7 +171,7 @@ function ProfileRow() {
       accessibilityRole="button"
       onPress={() => router.push('/profile')}
       android_ripple={ripple}
-      className="mt-3 min-h-[80px] overflow-hidden rounded-[26px] bg-primary-tint flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
+      className="mt-3 min-h-[80px] overflow-hidden rounded-pv-highlight bg-primary-tint flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
     >
       {user?.has_avatar && uri ? (
         <Image source={{ uri }} className="h-12 w-12 rounded-full" />

@@ -36,7 +36,7 @@ export function PoiDetailFields({
           onChange={(departure) => change({ departure })}
         />
       </View>
-      <View className="gap-3 rounded-3xl bg-surface-soft p-4">
+      <View className="gap-3 rounded-pv-card bg-surface-soft p-4">
         <Field
           label="메모"
           value={form.note}
@@ -79,7 +79,7 @@ function MarkerFields({ form, change }: Fields) {
   const [icons] = useState(() => poiIconOptions(form.icon));
   const color = MARKER_PALETTE[form.color];
   return (
-    <View className="gap-3 rounded-3xl bg-surface-soft p-4">
+    <View className="gap-3 rounded-pv-card bg-surface-soft p-4">
       <View className="flex-row items-center gap-3">
         <View
           className="size-11 items-center justify-center rounded-full"
