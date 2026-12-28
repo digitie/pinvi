@@ -1,5 +1,5 @@
 import { useMinuteNow } from '@pinvi/hooks';
-import { usePalette } from '../lib/theme';
+
 import { fuelPinProps } from './mapPinLayout';
 import { TransportCard } from './TransportCard';
 import { PlaceChips, type ExploreState } from './ExplorePlaces';
@@ -7,11 +7,12 @@ import { AirportInsights } from './TransportInsights';
 import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, Alert, Linking, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer } from '@pinvi/schemas';
 import {
+  telHref,
   TRANSPORT_LAYER_META,
   paletteHex,
   parseTransportMarkerId,
@@ -254,7 +255,9 @@ export function TransportItemCard({
       {item.layer === 'rest_area' ? (
         <TransportMenus layer={item.layer} featureId={item.feature_id} />
       ) : null}
-      {item.layer === 'fuel_station' && subtitle ? <Body>{subtitle}</Body> : null}
+      {item.layer === 'fuel_station' ? (
+        <StationContact address={subtitle} phone={item.phone} />
+      ) : null}
     </TransportCard>
   );
 }
@@ -318,7 +321,7 @@ function ShelterChip({
 
 export function FuelFreshness({ state }: { state: MobileTransportState }) {
   const now = useMinuteNow();
-  const { dark } = usePalette();
+
   const result = state.results.find((r) => r.layer === 'fuel_station' && r.status === 'ok');
   if (!result?.freshness || !state.receivedAt || !now) return null;
   const age = transportFreshnessAgeSeconds(result.freshness, state.receivedAt, now);
@@ -330,8 +333,8 @@ export function FuelFreshness({ state }: { state: MobileTransportState }) {
         fontSize: 13,
         fontWeight: '600',
         marginLeft: 8,
-        color: dark ? 'white' : '#18181b',
-        textShadowColor: dark ? 'black' : 'white',
+        color: '#18181b',
+        textShadowColor: 'white',
         textShadowRadius: 3,
         textShadowOffset: { width: 0, height: 0 },
       }}
@@ -339,5 +342,27 @@ export function FuelFreshness({ state }: { state: MobileTransportState }) {
       {transportFreshnessLabel(age)}
       {result.freshness.stale ? ' · 오래된 정보' : ''}
     </Text>
+  );
+}
+
+function StationContact({ address, phone }: { address: string | null; phone?: string | null }) {
+  const href = phone ? telHref(phone) : null;
+  if (!address && !href) return null;
+  return (
+    <>
+      <Text className="font-pinvi-semibold text-ink">주유소 정보</Text>
+      {address ? <Body>{address}</Body> : null}
+      {href ? (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() =>
+            void Linking.openURL(href).catch(() => Alert.alert('전화 앱을 열 수 없습니다.'))
+          }
+          className="min-h-11 justify-center"
+        >
+          <Text className="text-body underline">{phone}</Text>
+        </Pressable>
+      ) : null}
+    </>
   );
 }

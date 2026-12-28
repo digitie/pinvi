@@ -1,3 +1,4 @@
+import { usePalette } from '../lib/theme';
 import { useReducedMotion } from 'react-native-reanimated';
 import { featureCategory } from '@pinvi/hooks/mobility';
 import { PlaceSheetFrame } from './PlaceSheetFrame';
@@ -697,6 +698,7 @@ function PlaceShortcuts({
   phone: string | null;
   openEditor?: () => void;
 }) {
+  const { ink } = usePalette();
   return (
     <View className="my-2 flex-row flex-wrap items-center gap-2">
       {hasMaps ? (
@@ -706,7 +708,7 @@ function PlaceShortcuts({
           onPress={onMaps}
           className="min-h-11 flex-row items-center gap-1.5 rounded-sm border border-hairline bg-surface-soft px-3"
         >
-          <Route size={16} />
+          <Route size={16} color={ink} />
           <Text className="text-sm font-semibold text-ink">길찾기</Text>
         </Pressable>
       ) : null}
@@ -726,7 +728,7 @@ function PlaceShortcuts({
           onPress={openEditor}
           className="min-h-11 flex-row items-center gap-1.5 rounded-sm border border-hairline px-3"
         >
-          <PencilLine size={16} />
+          <PencilLine size={16} color={ink} />
           <Text className="text-sm font-semibold text-ink">장소 편집</Text>
         </Pressable>
       ) : null}
