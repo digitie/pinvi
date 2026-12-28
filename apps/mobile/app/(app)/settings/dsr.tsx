@@ -1,0 +1,202 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DsrRequestRecord, DsrRequestType } from '@pinvi/schemas';
+import {
+  REQUEST_TYPE_OPTIONS,
+  REQUEST_TYPE_LABEL,
+  DSR_STATUS_LABEL as STATUS_LABEL,
+  OPEN_STATUSES,
+  DSR_SCOPES,
+  buildDsrRequestDetails,
+  dsrPeriodError,
+} from '@pinvi/domain';
+import { api } from '../../../lib/api';
+import { useAuth } from '../../../lib/auth';
+import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
+import {
+  Body,
+  Button,
+  Card,
+  ChipGroup,
+  ErrorBanner,
+  Field,
+  Muted,
+  Screen,
+  Subheading,
+} from '../../../components/ui';
+
+const requestKey = (userId: string) => ['dsr', userId] as const;
+
+export default function DsrScreen() {
+  const { user } = useAuth();
+  return user ? <Requests key={user.user_id} userId={user.user_id} /> : null;
+}
+
+function Requests({ userId }: { userId: string }) {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: requestKey(userId),
+    queryFn: () => api.user.listDsrRequests(100),
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  });
+  const [confirmId, setConfirmId] = useState<string>();
+  const withdraw = useMutation({
+    mutationFn: (id: string) =>
+      api.user.withdrawDsrRequest(id, { reason: '사용자 self-service 철회' }),
+    retry: false,
+    networkMode: 'always',
+    onSuccess: () => {
+      setConfirmId(undefined);
+      return client.invalidateQueries({ queryKey: requestKey(userId) });
+    },
+  });
+  return (
+    <Screen hasHeader>
+      <View className="gap-5">
+        <NewRequest userId={userId} />
+        <RequestFeedback
+          error={withdraw.error}
+          notice={withdraw.isSuccess ? `${withdraw.variables} 요청을 철회했습니다.` : undefined}
+        />
+        <AccountRequests<DsrRequestRecord>
+          title="요청 목록"
+          empty="접수한 요청이 없습니다."
+          query={query}
+        >
+          {(items) =>
+            items.map((row) => (
+              <Card key={row.request_id} className="gap-2">
+                <Body>{row.request_summary}</Body>
+                <Muted>{row.request_id}</Muted>
+                <Muted>
+                  {REQUEST_TYPE_LABEL[row.request_type]} · {STATUS_LABEL[row.status]} · 마감{' '}
+                  {new Date(row.due_at).toLocaleString('ko-KR')}
+                </Muted>
+                {row.response_overdue && <ErrorBanner message="처리 기한이 지났습니다." />}
+                {row.result_summary || row.rejection_reason ? (
+                  <Body>{row.result_summary ?? row.rejection_reason}</Body>
+                ) : null}
+                {OPEN_STATUSES.has(row.status) &&
+                  (confirmId === row.request_id ? (
+                    <>
+                      <Body>
+                        이 요청을 철회할까요? 철회하면 되돌릴 수 없습니다. 필요하면 새로 요청할 수
+                        있습니다.
+                      </Body>
+                      <Button
+                        label="철회 확정"
+                        variant="danger"
+                        loading={withdraw.isPending}
+                        onPress={() => withdraw.mutate(row.request_id)}
+                      />
+                      <Button
+                        label="취소"
+                        variant="secondary"
+                        disabled={withdraw.isPending}
+                        onPress={() => {
+                          setConfirmId(undefined);
+                          withdraw.reset();
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <Button
+                      label="철회"
+                      variant="secondary"
+                      disabled={withdraw.isPending}
+                      onPress={() => {
+                        withdraw.reset();
+                        setConfirmId(row.request_id);
+                      }}
+                    />
+                  ))}
+              </Card>
+            ))
+          }
+        </AccountRequests>
+      </View>
+    </Screen>
+  );
+}
+const blank = { summary: '', scope: 'profile', periodFrom: '', periodTo: '', note: '' };
+
+function NewRequest({ userId }: { userId: string }) {
+  const client = useQueryClient();
+  const [type, setType] = useState<DsrRequestType>('access');
+  const [form, setForm] = useState(blank);
+  const periodError = dsrPeriodError(form.periodFrom, form.periodTo);
+  const create = useMutation({
+    mutationFn: () =>
+      api.user.createDsrRequest({
+        request_type: type,
+        request_summary: form.summary.trim(),
+        request_details: buildDsrRequestDetails(form),
+      }),
+    retry: false,
+    networkMode: 'always',
+    onSuccess: () => {
+      setForm(blank);
+      return client.invalidateQueries({ queryKey: requestKey(userId) });
+    },
+  });
+  function edit(patch: Partial<typeof blank>) {
+    if (create.isPending) return;
+    create.reset();
+    setForm((prev) => ({ ...prev, ...patch }));
+  }
+  return (
+    <Card className="gap-3">
+      <Subheading>새 요청</Subheading>
+      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
+        <ChipGroup label="유형" value={type} options={REQUEST_TYPE_OPTIONS} onChange={setType} />
+        <Field
+          label="요약"
+          value={form.summary}
+          maxLength={500}
+          onChangeText={(summary) => edit({ summary })}
+        />
+        <ChipGroup
+          label="대상 범위"
+          value={form.scope}
+          options={DSR_SCOPES}
+          onChange={(scope) => edit({ scope })}
+        />
+        <Field
+          label="대상 기간 시작(선택)"
+          placeholder="YYYY-MM-DD"
+          maxLength={10}
+          value={form.periodFrom}
+          onChangeText={(periodFrom) => edit({ periodFrom })}
+        />
+        <Field
+          label="대상 기간 종료(선택)"
+          placeholder="YYYY-MM-DD"
+          maxLength={10}
+          value={form.periodTo}
+          onChangeText={(periodTo) => edit({ periodTo })}
+        />
+        <ErrorBanner message={periodError} />
+        <Field
+          label="추가 설명(선택)"
+          multiline
+          maxLength={1000}
+          value={form.note}
+          onChangeText={(note) => edit({ note })}
+        />
+      </View>
+      <Button
+        label="접수"
+        loading={create.isPending}
+        disabled={!form.summary.trim() || !!periodError}
+        onPress={() => create.mutate()}
+      />
+      <RequestFeedback
+        error={create.error}
+        notice={create.data && `${create.data.request_id} 요청을 접수했습니다.`}
+      />
+    </Card>
+  );
+}

@@ -485,7 +485,7 @@ function TripOverlays({
         className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
         style={{ pointerEvents: 'box-none' }}
       >
-        <ExploreSelection places={places} />
+        <ExploreSelection places={places} tripId={tripId} />
         {selectedTransport && transport ? (
           <TransportItemCard
             item={selectedTransport}

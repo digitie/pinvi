@@ -1,3 +1,4 @@
+import { ManualPoi } from '../../../../components/ManualPoi';
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
@@ -55,7 +56,7 @@ const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TripStatus[]).map((s) => ({
 
 /**
  * 여행 편집 — 메타 수정(`tripApi.update`, If-Match version) + POI 한 칸 이동(`poiApi.move`, 일자 경계를
- * 넘으면 이전·다음 일자로) + POI 삭제. POI 필드(메모/비용) 편집은 후속.
+ * 넘으면 이전·다음 일자로) + POI 삭제. 직접 추가와 상세 편집은 별도 폼에서 저장한다.
  */
 // 브라우저에서만 드래그 손잡이가 스크롤 제스처를 선점한다.
 const webDragStyle: ViewStyle & { touchAction: 'none' } = { touchAction: 'none' };
@@ -279,8 +280,7 @@ export default function TripEditScreen() {
   const onDeleteTrip = () => {
     confirmDestructive({
       title: '여행 삭제',
-      message:
-        '이 여행을 삭제할까요? 삭제한 여행은 웹의 여행 휴지통에서 초안으로 복원할 수 있습니다.',
+      message: '이 여행을 삭제할까요? 삭제한 여행은 여행 휴지통에서 초안으로 복원할 수 있습니다.',
       confirmLabel: '삭제',
       onConfirm: () => deleteTripMutation.mutate(),
     });
@@ -358,11 +358,12 @@ export default function TripEditScreen() {
         <View className="gap-1">
           <Subheading>일정 · 장소</Subheading>
           <Muted>
-            ↑/↓로 순서 변경(첫·마지막 장소는 이전·다음 일자로 넘어감), 장소를 눌러 메모/예산 편집,
-            삭제로 제거. 변경은 즉시 저장됩니다.
+            ↑/↓로 순서 변경(첫·마지막 장소는 이전·다음 일자로 넘어감), 장소를 눌러 시간·비용·마커
+            편집, 삭제로 제거. 변경은 즉시 저장됩니다.
           </Muted>
         </View>
 
+        {user && <ManualPoi key={user.user_id} tripId={tripId} userId={user.user_id} days={days} />}
         <TripDayList
           days={days}
           idsForDay={idsForDay}

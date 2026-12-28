@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { MapPin } from 'lucide-react-native';
 import { colors } from '@pinvi/design-tokens';
-import { formatTripDate, formatTripDateRange } from '@pinvi/domain';
+import { tripRegion, formatTripDate, formatTripDateRange } from '@pinvi/domain';
 import type { TripResponse, TripStatus } from '@pinvi/schemas';
 import { Badge, Body } from './ui';
 
@@ -29,7 +29,7 @@ export function TripListCard({
       : start || end
         ? formatTripDate(start ?? end)
         : '날짜 미정';
-  const region = trip.region_hint || trip.primary_region_code || '지역 미정';
+  const region = tripRegion(trip);
   const status = STATUS_LABELS[trip.status];
   return (
     <Pressable

@@ -1,3 +1,4 @@
+import { useExploreTools } from '../../components/ExploreTools';
 import { useMapSelection } from '../../components/useMapSelection';
 import { useShelters } from '../../lib/mobility';
 import { SearchResults, ShelterDetail } from '../../components/MobilitySearch';
@@ -86,6 +87,15 @@ export default function MapScreen() {
   });
   const selection = useMapSelection(transport, shelters, places);
   const { selectedTransport } = selection;
+  const interacted = useRef(false);
+  const tools = useExploreTools({
+    mapRef,
+    camera,
+    settled: transport.settled,
+    places,
+    selection,
+    interacted,
+  });
 
   // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다. 훅 콜백이 아니라 effect에서
   // 부르는 이유는 카메라 API 예외가 측위 실패로 오분류되지 않게 하기 위해서다.
@@ -120,6 +130,7 @@ export default function MapScreen() {
       beginAutoCenter({
         consentStatus: consent.status,
         autoCenterStartedRef,
+        interacted,
         unmountedRef,
         mapRef,
         setAutoCenter,
@@ -184,7 +195,12 @@ export default function MapScreen() {
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
             markers={[
-              ...markers,
+              ...tools.markers,
+              ...markers.map((marker) =>
+                tools.selectedId && marker.id === 'feature:' + tools.selectedId
+                  ? { ...marker, selected: true }
+                  : marker,
+              ),
               ...shelters.sites.map((site) => ({
                 id: 'shelters:' + site.provider_id,
                 coordinate: [site.longitude, site.latitude] as [number, number],
@@ -197,7 +213,7 @@ export default function MapScreen() {
             onCameraChanged={(next) =>
               setCamera({ center: next.center, zoom: next.zoom, bounds: next.bounds })
             }
-            onFeaturePress={(marker) => selection.press((marker as { id?: unknown }).id)}
+            onFeaturePress={(marker) => tools.press((marker as { id?: unknown }).id)}
             style={{ flex: 1 }}
           />
         ) : (
@@ -206,13 +222,18 @@ export default function MapScreen() {
           </View>
         )}
 
-        {tokenQuery.isSuccess && autoCenter.resolved ? (
-          <View className="absolute left-3 right-3 top-3">
+        {tools.overlay}
+        {tokenQuery.isSuccess && autoCenter.resolved && !tools.picking ? (
+          <View className="absolute left-3 right-3 top-3 gap-2">
+            {tools.controls}
             <TransportChips
               state={transport}
               shelters={shelters}
-              onReset={selection.reset}
-              onMobilitySearch={selection.openSearch}
+              onReset={tools.reset}
+              onMobilitySearch={() => {
+                tools.reset();
+                selection.openSearch();
+              }}
               places={{
                 ...places,
                 setSelected: (values) => {
@@ -225,14 +246,19 @@ export default function MapScreen() {
         ) : null}
 
         {/* 오버레이 컨트롤 */}
-        <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
-          <MapSelection
-            selection={selection}
-            shelters={shelters}
-            places={places}
-            transport={transport}
-          />
-          {selection.showLocation ? (
+        <View
+          className="absolute bottom-5 left-5 right-5 gap-2"
+          style={{ maxHeight: tools.card ? '65%' : '90%' }}
+        >
+          {tools.card ?? (
+            <MapSelection
+              selection={selection}
+              shelters={shelters}
+              places={places}
+              transport={transport}
+            />
+          )}
+          {selection.showLocation && !tools.card ? (
             <MapLocationControls
               error={error}
               outOfServiceArea={autoCenter.outOfServiceArea}
@@ -260,12 +286,14 @@ type AutoCenterState = {
 function beginAutoCenter({
   consentStatus,
   autoCenterStartedRef,
+  interacted,
   unmountedRef,
   mapRef,
   setAutoCenter,
 }: {
   consentStatus: ReturnType<typeof useLocationConsent>['status'];
   autoCenterStartedRef: RefObject<boolean>;
+  interacted: RefObject<boolean>;
   unmountedRef: RefObject<boolean>;
   mapRef: RefObject<VWorldMapHandle | null>;
   setAutoCenter: (state: AutoCenterState) => void;
@@ -282,7 +310,7 @@ function beginAutoCenter({
     const outcome = resolveMapCenter({ deviceCoord: coord });
     if (resolvedOnce) {
       // 이미 지도가 떠 있다 — 늦게 온 좌표는 카메라 이동으로 반영한다.
-      if (outcome.source === 'device') {
+      if (!interacted.current && outcome.source === 'device') {
         mapRef.current?.flyTo({ center: outcome.center, zoom: AUTO_CENTER_ZOOM });
       }
       return;

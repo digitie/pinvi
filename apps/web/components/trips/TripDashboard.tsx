@@ -1,4 +1,5 @@
 'use client';
+import { tripRegion, isPastTrip, visibleTrips } from '@pinvi/domain';
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
@@ -15,9 +16,9 @@ import { tripApi, type TripBucket } from '@pinvi/api-client';
 import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
-  tripDaysToMapPoints,
+  dashboardPoints,
   tripRangeDays,
-  type TripMapPoint,
+  type TripDashboardMapPoint,
 } from '@pinvi/domain';
 import type { TripCreate, TripResponse, TripStatus } from '@pinvi/schemas';
 import {
@@ -65,57 +66,8 @@ const BUCKETS: { value: TripListTab; label: string }[] = [
   { value: 'past', label: '과거' },
 ];
 
-const TRIP_TITLE_COLLATOR = new Intl.Collator('ko-KR', {
-  numeric: true,
-  sensitivity: 'base',
-});
-const UNDATED_TRIP_SORT_DATE = '9999-12-31';
-
-type TripDashboardMapPoint = TripMapPoint & {
-  tripId: string;
-  tripTitle: string;
-  tripRegion: string;
-  tripDateRange: string;
-  tripStatus: TripStatus;
-};
-
 function formatDateRange(trip: Pick<TripResponse, 'start_date' | 'end_date'>): string {
   return formatTripDateRange(trip.start_date, trip.end_date);
-}
-
-function tripRegion(trip: Pick<TripResponse, 'region_hint' | 'primary_region_code'>): string {
-  return trip.region_hint ?? trip.primary_region_code ?? '지역 미정';
-}
-
-function isPastTrip(trip: TripResponse): boolean {
-  if (!trip.end_date) {
-    return false;
-  }
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(`${trip.end_date}T00:00:00`) < today;
-}
-
-function tripSortDate(trip: Pick<TripResponse, 'start_date' | 'end_date'>): string {
-  return trip.start_date ?? trip.end_date ?? UNDATED_TRIP_SORT_DATE;
-}
-
-function compareTripsBySchedule(a: TripResponse, b: TripResponse): number {
-  const dateCompare = tripSortDate(a).localeCompare(tripSortDate(b));
-  if (dateCompare !== 0) {
-    return dateCompare;
-  }
-  const titleCompare = TRIP_TITLE_COLLATOR.compare(a.title, b.title);
-  if (titleCompare !== 0) {
-    return titleCompare;
-  }
-  return a.trip_id.localeCompare(b.trip_id);
-}
-
-function visibleTrips(trips: TripResponse[], bucket: TripListTab): TripResponse[] {
-  return trips
-    .filter((trip) => (bucket === 'past' ? isPastTrip(trip) : !isPastTrip(trip)))
-    .sort(bucket === 'past' ? (a, b) => compareTripsBySchedule(b, a) : compareTripsBySchedule);
 }
 
 function validateDateRange(startDate: string, endDate: string): string | null {
@@ -163,14 +115,7 @@ function useTripPages() {
       const results = await Promise.allSettled(
         items.map(async (trip) => {
           const view = await api.get(trip.trip_id);
-          const points: TripDashboardMapPoint[] = tripDaysToMapPoints(view.days).map((point) => ({
-            ...point,
-            tripId: trip.trip_id,
-            tripTitle: trip.title,
-            tripRegion: tripRegion(trip),
-            tripDateRange: formatDateRange(trip),
-            tripStatus: trip.status,
-          }));
+          const points = dashboardPoints(trip, view.days);
           return [trip.trip_id, points] as const;
         }),
       );

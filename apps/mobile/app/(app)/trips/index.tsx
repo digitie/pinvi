@@ -1,3 +1,4 @@
+import { TripOverview } from '../../../components/TripOverview';
 import { colors } from '@pinvi/design-tokens';
 import { TripListCard } from '../../../components/TripListCard';
 import { useState } from 'react';
@@ -7,7 +8,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { TripResponse } from '@pinvi/schemas';
 import { queryKeys } from '@pinvi/api-client';
 import { useDebounce } from '@pinvi/hooks';
-import { friendlyErrorText } from '@pinvi/domain';
+import { friendlyErrorText, compareTripsBySchedule, isPastTrip } from '@pinvi/domain';
 import { useAuth } from '../../../lib/auth';
 import { tripScopes, type TripScope } from '../../../lib/tripScope';
 import { api } from '../../../lib/api';
@@ -46,25 +47,11 @@ function useTripPages(scope: TripScope, debounced: string, userId: string | unde
   });
 }
 
-const titles = new Intl.Collator('ko-KR', { numeric: true, sensitivity: 'base' });
-function scheduleDate(trip: TripResponse) {
-  return trip.start_date ?? trip.end_date ?? '9999-12-31';
-}
-function compareSchedule(a: TripResponse, b: TripResponse) {
-  return (
-    scheduleDate(a).localeCompare(scheduleDate(b)) ||
-    titles.compare(a.title, b.title) ||
-    a.trip_id.localeCompare(b.trip_id)
-  );
-}
-
 function groupTrips(items: TripResponse[]) {
   const groups: Record<Tab, TripResponse[]> = { future: [], past: [], draft: [] };
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
   // 페이지 경계에서 같은 여행이 다시 오면 최신 응답만 집계한다.
   for (const trip of new Map(items.map((item) => [item.trip_id, item])).values()) {
-    const past = trip.end_date && new Date(`${trip.end_date}T00:00:00`) < today;
+    const past = isPastTrip(trip);
     groups[past ? 'past' : 'future'].push(trip);
     if (trip.status === 'draft') groups.draft.push(trip);
   }
@@ -203,6 +190,14 @@ function TripActions({
           <Text className="text-2xl text-body">↻</Text>
         )}
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="여행 휴지통"
+        onPress={() => router.push('/trips/trash')}
+        className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+      >
+        <Text className="text-sm font-semibold text-body">휴지통</Text>
+      </Pressable>
       <Button
         className="min-w-0 flex-1"
         label="+ 새 여행"
@@ -246,13 +241,14 @@ function TripResults({
     );
   }
   const sorted = [...items].sort(
-    tab === 'past' ? (a, b) => compareSchedule(b, a) : compareSchedule,
+    tab === 'past' ? (a, b) => compareTripsBySchedule(b, a) : compareTripsBySchedule,
   );
   return (
     <>
       {!sorted.length ? (
         <EmptyTrips tab={tab} scope={scope} searching={searching} hasMore={trips.hasNextPage} />
       ) : null}
+      {sorted.length > 0 && user && <TripOverview trips={sorted} userId={user.user_id} />}
       {sorted.map((trip) => (
         <TripListCard
           key={trip.trip_id}

@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Alert } from 'react-native';
+import { ApiError } from '@pinvi/api-client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import TelegramSettingsScreen from '../app/(app)/settings/telegram';
 
 const telegram = vi.hoisted(() => ({
   preferences: vi.fn(),
+  testTarget: vi.fn(),
+  sendItinerary: vi.fn(),
   patchPreferences: vi.fn(),
   listTargets: vi.fn(),
   listTripTargets: vi.fn(),
@@ -135,11 +138,12 @@ it('연결 해제 후 대화방 목록과 주간 요약 설정을 함께 갱신�
   }
 });
 async function openPreview() {
-  mount();
+  const view = mount();
   press('일정 미리보기');
   await screen.findByText('제주');
   expect(listPage).toHaveBeenCalledWith(expect.objectContaining({ scope: 'owned' }));
   press('제주');
+  return view;
 }
 it('전체와 일차 본문을 분리하고 선택이 바뀌면 진행 중인 조회를 취소한다', async () => {
   telegram.previewItinerary.mockResolvedValue({ message: '전체 본문', day_indexes: [1, 3] });
@@ -368,4 +372,168 @@ it('여행과 수신 대상, 미리보기, 발송 내역은 사용자별로 조�
   });
   expect(screen.queryByText('이전 계정 일정')).toBeNull();
   expect(screen.queryByText('수신 대상 1곳 · 가족')).toBeNull();
+});
+const nextId = vi.hoisted(() => vi.fn(() => 'test-id'));
+vi.mock('expo', () => ({ uuid: { v4: nextId } }));
+it('확인한 본문과 수신자에 한해서 전송한다', async () => {
+  telegram.previewItinerary.mockResolvedValue({
+    message: '본문',
+    day_indexes: [1],
+    content_digest: 'digest',
+  });
+  await openPreview();
+  fireEvent.click(await screen.findByText('일정 보내기'));
+  expect(telegram.sendItinerary).not.toHaveBeenCalled();
+  press('전송 확인');
+  await waitFor(() =>
+    expect(telegram.sendItinerary).toHaveBeenCalledWith(
+      'trip',
+      'test-id',
+      undefined,
+      ['a'],
+      'digest',
+    ),
+  );
+});
+
+const preview = { message: '기존 본문', day_indexes: [1], content_digest: 'old' };
+async function sendPreview() {
+  fireEvent.click(await screen.findByText('일정 보내기'));
+  press('전송 확인');
+}
+async function reopen() {
+  press('알림 설정');
+  press('일정 미리보기');
+  fireEvent.click(await screen.findByText('제주'));
+  await screen.findByText('기존 본문');
+}
+
+it('진행 중인 발송과 접수 결과를 일차·탭 전환 뒤에도 유지한다', async () => {
+  const result = delayed<void>();
+  telegram.previewItinerary.mockResolvedValue(preview);
+  telegram.sendItinerary.mockReturnValueOnce(result.promise);
+  await openPreview();
+  await sendPreview();
+  await screen.findByText('전송 요청 중…');
+  press('1일차');
+  await screen.findByText('일정 보내기');
+  press('여행 전체');
+  await screen.findByText('전송 요청 중…');
+  await reopen();
+  await screen.findByText('전송 요청 중…');
+  expect(screen.queryByText('일정 보내기')).toBeNull();
+  await act(async () => result.resolve());
+  await screen.findByText(/전송 요청을 접수했습니다/);
+  await reopen();
+  await screen.findByText(/전송 요청을 접수했습니다/);
+  expect(telegram.sendItinerary).toHaveBeenCalledTimes(1);
+});
+
+it('응답이 유실되면 탭 재진입 후에도 같은 발송 ID만 재시도한다', async () => {
+  nextId.mockReturnValueOnce('first-id').mockReturnValueOnce('unexpected');
+  telegram.previewItinerary.mockResolvedValue(preview);
+  telegram.sendItinerary.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({});
+  await openPreview();
+  await sendPreview();
+  await screen.findByText(/발송 결과를 먼저/);
+  await reopen();
+  await screen.findByText(/발송 결과를 먼저/);
+  await sendPreview();
+  await screen.findByText(/전송 요청을 접수했습니다/);
+  expect(nextId).toHaveBeenCalledTimes(1);
+  expect(telegram.sendItinerary.mock.calls).toEqual(
+    Array(2).fill(['trip', 'first-id', undefined, ['a'], 'old']),
+  );
+});
+
+it('본문 충돌 시 현재 일차만 다시 읽고 새 본문 확인과 새 ID를 요구한다', async () => {
+  nextId.mockReturnValueOnce('first-id').mockReturnValueOnce('new-id');
+  telegram.previewItinerary.mockResolvedValue(preview);
+  telegram.sendItinerary
+    .mockRejectedValueOnce(new ApiError('TELEGRAM_CONTENT_CHANGED', 'changed', 409))
+    .mockResolvedValueOnce({});
+  await openPreview();
+  fireEvent.click(await screen.findByText('1일차'));
+  await screen.findByText('일정 보내기');
+  telegram.previewItinerary.mockResolvedValue({
+    ...preview,
+    message: '변경된 본문',
+    content_digest: 'new',
+  });
+  await sendPreview();
+  await screen.findByText('변경된 본문');
+  await screen.findByText(/일정이 바뀌어/);
+  expect(telegram.previewItinerary).toHaveBeenLastCalledWith('trip', 1, expect.anything());
+  expect(screen.queryByText('전송 확인')).toBeNull();
+  expect(telegram.sendItinerary).toHaveBeenCalledTimes(1);
+  await sendPreview();
+  await screen.findByText(/전송 요청을 접수했습니다/);
+  expect(telegram.sendItinerary).toHaveBeenLastCalledWith('trip', 'new-id', 1, ['a'], 'new');
+});
+
+it('대화방 충돌 시 새 수신자 목록으로 교체하고 다시 확인해야 한다', async () => {
+  nextId.mockReturnValueOnce('first-id').mockReturnValueOnce('new-id');
+  telegram.previewItinerary.mockResolvedValue(preview);
+  telegram.sendItinerary
+    .mockRejectedValueOnce(new ApiError('TELEGRAM_TARGETS_CHANGED', 'changed', 409))
+    .mockResolvedValueOnce({});
+  await openPreview();
+  fireEvent.click(await screen.findByText('일정 보내기'));
+  telegram.listTripTargets.mockResolvedValue([{ ...target, id: 'd', telegram_label: '새 대화방' }]);
+  press('전송 확인');
+  await screen.findByText('수신 대상 1곳 · 새 대화방');
+  await screen.findByText(/받는 대화방이 바뀌어/);
+  expect(screen.queryByText('전송 확인')).toBeNull();
+  expect(telegram.sendItinerary).toHaveBeenCalledTimes(1);
+  await sendPreview();
+  await screen.findByText(/전송 요청을 접수했습니다/);
+  expect(telegram.sendItinerary).toHaveBeenLastCalledWith(
+    'trip',
+    'new-id',
+    undefined,
+    ['d'],
+    'old',
+  );
+});
+
+it('수신자가 바뀐 뒤 도착한 접수 응답은 원래 수신자에만 반영한다', async () => {
+  const result = delayed<void>();
+  telegram.previewItinerary.mockResolvedValue(preview);
+  telegram.sendItinerary.mockReturnValueOnce(result.promise);
+  const { client } = await openPreview();
+  await sendPreview();
+  await screen.findByText('전송 요청 중…');
+  const key = ['telegram', 'first', 'tripTargets', 'trip'];
+  act(() => {
+    client.setQueryData(key, [{ ...target, id: 'd', telegram_label: '다른 방' }]);
+  });
+  await screen.findByText('수신 대상 1곳 · 다른 방');
+  await act(async () => {
+    result.resolve();
+    await result.promise;
+  });
+  await screen.findByText('일정 보내기');
+  expect(screen.queryByText(/전송 요청을 접수했습니다/)).toBeNull();
+  act(() => {
+    client.setQueryData(key, [target]);
+  });
+  await screen.findByText(/전송 요청을 접수했습니다/);
+  expect(telegram.sendItinerary).toHaveBeenCalledOnce();
+});
+
+it('발송 중 로그아웃하면 늦은 응답이 계정 캐시를 다시 생성하지 않는다', async () => {
+  const result = delayed<void>();
+  telegram.previewItinerary.mockResolvedValue(preview);
+  telegram.sendItinerary.mockReturnValueOnce(result.promise);
+  const { client, refresh } = await openPreview();
+  await sendPreview();
+  await screen.findByText('전송 요청 중…');
+  session.userId = null;
+  client.clear();
+  refresh();
+  await act(async () => {
+    result.resolve();
+    await result.promise;
+  });
+  expect(client.getQueryCache().getAll()).toHaveLength(0);
 });

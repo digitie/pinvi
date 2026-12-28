@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "android": { "modules": ["pinvi.print.PinviPrintModule"] },
+  "apple": { "modules": ["PinviPrintModule"] }
+}

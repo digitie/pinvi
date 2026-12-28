@@ -136,3 +136,5 @@ it('제목과 세 개수는 한 행에, 검색·새로고침·새 여행은 다�
   fireEvent.click(screen.getByText('+ 새 여행'));
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
+
+vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => null }));

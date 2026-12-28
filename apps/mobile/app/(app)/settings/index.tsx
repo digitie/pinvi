@@ -10,6 +10,10 @@ const LINKS: { href: Href; title: string; description: string }[] = [
   { href: '/settings/telegram', title: 'Telegram 알림', description: '알림 받을 chat 연결' },
   { href: '/settings/consents', title: '동의 관리', description: '동의 현황·선택 항목 철회' },
   { href: '/settings/mcp-tokens', title: 'MCP 토큰', description: '토큰 발급·회수' },
+  { href: '/settings/dsr', title: '개인정보 요청', description: '열람·정정·삭제 요청' },
+  { href: '/settings/moderation', title: '신고 내역', description: '처리 상태 확인' },
+  { href: '/settings/legal', title: '약관과 정책', description: '이용약관·개인정보 처리방침' },
+  { href: '/settings/withdrawal', title: '회원 탈퇴', description: '탈퇴 신청과 취소' },
 ];
 
 /**

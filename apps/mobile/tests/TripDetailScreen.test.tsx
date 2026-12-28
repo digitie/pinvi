@@ -1001,3 +1001,7 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
     }
   });
 });
+vi.mock('expo-file-system', () => ({ File: { pickFileAsync: vi.fn() } }));
+vi.mock('../lib/config', () => ({
+  mobileConfig: { apiBaseUrl: 'https://example.org', buildProfile: 'preview' },
+}));

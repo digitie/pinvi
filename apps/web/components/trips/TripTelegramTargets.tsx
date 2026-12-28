@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TelegramNotificationHistory } from './TelegramNotificationHistory';
 import { TripTelegramDaily } from './TripTelegramDaily';
 import { TripTelegramItinerary } from './TripTelegramItinerary';
+import { telegramDeliveryScope } from '@pinvi/domain';
 import { canReceive, targetName, tripTargetLimit } from './tripTelegramTarget';
 import { TripTelegramRecipients } from './TripTelegramRecipients';
 
@@ -108,8 +109,7 @@ function TripTelegramPanel(props: TripTelegramTargetsProps) {
     setError(null);
     try {
       // 사용자가 본 목록으로 고정한다. 서버가 여행 잠금 안에서 실제 수신자와 대조한다.
-      const ids = [...new Set(recipients.map((target) => target.id))].sort();
-      const scope = `${day ?? 'all'}:${ids.join(',')}:${digest}`;
+      const { ids, scope } = telegramDeliveryScope(recipients, digest, day);
       if (request.current?.scope !== scope) request.current = { scope, id: crypto.randomUUID() };
       const result = await telegramApi(apiClient).sendItinerary(
         tripId,

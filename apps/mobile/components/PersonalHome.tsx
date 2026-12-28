@@ -53,12 +53,55 @@ export function HomeSummary({ home }: { home: UserHome }) {
           </View>
         ))}
       </View>
+      {home.upcoming_trips.some((t) => t.trip_id !== next?.trip_id) && (
+        <>
+          <Subheading>다가오는 여행</Subheading>
+          {home.upcoming_trips
+            .filter((t) => t.trip_id !== next?.trip_id)
+            .map((trip) => (
+              <TripLink key={trip.trip_id} trip={trip} />
+            ))}
+        </>
+      )}
       {home.recent_trips.length > 0 && (
         <>
           <Subheading>최근 다녀온 여행</Subheading>
-          {home.recent_trips.slice(0, 2).map((trip) => (
+          {home.recent_trips.map((trip) => (
             <TripLink key={trip.trip_id} trip={trip} />
           ))}
+        </>
+      )}
+      {home.recent_places.length > 0 && (
+        <>
+          <Subheading>최근 다녀온 장소</Subheading>
+          {home.recent_places.map((place) => (
+            <Pressable
+              key={place.poi_id}
+              accessibilityRole="button"
+              className="min-h-12 justify-center"
+              onPress={() => router.push(`/trips/${place.trip_id}`)}
+            >
+              <Body>{place.name}</Body>
+              <Muted>
+                {place.visited_on} · {place.trip_title}
+              </Muted>
+            </Pressable>
+          ))}
+        </>
+      )}
+      {home.regions.length > 0 && (
+        <>
+          <Subheading>다녀온 지역</Subheading>
+          <View className="flex-row flex-wrap gap-2">
+            {home.regions.map((region) => (
+              <Badge
+                key={region.code}
+                label={
+                  region.name + ' · ' + region.trip_count + '회 · ' + region.place_count + '곳'
+                }
+              />
+            ))}
+          </View>
         </>
       )}
     </View>

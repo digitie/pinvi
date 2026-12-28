@@ -1,5 +1,13 @@
 import { ChipButton } from './ChipStrip';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
@@ -198,7 +206,18 @@ export function PlaceChips({ state }: { state: ExploreState }) {
   );
 }
 
-export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: () => void }) {
+// 일반 장소를 열 때만 로그인 세션과 일정 편집 화면을 불러온다.
+const AddMapPlace = lazy(() => import('./AddMapPlace'));
+
+export function ExploreCard({
+  item,
+  onClose,
+  tripId,
+}: {
+  item: FeatureSummary;
+  onClose: () => void;
+  tripId?: string | null;
+}) {
   const info = useFeatureSourceInfo(item.feature_id);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const weather = useQuery({
@@ -216,6 +235,11 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
         <Button label="닫기" variant="secondary" onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={{ gap: 10 }}>
+        {tripId !== null && item.kind === 'place' && (
+          <Suspense fallback={null}>
+            <AddMapPlace item={item} tripId={tripId} />
+          </Suspense>
+        )}
         {!info.place?.facility_type && item.category_label ? (
           <Muted>{item.category_label}</Muted>
         ) : null}
@@ -251,11 +275,18 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
   );
 }
 
-export function ExploreSelection({ places }: { places: ExploreState }) {
+export function ExploreSelection({
+  places,
+  tripId,
+}: {
+  places: ExploreState;
+  tripId?: string | null;
+}) {
   return places.feature ? (
     <ExploreCard
       key={places.feature.feature_id}
       item={places.feature}
+      tripId={tripId}
       onClose={places.closeFeature}
     />
   ) : null;

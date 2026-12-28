@@ -12,6 +12,7 @@ import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { noticePlanApi } from '@pinvi/api-client';
+import { noticePlanFilters as CATEGORY_FILTERS, filterNoticePlans } from '@pinvi/domain';
 import type { NoticePlan } from '@pinvi/schemas';
 import { ChevronDown, CopyPlus, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,13 +27,6 @@ const displayFormatter1 = new Intl.DateTimeFormat('ko-KR', {
 /* Hallmark · genre: modern-minimal · macrostructure: Workbench(app) · design-system: DESIGN.md
  * state: 로딩=카드 skeleton · 빈 상태=분류별 문구 + 회복 행동 · filter: role=group + aria-pressed + 44px(/trips와 동일 계약)
  */
-
-const CATEGORY_FILTERS = [
-  { value: 'all', label: '전체' },
-  { value: 'recommended', label: '추천' },
-  { value: 'seasonal', label: '시즌' },
-  { value: 'festival', label: '축제' },
-] as const;
 
 type CategoryFilter = (typeof CATEGORY_FILTERS)[number]['value'];
 
@@ -78,7 +72,8 @@ function useNoticePlanShelfModel() {
   }
 
   const activeCategory = category === 'all' ? undefined : category;
-  const visiblePlans = plans;
+  const [search, setSearch] = useState('');
+  const visiblePlans = filterNoticePlans(plans, search);
 
   const requestSequence = useRef(0);
   const loadPlans = useCallback(async () => {
@@ -126,6 +121,8 @@ function useNoticePlanShelfModel() {
     setLoading,
     setMessage,
     toggleHighlights,
+    search,
+    setSearch,
     visiblePlans,
   };
 }
@@ -149,6 +146,8 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
     setError,
     setLoading,
     setMessage,
+    search,
+    setSearch,
     visiblePlans,
   } = viewModel;
   return (
@@ -192,6 +191,14 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
         </p>
       )}
 
+      <input
+        type="search"
+        aria-label="추천 여행 검색"
+        placeholder="여행명, 목적지, 소개 또는 출처 검색"
+        className="min-h-11 w-full rounded-sm border border-hairline bg-canvas px-3 text-ink"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
       {/* 패널을 바꾸는 탭이 아니라 같은 목록을 거르는 토글 — role=group + aria-pressed, 터치 타깃 44px(TripDashboard와 동일 계약). */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="추천 여행 필터">
         {CATEGORY_FILTERS.map((item) => (
@@ -231,6 +238,17 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
               <div className="mt-5 h-11 w-full rounded-sm bg-surface-soft" />
             </div>
           ))}
+        </div>
+      ) : !visiblePlans.length && search.trim() ? (
+        <div>
+          <p>검색 결과가 없습니다.</p>
+          <button
+            type="button"
+            className={buttonClassName({ variant: 'secondary' })}
+            onClick={() => setSearch('')}
+          >
+            검색 초기화
+          </button>
         </div>
       ) : visiblePlans.length === 0 ? (
         <NoticePlanShelfView0Part0 viewModel={viewModel} />

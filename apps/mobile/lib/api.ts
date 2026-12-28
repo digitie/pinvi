@@ -22,6 +22,10 @@ import { clearTokens, getAccessToken, getRefreshToken, setTokens } from './token
  * endpoint 함수/응답 파싱은 @pinvi/api-client 공용.
  */
 
+// RN의 쿠키 저장소와 웹 세션을 분리한다. 비밀번호 변경 응답의 Set-Cookie도 받지 않는다.
+const fetchWithoutCookies: typeof fetch = (input, init) =>
+  fetch(input, { ...init, credentials: 'omit' });
+
 let onUnauthorized: (() => void) | null = null;
 
 /** AuthProvider가 401(refresh 실패) 시 로그아웃/리다이렉트 핸들러를 등록한다. */
@@ -41,9 +45,15 @@ function writeSession(write: () => Promise<void>) {
   return pending;
 }
 
+// 응답 헤더 이후 본문 해석이나 저장소 접근 중에도 계정이 바뀔 수 있다.
+export function getSessionRevision() {
+  return sessionRevision;
+}
+
 function advanceSession() {
   sessionRevision += 1;
   refreshInFlight = null;
+  return sessionRevision;
 }
 
 function requireSameSession(revision: number) {
@@ -67,7 +77,7 @@ export async function refreshSession(): Promise<boolean> {
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
       // 래핑 fetcher를 거치지 않도록 전역 fetch를 직접 쓴다(401 재귀 방지).
-      const res = await fetch(`${mobileConfig.apiBaseUrl}/mobile/auth/refresh`, {
+      const res = await fetchWithoutCookies(`${mobileConfig.apiBaseUrl}/mobile/auth/refresh`, {
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
@@ -104,7 +114,7 @@ export async function refreshSession(): Promise<boolean> {
 // 401을 만나면 refresh 후 1회 재시도하는 fetch 래퍼.
 const refreshingFetcher: typeof fetch = async (input, init) => {
   const revision = sessionRevision;
-  const res = await fetch(input, init);
+  const res = await fetchWithoutCookies(input, init);
   requireSameSession(revision);
   if (res.status !== 401) {
     return res;
@@ -112,7 +122,7 @@ const refreshingFetcher: typeof fetch = async (input, init) => {
   const refreshed = await refreshSession();
   requireSameSession(revision);
   if (!refreshed) {
-    return res; // 원래 401 그대로 — ApiClient가 onUnauthorized 호출
+    return res; // 원래 401 그대로 — 모바일 클라이언트가 세션을 확인한 뒤 처리
   }
   const token = await getAccessToken();
   requireSameSession(revision);
@@ -123,7 +133,7 @@ const refreshingFetcher: typeof fetch = async (input, init) => {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   };
-  const retry = await fetch(input, retryInit);
+  const retry = await fetchWithoutCookies(input, retryInit);
   requireSameSession(revision);
   return retry;
 };
@@ -142,8 +152,14 @@ export const apiClient = new ApiClient({
   timeoutMs: 60_000,
   baseUrl: mobileConfig.apiBaseUrl,
   getAuthToken: readSessionAccessToken,
-  fetcher: refreshingFetcher,
-  onUnauthorized: () => onUnauthorized?.(),
+  cookieSessionRefresh: false,
+  fetcher: async (input, init) => {
+    const revision = sessionRevision;
+    const response = await refreshingFetcher(input, init);
+    requireSameSession(revision);
+    if (response.status === 401) onUnauthorized?.();
+    return response;
+  },
 });
 
 // 공유 링크는 로그인 중에도 공유 토큰만 사용한다. 공유 요청의 401은 계정 세션과 무관하다.
@@ -151,7 +167,7 @@ export const sharedApiClient = new ApiClient({
   baseUrl: mobileConfig.apiBaseUrl,
   timeoutMs: 60_000,
   cookieSessionRefresh: false,
-  fetcher: (input, init) => fetch(input, { ...init, credentials: 'omit' }),
+  fetcher: fetchWithoutCookies,
 });
 
 /** baseUrl/토큰 어댑터가 묶인 도메인 API — 화면은 이걸 그대로 호출한다. */
@@ -169,14 +185,17 @@ export const api = {
 };
 
 /** 로그인/verify 성공 응답의 토큰을 SecureStore에 저장한다. */
-export async function persistSession(result: MobileAuthResult): Promise<void> {
-  advanceSession();
+export async function persistSession(result: MobileAuthResult): Promise<number> {
+  const revision = advanceSession();
   await writeSession(() => setTokens(result.access_token, result.refresh_token));
+  return revision;
 }
 
 /** 로그아웃 — 서버 세션 폐기 시도 후 로컬 토큰 제거(실패해도 로컬은 비운다). */
-export async function endSession(): Promise<void> {
+export async function endSession(): Promise<number | null> {
+  const revision = sessionRevision;
   const refresh = await getRefreshToken().catch(() => null);
+  if (revision !== sessionRevision) return null;
   if (refresh) {
     try {
       await api.mobileAuth.logout(refresh);
@@ -184,8 +203,10 @@ export async function endSession(): Promise<void> {
       // 네트워크 실패여도 로컬 토큰은 제거한다.
     }
   }
-  advanceSession();
+  if (revision !== sessionRevision) return null;
+  const cleared = advanceSession();
   await writeSession(clearTokens);
+  return cleared;
 }
 
 // RN Web Image does not forward native source headers. Read protected images through

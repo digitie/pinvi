@@ -1,3 +1,5 @@
+import { kstDate } from '@pinvi/domain';
+export { kstDate, kstClock } from '@pinvi/domain';
 import type {
   AirportFlight,
   AirportParkingLot,
@@ -23,19 +25,6 @@ export const FLIGHT_PAGE_SIZE = 10;
 /** 이 시간보다 더 지난 편은 "지난 편"으로 접는다(지연 편이 바로 사라지지 않게 변경 시각 기준). */
 export const FLIGHT_PAST_GRACE_MS = 30 * 60 * 1000;
 
-const KST_CLOCK = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-/** ISO 시각 → 한국 시각 `HH:MM`. */
-export function kstClock(iso: string): string {
-  const time = Date.parse(iso);
-  return Number.isNaN(time) ? '' : KST_CLOCK.format(time);
-}
-
 /** 변경 시각이 있으면 그것, 없으면 예정 시각(ms). */
 export function flightEffectiveMs(flight: AirportFlight): number {
   return Date.parse(flight.estimated_at ?? flight.scheduled_at);
@@ -46,18 +35,6 @@ export function flightChanged(flight: AirportFlight): boolean {
   if (!flight.estimated_at) return false;
   const diff = Date.parse(flight.estimated_at) - Date.parse(flight.scheduled_at);
   return Number.isFinite(diff) && Math.abs(diff) >= 60_000;
-}
-
-const KST_DATE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/** ms → 한국 날짜 `YYYY-MM-DD`. */
-export function kstDate(ms: number): string {
-  return KST_DATE.format(ms);
 }
 
 /** ISO 시각의 한국 날짜가 `localDate`(YYYY-MM-DD)에서 며칠 뒤인가(+1 = 다음 날, -1 = 전날). */

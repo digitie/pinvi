@@ -1,3 +1,4 @@
+import { bboxPrecisionForZoom, toBboxParam } from '@pinvi/domain';
 export type MapCamera = {
   center: [number, number];
   zoom: number;
@@ -8,7 +9,12 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function cameraBbox(camera: MapCamera): string | null {
+// 기존 교통·장소 조회 키는 유지한다. 검색과 날씨는 웹과 같은 정밀도로 경계를 바깥으로 넓힌다.
+export function exploreBbox(camera: MapCamera): string | null {
+  return cameraBbox(camera, bboxPrecisionForZoom(camera.zoom));
+}
+
+export function cameraBbox(camera: MapCamera, precision?: number): string | null {
   let west: number;
   let south: number;
   let east: number;
@@ -28,5 +34,6 @@ export function cameraBbox(camera: MapCamera): string | null {
   const n = clamp(Math.max(south, north), 33, 43);
   // 화면 전체가 국내 범위 밖이면 clamp 결과가 면적 0이다 — 요청하지 않는다.
   if (w >= e || s >= n) return null;
+  if (precision !== undefined) return toBboxParam(w, s, e, n, precision);
   return [w, s, e, n].map((v) => v.toFixed(3)).join(',');
 }

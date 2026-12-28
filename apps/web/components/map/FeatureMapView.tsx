@@ -78,6 +78,7 @@ import {
   type ExploreFilterQuery,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
+import { MIN_WEATHER_MARKER_ZOOM } from '@pinvi/domain';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
@@ -127,13 +128,6 @@ let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null 
 const DEBOUNCE_MS = 250;
 const VIEWPORT_CACHE_MAX = 32;
 const VIEWPORT_CACHE_TTL_MS = 60_000;
-/**
- * 도시/지역 스케일부터 weather marker를 표시한다(T-368). 전국 스케일(zoom<8)에서는
- * `kor-travel-weather`의 반경 상한(500km)을 bbox 한 번으로 못 덮어 서버가 항상 빈
- * 목록을 돌려준다 — 클라이언트에서도 같은 문턱으로 미리 걸러 무의미한 호출을 줄인다.
- */
-const MIN_WEATHER_MARKER_ZOOM = 8;
-
 type MapPoint = ExploreMapPoint;
 
 /** T-368 — feature가 아니라 `kor-travel-weather`의 location을 직접 노출한다. */

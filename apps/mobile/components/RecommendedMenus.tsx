@@ -1,3 +1,4 @@
+import { FuelInsights } from './FuelInsights';
 import {
   formatFuelPrice,
   fuelBrand,
@@ -33,9 +34,19 @@ export function TransportMenus({
     retry: false,
   });
   if (data?.item.layer !== layer || data.item.feature_id !== featureId) return null;
+  const station =
+    data.item.layer === 'fuel_station' && data.fuel_insights_available ? data.item : null;
+  const stationId = station?.natural_key?.trim();
   return (
     <>
       {showFuel ? <FuelInfo item={data.item} nowMs={now} /> : null}
+      {station && stationId ? (
+        <FuelInsights
+          key={stationId}
+          stationId={stationId}
+          products={fuelStationPriceRows(station.prices, now).map((row) => row.key)}
+        />
+      ) : null}
       <RecommendedMenus food={data.food} paired={layer === 'fuel_station'} />
     </>
   );

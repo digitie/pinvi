@@ -452,3 +452,5 @@ it('더보기는 각 목록에서 받은 다음 커서를 사용하고 다른 �
     );
   }
 });
+
+vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => null }));

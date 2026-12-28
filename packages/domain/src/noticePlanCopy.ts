@@ -5,7 +5,7 @@
  * `poi_ids: []` 는 plan 의 전체 POI 복사를 의미한다.
  */
 
-import type { NoticePlanCopyRequest } from '@pinvi/schemas';
+import type { NoticePlan, NoticePlanCopyRequest } from '@pinvi/schemas';
 
 export type CopyMode = 'new' | 'existing';
 
@@ -34,3 +34,15 @@ export function canCopy(form: CopyForm): boolean {
   if (form.mode === 'existing') return form.targetTripId != null;
   return form.title.trim().length > 0;
 }
+
+export function initialNoticeCopy(plan: NoticePlan): CopyForm {
+  return {
+    mode: 'new',
+    title: plan.title,
+    startDate: plan.starts_on ?? '',
+    endDate: plan.ends_on ?? '',
+    targetTripId: null,
+  };
+}
+
+export * from './noticePlans';

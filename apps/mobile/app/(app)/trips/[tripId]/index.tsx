@@ -1,10 +1,14 @@
+import { TripAttachments } from '../../../../components/TripAttachments';
+import { TripDayWeatherSummary } from '../../../../components/TripDayWeatherSummary';
+import { TripOutput } from '../../../../components/TripOutput';
+import { DayOptimize } from '../../../../components/DayOptimize';
 import type { TripView } from '@pinvi/schemas';
 import { useMemo, useState } from 'react';
 import { ChipButton, ChipStrip } from '../../../../components/ChipStrip';
-import { Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { ScreenArea } from '../../../../components/ScreenArea';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import {
   friendlyErrorText,
@@ -22,27 +26,21 @@ import {
   Body,
   Button,
   Card,
-  ChipGroup,
   ErrorView,
   Heading,
   Loading,
   Muted,
   Screen,
-  Subheading,
 } from '../../../../components/ui';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
 import { TripMapPanel } from '../../../../components/TripMap';
 import { TripPoiRow } from '../../../../components/TripPoiRow';
-import { TripInvites } from '../../../../components/TripInvites';
+import { OwnerSharing } from '../../../../components/OwnerSharing';
+import { TripComments } from '../../../../components/TripComments';
+import { TripLive } from '../../../../components/TripLive';
 import { invitePath, validSegment, roleLabels, tripAccess } from '../../../../lib/invites';
 import { LeaveTrip } from '../../../../components/LeaveTrip';
 import { PlaceSheet } from '../../../../components/PlaceSheet';
-
-const SHARE_VISIBILITY_LABELS: Record<string, string> = {
-  edit: '편집 가능',
-  view_only: '읽기 전용',
-  comment: '댓글 가능',
-};
 
 const STATUS_LABELS: Record<string, string> = {
   draft: '초안',
@@ -131,7 +129,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const transport = useTripTransport({ active: true, points });
 
   const linking = useTripMapLinking(points);
-  const { user } = useAuth();
+  const { user, status } = useAuth();
   // 읽기 전용 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
   const sheet = findSheetPlace(days, sheetPoiId);
@@ -161,31 +159,14 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         tripId={tripId}
         dayWeatherCards={dayWeatherCards}
       />
-      {days.length > 0 ? (
-        <View className="px-4 py-2">
-          <ChipStrip>
-            {[null, ...days].map((day) => {
-              const active = chosen?.day_index === day?.day_index;
-              return (
-                <ChipButton
-                  key={day?.day_index ?? 'all'}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    setDayIndex(day?.day_index ?? null);
-                    linking.showDay();
-                  }}
-                  className={`min-h-11 justify-center rounded-full border px-4 ${active ? 'bg-primary border-primary' : 'bg-canvas border-hairline'}`}
-                >
-                  <Text className={active ? 'text-white' : 'text-body'}>
-                    {day ? 'Day ' + day.day_index + (day.date ? ' · ' + day.date : '') : '전체'}
-                  </Text>
-                </ChipButton>
-              );
-            })}
-          </ChipStrip>
-        </View>
-      ) : null}
+      <DaySelector
+        days={days}
+        selected={chosen?.day_index}
+        onSelect={(next) => {
+          setDayIndex(next);
+          linking.showDay();
+        }}
+      />
       <ScrollView
         ref={linking.scrollRef}
         className="flex-1"
@@ -194,28 +175,59 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
       >
         <View ref={linking.contentRef} className="gap-5 px-6 py-4">
           <TripSummary view={view} access={access} />
+          <TripOutput view={view} />
+          <TripAttachments tripId={tripId} title="여행 파일" readOnly={!editable} />
+          {status === 'authenticated' && user && (owner || mine) && (
+            <TripLive
+              key={'live:' + user.user_id}
+              tripId={tripId}
+              day={chosen?.day_index ?? null}
+              userId={user.user_id}
+              members={view.companions}
+            />
+          )}
           {days.length === 0 ? (
             <Muted>아직 일정이 없습니다.</Muted>
           ) : (
             visibleDays.map((day) => (
               <Card key={day.day_index} className="gap-3">
                 <TripDayHeader day={day} />
+                <TripDayWeatherSummary tripId={tripId} day={day} canEdit={editable} />
+                <TripAttachments
+                  tripId={tripId}
+                  dayIndex={day.day_index}
+                  title={day.day_index + '일차 파일'}
+                  readOnly={!editable}
+                />
+                {editable ? (
+                  <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
+                ) : null}
                 {day.pois.length === 0 ? (
                   <Muted>이 날의 장소가 없습니다.</Muted>
                 ) : (
                   <View className="gap-2.5">
                     {day.pois.map((poi) => (
-                      <TripPoiRow
-                        key={poi.poi_id}
-                        ordinal={ordinals?.get(poi.poi_id)}
-                        poi={poi}
-                        point={linking.pointById.get(poi.poi_id)}
-                        selected={poi.poi_id === linking.selectedPoiId}
-                        onPress={linking.selectFromList}
-                        registerRow={linking.registerRow}
-                        weatherTripId={tripId}
-                        onInfo={setSheetPoiId}
-                      />
+                      <View key={poi.poi_id}>
+                        <TripPoiRow
+                          ordinal={ordinals?.get(poi.poi_id)}
+                          poi={poi}
+                          point={linking.pointById.get(poi.poi_id)}
+                          selected={poi.poi_id === linking.selectedPoiId}
+                          onPress={linking.selectFromList}
+                          registerRow={linking.registerRow}
+                          weatherTripId={tripId}
+                          onInfo={setSheetPoiId}
+                        />
+                        {(linking.selectedPoiId === poi.poi_id || !!poi.attachment_count) && (
+                          <TripAttachments
+                            tripId={tripId}
+                            poiId={poi.poi_id}
+                            knownCount={poi.attachment_count}
+                            title={(poi.title || '장소') + ' 파일'}
+                            readOnly={!editable}
+                          />
+                        )}
+                      </View>
                     ))}
                   </View>
                 )}
@@ -224,10 +236,18 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
           )}
 
           {owner ? (
-            <OwnerSharing tripId={tripId} view={view} />
+            <OwnerSharing key={'owner:' + user?.user_id} tripId={tripId} view={view} />
           ) : mine ? (
             <LeaveTrip tripId={tripId} />
           ) : null}
+          {user && (owner || mine) && (
+            <TripComments
+              key={'comments:' + user.user_id}
+              tripId={tripId}
+              viewer={user.user_id}
+              owner={view.trip.owner_user_id}
+            />
+          )}
         </View>
       </ScrollView>
       {sheet ? (
@@ -282,106 +302,38 @@ function TripSummary({ view, access }: { view: TripView; access: ReturnType<type
     </View>
   );
 }
-function OwnerSharing({ tripId, view }: { tripId: string; view: TripView }) {
-  const { share_links, companions } = view;
-  const [tab, setTab] = useState<'share' | 'invite'>('share');
-  const queryClient = useQueryClient();
-  // url/token은 생성 시 1회만 내려온다(share_links 목록엔 없음) → 화면에 보존.
-  const [issuedShareUrl, setIssuedShareUrl] = useState<string | null>(null);
-  const createShareMutation = useMutation({
-    mutationFn: () => api.trips.createShareToken(tripId, { visibility: 'view_only' }),
-    onSuccess: (link) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
-      setIssuedShareUrl(link.url);
-    },
-    onError: (err) => Alert.alert('생성 실패', friendlyErrorText(err)),
-  });
 
-  const revokeShareMutation = useMutation({
-    mutationFn: (shareId: string) => api.trips.revokeShareToken(tripId, shareId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) }),
-    onError: (err) => Alert.alert('해제 실패', friendlyErrorText(err)),
-  });
-
-  // 파괴적 동작 — 해제 전 확인.
-  function confirmRevoke(shareId: string) {
-    Alert.alert(
-      '공유 링크 해제',
-      '이 공유 링크를 해제하면 더 이상 접근할 수 없습니다. 계속할까요?',
-      [
-        { text: '취소', style: 'cancel' },
-        { text: '해제', style: 'destructive', onPress: () => revokeShareMutation.mutate(shareId) },
-      ],
-    );
-  }
-
-  return (
-    <>
-      <ChipGroup
-        label="공유"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'share', label: '일정 공유' },
-          { value: 'invite', label: '동행 초대' },
-        ]}
-      />
-      {tab === 'invite' ? (
-        <TripInvites tripId={tripId} companions={companions} />
-      ) : (
-        <Card className="gap-3">
-          <Subheading>공유 링크</Subheading>
-          {share_links.length === 0 ? (
-            <Muted>아직 공유 링크가 없습니다.</Muted>
-          ) : (
-            share_links.map((link) => {
-              const revoked = Boolean(link.revoked_at);
-              return (
-                <View key={link.share_id} className="flex-row items-center gap-2">
-                  <View className="flex-1">
-                    <Text className="text-sm text-ink">
-                      {SHARE_VISIBILITY_LABELS[link.visibility] ?? link.visibility}
-                    </Text>
-                    <Muted>
-                      {revoked
-                        ? '해제됨'
-                        : link.expires_at
-                          ? `만료 ${link.expires_at.slice(0, 10)}`
-                          : '무기한'}
-                    </Muted>
-                  </View>
-                  {!revoked ? (
-                    <Button
-                      label="해제"
-                      variant="secondary"
-                      loading={
-                        revokeShareMutation.isPending &&
-                        revokeShareMutation.variables === link.share_id
-                      }
-                      onPress={() => confirmRevoke(link.share_id)}
-                    />
-                  ) : null}
-                </View>
-              );
-            })
-          )}
-          {issuedShareUrl ? (
-            <View className="gap-2 rounded-md bg-surface-strong p-3">
-              <Subheading>새 공유 링크</Subheading>
-              <Text selectable className="text-sm text-ink">
-                {issuedShareUrl}
+function DaySelector({
+  days,
+  selected,
+  onSelect,
+}: {
+  days: TripView['days'];
+  selected?: number;
+  onSelect: (index: number | null) => void;
+}) {
+  return days.length > 0 ? (
+    <View className="px-4 py-2">
+      <ChipStrip>
+        {[null, ...days].map((day) => {
+          const active = selected === day?.day_index;
+          return (
+            <ChipButton
+              key={day?.day_index ?? 'all'}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                onSelect(day?.day_index ?? null);
+              }}
+              className={`min-h-11 justify-center rounded-full border px-4 ${active ? 'bg-primary border-primary' : 'bg-canvas border-hairline'}`}
+            >
+              <Text className={active ? 'text-white' : 'text-body'}>
+                {day ? 'Day ' + day.day_index + (day.date ? ' · ' + day.date : '') : '전체'}
               </Text>
-              <Muted>이 링크는 지금만 표시됩니다. 길게 눌러 복사해 안전한 곳에 보관하세요.</Muted>
-              <Button label="숨기기" variant="ghost" onPress={() => setIssuedShareUrl(null)} />
-            </View>
-          ) : null}
-          <Button
-            label="공유 링크 만들기"
-            onPress={() => createShareMutation.mutate()}
-            loading={createShareMutation.isPending}
-          />
-        </Card>
-      )}
-    </>
-  );
+            </ChipButton>
+          );
+        })}
+      </ChipStrip>
+    </View>
+  ) : null;
 }

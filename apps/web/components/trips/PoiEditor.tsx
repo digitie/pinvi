@@ -4,14 +4,18 @@ import { type ReactNode, useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import type { PoiUpdate, TripViewPoi } from '@pinvi/schemas';
 import { MARKER_PALETTE, type MarkerColorKey } from '@pinvi/design-tokens';
-import { buildPoiDetailPatch, isoToDatetimeLocal, type PoiDetailForm } from '@pinvi/domain';
+import {
+  buildPoiDetailPatch,
+  poiDetailForm,
+  poiIconOptions,
+  type PoiDetailForm,
+} from '@pinvi/domain';
 import { FormField } from '@/components/forms/FormField';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { pendingProps } from '@kor-travel/ui/pending';
-import { MARKER_ICON_OPTIONS, type MarkerIconOption } from '@pinvi/domain';
 
 const COLOR_KEYS = Object.keys(MARKER_PALETTE) as MarkerColorKey[];
 
@@ -26,16 +30,6 @@ export interface PoiEditorProps {
   /** 편집하는 값이 연 때와 같으면 새 version, 다르면 연 때의 version을 준다. 동행의 수정은 409로 드러난다. */
   onSave: (patch: PoiUpdate, version: number) => void;
   onCancel: () => void;
-}
-
-/** 고르기 목록 + (목록에 없으면) 지금 아이콘을 맨 앞에 — 카테고리가 준 아이콘을 저장으로 잃지 않게. */
-function iconOptionsFor(current: string): readonly MarkerIconOption[] {
-  if (MARKER_ICON_OPTIONS.some((option) => option.icon === current)) return MARKER_ICON_OPTIONS;
-  return [{ icon: current, label: '지금 아이콘' }, ...MARKER_ICON_OPTIONS];
-}
-
-function colorKeyOf(value: string | null): MarkerColorKey {
-  return value != null && value in MARKER_PALETTE ? (value as MarkerColorKey) : 'P-13';
 }
 
 function timeSummary(arrival: string, departure: string): string {
@@ -101,19 +95,6 @@ function EditorSection({
   );
 }
 
-function poiDetailForm(poi: PoiEditorProps['poi']): PoiDetailForm {
-  return {
-    color: colorKeyOf(poi.marker_color),
-    icon: poi.marker_icon ?? 'marker',
-    arrival: isoToDatetimeLocal(poi.planned_arrival_at),
-    departure: isoToDatetimeLocal(poi.planned_departure_at),
-    budget: poi.budget_amount ?? '',
-    actual: poi.actual_amount ?? '',
-    note: poi.user_note ?? '',
-    url: poi.user_url ?? '',
-  };
-}
-
 export function PoiEditor({
   poi,
   currentDayIndex,
@@ -141,7 +122,7 @@ export function PoiEditor({
   useBackDismiss({ open: true, onDismiss: () => !saving && requestClose() });
 
   const update = (patch: Partial<PoiDetailForm>) => setForm((prev) => ({ ...prev, ...patch }));
-  const [iconOptions] = useState(() => iconOptionsFor(form.icon));
+  const [iconOptions] = useState(() => poiIconOptions(form.icon));
   const selectedHex = MARKER_PALETTE[form.color].hex;
 
   return (

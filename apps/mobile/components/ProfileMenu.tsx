@@ -10,6 +10,7 @@ const links = [
   ['/', '홈'],
   ['/trips', '여행'],
   ['/map', '지도'],
+  ['/files', '파일'],
   ['/settings', '설정'],
 ] as const;
 

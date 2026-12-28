@@ -91,6 +91,11 @@ function TelegramSettings({ userId }: { userId: string }) {
     onError: (err) => Alert.alert('삭제 실패', friendlyErrorText(err)),
   });
 
+  const test = useMutation({
+    mutationFn: (id: string) => api.telegram.testTarget(id),
+    onSuccess: () => Alert.alert('테스트 메시지를 보냈습니다.'),
+    onError: (err) => Alert.alert('전송 실패', friendlyErrorText(err)),
+  });
   const onCreate = () => {
     if (!chatId.trim()) {
       setFormError('chat ID를 입력하세요.');
@@ -109,6 +114,7 @@ function TelegramSettings({ userId }: { userId: string }) {
   };
 
   const busy =
+    test.isPending ||
     createMutation.isPending ||
     verifyMutation.isPending ||
     defaultMutation.isPending ||
@@ -199,6 +205,23 @@ function TelegramSettings({ userId }: { userId: string }) {
                     {t.telegram_message_thread_id && ' · 주제 ' + t.telegram_message_thread_id}
                     {t.last_send_status?.startsWith('failed') && ' · 최근 발송 실패'}
                   </Muted>
+                  {t.is_enabled && t.last_verified_at && (
+                    <Button
+                      label="테스트 전송"
+                      variant="secondary"
+                      disabled={busy}
+                      onPress={() =>
+                        Alert.alert(
+                          '테스트 메시지를 보낼까요?',
+                          t.telegram_label || t.title_snapshot || t.telegram_chat_id,
+                          [
+                            { text: '취소', style: 'cancel' },
+                            { text: '전송', onPress: () => test.mutate(t.id) },
+                          ],
+                        )
+                      }
+                    />
+                  )}
                   {!t.is_default && t.is_enabled && t.last_verified_at && (
                     <Button
                       label="기본으로 지정"

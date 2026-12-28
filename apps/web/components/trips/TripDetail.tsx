@@ -76,6 +76,7 @@ import {
 } from '@pinvi/api-client';
 import {
   appendRank,
+  buildManualPoiCreate,
   extractCoord,
   isNoopPoiMove,
   paletteHex,
@@ -349,55 +350,6 @@ function dayDateUpdateValidation(
 
 function isKoreaCoord(coord: { lon: number; lat: number }): boolean {
   return coord.lon >= 124 && coord.lon <= 132 && coord.lat >= 33 && coord.lat <= 43;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function cleanString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
-}
-
-function optionalNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function buildManualPoiSnapshot(input: ManualPoiCreateInput): Record<string, unknown> {
-  const candidate = input.candidate;
-  const snapshot: Record<string, unknown> = {
-    coord: { lon: input.coord.lon, lat: input.coord.lat },
-    name: input.title,
-    title: input.title,
-    kind: 'place',
-    marker_color: 'P-08',
-    marker_icon: 'marker',
-    source: 'manual',
-  };
-
-  if (input.addressLabel) snapshot.address_label = input.addressLabel;
-  if (candidate) {
-    const address = candidate.address;
-    if (isRecord(address) || typeof address === 'string') {
-      snapshot.address = address;
-    } else if (input.addressLabel) {
-      snapshot.address = { label: input.addressLabel };
-    }
-    if (isRecord(candidate.region)) snapshot.region = candidate.region;
-
-    const reverseGeocode: Record<string, unknown> = {};
-    const source = cleanString(candidate.source);
-    const distanceM = optionalNumber(candidate.distance_m);
-    const confidence = optionalNumber(candidate.confidence);
-    if (source) reverseGeocode.source = source;
-    if (distanceM != null) reverseGeocode.distance_m = distanceM;
-    if (confidence != null) reverseGeocode.confidence = confidence;
-    if (Object.keys(reverseGeocode).length > 0) snapshot.reverse_geocode = reverseGeocode;
-  } else if (input.addressLabel) {
-    snapshot.address = { label: input.addressLabel };
-  }
-
-  return snapshot;
 }
 
 function realtimeStatusDetail(
@@ -1355,16 +1307,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     const last = selectedDay.pois[selectedDay.pois.length - 1]?.sort_order ?? null;
     return runMutationShowingCreatedPoi(
       async () => {
-        const created = await poiApi(apiClient).create(tripId, {
-          day_index: selectedDay.day_index,
-          sort_order: appendRank(last),
-          feature_id: null,
-          feature_snapshot: buildManualPoiSnapshot(input),
-          source: 'manual',
-          custom_marker_color: 'P-08',
-          custom_marker_icon: 'marker',
-          currency: 'KRW',
-        });
+        const created = await poiApi(apiClient).create(
+          tripId,
+          buildManualPoiCreate(input, selectedDay.day_index, last),
+        );
         setSelectedDayIndex(selectedDay.day_index);
         setPreviewPoiId(null);
         createdId = created.attachment_id;

@@ -1,3 +1,4 @@
+import { ResendVerification } from '../../components/ResendVerification';
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -85,6 +86,7 @@ export default function VerifyEmailScreen() {
           {pendingInvite ? <Body>로그인하면 동행 초대로 돌아갑니다.</Body> : null}
         </View>
 
+        {email && <ResendVerification key={email} email={email} />}
         <Button label="로그인" onPress={() => router.replace('/login')} />
         {state === 'error' && token ? (
           <Button label="다시 시도" onPress={() => verify(token)} />

@@ -1,9 +1,16 @@
-import { useMemo } from 'react';
+import { ApiError } from '@pinvi/api-client';
+import { TripOutput } from '../../../components/TripOutput';
+import { lazy, Suspense, useMemo } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { ScreenArea } from '../../../components/ScreenArea';
 import { useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { friendlyErrorText, placeWeatherCards, tripDaysToMapPoints } from '@pinvi/domain';
+import {
+  SHARE_VISIBILITY_LABEL,
+  friendlyErrorText,
+  placeWeatherCards,
+  tripDaysToMapPoints,
+} from '@pinvi/domain';
 import { api } from '../../../lib/api';
 import { useTripMapLinking } from '../../../lib/useTripMapLinking';
 import { useSharedVWorldToken } from '../../../lib/vworldToken';
@@ -21,6 +28,8 @@ import { TripDayHeader } from '../../../components/TripDayHeader';
 import { TripMapPanel } from '../../../components/TripMap';
 import { TripPoiRow } from '../../../components/TripPoiRow';
 
+const SharedParticipation = lazy(() => import('../../../components/SharedParticipation'));
+
 /** 지도 높이 — 여행 상세와 같이 화면의 절반, 목록이 쓸 자리는 남긴다. */
 function sharedMapHeight(windowHeight: number): number {
   return Math.round(Math.min(560, Math.max(240, windowHeight * 0.5)));
@@ -34,7 +43,7 @@ function dateRange(start: string | null, end: string | null): string {
 
 /**
  * 익명 공유 뷰 — 웹 `shared/[tripId]/[token]` 대응. 인증 그룹 밖(로그인 불필요).
- * 공유 토큰으로 읽기 전용 일정(`buildShareUrl` 딥링크: `pinvi://shared/:tripId/:token`).
+ * 공유 토큰으로 일정을 조회하고 권한에 따라 로그인 후 참여(`buildShareUrl` 딥링크: `pinvi://shared/:tripId/:token`).
  */
 export default function SharedTripScreen() {
   const { tripId, token } = useLocalSearchParams<{ tripId: string; token: string }>();
@@ -45,6 +54,8 @@ export default function SharedTripScreen() {
     queryFn: () => api.trips.getShared(tripId, token),
     enabled: Boolean(tripId && token),
     retry: false,
+    gcTime: 0,
+    staleTime: 0,
   });
 
   const days = sharedQuery.data?.days;
@@ -62,7 +73,11 @@ export default function SharedTripScreen() {
       </Screen>
     );
   }
-  if (sharedQuery.isError || !sharedQuery.data) {
+  const unavailable =
+    sharedQuery.error instanceof ApiError &&
+    sharedQuery.error.status >= 400 &&
+    sharedQuery.error.status < 500;
+  if (unavailable || !sharedQuery.data) {
     return (
       <Screen>
         <ErrorView
@@ -76,7 +91,7 @@ export default function SharedTripScreen() {
     );
   }
 
-  const { trip, broken_feature_count } = sharedQuery.data;
+  const { trip, broken_feature_count, visibility } = sharedQuery.data;
   const sharedDays = sharedQuery.data.days;
 
   return (
@@ -94,10 +109,16 @@ export default function SharedTripScreen() {
         height={sharedMapHeight(windowSize.height)}
         dayWeatherCards={dayWeatherCards}
       />
-      <ScrollView ref={linking.scrollRef} className="flex-1" contentContainerClassName="flex-grow">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        ref={linking.scrollRef}
+        className="flex-1"
+        contentContainerClassName="flex-grow"
+      >
         <View ref={linking.contentRef} className="gap-5 px-6 py-4">
           <View className="gap-2">
             <Muted>공유된 여행</Muted>
+            <Badge label={SHARE_VISIBILITY_LABEL[visibility]} />
             <Heading>{trip.title}</Heading>
             <Muted>{dateRange(trip.start_date, trip.end_date)}</Muted>
             {trip.description ? <Body>{trip.description}</Body> : null}
@@ -106,6 +127,10 @@ export default function SharedTripScreen() {
             ) : null}
           </View>
 
+          {sharedQuery.isError && (
+            <Muted>새 일정을 불러오지 못했습니다. 마지막으로 확인한 일정입니다.</Muted>
+          )}
+          <TripOutput key={tripId + ':' + token} view={sharedQuery.data} />
           {sharedDays.length === 0 ? (
             <Muted>아직 일정이 없습니다.</Muted>
           ) : (
@@ -131,6 +156,20 @@ export default function SharedTripScreen() {
                 )}
               </Card>
             ))
+          )}
+          {(visibility === 'comment' || visibility === 'edit') && (
+            <Suspense fallback={<Loading />}>
+              <SharedParticipation
+                key={token + ':' + tripId}
+                trip={trip}
+                token={token}
+                editable={visibility === 'edit'}
+                loading={sharedQuery.isFetching}
+                reload={async () => {
+                  await sharedQuery.refetch({ throwOnError: true });
+                }}
+              />
+            </Suspense>
           )}
         </View>
       </ScrollView>

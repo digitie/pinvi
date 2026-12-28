@@ -7,7 +7,16 @@ import { apiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
 import { useImeSearch } from '@kor-travel/ui/use-ime-search';
 import { geoApi } from '@pinvi/api-client';
-import { OPERATION_UNCONFIRMED_LABEL, routeSummaryLine } from '@pinvi/domain';
+import {
+  MAP_SEARCH_MIN_CHARS as MIN_CHARS,
+  MAP_SEARCH_MAX_CHARS,
+  MAP_SEARCH_DELAY_MS as DEBOUNCE_MS,
+  mapSearchEmpty,
+  mapSearchParams,
+  mapSearchSources,
+  OPERATION_UNCONFIRMED_LABEL,
+  routeSummaryLine,
+} from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -31,17 +40,26 @@ export interface MapSearchBoxProps {
 
 type Source = PlaceSearchResult['source'];
 
-const MIN_CHARS = 2;
-const DEBOUNCE_MS = 250;
-
 // source별 표시 배지 — kakao/naver는 약관상 가시적 attribution이 필수(ADR-054 M19).
 const SOURCE_META: Record<Source, { label: string; badgeClass: string; icon: 'pin' | 'bookmark' }> =
   {
-    feature: { label: '장소', badgeClass: 'bg-surface-soft text-muted', icon: 'pin' },
-    my_poi: { label: '내 여행', badgeClass: 'bg-surface-strong text-ink', icon: 'bookmark' },
-    address: { label: '주소', badgeClass: 'bg-surface-soft text-muted', icon: 'pin' },
-    kakao: { label: '카카오', badgeClass: 'bg-source-kakao text-ink', icon: 'pin' },
-    naver: { label: '네이버 검색', badgeClass: 'bg-source-naver text-ink', icon: 'pin' },
+    feature: {
+      label: mapSearchSources.feature,
+      badgeClass: 'bg-surface-soft text-muted',
+      icon: 'pin',
+    },
+    my_poi: {
+      label: mapSearchSources.my_poi,
+      badgeClass: 'bg-surface-strong text-ink',
+      icon: 'bookmark',
+    },
+    address: {
+      label: mapSearchSources.address,
+      badgeClass: 'bg-surface-soft text-muted',
+      icon: 'pin',
+    },
+    kakao: { label: mapSearchSources.kakao, badgeClass: 'bg-source-kakao text-ink', icon: 'pin' },
+    naver: { label: mapSearchSources.naver, badgeClass: 'bg-source-naver text-ink', icon: 'pin' },
   };
 
 // 검색 줄 모양. card는 2026-11-29 전과 같다(여행 지도), floating은 전체 화면 지도 위 둥근 큰 검색창.
@@ -141,7 +159,7 @@ export function MapSearchBox({
     try {
       // 서버가 internal(feature/address/my_poi) → kakao → naver 순으로 정렬해 준다(순서 유지).
       const res = await geoApi(apiClient).searchPlaces(
-        { q: term, limit: 8, bbox: getBiasRef.current?.() ?? null },
+        mapSearchParams(term, getBiasRef.current?.() ?? null),
         { signal: controller.signal },
       );
       if (controller.signal.aborted || searchAbort.current !== controller) return;
@@ -149,11 +167,7 @@ export function MapSearchBox({
       if (res.results.length === 0) {
         // 장소나 주소 조회가 답하지 못했으면 "없음"이라고 말할 수 없다. 붐빌 때만이 아니라 조회 설정이
         // 없을 때도 실리므로 다시 하면 된다고 하지 않는다. kakao·naver는 키가 없으면 늘 실려 보지 않는다.
-        setError(
-          res.degraded_sources.some((source) => source === 'features' || source === 'addresses')
-            ? '일부 검색이 응답하지 않아 결과를 확인하지 못했습니다.'
-            : '검색 결과가 없습니다.',
-        );
+        setError(mapSearchEmpty(res));
       }
     } catch (err) {
       if (isAbortError(err) || searchAbort.current !== controller) return;
@@ -226,6 +240,7 @@ export function MapSearchBox({
         <Search className={look.icon} aria-hidden="true" />
         <input
           ref={inputRef}
+          maxLength={MAP_SEARCH_MAX_CHARS}
           key={inputKey}
           {...inputProps}
           onCompositionStart={() => {

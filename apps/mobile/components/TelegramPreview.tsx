@@ -1,3 +1,6 @@
+import { TelegramTripTargets } from './TelegramTripTargets';
+import { useTelegramDelivery } from '../lib/useTelegramDelivery';
+import { canReceive, targetName, telegramDeliveryScope } from '@pinvi/domain';
 import { useState } from 'react';
 import { useIsFocused } from 'expo-router';
 import { View } from 'react-native';
@@ -24,7 +27,8 @@ export function TelegramPreview({ userId }: { userId: string }) {
       <Card className="gap-3">
         <Subheading>{trip.title}</Subheading>
         <Button variant="secondary" label="다른 여행 선택" onPress={() => setTrip(undefined)} />
-        <Muted>미리보기만 표시하며 메시지를 발송하지 않습니다.</Muted>
+        <Muted>보낼 일정과 수신 대화방을 확인하세요.</Muted>
+        <TelegramTripTargets userId={userId} tripId={trip.trip_id} />
         <TripRecipients userId={userId} tripId={trip.trip_id} />
         <Itinerary userId={userId} key={trip.trip_id} tripId={trip.trip_id} />
       </Card>
@@ -61,21 +65,23 @@ export function TelegramPreview({ userId }: { userId: string }) {
   );
 }
 
-function TripRecipients({ userId, tripId }: TripScope) {
-  const linked = useQuery({
+function useLinked({ userId, tripId }: TripScope) {
+  return useQuery({
     queryKey: ['telegram', userId, 'tripTargets', tripId],
     queryFn: () => api.telegram.listTripTargets(tripId),
     staleTime: 0,
   });
+}
+function TripRecipients(props: TripScope) {
+  const linked = useLinked(props);
   if (linked.isPending) return <Loading />;
   if (linked.isError)
     return <ErrorView message={friendlyErrorText(linked.error)} onRetry={() => linked.refetch()} />;
-  const recipients = linked.data.filter((t) => t.is_enabled && t.last_verified_at);
+  const recipients = linked.data.filter(canReceive);
   if (!recipients.length) return <Muted>이 여행에 연결된 검증된 대화방이 없습니다.</Muted>;
   return (
     <Muted>
-      수신 대상 {recipients.length}곳 ·{' '}
-      {recipients.map((t) => t.telegram_label || t.title_snapshot || t.telegram_chat_id).join(', ')}
+      수신 대상 {recipients.length}곳 · {recipients.map(targetName).join(', ')}
     </Muted>
   );
 }
@@ -113,7 +119,18 @@ function Itinerary({ userId, tripId }: TripScope) {
       ) : !days.length || (day !== undefined && !days.includes(day)) ? (
         <Muted>보낼 일정이 없습니다.</Muted>
       ) : (
-        <Body>{preview.data.message}</Body>
+        <>
+          <Body>{preview.data.message}</Body>
+          {preview.data.content_digest && (
+            <SendItinerary
+              key={preview.data.content_digest + String(day)}
+              userId={userId}
+              tripId={tripId}
+              day={day}
+              digest={preview.data.content_digest}
+            />
+          )}
+        </>
       )}
     </>
   );
@@ -250,5 +267,59 @@ export function TelegramHistory({
         ))
       )}
     </View>
+  );
+}
+
+type SendProps = TripScope & { digest: string; day: number | undefined };
+
+function SendItinerary(props: SendProps) {
+  const linked = useLinked(props);
+  if (linked.isError || linked.isFetching || !linked.data) return null;
+  const recipients = linked.data.filter(canReceive);
+  const delivery = telegramDeliveryScope(recipients, props.digest, props.day);
+  // 수신자 변경 전 시작한 요청은 기존 범위의 결과만 갱신한다.
+  return <DeliveryActions key={delivery.scope} {...props} {...delivery} recipients={recipients} />;
+}
+
+function DeliveryActions({
+  recipients,
+  ...request
+}: SendProps & ReturnType<typeof telegramDeliveryScope> & { recipients: TelegramTarget[] }) {
+  const delivery = useTelegramDelivery(request);
+  if (delivery.status === 'accepted')
+    return <Muted>전송 요청을 접수했습니다. 발송 결과에서 확인하세요.</Muted>;
+  if (delivery.status === 'pending') return <Muted>전송 요청 중…</Muted>;
+  return (
+    <>
+      {delivery.conflict && <Muted>{delivery.conflict}</Muted>}
+      {delivery.status === 'uncertain' && (
+        <>
+          <Muted>발송 결과를 먼저 확인하세요. 다시 확인하면 같은 요청 번호로 재시도합니다.</Muted>
+          {delivery.error && <Muted>{friendlyErrorText(delivery.error)}</Muted>}
+        </>
+      )}
+      {recipients.length > 0 && <ConfirmSend recipients={recipients} submit={delivery.submit} />}
+    </>
+  );
+}
+
+function ConfirmSend({ recipients, submit }: { recipients: TelegramTarget[]; submit: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) return <Button label="일정 보내기" onPress={() => setConfirming(true)} />;
+  return (
+    <>
+      <Body>
+        {recipients.map(targetName).join(', ')}에 위 일정을 보냅니다. 대화방의 모든 참여자가 볼 수
+        있습니다.
+      </Body>
+      <Button
+        label="전송 확인"
+        onPress={() => {
+          setConfirming(false);
+          submit();
+        }}
+      />
+      <Button label="취소" variant="secondary" onPress={() => setConfirming(false)} />
+    </>
   );
 }

@@ -14,18 +14,16 @@ import { apiClient } from '@/lib/api';
 import { publicFixedErrorText } from '@/lib/errorText';
 import { legalDocHref } from '@/lib/legalDocLinks';
 
-const confirmation = '회원 탈퇴';
+import {
+  withdrawalPhrase as confirmation,
+  withdrawalFailure,
+  sameWithdrawalAccount,
+} from '@pinvi/domain';
 
 function withdrawalError(error: unknown) {
-  if (error instanceof ApiError) {
-    if (error.status === 403)
-      return '관리자 권한이 있는 계정은 탈퇴할 수 없습니다. 관리자에게 문의해 주세요.';
-    if (error.status === 409) return '이미 탈퇴 신청이 접수된 계정입니다.';
-  }
-  return publicFixedErrorText(
-    error,
-    '탈퇴 신청 결과를 확인하지 못했습니다. 로그인 상태를 확인한 뒤 다시 시도해 주세요.',
-  );
+  if (error instanceof ApiError && (error.status === 403 || error.status === 409))
+    return withdrawalFailure(error.status);
+  return publicFixedErrorText(error, withdrawalFailure());
 }
 
 export default function WithdrawalPage() {
@@ -59,7 +57,7 @@ export default function WithdrawalPage() {
       return;
     }
     // 다른 탭에서 로그인 계정이 바뀌었다면 새 계정으로 탈퇴를 이어 가지 않는다.
-    if (current.user_id !== account.user_id || current.email !== account.email) {
+    if (!sameWithdrawalAccount(account, current)) {
       setAccount(null);
       setPhrase('');
       setError('로그인 계정이 변경되었습니다. 내 정보에서 계정을 다시 확인해 주세요.');

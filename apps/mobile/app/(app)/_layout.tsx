@@ -44,6 +44,8 @@ export default function AppLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Pinvi' }} />
+      <Stack.Screen name="files" options={{ title: '파일' }} />
+      <Stack.Screen name="trips/trash" options={{ title: '여행 휴지통' }} />
       <Stack.Screen name="map" options={{ title: '지도' }} />
       <Stack.Screen name="trips/index" options={{ title: 'Pinvi' }} />
       <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
@@ -55,6 +57,10 @@ export default function AppLayout() {
       <Stack.Screen name="settings/telegram" options={{ title: 'Telegram 알림' }} />
       <Stack.Screen name="settings/consents" options={{ title: '동의 관리' }} />
       <Stack.Screen name="settings/mcp-tokens" options={{ title: 'MCP 토큰' }} />
+      <Stack.Screen name="settings/dsr" options={{ title: '개인정보 요청' }} />
+      <Stack.Screen name="settings/moderation" options={{ title: '신고 내역' }} />
+      <Stack.Screen name="settings/legal" options={{ title: '약관과 정책' }} />
+      <Stack.Screen name="settings/withdrawal" options={{ title: '회원 탈퇴' }} />
       <Stack.Screen name="profile" options={{ title: '프로필' }} />
     </Stack>
   );

@@ -1,3 +1,6 @@
+import { ferryPortKey, stationLines } from '@pinvi/domain';
+import { RailInsights } from './RailInsights';
+import { FerryInsights } from './FerryInsights';
 import { PlaceSources } from './PlaceSources';
 import type { AirportFlightsResponse, AirportParkingResponse } from '@pinvi/schemas';
 import type { FeatureSourceInfo } from '../lib/featureIntroduction';
@@ -51,53 +54,6 @@ export function AirportInsights({ iata }: { iata: string }) {
   );
 }
 
-export function StationLine({ identity, label }: { identity: string; label: string }) {
-  const [open, setOpen] = useState(false);
-  const { data, isPending } = useQuery({
-    queryKey: ['transport', 'rail', identity],
-    queryFn: ({ signal }) => transportApi(apiClient).railStationTimetable(identity, { signal }),
-    enabled: open,
-    retry: false,
-    staleTime: 60000,
-  });
-  return (
-    <View className="gap-1">
-      <Button label={label + ' 예정 시간표'} variant="secondary" onPress={() => setOpen(!open)} />
-      {open ? (
-        isPending ? (
-          <Muted>불러오는 중</Muted>
-        ) : data?.groups.length ? (
-          <>
-            <Muted>
-              {data.service_date} {data.stale ? '· 오래된 정보' : ''}
-            </Muted>
-            {data.groups.map((group) => (
-              <Body
-                key={[
-                  group.destination_name,
-                  group.first_time,
-                  group.last_time,
-                  group.arrival_only,
-                ].join('|')}
-              >
-                {group.destination_name}{' '}
-                {group.arrival_only
-                  ? '도착 전용'
-                  : group.departures
-                      .map((d) => d.departure_time)
-                      .filter(Boolean)
-                      .join(' · ')}
-              </Body>
-            ))}
-          </>
-        ) : (
-          <Muted>시간표를 확인할 수 없습니다.</Muted>
-        )
-      ) : null}
-    </View>
-  );
-}
-
 function ParkingList({ data }: { data: AirportParkingResponse }) {
   return (
     <>
@@ -138,19 +94,29 @@ function FlightsList({ data }: { data: AirportFlightsResponse }) {
   );
 }
 
-export function PlaceTransport({ info, name }: { info: FeatureSourceInfo; name: string }) {
-  const { airport, lines, menuRef } = info;
+export function PlaceTransport({
+  info,
+  name,
+}: {
+  info: Pick<FeatureSourceInfo, 'place' | 'menuRef' | 'airport'>;
+  name: string;
+}) {
+  const { airport, menuRef } = info;
+  const ferry = ferryPortKey(info.place);
+  const station = stationLines(info.place);
   return (
     <>
       {info.place ? <PlaceSources card={info.place} /> : null}
       {airport ? <AirportInsights iata={airport} /> : null}
-      {lines.map((line) => (
-        <StationLine
-          key={line.identity_key}
-          identity={line.identity_key}
-          label={line.line_name ?? line.operator_name ?? name}
+      {station ? (
+        <RailInsights
+          key={station.initialLineKey}
+          anchor={station.initialLineKey}
+          lines={station.lines}
+          name={name}
         />
-      ))}
+      ) : null}
+      {ferry ? <FerryInsights key={ferry} portKey={ferry} /> : null}
       {menuRef ? (
         <TransportMenus showFuel layer={menuRef.kind} featureId={menuRef.state_feature_id} />
       ) : null}

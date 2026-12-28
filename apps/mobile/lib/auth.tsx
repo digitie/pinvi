@@ -12,7 +12,7 @@ import { readPendingInvite, savePendingInvite } from './pendingInvite';
 import type { InviteLink } from './invites';
 import type { AuthUser } from '@pinvi/schemas';
 import { ApiError, type MobileAuthResult } from '@pinvi/api-client';
-import { api, endSession, persistSession, setUnauthorizedHandler } from './api';
+import { api, endSession, getSessionRevision, persistSession, setUnauthorizedHandler } from './api';
 import { getAccessToken } from './tokens';
 import { clearCachedUser, getCachedUser, saveCachedUser } from './user-cache';
 import { useAuthStore } from './stores';
@@ -117,14 +117,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 부팅 복구.
   useEffect(() => {
     let active = true;
+    const revision = getSessionRevision();
     void (async () => {
       try {
         const saved = await readAtStartup(readPendingInvite);
         if (!active) return;
+        if (revision !== getSessionRevision()) return;
         setInvite(saved);
         // 토큰을 읽지 못한 상태에서는 캐시만으로 로그인하지 않는다.
         const token = await readAtStartup(getAccessToken);
         if (!active) return;
+        if (revision !== getSessionRevision()) return;
         if (!token) {
           if (active) setStatus('unauthenticated');
           return;
@@ -132,11 +135,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // me()가 401을 만나면 api.ts refreshingFetcher가 refresh 1회를 투명하게
         // 시도한다. 여기 도달한 401(ApiError)은 refresh까지 실패한 확정 인증 실패.
         const me = await api.auth.me();
-        if (active) applyUser(me);
+        if (active && revision === getSessionRevision()) applyUser(me);
       } catch (err) {
-        if (!active) {
-          return;
-        }
+        if (!active) return;
+        if (revision !== getSessionRevision()) return;
         if (isAuthFailure(err)) {
           // 확정 인증 실패 → 토큰/캐시 정리.
           clearSession();
@@ -144,9 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // 네트워크/일시 오류 → 토큰을 지우지 않는다. 캐시 프로필로 부팅.
         const cached = await readAtStartup(getCachedUser);
-        if (!active) {
-          return;
-        }
+        if (!active) return;
+        if (revision !== getSessionRevision()) return;
         if (cached) {
           applyUser(cached);
           setOffline(true);
@@ -161,34 +162,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [applyUser, clearSession]);
 
-  const login = useCallback(
-    async (credentials: LoginRequest) => {
-      const result = await api.mobileAuth.login(credentials);
-      await persistSession(result);
-      applyUser(result.user);
+  const adoptSession = useCallback(
+    async (result: MobileAuthResult) => {
+      const revision = await persistSession(result);
+      if (revision === getSessionRevision()) applyUser(result.user);
     },
     [applyUser],
   );
 
-  const adoptSession = useCallback(
-    async (result: MobileAuthResult) => {
-      await persistSession(result);
-      applyUser(result.user);
+  const login = useCallback(
+    async (credentials: LoginRequest) => {
+      const revision = getSessionRevision();
+      const result = await api.mobileAuth.login(credentials);
+      if (revision !== getSessionRevision()) return;
+      await adoptSession(result);
     },
-    [applyUser],
+    [adoptSession],
   );
 
   const logout = useCallback(async () => {
-    await endSession();
-    clearSession();
+    const revision = await endSession();
+    if (revision === getSessionRevision()) clearSession();
   }, [clearSession]);
 
   const refreshUser = useCallback(async () => {
+    const revision = getSessionRevision();
     try {
       const me = await api.auth.me();
-      applyUser(me);
+      if (revision === getSessionRevision()) applyUser(me);
     } catch {
-      clearSession();
+      if (revision === getSessionRevision()) clearSession();
     }
   }, [applyUser, clearSession]);
 

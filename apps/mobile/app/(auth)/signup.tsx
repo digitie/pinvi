@@ -1,3 +1,5 @@
+import { PolicyLink } from '../../components/PolicyLink';
+import { profileRequiredConsents } from '@pinvi/domain';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
@@ -27,16 +29,13 @@ import {
  */
 const CONSENT_VERSION = 'v1.0';
 
-const REQUIRED_CONSENTS: { type: ConsentType; label: string; summary: string }[] = [
-  { type: 'tos', label: '이용약관', summary: '서비스 이용 조건과 계정 운영 기준' },
-  { type: 'privacy', label: '개인정보 처리방침', summary: '계정·여행계획·첨부파일 처리 기준' },
-  { type: 'lbs_tos', label: '위치기반서비스 이용약관', summary: '여행 지도와 위치 기능 이용 조건' },
-  {
-    type: 'location_collection',
-    label: '개인위치정보 수집·이용',
-    summary: '현재 위치 기반 검색과 일정 표시',
-  },
-];
+const REQUIRED_CONSENTS = profileRequiredConsents;
+const consentSummaries = {
+  tos: '서비스 이용 조건과 계정 운영 기준',
+  privacy: '계정·여행계획·첨부파일 처리 기준',
+  lbs_tos: '여행 지도와 위치 기능 이용 조건',
+  location_collection: '현재 위치 기반 검색과 일정 표시',
+};
 const OPTIONAL_CONSENTS: { type: ConsentType; label: string; summary: string }[] = [
   { type: 'marketing', label: '마케팅·이벤트 이메일 수신', summary: '업데이트·이벤트·베타 안내' },
 ];
@@ -145,14 +144,16 @@ export default function SignupScreen() {
           {fieldErrors.consents ? (
             <Muted className="text-error-text">{fieldErrors.consents}</Muted>
           ) : null}
-          {REQUIRED_CONSENTS.map((item) => (
-            <Checkbox
-              key={item.type}
-              checked={Boolean(consents[item.type])}
-              onToggle={(next) => toggle(item.type, next)}
-              label={item.label}
-              summary={item.summary}
-            />
+          {profileRequiredConsents.map((item) => (
+            <View key={item.type} className="gap-1">
+              <Checkbox
+                checked={Boolean(consents[item.type])}
+                onToggle={(next) => toggle(item.type, next)}
+                label={item.label}
+                summary={consentSummaries[item.type]}
+              />
+              <PolicyLink slug={item.slug} label={item.label + ' 전문 보기'} />
+            </View>
           ))}
         </Card>
 

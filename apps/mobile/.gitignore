@@ -5,8 +5,8 @@ web-build/
 expo-env.d.ts
 
 # Native 프로젝트 산출물 (expo prebuild)
-ios/
-android/
+/ios/
+/android/
 
 # Metro / 빌드
 *.orig.*
