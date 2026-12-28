@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { MapSurface } from '../components/MapSurface';
 import type { PlatformVWorldMapProps } from '../components/VWorldMap.types';
@@ -73,4 +73,76 @@ it('같은 상표와 유가는 재사용하고 가격·행 순서·상표·주�
   rerender(surface([], 'gs.gif'));
   rerender(surface([], 'gs.gif', false));
   expect(draw).toHaveBeenCalledTimes(6);
+});
+
+it('묶음을 누르면 확대하고 늦은 탭은 무시하며 겹친 장소를 개별 선택한다', () => {
+  const mapRef = { current: { flyTo: vi.fn(), fitBounds: vi.fn(), zoomTo: vi.fn() } };
+  const press = vi.fn();
+  const move = vi.fn();
+  const pins = ['강구항', '영덕시장'].map((label, index) => ({
+    id: 'poi:' + index,
+    coordinate: [129, 36] as [number, number],
+    label,
+  }));
+  render(
+    <MapSurface
+      apiKey="test"
+      mapRef={mapRef}
+      initialZoom={8}
+      markers={pins}
+      onFeaturePress={press}
+      onCameraChanged={move}
+    />,
+  );
+  const initial = draw.mock.calls.at(-1)![0];
+  expect(initial.markers).toHaveLength(1);
+  expect(screen.queryByText('장소 선택')).toBeNull();
+  const group = initial.markers![0]!;
+  act(() => initial.onFeaturePress!(group));
+  expect(mapRef.current.flyTo).toHaveBeenCalledWith({ center: [129, 36], zoom: 15 });
+  const camera = { center: [129, 36] as [number, number], zoom: 15 };
+  act(() => initial.onCameraChanged!(camera));
+  expect(move).toHaveBeenCalledWith(camera);
+  expect(draw.mock.calls.at(-1)![0].markers).toEqual(pins);
+  act(() => initial.onFeaturePress!(group));
+  expect(mapRef.current.flyTo).toHaveBeenCalledOnce();
+  act(() => initial.onFeaturePress!(pins[0]));
+  expect(press).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('영덕시장'));
+  expect(press).toHaveBeenCalledWith(pins[1]);
+  expect(screen.queryByText('장소 선택')).toBeNull();
+});
+
+it('가까운 핀을 확대할 때 선택 핀을 남기고 분류가 바뀌면 이전 묶음 탭을 무시한다', () => {
+  const mapRef = { current: { flyTo: vi.fn(), fitBounds: vi.fn(), zoomTo: vi.fn() } };
+  const selected = {
+    id: 'poi:active',
+    coordinate: [128, 37] as [number, number],
+    selected: true,
+    label: '선택한 장소',
+  };
+  const nearby = { id: 'feature:a', coordinate: [127, 37] as [number, number] };
+  const other = { id: 'feature:b', coordinate: [127.005, 37] as [number, number] };
+  const press = vi.fn();
+  const surface = (both: boolean) => (
+    <MapSurface
+      mapRef={mapRef}
+      apiKey="test"
+      initialZoom={12}
+      markers={both ? [selected, nearby, other] : [selected, nearby]}
+      onFeaturePress={press}
+    />
+  );
+  const { rerender } = render(surface(true));
+  const initial = draw.mock.calls.at(-1)![0];
+  expect(initial.markers).toEqual([selected, expect.objectContaining({ groupCount: 2 })]);
+  const tap = () => initial.onFeaturePress!(initial.markers![1]!);
+  act(tap);
+  expect(mapRef.current.flyTo.mock.calls[0]![0].zoom).toBeGreaterThan(12);
+  expect(press).not.toHaveBeenCalled();
+  rerender(surface(false));
+  act(tap);
+  expect(mapRef.current.flyTo).toHaveBeenCalledOnce();
+  act(() => initial.onFeaturePress!(selected));
+  expect(press).toHaveBeenCalledWith(selected);
 });

@@ -26,7 +26,8 @@ vi.mock('../components/ExploreSearch', () => ({
 vi.mock('../components/ExplorePlaces', () => ({
   ExploreSelection: () => (places.picked ? <div>{places.picked.feature_id}</div> : null),
   useExplorePlaces: () => ({
-    markers: places.items.map((item) => ({
+    markers: places.items.map((item, index) => ({
+      coordinate: [127 + index, 37],
       id: 'feature:' + item.feature_id,
       label: item.feature_id,
     })),

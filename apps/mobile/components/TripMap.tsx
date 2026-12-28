@@ -1,3 +1,4 @@
+import { colors, spacing } from '@pinvi/design-tokens';
 import { mapSelected } from './mapControl';
 import { TripMapButtons } from './TripMapButtons';
 import { ExploreSearch } from './ExploreSearch';
@@ -163,7 +164,8 @@ export function TripMapPanel(props: TripMapPanelProps) {
           <Pressable
             accessibilityRole="button"
             onPress={fitAll}
-            className="absolute bottom-[80px] left-[12px] min-h-[48px] justify-center rounded-full bg-canvas px-4 shadow-sm active:opacity-60"
+            style={{ bottom: spacing[16] + spacing[4], left: spacing[3], minHeight: spacing[12] }}
+            className="absolute justify-center rounded-full bg-canvas px-4 shadow-sm active:opacity-60"
           >
             <Text className="text-sm text-ink">전체 보기</Text>
           </Pressable>
@@ -199,7 +201,8 @@ function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: ()
         accessibilityRole="button"
         accessibilityLabel="장소 미리보기 닫기"
         onPress={onClose}
-        className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-canvas active:bg-surface-strong"
+        style={{ minHeight: spacing[12], minWidth: spacing[12] }}
+        className="items-center justify-center rounded-full bg-canvas active:bg-surface-strong"
       >
         <Text className="text-sm text-body">닫기</Text>
       </Pressable>
@@ -222,7 +225,8 @@ function TripMapControls({
         <Pressable
           accessibilityRole="button"
           onPress={onFitAll}
-          className="min-h-[48px] justify-center rounded-full bg-surface-soft active:bg-surface-strong px-3"
+          style={{ minHeight: spacing[12] }}
+          className="justify-center rounded-full bg-surface-soft active:bg-surface-strong px-3"
         >
           <Text className="text-sm font-medium text-ink">전체 보기</Text>
         </Pressable>
@@ -234,9 +238,9 @@ function TripMapControls({
           collapsed ? '일정 위에 지도를 표시합니다' : '일정 목록을 넓게 표시합니다'
         }
         onPress={onToggle}
+        style={{ minHeight: spacing[12] }}
         className={
-          'min-h-[48px] flex-1 items-center justify-center rounded-full px-4 active:opacity-75 ' +
-          mapSelected
+          'flex-1 items-center justify-center rounded-full px-4 active:opacity-75 ' + mapSelected
         }
       >
         <Text className="text-sm font-semibold text-canvas">
@@ -361,7 +365,7 @@ function TripMapCanvas({
                   {
                     id: 'search-result',
                     coordinate: [result.coord.lon, result.coord.lat],
-                    color: '#db2854',
+                    color: colors.cta,
                     label: result.name,
                     selected: true,
                   },
@@ -550,7 +554,8 @@ function TripMapSearch({
         <Pressable
           accessibilityRole="button"
           onPress={() => onSearch?.(true)}
-          className="absolute left-2 right-2 top-[72px] min-h-[48px] justify-center rounded-full bg-canvas px-5 shadow-sm active:opacity-60"
+          style={{ top: spacing[16] + spacing[2], minHeight: spacing[12] }}
+          className="absolute left-2 right-2 justify-center rounded-full bg-canvas px-5 shadow-sm active:opacity-60"
         >
           <Text className="text-base text-muted">장소·주소 검색</Text>
         </Pressable>
@@ -662,8 +667,8 @@ function TripOverlays({
       ) : null}
 
       <View
-        className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
-        style={{ pointerEvents: 'box-none' }}
+        className="absolute bottom-3 left-3 right-3 gap-2"
+        style={{ maxHeight: '90%', pointerEvents: 'box-none' }}
       >
         <ExploreSelection places={places} tripId={tripId} />
         {selectedTransport && transport ? (

@@ -1,4 +1,4 @@
-import { mapSelected } from './mapControl';
+import { mapControl, mapSelected } from './mapControl';
 import { usePalette } from '../lib/theme';
 import { useState } from 'react';
 import { colors } from '@pinvi/design-tokens';
@@ -21,6 +21,7 @@ export interface MapPinWeather {
  * 날씨 아이콘을 그리지 않는다.
  */
 export function MapPin({
+  groupCount,
   fuel,
   ordinal,
   labelColor,
@@ -31,6 +32,7 @@ export function MapPin({
   icon,
   weather,
 }: {
+  groupCount?: number;
   fuel?: FuelPin;
   ordinal?: number;
   labelColor?: string;
@@ -42,6 +44,22 @@ export function MapPin({
   weather?: MapPinWeather | null;
 }) {
   const palette = usePalette();
+  if (groupCount !== undefined)
+    return (
+      <View
+        aria-hidden
+        style={mapControl}
+        className="items-center justify-center rounded-full border-2 border-canvas bg-pv-map-selected shadow-sm"
+      >
+        <Text
+          adjustsFontSizeToFit
+          numberOfLines={1}
+          className="px-1 font-pinvi-bold text-base text-canvas"
+        >
+          {groupCount}
+        </Text>
+      </View>
+    );
   if (fuel) return <FuelMarker fuel={fuel} color={color} selected={selected} />;
   const size = mapPinSize({ compact, selected, icon, ordinal });
   // 접근성 이름은 바깥 마커가 읽는다. 순번·이름·날씨를 따로 다시 읽지 않는다.
@@ -54,7 +72,7 @@ export function MapPin({
         borderRadius: size / 2,
         backgroundColor: color,
         borderWidth: selected ? 3 : 2,
-        borderColor: '#ffffff',
+        borderColor: colors.canvas,
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -64,12 +82,12 @@ export function MapPin({
           numberOfLines={1}
           adjustsFontSizeToFit
           className="text-sm font-pinvi-bold"
-          style={{ color: labelColor ?? '#ffffff' }}
+          style={{ color: labelColor ?? colors['on-primary'] }}
         >
           {ordinal}
         </Text>
       ) : icon && !compact ? (
-        <MarkerIcon icon={icon} size={Math.round(size * 0.6)} color="#ffffff" />
+        <MarkerIcon icon={icon} size={Math.round(size * 0.6)} color={colors['on-primary']} />
       ) : null}
     </View>
   );
@@ -109,7 +127,7 @@ export function MapPin({
           // 아이콘은 halo를 못 두르므로 흰 바탕 원 위에 그린다.
           <View
             testID="map-pin-weather"
-            style={{ borderRadius: 8, backgroundColor: '#ffffff', padding: 1 }}
+            style={{ borderRadius: 8, backgroundColor: colors.canvas, padding: 1 }}
           >
             <WeatherIcon
               lightSurface

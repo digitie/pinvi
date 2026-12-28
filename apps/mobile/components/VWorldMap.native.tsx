@@ -1,3 +1,4 @@
+import { colors } from '@pinvi/design-tokens';
 import { Marker, VWorldMapView as NativeVWorldMapView } from 'vworld-map-rn';
 import { MapPin } from './MapPin';
 import { mapPinPlacement } from './mapPinLayout';
@@ -23,12 +24,13 @@ export function VWorldMapView({ markers = [], onFeaturePress, ...props }: Platfo
           id={marker.id}
           lngLat={marker.coordinate}
           {...(mapPinPlacement(marker) ?? {})}
-          zIndex={marker.fuel && marker.selected ? 5 : marker.zIndex}
+          zIndex={marker.selected ? Math.max(5, marker.zIndex ?? 0) : marker.zIndex}
           ariaLabel={marker.ariaLabel ?? marker.label}
           onPress={() => onFeaturePress?.(marker)}
         >
           <MapPin
-            color={marker.color ?? '#717171'}
+            groupCount={marker.groupCount}
+            color={marker.color ?? colors.muted}
             fuel={marker.fuel}
             label={marker.label}
             selected={marker.selected}

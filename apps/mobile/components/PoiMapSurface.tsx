@@ -18,7 +18,7 @@ export function PoiMapSurface({
   target,
   ...props
 }: ComponentProps<typeof MapSurface> & { target?: PoiTarget }) {
-  const map = <MapSurface {...props} />;
+  const map = <MapSurface {...props} hasPlacePicker={!!target && !('tripId' in target)} />;
   if (Platform.OS !== 'android' || !target) return map;
   return (
     <AndroidPoiPicker

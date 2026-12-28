@@ -105,3 +105,23 @@ it('가격표 너비와 무관하게 상표 중심을 좌표에 두고 가격을
   fireEvent.click(prices);
   expect(onFeaturePress).toHaveBeenCalledWith(marker);
 });
+
+it('묶음은 좌표 중심에 숫자만 표시하며 48dp 영역에서 확대 동작을 전달한다', () => {
+  const onFeaturePress = vi.fn();
+  const group = {
+    id: 'cluster:a',
+    coordinate: [127, 37] as [number, number],
+    label: '12곳',
+    ariaLabel: '12곳 확대',
+    groupCount: 12,
+  };
+  render(<VWorldMapView apiKey="k" markers={[group]} onFeaturePress={onFeaturePress} />);
+  const button = screen.getByRole('button', { name: '12곳 확대' });
+  expect(button.dataset.anchor).toBe('default');
+  expect(button.textContent).toBe('12');
+  const box = button.firstElementChild as HTMLElement;
+  expect(box.style.width).toBe('48px');
+  expect(box.style.height).toBe('48px');
+  fireEvent.click(button);
+  expect(onFeaturePress).toHaveBeenCalledWith(group);
+});

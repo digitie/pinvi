@@ -41,6 +41,7 @@ export function fuelPinProps(item: FuelStationItem) {
 
 /** `MapPin` 모양을 정하는 마커 속성. */
 export interface MapPinShape {
+  groupCount?: number;
   fuel?: FuelPin;
   ordinal?: number;
   label?: string;
@@ -71,6 +72,6 @@ export function mapPinPlacement(
 ): { anchor: 'left' | 'top'; offset: [number, number] } | null {
   // 오른쪽 가격표의 너비·행 수와 무관하게 상표 중심을 좌표에 고정한다.
   if (marker.fuel) return { anchor: 'left', offset: [-FUEL_CHIP_WIDTH / 2, 0] };
-  if (!marker.label) return null;
+  if (marker.groupCount !== undefined || !marker.label) return null;
   return { anchor: 'top', offset: [0, -mapPinSize(marker) / 2] };
 }

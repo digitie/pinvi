@@ -13,6 +13,7 @@ export type { VWorldMapHandle } from 'vworld-map-rn';
  * 현재 날씨(모르면 null).
  */
 export type PlatformMarkerItem = MarkerItem & {
+  groupCount?: number;
   fuel?: FuelPin;
   label?: string;
   ordinal?: number;
@@ -25,7 +26,11 @@ export type PlatformMarkerItem = MarkerItem & {
 /** `MapPin`으로 그릴 마커인가(라벨·작은 원·아이콘). */
 export function usesCustomPin(marker: PlatformMarkerItem): boolean {
   return (
-    Boolean(marker.fuel) || Boolean(marker.label) || marker.compact === true || Boolean(marker.icon)
+    marker.groupCount !== undefined ||
+    Boolean(marker.fuel) ||
+    Boolean(marker.label) ||
+    marker.compact === true ||
+    Boolean(marker.icon)
   );
 }
 
