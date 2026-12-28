@@ -96,7 +96,7 @@ export default function ConsentsSettingsScreen() {
               const status = statusOf(consentsQuery.data, meta.type);
               const canWithdraw = WITHDRAWABLE.includes(meta.type) && status === 'agreed';
               return (
-                <View key={meta.type} className="gap-1 rounded-2xl bg-surface-soft px-4 py-3">
+                <View key={meta.type} className="gap-1 rounded-xl bg-surface-soft px-4 py-3">
                   <View className="flex-row flex-wrap items-center gap-2">
                     <Body className="shrink font-pinvi-semibold text-ink">{meta.label}</Body>
                     <Badge label={meta.required ? '필수' : '선택'} />

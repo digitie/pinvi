@@ -163,7 +163,7 @@ function Withdrawal({
 
 function WithdrawalInfo() {
   return (
-    <View className="gap-3 rounded-2xl bg-surface-soft p-4">
+    <View className="gap-3 rounded-xl bg-surface-soft p-4">
       <Subheading>탈퇴 전에 확인해 주세요</Subheading>
       <Body>
         • 신청 즉시 모든 기기에서 로그아웃되고 다시 로그인할 수 없습니다. Telegram 알림 연결도

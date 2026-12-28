@@ -86,7 +86,7 @@ export function Muted({ children, className }: { children: ReactNode; className?
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <View className={`rounded-2xl bg-surface-soft p-4 ${className ?? ''}`}>{children}</View>;
+  return <View className={`rounded-xl bg-surface-soft p-4 ${className ?? ''}`}>{children}</View>;
 }
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';

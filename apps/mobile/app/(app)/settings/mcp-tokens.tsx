@@ -98,7 +98,7 @@ export default function McpTokensSettingsScreen() {
           />
 
           {issued ? (
-            <View className="gap-1.5 rounded-2xl bg-success-bg p-4">
+            <View className="gap-1.5 rounded-xl bg-success-bg p-4">
               <Body className="text-success-text">
                 발급된 토큰 (지금만 표시됩니다 — 길게 눌러 복사):
               </Body>

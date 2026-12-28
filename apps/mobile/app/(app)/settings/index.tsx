@@ -104,7 +104,7 @@ export default function SettingsScreen() {
         accessibilityRole="button"
         onPress={() => router.push('/profile')}
         android_ripple={ripple}
-        className="mt-3 min-h-[80px] overflow-hidden rounded-2xl bg-surface-soft flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
+        className="mt-3 min-h-[80px] overflow-hidden rounded-xl bg-surface-soft flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
       >
         {user?.has_avatar && uri ? (
           <Image source={{ uri }} className="h-12 w-12 rounded-full" />
@@ -133,7 +133,7 @@ export default function SettingsScreen() {
           <Text accessibilityRole="header" className="px-4 text-sm font-pinvi-semibold text-body">
             {group.label}
           </Text>
-          <View className="overflow-hidden rounded-2xl bg-surface-soft">
+          <View className="overflow-hidden rounded-xl bg-surface-soft">
             {group.items.map(([href, title, Icon, hint]) => (
               <Pressable
                 key={title}
