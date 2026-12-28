@@ -104,6 +104,8 @@ const server = vi.hoisted(() => ({
 function poi(id: string, title: string, coord: { lon: number; lat: number } | null, color: string) {
   return {
     poi_id: id,
+    planned_arrival_at:
+      id === 'poi-a' ? '2026-11-20T02:59:00Z' : id === 'poi-b' ? '2026-11-20T03:00:00Z' : null,
     rise_set:
       id === 'poi-a'
         ? {
@@ -521,6 +523,15 @@ describe('모바일 여행 상세 지도', () => {
     expect(screen.getByRole('radio', { name: '어두운 지도' })).toBeTruthy();
   });
 
+  it('한국 시각 정오를 기준으로 오전·오후와 미정 시간을 나눈다', async () => {
+    renderScreen();
+    expect(
+      within(await screen.findByTestId('trip-poi-row-poi-a')).getByText('11:59 · 오전'),
+    ).toBeTruthy();
+    expect(within(screen.getByTestId('trip-poi-row-poi-b')).getByText('12:00 · 오후')).toBeTruthy();
+    expect(within(screen.getByTestId('trip-poi-row-poi-c')).getByText('시간 미정')).toBeTruthy();
+  });
+
   it('목록에서 날짜를 선택해도 다른 날을 유지하고 지도는 해당 날짜만 담는다', async () => {
     renderScreen();
     const day = await screen.findByRole('button', { name: '2일차 지도 범위' });
@@ -542,8 +553,10 @@ describe('모바일 여행 상세 지도', () => {
   });
   it('날짜를 고르면 해당 날짜의 순번 마커만 보이고 전체로 복귀한다', async () => {
     renderScreen();
-    fireEvent.click(await screen.findByRole('button', { name: '여행 더보기' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Day 2' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^2일차(?: ·|$)/ }));
+    expect(
+      screen.getByRole('button', { name: '2일차 지도 범위' }).getAttribute('aria-selected'),
+    ).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
     await screen.findByTestId('vworld-map');
     expect(markers().filter((m) => m.id.startsWith('poi:'))).toMatchObject([

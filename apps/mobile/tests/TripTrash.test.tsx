@@ -191,7 +191,7 @@ it('이전 계정에서 늦게 도착한 첫 페이지가 현재 계정 목록�
   expect(screen.getByText('겨울 여행')).toBeTruthy();
 });
 
-it('긴 제목과 복원 동작을 한 행에 둔다', async () => {
+it('긴 제목 바로 다음에 복원 동작을 둔다', async () => {
   const title = '긴 제목 '.repeat(12).trim();
   trips.listPage.mockResolvedValue({ ...last, items: [{ ...first, title }] });
   mount();

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -17,6 +18,8 @@ const mock = vi.hoisted(() => ({
   brief: vi.fn(),
   preview: vi.fn(),
   send: vi.fn(),
+  sync: vi.fn(async () => ({ enabled: false, preview: false, message: '' })),
+  section: '',
   prefs: vi.fn(),
   patch: vi.fn(),
 }));
@@ -39,15 +42,21 @@ vi.mock('../lib/api', () => ({
 vi.mock('../lib/devicePush', () => ({
   requestInitialPermission: async () => {},
   subscribe: mock.subscribe,
-  syncDevice: async () => ({ enabled: false }),
+  syncDevice: mock.sync,
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'request' }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'mine' } }) }));
 vi.mock('expo-router', () => ({
-  useRouter: () => ({ push: mock.push }),
+  Stack: { Screen: () => null },
+  useRouter: () => ({ push: mock.push, back: vi.fn(), canGoBack: () => true }),
   useRootNavigationState: () => ({ key: 'root' }),
   useIsFocused: () => true,
-  useLocalSearchParams: () => ({ tripId: mock.tripId, day_index: '1', date: mock.date }),
+  useLocalSearchParams: () => ({
+    section: mock.section,
+    tripId: mock.tripId,
+    day_index: '1',
+    date: mock.date,
+  }),
 }));
 function mount(child: ReactNode) {
   return render(
@@ -136,9 +145,10 @@ it('only patches the changed channel', async () => {
   };
   mock.prefs.mockResolvedValue(prefs);
   mock.patch.mockResolvedValue(prefs);
+  mock.section = 'categories';
   mount(<Notifications />);
   fireEvent.click(await screen.findByText('일간 일정'));
-  fireEvent.click(screen.getByText('설정 저장'));
+  fireEvent.click(screen.getByText('1개 항목 켜기 · 저장'));
   await waitFor(() => expect(mock.patch).toHaveBeenCalledWith({ push: { daily: true } }));
 });
 it('requires confirmation and keeps the preview fingerprint and retry id', async () => {
@@ -156,4 +166,61 @@ it('requires confirmation and keeps the preview fingerprint and retry id', async
   expect(mock.send.mock.calls).toEqual(
     Array(2).fill([mock.tripId, { day_index: 1, fingerprint: 'fp', request_id: 'request' }]),
   );
+});
+
+it('출발 전 앱 알림과 Telegram 선택을 구분해 저장한다', async () => {
+  mock.section = '';
+  const prefs = {
+    push: { departure_days: [7], weekday: 0, send_time: '07:00' },
+    telegram: { departure_days: [1] },
+  };
+  mock.prefs.mockResolvedValue(prefs);
+  mock.patch.mockResolvedValue(prefs);
+  mount(<Notifications />);
+  fireEvent.click(await screen.findByText('알림 종류'));
+  expect(mock.push).toHaveBeenCalledWith('/settings/notifications?section=categories');
+  fireEvent.click(screen.getByLabelText('앱 알림 2일 전'));
+  fireEvent.click(screen.getByText('Telegram 및 자동 알림 관리'));
+  fireEvent.click(screen.getByLabelText('Telegram 하루 전'));
+  fireEvent.click(screen.getByText('설정 저장'));
+  await waitFor(() =>
+    expect(mock.patch).toHaveBeenLastCalledWith({
+      push: { departure_days: [7, 2] },
+      telegram: { departure_days: [] },
+    }),
+  );
+});
+it('발송 내역은 다음 페이지를 이어서 표시한다', async () => {
+  mock.section = 'history';
+  mock.history.mockResolvedValueOnce({ items: [], next_cursor: 'next' }).mockResolvedValueOnce({
+    items: [{ id: '1', status: 'failed', kind: 'departure_brief', created_at: '2026-01-02' }],
+  });
+  mount(<Notifications />);
+  fireEvent.click(await screen.findByText('더 보기'));
+  await screen.findByText(/· 실패/);
+  expect(mock.history).toHaveBeenLastCalledWith({ cursor: 'next' });
+});
+
+it('기기 연결 오류를 복구해도 계정 설정을 바꾸지 않는다', async () => {
+  const os = Platform.OS;
+  Object.assign(Platform, { OS: 'android' });
+  try {
+    mock.section = '';
+    mock.patch.mockClear();
+    mock.prefs.mockResolvedValue({
+      push: { departure_days: [], weekday: 0, send_time: '07:00' },
+      telegram: { departure_days: [] },
+    });
+    mock.sync
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ enabled: true, preview: false, message: '' });
+    mount(<Notifications />);
+    fireEvent.click(await screen.findByText('다시 연결'));
+    await screen.findByText(/알림 허용됨/);
+    expect(screen.getByText('일정 상세 표시')).toBeTruthy();
+    expect(screen.getByText('테스트 알림 보내기')).toBeTruthy();
+    expect(mock.patch).not.toHaveBeenCalled();
+  } finally {
+    Object.assign(Platform, { OS: os });
+  }
 });

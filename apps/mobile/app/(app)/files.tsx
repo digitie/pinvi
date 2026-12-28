@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Linking, View } from 'react-native';
+import { FlatList, Linking, Modal, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react-native';
+import { TripAttachments } from '../../components/TripAttachments';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { safeExternalUrl } from '@pinvi/domain';
 import type {
   AttachmentLibraryItem,
@@ -11,6 +13,9 @@ import type {
 import { FileLibraryRow, type FileAction } from '../../components/FileLibraryRow';
 import {
   Button,
+  ChipGroup,
+  Field,
+  Subheading,
   EmptyState,
   ErrorBanner,
   ErrorView,
@@ -104,7 +109,88 @@ function useFileActions(userId: string, page: number, previousPage: () => void) 
   return { pending, perform, error, clearError: () => setError(null) };
 }
 
+type FileKind = 'all' | 'document' | 'photo';
+
+function FileFilters({
+  query,
+  kind,
+  onQuery,
+  onKind,
+  locked,
+  total,
+  page,
+}: {
+  query: string;
+  kind: FileKind;
+  onQuery: (query: string) => void;
+  onKind: (kind: FileKind) => void;
+  locked: boolean;
+  total: number | undefined;
+  page: number;
+}) {
+  const [searching, setSearching] = useState(false);
+  return (
+    <>
+      {' '}
+      <View className="flex-row items-center justify-between">
+        <Heading>파일</Heading>
+        <Button
+          variant="ghost"
+          label={searching ? '검색 닫기' : '파일 검색'}
+          disabled={locked}
+          onPress={() => {
+            setSearching(!searching);
+            onQuery('');
+          }}
+        />
+      </View>
+      <LibraryHeading total={total} page={page} />
+      {searching && (
+        <Field
+          autoFocus
+          editable={!locked}
+          label="파일명, 여행 또는 장소 검색"
+          value={query}
+          onChangeText={onQuery}
+        />
+      )}
+      <ChipGroup
+        value={kind}
+        options={[
+          { value: 'all', label: '전체' },
+          { value: 'document', label: '문서' },
+          { value: 'photo', label: '사진' },
+        ]}
+        onChange={(value) => {
+          if (!locked) onKind(value);
+        }}
+      />
+    </>
+  );
+}
+
+function filterFiles(items: AttachmentLibraryItem[], kind: FileKind, query: string) {
+  const term = query.trim().toLowerCase();
+  const visible = items.filter((item) => {
+    const photo = item.content_type?.startsWith('image/') ?? false;
+    return (
+      (kind === 'all' || photo === (kind === 'photo')) &&
+      [item.original_filename, item.trip_title, item.poi_label].some((value) =>
+        value?.toLowerCase().includes(term),
+      )
+    );
+  });
+  const dates = visible.map((item) =>
+    item.created_at ? new Date(item.created_at).toLocaleDateString('ko-KR') : null,
+  );
+
+  return { visible, dates };
+}
+
 function FileLibrary({ userId }: { userId: string }) {
+  const [kind, setKind] = useState<FileKind>('all');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(1);
   const files = useQuery({
     queryKey: ['my-files', userId, page],
@@ -113,57 +199,109 @@ function FileLibrary({ userId }: { userId: string }) {
     refetchOnWindowFocus: false,
   });
   const previousPage = () => setPage(page - 1);
-  const { pending, perform, error, clearError } = useFileActions(userId, page, previousPage);
-  const disabled = !!pending || files.isFetching;
+  const actions = useFileActions(userId, page, previousPage);
+  const { pending, error, clearError } = actions;
   const reload = () => {
     clearError();
     void files.refetch();
   };
-  function renderFile({ item }: { item: AttachmentLibraryItem }) {
-    const action = pending?.id === item.attachment_id ? pending.action : undefined;
-    return (
-      <FileLibraryRow
-        item={item}
-        action={action}
-        disabled={disabled && action !== 'confirm'}
-        onAction={(next) => void perform(item.attachment_id, next)}
-      />
-    );
-  }
-
   return (
     <>
-      <LibraryHeading total={files.data?.total} page={page} />
+      <FileFilters
+        query={query}
+        kind={kind}
+        onQuery={setQuery}
+        onKind={setKind}
+        locked={!!pending}
+        total={files.data?.total}
+        page={page}
+      />
       <ErrorBanner message={error} />
       {files.isPending ? (
         <Loading />
       ) : files.isError ? (
         <ErrorView message="파일 목록을 불러오지 못했습니다." onRetry={reload} />
       ) : (
-        <FlatList
-          data={files.data.items}
-          keyExtractor={(item) => item.attachment_id}
+        <FileResults
+          data={files.data}
+          page={page}
+          actions={actions}
+          kind={kind}
+          query={query}
           refreshing={files.isRefetching}
-          onRefresh={pending ? undefined : reload}
-          contentContainerStyle={{ paddingTop: 16 }}
-          ListEmptyComponent={
-            page === 1 ? <EmptyFiles /> : <EmptyState title="이 페이지에 파일이 없습니다" />
-          }
-          renderItem={renderFile}
-          ListFooterComponent={
-            <FilePagination
-              page={page}
-              total={files.data.total}
-              disabled={disabled}
-              change={(next) => {
-                clearError();
-                setPage(next);
-              }}
-            />
-          }
+          reload={reload}
+          change={(next) => {
+            clearError();
+            setPage(next);
+          }}
         />
       )}
+      <Button icon={Plus} label="파일 추가" disabled={!!pending} onPress={() => setAdding(true)} />
+      {adding && <TripFilePicker userId={userId} close={() => setAdding(false)} />}
     </>
+  );
+}
+
+function FileResults({
+  data,
+  page,
+  actions,
+  kind,
+  query,
+  refreshing,
+  reload,
+  change,
+}: {
+  data: AttachmentLibraryPage;
+  page: number;
+  actions: ReturnType<typeof useFileActions>;
+  kind: FileKind;
+  query: string;
+  refreshing: boolean;
+  reload: () => void;
+  change: (page: number) => void;
+}) {
+  const { pending, perform } = actions;
+  const disabled = !!pending || refreshing;
+  const { visible, dates } = filterFiles(data.items, kind, query);
+  function renderFile({ item, index }: { item: AttachmentLibraryItem; index: number }) {
+    const action = pending?.id === item.attachment_id ? pending.action : undefined;
+    return (
+      <>
+        {dates[index] && dates[index] !== dates[index - 1] && (
+          <Subheading className="mt-3 mb-2">{dates[index]}</Subheading>
+        )}
+        <FileLibraryRow
+          item={item}
+          action={action}
+          disabled={disabled && action !== 'confirm'}
+          onAction={(next) => void perform(item.attachment_id, next)}
+        />
+      </>
+    );
+  }
+
+  return (
+    <FlatList
+      data={visible}
+      keyExtractor={(item) => item.attachment_id}
+      refreshing={refreshing}
+      onRefresh={pending ? undefined : reload}
+      contentContainerStyle={{ paddingTop: 16 }}
+      ListEmptyComponent={
+        data.items.length ? (
+          <EmptyState title="이 페이지에 일치하는 파일이 없습니다" />
+        ) : page === 1 ? (
+          <EmptyFiles />
+        ) : (
+          <EmptyState title="이 페이지에 파일이 없습니다" />
+        )
+      }
+      renderItem={renderFile}
+      ListFooterComponent={
+        <FilePagination page={page} total={data.total} disabled={disabled} change={change} />
+      }
+    />
   );
 }
 
@@ -207,14 +345,15 @@ function FilePagination({
 function LibraryHeading({ total, page }: { total: number | undefined; page: number }) {
   return (
     <>
-      {' '}
-      <Heading>파일</Heading>
+      {total !== undefined && total > limit && (
+        <Muted>검색과 필터는 현재 페이지에 적용됩니다.</Muted>
+      )}
       {total !== undefined && (
         <Muted className="mt-2">
           {total.toLocaleString('ko-KR')}개{page > 1 ? ' · ' + page + '페이지' : ''}
         </Muted>
       )}
-      <Muted>삭제한 여행·장소·첨부도 보존 중에는 저장 용량에 포함됩니다.</Muted>
+      <Muted className="mb-3">삭제한 여행·장소·첨부도 보존 중에는 저장 용량에 포함됩니다.</Muted>
     </>
   );
 }
@@ -229,5 +368,49 @@ function EmptyFiles() {
         <Button label="여행으로 가기" variant="secondary" onPress={() => router.push('/trips')} />
       }
     />
+  );
+}
+
+function TripFilePicker({ userId, close }: { userId: string; close: () => void }) {
+  const trips = useInfiniteQuery({
+    queryKey: ['file-upload-trips', userId],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      api.trips.listPage({ scope: 'owned', bucket: 'all', limit: 50, cursor: pageParam }),
+    getNextPageParam: (page, _pages, cursor) =>
+      page.has_more && page.cursor !== cursor ? page.cursor : undefined,
+    gcTime: 0,
+  });
+  const items = trips.data?.pages.flatMap((page) => page.items) ?? [];
+  return (
+    <Modal visible onRequestClose={close}>
+      <Screen>
+        <View className="gap-3">
+          <View className="flex-row items-center justify-between">
+            <Heading>내 여행 선택</Heading>
+            <Button label="닫기" variant="ghost" onPress={close} />
+          </View>
+          <Muted>
+            파일을 추가할 여행을 펼쳐 주세요. 동행 중인 여행은 여행 상세에서 추가할 수 있어요.
+          </Muted>
+          {trips.isPending && <Loading />}
+          {trips.isError && (
+            <ErrorView message="여행을 불러오지 못했습니다." onRetry={() => void trips.refetch()} />
+          )}
+          {trips.isSuccess && !items.length && <EmptyState title="내가 만든 여행이 없습니다" />}
+          {items.map((trip) => (
+            <TripAttachments key={trip.trip_id} title={trip.title} tripId={trip.trip_id} />
+          ))}
+          {trips.hasNextPage && (
+            <Button
+              variant="secondary"
+              label="더보기"
+              loading={trips.isFetchingNextPage}
+              onPress={() => void trips.fetchNextPage()}
+            />
+          )}
+        </View>
+      </Screen>
+    </Modal>
   );
 }

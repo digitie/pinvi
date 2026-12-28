@@ -51,8 +51,9 @@ function Profile({ user }: { user: AuthUser }) {
         <Heading>프로필</Heading>
         <ErrorBanner message={error} />
 
-        <View className="gap-2 border-b border-hairline pb-5">
+        <View className="gap-2 rounded-[24px] bg-surface-soft p-4">
           <Subheading>{user.nickname ?? '닉네임 미설정'}</Subheading>
+          <Muted>로그인 계정</Muted>
           <Body>{user.email}</Body>
           <View className="flex-row flex-wrap gap-2 pt-1">
             <Badge label={STATUS_LABELS[user.status] ?? user.status} />
@@ -74,7 +75,7 @@ function Profile({ user }: { user: AuthUser }) {
         </View>
         {section !== 'password' && <AccountPassword user={user} />}
         {section !== 'social' && <AccountConnections user={user} />}
-        <Button label="로그아웃" variant="danger" onPress={onLogout} loading={busy} />
+        <Button label="로그아웃" variant="secondary" onPress={onLogout} loading={busy} />
       </View>
     </Screen>
   );

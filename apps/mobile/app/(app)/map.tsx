@@ -1,4 +1,9 @@
-import { mapControl, mapIconSize, mapLocationPosition } from '../../components/mapControl';
+import {
+  mapControlClass,
+  mapControl,
+  mapIconSize,
+  mapLocationPosition,
+} from '../../components/mapControl';
 import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools } from '../../components/ExploreTools';
 import { useMapSelection } from '../../components/useMapSelection';
@@ -307,7 +312,7 @@ function MapControls({
         <View className="absolute left-2 right-2 top-2 gap-2">
           <View className="flex-row items-start gap-2">
             <View className="flex-1 gap-2">{tools.controls}</View>
-            <View className="h-12 w-12 items-center justify-center rounded-full border border-hairline bg-canvas shadow-md">
+            <View className="h-[48px] w-[48px] items-center justify-center rounded-full border border-hairline bg-canvas shadow-md">
               <ProfileMenu showMapStyle />
             </View>
           </View>
@@ -482,7 +487,7 @@ function MapLocationControls({
         accessibilityState={{ busy: pending, disabled: pending }}
         disabled={pending}
         onPress={onMyLocation}
-        className="self-start items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm"
+        className={'self-start ' + mapControlClass}
         style={mapControl}
       >
         {pending ? (

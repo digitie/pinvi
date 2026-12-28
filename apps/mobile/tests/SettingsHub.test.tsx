@@ -17,7 +17,7 @@ vi.mock('../lib/api', () => ({
 }));
 
 it.each([
-  [true, '연결됨'],
+  [true, '1개 연결됨'],
   [false, '미연결'],
 ] as const)('검증된 대화방 활성 상태와 계정 바로가기를 표시한다 (%s)', async (enabled, status) => {
   listTargets.mockResolvedValue([

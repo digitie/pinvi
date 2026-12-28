@@ -17,6 +17,13 @@ OAUTH = "https://oauth2.googleapis.com/token"
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
 
+MAX_MESSAGE_BYTES = 4096
+
+
+def encode_message(message: dict[str, Any]) -> bytes:
+    return json.dumps({"message": message}, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 @dataclass(frozen=True)
 class DeliveryResult:
     status: str
@@ -107,10 +114,8 @@ class FCMClient:
             return self._access
 
     async def send(self, message: dict[str, Any]) -> DeliveryResult:
-        encoded = json.dumps(
-            {"message": message}, ensure_ascii=False, separators=(",", ":")
-        ).encode()
-        if len(encoded) > 4096:
+        encoded = encode_message(message)
+        if len(encoded) > MAX_MESSAGE_BYTES:
             return DeliveryResult("oversize")
         url = (
             f"https://fcm.googleapis.com/v1/projects/{settings.pinvi_fcm_project_id}/messages:send"

@@ -46,6 +46,8 @@ vi.mock('lucide-react-native', () =>
       'Map',
       'CalendarDays',
       'ChevronRight',
+      'ChevronDown',
+      'SlidersHorizontal',
       'EllipsisVertical',
       'Check',
       'MapPin',
@@ -325,6 +327,7 @@ it('여행 목록은 전체로 시작하고 소유와 동행 범위를 따로 �
     ['내가 만든 여행', 'owned'],
     ['동행 여행', 'joined'],
   ] as const) {
+    click('여행 범위 선택');
     click(label);
     await waitFor(() =>
       expect(trips.listPage).toHaveBeenLastCalledWith(expect.objectContaining({ scope })),
@@ -463,6 +466,7 @@ it('더보기는 각 목록에서 받은 다음 커서를 사용하고 다른 �
     ['내가 만든 여행', 'owned'],
     ['동행 여행', 'joined'],
   ] as const) {
+    click('여행 범위 선택');
     click(label);
     await screen.findByText(scope + ' 처음');
     expect(screen.queryByText(/ 다음$/)).toBeNull();

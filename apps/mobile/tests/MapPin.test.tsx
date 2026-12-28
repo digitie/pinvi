@@ -65,3 +65,13 @@ it('상표와 가격이 없으면 일반 주유기만 표시한다', () => {
   expect(container.querySelector('[data-lucide="Fuel"]')).toBeTruthy();
   expect(queryByTestId('fuel-station-marker-price')).toBeNull();
 });
+
+it.each([undefined, '경포대'])(
+  '보조 핀의 터치 영역은 이름(%s)과 무관하게 48dp 이상이다',
+  (label) => {
+    const { container } = render(<MapPin compact label={label} color="#000" />);
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.style.minWidth).toBe('48px');
+    expect(box.style.minHeight).toBe('48px');
+  },
+);

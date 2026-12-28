@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
-import { Image } from 'react-native';
+import { PencilLine, UserRound } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
+import { Image, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import {
   saveAccountAvatar,
@@ -15,6 +17,7 @@ import { pickAccountPhoto } from '../lib/pickAccountPhoto';
 import { Button, Card, ErrorBanner, Muted, Subheading } from './ui';
 
 export function AccountPhoto({ user }: { user: AuthUser }) {
+  const { ink } = usePalette();
   const { refreshUser } = useAuth();
   const avatar = useQuery({
     queryKey: ['profile-photo', user.user_id, user.avatar_updated_at],
@@ -59,15 +62,19 @@ export function AccountPhoto({ user }: { user: AuthUser }) {
     }
   }
   return (
-    <Card className="gap-3">
-      <Subheading>프로필 사진</Subheading>
-      {user.has_avatar && uri && (
-        <Image
-          source={{ uri }}
-          accessibilityLabel="현재 프로필 사진"
-          className="h-24 w-24 rounded-full"
-        />
-      )}
+    <Card className="gap-3 rounded-[28px]! rounded-br-lg! bg-primary-tint!">
+      <View className="flex-row items-center gap-3">
+        {user.has_avatar && uri ? (
+          <Image
+            source={{ uri }}
+            accessibilityLabel="현재 프로필 사진"
+            className="h-16 w-16 rounded-full"
+          />
+        ) : (
+          <UserRound size={48} color={ink} />
+        )}
+        <Subheading>프로필 사진</Subheading>
+      </View>
       {avatar.isError && user.has_avatar && (
         <Button
           label="사진 다시 불러오기"
@@ -85,6 +92,7 @@ export function AccountPhoto({ user }: { user: AuthUser }) {
       ) : (
         <>
           <Button
+            icon={PencilLine}
             label={user.has_avatar ? '사진 변경' : '사진 등록'}
             loading={busy}
             onPress={() => change(false)}

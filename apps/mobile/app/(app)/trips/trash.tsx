@@ -1,3 +1,5 @@
+import { History } from 'lucide-react-native';
+import { colors } from '@pinvi/design-tokens';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +9,7 @@ import type { TripResponse } from '@pinvi/schemas';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import {
+  Heading,
   Button,
   EmptyState,
   ErrorBanner,
@@ -25,11 +28,12 @@ export default function TripTrashScreen() {
   return (
     <Screen hasHeader contentClassName="px-4!">
       <View className="gap-3">
+        <Heading className="text-[28px]">삭제한 여행</Heading>
         <Text className="text-sm leading-5 text-muted">
           삭제한 여행은 30일 동안 초안으로 복원할 수 있습니다. 기한 이후 정리 작업에서 영구
           삭제됩니다. 복원하면 기존 공개 범위와 아직 유효한 공유 링크도 다시 적용됩니다.
         </Text>
-        <Text className="mb-3 text-sm leading-5 text-muted">
+        <Text className="text-sm leading-5 text-muted">
           휴지통의 첨부도 저장 용량에 포함됩니다. 복원해도 사용 용량은 늘어나지 않습니다.
         </Text>
         <TrashPages key={user.user_id} userId={user.user_id} />
@@ -135,15 +139,19 @@ function TrashItems({
   if (!owned.length) return <EmptyState title="휴지통에 여행이 없습니다." />;
   return (
     <>
-      {owned.map((trip) => {
+      {owned.map((trip, index) => {
         const pending = restoring === trip.trip_id;
         const disabled = busy || trip.can_restore === false;
         return (
           <View
             key={trip.trip_id}
-            className="flex-row items-center gap-3 border-b border-hairline pb-4"
+            className={
+              index === 0
+                ? 'gap-4 rounded-[28px] bg-surface-soft p-5'
+                : 'flex-row items-center gap-3 rounded-[20px] bg-surface-soft p-4'
+            }
           >
-            <View className="min-w-0 flex-1">
+            <View className={index === 0 ? 'gap-1' : 'min-w-0 flex-1 gap-1'}>
               <Text className="font-semibold text-base leading-6 text-ink">{trip.title}</Text>
               {trip.can_restore === false ? (
                 <Text className="text-sm leading-5 text-muted">
@@ -169,10 +177,15 @@ function TrashItems({
               accessibilityLabel={trip.title + ' 복원'}
               accessibilityState={{ disabled, busy: pending }}
               disabled={disabled}
-              className={`min-h-[48px] px-4 items-center justify-center rounded-md border border-hairline ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
+              className={`min-h-[48px] flex-row gap-2 px-4 items-center justify-center rounded-full ${index === 0 ? 'bg-cta' : 'bg-primary-tint'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
               onPress={() => onRestore(trip)}
             >
-              <Text className="font-semibold text-ink">{pending ? '복원 중…' : '복원'}</Text>
+              {index === 0 && <History size={18} color={colors['on-primary']} />}
+              <Text
+                className={index === 0 ? 'font-semibold text-on-primary' : 'font-semibold text-ink'}
+              >
+                {pending ? '복원 중…' : '복원'}
+              </Text>
             </Pressable>
           </View>
         );

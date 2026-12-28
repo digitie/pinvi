@@ -18,7 +18,7 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.services import telegram_weather as alerts
-from app.services.place_weather_brief import build_place_weather_brief, render_place_weather
+from app.services.place_weather_brief import build_place_weather_brief, render_push_weather
 from app.services.push_outbox import enqueue_push
 from app.services.telegram_itinerary import KST, effective_date
 
@@ -122,6 +122,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
             for item in scheduled(trip, days, pref, today):
                 if item.key in done:
                     continue
+                title, expanded = item.title, None
                 body = "여행에서 첫날 방문지를 확인하세요."
                 if item.day_index is not None:
                     brief = await build_place_weather_brief(
@@ -130,8 +131,8 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                         day_index=item.day_index,
                         client=getattr(app.state, "kor_travel_weather_detail_client", None),
                     )
-                    body = render_place_weather(brief, limit=3)
-                pending.append((trip.trip_id, trip.version, item, body))
+                    title, body, expanded = render_push_weather(brief, title)
+                pending.append((trip.trip_id, trip.version, item, title, body, expanded))
         weekly = (
             pref.weekly
             and pref.weekday == today.weekday()
@@ -144,7 +145,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
         current = await db.get(Preference, (uid, "push"), with_for_update=True)
         if not current or current.version != version:
             return
-        for tid, revision, item, body in pending:
+        for tid, revision, item, title, body, expanded in pending:
             live = await db.get(Trip, tid)
             if not live or live.deleted_at or live.version != revision or live.owner_user_id != uid:
                 continue
@@ -153,7 +154,8 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                 user_id=uid,
                 key=item.key,
                 kind=item.kind,
-                title=item.title,
+                title=title,
+                weather_expanded=expanded,
                 body=body,
                 trip=live,
                 version=version,

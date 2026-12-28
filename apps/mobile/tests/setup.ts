@@ -31,6 +31,8 @@ vi.mock('lucide-react-native', async () => {
     ...Object.values(MARKER_ICON_GLYPHS),
     ...WEATHER_GLYPH_NAMES,
     'CalendarDays',
+    'CalendarPlus',
+    'MapPinned',
     'ArrowLeft',
     'ArrowUpRight',
     'Sunrise',

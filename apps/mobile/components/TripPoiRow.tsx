@@ -3,6 +3,7 @@ import {
   cardTemporarilyClosed,
   cardVisitGuides,
   closureAsOfLabel,
+  formatKstTime,
   todayHoursLine,
 } from '@pinvi/domain';
 import type { FeatureDetailCard } from '@pinvi/schemas';
@@ -16,7 +17,7 @@ import { Body, Muted } from './ui';
 
 type PoiRowProps = {
   drag?: PoiDrag;
-  visit?: { date: string | null; holiday: boolean };
+  visit?: { date: string | null; holiday: boolean; count?: number };
   ordinal?: number;
   poi: Pick<
     TripViewPoi,
@@ -27,7 +28,12 @@ type PoiRowProps = {
     | 'marker_color'
     | 'operation_unconfirmed'
     | 'user_note'
-  > & { feature_id?: string | null; version?: number };
+  > & {
+    planned_arrival_at?: string | null;
+    planned_departure_at?: string | null;
+    feature_id?: string | null;
+    version?: number;
+  };
   point: TripMapPoint | undefined;
   selected: boolean;
   onPress: (poiId: string) => void;
@@ -57,7 +63,6 @@ export function TripPoiRow({
   showNote = true,
   onInfo,
 }: PoiRowProps) {
-  const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   const title = poi.title ?? '제목 없는 장소';
   return (
     <View
@@ -65,37 +70,25 @@ export function TripPoiRow({
       collapsable={false}
       onLayout={drag?.onRowLayout(poi.poi_id)}
       style={drag?.source?.poi_id === poi.poi_id ? { opacity: 0.4 } : undefined}
-      className={`-mx-2 flex-row rounded-md ${selected ? 'bg-surface-strong' : ''}`}
+      className={`flex-row ${ordinal === 1 ? 'rounded-t-3xl' : 'rounded-t-md'} ${visit?.count && ordinal === visit.count ? 'rounded-b-3xl' : 'rounded-b-md'} ${selected ? 'bg-primary-tint' : 'bg-surface-soft'}`}
     >
-      <PoiGrip drag={drag} poi={poi} />
       <Pressable
         accessibilityRole="button"
         aria-selected={selected}
         accessibilityHint={point ? '지도에서 이 장소로 이동합니다' : undefined}
         onPress={() => onPress(poi.poi_id)}
         testID={`trip-poi-row-${poi.poi_id}`}
-        className="flex-1 flex-row items-start gap-2 px-2 py-2 active:opacity-60"
+        className="min-h-12 flex-1 flex-row items-start gap-3 px-3 py-3 active:opacity-60"
       >
-        <PoiMarker
-          numbered={!!visit}
+        <PoiRowContent
+          visit={visit}
           ordinal={ordinal}
-          color={point?.color ?? paletteHex(poi.display_marker_color ?? poi.marker_color)}
-          labelColor={point?.labelColor}
+          poi={poi}
+          title={title}
+          point={point}
+          weatherTripId={weatherTripId}
+          showNote={showNote}
         />
-        <View className="flex-1">
-          <Body className="font-medium text-ink">
-            {!visit && ordinal ? ordinal + '. ' : ''}
-            {title}
-            {resolutionNotice ? ` · (${resolutionNotice})` : ''}
-          </Body>
-          <PoiDetails
-            visit={visit}
-            poi={poi}
-            point={point}
-            weatherTripId={weatherTripId}
-            showNote={showNote}
-          />
-        </View>
       </Pressable>
       {onInfo ? (
         <Pressable
@@ -103,14 +96,54 @@ export function TripPoiRow({
           accessibilityLabel={`${title} 장소 정보`}
           onPress={() => onInfo(poi.poi_id)}
           testID={`trip-poi-info-${poi.poi_id}`}
-          className="ml-1 mr-2 min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
+          className="min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
         >
           <Text className={visit ? 'text-lg text-muted' : 'text-xs font-semibold text-primary'}>
             {visit ? '⋯' : '정보'}
           </Text>
         </Pressable>
       ) : null}
+      <PoiGrip drag={drag} poi={poi} />
     </View>
+  );
+}
+
+function PoiRowContent({
+  visit,
+  ordinal,
+  poi,
+  title,
+  point,
+  weatherTripId,
+  showNote,
+}: Pick<PoiRowProps, 'visit' | 'ordinal' | 'poi' | 'point' | 'weatherTripId' | 'showNote'> & {
+  title: string;
+}) {
+  const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
+  return (
+    <>
+      {' '}
+      <PoiMarker
+        numbered={!!visit}
+        ordinal={ordinal}
+        color={point?.color ?? paletteHex(poi.display_marker_color ?? poi.marker_color)}
+        labelColor={point?.labelColor}
+      />
+      <View className="flex-1">
+        <Body className="font-bold text-ink">
+          {!visit && ordinal ? ordinal + '. ' : ''}
+          {title}
+          {resolutionNotice ? ` · (${resolutionNotice})` : ''}
+        </Body>
+        <PoiDetails
+          visit={visit}
+          poi={poi}
+          point={point}
+          weatherTripId={weatherTripId}
+          showNote={showNote}
+        />
+      </View>
+    </>
   );
 }
 
@@ -197,9 +230,18 @@ function PoiDetails({
   weatherTripId,
   showNote,
 }: Pick<PoiRowProps, 'visit' | 'poi' | 'point' | 'weatherTripId' | 'showNote'>) {
+  const time = formatKstTime(poi.planned_arrival_at ?? poi.planned_departure_at);
   return (
     <>
-      {' '}
+      {visit && (
+        <Text className="text-sm text-muted">
+          {time
+            ? (poi.planned_arrival_at ? '' : '출발 ') +
+              time +
+              (Number(time.slice(0, 2)) < 12 ? ' · 오전' : ' · 오후')
+            : '시간 미정'}
+        </Text>
+      )}
       {visit && poi.feature_resolution_state === 'found' && poi.feature_id && (
         <VisitHours id={poi.feature_id} {...visit} />
       )}
@@ -224,7 +266,7 @@ function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
     <View
       accessible
       testID={'trip-poi-grip-' + poi.poi_id}
-      className="h-12 w-9 items-center justify-center self-start"
+      className="h-12 w-12 items-center justify-center self-start"
       {...drag.handle({ poi_id: poi.poi_id, title: poi.title, version: poi.version })}
     >
       <View pointerEvents="none" className="flex-row gap-1">

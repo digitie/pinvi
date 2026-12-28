@@ -1,3 +1,4 @@
+import { Search as SearchIcon } from 'lucide-react-native';
 import { useCallback, useRef, useLayoutEffect, type ComponentRef } from 'react';
 import { useFocusEffect, useIsFocused, usePreventRemove } from 'expo-router';
 import {
@@ -43,12 +44,19 @@ export function MobilityCard({
   onBack?: () => void;
 }) {
   return (
-    <TransportCard title={item.name} category={item.category} coord={item.coord} onClose={onClose}>
+    <TransportCard
+      title={item.name}
+      category={item.category}
+      coord={item.coord}
+      address={item.address}
+      onClose={onClose}
+    >
       {onBack ? <Button label="목록으로" variant="secondary" onPress={onBack} /> : null}
-      {item.address ? <Body>{item.address}</Body> : null}
       <Muted>수집 {item.collected} · 수집 당시 기준</Muted>
       {detailLines(item.facts).map(({ text: line, key }) => (
-        <Body key={key}>{line}</Body>
+        <View key={key} className="rounded-md bg-surface-soft px-4 py-3">
+          <Body>{line}</Body>
+        </View>
       ))}
     </TransportCard>
   );
@@ -135,7 +143,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
           />
         ))}
       </View>
-      <View className="mb-3 flex-row items-end gap-2">
+      <View className="mb-3 flex-row items-center gap-2">
         <View className="flex-1">
           <Field
             ref={restore.field}
@@ -143,10 +151,11 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
             maxLength={100}
             value={draft}
             onChangeText={edit}
+            returnKeyType="search"
             onSubmitEditing={search}
           />
         </View>
-        <Button label="검색" onPress={search} />
+        <Button label="검색" icon={SearchIcon} onPress={search} />
       </View>
       {notice ? (
         <View accessibilityLiveRegion="polite">
@@ -167,7 +176,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
             <Pressable
               key={row.id}
               accessibilityRole="button"
-              className="min-h-[48px] gap-1 border-b border-hairline py-3"
+              className="min-h-[56px] gap-1 rounded-lg bg-surface-soft p-4 active:bg-surface-strong"
               onPress={() => {
                 Keyboard.dismiss();
                 restore.remember(row.id);

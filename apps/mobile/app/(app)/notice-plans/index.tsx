@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { ArrowUpRight, Search } from 'lucide-react-native';
 import { FlatList, Modal, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -36,7 +37,9 @@ export default function NoticePlansScreen() {
   });
   const visible = useMemo(() => filterNoticePlans(plans.data ?? [], search), [plans.data, search]);
   const renderPlan = useCallback(
-    ({ item }: { item: NoticePlan }) => <PlanCard plan={item} open={setPanel} />,
+    ({ item, index }: { item: NoticePlan; index: number }) => (
+      <PlanCard featured={index === 0} plan={item} open={setPanel} />
+    ),
     [],
   );
   const filtering = Boolean(search.trim()) || category !== 'all';
@@ -48,30 +51,33 @@ export default function NoticePlansScreen() {
         keyExtractor={(plan) => plan.notice_plan_id}
         renderItem={renderPlan}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: 14, paddingBottom: 24 }}
+        contentContainerStyle={{ gap: 4, paddingBottom: 24 }}
         refreshing={plans.isRefetching}
         onRefresh={() => void plans.refetch()}
         ListHeaderComponent={
           <View className="gap-3">
-            <Heading>추천 여행</Heading>
-            <Muted>공공 공지·행사에서 만든 일정을 내 여행으로 복사해 쓸 수 있어요.</Muted>
-            <View className="items-start border-b border-hairline-soft pb-4">
+            <View className="flex-row items-center justify-between">
+              <Heading>추천 여행</Heading>
               <Button
                 label="새로고침"
-                variant="secondary"
+                variant="ghost"
                 loading={plans.isRefetching}
                 onPress={() => void plans.refetch()}
               />
             </View>
-            <ChipGroup options={[...noticePlanFilters]} value={category} onChange={setCategory} />
             {(!!plans.data?.length || !!search) && (
               <Field
+                icon={Search}
                 label="추천 여행 검색"
                 value={search}
                 onChangeText={setSearch}
                 placeholder="여행명, 목적지, 소개 또는 출처"
               />
             )}
+            <ChipGroup options={[...noticePlanFilters]} value={category} onChange={setCategory} />
+            <Muted className="mb-2">
+              공공 공지·행사에서 만든 일정을 내 여행으로 복사해 쓸 수 있어요.
+            </Muted>
           </View>
         }
         ListEmptyComponent={
@@ -124,15 +130,29 @@ export default function NoticePlansScreen() {
   );
 }
 
-function PlanCard({ plan, open }: { plan: NoticePlan; open: (panel: Panel) => void }) {
+function PlanCard({
+  plan,
+  open,
+  featured,
+}: {
+  featured: boolean;
+  plan: NoticePlan;
+  open: (panel: Panel) => void;
+}) {
   const category = noticePlanFilters.find((entry) => entry.value === plan.category);
   return (
-    <Card className="gap-3">
+    <View
+      className={
+        featured ? 'mb-2 gap-3 rounded-[32px] bg-cta p-5' : 'gap-2 rounded-2xl bg-surface-soft p-4'
+      }
+    >
       <View className="flex-row items-center gap-2">
-        <Subheading className="flex-1">{plan.title}</Subheading>
+        <Subheading className={featured ? 'flex-1 text-2xl! text-on-primary!' : 'flex-1'}>
+          {plan.title}
+        </Subheading>
         <Badge label={category?.label ?? plan.category} />
       </View>
-      <Muted>
+      <Muted className={featured ? 'text-on-primary!' : undefined}>
         {[
           plan.destination ?? '목적지 미정',
           [plan.starts_on, plan.ends_on].filter(Boolean).join(' ~ '),
@@ -141,13 +161,20 @@ function PlanCard({ plan, open }: { plan: NoticePlan; open: (panel: Panel) => vo
           .filter(Boolean)
           .join(' · ')}
       </Muted>
-      {plan.summary && <Body>{plan.summary}</Body>}
+      {plan.summary && (
+        <Body className={featured ? 'text-on-primary!' : undefined}>{plan.summary}</Body>
+      )}
       <Button
+        icon={ArrowUpRight}
         label="추천 상세·주변 행사"
         variant="secondary"
         onPress={() => open({ plan, mode: 'details' })}
       />
-      <Button label="내 여행으로 복사" onPress={() => open({ plan, mode: 'copy' })} />
-    </Card>
+      <Button
+        variant={featured ? 'secondary' : 'ghost'}
+        label="내 여행으로 복사"
+        onPress={() => open({ plan, mode: 'copy' })}
+      />
+    </View>
   );
 }

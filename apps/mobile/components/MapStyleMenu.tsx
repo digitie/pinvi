@@ -1,4 +1,4 @@
-import { mapControl, mapIconSize } from './mapControl';
+import { mapControlClass, mapTonal, mapControl, mapIconSize } from './mapControl';
 import { mapStyleOptions } from '@pinvi/domain';
 import { Check, ChevronDown, Layers } from 'lucide-react-native';
 import { useRef, useState, type ComponentRef } from 'react';
@@ -25,8 +25,8 @@ function StyleOptions({ onSelect }: { onSelect: () => void }) {
               onSelect();
             }}
             className={
-              'min-h-12 flex-row items-center gap-2 rounded-sm px-3 active:bg-surface-strong ' +
-              (selected ? 'bg-primary-tint' : '')
+              'min-h-[48px] flex-row items-center gap-2 rounded-[16px] px-3 active:bg-surface-strong ' +
+              (selected ? mapTonal : '')
             }
           >
             <Text className="flex-1 text-sm font-pinvi-medium text-ink">{label}</Text>
@@ -51,7 +51,7 @@ export function MapStyleSetting({ onSelect }: { onSelect?: () => void }) {
         accessibilityValue={{ text: label }}
         accessibilityState={{ expanded }}
         onPress={() => setExpanded(!expanded)}
-        className="min-h-12 flex-row items-center gap-2 px-3 active:bg-surface-strong"
+        className="min-h-[48px] flex-row items-center gap-2 px-3 active:bg-surface-strong"
       >
         <Layers color={ink} size={18} />
         <Text className="flex-1 text-sm font-pinvi-semibold text-ink">지도 종류</Text>
@@ -101,7 +101,7 @@ export function MapStyleButton() {
         accessibilityState={{ expanded: !!anchor }}
         onPress={() => button.current?.measureInWindow((x, y, w) => setAnchor({ x: x + w / 2, y }))}
         style={mapControl}
-        className="items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
+        className={mapControlClass}
       >
         <Layers size={mapIconSize} color={ink} />
       </Pressable>

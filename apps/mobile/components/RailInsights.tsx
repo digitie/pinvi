@@ -36,7 +36,12 @@ function Facility({ item }: { item: RailStationAmenity }) {
   if (!item.items.length) return <Muted>{label}</Muted>;
   return (
     <>
-      <Button label={label} variant="secondary" selected={open} onPress={() => setOpen(!open)} />
+      <Button
+        label={label}
+        variant={open ? 'primary' : 'secondary'}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
       {open
         ? amenityPlaces(item).map((place) => (
             <View key={place.key}>
@@ -65,6 +70,7 @@ function Facilities({ items }: { items: RailStationAmenity[] }) {
       ))}
       {shown.rest.length ? (
         <Button
+          expanded={all}
           label={all ? '자주 찾는 시설만 보기' : `나머지 시설 ${shown.rest.length}가지 보기`}
           variant="ghost"
           onPress={() => setAll(!all)}
@@ -139,6 +145,7 @@ function TrainTimes({
       })}
       <Button
         variant="secondary"
+        expanded={full}
         label={full ? '시간표 접기' : '전체 시간표'}
         onPress={() => setFull(!full)}
       />

@@ -1,8 +1,10 @@
+import { SettingsRow } from '../../../components/SettingsRow';
+import type { syncDevice } from '../../../lib/devicePush';
 import { AppearanceSetting } from '../../../components/AppearanceSetting';
 import { MapStyleSetting } from '../../../components/MapStyleMenu';
 import { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import {
   ChevronRight,
@@ -30,23 +32,21 @@ export default function SettingsScreen() {
   const ripple = { color: dark ? '#ffffff24' : '#00000014', foreground: true };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const targets = useQuery({
-    queryKey: ['telegram', user?.user_id, 'settings', 'targets'],
-    queryFn: () => api.telegram.listTargets(),
-    enabled: !!user,
-    retry: false,
-  });
-  const avatar = useQuery({
-    queryKey: ['profile-photo', user?.user_id, user?.avatar_updated_at],
-    queryFn: () => api.auth.getAvatarDownloadUrl(),
-    enabled: !!user?.has_avatar,
-    retry: false,
-  });
-  const uri = safeExternalUrl(
-    avatar.data?.public_url ?? avatar.data?.download_url ?? user?.avatar_url,
-  );
-  const connected = targets.data?.some((t) => t.is_enabled && t.last_verified_at);
+  const status = useDeviceSummary(user?.user_id);
+  const telegram = useTelegramSummary(user?.user_id);
   const groups: { label: string; items: [Href, string, LucideIcon, string?][] }[] = [
+    {
+      label: '알림',
+      items: [
+        [
+          '/settings/notifications',
+          '여행 알림',
+          Settings2,
+          Platform.OS === 'android' ? status : '모든 기기 알림 설정',
+        ],
+        ['/settings/telegram', 'Telegram 알림', Send, telegram],
+      ],
+    },
     {
       label: '계정 및 보안',
       items: [
@@ -56,18 +56,6 @@ export default function SettingsScreen() {
           '소셜 계정 연결',
           Link2,
           user?.oauth_identities.map((i) => accountProviderLabels[i.provider]).join(', '),
-        ],
-      ],
-    },
-    {
-      label: '알림 및 연동',
-      items: [
-        ['/settings/notifications', '여행 알림', Settings2],
-        [
-          '/settings/telegram',
-          'Telegram 알림',
-          Send,
-          connected === undefined ? '' : connected ? '연결됨' : '미연결',
         ],
       ],
     },
@@ -99,66 +87,43 @@ export default function SettingsScreen() {
   }
   return (
     <Screen hasHeader>
-      <Heading className="mt-2">내 정보</Heading>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push('/profile')}
-        android_ripple={ripple}
-        className="mt-3 min-h-[80px] overflow-hidden rounded-xl bg-surface-soft flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
-      >
-        {user?.has_avatar && uri ? (
-          <Image source={{ uri }} className="h-12 w-12 rounded-full" />
-        ) : (
-          <View className="h-12 w-12 items-center justify-center rounded-full bg-surface-strong">
-            <Subheading>
-              {Array.from(user?.nickname || user?.email || 'P')[0]?.toUpperCase()}
-            </Subheading>
-          </View>
-        )}
-        <View className="flex-1 gap-1">
-          <Subheading>{user?.nickname ?? '프로필'}</Subheading>
-          <Muted>{user?.email}</Muted>
-        </View>
-        <ChevronRight size={18} color={ink} />
-      </Pressable>
-      <View className="gap-4 pt-6">
-        <AppearanceSetting />
-        <MapStyleSetting />
-        <Muted>
-          지도를 자동으로 설정하면 화면 테마에 따라 밝은 지도와 어두운 지도가 전환됩니다.
-        </Muted>
-      </View>
-      {groups.map((group) => (
-        <View key={group.label} className="gap-2 pt-6">
-          <Text accessibilityRole="header" className="px-4 text-sm font-pinvi-semibold text-body">
+      <Heading className="mt-2">설정</Heading>
+      <ProfileRow />
+      {groups.map((group, index) => (
+        <View key={group.label} className="gap-2 pt-4">
+          <Text accessibilityRole="header" className="px-1 text-sm font-pinvi-semibold text-ink">
             {group.label}
           </Text>
-          <View className="overflow-hidden rounded-xl bg-surface-soft">
-            {group.items.map(([href, title, Icon, hint]) => (
-              <Pressable
+          <View className="gap-0.5 overflow-hidden rounded-[24px]">
+            {group.items.map(([href, title, icon, hint]) => (
+              <SettingsRow
                 key={title}
-                accessibilityRole="button"
+                title={title}
+                icon={icon}
+                hint={hint}
                 onPress={() => router.push(href)}
-                android_ripple={ripple}
-                className="min-h-[56px] flex-row items-center gap-4 px-4 py-3 active:bg-surface-strong"
-              >
-                <Icon size={22} color={ink} />
-                <Text className="flex-1 text-base text-ink">{title}</Text>
-                {hint ? (
-                  <Muted
-                    className={
-                      hint === '연결됨'
-                        ? 'max-w-[42%] rounded-full bg-success-bg px-2 py-1 text-success-text'
-                        : 'max-w-[42%]'
-                    }
-                  >
-                    {hint}
-                  </Muted>
-                ) : null}
-                <ChevronRight size={16} color={ink} />
-              </Pressable>
+              />
             ))}
           </View>
+          {index === 0 && (
+            <>
+              <Text
+                accessibilityRole="header"
+                className="mt-2 px-1 text-sm font-pinvi-semibold text-ink"
+              >
+                화면
+              </Text>
+              <View className="gap-0.5 overflow-hidden rounded-[24px]">
+                <View className="bg-surface-soft px-3 pt-3 pb-1">
+                  <AppearanceSetting />
+                </View>
+                <MapStyleSetting />
+              </View>
+              <Muted>
+                지도를 자동으로 설정하면 화면 테마에 따라 밝은 지도와 어두운 지도가 전환됩니다.
+              </Muted>
+            </>
+          )}
         </View>
       ))}
       <View className="mt-5 flex-row flex-wrap items-center justify-between gap-2">
@@ -185,4 +150,73 @@ export default function SettingsScreen() {
       <ErrorBanner message={error} />
     </Screen>
   );
+}
+
+function ProfileRow() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const { ink, dark } = usePalette();
+  const ripple = { color: dark ? '#ffffff24' : '#00000014', foreground: true };
+  const avatar = useQuery({
+    queryKey: ['profile-photo', user?.user_id, user?.avatar_updated_at],
+    queryFn: () => api.auth.getAvatarDownloadUrl(),
+    enabled: !!user?.has_avatar,
+    retry: false,
+  });
+  const uri = safeExternalUrl(
+    avatar.data?.public_url ?? avatar.data?.download_url ?? user?.avatar_url,
+  );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push('/profile')}
+      android_ripple={ripple}
+      className="mt-3 min-h-[80px] overflow-hidden rounded-[26px] bg-primary-tint flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
+    >
+      {user?.has_avatar && uri ? (
+        <Image source={{ uri }} className="h-12 w-12 rounded-full" />
+      ) : (
+        <View className="h-12 w-12 items-center justify-center rounded-full bg-surface-strong">
+          <Subheading>
+            {Array.from(user?.nickname || user?.email || 'P')[0]?.toUpperCase()}
+          </Subheading>
+        </View>
+      )}
+      <View className="flex-1 gap-1">
+        <Subheading>{user?.nickname ?? '프로필'}</Subheading>
+        <Muted>{user?.email}</Muted>
+      </View>
+      <Muted>프로필 편집</Muted>
+      <ChevronRight size={18} color={ink} />
+    </Pressable>
+  );
+}
+function useDeviceSummary(owner?: string) {
+  const device = useQuery<Awaited<ReturnType<typeof syncDevice>>>({
+    queryKey: ['push-device', owner],
+    queryFn: skipToken,
+  });
+  return device.isError
+    ? '기기 연결 확인 필요'
+    : device.data?.message?.includes('차단')
+      ? '알림 채널 확인 필요'
+      : device.data?.enabled
+        ? '이 휴대폰에서 받는 중'
+        : device.data?.message || (device.data ? '이 휴대폰에서 꺼짐' : '수신 상태 확인');
+}
+function useTelegramSummary(owner?: string) {
+  const targets = useQuery({
+    queryKey: ['telegram', owner, 'settings', 'targets'],
+    queryFn: () => api.telegram.listTargets(),
+    enabled: !!owner,
+    retry: false,
+  });
+  const connected = targets.data?.filter((t) => t.is_enabled && t.last_verified_at).length;
+  return targets.isError
+    ? '연결 확인 필요'
+    : connected === undefined
+      ? '확인 중'
+      : connected
+        ? connected + '개 연결됨'
+        : '미연결';
 }

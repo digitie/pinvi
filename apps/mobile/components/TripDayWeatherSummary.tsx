@@ -168,9 +168,9 @@ function WeatherValues({
       {summary.parts ? (
         <View className="flex-row items-center gap-2">
           {summary.condition && summary.condition !== 'unknown' ? (
-            <WeatherIcon condition={summary.condition} night={summary.night} size={18} />
+            <WeatherIcon condition={summary.condition} night={summary.night} size={26} />
           ) : null}
-          <Body className="flex-1">{summary.parts}</Body>
+          <Body className="flex-1 font-semibold text-ink">{summary.parts}</Body>
         </View>
       ) : null}
       {summary.slots.map((line) => (
@@ -211,7 +211,7 @@ export function TripDayWeatherSummary({ tripId, day, canEdit }: Props) {
   if (!model) return null;
   const { poi, date, summary, stale, refreshable, message } = model;
   return (
-    <View className="gap-1.5 rounded-md bg-surface-soft p-3">
+    <View className="gap-1.5 rounded-3xl bg-success-bg px-4 pt-3 pb-2">
       <Muted>날씨 · {poi.title?.trim() || '첫 장소'} 기준</Muted>
       {summary ? <WeatherValues summary={summary} stale={stale} /> : <Body>{message}</Body>}
       {canEdit && refreshable ? (

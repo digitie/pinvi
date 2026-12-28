@@ -1,4 +1,4 @@
-import { mapControl, mapIconSize, mapLocationPosition } from './mapControl';
+import { mapControlClass, mapControl, mapIconSize, mapLocationPosition } from './mapControl';
 import { hasLocationConsent } from '@pinvi/domain';
 import { LocateFixed } from 'lucide-react-native';
 import { type RefObject, useState } from 'react';
@@ -64,7 +64,7 @@ export function TripMapButtons({
         accessibilityState={{ busy, disabled: busy }}
         onPress={locate}
         style={{ ...mapLocationPosition, ...mapControl }}
-        className="absolute items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
+        className={'absolute ' + mapControlClass}
       >
         {busy ? <ActivityIndicator color={ink} /> : <LocateFixed size={mapIconSize} color={ink} />}
       </Pressable>

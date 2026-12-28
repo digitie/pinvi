@@ -1,3 +1,4 @@
+import { mapSelected, mapWeather } from './mapControl';
 import {
   BedDouble,
   Coffee,
@@ -261,7 +262,7 @@ function RecommendationChip({ state }: { state: ExploreState }) {
                 key={id}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked }}
-                className="flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
+                className="min-h-[48px] flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
                 onPress={() => setDraft(checked ? draft.filter((v) => v !== id) : [...draft, id])}
               >
                 <View className="h-5 w-5 items-center justify-center rounded-sm border border-hairline">
@@ -320,8 +321,10 @@ export function MapChipButton({
       disabled={disabled}
       onPress={onPress}
       className={
-        'min-h-[48px] flex-row items-center justify-center gap-1.5 rounded-full border px-3.5 shadow-sm active:opacity-75 ' +
-        (selected ? 'border-ink bg-ink' : 'border-hairline bg-canvas') +
+        'min-h-[48px] flex-row items-center justify-center gap-1.5 border px-3.5 shadow-sm active:opacity-75 ' +
+        (selected
+          ? 'rounded-[16px] border-transparent ' + mapSelected
+          : 'rounded-full border-hairline bg-canvas') +
         (disabled ? ' opacity-60' : '')
       }
     >
@@ -437,6 +440,7 @@ export function ExploreCard({
       coord={item.coord}
       phone={info.place?.phone}
       hideContact
+      sharePlace
       address={info.address}
     >
       {tripId !== null && item.kind === 'place' && (
@@ -458,10 +462,16 @@ export function ExploreCard({
             accessibilityLabel="날씨 예보"
             accessibilityState={{ expanded: forecast }}
             onPress={() => setForecast(!forecast)}
-            className="rounded-sm border border-hairline justify-center px-3"
-            style={{ minHeight: 44 }}
+            className={
+              'flex-row flex-wrap items-center justify-between px-4 py-2 active:opacity-80 ' +
+              mapWeather
+            }
+            style={{ minHeight: 48 }}
           >
-            <WeatherBadge compact card={weather.data} />
+            <View>
+              <WeatherBadge card={weather.data} />
+            </View>
+            <Text className="font-pinvi-semibold text-ink">날씨 예보</Text>
           </Pressable>
         ) : null
       }

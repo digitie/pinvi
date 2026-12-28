@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, ScrollView, View } from 'react-native';
 import { featureApi } from '@pinvi/api-client';
@@ -8,6 +9,7 @@ import { ScreenArea } from './ScreenArea';
 import { Button, ChipGroup, ErrorBanner, Field, Heading, Muted } from './ui';
 
 export function ExploreSuggestion({ coord, close }: { coord: Coord; close: () => void }) {
+  const reduced = useReducedMotion();
   const [form, setForm] = useState<NewPlaceForm>({
     kind: 'place',
     title: '',
@@ -49,14 +51,19 @@ export function ExploreSuggestion({ coord, close }: { coord: Coord; close: () =>
     }
   }
   return (
-    <Modal onRequestClose={dismiss} animationType="slide">
+    <Modal onRequestClose={dismiss} animationType={reduced ? 'none' : 'slide'}>
       <ScreenArea style={{ padding: 16 }}>
-        <ScrollView keyboardShouldPersistTaps="handled">
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: 24 }}
+        >
           <View className="gap-4">
-            <Heading>{done ? '장소 제안이 접수됐습니다.' : '이 위치 장소 제안'}</Heading>
-            <Muted>
-              위도 {coord.lat.toFixed(5)} · 경도 {coord.lon.toFixed(5)}
-            </Muted>
+            <View className="gap-1 rounded-lg bg-surface-soft p-4">
+              <Heading>{done ? '장소 제안이 접수됐습니다.' : '이 위치 장소 제안'}</Heading>
+              <Muted>
+                위도 {coord.lat.toFixed(5)} · 경도 {coord.lon.toFixed(5)}
+              </Muted>
+            </View>
             {done ? (
               <Button label="닫기" onPress={close} />
             ) : (

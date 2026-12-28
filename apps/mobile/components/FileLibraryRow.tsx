@@ -1,4 +1,7 @@
-import { Text, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollText, Paperclip, Ellipsis } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
+import { Pressable, Text, View } from 'react-native';
 import type { AttachmentLibraryItem } from '@pinvi/schemas';
 import { Body, Button, Muted } from './ui';
 
@@ -29,16 +32,39 @@ export function FileLibraryRow({
   disabled: boolean;
   onAction: (action: FileAction | null) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const { ink } = usePalette();
+  const Icon = item.content_type?.startsWith('image/') ? Paperclip : ScrollText;
   const confirming = action === 'confirm' || action === 'delete';
   return (
-    <View className="gap-2 border-b border-hairline py-4">
-      <Text numberOfLines={confirming ? undefined : 2} className="text-base font-semibold text-ink">
-        {item.original_filename}
-      </Text>
-      <Muted>
-        {scopes[item.target_scope]} · {item.trip_title ?? item.poi_label ?? '—'} ·{' '}
-        {formatBytes(item.byte_size)}
-      </Muted>
+    <View className="gap-2 mb-0.5 rounded-xl bg-surface-soft pl-3 py-2">
+      <View className="flex-row items-center gap-3">
+        <View className="size-9 rounded-full bg-primary-tint items-center justify-center">
+          <Icon size={20} color={ink} />
+        </View>
+        <View className="flex-1 gap-1">
+          <Text
+            numberOfLines={confirming ? undefined : 2}
+            className="text-base font-semibold text-ink"
+          >
+            {item.original_filename}
+          </Text>
+          <Muted>
+            {scopes[item.target_scope]} · {item.trip_title ?? item.poi_label ?? '—'} ·{' '}
+            {formatBytes(item.byte_size)}
+          </Muted>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={item.original_filename + ' 작업'}
+          accessibilityState={{ expanded }}
+          disabled={disabled || confirming}
+          className="size-[48px] items-center justify-center"
+          onPress={() => setExpanded(!expanded)}
+        >
+          <Ellipsis size={22} color={ink} />
+        </Pressable>
+      </View>
       {confirming ? (
         <View className="gap-2 rounded-md bg-error-bg p-3">
           <Body className="text-error-text">
@@ -61,21 +87,23 @@ export function FileLibraryRow({
           </View>
         </View>
       ) : (
-        <View className="flex-row flex-wrap gap-2">
-          <Button
-            label="다운로드"
-            variant="secondary"
-            disabled={disabled}
-            loading={action === 'download'}
-            onPress={() => onAction('download')}
-          />
-          <Button
-            label="삭제"
-            variant="danger"
-            disabled={disabled}
-            onPress={() => onAction('confirm')}
-          />
-        </View>
+        expanded && (
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              label="다운로드"
+              variant="secondary"
+              disabled={disabled}
+              loading={action === 'download'}
+              onPress={() => onAction('download')}
+            />
+            <Button
+              label="삭제"
+              variant="danger"
+              disabled={disabled}
+              onPress={() => onAction('confirm')}
+            />
+          </View>
+        )
       )}
     </View>
   );

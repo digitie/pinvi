@@ -6,15 +6,37 @@ import {
   type MarkerColorKey,
   type PoiDetailForm,
 } from '@pinvi/domain';
+import { VisitTimeField } from './VisitTimeField';
 import { MarkerIcon } from './MarkerIcon';
-import { Button, Card, Field, Muted, Subheading } from './ui';
+import { Button, Field, Muted, Subheading } from './ui';
 
 type Fields = { form: PoiDetailForm; change: (part: Partial<PoiDetailForm>) => void };
 
-export function PoiDetailFields({ form, change, currency }: Fields & { currency: string }) {
+export function PoiDetailFields({
+  form,
+  change,
+  currency,
+  date,
+}: Fields & { currency: string; date?: string | null }) {
   return (
     <>
-      <Card className="gap-3">
+      <View className="gap-2">
+        <Subheading>방문 시간</Subheading>
+        <Muted>기기 현지 시각으로 입력하세요. 미정이면 비워 두세요.</Muted>
+        <VisitTimeField
+          label="도착 예정"
+          date={date}
+          value={form.arrival}
+          onChange={(arrival) => change({ arrival })}
+        />
+        <VisitTimeField
+          label="출발 예정"
+          date={form.arrival.slice(0, 10) || date}
+          value={form.departure}
+          onChange={(departure) => change({ departure })}
+        />
+      </View>
+      <View className="gap-3 rounded-3xl bg-surface-soft p-4">
         <Field
           label="메모"
           value={form.note}
@@ -45,23 +67,7 @@ export function PoiDetailFields({ form, change, currency }: Fields & { currency:
           onChangeText={(actual) => change({ actual })}
           keyboardType="decimal-pad"
         />
-      </Card>
-      <Card className="gap-3">
-        <Subheading>방문 시간</Subheading>
-        <Muted>기기 현지 시각으로 입력하세요. 미정이면 비워 두세요.</Muted>
-        <Field
-          label="도착 예정"
-          placeholder="YYYY-MM-DD HH:mm"
-          value={form.arrival.replace('T', ' ')}
-          onChangeText={(arrival) => change({ arrival: arrival.replace(' ', 'T') })}
-        />
-        <Field
-          label="출발 예정"
-          placeholder="YYYY-MM-DD HH:mm"
-          value={form.departure.replace('T', ' ')}
-          onChangeText={(departure) => change({ departure: departure.replace(' ', 'T') })}
-        />
-      </Card>
+      </View>
       <MarkerFields form={form} change={change} />
     </>
   );
@@ -73,7 +79,7 @@ function MarkerFields({ form, change }: Fields) {
   const [icons] = useState(() => poiIconOptions(form.icon));
   const color = MARKER_PALETTE[form.color];
   return (
-    <Card className="gap-3">
+    <View className="gap-3 rounded-3xl bg-surface-soft p-4">
       <View className="flex-row items-center gap-3">
         <View
           className="size-11 items-center justify-center rounded-full"
@@ -133,6 +139,6 @@ function MarkerFields({ form, change }: Fields) {
           </View>
         </>
       )}
-    </Card>
+    </View>
   );
 }

@@ -35,7 +35,9 @@ function setup(summaryRatio?: number) {
 
 it('손잡이로 확장하고 배경으로 닫는다', () => {
   const { onExpand, onClose } = setup();
-  fireEvent.click(screen.getByRole('button', { name: '장소 정보 펼치기' }));
+  const handle = screen.getByRole('button', { name: '장소 정보 펼치기' });
+  expect(handle.style.minHeight).toBe('48px');
+  fireEvent.click(handle);
   expect(onExpand).toHaveBeenCalledWith(true);
   fireEvent.click(screen.getByRole('button', { name: '장소 정보 닫기' }));
   expect(onClose).toHaveBeenCalledOnce();

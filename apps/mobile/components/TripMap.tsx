@@ -1,3 +1,4 @@
+import { mapSelected } from './mapControl';
 import { TripMapButtons } from './TripMapButtons';
 import { ExploreSearch } from './ExploreSearch';
 import { exploreBbox } from '../lib/cameraBbox';
@@ -184,9 +185,12 @@ export function TripMapPanel(props: TripMapPanelProps) {
 function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: () => void }) {
   const notice = featureResolutionNotice(point.featureResolutionState);
   return (
-    <View testID="trip-map-preview" className="flex-row items-center gap-2 px-4">
+    <View
+      testID="trip-map-preview"
+      className="mx-3 mt-2 flex-row items-center gap-3 rounded-[24px] bg-surface-soft py-2 pl-4 pr-2"
+    >
       <View className="flex-1" accessibilityLiveRegion="polite">
-        <Text numberOfLines={2} className="text-sm font-semibold text-ink">
+        <Text numberOfLines={2} className="text-base font-pinvi-bold text-ink">
           {point.dayIndex}일차 · {point.title}
         </Text>
         {notice ? <Muted>{notice}</Muted> : null}
@@ -195,7 +199,7 @@ function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: ()
         accessibilityRole="button"
         accessibilityLabel="장소 미리보기 닫기"
         onPress={onClose}
-        className="min-h-[48px] min-w-[48px] items-center justify-center"
+        className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-canvas active:bg-surface-strong"
       >
         <Text className="text-sm text-body">닫기</Text>
       </Pressable>
@@ -218,7 +222,7 @@ function TripMapControls({
         <Pressable
           accessibilityRole="button"
           onPress={onFitAll}
-          className="min-h-[48px] justify-center px-2"
+          className="min-h-[48px] justify-center rounded-full bg-surface-soft active:bg-surface-strong px-3"
         >
           <Text className="text-sm font-medium text-ink">전체 보기</Text>
         </Pressable>
@@ -230,7 +234,10 @@ function TripMapControls({
           collapsed ? '일정 위에 지도를 표시합니다' : '일정 목록을 넓게 표시합니다'
         }
         onPress={onToggle}
-        className="min-h-[48px] flex-1 items-center justify-center rounded-full bg-ink px-4 active:opacity-75"
+        className={
+          'min-h-[48px] flex-1 items-center justify-center rounded-full px-4 active:opacity-75 ' +
+          mapSelected
+        }
       >
         <Text className="text-sm font-semibold text-canvas">
           {collapsed ? '지도 보기' : '일정 목록 보기'}
@@ -539,12 +546,11 @@ function TripMapSearch({
 }) {
   return (
     <>
-      {' '}
       {fullscreen && (
         <Pressable
           accessibilityRole="button"
           onPress={() => onSearch?.(true)}
-          className="absolute left-2 right-2 top-[72px] min-h-12 justify-center rounded-full bg-canvas px-5 shadow-sm active:opacity-60"
+          className="absolute left-2 right-2 top-[72px] min-h-[48px] justify-center rounded-full bg-canvas px-5 shadow-sm active:opacity-60"
         >
           <Text className="text-base text-muted">장소·주소 검색</Text>
         </Pressable>
@@ -585,13 +591,7 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
       {lines.map((line) => (
         <Text
           key={line.layer}
-          className="text-xs font-semibold"
-          style={{
-            color: '#111827',
-            textShadowColor: '#fff',
-            textShadowRadius: 3,
-            textShadowOffset: { width: 0, height: 0 },
-          }}
+          className="self-start rounded-[12px] bg-canvas px-3 py-1 text-xs font-pinvi-semibold text-ink"
         >
           {line.compact ? line.text : line.label + ' · ' + line.text}
         </Text>

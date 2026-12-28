@@ -1,3 +1,4 @@
+import { mapWeather } from './mapControl';
 import { useQuery } from '@tanstack/react-query';
 import { weatherApi } from '@pinvi/api-client';
 import {
@@ -72,7 +73,7 @@ function weatherMarker(point: WeatherMapPoint, selected: boolean): PlatformMarke
 }
 export function ExploreWeather({ point, close }: { point: WeatherMapPoint; close: () => void }) {
   return (
-    <Card className="gap-2">
+    <Card className={'gap-3 ' + mapWeather}>
       <Subheading>{point.title}</Subheading>
       <Body>
         {conditionLabel(conditions[point.condition])} · 현재 기온 {Math.round(point.temperatureC)}°C

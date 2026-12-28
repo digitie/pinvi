@@ -62,6 +62,7 @@ function Today({ data, now }: { data: FerryTimetableResponse; now: number }) {
       ))}
       {shown.length > 6 ? (
         <Button
+          expanded={all}
           label={all ? '목적지 6곳만 보기' : `목적지 ${shown.length - 6}곳 더 보기`}
           onPress={() => setAll(!all)}
           variant="ghost"
@@ -86,7 +87,7 @@ function Sailing({ boat, now }: { boat: FerryDeparture; now: number }) {
   const [all, setAll] = useState(false);
   const ports = boat.destinations;
   return (
-    <View className="gap-1 border-b border-hairline py-2">
+    <View className="gap-1 rounded-md bg-surface-soft p-3">
       <Subheading>
         {kstClock(boat.departure_time)} {boat.vessel_name}
         {Date.parse(boat.departure_time) <= now ? ' · 지난 배' : ''}
@@ -104,6 +105,7 @@ function Sailing({ boat, now }: { boat: FerryDeparture; now: number }) {
       {ports.length > 4 ? (
         <Button
           variant="ghost"
+          expanded={all}
           label={all ? '목적지 4곳만 보기' : `목적지 ${ports.length - 4}곳 더 보기`}
           onPress={() => setAll(!all)}
         />
@@ -186,6 +188,7 @@ export function FerryInsights({ portKey }: { portKey: string }) {
           <>
             <Today data={data} now={now} />
             <Button
+              expanded={full}
               label={full ? '시간표 접기' : '전체 시간표'}
               onPress={() => setFull(!full)}
               variant="secondary"

@@ -34,7 +34,6 @@ import { confirmDestructive, confirmReload } from '../../../../lib/confirm';
 import {
   Body,
   Button,
-  Card,
   ChipGroup,
   ErrorBanner,
   ErrorView,
@@ -457,7 +456,7 @@ function TripDayList({
         days.map((day) => {
           const ids = idsForDay(day.day_index);
           return (
-            <Card key={day.day_index} className="gap-3">
+            <View key={day.day_index} className="gap-0.5 rounded-3xl bg-surface-soft p-3">
               <View
                 collapsable={false}
                 ref={register('day:' + day.day_index)}
@@ -465,9 +464,9 @@ function TripDayList({
               >
                 <View className="flex-row items-center gap-2">
                   <Subheading className="flex-1">
-                    Day {day.day_index}
+                    {day.day_index}일차
                     {day.title ? ` · ${day.title}` : ''}
-                    {day.date ? ` (${day.date})` : ''}
+                    {(day.effective_date ?? day.date) ? ` (${day.effective_date ?? day.date})` : ''}
                   </Subheading>
                   <Button
                     label="일자 삭제"
@@ -487,12 +486,12 @@ function TripDayList({
                       key={poiId}
                       ref={register(poiId)}
                       collapsable={false}
-                      className={`gap-1.5 border-t pt-2 ${target?.beforePoiId === poiId ? 'border-primary' : 'border-hairline-soft'} ${target?.dayIndex === day.day_index && !target.beforePoiId && ids.at(-1) === poiId ? 'border-b border-primary' : ''}`}
+                      className={`gap-1.5 rounded-xl bg-canvas px-3 pb-3 border-t ${target?.beforePoiId === poiId ? 'border-primary' : 'border-hairline-soft'} ${target?.dayIndex === day.day_index && !target.beforePoiId && ids.at(-1) === poiId ? 'border-b border-primary' : ''}`}
                     >
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => onEditPoi(poiId)}
-                        className="flex-row items-center gap-2 active:opacity-70"
+                        className="min-h-12 flex-row items-center gap-2 active:opacity-70"
                       >
                         <View
                           className="h-3 w-3 rounded-full"
@@ -504,7 +503,7 @@ function TripDayList({
                       <View className="flex-row gap-2">
                         <View
                           accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
-                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-md bg-surface-soft"
+                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-primary-tint"
                           style={Platform.OS === 'web' ? webDragStyle : undefined}
                           onStartShouldSetResponder={() =>
                             !pending.reorder && !pending.delete && !pending.day
@@ -549,7 +548,7 @@ function TripDayList({
                     </View>
                   );
                 })}
-            </Card>
+            </View>
           );
         })
       )}
@@ -575,7 +574,7 @@ function TripBasicsCard({
   onSave: () => void;
 }) {
   return (
-    <Card className="gap-3">
+    <View className="gap-3 rounded-3xl bg-surface-soft p-4">
       <Subheading>기본 정보</Subheading>
       <ErrorBanner message={formError} />
       <Field
@@ -622,6 +621,6 @@ function TripBasicsCard({
         onChange={(status) => setForm({ ...form, status })}
       />
       <Button label="저장" onPress={onSave} loading={saveMutation.isPending} />
-    </Card>
+    </View>
   );
 }
