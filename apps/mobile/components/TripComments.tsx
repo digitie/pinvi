@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { queryKeys, tripApi } from '@pinvi/api-client';
+import { ApiError, queryKeys, tripApi } from '@pinvi/api-client';
 import { canDeleteComment, friendlyErrorText } from '@pinvi/domain';
 import { api, sharedApiClient } from '../lib/api';
 import { confirmDestructive } from '../lib/confirm';
@@ -75,9 +75,17 @@ function Comments({ tripId, owner, viewer, token }: Props) {
       }
     },
     onSuccess: refresh,
+    onError: async (error) => {
+      if (error instanceof ApiError && [401, 403, 404, 410].includes(error.status)) {
+        await client.cancelQueries({ queryKey, exact: true });
+        client.setQueryData(queryKey, []);
+        await refresh();
+      }
+    },
   });
   if (comments.isPending) return <Loading />;
-  if (comments.isError && !comments.data)
+  // 권한이 회수된 뒤 이전 응답이 남아 있어도 재조회 성공 전에는 노출하지 않는다.
+  if (comments.isError)
     return (
       <ErrorView
         message={friendlyErrorText(comments.error)}
@@ -87,9 +95,6 @@ function Comments({ tripId, owner, viewer, token }: Props) {
   const failed = change.isError && 'body' in change.variables;
   return (
     <>
-      {comments.isRefetchError && (
-        <ErrorBanner message="댓글을 새로 불러오지 못했어요. 다시 시도해 주세요." />
-      )}
       {viewer && (
         <>
           <Field

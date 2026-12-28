@@ -202,3 +202,28 @@ it('댓글 전송 실패 후 초안을 보존하고 직접 다시 보낼 때만 
   );
   expect(mock.trips.createComment).toHaveBeenCalledTimes(2);
 });
+
+it.each([401, 403, 404, 410])(
+  '공유 권한 변경(%i) 후 캐시된 댓글이 다시 노출되지 않는다',
+  async (status) => {
+    mock.request
+      .mockResolvedValueOnce([
+        {
+          comment_id: 'one',
+          author_user_id: 'viewer',
+          body: '동행 전용',
+          created_at: '2026-01-01',
+        },
+      ])
+      .mockRejectedValueOnce(new ApiError('DENIED', '접근 불가', status))
+      .mockRejectedValueOnce(new Error('offline'));
+    mount(<TripComments inline tripId="trip" owner="owner" viewer={null} token="shared" />);
+    await screen.findByText('동행 전용');
+    press('댓글 새로고침');
+    await screen.findByText('다시 시도');
+    expect(screen.queryByText('동행 전용')).toBeNull();
+    press('다시 시도');
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText('동행 전용')).toBeNull();
+  },
+);
