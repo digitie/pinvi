@@ -57,7 +57,7 @@ export function ProfileMenu() {
         onPress={() => setOpen(true)}
         className="h-11 w-11 items-center justify-center"
       >
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-primary/10">
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-primary-tint">
           <Text className="font-bold text-cta">{initial.toUpperCase()}</Text>
         </View>
       </Pressable>

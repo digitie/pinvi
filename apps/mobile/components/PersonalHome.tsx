@@ -105,10 +105,10 @@ export function HomeSummary({ home }: { home: UserHome }) {
           {rows.map(([label, value, unit], index) => (
             <View key={label} className="w-1/2 gap-1" style={{ paddingLeft: (index % 2) * 8 }}>
               <Text className="text-sm leading-5 text-muted">{label}</Text>
-              <View className="flex-row items-baseline gap-0.5">
-                <Text className="text-3xl font-bold leading-8 text-ink">{value}</Text>
+              <Text className="text-3xl font-bold leading-8 text-ink">
+                {value}
                 <Text className="text-sm font-semibold text-muted">{unit}</Text>
-              </View>
+              </Text>
             </View>
           ))}
         </View>

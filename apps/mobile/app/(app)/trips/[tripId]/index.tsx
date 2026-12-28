@@ -189,7 +189,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         />
         <View
           style={{ display: mapOpen ? 'none' : 'flex', flex: 1 }}
-          className="rounded-t-2xl border border-hairline bg-canvas"
+          className="rounded-t-lg border border-hairline bg-canvas"
         >
           <View className="mt-1.5 h-1 w-9 self-center rounded-full bg-surface-strong" />
           <View className="flex-row items-center border-b border-hairline px-1">
