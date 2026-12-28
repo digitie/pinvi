@@ -1,8 +1,10 @@
+import config from '../app.json';
 import { Linking, Platform } from 'react-native';
 import type { MapLink } from '@pinvi/domain';
 
 /** 네이버 지도 앱이 돌아올 앱을 알도록 넘기는 이름 — 앱 번들 id(app.json). */
-export const MAP_APP_NAME = 'org.mywire.digitie.pinvi';
+export const MAP_APP_NAME =
+  Platform.OS === 'ios' ? config.expo.ios.bundleIdentifier : config.expo.android.package;
 
 /**
  * 지도 앱으로 연다 — 앱 스킴을 먼저 시도하고, 앱이 없어 열리지 않으면 웹 주소로 연다(웹 `openMapLink`의 모바일

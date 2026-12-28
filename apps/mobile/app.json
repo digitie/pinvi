@@ -13,7 +13,7 @@
       "bundleIdentifier": "org.mywire.digitie.pinvi"
     },
     "android": {
-      "package": "org.mywire.digitie.pinvi",
+      "package": "org.digitie.pinvi",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
