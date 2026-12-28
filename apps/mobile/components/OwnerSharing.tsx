@@ -1,6 +1,8 @@
+import { useRecentInviteEmails } from '@pinvi/hooks';
+import { useAuth } from '../lib/auth';
 import { PeriodField } from './PeriodField';
 import { useState } from 'react';
-import { Alert, Share, Text, View } from 'react-native';
+import { Alert, Pressable, Share, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import type { TripView, TripShareLinkVisibility, TripCompanionRole } from '@pinvi/schemas';
@@ -16,6 +18,10 @@ import { api } from '../lib/api';
 import { roleLabels } from '../lib/invites';
 import { TripInvites } from './TripInvites';
 import { Button, Card, ChipGroup, ErrorBanner, Field, Muted, Subheading } from './ui';
+
+async function inviteStorage() {
+  return (await import('@react-native-async-storage/async-storage')).default;
+}
 
 export function OwnerSharing({
   tripId,
@@ -183,11 +189,15 @@ function EmailInvite({
   companions: TripView['companions'];
 }) {
   const client = useQueryClient();
+  const recent = useRecentInviteEmails(useAuth().user?.user_id, inviteStorage);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TripCompanionRole>('viewer');
   const invalid = tripInviteError(email, role, companions);
   const send = useMutation({
-    mutationFn: () => api.trips.inviteMember(tripId, { email: email.trim(), role }),
+    mutationFn: async (address: string) => {
+      await api.trips.inviteMember(tripId, { email: address, role });
+      recent.remember(address);
+    },
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) }),
   });
   return (
@@ -227,8 +237,39 @@ function EmailInvite({
         label="초대 이메일 보내기"
         loading={send.isPending}
         disabled={!!invalid}
-        onPress={() => send.mutate(undefined, { onSuccess: () => setEmail('') })}
+        onPress={() => send.mutate(email.trim(), { onSuccess: () => setEmail('') })}
       />
+      {recent.emails.length > 0 && (
+        <View>
+          <View className="flex-row items-center justify-between">
+            <Subheading>최근 공유한 사람</Subheading>
+            <Button variant="ghost" label="전체 삭제" onPress={recent.clear} />
+          </View>
+          {recent.emails.map((address) => (
+            <View key={address} className="flex-row items-center gap-2">
+              <Pressable
+                accessibilityRole="button"
+                disabled={send.isPending}
+                className="min-h-11 flex-1 justify-center"
+                onPress={() => {
+                  send.reset();
+                  setEmail(address);
+                }}
+              >
+                <Text className="text-ink">{address}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={address + ' 삭제'}
+                className="min-h-11 min-w-11 items-center justify-center"
+                onPress={() => recent.remove(address)}
+              >
+                <Muted>삭제</Muted>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
     </Card>
   );
 }

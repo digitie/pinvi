@@ -1,9 +1,9 @@
 import { TripPeriod } from '../../../components/TripPeriod';
 import { useState } from 'react';
 import { MapPin, Check } from 'lucide-react-native';
-import { usePalette } from '../../../lib/theme';
+
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
-import { KeyboardAvoidingView, ScrollView, View, Text, TextInput } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -15,7 +15,7 @@ import {
   type TripDateRangeError,
 } from '@pinvi/domain';
 import { api } from '../../../lib/api';
-import { Button, ErrorBanner, Screen } from '../../../components/ui';
+import { Button, ErrorBanner, Screen, Field } from '../../../components/ui';
 
 const VISIBILITY_OPTIONS = (Object.keys(VISIBILITY_LABEL) as TripVisibility[]).map((v) => ({
   value: v,
@@ -89,8 +89,14 @@ export default function NewTripScreen() {
             <Text className="text-base leading-6 text-body">
               제목만 입력해도 여행을 만들 수 있어요.
             </Text>
-            <TripInput label="여행 제목 · 필수" value={title} onChangeText={setTitle} />
-            <TripInput region label="지역 · 선택" value={regionHint} onChangeText={setRegionHint} />
+            <Field maxLength={200} label="여행 제목 · 필수" value={title} onChangeText={setTitle} />
+            <Field
+              icon={MapPin}
+              maxLength={120}
+              label="지역 · 선택"
+              value={regionHint}
+              onChangeText={setRegionHint}
+            />
             <TripPeriod
               start={startDate}
               end={endDate}
@@ -132,43 +138,5 @@ export default function NewTripScreen() {
         </KeyboardAvoidingView>
       </View>
     </Screen>
-  );
-}
-
-function TripInput({
-  label,
-  value,
-  onChangeText,
-  region = false,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  region?: boolean;
-}) {
-  const { ink } = usePalette();
-  const [focused, setFocused] = useState(false);
-  return (
-    <View
-      className={`min-h-[58px] flex-row items-center gap-3 rounded-md border px-4 ${focused ? 'border-cta' : 'border-muted'}`}
-    >
-      {region && <MapPin size={20} color={ink} />}
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        maxLength={region ? 120 : 200}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        className="min-h-14 flex-1 text-base text-ink"
-      />
-      <Text
-        pointerEvents="none"
-        accessible={false}
-        className={`absolute left-3 -top-2 bg-canvas px-1 text-xs ${focused ? 'text-cta' : 'text-muted'}`}
-      >
-        {label}
-      </Text>
-    </View>
   );
 }

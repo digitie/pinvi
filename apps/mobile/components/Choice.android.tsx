@@ -17,12 +17,12 @@ export function Choice<T extends string>({
   return (
     <View className="gap-1.5">
       {label ? <Text className="text-sm font-pinvi-medium text-ink">{label}</Text> : null}
-      <View className="overflow-hidden rounded-md border border-hairline bg-canvas">
+      <View className="overflow-hidden rounded-xl bg-surface-soft">
         <Picker<T>
           accessibilityLabel={label}
           prompt={label}
           mode="dialog"
-          style={{ color: palette.ink, minHeight: 48 }}
+          style={{ color: palette.ink, minHeight: 56 }}
           dropdownIconColor={palette.ink}
           selectedValue={value}
           onValueChange={(next) => {

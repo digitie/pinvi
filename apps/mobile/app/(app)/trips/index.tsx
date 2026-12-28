@@ -158,9 +158,10 @@ export default function TripsScreen() {
               onChangeText={setQuery}
               placeholder="여행 검색 · 두 글자 이상"
               maxLength={120}
+              underlineColorAndroid="transparent"
               placeholderTextColor={colors['muted-soft']}
               autoCapitalize="none"
-              className="min-h-12 rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
+              className="min-h-[56px] rounded-full bg-surface-soft px-4 py-2.5 text-base text-ink"
             />
           ) : null}
           <SegmentedChoice value={scope} options={tripScopes} onChange={setScope} />

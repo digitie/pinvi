@@ -3,10 +3,11 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { isAbortError } from '@/lib/abort';
-import { apiClient } from '@/lib/api';
+import { useMapSearchHistory } from '@pinvi/hooks';
+import { apiClient, sharedApiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
 import { useImeSearch } from '@kor-travel/ui/use-ime-search';
-import { geoApi } from '@pinvi/api-client';
+import { authApi, geoApi } from '@pinvi/api-client';
 import {
   MAP_SEARCH_MIN_CHARS as MIN_CHARS,
   MAP_SEARCH_MAX_CHARS,
@@ -125,6 +126,16 @@ function resultKey(r: PlaceSearchResult, index: number): string {
   return `${r.source}-${r.feature_id ?? r.poi_id ?? r.external_id ?? index}`;
 }
 
+const historyStorage = () => window.localStorage;
+
+async function searchAccount() {
+  try {
+    return (await authApi(sharedApiClient).me()).user_id;
+  } catch {
+    return null;
+  }
+}
+
 export function MapSearchBox({
   onSelect,
   allowFeatureDetail = false,
@@ -136,6 +147,10 @@ export function MapSearchBox({
   const look = VARIANT_LOOK[variant];
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [resetKey, setResetKey] = useState(0);
+  const [initial, setInitial] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [account, setAccount] = useState<Promise<string | null> | null>(null);
+  const history = useMapSearchHistory(account, historyStorage, MIN_CHARS, MAP_SEARCH_MAX_CHARS);
   const composing = useRef(false);
   const restoreInput = useRef(false);
   const edit = useRef(0);
@@ -189,7 +204,7 @@ export function MapSearchBox({
     if (term.length >= MIN_CHARS) void runSearch(term);
   };
   const { inputKey, inputProps, cancel } = useImeSearch({
-    value: '',
+    value: initial,
     resetKey,
     delayMs: DEBOUNCE_MS,
     // 이전 요청을 즉시 폐기하므로 A→B→A도 새 검색이다. 중복 판정은 편집 번호로 한다.
@@ -207,7 +222,9 @@ export function MapSearchBox({
     restoreInput.current = false;
   }, [resetKey]);
 
-  const reset = (focus: boolean) => {
+  const reset = (focus: boolean, value = '') => {
+    setInitial(value);
+    setFocused(focus);
     cancel();
     composing.current = false;
     restoreInput.current = focus;
@@ -219,16 +236,24 @@ export function MapSearchBox({
     event.preventDefault();
     if (composing.current) return;
     cancel();
+    history.save(inputRef.current?.value.trim() ?? '');
     search();
   };
 
   const handlePick = (result: PlaceSearchResult) => {
+    history.save(inputProps.value.trim());
     onSelect(result);
     reset(false);
   };
 
   return (
-    <div className={className} data-testid="map-search">
+    <div
+      className={className}
+      data-testid="map-search"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
+    >
       {/* data-map-fit-anchor: 여행 지도 맞춤 여백은 이 입력 줄 아래까지만 피한다(결과 목록 제외). */}
       <form
         onSubmit={submit}
@@ -243,6 +268,14 @@ export function MapSearchBox({
           maxLength={MAP_SEARCH_MAX_CHARS}
           key={inputKey}
           {...inputProps}
+          autoComplete="off"
+          onFocus={() => {
+            if (!focused) setAccount(searchAccount());
+            setFocused(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !composing.current) event.currentTarget.blur();
+          }}
           onCompositionStart={() => {
             composing.current = true;
             inputProps.onCompositionStart();
@@ -263,6 +296,50 @@ export function MapSearchBox({
           onClear={() => reset(true)}
         />
       </form>
+      {focused && !inputProps.value.trim() && history.terms.length > 0 && (
+        <section
+          aria-label="최근 검색어"
+          className={look.list}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <div className="flex items-center justify-between pl-3 text-sm font-semibold text-ink">
+            최근 검색어
+            <button
+              type="button"
+              className="focus-ring min-h-11 px-3 text-xs text-muted"
+              onClick={history.clear}
+            >
+              전체 삭제
+            </button>
+          </div>
+          {history.terms.map((term) => (
+            <div key={term} className="flex items-center">
+              <button
+                type="button"
+                className="focus-ring min-h-11 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
+                onClick={() => {
+                  reset(true, term);
+                  history.save(term);
+                  void runSearch(term);
+                }}
+              >
+                {term}
+              </button>
+              <button
+                type="button"
+                aria-label={term + ' 삭제'}
+                className="focus-ring flex size-11 items-center justify-center text-muted"
+                onClick={() => {
+                  inputRef.current?.focus();
+                  history.remove(term);
+                }}
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       {error && (
         <p role="alert" className={look.error}>
           <ErrorText>{error}</ErrorText>

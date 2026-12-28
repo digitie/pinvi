@@ -18,3 +18,4 @@ export { useSnapshotMinute } from './useSnapshotMinute';
 export { useDayOptimize } from './useDayOptimize';
 export * from './transportInsights';
 export * from './useStationTrail';
+export { useRecentInviteEmails, useMapSearchHistory } from './recent';

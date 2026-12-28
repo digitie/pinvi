@@ -2,7 +2,7 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { geoApi } from '@pinvi/api-client';
-import { useDebounce } from '@pinvi/hooks';
+import { useDebounce, useMapSearchHistory } from '@pinvi/hooks';
 import {
   friendlyErrorText,
   MAP_SEARCH_DELAY_MS,
@@ -25,6 +25,9 @@ import { usePalette } from '../lib/theme';
 import { ScreenArea } from './ScreenArea';
 import { Body, Button, ErrorView, Loading, Muted, Subheading } from './ui';
 
+const historyStorage = async () =>
+  (await import('@react-native-async-storage/async-storage')).default;
+
 export function ExploreSearch({
   bbox,
   choose,
@@ -37,6 +40,17 @@ export function ExploreSearch({
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const { ink, dark } = usePalette();
   const { user } = useAuth();
+  const history = useMapSearchHistory(
+    user?.user_id ?? null,
+    historyStorage,
+    MAP_SEARCH_MIN_CHARS,
+    MAP_SEARCH_MAX_CHARS,
+  );
+  function submit(value: string) {
+    setInput(value);
+    setSubmitted(value);
+    history.save(value);
+  }
   const [input, setInput] = useState('');
   function update(value: string) {
     setInput(value);
@@ -82,7 +96,7 @@ export function ExploreSearch({
             autoCapitalize="none"
             returnKeyType="search"
             onChangeText={update}
-            onSubmitEditing={() => setSubmitted(term)}
+            onSubmitEditing={() => submit(term)}
           />
           {input.length > 0 && (
             <Pressable
@@ -106,6 +120,40 @@ export function ExploreSearch({
         >
           {!term ? (
             <>
+              {history.terms.length > 0 && (
+                <View className="mb-4">
+                  <View className="flex-row items-center justify-between">
+                    <Subheading>최근 검색어</Subheading>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={history.clear}
+                      className="min-h-12 justify-center"
+                    >
+                      <Muted>전체 삭제</Muted>
+                    </Pressable>
+                  </View>
+                  {history.terms.map((item) => (
+                    <View key={item} className="flex-row items-center">
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={item + ' 다시 검색'}
+                        onPress={() => submit(item)}
+                        className="min-h-12 flex-1 justify-center"
+                      >
+                        <Body>{item}</Body>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={item + ' 삭제'}
+                        onPress={() => history.remove(item)}
+                        className="size-12 items-center justify-center"
+                      >
+                        <X size={18} color={ink} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              )}
               <Subheading>검색 예시</Subheading>
               {(
                 [
@@ -119,8 +167,7 @@ export function ExploreSearch({
                   accessibilityRole="button"
                   accessibilityLabel={name + ' 검색'}
                   onPress={() => {
-                    update(name);
-                    setSubmitted(name);
+                    submit(name);
                   }}
                   style={{ minHeight: 64 }}
                   className="flex-row items-center gap-3"
@@ -154,7 +201,14 @@ export function ExploreSearch({
                   row.feature_id ?? row.poi_id ?? row.external_id ?? [row.name, row.coord],
                 ]),
               ).map(({ item: row, key }) => (
-                <Result key={key} row={row} choose={choose} />
+                <Result
+                  key={key}
+                  row={row}
+                  choose={(result) => {
+                    history.save(term);
+                    choose(result);
+                  }}
+                />
               ))}
             </>
           )}

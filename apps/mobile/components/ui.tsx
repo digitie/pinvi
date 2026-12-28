@@ -1,5 +1,12 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { forwardRef, type ComponentRef, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useState,
+  useRef,
+  useImperativeHandle,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -156,27 +163,68 @@ export function Button({
 
 /** 라벨 + TextInput + 오류 메시지(공용 validateForm 결과 결선용). */
 export type FieldHandle = ComponentRef<typeof TextInput>;
-export const Field = forwardRef<FieldHandle, TextInputProps & { label: string; error?: string }>(
-  function Field({ label, error, className, ...props }, ref) {
-    return (
-      <View className="gap-1.5">
-        <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
-        <TextInput
-          ref={ref}
-          accessibilityLabel={label}
-          placeholderTextColor={colors['muted-soft']}
-          className={`min-h-12 rounded-md border bg-canvas px-3 py-3 text-base text-ink ${error ? 'border-error-text' : 'border-hairline'} ${className ?? ''}`}
-          {...props}
-        />
-        {error ? (
-          <Text className="text-xs text-error-text" accessibilityLiveRegion="polite">
-            {error}
+export const Field = forwardRef<
+  FieldHandle,
+  TextInputProps & { label: string; error?: string; icon?: LucideIcon }
+>(function Field({ label, error, icon: Icon, className, onFocus, onBlur, ...props }, ref) {
+  const [focused, setFocused] = useState(false);
+  const { dark, ink } = usePalette();
+  const input = useRef<FieldHandle>(null);
+  useImperativeHandle(ref, () => input.current!, []);
+  const accent = error ? (dark ? '#ffb4ab' : '#b3261e') : dark ? '#ff94af' : '#ac103e';
+  const muted = dark ? '#c1bec8' : '#615f68';
+  return (
+    <View className="gap-1.5">
+      <Pressable
+        accessible={false}
+        onPress={() => input.current?.focus()}
+        disabled={props.editable === false}
+        style={{ minHeight: 56, backgroundColor: dark ? '#2b2b30' : '#f1f0f4' }}
+        className="flex-row items-center gap-3 rounded-xl px-4 py-1.5 overflow-hidden"
+      >
+        {Icon && <Icon size={20} color={ink} />}
+        <View className="flex-1">
+          <Text
+            accessible={false}
+            style={{ color: focused || error ? accent : muted, fontSize: 12 }}
+            className="font-pinvi-medium"
+          >
+            {label}
           </Text>
-        ) : null}
-      </View>
-    );
-  },
-);
+          <TextInput
+            ref={input}
+            accessibilityLabel={label}
+            placeholderTextColor={muted}
+            cursorColor={accent}
+            underlineColorAndroid="transparent"
+            className={`min-h-[28px] p-0 text-base text-ink ${className ?? ''}`}
+            {...props}
+            onFocus={(event) => {
+              setFocused(true);
+              onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              setFocused(false);
+              onBlur?.(event);
+            }}
+          />
+        </View>
+        {(focused || !!error) && (
+          <View
+            pointerEvents="none"
+            style={{ backgroundColor: accent, height: 2 }}
+            className="absolute bottom-0 left-0 right-0"
+          />
+        )}
+      </Pressable>
+      {error ? (
+        <Text className="text-xs text-error-text" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  );
+});
 
 /** 폼 상단 일반 오류 배너. */
 export function ErrorBanner({ message }: { message: string | null }) {
@@ -290,7 +338,7 @@ export function ChipGroup<T extends string>({
               accessibilityState={{ selected: active }}
               android_ripple={{ color: '#88888833' }}
               onPress={() => onChange(opt.value)}
-              className={`min-h-[48px] overflow-hidden justify-center rounded-xl border px-3 py-2 ${active ? 'border-ink bg-ink' : 'border-hairline bg-canvas'}`}
+              className={`min-h-[48px] overflow-hidden justify-center rounded-xl px-3 py-2 ${active ? 'bg-ink' : 'bg-surface-soft'}`}
             >
               <Text
                 className={`text-sm font-medium font-pinvi-medium ${active ? 'text-canvas' : 'text-body'}`}

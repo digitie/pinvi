@@ -18,13 +18,13 @@ export function Select<T extends string>({
   return (
     <View className="gap-1.5">
       <Body>{label}</Body>
-      <View className="rounded-md border border-hairline">
+      <View className="rounded-xl bg-surface-soft">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={label + ' · ' + selected?.label}
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen(!open)}
-          className="min-h-12 flex-row items-center justify-between px-3 active:bg-surface-strong"
+          className="min-h-[56px] flex-row items-center justify-between px-3 active:bg-surface-strong"
         >
           <Text className="text-base text-ink">{selected?.label}</Text>
           <Body>{open ? '⌃' : '⌄'}</Body>

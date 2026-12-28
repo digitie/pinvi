@@ -44,9 +44,7 @@ export function MapStyleSetting({ onSelect }: { onSelect?: () => void }) {
   const { ink } = usePalette();
   const label = mapStyleOptions.find((option) => option.value === choice)?.label;
   return (
-    <View
-      className={onSelect ? 'border-b border-hairline py-1' : 'rounded-md border border-hairline'}
-    >
+    <View className={onSelect ? 'border-b border-hairline py-1' : 'rounded-xl bg-surface-soft'}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="지도 종류"
@@ -124,7 +122,7 @@ export function MapStyleButton() {
                 width: menuWidth,
                 maxHeight: height - bottom - insets.top - 8,
               }}
-              className="rounded-md border border-hairline bg-canvas shadow-md"
+              className="rounded-xl bg-surface-soft shadow-md"
               contentContainerStyle={{ padding: 6 }}
             >
               <StyleOptions onSelect={close} />

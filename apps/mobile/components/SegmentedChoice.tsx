@@ -16,10 +16,10 @@ export function SegmentedChoice<T extends string>({
       className={
         tabs
           ? 'flex-row border-b border-hairline'
-          : 'flex-row overflow-hidden rounded-full border border-hairline'
+          : 'flex-row overflow-hidden rounded-full bg-surface-soft p-1'
       }
     >
-      {options.map((item, i) => {
+      {options.map((item) => {
         const selected = value === item.value;
         return (
           <Pressable
@@ -29,7 +29,7 @@ export function SegmentedChoice<T extends string>({
             aria-selected={selected}
             onPress={() => onChange(item.value)}
             android_ripple={{ color: '#88888833' }}
-            className={`min-h-12 flex-1 flex-row items-center justify-center px-1 active:opacity-70 ${!tabs && i ? 'border-l border-hairline' : ''} ${selected && !tabs ? 'bg-primary-tint' : ''}`}
+            className={`min-h-[48px] flex-1 flex-row items-center justify-center px-1 active:opacity-70  ${selected && !tabs ? 'rounded-full bg-primary-tint' : ''}`}
           >
             {selected && !tabs && (
               <Text accessible={false} className="mr-1 font-bold text-ink">
