@@ -73,8 +73,8 @@ required status check는 **`gate` 하나만**(출처 GitHub Actions) 둔다. 202
 - 실패, 취소, 이유 없는 건너뜀은 막는다. 건너뜀은 위 판정이 필요 없다고 했을 때만 인정한다.
 - base가 main이 아닌 PR은 시험을 다 돌리되 `base-branch`가 실패해 막는다. base를 main으로 옮긴 뒤 PR을 닫았다가 다시
   열면 main과 비교해 새로 검사한다.
-- 일부만 실패했으면 그 실행에서 실패한 것만 다시 돌린다. 뒤의 `gate`도 함께 다시 판정한다. 실행이 끝난 뒤에만 되므로 macOS
-  job(`mobile-wasm-macos`)이 기다리는 중이면 끝나기를 기다린다.
+- 일부만 실패했으면 그 실행에서 실패한 것만 다시 돌린다. 뒤의 `gate`도 함께 다시 판정한다. 모바일 기본 검사는 Android와 Expo Web을 대상으로 한다.
+  iOS 번들은 필요한 경우에만 로컬에서 별도로 내보낸다.
 
   ```bash
   gh run rerun <실행 번호> --failed
