@@ -255,9 +255,10 @@ function Members({
   );
 }
 
-export function TripInvites({ tripId, companions }: Props) {
+type InviteTab = 'requests' | 'people' | 'links';
+
+function useInviteManagement(tripId: string) {
   const client = useQueryClient();
-  const [tab, setTab] = useState<'requests' | 'people' | 'links'>('links');
   const [previous, setPrevious] = useState<JoinInvite | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   const [shareFailed, setShareFailed] = useState(false);
@@ -287,6 +288,174 @@ export function TripInvites({ tripId, companions }: Props) {
   const busy = create.isPending || update.isPending;
   const issued = create.data;
   const error = create.error || update.error;
+  return {
+    previous,
+    setPrevious,
+    change,
+    setChange,
+    shareFailed,
+    setShareFailed,
+    list,
+    refresh,
+    create,
+    update,
+    busy,
+    issued,
+    error,
+  };
+}
+
+type InviteManagement = ReturnType<typeof useInviteManagement>;
+
+function IssuedLink({ state }: { state: InviteManagement }) {
+  const { issued, create, shareFailed, setShareFailed } = state;
+  if (!issued) return null;
+  return (
+    <Modal transparent onRequestClose={() => create.reset()}>
+      <View className="flex-1 justify-center bg-scrim-sheet px-6">
+        <Card className="gap-2">
+          <Subheading>새 동행 초대 링크</Subheading>
+          <Body>
+            {roleLabels[issued.role]} · {issued.email || issued.max_uses + '명'}
+          </Body>
+          <Text selectable className="text-sm text-ink">
+            {issued.url}
+          </Text>
+          <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
+          <Button
+            label="초대 링크 공유"
+            onPress={() => {
+              void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
+            }}
+          />
+          {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
+          <Button label="숨기기" variant="ghost" onPress={() => create.reset()} />
+        </Card>
+      </View>
+    </Modal>
+  );
+}
+
+function InviteLists({
+  tab,
+  tripId,
+  state,
+}: {
+  tab: InviteTab;
+  tripId: string;
+  state: InviteManagement;
+}) {
+  const { list, busy, setChange, previous, setPrevious, issued, create } = state;
+  if (list.isPending) return <Loading />;
+  if (list.isError) return <ErrorView message={friendlyErrorText(list.error)} />;
+  return (
+    <>
+      {tab === 'requests' && (
+        <>
+          <Subheading>참여 신청 {list.data.requests.length}건</Subheading>
+          {list.data.requests.map((r) => (
+            <View key={r.request_id} className="gap-2 rounded-pv-control bg-canvas p-4">
+              <Body>
+                {r.nickname} · {roleLabels[r.role]}
+              </Body>
+              <Muted>{new Date(r.created_at).toLocaleString('ko-KR')}</Muted>
+              <View className="flex-row flex-wrap gap-2">
+                {(['approve', 'decline'] as const).map((decision) => {
+                  const label = decision === 'approve' ? '승인' : '거절';
+                  return (
+                    <Button
+                      key={decision}
+                      label={label}
+                      disabled={busy}
+                      variant={decision === 'approve' ? 'primary' : 'secondary'}
+                      onPress={() =>
+                        setChange({
+                          prompt: r.nickname + '님의 참여 신청을 ' + label + '할까요?',
+                          run: () => api.trips.decideJoinRequest(tripId, r.request_id, decision),
+                        })
+                      }
+                    />
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+        </>
+      )}
+      {tab === 'links' && (
+        <>
+          <Subheading>발급한 초대 링크</Subheading>
+          <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
+          {list.data.invites.map((i) => {
+            const closed = i.revoked_at
+              ? '철회됨'
+              : Date.parse(i.expires_at) <= Date.now()
+                ? '만료됨'
+                : i.used_count >= i.max_uses
+                  ? '모집 완료'
+                  : null;
+            return (
+              <View key={i.invite_id} className="gap-2 rounded-pv-control bg-canvas p-4">
+                <Body>
+                  {i.email ||
+                    (i.email_bound ? '이메일 제한' : i.mode === 'group' ? '단체' : '개인')}{' '}
+                  · {roleLabels[i.role]}
+                </Body>
+                <Muted>
+                  {closed ?? '남은 인원 ' + (i.max_uses - i.used_count) + '명'} · 만료{' '}
+                  {new Date(i.expires_at).toLocaleString('ko-KR')}
+                </Muted>
+                {closed ? (
+                  previous?.invite_id === i.invite_id ? (
+                    <>
+                      <Muted>
+                        새 링크를 발급해도 이전 링크는 다시 열리지 않아요. 이미 참여한 동행은
+                        유지됩니다.
+                      </Muted>
+                      <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
+                      <Button
+                        label="재발급 취소"
+                        variant="ghost"
+                        onPress={() => setPrevious(null)}
+                      />
+                    </>
+                  ) : (
+                    <Button
+                      label="재발급 설정"
+                      variant="secondary"
+                      disabled={busy}
+                      onPress={() => setPrevious(i)}
+                    />
+                  )
+                ) : (
+                  <Button
+                    label="초대 링크 닫기"
+                    variant="danger"
+                    disabled={busy}
+                    onPress={() =>
+                      setChange({
+                        prompt: '초대 링크를 닫을까요? 기존 동행은 유지됩니다.',
+                        run: async () => {
+                          await api.trips.revokeJoinInvite(tripId, i.invite_id);
+                          if (issued?.invite_id === i.invite_id) create.reset();
+                        },
+                      })
+                    }
+                  />
+                )}
+              </View>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+}
+
+export function TripInvites({ tripId, companions }: Props) {
+  const state = useInviteManagement(tripId);
+  const { previous, change, setChange, list, refresh, create, update, busy, error } = state;
+  const [tab, setTab] = useState<InviteTab>('links');
   return (
     <Card className="gap-4">
       <Subheading>동행 초대</Subheading>
@@ -304,30 +473,7 @@ export function TripInvites({ tripId, companions }: Props) {
       {tab === 'links' && !list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
         <InviteForm onIssue={create.mutate} busy={busy} />
       )}
-      {issued ? (
-        <Modal transparent onRequestClose={() => create.reset()}>
-          <View className="flex-1 justify-center bg-scrim-sheet px-6">
-            <Card className="gap-2">
-              <Subheading>새 동행 초대 링크</Subheading>
-              <Body>
-                {roleLabels[issued.role]} · {issued.email || issued.max_uses + '명'}
-              </Body>
-              <Text selectable className="text-sm text-ink">
-                {issued.url}
-              </Text>
-              <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
-              <Button
-                label="초대 링크 공유"
-                onPress={() => {
-                  void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
-                }}
-              />
-              {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
-              <Button label="숨기기" variant="ghost" onPress={() => create.reset()} />
-            </Card>
-          </View>
-        </Modal>
-      ) : null}
+      <IssuedLink state={state} />
       <ErrorBanner message={error ? friendlyErrorText(error) : null} />
       {update.isSuccess && update.variables.success ? (
         <Body>{update.variables.success}</Body>
@@ -338,113 +484,7 @@ export function TripInvites({ tripId, companions }: Props) {
         onPress={() => void refresh()}
         disabled={busy || list.isFetching}
       />
-      {list.isPending ? (
-        <Loading />
-      ) : list.isError ? (
-        <ErrorView message={friendlyErrorText(list.error)} />
-      ) : (
-        <>
-          {tab === 'requests' && (
-            <>
-              <Subheading>참여 신청 {list.data.requests.length}건</Subheading>
-              {list.data.requests.map((r) => (
-                <View key={r.request_id} className="gap-2 rounded-pv-control bg-canvas p-4">
-                  <Body>
-                    {r.nickname} · {roleLabels[r.role]}
-                  </Body>
-                  <Muted>{new Date(r.created_at).toLocaleString('ko-KR')}</Muted>
-                  <View className="flex-row flex-wrap gap-2">
-                    {(['approve', 'decline'] as const).map((decision) => {
-                      const label = decision === 'approve' ? '승인' : '거절';
-                      return (
-                        <Button
-                          key={decision}
-                          label={label}
-                          disabled={busy}
-                          variant={decision === 'approve' ? 'primary' : 'secondary'}
-                          onPress={() =>
-                            setChange({
-                              prompt: r.nickname + '님의 참여 신청을 ' + label + '할까요?',
-                              run: () =>
-                                api.trips.decideJoinRequest(tripId, r.request_id, decision),
-                            })
-                          }
-                        />
-                      );
-                    })}
-                  </View>
-                </View>
-              ))}
-            </>
-          )}
-          {tab === 'links' && (
-            <>
-              <Subheading>발급한 초대 링크</Subheading>
-              <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
-              {list.data.invites.map((i) => {
-                const closed = i.revoked_at
-                  ? '철회됨'
-                  : Date.parse(i.expires_at) <= Date.now()
-                    ? '만료됨'
-                    : i.used_count >= i.max_uses
-                      ? '모집 완료'
-                      : null;
-                return (
-                  <View key={i.invite_id} className="gap-2 rounded-pv-control bg-canvas p-4">
-                    <Body>
-                      {i.email ||
-                        (i.email_bound ? '이메일 제한' : i.mode === 'group' ? '단체' : '개인')}{' '}
-                      · {roleLabels[i.role]}
-                    </Body>
-                    <Muted>
-                      {closed ?? '남은 인원 ' + (i.max_uses - i.used_count) + '명'} · 만료{' '}
-                      {new Date(i.expires_at).toLocaleString('ko-KR')}
-                    </Muted>
-                    {closed ? (
-                      previous?.invite_id === i.invite_id ? (
-                        <>
-                          <Muted>
-                            새 링크를 발급해도 이전 링크는 다시 열리지 않아요. 이미 참여한 동행은
-                            유지됩니다.
-                          </Muted>
-                          <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
-                          <Button
-                            label="재발급 취소"
-                            variant="ghost"
-                            onPress={() => setPrevious(null)}
-                          />
-                        </>
-                      ) : (
-                        <Button
-                          label="재발급 설정"
-                          variant="secondary"
-                          disabled={busy}
-                          onPress={() => setPrevious(i)}
-                        />
-                      )
-                    ) : (
-                      <Button
-                        label="초대 링크 닫기"
-                        variant="danger"
-                        disabled={busy}
-                        onPress={() =>
-                          setChange({
-                            prompt: '초대 링크를 닫을까요? 기존 동행은 유지됩니다.',
-                            run: async () => {
-                              await api.trips.revokeJoinInvite(tripId, i.invite_id);
-                              if (issued?.invite_id === i.invite_id) create.reset();
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </View>
-                );
-              })}
-            </>
-          )}
-        </>
-      )}
+      <InviteLists tab={tab} tripId={tripId} state={state} />
       {tab === 'people' && (
         <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
       )}
