@@ -553,3 +553,21 @@ it('연결된 대화방이 있으면 추가 연결을 눌러 양식을 연다', 
   press('새 대화방 연결');
   expect(screen.getByLabelText('Chat ID')).toBeTruthy();
 });
+
+it('대화방 번호를 가리고 테스트 전송 전에 대상을 확인한다', async () => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    telegram.listTargets.mockResolvedValue([{ ...target, telegram_chat_id: '-100987654321' }]);
+    mount();
+    await screen.findByText('•••• 4321');
+    expect(screen.queryByText('-100987654321')).toBeNull();
+    press('Chat ID 보기');
+    expect(screen.getByText('-100987654321')).toBeTruthy();
+    press('Chat ID 숨기기');
+    press('테스트 전송');
+    expect(alert.mock.calls.at(-1)?.[1]).toBe('가족 · •••• 4321');
+    expect(telegram.testTarget).not.toHaveBeenCalled();
+  } finally {
+    alert.mockRestore();
+  }
+});

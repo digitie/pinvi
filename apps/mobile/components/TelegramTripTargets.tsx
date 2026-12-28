@@ -1,25 +1,15 @@
+import { address, chatName } from './TelegramTargetLabel';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@pinvi/api-client';
-import { canReceive, targetName, tripTargetLimit } from '@pinvi/domain';
+import { canReceive, tripTargetLimit } from '@pinvi/domain';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { Body, Button, ErrorBanner, ErrorView, Loading, Muted, Subheading } from './ui';
 
 type Props = { userId: string; tripId: string };
 type Change = { action: 'link' | 'unlink'; id: string };
-
-function address(target: TelegramTarget) {
-  const thread = target.telegram_message_thread_id;
-  const parts = [
-    targetName(target),
-    target.title_snapshot,
-    target.telegram_chat_id,
-    thread && '주제 ' + thread,
-  ];
-  return [...new Set(parts.filter(Boolean))].join(' · ');
-}
 
 /** 소유한 여행 선택 후 표시한다. 계정이나 여행이 바뀌면 이전 확인 화면을 폐기한다. */
 export function TelegramTripTargets(props: Props) {
@@ -108,7 +98,7 @@ function TargetEditor(props: Props) {
       </Muted>
       <TargetRows linked={linked.data} available={available} busy={busy} choose={choose} />
       {choice && selected && (
-        <View className="gap-2">
+        <View className="gap-2 rounded-pv-group bg-primary-tint p-4">
           <Body>
             {address(selected)} ·{' '}
             {choice.action === 'link'
@@ -142,11 +132,19 @@ function TargetRows({
 }) {
   function row(target: TelegramTarget, action: Change['action']) {
     return (
-      <View key={target.id} className="gap-1">
-        <Body>{address(target)}</Body>
+      <View
+        key={target.id}
+        className={
+          action === 'unlink' && canReceive(target)
+            ? 'gap-2 rounded-pv-card bg-success-bg p-4'
+            : 'gap-2 rounded-pv-card bg-surface-soft p-4'
+        }
+      >
+        <Body className="font-pinvi-semibold">{address(target)}</Body>
+        {target.is_default && <Muted>계정 기본 대화방</Muted>}
         {!canReceive(target) && <Muted>현재 수신할 수 없는 대화방입니다.</Muted>}
         <Button
-          label={targetName(target) + (action === 'link' ? ' 연결' : ' 연결 해제')}
+          label={chatName(target) + (action === 'link' ? ' 연결' : ' 연결 해제')}
           variant="secondary"
           disabled={busy}
           onPress={() => choose({ action, id: target.id })}
@@ -156,11 +154,15 @@ function TargetRows({
   }
   return (
     <>
+      {linked.length > 0 && <Subheading>이 여행에 연결됨</Subheading>}
       {linked.map((target) => row(target, 'unlink'))}
       {linked.length >= tripTargetLimit ? (
         <Muted>여행당 최대 {tripTargetLimit}개 대화방까지 연결할 수 있습니다.</Muted>
       ) : available.length > 0 ? (
-        available.map((target) => row(target, 'link'))
+        <>
+          <Subheading>연결 가능한 대화방</Subheading>
+          {available.map((target) => row(target, 'link'))}
+        </>
       ) : (
         <Muted>
           추가로 연결할 대화방이 없습니다. 알림 설정에서 대화방을 등록하고 검증해 주세요.

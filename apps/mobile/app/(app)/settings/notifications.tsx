@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { History as HistoryIcon, Clock, List, Check, RefreshCw } from 'lucide-react-native';
 import { usePalette } from '../../../lib/theme';
+import { SegmentedChoice } from '../../../components/SegmentedChoice';
+import { TelegramHistoryRow, useTelegramHistory } from '../../../components/TelegramHistory';
 import { SettingsRow } from '../../../components/SettingsRow';
 import type { ReactNode } from 'react';
 import { TelegramTimeField } from '../../../components/TelegramTimeField';
@@ -14,6 +16,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type {
+  TelegramTarget,
   TravelNotificationPreferences,
   TravelNotificationPreferencesPatch,
 } from '@pinvi/schemas';
@@ -24,7 +27,6 @@ import { kinds } from '../../../lib/travelAlerts';
 import {
   Screen,
   Subheading,
-  Card,
   Button,
   Muted,
   Body,
@@ -141,6 +143,8 @@ function useDevice(owner: string) {
 function Device({ owner, children }: { owner: string; children: ReactNode }) {
   const { device, change, failed, active, busy, blocked, retry } = useDevice(owner);
   const connected = active && !blocked;
+  const registration = device.data?.enabled;
+
   const system = (
     <Button
       label="시스템 알림 설정 열기"
@@ -169,6 +173,7 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
         >
           {deviceSummary(failed, device.isPending, device.data)}
         </Text>
+        {registration && !!device.data?.message && !failed && <Muted>기기 등록 · 연결됨</Muted>}
       </View>
       {failed ? (
         <View className="gap-3">
@@ -183,6 +188,8 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
       ) : blocked ? (
         system
       ) : null}
+      <Subheading>계정 알림 설정</Subheading>
+      <Muted>이 휴대폰에서 알림을 꺼도 계정에 저장한 설정은 유지돼요.</Muted>
       {children}
       {active && (
         <>
@@ -195,6 +202,8 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
               onToggle={(preview) => change.mutate({ preview })}
             />
           </View>
+          <Subheading>테스트 알림</Subheading>
+          <Muted>이 휴대폰으로만 전송해요.</Muted>
           <TestNotification
             owner={owner}
             pending={busy}
@@ -202,7 +211,7 @@ function Device({ owner, children }: { owner: string; children: ReactNode }) {
           />
         </>
       )}
-      {(!blocked || failed) && system}
+      {!blocked && !failed && system}
     </>
   );
 }
@@ -249,7 +258,6 @@ function Toggle({
   onToggle: (next: boolean) => void;
   disabled?: boolean;
 }) {
-  const { dark } = usePalette();
   return (
     <Pressable
       accessibilityRole="switch"
@@ -257,18 +265,11 @@ function Toggle({
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
       onPress={() => onToggle(!checked)}
-      style={{ minHeight: 48 }}
-      className="flex-row items-center justify-between gap-3"
+      className="min-h-12 flex-row items-center justify-between gap-3"
     >
       <Text className="flex-1 text-base text-ink">{label}</Text>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <Switch
-          trackColor={{ true: dark ? '#ffb1c5' : '#a91046', false: dark ? '#cfbec4' : '#6c5962' }}
-          thumbColor={dark ? '#38202b' : '#fff6f8'}
-          accessible={false}
-          value={checked}
-          disabled={disabled}
-        />
+        <Switch accessible={false} value={checked} disabled={disabled} />
       </View>
     </Pressable>
   );
@@ -355,23 +356,34 @@ type PushEditor = {
   edit: (patch: TravelNotificationPreferencesPatch['push']) => void;
 };
 function Categories({ push, edit, pending }: PushEditor & { pending: boolean }) {
-  return groups.map((group) => (
-    <View key={group.title} className="gap-2">
-      <Subheading>{group.title}</Subheading>
-      <View className="gap-0.5 overflow-hidden rounded-pv-group">
-        {group.keys.map((key) => (
-          <View key={key} className="bg-surface-soft rounded-md px-4 py-2">
-            <Toggle
-              label={switches[key]}
-              checked={!!push[key]}
-              disabled={pending}
-              onToggle={(v) => edit({ [key]: v })}
-            />
+  return (
+    <>
+      <Subheading>출발 전 여행 날씨</Subheading>
+      <Departures
+        channel="push"
+        days={push.departure_days}
+        onChange={(departure_days) => edit({ departure_days })}
+      />
+      <Muted>여러 시점을 함께 선택할 수 있어요.</Muted>
+      {groups.map((group) => (
+        <View key={group.title} className="gap-2">
+          <Subheading>{group.title}</Subheading>
+          <View className="gap-0.5 overflow-hidden rounded-pv-group">
+            {group.keys.map((key) => (
+              <View key={key} className="bg-surface-soft rounded-md px-4 py-2">
+                <Toggle
+                  label={switches[key]}
+                  checked={!!push[key]}
+                  disabled={pending}
+                  onToggle={(v) => edit({ [key]: v })}
+                />
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-    </View>
-  ));
+        </View>
+      ))}
+    </>
+  );
 }
 function Schedule({
   push,
@@ -393,7 +405,9 @@ function Schedule({
           <Pressable
             key={day}
             accessibilityRole="radio"
-            accessibilityState={{ checked: weekday === push.weekday }}
+            accessibilityLabel={day + '요일'}
+            disabled={pending}
+            accessibilityState={{ checked: weekday === push.weekday, disabled: pending }}
             className={
               weekday === push.weekday
                 ? 'min-h-12 min-w-12 items-center justify-center rounded-full bg-primary-tint'
@@ -401,13 +415,54 @@ function Schedule({
             }
             onPress={() => edit({ weekday })}
           >
-            <Body>{day}</Body>
+            <Body>
+              {weekday === push.weekday ? '✓ ' : ''}
+              {day}
+            </Body>
           </Pressable>
         ))}
       </View>
     </>
   );
 }
+function Departures({
+  channel,
+  days,
+  onChange,
+}: {
+  channel: 'push' | 'telegram';
+  days: number[];
+  onChange: (days: number[]) => void;
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-1.5">
+      {[7, 2, 1].map((day) => {
+        const selected = days.includes(day);
+        const label = day === 1 ? '하루 전' : day + '일 전';
+        return (
+          <Pressable
+            key={day}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={(channel === 'push' ? '앱 알림 ' : 'Telegram ') + label}
+            className={
+              selected
+                ? 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-primary-tint'
+                : 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-surface-soft'
+            }
+            onPress={() => onChange(selected ? days.filter((d) => d !== day) : [...days, day])}
+          >
+            <Text className="text-sm font-pinvi-semibold text-ink">
+              {selected ? '✓  ' : ''}
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function Overview({
   prefs,
   draft,
@@ -423,48 +478,14 @@ function Overview({
 }) {
   const router = useRouter();
   const [showExtra, setShowExtra] = useState(false);
-  function departures(channel: 'push' | 'telegram') {
-    const days = draft[channel]?.departure_days ?? prefs[channel].departure_days;
-    return (
-      <View className="flex-row gap-1.5">
-        {[7, 2, 1].map((day) => {
-          const selected = days.includes(day);
-          const label = day === 1 ? '하루 전' : day + '일 전';
-          return (
-            <Pressable
-              key={day}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: selected }}
-              accessibilityLabel={(channel === 'push' ? '앱 알림 ' : 'Telegram ') + label}
-              className={
-                selected
-                  ? 'min-h-12 flex-1 items-center justify-center rounded-pv-control bg-primary-tint'
-                  : 'min-h-12 flex-1 items-center justify-center rounded-pv-control bg-surface-soft'
-              }
-              onPress={() =>
-                setDraft({
-                  ...draft,
-                  [channel]: {
-                    ...draft[channel],
-                    departure_days: selected ? days.filter((d) => d !== day) : [...days, day],
-                  },
-                })
-              }
-            >
-              <Text className="text-sm font-pinvi-semibold text-ink">
-                {selected ? '✓  ' : ''}
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  }
   return (
     <>
       <Subheading>출발 전 날씨 · 모든 기기</Subheading>
-      {departures('push')}
+      <Departures
+        channel="push"
+        days={push.departure_days}
+        onChange={(departure_days) => edit({ departure_days })}
+      />
       <Muted>출발일이 있는 여행에 적용돼요.</Muted>
       <Subheading>모든 기기에 적용</Subheading>
       <View className="gap-0.5 overflow-hidden rounded-pv-group">
@@ -493,7 +514,13 @@ function Overview({
       {showExtra && (
         <>
           <Subheading>출발 전 날씨 · Telegram</Subheading>
-          {departures('telegram')}
+          <Departures
+            channel="telegram"
+            days={draft.telegram?.departure_days ?? prefs.telegram.departure_days}
+            onChange={(departure_days) =>
+              setDraft({ ...draft, telegram: { ...draft.telegram, departure_days } })
+            }
+          />
           <Muted>여행에 연결한 대화방으로 보내요.</Muted>
           <Button
             variant="ghost"
@@ -527,41 +554,121 @@ const statuses: Record<string, string> = {
   skipped: '건너뜀',
   expired: '만료',
 };
-function History({ owner }: { owner: string }) {
+const dayFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'long' });
+const clockFormat = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  timeStyle: 'short',
+});
+function useHistory(owner: string, channel: string) {
+  const showApp = channel !== 'telegram';
+  const showTelegram = channel !== 'push';
+  const telegram = useTelegramHistory(owner, showTelegram);
+  const targets = useQuery({
+    queryKey: ['telegram', owner, 'settings', 'targets'],
+    queryFn: () => api.telegram.listTargets(),
+    enabled: showTelegram,
+  });
+
   const query = useInfiniteQuery({
     queryKey: ['alert-history', owner],
+    enabled: showApp,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.user.listTravelNotifications({ cursor: pageParam }),
     getNextPageParam: (last) => last.next_cursor,
     staleTime: 0,
   });
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = [
+    ...(showApp ? (query.data?.pages.flatMap((page) => page.items) ?? []) : []),
+    ...(showTelegram ? (telegram.data ?? []) : []),
+  ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const loading = (showApp && query.isPending) || (showTelegram && telegram.isPending);
+  const appError = showApp && query.isError;
+  const telegramError = showTelegram && telegram.isError;
+  return { items, loading, appError, telegramError, targets, query, telegram, showApp };
+}
+function History({ owner }: { owner: string }) {
+  const [channel, setChannel] = useState('all');
+  const { items, loading, appError, telegramError, targets, query, telegram, showApp } = useHistory(
+    owner,
+    channel,
+  );
   return (
-    <Card className="gap-3">
+    <View className="gap-3">
       <Subheading>발송 내역</Subheading>
-      <Muted>발송 접수는 기기에서 읽었다는 뜻이 아니에요.</Muted>
-      {query.isPending ? (
-        <Loading />
-      ) : query.isError ? (
-        <ErrorView message="내역을 확인할 수 없어요." onRetry={() => void query.refetch()} />
-      ) : !items.length ? (
-        <Body>아직 내역이 없어요.</Body>
-      ) : null}
-      {items.map((item) => (
-        <View key={item.id}>
-          <Body>
-            {kinds[item.kind] ?? item.kind} · {statuses[item.status] ?? item.status}
-          </Body>
-          <Muted>{new Date(item.created_at).toLocaleString('ko-KR')}</Muted>
-        </View>
-      ))}
-      {query.hasNextPage && (
+      <SegmentedChoice
+        value={channel}
+        onChange={setChannel}
+        options={[
+          { value: 'all', label: '전체' },
+          { value: 'push', label: '앱 알림' },
+          { value: 'telegram', label: 'Telegram' },
+        ]}
+      />
+      <Muted>발송 접수와 전송 완료는 기기에서 읽었다는 뜻이 아니에요. 한국 시간 기준이에요.</Muted>
+      {loading && <Loading />}
+      {appError && (
+        <ErrorView
+          message="앱 알림 내역을 확인할 수 없어요."
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {telegramError && (
+        <ErrorView
+          message="Telegram 내역을 확인할 수 없어요."
+          onRetry={() => void telegram.refetch()}
+        />
+      )}
+      {!loading && !appError && !telegramError && !items.length && <Body>아직 내역이 없어요.</Body>}
+      <HistoryRows items={items} targets={targets.data ?? []} />
+      {showApp && query.hasNextPage && (
         <Button
           label="더 보기"
           loading={query.isFetchingNextPage}
           onPress={() => void query.fetchNextPage()}
         />
       )}
-    </Card>
+    </View>
+  );
+}
+
+function HistoryRows({
+  items,
+  targets,
+}: {
+  items: ReturnType<typeof useHistory>['items'];
+  targets: TelegramTarget[];
+}) {
+  const router = useRouter();
+  const days = items.map((item) => dayFormat.format(new Date(item.created_at)));
+  return (
+    <View className="gap-pv-seam">
+      {items.map((item, i) => (
+        <View key={('deliveries' in item ? 'telegram' : 'push') + item.id}>
+          {days[i] !== days[i - 1] && <Subheading className="mb-2 mt-3">{days[i]}</Subheading>}
+          {'deliveries' in item ? (
+            <TelegramHistoryRow
+              row={item}
+              targets={targets}
+              onSettings={() => router.push('/settings/telegram')}
+            />
+          ) : (
+            <View className="gap-1 rounded-pv-control bg-surface-soft p-4">
+              <Subheading>{kinds[item.kind] ?? '앱 알림'}</Subheading>
+              <Body className={item.status === 'failed' ? 'text-error-text' : undefined}>
+                앱 · {clockFormat.format(new Date(item.created_at))} ·{' '}
+                {statuses[item.status] ?? '결과 미확인'}
+              </Body>
+              {item.status === 'failed' && (
+                <Button
+                  variant="secondary"
+                  label="여행 알림 설정"
+                  onPress={() => router.push('/settings/notifications')}
+                />
+              )}
+            </View>
+          )}
+        </View>
+      ))}
+    </View>
   );
 }
