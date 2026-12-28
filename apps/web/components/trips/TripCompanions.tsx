@@ -1,5 +1,6 @@
 'use client';
 
+import { useRecentAccount } from '@/lib/useRecentAccount';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useRef, useState, type RefObject } from 'react';
@@ -15,14 +16,8 @@ import { useRecentInviteEmails } from '@pinvi/hooks';
 
 const inviteStorage = () => window.localStorage;
 
-function createAccountLookup() {
-  let account: Promise<string> | undefined;
-  return async () => {
-    account ??= authApi(apiClient)
-      .me()
-      .then((user) => user.user_id);
-    return account;
-  };
+async function lookupAccount() {
+  return (await authApi(apiClient).me()).user_id;
 }
 
 const ROLES: TripCompanionRole[] = ['editor', 'viewer', 'co_owner'];
@@ -214,7 +209,7 @@ function EmailInviteForm({
   onStart,
   setError,
 }: MutationProps & Pick<TripCompanionsProps, 'companions'>) {
-  const [account] = useState(createAccountLookup);
+  const { account } = useRecentAccount(lookupAccount);
   const recent = useRecentInviteEmails(account, inviteStorage);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TripCompanionRole>('viewer');

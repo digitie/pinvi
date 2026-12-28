@@ -101,11 +101,11 @@ export function syncDevice(owner: string, change: Change = {}): Promise<Status> 
     if (starting) await starting;
     let device = await read();
     const accepted = (await Store.getItemAsync(promptKey)) === 'accepted';
-    if (accepted || change.enable !== undefined) {
+    const firstGrant = accepted && !device && change.enable === undefined;
+    if ((accepted && device) || change.enable !== undefined) {
       check();
       await Store.setItemAsync(promptKey, 'done');
     }
-    const firstGrant = accepted && !device && change.enable === undefined;
     check();
     if (device?.owner !== owner) device = null;
     if (device && (!device.enabled || change.enable === false)) {
@@ -119,6 +119,7 @@ export function syncDevice(owner: string, change: Change = {}): Promise<Status> 
       permission = await N.requestPermissionsAsync();
     check();
     if (!permission.granted || blocked.length === 3) {
+      if (firstGrant) await Store.setItemAsync(promptKey, 'done');
       if (device) await revoke(device, check);
       return off(
         permission.granted
@@ -139,6 +140,11 @@ export function syncDevice(owner: string, change: Change = {}): Promise<Status> 
     check();
     await save(next);
     check();
+    // Keep the initial grant retryable until the installation is persisted.
+    if (firstGrant) {
+      await Store.setItemAsync(promptKey, 'done');
+      check();
+    }
     await api.user.putPushInstallation(next.id, { token, preview: next.preview });
     check();
     if (change.test) {

@@ -69,3 +69,19 @@ it('익명 검색은 기기 기록을 읽거나 저장하지 않는다', async (
   read.mockRestore();
   expect(localStorage.length).toBe(0);
 });
+
+it('다른 탭에서 계정 전환 후 입력을 지워도 새 계정 기록만 삭제한다', async () => {
+  localStorage.setItem('pinvi:map-search:v1:a', JSON.stringify(['서울역']));
+  localStorage.setItem('pinvi:map-search:v1:b', JSON.stringify(['부산역']));
+  open();
+  await screen.findByText('서울역');
+  fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '대전' } });
+  fireEvent.blur(window);
+  me.mockResolvedValue({ user_id: 'b' });
+  fireEvent.focus(window);
+  fireEvent.click(screen.getByLabelText('검색어 지우기'));
+  expect(screen.queryByText('서울역')).toBeNull();
+  fireEvent.click(await screen.findByLabelText('부산역 삭제'));
+  await waitFor(() => expect(localStorage.getItem('pinvi:map-search:v1:b')).toBeNull());
+  expect(localStorage.getItem('pinvi:map-search:v1:a')).toBe(JSON.stringify(['서울역']));
+});

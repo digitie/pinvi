@@ -139,6 +139,20 @@ it('prompts once before login and never re-enables a disabled device', async () 
   expect(mock.request).toHaveBeenCalledOnce();
   expect(mock.put).toHaveBeenCalledOnce();
 });
+it('retries initial registration after a transient token failure without prompting again', async () => {
+  mock.permission.mockResolvedValueOnce({ granted: false, canAskAgain: true });
+  mock.request.mockResolvedValueOnce({ granted: true });
+  mock.token.mockRejectedValueOnce(new Error('offline'));
+  await requestInitialPermission();
+  await expect(syncDevice('a')).rejects.toThrow('offline');
+  expect(mock.put).not.toHaveBeenCalled();
+
+  await requestInitialPermission();
+  expect((await syncDevice('a')).enabled).toBe(true);
+  expect(mock.request).toHaveBeenCalledOnce();
+  expect(mock.put).toHaveBeenCalledWith('install', { token: 'fake-token', preview: false });
+  expect(mock.prompt).toBe('done');
+});
 it('does not repeat a declined permission or register without consent', async () => {
   mock.permission.mockResolvedValue({ granted: false, canAskAgain: true, status: 'undetermined' });
   mock.request.mockResolvedValueOnce({ granted: false });

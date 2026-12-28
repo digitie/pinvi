@@ -1,5 +1,6 @@
 'use client';
 
+import { useRecentAccount } from '@/lib/useRecentAccount';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { isAbortError } from '@/lib/abort';
@@ -128,12 +129,8 @@ function resultKey(r: PlaceSearchResult, index: number): string {
 
 const historyStorage = () => window.localStorage;
 
-async function searchAccount() {
-  try {
-    return (await authApi(sharedApiClient).me()).user_id;
-  } catch {
-    return null;
-  }
+async function lookupAccount() {
+  return (await authApi(sharedApiClient).me()).user_id;
 }
 
 export function MapSearchBox({
@@ -149,7 +146,7 @@ export function MapSearchBox({
   const [resetKey, setResetKey] = useState(0);
   const [initial, setInitial] = useState('');
   const [focused, setFocused] = useState(false);
-  const [account, setAccount] = useState<Promise<string | null> | null>(null);
+  const { account, refresh } = useRecentAccount(lookupAccount, true);
   const history = useMapSearchHistory(account, historyStorage, MIN_CHARS, MAP_SEARCH_MAX_CHARS);
   const composing = useRef(false);
   const restoreInput = useRef(false);
@@ -270,7 +267,7 @@ export function MapSearchBox({
           {...inputProps}
           autoComplete="off"
           onFocus={() => {
-            if (!focused) setAccount(searchAccount());
+            if (!focused) refresh();
             setFocused(true);
           }}
           onKeyDown={(event) => {
