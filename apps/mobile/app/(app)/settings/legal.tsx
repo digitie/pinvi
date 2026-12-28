@@ -4,7 +4,7 @@ export default function LegalScreen() {
   return (
     <Screen hasHeader>
       <Heading>약관 및 정책</Heading>
-      <LegalLinks />
+      <LegalLinks expanded />
     </Screen>
   );
 }

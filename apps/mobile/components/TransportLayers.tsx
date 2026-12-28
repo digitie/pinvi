@@ -188,7 +188,7 @@ export function TransportChips({
         {state.visible && shelters && onMobilitySearch ? (
           <ChipButton
             accessibilityRole="button"
-            className="min-h-11 justify-center rounded-full border border-hairline bg-canvas px-4"
+            className="min-h-[48px] justify-center rounded-full border border-hairline bg-canvas px-4"
             onPress={onMobilitySearch}
           >
             <Text className="text-sm text-body">주차·충전 검색</Text>
@@ -363,7 +363,7 @@ function ShelterChip({
         places?.setSelected([]);
         shelters.toggle();
       }}
-      className={`min-h-11 justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+      className={`min-h-[48px] justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
     >
       <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>졸음쉼터</Text>
     </ChipButton>
@@ -409,7 +409,7 @@ function StationContact({ address, phone }: { address: string | null; phone?: st
           onPress={() =>
             void Linking.openURL(href).catch(() => Alert.alert('전화 앱을 열 수 없습니다.'))
           }
-          className="min-h-11 justify-center"
+          className="min-h-[48px] justify-center"
         >
           <Text className="text-body underline">{phone}</Text>
         </Pressable>

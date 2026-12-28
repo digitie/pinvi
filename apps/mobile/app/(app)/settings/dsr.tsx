@@ -153,9 +153,9 @@ function NewRequest({ userId }: { userId: string }) {
     setForm((prev) => ({ ...prev, ...patch }));
   }
   return (
-    <View className="gap-5 border-t border-hairline pt-5">
+    <View className="gap-4">
       <Subheading>새 요청</Subheading>
-      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
+      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-4">
         <Select label="유형" value={type} options={REQUEST_TYPE_OPTIONS} onChange={setType} />
         <Field
           label="요약"

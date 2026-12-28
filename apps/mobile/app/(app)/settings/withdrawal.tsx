@@ -103,7 +103,7 @@ function Withdrawal({
       <Heading className="mb-5">회원 탈퇴 신청</Heading>
       <View className="gap-4">
         <WithdrawalInfo />
-        <View className="gap-3 border-b border-hairline pb-5">
+        <View className="gap-4">
           <Field
             label="탈퇴 확인 문구"
             value={phrase}
@@ -163,7 +163,7 @@ function Withdrawal({
 
 function WithdrawalInfo() {
   return (
-    <View className="gap-3 border-b border-hairline pb-5">
+    <View className="gap-3 rounded-xl bg-surface-soft p-4">
       <Subheading>탈퇴 전에 확인해 주세요</Subheading>
       <Body>
         • 신청 즉시 모든 기기에서 로그아웃되고 다시 로그인할 수 없습니다. Telegram 알림 연결도

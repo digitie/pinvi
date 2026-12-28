@@ -1,16 +1,24 @@
 'use client';
 
+import { useRecentAccount } from '@/lib/useRecentAccount';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useRef, useState, type RefObject } from 'react';
-import { Loader2, UserPlus, Users, X } from 'lucide-react';
-import { tripApi, type InviteRole } from '@pinvi/api-client';
+import { Loader2, UserRound, UserPlus, Users, X } from 'lucide-react';
+import { authApi, tripApi, type InviteRole } from '@pinvi/api-client';
 import type { TripCompanionResponse, TripCompanionRole } from '@pinvi/schemas';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { ROLE_LABEL, companionDisplayName, companionJoined } from '@pinvi/domain';
+import { useRecentInviteEmails } from '@pinvi/hooks';
+
+const inviteStorage = () => window.localStorage;
+
+async function lookupAccount() {
+  return (await authApi(apiClient).me()).user_id;
+}
 
 const ROLES: TripCompanionRole[] = ['editor', 'viewer', 'co_owner'];
 
@@ -201,6 +209,8 @@ function EmailInviteForm({
   onStart,
   setError,
 }: MutationProps & Pick<TripCompanionsProps, 'companions'>) {
+  const { account } = useRecentAccount(lookupAccount);
+  const recent = useRecentInviteEmails(account, inviteStorage);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TripCompanionRole>('viewer');
   const [inviting, setInviting] = useState(false);
@@ -225,6 +235,7 @@ function EmailInviteForm({
     setInviting(true);
     try {
       await tripApi(apiClient).inviteMember(tripId, { email: trimmed, role });
+      recent.remember(trimmed);
       setEmail('');
       await onChanged();
     } catch (err) {
@@ -274,6 +285,44 @@ function EmailInviteForm({
         )}
         초대
       </button>
+      {recent.emails.length > 0 && (
+        <div className="w-full min-w-0 text-sm text-ink">
+          <div className="flex items-center justify-between">
+            <strong>최근 공유한 사람</strong>
+            <button
+              type="button"
+              className="min-h-11 px-2 text-muted focus-ring"
+              onClick={recent.clear}
+            >
+              전체 삭제
+            </button>
+          </div>
+          {recent.emails.map((address) => (
+            <div key={address} className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={inviting}
+                className="min-h-11 flex-1 break-all text-left focus-ring"
+                onClick={() => {
+                  onStart();
+                  setEmail(address);
+                }}
+              >
+                <UserRound className="mr-3 inline size-4 text-muted" aria-hidden="true" />
+                {address}
+              </button>
+              <button
+                type="button"
+                aria-label={address + ' 삭제'}
+                className="flex h-11 w-11 items-center justify-center text-muted focus-ring"
+                onClick={() => recent.remove(address)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

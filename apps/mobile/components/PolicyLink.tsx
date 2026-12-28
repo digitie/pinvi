@@ -31,7 +31,7 @@ export function PolicyLink({
           accessibilityRole="link"
           accessibilityLabel={label}
           onPress={open}
-          className="min-h-11 justify-center active:opacity-60"
+          className="min-h-[48px] justify-center active:opacity-60"
         >
           <Text className="font-pinvi-medium text-sm text-ink underline">{inline}</Text>
         </Pressable>

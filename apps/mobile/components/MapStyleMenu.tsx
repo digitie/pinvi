@@ -1,3 +1,4 @@
+import { mapControl, mapIconSize } from './mapControl';
 import { mapStyleOptions } from '@pinvi/domain';
 import { Check, ChevronDown, Layers } from 'lucide-react-native';
 import { useRef, useState, type ComponentRef } from 'react';
@@ -43,9 +44,7 @@ export function MapStyleSetting({ onSelect }: { onSelect?: () => void }) {
   const { ink } = usePalette();
   const label = mapStyleOptions.find((option) => option.value === choice)?.label;
   return (
-    <View
-      className={onSelect ? 'border-b border-hairline py-1' : 'rounded-md border border-hairline'}
-    >
+    <View className={onSelect ? 'border-b border-hairline py-1' : 'rounded-xl bg-surface-soft'}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="지도 종류"
@@ -101,10 +100,10 @@ export function MapStyleButton() {
         accessibilityLabel="지도 종류"
         accessibilityState={{ expanded: !!anchor }}
         onPress={() => button.current?.measureInWindow((x, y, w) => setAnchor({ x: x + w / 2, y }))}
-        style={{ width: 48, height: 48 }}
+        style={mapControl}
         className="items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
       >
-        <Layers size={20} color={ink} />
+        <Layers size={mapIconSize} color={ink} />
       </Pressable>
       {anchor && (
         <Modal transparent visible onRequestClose={close}>
@@ -123,7 +122,7 @@ export function MapStyleButton() {
                 width: menuWidth,
                 maxHeight: height - bottom - insets.top - 8,
               }}
-              className="rounded-md border border-hairline bg-canvas shadow-md"
+              className="rounded-xl bg-surface-soft shadow-md"
               contentContainerStyle={{ padding: 6 }}
             >
               <StyleOptions onSelect={close} />

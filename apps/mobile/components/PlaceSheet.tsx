@@ -14,6 +14,8 @@ import {
   MapPin,
   Phone,
   CloudSun,
+  Sunrise,
+  Sunset,
 } from 'lucide-react-native';
 import { AiPlaceInfo } from './AiPlaceInfo';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
@@ -35,6 +37,7 @@ import {
   currentWeather,
   introductionLayout,
   type IntroductionLayout,
+  formatKstTime,
   omitShownHours,
   visitGuideHasContent,
   stationLines,
@@ -167,7 +170,7 @@ export function PlaceSheet({
           <Pressable
             accessibilityRole="button"
             onPress={onShowInPlan}
-            className="min-h-11 flex-row items-center gap-1 rounded-sm border border-hairline px-3"
+            className="min-h-[48px] flex-row items-center gap-1 rounded-sm border border-hairline px-3"
           >
             <Bookmark size={17} color={ink} fill={ink} />
             <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
@@ -177,7 +180,7 @@ export function PlaceSheet({
               accessibilityRole="button"
               accessibilityLabel="장소 편집"
               onPress={openEditor}
-              className="min-h-11 min-w-11 items-center justify-center rounded-sm border border-hairline"
+              className="min-h-[48px] min-w-[48px] items-center justify-center rounded-sm border border-hairline"
             >
               <PencilLine size={16} color={ink} />
             </Pressable>
@@ -215,6 +218,7 @@ export function PlaceSheet({
             }}
             className="border-t border-hairline pt-3"
           >
+            <PlaceSunTimes poi={poi} />
             <PlaceSheetWeather
               tripId={tripId}
               poiId={poi.poi_id}
@@ -524,7 +528,7 @@ function SheetHeader({
             accessibilityRole="button"
             accessibilityLabel="날씨 예보"
             onPress={onForecast}
-            className="min-h-11 justify-center rounded-full bg-surface-soft px-3"
+            className="min-h-[48px] justify-center rounded-full bg-surface-soft px-3"
           >
             {now && currentWeather(card, now) ? (
               <WeatherBadge compact card={card} />
@@ -708,7 +712,7 @@ function HoursDisclosure({
           if (!hoursOpen) onExpand();
           setHoursOpen(!hoursOpen);
         }}
-        className="min-h-11 flex-row items-center gap-3"
+        className="min-h-[48px] flex-row items-center gap-3"
       >
         <Clock size={20} color={ink} />
         <View className="flex-1">
@@ -731,5 +735,30 @@ function HoursDisclosure({
         </View>
       )}
     </>
+  );
+}
+
+function PlaceSunTimes({ poi }: { poi: TripViewPoi }) {
+  const { ink } = usePalette();
+  const sun = poi.rise_set?.status === 'success' ? poi.rise_set : null;
+  const sunrise = formatKstTime(sun?.sunrise_at);
+  const sunset = formatKstTime(sun?.sunset_at);
+  return (
+    (sunrise || sunset) && (
+      <View className="flex-row flex-wrap items-center gap-3 pb-2">
+        {sunrise && (
+          <View className="flex-row items-center gap-1">
+            <Sunrise color={ink} size={16} />
+            <Muted>일출 {sunrise}</Muted>
+          </View>
+        )}
+        {sunset && (
+          <View className="flex-row items-center gap-1">
+            <Sunset color={ink} size={16} />
+            <Muted>일몰 {sunset}</Muted>
+          </View>
+        )}
+      </View>
+    )
   );
 }

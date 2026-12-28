@@ -40,7 +40,24 @@ try {
     assert.equal(style.color, 'rgb(34, 34, 34)');
     assert.match(style.fontFamily, /Pretendard/);
     const email = page.getByPlaceholder('you@example.com');
-    assert.equal(await email.evaluate((el) => getComputedStyle(el).borderRadius), '14px');
+    // Filled Field draws its shape on the touch surface around both label and input.
+    const field = await email.evaluate((el) => {
+      const surface = getComputedStyle(el.parentElement.parentElement);
+      return {
+        inputBorder: getComputedStyle(el).borderWidth,
+        surfaceBorder: surface.borderWidth,
+        background: surface.backgroundColor,
+        radius: surface.borderRadius,
+        minHeight: surface.minHeight,
+      };
+    });
+    assert.deepEqual(field, {
+      inputBorder: '0px',
+      surfaceBorder: '0px',
+      background: 'rgb(236, 236, 241)',
+      radius: '32px',
+      minHeight: '56px',
+    });
     await email.fill('not-an-email');
     await page.getByPlaceholder('비밀번호', { exact: true }).fill('short');
     await page.getByRole('button', { name: '로그인', exact: true }).click();

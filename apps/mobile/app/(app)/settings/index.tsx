@@ -1,7 +1,7 @@
 import { AppearanceSetting } from '../../../components/AppearanceSetting';
 import { MapStyleSetting } from '../../../components/MapStyleMenu';
 import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import {
@@ -26,7 +26,8 @@ import { Body, ErrorBanner, Heading, Muted, Screen, Subheading } from '../../../
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { ink } = usePalette();
+  const { ink, dark } = usePalette();
+  const ripple = { color: dark ? '#ffffff24' : '#00000014', foreground: true };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const targets = useQuery({
@@ -84,7 +85,7 @@ export default function SettingsScreen() {
         ['/settings/legal', '약관 및 정책', ScrollText],
       ],
     },
-    { label: '', items: [['/settings/mcp-tokens', '고급 설정', Settings2, 'MCP 토큰']] },
+    { label: '기타', items: [['/settings/mcp-tokens', '고급 설정', Settings2, 'MCP 토큰']] },
   ];
   async function signOut() {
     setBusy(true);
@@ -102,13 +103,14 @@ export default function SettingsScreen() {
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/profile')}
-        className="flex-row items-center gap-3 py-4 active:opacity-60"
+        android_ripple={ripple}
+        className="mt-3 min-h-[80px] overflow-hidden rounded-xl bg-surface-soft flex-row items-center gap-4 px-4 py-4 active:bg-surface-strong"
       >
         {user?.has_avatar && uri ? (
           <Image source={{ uri }} className="h-12 w-12 rounded-full" />
         ) : (
-          <View className="h-12 w-12 items-center justify-center rounded-full bg-error-bg">
-            <Subheading className="text-primary">
+          <View className="h-12 w-12 items-center justify-center rounded-full bg-surface-strong">
+            <Subheading>
               {Array.from(user?.nickname || user?.email || 'P')[0]?.toUpperCase()}
             </Subheading>
           </View>
@@ -119,7 +121,7 @@ export default function SettingsScreen() {
         </View>
         <ChevronRight size={18} color={ink} />
       </Pressable>
-      <View className="gap-3 border-t border-hairline py-4">
+      <View className="gap-4 pt-6">
         <AppearanceSetting />
         <MapStyleSetting />
         <Muted>
@@ -127,39 +129,46 @@ export default function SettingsScreen() {
         </Muted>
       </View>
       {groups.map((group) => (
-        <View key={group.label} className="border-t border-hairline py-2">
-          {group.label ? <Muted className="pt-1">{group.label}</Muted> : null}
-          {group.items.map(([href, title, Icon, hint]) => (
-            <Pressable
-              key={title}
-              accessibilityRole="button"
-              onPress={() => router.push(href)}
-              className="min-h-11 flex-row items-center gap-3 active:bg-surface-strong"
-            >
-              <Icon size={18} color={ink} />
-              <Body className="flex-1 text-ink">{title}</Body>
-              {hint ? (
-                <Muted
-                  className={
-                    hint === '연결됨'
-                      ? 'rounded-sm bg-success-bg px-2 py-1 text-success-text'
-                      : 'max-w-[42%]'
-                  }
-                >
-                  {hint}
-                </Muted>
-              ) : null}
-              <ChevronRight size={16} color={ink} />
-            </Pressable>
-          ))}
+        <View key={group.label} className="gap-2 pt-6">
+          <Text accessibilityRole="header" className="px-4 text-sm font-pinvi-semibold text-body">
+            {group.label}
+          </Text>
+          <View className="overflow-hidden rounded-xl bg-surface-soft">
+            {group.items.map(([href, title, Icon, hint]) => (
+              <Pressable
+                key={title}
+                accessibilityRole="button"
+                onPress={() => router.push(href)}
+                android_ripple={ripple}
+                className="min-h-[56px] flex-row items-center gap-4 px-4 py-3 active:bg-surface-strong"
+              >
+                <Icon size={22} color={ink} />
+                <Text className="flex-1 text-base text-ink">{title}</Text>
+                {hint ? (
+                  <Muted
+                    className={
+                      hint === '연결됨'
+                        ? 'max-w-[42%] rounded-full bg-success-bg px-2 py-1 text-success-text'
+                        : 'max-w-[42%]'
+                    }
+                  >
+                    {hint}
+                  </Muted>
+                ) : null}
+                <ChevronRight size={16} color={ink} />
+              </Pressable>
+            ))}
+          </View>
         </View>
       ))}
-      <View className="flex-row items-center justify-between border-t border-hairline py-1">
+      <View className="mt-5 flex-row flex-wrap items-center justify-between gap-2">
         <Pressable
           accessibilityRole="button"
+          accessibilityState={{ disabled: busy, busy }}
           disabled={busy}
           onPress={signOut}
-          className="min-h-11 flex-row items-center gap-2 active:opacity-60"
+          android_ripple={ripple}
+          className="min-h-[48px] overflow-hidden rounded-full bg-surface-strong flex-row items-center gap-2 px-5 active:opacity-60"
         >
           <LogOut size={17} color={ink} />
           <Body>로그아웃</Body>
@@ -167,9 +176,10 @@ export default function SettingsScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/settings/withdrawal')}
-          className="min-h-11 justify-center active:opacity-60"
+          android_ripple={ripple}
+          className="min-h-[48px] overflow-hidden rounded-full justify-center px-5 active:bg-surface-soft"
         >
-          <Muted>회원 탈퇴</Muted>
+          <Text className="text-sm font-pinvi-medium text-error-text">회원 탈퇴</Text>
         </Pressable>
       </View>
       <ErrorBanner message={error} />

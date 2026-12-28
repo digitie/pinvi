@@ -16,7 +16,7 @@ export function Wordmark() {
       accessibilityLabel="Pinvi 홈"
       accessibilityRole="button"
       onPress={() => router.navigate('/')}
-      className="min-h-11 flex-row items-center gap-2 active:opacity-60"
+      className="min-h-[48px] flex-row items-center gap-2 active:opacity-60"
     >
       <Svg
         width={24}

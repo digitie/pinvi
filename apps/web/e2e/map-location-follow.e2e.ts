@@ -158,6 +158,9 @@ const pushGps = (page: Page, lat: number, lon: number) =>
   );
 
 async function mockExploreWithSearch(page: Page) {
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({ json: { data: { user_id: '00000000-0000-4000-8000-000000000017' } } }),
+  );
   const json = (data: unknown) => ({ contentType: 'application/json', body: JSON.stringify({ data }) });
   await page.route(/.*\/users\/me\/consents$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();

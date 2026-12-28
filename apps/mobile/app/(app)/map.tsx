@@ -1,3 +1,4 @@
+import { mapControl, mapIconSize, mapLocationPosition } from '../../components/mapControl';
 import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools } from '../../components/ExploreTools';
 import { useMapSelection } from '../../components/useMapSelection';
@@ -254,9 +255,9 @@ function ActiveMapScreen() {
           camera={camera}
         />
         <View
-          className="absolute bottom-[26px] left-3 right-3 gap-2"
+          className="absolute right-3 gap-2"
           pointerEvents="box-none"
-          style={{ maxHeight: tools.card ? '65%' : '90%' }}
+          style={{ ...mapLocationPosition, maxHeight: tools.card ? '65%' : '90%' }}
         >
           {tools.card ?? (
             <MapSelection
@@ -482,9 +483,13 @@ function MapLocationControls({
         disabled={pending}
         onPress={onMyLocation}
         className="self-start items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm"
-        style={{ width: 44, height: 44 }}
+        style={mapControl}
       >
-        {pending ? <ActivityIndicator color={ink} /> : <LocateFixed color={ink} size={21} />}
+        {pending ? (
+          <ActivityIndicator color={ink} />
+        ) : (
+          <LocateFixed color={ink} size={mapIconSize} />
+        )}
       </Pressable>
     </>
   );

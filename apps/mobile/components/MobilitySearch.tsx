@@ -167,7 +167,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
             <Pressable
               key={row.id}
               accessibilityRole="button"
-              className="min-h-11 gap-1 border-b border-hairline py-3"
+              className="min-h-[48px] gap-1 border-b border-hairline py-3"
               onPress={() => {
                 Keyboard.dismiss();
                 restore.remember(row.id);

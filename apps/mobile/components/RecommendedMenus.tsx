@@ -448,7 +448,7 @@ function Disclosure({ open, toggle, label }: { open: boolean; toggle: () => void
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={toggle}
-      className="min-h-11 flex-row items-center gap-1"
+      className="min-h-[48px] flex-row items-center gap-1"
     >
       <Text className="text-body">{open ? '⌄' : '›'}</Text>
       <Text className="text-xs font-pinvi-semibold text-body">{label}</Text>

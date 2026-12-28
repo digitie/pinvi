@@ -193,9 +193,9 @@ function NewReport({ userId }: { userId: string }) {
     setForm((prev) => ({ ...prev, ...patch }));
   }
   return (
-    <View className="gap-5 border-t border-hairline pt-5">
+    <View className="gap-4">
       <Subheading>새 신고</Subheading>
-      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-3">
+      <View pointerEvents={create.isPending ? 'none' : 'auto'} className="gap-4">
         <Select
           label="대상"
           value={target}

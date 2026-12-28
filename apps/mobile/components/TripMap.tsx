@@ -162,7 +162,7 @@ export function TripMapPanel(props: TripMapPanelProps) {
           <Pressable
             accessibilityRole="button"
             onPress={fitAll}
-            className="absolute bottom-24 left-3 min-h-11 justify-center rounded-full bg-canvas px-4 shadow-sm active:opacity-60"
+            className="absolute bottom-[80px] left-[12px] min-h-[48px] justify-center rounded-full bg-canvas px-4 shadow-sm active:opacity-60"
           >
             <Text className="text-sm text-ink">전체 보기</Text>
           </Pressable>
@@ -195,7 +195,7 @@ function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: ()
         accessibilityRole="button"
         accessibilityLabel="장소 미리보기 닫기"
         onPress={onClose}
-        className="min-h-11 min-w-11 items-center justify-center"
+        className="min-h-[48px] min-w-[48px] items-center justify-center"
       >
         <Text className="text-sm text-body">닫기</Text>
       </Pressable>
@@ -218,7 +218,7 @@ function TripMapControls({
         <Pressable
           accessibilityRole="button"
           onPress={onFitAll}
-          className="min-h-11 justify-center px-2"
+          className="min-h-[48px] justify-center px-2"
         >
           <Text className="text-sm font-medium text-ink">전체 보기</Text>
         </Pressable>
@@ -230,7 +230,7 @@ function TripMapControls({
           collapsed ? '일정 위에 지도를 표시합니다' : '일정 목록을 넓게 표시합니다'
         }
         onPress={onToggle}
-        className="min-h-11 flex-1 items-center justify-center rounded-full bg-ink px-4 active:opacity-75"
+        className="min-h-[48px] flex-1 items-center justify-center rounded-full bg-ink px-4 active:opacity-75"
       >
         <Text className="text-sm font-semibold text-canvas">
           {collapsed ? '지도 보기' : '일정 목록 보기'}

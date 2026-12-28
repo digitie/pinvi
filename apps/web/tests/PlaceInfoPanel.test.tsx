@@ -46,7 +46,16 @@ const poi = {
   actual_amount: null,
   currency: 'KRW',
   user_url: 'https://blog.example/hahoe',
-  rise_set: null,
+  rise_set: {
+    status: 'success' as const,
+    locdate: '2026-11-16',
+    sunrise_at: '2026-11-15T22:11:00Z',
+    sunset_at: '2026-11-16T08:22:00Z',
+    moonrise_at: null,
+    moonset_at: null,
+    fetched_at: null,
+    updated_at: '2026-11-16T00:00:00Z',
+  },
   feature_link_broken_at: null,
   version: 1,
   created_at: '2026-11-16T00:00:00Z',
@@ -621,6 +630,8 @@ describe('PlaceInfoPanel', () => {
     const weather = screen.getByRole('region', { name: '날씨·예보' });
     expect(await within(weather).findByTestId('weather-alerts')).toHaveTextContent('건조주의보');
     expect(screen.queryByText('날씨·예보')).toBeNull();
+    expect(weather).toHaveTextContent('일출 07:11');
+    expect(weather).toHaveTextContent('일몰 17:22');
     fireEvent.click(await screen.findByTestId('weather-badge'));
     expect(weather).toHaveFocus();
     expect(screen.queryByTestId('weather-forecast-popup')).toBeNull();

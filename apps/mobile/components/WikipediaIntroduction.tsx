@@ -27,7 +27,7 @@ function ExternalLinkText({
       onPress={() => {
         if (allowed) void Linking.openURL(url);
       }}
-      className="min-h-11 justify-center"
+      className="min-h-[48px] justify-center"
       testID={testID}
     >
       <Text className="text-xs text-ink underline">{label}</Text>
@@ -67,7 +67,7 @@ export function WikipediaIntroduction({ wikipedia }: { wikipedia: IntroductionSu
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((value) => !value)}
-          className="min-h-11 justify-center"
+          className="min-h-[48px] justify-center"
           testID="place-sheet-wiki-more"
         >
           <Text className="text-xs font-semibold text-ink underline">

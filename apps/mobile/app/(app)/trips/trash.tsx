@@ -169,7 +169,7 @@ function TrashItems({
               accessibilityLabel={trip.title + ' 복원'}
               accessibilityState={{ disabled, busy: pending }}
               disabled={disabled}
-              className={`min-h-11 px-4 items-center justify-center rounded-md border border-hairline ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
+              className={`min-h-[48px] px-4 items-center justify-center rounded-md border border-hairline ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
               onPress={() => onRestore(trip)}
             >
               <Text className="font-semibold text-ink">{pending ? '복원 중…' : '복원'}</Text>

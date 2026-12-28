@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Platform, Linking, View } from 'react-native';
+import { TelegramTimeField } from '../../../components/TelegramTimeField';
+import { useState, useEffect } from 'react';
+import { Platform, Linking, View, Switch, Pressable, Text } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   TravelNotificationPreferences,
@@ -13,13 +14,11 @@ import {
   Screen,
   Subheading,
   Card,
-  Checkbox,
   Button,
   Muted,
   Body,
   Loading,
   ErrorView,
-  Field,
   ChipGroup,
   ErrorBanner,
 } from '../../../components/ui';
@@ -74,7 +73,10 @@ function Device({ owner }: { owner: string }) {
   const device = useQuery({ queryKey, queryFn: () => syncDevice(owner), retry: false });
   const change = useMutation({
     mutationFn: (input: NonNullable<Parameters<typeof syncDevice>[1]>) => syncDevice(owner, input),
-    onSuccess: (status) => client.setQueryData(queryKey, status),
+    onSuccess: (status) => {
+      if (status.testAfter) client.setQueryData(['push-test-after', owner], status.testAfter);
+      client.setQueryData(queryKey, status);
+    },
   });
   const active = device.data?.enabled;
   return (
@@ -83,26 +85,25 @@ function Device({ owner }: { owner: string }) {
       <Muted>
         출발 전 예보와 일정 변경 등 선택한 소식을 받아요. 기본 알림에는 상세 내용을 숨겨요.
       </Muted>
-      <Button
-        label={active ? '이 휴대폰에서 받지 않기' : '이 휴대폰으로 받기'}
-        variant={active ? 'secondary' : 'primary'}
-        disabled={device.isFetching || change.isPending}
-        onPress={() => change.mutate({ enable: !active })}
+      <Toggle
+        label="이 기기에서 알림 받기"
+        checked={!!active}
+        disabled={!device.data || device.isFetching || change.isPending}
+        onToggle={(enable) => change.mutate({ enable })}
       />
       {active && (
         <>
-          <Checkbox
+          <Toggle
             checked={!!device.data?.preview}
             label="잠금 화면에 일정 상세 표시 허용"
             onToggle={(preview) => {
               if (!change.isPending) change.mutate({ preview });
             }}
           />
-          <Button
-            label="테스트 알림 보내기"
-            variant="secondary"
-            disabled={change.isPending}
-            onPress={() => change.mutate({ test: true })}
+          <TestNotification
+            owner={owner}
+            pending={change.isPending}
+            send={() => change.mutate({ test: true })}
           />
         </>
       )}
@@ -116,6 +117,67 @@ function Device({ owner }: { owner: string }) {
         onPress={() => void Linking.openSettings()}
       />
     </Card>
+  );
+}
+function TestNotification({
+  owner,
+  pending,
+  send,
+}: {
+  owner: string;
+  pending: boolean;
+  send: () => void;
+}) {
+  const { data: deadline = 0 } = useQuery<number>({
+    queryKey: ['push-test-after', owner],
+    enabled: false,
+  });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= deadline) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  const seconds = Math.min(60, Math.max(0, Math.ceil((deadline - now) / 1000)));
+  return (
+    <Button
+      variant="secondary"
+      disabled={pending || seconds > 0}
+      label={seconds ? '테스트 다시 보내기 · ' + seconds + '초' : '테스트 알림 보내기'}
+      onPress={send}
+    />
+  );
+}
+function Toggle({
+  label,
+  checked,
+  onToggle,
+  disabled = false,
+}: {
+  label: string;
+  checked: boolean;
+  onToggle: (next: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={() => onToggle(!checked)}
+      style={{ minHeight: 48 }}
+      className="flex-row items-center justify-between gap-3"
+    >
+      <Text className="flex-1 text-base text-ink">{label}</Text>
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <Switch accessible={false} value={checked} disabled={disabled} />
+      </View>
+    </Pressable>
   );
 }
 const switches = {
@@ -143,50 +205,22 @@ function Preferences({ owner, prefs }: { owner: string; prefs: TravelNotificatio
   return (
     <View pointerEvents={save.isPending ? 'none' : 'auto'} className="gap-4">
       <Card className="gap-2">
-        <Subheading>출발 전 여행 날씨</Subheading>
-        <Muted>출발일이 있는 여행에 적용돼요. Telegram은 여행에 연결한 대화방으로 보내요.</Muted>
-        {(['push', 'telegram'] as const).map((channel) => {
-          const days = draft[channel]?.departure_days ?? prefs[channel].departure_days;
-          return (
-            <View key={channel}>
-              <Body>{channel === 'push' ? '앱 알림' : 'Telegram'}</Body>
-              {[7, 2, 1].map((day) => (
-                <Checkbox
-                  key={day}
-                  label={day + '일 전'}
-                  checked={days.includes(day)}
-                  onToggle={(on) =>
-                    setDraft({
-                      ...draft,
-                      [channel]: {
-                        ...draft[channel],
-                        departure_days: on ? [...days, day] : days.filter((d) => d !== day),
-                      },
-                    })
-                  }
-                />
-              ))}
-            </View>
-          );
-        })}
-      </Card>
-      <Card className="gap-2">
-        <Subheading>모든 기기의 앱 알림</Subheading>
+        <Subheading>카테고리별 앱 알림</Subheading>
+        <Muted>저장하면 모든 기기에 적용돼요.</Muted>
         {(Object.keys(switches) as (keyof typeof switches)[]).map((key) => (
-          <Checkbox
+          <Toggle
             key={key}
             label={switches[key]}
             checked={push[key]}
             onToggle={(v) => edit({ [key]: v })}
           />
         ))}
-        <Field
-          label="발송 시각 (한국 시간)"
+        <TelegramTimeField
           value={push.send_time}
-          maxLength={5}
-          onChangeText={(send_time) => edit({ send_time })}
-          error={valid ? undefined : '08:00 형식으로 입력해 주세요.'}
+          disabled={save.isPending}
+          onChange={(send_time) => edit({ send_time })}
         />
+        {!valid && <ErrorBanner message="08:00 형식으로 입력해 주세요." />}
         <ChipGroup
           label="주간 요약 요일"
           value={String(push.weekday)}
@@ -208,6 +242,34 @@ function Preferences({ owner, prefs }: { owner: string; prefs: TravelNotificatio
             })
           }
         />
+      </Card>
+      <Card className="gap-2">
+        <Subheading>출발 전 여행 날씨</Subheading>
+        <Muted>출발일이 있는 여행에 적용돼요. Telegram은 여행에 연결한 대화방으로 보내요.</Muted>
+        {(['push', 'telegram'] as const).map((channel) => {
+          const days = draft[channel]?.departure_days ?? prefs[channel].departure_days;
+          return (
+            <View key={channel}>
+              <Body>{channel === 'push' ? '앱 알림' : 'Telegram'}</Body>
+              {[7, 2, 1].map((day) => (
+                <Toggle
+                  key={day}
+                  label={day + '일 전'}
+                  checked={days.includes(day)}
+                  onToggle={(on) =>
+                    setDraft({
+                      ...draft,
+                      [channel]: {
+                        ...draft[channel],
+                        departure_days: on ? [...days, day] : days.filter((d) => d !== day),
+                      },
+                    })
+                  }
+                />
+              ))}
+            </View>
+          );
+        })}
       </Card>
       {save.isError && <ErrorBanner message="저장하지 못했어요. 다시 시도해 주세요." />}
       {save.isSuccess && !Object.keys(draft).length && <Body>저장했어요.</Body>}

@@ -90,15 +90,15 @@ export default function ConsentsSettingsScreen() {
             onRetry={() => consentsQuery.refetch()}
           />
         ) : (
-          <View className="gap-2 border-t border-hairline pt-5">
+          <View className="gap-3">
             {CONSENTS.map((meta) => {
               const slug = profileRequiredConsents.find((doc) => doc.type === meta.type)?.slug;
               const status = statusOf(consentsQuery.data, meta.type);
               const canWithdraw = WITHDRAWABLE.includes(meta.type) && status === 'agreed';
               return (
-                <View key={meta.type} className="rounded-md border border-hairline px-4 py-3">
-                  <View className="flex-row items-center gap-2">
-                    <Body className="shrink font-semibold text-ink">{meta.label}</Body>
+                <View key={meta.type} className="gap-1 rounded-xl bg-surface-soft px-4 py-3">
+                  <View className="flex-row flex-wrap items-center gap-2">
+                    <Body className="shrink font-pinvi-semibold text-ink">{meta.label}</Body>
                     <Badge label={meta.required ? '필수' : '선택'} />
                     {slug && (
                       <PolicyLink
@@ -114,9 +114,9 @@ export default function ConsentsSettingsScreen() {
                   </Muted>
                   {canWithdraw ? (
                     <Button
-                      className="mt-2 self-start"
+                      className="mt-2 self-end"
                       label="철회"
-                      variant="secondary"
+                      variant="danger"
                       loading={
                         withdrawMutation.isPending && withdrawMutation.variables === meta.type
                       }

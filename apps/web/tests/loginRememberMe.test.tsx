@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-// "로그인 유지" — 체크박스 선택이 이메일 로그인 본문과 소셜 로그인 start 본문에 같이 실린다.
+// "로그인 유지" — 체크박스 선택이 Google은 별도 선택을 사용한다.
 // 세션 수명(365일)은 서버가 정하고, OAuth는 서버가 start 값을 login state에 저장한다(callback 쿼리 X).
 const mocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -99,11 +99,11 @@ describe('로그인 유지', () => {
     );
   });
 
-  it('소셜 로그인 start도 같은 선택을 싣는다', async () => {
+  it('Google은 기본으로 로그인을 유지한다', async () => {
     render(<LoginPage />);
     const user = userEvent.setup();
     const google = await screen.findByRole('button', { name: 'Google로 계속하기' });
-    await user.click(screen.getByRole('checkbox', { name: '로그인 유지' }));
+    expect(screen.getByRole('checkbox', { name: 'Google 로그인 유지' })).toBeChecked();
     await user.click(google);
     await waitFor(() =>
       expect(mocks.startOAuth).toHaveBeenCalledWith('google', {
@@ -118,6 +118,7 @@ describe('로그인 유지', () => {
   it('체크하지 않은 소셜 로그인은 remember_me=false다', async () => {
     render(<LoginPage />);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('checkbox', { name: 'Google 로그인 유지' }));
     await user.click(await screen.findByRole('button', { name: 'Google로 계속하기' }));
     await waitFor(() =>
       expect(mocks.startOAuth).toHaveBeenCalledWith('google', {

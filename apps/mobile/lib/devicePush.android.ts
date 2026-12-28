@@ -57,37 +57,69 @@ export async function disconnect(owner: string) {
   }).catch(() => {});
 }
 type Change = { enable?: boolean; preview?: boolean; token?: string; test?: boolean };
-type Status = { enabled: boolean; preview: boolean; message: string };
+type Status = { testAfter?: number; enabled: boolean; preview: boolean; message: string };
 const off = (message = ''): Status => ({ enabled: false, preview: false, message });
+async function ensureChannels() {
+  const blocked: string[] = [];
+  await Promise.all(
+    Object.entries(channels).map(async ([id, name]) => {
+      const channel =
+        (await N.getNotificationChannelAsync(id)) ??
+        (await N.setNotificationChannelAsync(id, {
+          name,
+          importance: id === 'trip_alert' ? N.AndroidImportance.HIGH : N.AndroidImportance.DEFAULT,
+          lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE,
+        }));
+      if (channel?.importance === N.AndroidImportance.NONE) blocked.push(name);
+    }),
+  );
+  return blocked;
+}
+
+// Permission belongs to the installation. Registration belongs to one signed-in account.
+const promptKey = 'pinvi.notifications.prompt.v1';
+let starting: Promise<void> | undefined;
+export function requestInitialPermission() {
+  return (starting ??= (async () => {
+    if (await Store.getItemAsync(promptKey)) return;
+    const permission = await N.getPermissionsAsync();
+    if (permission.granted || !permission.canAskAgain) {
+      await Store.setItemAsync(promptKey, 'done');
+      return;
+    }
+    await ensureChannels();
+    await Store.setItemAsync(promptKey, 'done');
+    const result = await N.requestPermissionsAsync();
+    if (result.granted) await Store.setItemAsync(promptKey, 'accepted');
+  })().finally(() => {
+    starting = undefined;
+  }));
+}
+
 export function syncDevice(owner: string, change: Change = {}): Promise<Status> {
   return queue(async (check) => {
+    if (starting) await starting;
     let device = await read();
+    const accepted = (await Store.getItemAsync(promptKey)) === 'accepted';
+    const firstGrant = accepted && !device && change.enable === undefined;
+    if ((accepted && device) || change.enable !== undefined) {
+      check();
+      await Store.setItemAsync(promptKey, 'done');
+    }
     check();
     if (device?.owner !== owner) device = null;
     if (device && (!device.enabled || change.enable === false)) {
       await revoke(device, check);
       device = null;
     }
-    if (!device && !change.enable) return off();
-    const blocked: string[] = [];
-    await Promise.all(
-      Object.entries(channels).map(async ([id, name]) => {
-        const channel =
-          (await N.getNotificationChannelAsync(id)) ??
-          (await N.setNotificationChannelAsync(id, {
-            name,
-            importance:
-              id === 'trip_alert' ? N.AndroidImportance.HIGH : N.AndroidImportance.DEFAULT,
-            lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE,
-          }));
-        if (channel?.importance === N.AndroidImportance.NONE) blocked.push(name);
-      }),
-    );
+    if (!device && !firstGrant && !change.enable) return off();
+    const blocked = await ensureChannels();
     let permission = await N.getPermissionsAsync();
     if (!permission.granted && permission.canAskAgain && change.enable)
       permission = await N.requestPermissionsAsync();
     check();
     if (!permission.granted || blocked.length === 3) {
+      if (firstGrant) await Store.setItemAsync(promptKey, 'done');
       if (device) await revoke(device, check);
       return off(
         permission.granted
@@ -108,11 +140,36 @@ export function syncDevice(owner: string, change: Change = {}): Promise<Status> 
     check();
     await save(next);
     check();
+    // Keep the initial grant retryable until the installation is persisted.
+    if (firstGrant) {
+      await Store.setItemAsync(promptKey, 'done');
+      check();
+    }
     await api.user.putPushInstallation(next.id, { token, preview: next.preview });
     check();
-    if (change.test) await api.user.testPushInstallation(next.id);
+    if (change.test) {
+      try {
+        await api.user.testPushInstallation(next.id);
+      } catch (error) {
+        check();
+        if (error instanceof Error && 'status' in error && error.status === 429) {
+          return {
+            enabled: true,
+            preview: next.preview,
+            message: '최근에 테스트를 보냈어요. 1분 후 다시 시도해 주세요.',
+            testAfter: Date.now() + 60000,
+          };
+        }
+        return {
+          enabled: true,
+          preview: next.preview,
+          message: '기기는 등록됐지만 테스트 발송을 확인하지 못했어요.',
+        };
+      }
+    }
     return {
       enabled: true,
+      ...(change.test ? { testAfter: Date.now() + 60000 } : {}),
       preview: next.preview,
       message: blocked.length
         ? '차단된 채널 · ' + blocked.join(', ')

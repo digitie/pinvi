@@ -71,7 +71,7 @@ export function PlaceSheetWeather({
           accessibilityRole="button"
           accessibilityLabel="날씨 새로고침"
           accessibilityState={{ busy: loading }}
-          className="min-h-11 flex-row items-center gap-1 px-2"
+          className="min-h-[48px] flex-row items-center gap-1 px-2"
           disabled={loading}
           onPress={() => {
             refreshPoiWeather(tripId, poiId);

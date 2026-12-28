@@ -40,22 +40,12 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
   }
 
   return (
-    <View
-      style={{ height: 58 }}
-      className="flex-row items-center rounded-md border border-muted bg-canvas"
-    >
-      <Text
-        pointerEvents="none"
-        accessible={false}
-        className="absolute left-3 -top-2 bg-canvas px-1 text-xs text-muted"
-      >
-        {label}
-      </Text>
+    <View className="flex-row items-center rounded-xl bg-surface-soft">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={value ? label + ', ' + value : label}
         onPress={open}
-        className="h-full flex-1 flex-row items-center gap-3 px-4 active:bg-surface-strong"
+        className="min-h-[56px] flex-1 flex-row items-center gap-3 px-4 active:bg-surface-strong"
       >
         <CalendarDays size={20} color={ink} />
         <Text
@@ -63,7 +53,7 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
           adjustsFontSizeToFit
           className="flex-1 text-sm font-pinvi-semibold tabular-nums text-ink"
         >
-          {value || '날짜 선택'}
+          {value || label}
         </Text>
         <ChevronRight size={18} color={ink} />
       </Pressable>
@@ -72,7 +62,7 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
           accessibilityRole="button"
           accessibilityLabel="여행 기간 지우기"
           onPress={() => onChange('', '')}
-          className="h-full w-12 items-center justify-center border-l border-hairline active:bg-surface-strong"
+          className="min-h-[48px] w-[48px] items-center justify-center active:bg-surface-strong"
         >
           <X size={18} color={ink} />
         </Pressable>

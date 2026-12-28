@@ -25,7 +25,7 @@ export function PlaceSources({ card }: { card: Place }) {
           {source.media_title ? <Muted>관련 자료 · {source.media_title}</Muted> : null}
           <Pressable
             accessibilityRole="link"
-            className="min-h-11 justify-center"
+            className="min-h-[48px] justify-center"
             onPress={() => void Linking.openURL(source.url).catch(() => {})}
           >
             <Body className="underline">한국민족문화대백과사전 원문</Body>

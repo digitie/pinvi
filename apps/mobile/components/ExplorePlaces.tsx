@@ -320,7 +320,7 @@ export function MapChipButton({
       disabled={disabled}
       onPress={onPress}
       className={
-        'min-h-11 flex-row items-center justify-center gap-1.5 rounded-full border px-3.5 shadow-sm active:opacity-75 ' +
+        'min-h-[48px] flex-row items-center justify-center gap-1.5 rounded-full border px-3.5 shadow-sm active:opacity-75 ' +
         (selected ? 'border-ink bg-ink' : 'border-hairline bg-canvas') +
         (disabled ? ' opacity-60' : '')
       }

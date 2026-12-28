@@ -18,7 +18,7 @@ export function MapLinkButton({ link }: { link: MapLink }) {
       accessibilityRole="link"
       onPress={() => void openMapLink(link)}
       testID={`place-sheet-map-${link.provider}`}
-      className="min-h-11 flex-1 items-center justify-center rounded-sm border border-hairline px-2"
+      className="min-h-[48px] flex-1 items-center justify-center rounded-sm border border-hairline px-2"
     >
       <Text className="text-sm font-semibold text-ink">{link.label}</Text>
     </Pressable>
