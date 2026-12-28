@@ -35,3 +35,4 @@ export * from './upload';
 export * from './visitGuide';
 export * from './transport';
 export * from './weatherNow';
+export { SIDO_TOTAL, nextTripBadge } from './personalHome';

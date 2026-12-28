@@ -1,5 +1,7 @@
+import { colors } from '@pinvi/design-tokens';
+import { TripListCard } from '../../../components/TripListCard';
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { TripResponse } from '@pinvi/schemas';
@@ -10,8 +12,6 @@ import { useAuth } from '../../../lib/auth';
 import { tripScopes, type TripScope } from '../../../lib/tripScope';
 import { api } from '../../../lib/api';
 import {
-  Badge,
-  Body,
   Button,
   ChipGroup,
   EmptyState,
@@ -19,22 +19,7 @@ import {
   Loading,
   Muted,
   Screen,
-  Subheading,
 } from '../../../components/ui';
-
-const STATUS_LABELS: Record<string, string> = {
-  draft: '초안',
-  planned: '계획됨',
-  in_progress: '진행 중',
-  completed: '완료',
-  archived: '보관',
-};
-
-function dateRange(start: string | null, end: string | null): string {
-  if (!start && !end) return '날짜 미정';
-  if (start && end) return start === end ? start : `${start} ~ ${end}`;
-  return start ?? end ?? '';
-}
 
 type Tab = 'future' | 'past' | 'draft';
 const tabs: { value: Tab; label: string }[] = [
@@ -43,28 +28,50 @@ const tabs: { value: Tab; label: string }[] = [
   { value: 'draft', label: '초안' },
 ];
 
-function useTripPages(scope: TripScope, debounced: string, tab: Tab) {
-  const { user } = useAuth();
+function useTripPages(scope: TripScope, debounced: string, userId: string | undefined) {
   return useInfiniteQuery({
-    queryKey: [...queryKeys.trips.list({ bucket: 'all' }), user?.user_id, scope, debounced, tab],
+    queryKey: [...queryKeys.trips.list({ bucket: 'all' }), userId, scope, debounced],
     staleTime: 0,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.trips.listPage({
         scope,
-        bucket: tab === 'draft' ? 'all' : tab,
-        status: tab === 'draft' ? 'draft' : undefined,
+        bucket: 'all',
         q: debounced || undefined,
         limit: 50,
         cursor: pageParam,
       }),
-    getNextPageParam: (page) => (page.has_more ? page.cursor : undefined),
+    getNextPageParam: (page, _pages, cursor) =>
+      page.has_more && page.cursor !== cursor ? page.cursor : undefined,
   });
 }
 
-/** 내 여행 목록 — 웹 `(app)/trips` 대응. 검색 + 카드 목록 + 상세 이동. */
+const titles = new Intl.Collator('ko-KR', { numeric: true, sensitivity: 'base' });
+function scheduleDate(trip: TripResponse) {
+  return trip.start_date ?? trip.end_date ?? '9999-12-31';
+}
+function compareSchedule(a: TripResponse, b: TripResponse) {
+  return (
+    scheduleDate(a).localeCompare(scheduleDate(b)) ||
+    titles.compare(a.title, b.title) ||
+    a.trip_id.localeCompare(b.trip_id)
+  );
+}
+
+function groupTrips(items: TripResponse[]) {
+  const groups: Record<Tab, TripResponse[]> = { future: [], past: [], draft: [] };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  // 페이지 경계에서 같은 여행이 다시 오면 최신 응답만 집계한다.
+  for (const trip of new Map(items.map((item) => [item.trip_id, item])).values()) {
+    const past = trip.end_date && new Date(`${trip.end_date}T00:00:00`) < today;
+    groups[past ? 'past' : 'future'].push(trip);
+    if (trip.status === 'draft') groups.draft.push(trip);
+  }
+  return groups;
+}
+
 export default function TripsScreen() {
-  const router = useRouter();
   const { scope: initial } = useLocalSearchParams<{ scope?: string }>();
   const [scope, setScope] = useState<TripScope>(
     initial === 'owned' || initial === 'joined' ? initial : 'all',
@@ -73,94 +80,214 @@ export default function TripsScreen() {
   const [query, setQuery] = useState('');
   const debounced = useDebounce(query.trim().length >= 2 ? query.trim() : '', 300);
 
-  return (
-    <Screen>
-      <View className="gap-4 py-2">
-        <View className="flex-row items-center justify-between">
-          <Subheading>여행</Subheading>
-          <ChipGroup value={tab} options={tabs} onChange={setTab} />
-        </View>
-        <Button label="+ 새 여행" onPress={() => router.push('/trips/new')} />
-        <ChipGroup value={scope} options={tripScopes} onChange={setScope} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="여행 검색 · 두 글자 이상"
-          maxLength={120}
-          placeholderTextColor="#929292"
-          autoCapitalize="none"
-          className="min-h-11 rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
-        />
+  const { user } = useAuth();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const q = searchOpen && query.trim().length >= 2 ? debounced : '';
+  const trips = useTripPages(scope, q, user?.user_id);
+  const groups = groupTrips(trips.data?.pages.flatMap((page) => page.items) ?? []);
 
-        <TripResults tab={tab} scope={scope} debounced={debounced} />
+  return (
+    <Screen hasHeader>
+      <View className="gap-3">
+        <TripSummary tab={tab} onChange={setTab} groups={trips.data ? groups : undefined} />
+        <TripActions
+          trips={trips}
+          searchOpen={searchOpen}
+          onToggleSearch={() => {
+            setQuery('');
+            setSearchOpen(!searchOpen);
+          }}
+        />
+        {searchOpen ? (
+          <TextInput
+            autoFocus
+            accessibilityLabel="여행 검색어"
+            returnKeyType="search"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="여행 검색 · 두 글자 이상"
+            maxLength={120}
+            placeholderTextColor={colors['muted-soft']}
+            autoCapitalize="none"
+            className="min-h-11 rounded-md border border-hairline bg-canvas px-3 py-2.5 text-base text-ink"
+          />
+        ) : null}
+        <ChipGroup value={scope} options={tripScopes} onChange={setScope} />
+
+        <TripNotes
+          hasMore={trips.hasNextPage}
+          showDraft={tab === 'draft' || groups.draft.length > 0}
+        />
+        <TripResults trips={trips} items={groups[tab]} tab={tab} scope={scope} searching={!!q} />
       </View>
     </Screen>
   );
 }
 
-function TripResults({ scope, debounced, tab }: { tab: Tab; scope: TripScope; debounced: string }) {
-  const tripsQuery = useTripPages(scope, debounced, tab);
-  if (tripsQuery.isPending) return <Loading />;
-  if (tripsQuery.isError && !tripsQuery.isFetchNextPageError) {
-    return (
-      <ErrorView
-        message={friendlyErrorText(tripsQuery.error)}
-        onRetry={() => tripsQuery.refetch()}
-      />
-    );
-  }
-  const items = tripsQuery.data.pages.flatMap((page) => page.items);
-  if (!items.length) return <EmptyTrips scope={scope} searching={!!debounced} />;
+function TripSummary({
+  tab,
+  onChange,
+  groups,
+}: {
+  tab: Tab;
+  onChange: (value: Tab) => void;
+  groups?: Record<Tab, TripResponse[]>;
+}) {
   return (
-    <View className="gap-3">
-      <TripRows items={items} />
-      {tripsQuery.hasNextPage ? (
-        <Button
-          label={tripsQuery.isFetchNextPageError ? '더보기 다시 시도' : '더보기'}
-          variant="secondary"
-          loading={tripsQuery.isFetchingNextPage}
-          disabled={tripsQuery.isFetching}
-          onPress={() => void tripsQuery.fetchNextPage()}
-        />
-      ) : null}
+    <View testID="trip-summary" className="flex-row flex-nowrap items-center gap-2">
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        className="max-w-[25%] text-2xl font-bold font-pinvi-bold text-ink"
+      >
+        여행
+      </Text>
+      <View className="min-w-0 flex-1 flex-row rounded-md bg-surface-soft">
+        {tabs.map(({ value, label }) => (
+          <Pressable
+            key={value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: tab === value }}
+            onPress={() => onChange(value)}
+            className={`min-h-11 min-w-0 flex-1 items-center justify-center rounded-md ${tab === value ? 'bg-primary' : 'active:opacity-60'}`}
+          >
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              className={`max-w-full text-sm font-semibold tabular-nums ${tab === value ? 'text-white' : 'text-body'}`}
+            >
+              {label} {groups ? groups[value].length : '–'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
 
-function EmptyTrips({ scope, searching }: { scope: TripScope; searching: boolean }) {
+function TripActions({
+  trips,
+  searchOpen,
+  onToggleSearch,
+}: {
+  trips: ReturnType<typeof useTripPages>;
+  searchOpen: boolean;
+  onToggleSearch: () => void;
+}) {
+  const router = useRouter();
   return (
-    <EmptyState
-      title={searching ? '검색 결과가 없습니다' : '아직 여행이 없습니다'}
-      description={
-        searching
-          ? '다른 검색어를 시도해 보세요.'
-          : scope === 'joined'
-            ? '초대를 수락한 여행이 여기에 표시됩니다.'
-            : '추천 여행에서 일정을 복사해 시작해 보세요.'
-      }
-    />
+    <View testID="trip-actions" className="flex-row items-center gap-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={searchOpen ? '검색 닫기' : '여행 검색'}
+        accessibilityState={{ expanded: searchOpen }}
+        onPress={onToggleSearch}
+        className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+      >
+        <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-semibold text-body">
+          {searchOpen ? '닫기' : '검색'}
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="새로고침"
+        accessibilityState={{ disabled: trips.isFetching, busy: trips.isRefetching }}
+        disabled={trips.isFetching}
+        onPress={() => void trips.refetch()}
+        className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+      >
+        {trips.isRefetching ? (
+          <ActivityIndicator color={colors.muted} />
+        ) : (
+          <Text className="text-2xl text-body">↻</Text>
+        )}
+      </Pressable>
+      <Button
+        className="min-w-0 flex-1"
+        label="+ 새 여행"
+        onPress={() => router.push('/trips/new')}
+      />
+    </View>
   );
 }
 
-function TripRows({ items }: { items: TripResponse[] }) {
-  const router = useRouter();
-  const { user } = useAuth();
+function TripNotes({ hasMore, showDraft }: { hasMore: boolean; showDraft: boolean }) {
   return (
     <>
-      {items.map((trip) => (
-        <Pressable
-          key={trip.trip_id}
-          accessibilityRole="button"
-          onPress={() => router.push(`/trips/${trip.trip_id}`)}
-          className="gap-1.5 rounded-md border border-hairline-soft bg-canvas p-4 active:opacity-80"
-        >
-          <Subheading>{trip.title}</Subheading>
-          <Muted>{dateRange(trip.start_date, trip.end_date)}</Muted>
-          {trip.region_hint ? <Body>{trip.region_hint}</Body> : null}
-          {trip.owner_user_id !== user?.user_id ? <Badge label="동행" /> : null}
-          <Badge label={STATUS_LABELS[trip.status] ?? trip.status} />
-        </Pressable>
-      ))}
+      {hasMore ? <Muted>불러온 여행 기준입니다. 더보기로 다음 여행을 확인하세요.</Muted> : null}
+      {showDraft ? (
+        <Muted>
+          초안도 종료일에 따라 예정 또는 과거에 포함됩니다. 날짜 미정은 예정에 표시됩니다.
+        </Muted>
+      ) : null}
     </>
+  );
+}
+
+type TripFilters = { tab: Tab; scope: TripScope; searching: boolean };
+
+function TripResults({
+  trips,
+  items,
+  tab,
+  scope,
+  searching,
+}: TripFilters & {
+  trips: ReturnType<typeof useTripPages>;
+  items: TripResponse[];
+}) {
+  const router = useRouter();
+  const { user } = useAuth();
+  if (trips.isPending) return <Loading />;
+  if (trips.isError && !trips.isFetchNextPageError) {
+    return (
+      <ErrorView message={friendlyErrorText(trips.error)} onRetry={() => void trips.refetch()} />
+    );
+  }
+  const sorted = [...items].sort(
+    tab === 'past' ? (a, b) => compareSchedule(b, a) : compareSchedule,
+  );
+  return (
+    <>
+      {!sorted.length ? (
+        <EmptyTrips tab={tab} scope={scope} searching={searching} hasMore={trips.hasNextPage} />
+      ) : null}
+      {sorted.map((trip) => (
+        <TripListCard
+          key={trip.trip_id}
+          trip={trip}
+          joined={
+            scope === 'joined' ||
+            (scope === 'all' && user?.user_id != null && trip.owner_user_id !== user.user_id)
+          }
+          onPress={() => router.push(`/trips/${trip.trip_id}`)}
+        />
+      ))}
+      {trips.hasNextPage ? (
+        <Button
+          label={trips.isFetchNextPageError ? '더보기 다시 시도' : '더보기'}
+          variant="secondary"
+          loading={trips.isFetchingNextPage}
+          disabled={trips.isFetching}
+          onPress={() => void trips.fetchNextPage()}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function EmptyTrips({ tab, scope, searching, hasMore }: TripFilters & { hasMore: boolean }) {
+  if (hasMore) return <EmptyState title="불러온 목록에 해당 여행이 없습니다" />;
+  if (searching)
+    return (
+      <EmptyState title="검색 결과가 없습니다" description="다른 검색어나 필터를 시도해 보세요." />
+    );
+  const tabLabel = tabs.find((option) => option.value === tab)?.label;
+  return (
+    <EmptyState
+      title={`${tabLabel} 여행이 없습니다`}
+      description={scope === 'joined' ? '초대를 수락한 여행이 여기에 표시됩니다.' : undefined}
+    />
   );
 }

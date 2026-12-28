@@ -1,21 +1,54 @@
-import { useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, Modal, Pressable, FlatList, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
 
 const links = [
-  ['/profile', '프로필'],
+  ['/profile', '내 정보'],
   ['/settings/telegram', '텔레그램 알림'],
-  ['/settings/consents', '동의 관리'],
+  ['/', '홈'],
+  ['/trips', '여행'],
+  ['/map', '지도'],
   ['/settings', '설정'],
 ] as const;
 
+type MenuItem = (typeof links)[number];
+
+function MenuLink({
+  item: [href, title],
+  onChoose,
+}: {
+  item: MenuItem;
+  onChoose: (href: MenuItem[0]) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="min-h-12 justify-center px-4 active:bg-surface-strong"
+      onPress={() => onChoose(href)}
+    >
+      <Text className="text-base text-ink">{title}</Text>
+    </Pressable>
+  );
+}
+
 export function ProfileMenu() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
+  const onChoose = useCallback(
+    (href: MenuItem[0]) => {
+      setOpen(false);
+      router.navigate(href);
+    },
+    [router],
+  );
+  const renderLink = useCallback(
+    ({ item }: { item: MenuItem }) => <MenuLink item={item} onChoose={onChoose} />,
+    [onChoose],
+  );
   const initial = Array.from(user?.nickname?.trim() || user?.email || 'P')[0] ?? 'P';
   return (
     <>
@@ -40,21 +73,38 @@ export function ProfileMenu() {
             className="absolute inset-0"
             onPress={() => setOpen(false)}
           />
-          <View className="w-52 rounded-md border border-hairline bg-canvas p-2">
-            {links.map(([href, title]) => (
+          <FlatList
+            className="w-56 rounded-md border border-hairline bg-canvas"
+            style={{ flexGrow: 0, marginBottom: insets.bottom + 8 }}
+            contentContainerStyle={{ padding: 8 }}
+            data={links}
+            keyExtractor={([href]) => href}
+            ListHeaderComponent={
+              <View className="border-b border-hairline px-4 py-3">
+                <Text numberOfLines={1} className="font-bold text-ink">
+                  {user?.nickname || 'Pinvi'}
+                </Text>
+                <Text numberOfLines={1} className="text-xs text-muted">
+                  {user?.email}
+                </Text>
+              </View>
+            }
+            renderItem={renderLink}
+            ListFooterComponent={
               <Pressable
-                key={href}
                 accessibilityRole="button"
-                className="min-h-12 justify-center px-4 active:bg-surface-strong"
+                className="min-h-12 justify-center border-t border-hairline px-4"
                 onPress={() => {
                   setOpen(false);
-                  router.push(href);
+                  void logout().catch(() =>
+                    Alert.alert('로그아웃하지 못했습니다', '잠시 후 다시 시도하세요.'),
+                  );
                 }}
               >
-                <Text className="text-base text-ink">{title}</Text>
+                <Text className="text-base text-ink">로그아웃</Text>
               </Pressable>
-            ))}
-          </View>
+            }
+          />
         </View>
       </Modal>
     </>

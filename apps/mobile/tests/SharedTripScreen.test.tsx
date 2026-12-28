@@ -168,6 +168,27 @@ describe('모바일 공유 화면 지도', () => {
     );
   });
 
+  it('공유 지도는 선택한 장소를 미리 보고 다시 펼쳐도 이전 목록 선택으로 돌아가지 않는다', async () => {
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    fireEvent.click(screen.getByTestId('trip-poi-row-poi-b'));
+    const pick = () => fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
+    pick();
+    expect(screen.getByTestId('trip-map-preview').textContent).toContain('1일차 · 경포대');
+    expect(screen.queryByText('비공개 메모')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '장소 미리보기 닫기' }));
+    expect(screen.queryByTestId('trip-map-preview')).toBeNull();
+    pick();
+    fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
+    expect(screen.queryByTestId('vworld-map')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
+    expect(map.props?.initialCenter).toEqual([128.9, 37.8]);
+    expect(screen.queryByTestId('trip-map-preview')).toBeNull();
+    pick();
+    fireEvent.click(screen.getByTestId('trip-poi-row-poi-a'));
+    expect(screen.queryByTestId('trip-map-preview')).toBeNull();
+  });
+
   it('키를 못 받으면 지도 자리에 안내만, 일정은 그대로 보인다', async () => {
     server.keyStatus = 404;
     renderScreen();

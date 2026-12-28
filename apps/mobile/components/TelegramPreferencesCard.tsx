@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
+import { friendlyErrorText } from '@pinvi/domain';
+import { api } from '../lib/api';
+import {
+  Button,
+  Card,
+  Checkbox,
+  ChipGroup,
+  ErrorBanner,
+  ErrorView,
+  Field,
+  Loading,
+  Muted,
+  Subheading,
+} from './ui';
+
+const preferencesKey = ['telegram', 'settings', 'preferences'] as const;
+const weekdays = ['월', '화', '수', '목', '금', '토', '일'].map((label, index) => ({
+  value: String(index),
+  label: label + '요일',
+}));
+
+export function TelegramPreferencesCard({ targets }: { targets: TelegramTarget[] }) {
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: preferencesKey, queryFn: () => api.telegram.preferences() });
+  const [draft, setDraft] = useState<Partial<TelegramPreferences>>({});
+  const save = useMutation({
+    mutationFn: (changes: Partial<TelegramPreferences>) => api.telegram.patchPreferences(changes),
+    onSuccess: (data) => {
+      client.setQueryData(preferencesKey, data);
+      setDraft({});
+    },
+  });
+  if (query.isPending) return <Loading />;
+  if (query.isError)
+    return <ErrorView message={friendlyErrorText(query.error)} onRetry={() => query.refetch()} />;
+  const original = {
+    ...query.data,
+    trip_created_enabled: query.data.trip_created_enabled ?? true,
+    companion_invited_enabled: query.data.companion_invited_enabled ?? true,
+  };
+  const value = { ...original, ...draft };
+  const edit = (change: Partial<TelegramPreferences>) => {
+    if (save.isPending) return;
+    save.reset();
+    setDraft((prev) => ({ ...prev, ...change }));
+  };
+  const changes = Object.fromEntries(
+    Object.entries(draft).filter(([key, v]) => v !== original[key as keyof TelegramPreferences]),
+  );
+  const weekly = weeklyTargetState(original, value, targets);
+  const invalidTime = !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.send_time);
+  return (
+    <Card className="gap-3">
+      <View pointerEvents={save.isPending ? 'none' : 'auto'} className="gap-2">
+        <Subheading>기본 알림</Subheading>
+        <Muted>기본 대화방에서 받습니다. 그룹이나 채널에서는 다른 사람도 볼 수 있습니다.</Muted>
+        <Checkbox
+          label="새 여행 생성"
+          checked={value.trip_created_enabled}
+          onToggle={(trip_created_enabled) => edit({ trip_created_enabled })}
+        />
+        <Checkbox
+          label="동행 초대"
+          checked={value.companion_invited_enabled}
+          onToggle={(companion_invited_enabled) => edit({ companion_invited_enabled })}
+        />
+        <Subheading>예약 알림</Subheading>
+        <Checkbox
+          label="여행 중 기상 특보 발표"
+          checked={value.weather_enabled}
+          onToggle={(weather_enabled) => edit({ weather_enabled })}
+          summary="예약 시각과 별개로 여행 기간과 대표 지역이 확인되면 연결된 대화방으로 알립니다. 일부 지역은 누락될 수 있으며 안전을 보장하지 않습니다."
+        />
+        <Checkbox
+          label="일간 브리프"
+          checked={value.daily_enabled}
+          onToggle={(daily_enabled) => edit({ daily_enabled })}
+          summary="내가 만든 여행의 전날·당일 일정을 여행에 연결된 검증된 대화방으로 보냅니다."
+        />
+        <Checkbox
+          label="주간 여행 요약"
+          checked={value.weekly_enabled}
+          onToggle={(weekly_enabled) => edit({ weekly_enabled })}
+          summary="앞으로 7일 안에 시작하는 여행 목록을 보냅니다."
+        />
+        <Field
+          label="발송 시각 (KST)"
+          editable={!save.isPending}
+          value={value.send_time}
+          maxLength={5}
+          placeholder="09:00"
+          onChangeText={(send_time) => edit({ send_time })}
+        />
+        {invalidTime && <ErrorBanner message="시각을 00:00부터 23:59 사이로 입력하세요." />}
+        <WeeklySummaryFields value={value} edit={edit} state={weekly} />
+      </View>
+      {save.isError && <ErrorBanner message={friendlyErrorText(save.error)} />}
+      <Button
+        label="알림 설정 저장"
+        loading={save.isPending}
+        disabled={invalidTime || weekly.needsTarget || !Object.keys(changes).length}
+        onPress={() => save.mutate(changes)}
+      />
+      {save.isSuccess && <Muted>알림 설정을 저장했습니다.</Muted>}
+    </Card>
+  );
+}
+
+function weeklyTargetState(
+  original: TelegramPreferences,
+  value: TelegramPreferences,
+  targets: TelegramTarget[],
+) {
+  const available = targets.filter((t) => t.is_enabled && t.last_verified_at);
+  const selected = available.some((t) => t.id === value.weekly_target_id);
+  // 기존 대상이 일시적으로 보이지 않아도 다른 알림 설정은 저장할 수 있다.
+  const needsTarget =
+    value.weekly_enabled &&
+    (!original.weekly_enabled || value.weekly_target_id !== original.weekly_target_id) &&
+    !selected;
+  return { available, selected, needsTarget };
+}
+
+function WeeklySummaryFields({
+  value,
+  edit,
+  state,
+}: {
+  value: TelegramPreferences;
+  edit: (change: Partial<TelegramPreferences>) => void;
+  state: ReturnType<typeof weeklyTargetState>;
+}) {
+  const { available, selected, needsTarget } = state;
+  return (
+    <>
+      <ChipGroup
+        label="주간 요약 요일"
+        options={weekdays}
+        value={String(value.weekly_day)}
+        onChange={(day) => edit({ weekly_day: Number(day) })}
+      />
+      <ChipGroup
+        label="주간 요약 대상"
+        value={value.weekly_target_id ?? ''}
+        options={[
+          { value: '', label: '선택 안 함' },
+          ...available.map((t) => ({
+            value: t.id,
+            label: [
+              t.telegram_label || t.title_snapshot,
+              t.telegram_chat_id,
+              t.telegram_message_thread_id && '주제 ' + t.telegram_message_thread_id,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          })),
+        ]}
+        onChange={(id) => edit({ weekly_target_id: id || null })}
+      />
+      {value.weekly_target_id && !selected && (
+        <Muted>저장된 대상을 목록에서 확인할 수 없습니다.</Muted>
+      )}
+      {needsTarget && <ErrorBanner message="검증된 주간 요약 대상을 선택하세요." />}
+    </>
+  );
+}

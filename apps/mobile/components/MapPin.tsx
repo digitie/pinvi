@@ -36,8 +36,10 @@ export function MapPin({
   weather?: MapPinWeather | null;
 }) {
   const size = mapPinSize({ compact, selected, icon, ordinal });
+  // 접근성 이름은 바깥 마커가 읽는다. 순번·이름·날씨를 따로 다시 읽지 않는다.
   const circle = (
     <View
+      aria-hidden
       style={{
         width: size,
         height: size,
@@ -65,7 +67,7 @@ export function MapPin({
   );
   if (!label) return circle;
   return (
-    <View style={{ alignItems: 'center' }}>
+    <View aria-hidden style={{ alignItems: 'center' }}>
       {circle}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
         <Text

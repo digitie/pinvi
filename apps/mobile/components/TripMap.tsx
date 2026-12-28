@@ -6,6 +6,7 @@ import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
 import { useDebounce, useMinuteNow } from '@pinvi/hooks';
 import {
   TRANSPORT_LAYER_META,
+  featureResolutionNotice,
   isPlannedFeature,
   placeCurrentWeather,
   pointsBounds,
@@ -109,34 +110,102 @@ export function TripMapPanel(props: TripMapPanelProps) {
   const { collapsed, onToggleCollapsed, transport = null, points, width, height } = props;
   const transportVisible = Boolean(transport && (transport.visible || props.tripId));
   const mapRef = useRef<VWorldMapHandle>(null);
+  // 로그인 화면은 마커를 누르면 장소 시트를 연다. 공유 화면만 별도 요약을 둔다.
+  const [picked, setPicked] = useState<{ poiId: string; focusSeq?: number } | null>(null);
+  const preview =
+    !collapsed &&
+    !props.tripId &&
+    picked &&
+    picked.poiId === props.selectedPoiId &&
+    picked.focusSeq === props.focus?.seq
+      ? points.find((point) => point.poiId === picked.poiId)
+      : undefined;
   // 모든 장소를 다시 담는다(지도 아래 막대 — 지도 위에 두면 출처 표기와 겹친다).
-  const fitAll = () =>
+  const fitAll = () => {
+    setPicked(null);
     fitMapToPoints(mapRef.current, points, { width, height }, fitPadding(transportVisible));
+  };
   return (
     <View className="border-b border-hairline bg-canvas" testID="trip-map-panel">
-      {collapsed ? null : <TripMapCanvas {...props} mapRef={mapRef} />}
+      {collapsed ? null : (
+        <TripMapCanvas
+          {...props}
+          mapRef={mapRef}
+          onSelectPoi={(poiId) => {
+            if (!props.tripId) setPicked({ poiId, focusSeq: props.focus?.seq });
+            props.onSelectPoi(poiId);
+          }}
+        />
+      )}
+      {preview ? <SharedPoiPreview point={preview} onClose={() => setPicked(null)} /> : null}
       {collapsed || !transport ? null : <TripTransportStatus transport={transport} />}
-      <View className="flex-row items-center justify-end gap-1 px-4">
-        {!collapsed && points.length > 1 ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={fitAll}
-            className="min-h-11 justify-center px-2"
-          >
-            <Text className="text-sm font-medium text-ink">전체 보기</Text>
-          </Pressable>
-        ) : null}
+      <TripMapControls
+        collapsed={collapsed}
+        onFitAll={!collapsed && points.length > 1 ? fitAll : undefined}
+        onToggle={() => {
+          setPicked(null);
+          onToggleCollapsed();
+        }}
+      />
+    </View>
+  );
+}
+
+function SharedPoiPreview({ point, onClose }: { point: TripMapPoint; onClose: () => void }) {
+  const notice = featureResolutionNotice(point.featureResolutionState);
+  return (
+    <View testID="trip-map-preview" className="flex-row items-center gap-2 px-4">
+      <View className="flex-1" accessibilityLiveRegion="polite">
+        <Text numberOfLines={2} className="text-sm font-semibold text-ink">
+          {point.dayIndex}일차 · {point.title}
+        </Text>
+        {notice ? <Muted>{notice}</Muted> : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="장소 미리보기 닫기"
+        onPress={onClose}
+        className="min-h-11 min-w-11 items-center justify-center"
+      >
+        <Text className="text-sm text-body">닫기</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function TripMapControls({
+  collapsed,
+  onFitAll,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onFitAll: (() => void) | undefined;
+  onToggle: () => void;
+}) {
+  return (
+    <View className="flex-row items-center justify-end gap-2 px-4 py-1">
+      {onFitAll ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ expanded: !collapsed }}
-          onPress={onToggleCollapsed}
+          onPress={onFitAll}
           className="min-h-11 justify-center px-2"
         >
-          <Text className="text-sm font-medium text-primary">
-            {collapsed ? '지도 펼치기' : '지도 접기'}
-          </Text>
+          <Text className="text-sm font-medium text-ink">전체 보기</Text>
         </Pressable>
-      </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: !collapsed }}
+        accessibilityHint={
+          collapsed ? '일정 위에 지도를 표시합니다' : '일정 목록을 넓게 표시합니다'
+        }
+        onPress={onToggle}
+        className="min-h-11 flex-1 items-center justify-center rounded-full bg-ink px-4 active:opacity-75"
+      >
+        <Text className="text-sm font-semibold text-canvas">
+          {collapsed ? '지도 보기' : '일정 목록 보기'}
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -163,7 +232,7 @@ function TripMapCanvas({
 
   // 첫 시점 — `initialCenter`/`initialZoom`은 mount 때 한 번만 읽힌다. 펼치며 장소를 골랐으면 그 장소,
   // 아니면 모든 장소를 담는다.
-  const [initial] = useState<CameraTarget>(() => firstCamera(points, focus, size, padding));
+  const [initial] = useState<CameraTarget>(() => firstCamera(points, selectedPoiId, size, padding));
   const [viewport, setViewport] = useState<MapCamera | null>(null);
   const settled = useDebounce(viewport, 250);
   // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
@@ -217,9 +286,23 @@ function TripMapCanvas({
       ),
     [places.items, savedFeatures],
   );
+  const activeFeatureId = places.feature ? 'feature:' + places.feature.feature_id : null;
   const markers = useMemo<PlatformMarkerItem[]>(
     () => [
-      ...places.markers.filter((marker) => !savedMarkers.has(marker.id)),
+      // 주변 장소 이름은 카드에서만 보인다. 묶음 개수와 마커의 접근성 이름은 유지한다.
+      ...places.markers
+        .filter((marker) => !savedMarkers.has(marker.id))
+        .map((marker) => {
+          if (!marker.id.startsWith('feature:')) return marker;
+          const selected = marker.id === activeFeatureId;
+          return {
+            ...marker,
+            ariaLabel: marker.ariaLabel ?? marker.label,
+            label: undefined,
+            selected,
+            zIndex: selected ? 4 : 0,
+          };
+        }),
       ...(transport?.markers ?? []).map((m) => ({
         ...m,
         // 교통 항목은 여행 장소보다 작은 원(이름 없음) — 누르면 카드.
@@ -231,24 +314,26 @@ function TripMapCanvas({
       })),
       ...points.map((p) => {
         const selected = p.poiId === selectedPoiId;
+        const ordinal = ordinals?.get(p.poiId);
         return {
           id: tripPoiMarkerId(p.poiId),
           coordinate: [p.lon, p.lat] as [number, number],
           color: p.color,
           labelColor: p.labelColor,
-          ordinal: ordinals?.get(p.poiId),
+          ordinal,
           label: p.title,
           icon: p.icon,
           weather: weatherByPoi.get(p.poiId) ?? null,
-          ariaLabel: ordinals?.has(p.poiId) ? ordinals.get(p.poiId) + '. ' + p.title : p.title,
+          ariaLabel: ordinal ? p.title + ', ' + p.dayIndex + '일차 ' + ordinal + '번째' : p.title,
           selected,
-          // 여행 장소가 교통 마커 위, 고른 장소가 맨 위.
+          // 여행 장소가 교통 마커 위, 그중 고른 장소가 위.
           zIndex: selected ? 3 : 2,
         };
       }),
     ],
     [
       places.markers,
+      activeFeatureId,
       savedMarkers,
       transport?.markers,
       points,
@@ -366,11 +451,11 @@ function usePinWeather(
 
 function firstCamera(
   points: TripMapPoint[],
-  focus: TripMapFocus | null,
+  selectedPoiId: string | null,
   size: { width: number; height: number },
   padding: CameraPadding,
 ): CameraTarget {
-  const focused = focus ? points.find((p) => p.poiId === focus.poiId) : undefined;
+  const focused = points.find((p) => p.poiId === selectedPoiId);
   if (focused) return { center: [focused.lon, focused.lat], zoom: FOCUS_ZOOM };
   return fitCameraToPoints(points, size, padding, { maxZoom: FIT_MAX_ZOOM }) ?? KOREA_VIEW;
 }

@@ -536,7 +536,7 @@ describe('모바일 여행 상세 지도', () => {
   it('지도를 접으면 지도를 내리고, 접힌 채 목록에서 고르면 그 장소를 가운데로 펼친다', async () => {
     renderScreen();
     await screen.findByTestId('vworld-map');
-    fireEvent.click(screen.getByRole('button', { name: '지도 접기' }));
+    fireEvent.click(screen.getByRole('button', { name: '일정 목록 보기' }));
     expect(screen.queryByTestId('vworld-map')).toBeNull();
 
     fireEvent.click(screen.getByTestId('trip-poi-row-poi-a'));
@@ -545,7 +545,7 @@ describe('모바일 여행 상세 지도', () => {
     expect(map.props?.initialZoom).toBe(14);
     // 펼치며 연 시점이 이미 그 장소다 — 같은 요청으로 한 번 더 옮기지 않는다.
     expect(map.flyTo).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '지도 접기' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '일정 목록 보기' })).toBeTruthy();
   });
 
   it('전체 보기는 모든 장소를 여백을 두고 fitBounds로 다시 담는다', async () => {
@@ -612,6 +612,7 @@ describe('모바일 여행 상세 지도', () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
+    expect(screen.queryByTestId('trip-map-preview')).toBeNull();
     expect(within(sheet).getByTestId('place-sheet-title').textContent).toBe('경포대');
     expect(server.paths).toContain('/trips/trip-1/pois/poi-a/ai-info');
     expect(within(sheet).queryByTestId('place-sheet-hours')).toBeNull();

@@ -21,15 +21,17 @@ import { colors } from '@pinvi/design-tokens';
 export function Screen({
   children,
   scroll = true,
+  hasHeader = false,
   contentClassName,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  hasHeader?: boolean;
   contentClassName?: string;
 }) {
   const inner = <View className={`flex-1 px-6 py-4 ${contentClassName ?? ''}`}>{children}</View>;
   return (
-    <ScreenArea edges={['top', 'bottom']}>
+    <ScreenArea edges={hasHeader ? ['bottom'] : ['top', 'bottom']}>
       {scroll ? (
         <ScrollView
           className="flex-1"

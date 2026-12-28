@@ -140,7 +140,7 @@ export async function persistSession(result: MobileAuthResult): Promise<void> {
 
 /** 로그아웃 — 서버 세션 폐기 시도 후 로컬 토큰 제거(실패해도 로컬은 비운다). */
 export async function endSession(): Promise<void> {
-  const refresh = await getRefreshToken();
+  const refresh = await getRefreshToken().catch(() => null);
   if (refresh) {
     try {
       await api.mobileAuth.logout(refresh);

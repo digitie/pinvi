@@ -45,7 +45,7 @@ export default function AppLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'Pinvi' }} />
       <Stack.Screen name="map" options={{ title: '지도' }} />
-      <Stack.Screen name="trips/index" options={{ title: '내 여행' }} />
+      <Stack.Screen name="trips/index" options={{ title: 'Pinvi' }} />
       <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
       <Stack.Screen name="trips/[tripId]/index" options={{ title: '여행 상세' }} />
       <Stack.Screen name="trips/[tripId]/edit" options={{ title: '여행 편집' }} />

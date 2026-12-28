@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import type { PlatformMarkerItem } from '../components/VWorldMap.types';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TripMapPanel } from '../components/TripMap';
 
@@ -11,9 +12,12 @@ const places = vi.hoisted(() => ({
   }),
 }));
 vi.mock('../components/ExplorePlaces', () => ({
-  ExploreSelection: () => null,
+  ExploreSelection: () => (places.picked ? <div>{places.picked.feature_id}</div> : null),
   useExplorePlaces: () => ({
-    markers: places.items.map((item) => ({ id: 'feature:' + item.feature_id })),
+    markers: places.items.map((item) => ({
+      id: 'feature:' + item.feature_id,
+      label: item.feature_id,
+    })),
     items: places.items,
     clusters: [],
     feature: places.picked,
@@ -21,8 +25,19 @@ vi.mock('../components/ExplorePlaces', () => ({
   }),
 }));
 vi.mock('../components/VWorldMap', () => ({
-  VWorldMapView: ({ markers }: { markers: { id: string }[] }) => (
-    <div data-testid="canvas">{markers.map((marker) => marker.id).join(' ')}</div>
+  VWorldMapView: ({ markers }: { markers: PlatformMarkerItem[] }) => (
+    <div data-testid="canvas">
+      {markers.map((marker) => (
+        <button
+          key={marker.id}
+          aria-label={marker.ariaLabel}
+          aria-pressed={marker.selected}
+          data-z={marker.zIndex}
+        >
+          {marker.label}
+        </button>
+      ))}
+    </div>
   ),
 }));
 vi.mock('../components/TransportLayers', () => ({ TransportItemCard: () => null }));
@@ -86,6 +101,39 @@ it('담은 곳은 그 번호나 그 번호를 대신하는 표시로 다시 그�
       height={260}
     />,
   );
-  expect(screen.getByTestId('canvas').textContent).toBe('feature:other feature:old-api');
+  expect(
+    within(screen.getByTestId('canvas'))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label')),
+  ).toEqual(['other', 'old-api']);
+  expect(screen.getByTestId('canvas').textContent).toBe('');
   expect(places.close).toHaveBeenCalledOnce();
+});
+
+it('주변 장소는 카드에만 이름을 쓰고 선택한 핀을 위로 올린다', () => {
+  places.items = [{ feature_id: '솔숲' }, { feature_id: '바다' }];
+  places.picked = places.items[0];
+  render(
+    <TripMapPanel
+      points={[]}
+      selectedPoiId={null}
+      focus={null}
+      onSelectPoi={vi.fn()}
+      vworldToken={
+        {
+          isSuccess: true,
+          data: { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 },
+        } as VWorldTokenQuery
+      }
+      collapsed={false}
+      onToggleCollapsed={vi.fn()}
+      width={390}
+      height={260}
+    />,
+  );
+  const active = screen.getByRole('button', { name: '솔숲', pressed: true });
+  const other = screen.getByRole('button', { name: '바다', pressed: false });
+  expect(Number(active.dataset.z)).toBeGreaterThan(Number(other.dataset.z));
+  expect(screen.getAllByText('솔숲')).toHaveLength(1);
+  expect(active.textContent).toBe('');
 });

@@ -1,3 +1,4 @@
+import { PersonalHome } from '../../components/PersonalHome';
 import { Pressable, View } from 'react-native';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useAuth } from '../../lib/auth';
@@ -21,7 +22,7 @@ export default function HomeScreen() {
   if (pendingInvite) return <Redirect href={invitePath(pendingInvite)} />;
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-6 py-2">
         <View className="gap-1">
           <Heading>안녕하세요{user?.nickname ? `, ${user.nickname}님` : ''}</Heading>
@@ -30,6 +31,7 @@ export default function HomeScreen() {
         </View>
 
         <View className="gap-3">
+          {user && !offline ? <PersonalHome userId={user.user_id} /> : null}
           <Subheading>내 여행</Subheading>
           <View className="flex-row flex-wrap gap-2">
             {tripScopes.map(({ value, label }) => (

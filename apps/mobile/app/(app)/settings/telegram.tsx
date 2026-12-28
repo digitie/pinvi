@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
 import { api } from '../../../lib/api';
+import { TelegramPreferencesCard } from '../../../components/TelegramPreferencesCard';
+import { TelegramPreview, TelegramHistory } from '../../../components/TelegramPreview';
 import { confirmDestructive } from '../../../lib/confirm';
 import {
   Badge,
@@ -11,6 +13,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ChipGroup,
   EmptyState,
   ErrorBanner,
   ErrorView,
@@ -22,12 +25,13 @@ import {
   Subheading,
 } from '../../../components/ui';
 
-const TELEGRAM_KEY = ['telegram', 'targets'] as const;
+const settingsKey = ['telegram', 'settings'] as const;
+const targetsKey = [...settingsKey, 'targets'] as const;
 
 function statusOf(t: TelegramTarget): string {
   if (!t.is_enabled) return '비활성';
   if (!t.last_verified_at) return '미검증';
-  return t.last_send_status === 'ok' ? '정상' : (t.last_send_status ?? '정상');
+  return '연결 확인됨';
 }
 
 /** Telegram 알림 대상 관리 — 웹 `(app)/settings/telegram` 대응. */
@@ -35,14 +39,15 @@ export default function TelegramSettingsScreen() {
   const queryClient = useQueryClient();
   const [chatId, setChatId] = useState('');
   const [label, setLabel] = useState('');
-  const [isDefault, setIsDefault] = useState(true);
+  const [isDefault, setIsDefault] = useState(false);
+  const [section, setSection] = useState('settings');
   const [formError, setFormError] = useState<string | null>(null);
 
   const targetsQuery = useQuery({
-    queryKey: TELEGRAM_KEY,
+    queryKey: targetsKey,
     queryFn: () => api.telegram.listTargets(),
   });
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: TELEGRAM_KEY });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: targetsKey });
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -54,6 +59,7 @@ export default function TelegramSettingsScreen() {
     onSuccess: () => {
       setChatId('');
       setLabel('');
+      setIsDefault(false);
       setFormError(null);
       void invalidate();
     },
@@ -66,9 +72,16 @@ export default function TelegramSettingsScreen() {
     onError: (err) => Alert.alert('검증 실패', friendlyErrorText(err)),
   });
 
+  const defaultMutation = useMutation({
+    mutationFn: (id: string) => api.telegram.setDefaultTarget(id),
+    onSuccess: () => invalidate(),
+    onError: (err) => Alert.alert('기본 대화방 변경 실패', friendlyErrorText(err)),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (targetId: string) => api.telegram.deleteTarget(targetId),
-    onSuccess: () => invalidate(),
+    // 연결 해제 시 주간 요약 대상도 바뀔 수 있어 두 설정을 함께 갱신한다.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKey }),
     onError: (err) => Alert.alert('삭제 실패', friendlyErrorText(err)),
   });
 
@@ -89,99 +102,136 @@ export default function TelegramSettingsScreen() {
     });
   };
 
-  const busyId = verifyMutation.isPending
-    ? verifyMutation.variables
-    : deleteMutation.isPending
-      ? deleteMutation.variables
-      : null;
+  const busy =
+    createMutation.isPending ||
+    verifyMutation.isPending ||
+    defaultMutation.isPending ||
+    deleteMutation.isPending;
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
         <View className="gap-1">
           <Heading>Telegram 알림</Heading>
-          <Body>
-            여행 생성·동반자 초대 알림을 받을 chat을 연결합니다. Pinvi 봇을 chat에 추가한 뒤 chat
-            ID를 등록하세요.
-          </Body>
-          <Muted>⚠️ 그룹/채널을 연결하면 그 방의 다른 사람도 알림을 볼 수 있습니다.</Muted>
+          <ChipGroup
+            value={section}
+            onChange={setSection}
+            options={[
+              { value: 'settings', label: '알림 설정' },
+              { value: 'preview', label: '일정 미리보기' },
+              { value: 'history', label: '발송 결과' },
+            ]}
+          />
         </View>
+        {section === 'preview' && <TelegramPreview />}
+        {section === 'history' && <TelegramHistory targets={targetsQuery.data ?? []} />}
+        <View style={{ display: section === 'settings' ? 'flex' : 'none' }} className="gap-5">
+          <TelegramPreferencesCard targets={targetsQuery.data ?? []} />
+          <Body>
+            Pinvi 봇을 대화방에 추가하고 Chat ID를 등록하세요. 그룹이나 채널에서는 다른 사람도
+            알림을 볼 수 있습니다.
+          </Body>
+          <Card className="gap-3">
+            <Subheading>새 대상 연결</Subheading>
+            <ErrorBanner message={formError} />
+            <Field
+              label="Chat ID"
+              value={chatId}
+              onChangeText={setChatId}
+              autoCapitalize="none"
+              keyboardType="numbers-and-punctuation"
+              maxLength={64}
+              placeholder="예: -1001234567890 또는 123456789"
+            />
+            <Field
+              label="별칭 (선택)"
+              value={label}
+              onChangeText={setLabel}
+              maxLength={80}
+              placeholder="예: 가족 여행방"
+            />
+            <Checkbox checked={isDefault} onToggle={setIsDefault} label="기본 대상으로 설정" />
+            <Button
+              disabled={busy}
+              label="연결"
+              onPress={onCreate}
+              loading={createMutation.isPending}
+            />
+          </Card>
 
-        <Card className="gap-3">
-          <Subheading>새 대상 연결</Subheading>
-          <ErrorBanner message={formError} />
-          <Field
-            label="Chat ID"
-            value={chatId}
-            onChangeText={setChatId}
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
-            maxLength={64}
-            placeholder="예: -1001234567890 또는 123456789"
-          />
-          <Field
-            label="별칭 (선택)"
-            value={label}
-            onChangeText={setLabel}
-            maxLength={80}
-            placeholder="예: 가족 여행방"
-          />
-          <Checkbox checked={isDefault} onToggle={setIsDefault} label="기본 대상으로 설정" />
-          <Button label="연결" onPress={onCreate} loading={createMutation.isPending} />
-        </Card>
-
-        {targetsQuery.isPending ? (
-          <Loading />
-        ) : targetsQuery.isError ? (
-          <ErrorView
-            message={friendlyErrorText(targetsQuery.error)}
-            onRetry={() => targetsQuery.refetch()}
-          />
-        ) : targetsQuery.data.length === 0 ? (
-          <EmptyState
-            title="연결된 대상이 없습니다"
-            description="위에서 chat ID를 등록해 보세요."
-          />
-        ) : (
-          <View className="gap-3">
-            {targetsQuery.data.map((t) => (
-              <Card key={t.id} className="gap-2">
-                <View className="flex-row items-start justify-between gap-2">
-                  <Subheading className="flex-1">
-                    {t.telegram_label ?? t.telegram_chat_id}
-                  </Subheading>
-                  <View className="flex-row gap-1.5">
-                    {t.is_default ? <Badge label="기본" /> : null}
-                    <Badge label={statusOf(t)} />
+          {targetsQuery.isPending ? (
+            <Loading />
+          ) : targetsQuery.isError ? (
+            <ErrorView
+              message={friendlyErrorText(targetsQuery.error)}
+              onRetry={() => targetsQuery.refetch()}
+            />
+          ) : targetsQuery.data.length === 0 ? (
+            <EmptyState
+              title="연결된 대상이 없습니다"
+              description="위에서 chat ID를 등록해 보세요."
+            />
+          ) : (
+            <View className="gap-3">
+              {targetsQuery.data.map((t) => (
+                <Card key={t.id} className="gap-2">
+                  <View className="flex-row items-start justify-between gap-2">
+                    <Subheading className="flex-1">
+                      {t.telegram_label ?? t.telegram_chat_id}
+                    </Subheading>
+                    <View className="flex-row gap-1.5">
+                      {t.is_default ? <Badge label="기본" /> : null}
+                      <Badge label={statusOf(t)} />
+                    </View>
                   </View>
-                </View>
-                <Muted>
-                  {t.telegram_chat_id}
-                  {t.title_snapshot ? ` · ${t.title_snapshot}` : ''}
-                  {t.telegram_chat_type ? ` · ${t.telegram_chat_type}` : ''}
-                </Muted>
-                <View className="flex-row gap-2 pt-1">
-                  <Button
-                    label="재검증"
-                    variant="secondary"
-                    className="flex-1"
-                    loading={verifyMutation.isPending && busyId === t.id}
-                    disabled={busyId !== null && busyId !== t.id}
-                    onPress={() => verifyMutation.mutate(t.id)}
-                  />
-                  <Button
-                    label="삭제"
-                    variant="danger"
-                    className="flex-1"
-                    loading={deleteMutation.isPending && busyId === t.id}
-                    disabled={busyId !== null && busyId !== t.id}
-                    onPress={() => onDelete(t)}
-                  />
-                </View>
-              </Card>
-            ))}
-          </View>
-        )}
+                  <Muted>
+                    {t.telegram_chat_id}
+                    {t.title_snapshot ? ` · ${t.title_snapshot}` : ''}
+                    {t.telegram_chat_type ? ` · ${t.telegram_chat_type}` : ''}
+                    {t.telegram_message_thread_id && ' · 주제 ' + t.telegram_message_thread_id}
+                    {t.last_send_status?.startsWith('failed') && ' · 최근 발송 실패'}
+                  </Muted>
+                  {!t.is_default && t.is_enabled && t.last_verified_at && (
+                    <Button
+                      label="기본으로 지정"
+                      variant="secondary"
+                      disabled={busy}
+                      loading={defaultMutation.isPending && defaultMutation.variables === t.id}
+                      onPress={() =>
+                        Alert.alert(
+                          '기본 대화방을 바꿀까요?',
+                          `${t.telegram_label ?? t.title_snapshot ?? t.telegram_chat_id}에서 여행 생성과 동행 초대 알림을 받습니다. 그룹이나 채널에서는 다른 사람도 볼 수 있습니다.`,
+                          [
+                            { text: '취소', style: 'cancel' },
+                            { text: '기본으로 지정', onPress: () => defaultMutation.mutate(t.id) },
+                          ],
+                        )
+                      }
+                    />
+                  )}
+                  <View className="flex-row gap-2 pt-1">
+                    <Button
+                      label="재검증"
+                      variant="secondary"
+                      className="flex-1"
+                      loading={verifyMutation.isPending && verifyMutation.variables === t.id}
+                      disabled={busy}
+                      onPress={() => verifyMutation.mutate(t.id)}
+                    />
+                    <Button
+                      label="삭제"
+                      variant="danger"
+                      className="flex-1"
+                      loading={deleteMutation.isPending && deleteMutation.variables === t.id}
+                      disabled={busy}
+                      onPress={() => onDelete(t)}
+                    />
+                  </View>
+                </Card>
+              ))}
+            </View>
+          )}
+        </View>
       </View>
     </Screen>
   );
