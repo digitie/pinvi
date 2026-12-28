@@ -93,7 +93,7 @@ async def test_previous_image_preserves_telegram_opt_outs(
 ) -> None:
     import uuid
 
-    from kortravelcommon.ops.outbox import claim_messages
+    from kortravelcommon.ops.outbox import OutboxMessage, claim_messages, enqueue
 
     from app.core.ops_console import LEDGER
     from app.services.telegram_outbox import CHANNEL, enqueue_user_notification, send_limits
@@ -124,9 +124,23 @@ async def test_previous_image_preserves_telegram_opt_outs(
         )
         assert row.one() == (False, False, "09:00")
 
-        # 이전 코드는 수신 거부를 모르고 적재해도 사용자 알림의 발송 권한을 얻지 못한다.
-        assert await enqueue_user_notification(
-            db, category="trip_created", user_id=uuid.UUID(user_id), text="여행"
+        # 0123을 쓰는 직전 이미지는 수신 거부한 알림을 적재하지 않는다.
+        for category in ("trip_created", "companion_invited"):
+            message_id = await enqueue_user_notification(
+                db, category=category, user_id=uuid.UUID(user_id), text="여행"
+            )
+            assert message_id is None
+
+        # 0122에서 이미 적재한 행도 정책 확인을 거치지 않는 워커에는 넘어가지 않는다.
+        assert await enqueue(
+            await db.connection(),
+            LEDGER,
+            OutboxMessage(
+                channel=CHANNEL,
+                recipient=f"user:{user_id}",
+                category="trip_created",
+                payload={"user_id": str(user_id), "text": "여행"},
+            ),
         )
         assert not await claim_messages(
             await db.connection(), LEDGER, send_limits(), channel=CHANNEL

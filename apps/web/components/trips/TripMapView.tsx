@@ -1263,7 +1263,12 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       size={FEATURE_MARKER_SIZE}
       className="trip-map-feature-marker"
       zIndex={markerZIndex(!station && selectedFeature?.feature_id === marker.feature.feature_id)}
-      title={picker.label(marker)}
+      // 터치 뒤에도 마우스 올림 상태가 남을 수 있다. 선택한 장소의 이름은 카드에서만 보여 준다.
+      title={
+        viewModel.mobileLayout || selectedFeature?.feature_id === marker.feature.feature_id
+          ? undefined
+          : picker.label(marker)
+      }
       ariaLabel={picker.label(marker)}
       onClick={() => picker.choose(marker)}
       onContextMenu={(event) => event.preventDefault()}
