@@ -57,7 +57,7 @@ export async function disconnect(owner: string) {
   }).catch(() => {});
 }
 type Change = { enable?: boolean; preview?: boolean; token?: string; test?: boolean };
-type Status = { enabled: boolean; preview: boolean; message: string };
+type Status = { testAfter?: number; enabled: boolean; preview: boolean; message: string };
 const off = (message = ''): Status => ({ enabled: false, preview: false, message });
 async function ensureChannels() {
   const blocked: string[] = [];
@@ -141,9 +141,29 @@ export function syncDevice(owner: string, change: Change = {}): Promise<Status> 
     check();
     await api.user.putPushInstallation(next.id, { token, preview: next.preview });
     check();
-    if (change.test) await api.user.testPushInstallation(next.id);
+    if (change.test) {
+      try {
+        await api.user.testPushInstallation(next.id);
+      } catch (error) {
+        check();
+        if (error instanceof Error && 'status' in error && error.status === 429) {
+          return {
+            enabled: true,
+            preview: next.preview,
+            message: '최근에 테스트를 보냈어요. 1분 후 다시 시도해 주세요.',
+            testAfter: Date.now() + 60000,
+          };
+        }
+        return {
+          enabled: true,
+          preview: next.preview,
+          message: '기기는 등록됐지만 테스트 발송을 확인하지 못했어요.',
+        };
+      }
+    }
     return {
       enabled: true,
+      ...(change.test ? { testAfter: Date.now() + 60000 } : {}),
       preview: next.preview,
       message: blocked.length
         ? '차단된 채널 · ' + blocked.join(', ')

@@ -87,7 +87,7 @@ export default function McpTokensSettingsScreen() {
       <View className="gap-5 py-2">
         <Heading>MCP 토큰</Heading>
 
-        <View className="gap-5 border-t border-hairline pt-5">
+        <View className="gap-4">
           <Subheading>새 토큰</Subheading>
           <Field label="토큰 이름" value={name} onChangeText={setName} maxLength={120} />
           <Select label="만료" options={EXPIRY_OPTIONS} value={expiry} onChange={setExpiry} />
@@ -98,17 +98,17 @@ export default function McpTokensSettingsScreen() {
           />
 
           {issued ? (
-            <View className="gap-1.5 rounded-md bg-success-bg p-3">
+            <View className="gap-1.5 rounded-2xl bg-success-bg p-4">
               <Body className="text-success-text">
                 발급된 토큰 (지금만 표시됩니다 — 길게 눌러 복사):
               </Body>
-              <Text selectable className="font-mono text-xs text-ink">
+              <Text selectable className="font-mono text-sm text-success-text">
                 {issued}
               </Text>
             </View>
           ) : null}
         </View>
-        <Subheading className="border-t border-hairline pt-5">토큰 목록</Subheading>
+        <Subheading className="pt-2">토큰 목록</Subheading>
 
         {tokensQuery.isPending ? (
           <Loading />

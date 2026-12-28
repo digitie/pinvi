@@ -1,6 +1,7 @@
+import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
@@ -14,7 +15,6 @@ import {
   Button,
   Card,
   Checkbox,
-  ChipGroup,
   ErrorBanner,
   ErrorView,
   Field,
@@ -47,9 +47,10 @@ function TelegramSettings({ userId }: { userId: string }) {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-        <View className="gap-1">
+        <View className="gap-3">
           <Heading>Telegram 알림</Heading>
-          <ChipGroup
+          <SegmentedChoice
+            tabs
             value={section}
             onChange={setSection}
             options={[
@@ -86,6 +87,14 @@ function TargetSettings({
   const [isDefault, setIsDefault] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  function resetForm() {
+    setAdding(false);
+    setChatId('');
+    setLabel('');
+    setIsDefault(false);
+    setFormError(null);
+  }
+
   const queryClient = useQueryClient();
   const createMutation = useMutation({
     mutationFn: () =>
@@ -95,11 +104,7 @@ function TargetSettings({
         is_default: isDefault,
       }),
     onSuccess: () => {
-      setAdding(false);
-      setChatId('');
-      setLabel('');
-      setIsDefault(false);
-      setFormError(null);
+      resetForm();
       void queryClient.invalidateQueries({ queryKey: telegramTargetsKey(userId) });
     },
     onError: (err) => setFormError(friendlyErrorText(err)),
@@ -128,7 +133,7 @@ function TargetSettings({
           onRetry={() => targetsQuery.refetch()}
         />
       ) : targetsQuery.data.length === 0 ? (
-        <Muted className="border-t border-hairline pt-5">연결된 대상이 없습니다</Muted>
+        <Muted className="py-1">연결된 대상이 없습니다</Muted>
       ) : (
         <View className="gap-3">
           {targetsQuery.data.map((t) => (
@@ -140,7 +145,7 @@ function TargetSettings({
         <Button label="새 대화방 연결" variant="secondary" onPress={() => setAdding(true)} />
       ) : null}
       {(adding || targetsQuery.data?.length === 0 || targetsQuery.isError) && (
-        <View className="gap-3 border-t border-hairline pt-5">
+        <Card className="gap-3">
           <Subheading>새 대화방 연결</Subheading>
           <Muted>
             Pinvi 봇을 초대한 뒤 Chat ID를 입력하세요. 그룹과 채널에서는 참여자 모두가 알림을 볼 수
@@ -152,7 +157,9 @@ function TargetSettings({
             value={chatId}
             onChangeText={setChatId}
             autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
+            autoCorrect={false}
+            keyboardType={Platform.OS === 'android' ? 'numeric' : 'numbers-and-punctuation'}
+            selectTextOnFocus
             maxLength={64}
           />
           <Muted>예: -1001234567890 (그룹) 또는 123456789 (개인)</Muted>
@@ -170,7 +177,10 @@ function TargetSettings({
             onPress={onCreate}
             loading={createMutation.isPending}
           />
-        </View>
+          {!!targetsQuery.data?.length && (
+            <Button label="취소" variant="secondary" disabled={busy} onPress={resetForm} />
+          )}
+        </Card>
       )}
     </>
   );

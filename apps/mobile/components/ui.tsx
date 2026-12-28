@@ -86,11 +86,7 @@ export function Muted({ children, className }: { children: ReactNode; className?
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <View className={`rounded-md border border-hairline-soft bg-canvas p-6 ${className ?? ''}`}>
-      {children}
-    </View>
-  );
+  return <View className={`rounded-2xl bg-surface-soft p-4 ${className ?? ''}`}>{children}</View>;
 }
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -179,7 +175,7 @@ export const Field = forwardRef<
         accessible={false}
         onPress={() => input.current?.focus()}
         disabled={props.editable === false}
-        style={{ minHeight: 56, backgroundColor: dark ? '#2b2b30' : '#f1f0f4' }}
+        style={{ minHeight: 56, backgroundColor: dark ? '#343439' : '#ececf1' }}
         className="flex-row items-center gap-3 rounded-xl px-4 py-1.5 overflow-hidden"
       >
         {Icon && <Icon size={20} color={ink} />}

@@ -100,9 +100,6 @@ export function PlaceSheet({
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const sun = poi.rise_set?.status === 'success' ? poi.rise_set : null;
-  const sunrise = formatKstTime(sun?.sunrise_at);
-  const sunset = formatKstTime(sun?.sunset_at);
   const name = poi.title ?? '장소';
   const { ink } = usePalette();
   const view = useQueryClient().getQueryData<TripView>(queryKeys.trips.detail(tripId));
@@ -221,22 +218,7 @@ export function PlaceSheet({
             }}
             className="border-t border-hairline pt-3"
           >
-            {(sunrise || sunset) && (
-              <View className="flex-row flex-wrap items-center gap-3 pb-2">
-                {sunrise && (
-                  <View className="flex-row items-center gap-1">
-                    <Sunrise color={ink} size={16} />
-                    <Muted>일출 {sunrise}</Muted>
-                  </View>
-                )}
-                {sunset && (
-                  <View className="flex-row items-center gap-1">
-                    <Sunset color={ink} size={16} />
-                    <Muted>일몰 {sunset}</Muted>
-                  </View>
-                )}
-              </View>
-            )}
+            <PlaceSunTimes poi={poi} />
             <PlaceSheetWeather
               tripId={tripId}
               poiId={poi.poi_id}
@@ -753,5 +735,30 @@ function HoursDisclosure({
         </View>
       )}
     </>
+  );
+}
+
+function PlaceSunTimes({ poi }: { poi: TripViewPoi }) {
+  const { ink } = usePalette();
+  const sun = poi.rise_set?.status === 'success' ? poi.rise_set : null;
+  const sunrise = formatKstTime(sun?.sunrise_at);
+  const sunset = formatKstTime(sun?.sunset_at);
+  return (
+    (sunrise || sunset) && (
+      <View className="flex-row flex-wrap items-center gap-3 pb-2">
+        {sunrise && (
+          <View className="flex-row items-center gap-1">
+            <Sunrise color={ink} size={16} />
+            <Muted>일출 {sunrise}</Muted>
+          </View>
+        )}
+        {sunset && (
+          <View className="flex-row items-center gap-1">
+            <Sunset color={ink} size={16} />
+            <Muted>일몰 {sunset}</Muted>
+          </View>
+        )}
+      </View>
+    )
   );
 }

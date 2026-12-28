@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, Switch, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
+import { TelegramTimeField } from './TelegramTimeField';
 import { api } from '../lib/api';
 import {
   Button,
   Card,
-  Checkbox,
+  Body,
   ChipGroup,
   ErrorBanner,
   ErrorView,
-  Field,
   Loading,
   Muted,
   Subheading,
@@ -21,6 +21,41 @@ const weekdays = ['월', '화', '수', '목', '금', '토', '일'].map((label, i
   value: String(index),
   label: label + '요일',
 }));
+
+function NotificationSwitch({
+  checked,
+  label,
+  summary,
+  onToggle,
+  disabled,
+}: {
+  checked: boolean;
+  label: string;
+  summary?: string;
+  onToggle: (next: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={summary}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={() => onToggle(!checked)}
+      android_ripple={{ color: '#88888833' }}
+      className="min-h-[56px] flex-row items-center gap-3 overflow-hidden rounded-xl py-2"
+    >
+      <View className="flex-1 gap-1">
+        <Body>{label}</Body>
+        {summary && <Muted>{summary}</Muted>}
+      </View>
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <Switch accessible={false} value={checked} disabled={disabled} />
+      </View>
+    </Pressable>
+  );
+}
 
 export function TelegramPreferencesCard({
   userId,
@@ -58,50 +93,61 @@ export function TelegramPreferencesCard({
   const weekly = weeklyTargetState(original, value, targets);
   const invalidTime = !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.send_time);
   return (
-    <Card className="gap-3">
-      <View pointerEvents={save.isPending ? 'none' : 'auto'} className="gap-2">
-        <Subheading>기본 알림</Subheading>
-        <Muted>기본 대화방에서 받습니다. 그룹이나 채널에서는 다른 사람도 볼 수 있습니다.</Muted>
-        <Checkbox
-          label="새 여행 생성"
-          checked={value.trip_created_enabled}
-          onToggle={(trip_created_enabled) => edit({ trip_created_enabled })}
-        />
-        <Checkbox
-          label="동행 초대"
-          checked={value.companion_invited_enabled}
-          onToggle={(companion_invited_enabled) => edit({ companion_invited_enabled })}
-        />
-        <Subheading>예약 알림</Subheading>
-        <Checkbox
-          label="여행 중 기상 특보 발표"
-          checked={value.weather_enabled}
-          onToggle={(weather_enabled) => edit({ weather_enabled })}
-          summary="예약 시각과 별개로 여행 기간과 대표 지역이 확인되면 연결된 대화방으로 알립니다. 일부 지역은 누락될 수 있으며 안전을 보장하지 않습니다."
-        />
-        <Checkbox
-          label="일간 브리프"
-          checked={value.daily_enabled}
-          onToggle={(daily_enabled) => edit({ daily_enabled })}
-          summary="내가 만든 여행의 전날·당일 일정을 여행에 연결된 검증된 대화방으로 보냅니다."
-        />
-        <Checkbox
-          label="주간 여행 요약"
-          checked={value.weekly_enabled}
-          onToggle={(weekly_enabled) => edit({ weekly_enabled })}
-          summary="앞으로 7일 안에 시작하는 여행 목록을 보냅니다."
-        />
-        <Field
-          label="발송 시각 (KST)"
-          editable={!save.isPending}
-          value={value.send_time}
-          maxLength={5}
-          placeholder="09:00"
-          onChangeText={(send_time) => edit({ send_time })}
-        />
-        {invalidTime && <ErrorBanner message="시각을 00:00부터 23:59 사이로 입력하세요." />}
-        <WeeklySummaryFields value={value} edit={edit} state={weekly} />
-      </View>
+    <>
+      <Card className="gap-1">
+        <View pointerEvents={save.isPending ? 'none' : 'auto'} className="gap-2">
+          <Subheading>기본 알림</Subheading>
+          <Muted>기본 대화방에서 받습니다. 그룹이나 채널에서는 다른 사람도 볼 수 있습니다.</Muted>
+          <NotificationSwitch
+            disabled={save.isPending}
+            label="새 여행 생성"
+            checked={value.trip_created_enabled}
+            onToggle={(trip_created_enabled) => edit({ trip_created_enabled })}
+          />
+          <NotificationSwitch
+            disabled={save.isPending}
+            label="동행 초대"
+            checked={value.companion_invited_enabled}
+            onToggle={(companion_invited_enabled) => edit({ companion_invited_enabled })}
+          />
+        </View>
+      </Card>
+      <Card className="gap-3">
+        <View pointerEvents={save.isPending ? 'none' : 'auto'} className="gap-2">
+          <Subheading>예약 알림</Subheading>
+          <NotificationSwitch
+            disabled={save.isPending}
+            label="여행 중 기상 특보 발표"
+            checked={value.weather_enabled}
+            onToggle={(weather_enabled) => edit({ weather_enabled })}
+            summary="예약 시각과 별개로 여행 기간과 대표 지역이 확인되면 연결된 대화방으로 알립니다. 일부 지역은 누락될 수 있으며 안전을 보장하지 않습니다."
+          />
+          <NotificationSwitch
+            disabled={save.isPending}
+            label="일간 브리프"
+            checked={value.daily_enabled}
+            onToggle={(daily_enabled) => edit({ daily_enabled })}
+            summary="내가 만든 여행의 전날·당일 일정을 여행에 연결된 검증된 대화방으로 보냅니다."
+          />
+          <NotificationSwitch
+            disabled={save.isPending}
+            label="주간 여행 요약"
+            checked={value.weekly_enabled}
+            onToggle={(weekly_enabled) => edit({ weekly_enabled })}
+            summary="앞으로 7일 안에 시작하는 여행 목록을 보냅니다."
+          />
+          {value.weekly_enabled && <WeeklySummaryFields value={value} edit={edit} state={weekly} />}
+        </View>
+        <View className="gap-2 pt-2">
+          <TelegramTimeField
+            disabled={save.isPending}
+            value={value.send_time}
+            onChange={(send_time) => edit({ send_time })}
+          />
+          {invalidTime && <ErrorBanner message="시각을 00:00부터 23:59 사이로 입력하세요." />}
+          <Muted>일간 브리프와 주간 여행 요약은 한국 시간 기준으로 발송합니다.</Muted>
+        </View>
+      </Card>
       {save.isError && <ErrorBanner message={friendlyErrorText(save.error)} />}
       <Button
         label="알림 설정 저장"
@@ -110,7 +156,7 @@ export function TelegramPreferencesCard({
         onPress={() => save.mutate(changes, { onSuccess: () => setDraft({}) })}
       />
       {save.isSuccess && <Muted>알림 설정을 저장했습니다.</Muted>}
-    </Card>
+    </>
   );
 }
 

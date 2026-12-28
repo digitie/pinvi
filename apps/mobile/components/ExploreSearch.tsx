@@ -37,8 +37,6 @@ export function ExploreSearch({
   choose: (result: PlaceSearchResult) => void;
   close: () => void;
 }) {
-  const field = useRef<ComponentRef<typeof TextInput>>(null);
-  const { ink, dark } = usePalette();
   const { user } = useAuth();
   const history = useMapSearchHistory(
     user?.user_id ?? null,
@@ -57,163 +55,31 @@ export function ExploreSearch({
     setSubmitted('');
   }
   const term = input.trim();
-  const delayed = useDebounce(term, MAP_SEARCH_DELAY_MS);
   const [submitted, setSubmitted] = useState('');
-  const ready = term.length >= MAP_SEARCH_MIN_CHARS && (term === delayed || term === submitted);
-  const results = useQuery({
-    queryKey: ['map-search', user?.user_id, bbox, ready ? term : null],
-    queryFn: ({ signal }) =>
-      geoApi(apiClient).searchPlaces(mapSearchParams(term, bbox), { signal }),
-    enabled: ready,
-    retry: false,
-    gcTime: 0,
-  });
   return (
     <Modal onRequestClose={close} animationType="slide">
       <ScreenArea style={{ paddingHorizontal: 12, paddingTop: 12 }}>
-        <View
-          style={{ minHeight: 56 }}
-          className="flex-row items-center rounded-full bg-surface-soft px-1"
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="닫기"
-            onPress={close}
-            style={{ width: 48, height: 48 }}
-            className="items-center justify-center"
-          >
-            <ArrowLeft size={24} color={ink} />
-          </Pressable>
-          <TextInput
-            ref={field}
-            accessibilityLabel="장소·주소 검색"
-            maxLength={MAP_SEARCH_MAX_CHARS}
-            autoFocus
-            value={input}
-            placeholder="장소명 또는 주소 검색"
-            placeholderTextColor={dark ? '#babac4' : '#61616a'}
-            style={{ flex: 1, minHeight: 48, fontSize: 17, color: ink, paddingHorizontal: 4 }}
-            autoCapitalize="none"
-            returnKeyType="search"
-            onChangeText={update}
-            onSubmitEditing={() => submit(term)}
-          />
-          {input.length > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="검색어 지우기"
-              style={{ width: 48, height: 48 }}
-              className="items-center justify-center"
-              onPress={() => {
-                update('');
-                field.current?.focus();
-              }}
-            >
-              <X color={ink} size={22} />
-            </Pressable>
-          )}
-        </View>
+        <SearchField input={input} update={update} close={close} submit={() => submit(term)} />
         <ScrollView
           className="flex-1 px-2 pt-4"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: 32 }}
         >
           {!term ? (
-            <>
-              {history.terms.length > 0 && (
-                <View className="mb-4">
-                  <View className="flex-row items-center justify-between">
-                    <Subheading>최근 검색어</Subheading>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={history.clear}
-                      className="min-h-12 justify-center"
-                    >
-                      <Muted>전체 삭제</Muted>
-                    </Pressable>
-                  </View>
-                  {history.terms.map((item) => (
-                    <View key={item} className="flex-row items-center">
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={item + ' 다시 검색'}
-                        onPress={() => submit(item)}
-                        className="min-h-[48px] flex-1 flex-row gap-3 items-center"
-                      >
-                        <History color={ink} size={20} />
-                        <View className="flex-1">
-                          <Body>{item}</Body>
-                        </View>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={item + ' 삭제'}
-                        onPress={() => history.remove(item)}
-                        className="size-[48px] items-center justify-center"
-                      >
-                        <X size={18} color={ink} />
-                      </Pressable>
-                    </View>
-                  ))}
-                </View>
-              )}
-              <Subheading>검색 예시</Subheading>
-              {(
-                [
-                  ['장소명', '강구항'],
-                  ['지역명', '영덕군 강구면'],
-                  ['도로명 주소', '영덕군 군청길 116'],
-                ] as const
-              ).map(([kind, name]) => (
-                <Pressable
-                  key={kind}
-                  accessibilityRole="button"
-                  accessibilityLabel={name + ' 검색'}
-                  onPress={() => {
-                    submit(name);
-                  }}
-                  style={{ minHeight: 64 }}
-                  className="flex-row items-center gap-3"
-                >
-                  <MapPin size={21} color={ink} />
-                  <View className="flex-1">
-                    <Subheading>{name}</Subheading>
-                    <Muted>{kind}</Muted>
-                  </View>
-                  <ArrowUpRight size={18} color={ink} />
-                </Pressable>
-              ))}
-            </>
+            <SearchSuggestions history={history} submit={submit} />
           ) : term.length < MAP_SEARCH_MIN_CHARS ? (
             <Muted>두 글자 이상 입력해 주세요.</Muted>
-          ) : !ready || results.isPending ? (
-            <Loading />
-          ) : results.isError ? (
-            <ErrorView
-              message={friendlyErrorText(results.error)}
-              onRetry={() => void results.refetch()}
-            />
-          ) : !results.data.results.length ? (
-            <Muted>{mapSearchEmpty(results.data)}</Muted>
           ) : (
-            <>
-              <Subheading>검색 결과</Subheading>
-              {withOccurrenceKeys(results.data.results, (row) =>
-                JSON.stringify([
-                  row.source,
-                  row.feature_id ?? row.poi_id ?? row.external_id ?? [row.name, row.coord],
-                ]),
-              ).map(({ item: row, key }) => (
-                <Result
-                  key={key}
-                  row={row}
-                  choose={(result) => {
-                    history.save(term);
-                    choose(result);
-                  }}
-                />
-              ))}
-            </>
+            <SearchResults
+              userId={user?.user_id}
+              bbox={bbox}
+              term={term}
+              submitted={submitted}
+              choose={(result) => {
+                history.save(term);
+                choose(result);
+              }}
+            />
           )}
         </ScrollView>
       </ScreenArea>
@@ -260,5 +126,187 @@ function Result({
         />
       ) : null}
     </View>
+  );
+}
+
+function SearchSuggestions({
+  history,
+  submit,
+}: {
+  history: ReturnType<typeof useMapSearchHistory>;
+  submit: (value: string) => void;
+}) {
+  const { ink } = usePalette();
+  return (
+    <>
+      {history.terms.length > 0 && (
+        <View className="mb-4">
+          <View className="flex-row items-center justify-between">
+            <Subheading>최근 검색어</Subheading>
+            <Pressable
+              accessibilityRole="button"
+              onPress={history.clear}
+              className="min-h-12 justify-center"
+            >
+              <Muted>전체 삭제</Muted>
+            </Pressable>
+          </View>
+          {history.terms.map((item) => (
+            <View key={item} className="flex-row items-center">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={item + ' 다시 검색'}
+                onPress={() => submit(item)}
+                className="min-h-[48px] flex-1 flex-row gap-3 items-center"
+              >
+                <History color={ink} size={20} />
+                <View className="flex-1">
+                  <Body>{item}</Body>
+                </View>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={item + ' 삭제'}
+                onPress={() => history.remove(item)}
+                className="size-[48px] items-center justify-center"
+              >
+                <X size={18} color={ink} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+      <Subheading>검색 예시</Subheading>
+      {(
+        [
+          ['장소명', '강구항'],
+          ['지역명', '영덕군 강구면'],
+          ['도로명 주소', '영덕군 군청길 116'],
+        ] as const
+      ).map(([kind, name]) => (
+        <Pressable
+          key={kind}
+          accessibilityRole="button"
+          accessibilityLabel={name + ' 검색'}
+          onPress={() => {
+            submit(name);
+          }}
+          style={{ minHeight: 64 }}
+          className="flex-row items-center gap-3"
+        >
+          <MapPin size={21} color={ink} />
+          <View className="flex-1">
+            <Subheading>{name}</Subheading>
+            <Muted>{kind}</Muted>
+          </View>
+          <ArrowUpRight size={18} color={ink} />
+        </Pressable>
+      ))}
+    </>
+  );
+}
+
+function SearchField({
+  input,
+  update,
+  close,
+  submit,
+}: {
+  input: string;
+  update: (value: string) => void;
+  close: () => void;
+  submit: () => void;
+}) {
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const { ink, dark } = usePalette();
+  return (
+    <View
+      style={{ minHeight: 56 }}
+      className="flex-row items-center rounded-full bg-surface-soft px-1"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="닫기"
+        onPress={close}
+        style={{ width: 48, height: 48 }}
+        className="items-center justify-center"
+      >
+        <ArrowLeft size={24} color={ink} />
+      </Pressable>
+      <TextInput
+        ref={field}
+        accessibilityLabel="장소·주소 검색"
+        maxLength={MAP_SEARCH_MAX_CHARS}
+        autoFocus
+        underlineColorAndroid="transparent"
+        value={input}
+        placeholder="장소명 또는 주소 검색"
+        placeholderTextColor={dark ? '#babac4' : '#61616a'}
+        style={{ flex: 1, minHeight: 48, fontSize: 17, color: ink, paddingHorizontal: 4 }}
+        autoCapitalize="none"
+        returnKeyType="search"
+        onChangeText={update}
+        onSubmitEditing={submit}
+      />
+      {input.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="검색어 지우기"
+          style={{ width: 48, height: 48 }}
+          className="items-center justify-center"
+          onPress={() => {
+            update('');
+            field.current?.focus();
+          }}
+        >
+          <X color={ink} size={22} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function SearchResults({
+  term,
+  submitted,
+  userId,
+  bbox,
+  choose,
+}: {
+  term: string;
+  submitted: string;
+  userId?: string;
+  bbox: string | null;
+  choose: (r: PlaceSearchResult) => void;
+}) {
+  const delayed = useDebounce(term, MAP_SEARCH_DELAY_MS);
+
+  const ready = term.length >= MAP_SEARCH_MIN_CHARS && (term === delayed || term === submitted);
+  const results = useQuery({
+    queryKey: ['map-search', userId, bbox, ready ? term : null],
+    queryFn: ({ signal }) =>
+      geoApi(apiClient).searchPlaces(mapSearchParams(term, bbox), { signal }),
+    enabled: ready,
+    retry: false,
+    gcTime: 0,
+  });
+  return !ready || results.isPending ? (
+    <Loading />
+  ) : results.isError ? (
+    <ErrorView message={friendlyErrorText(results.error)} onRetry={() => void results.refetch()} />
+  ) : !results.data.results.length ? (
+    <Muted>{mapSearchEmpty(results.data)}</Muted>
+  ) : (
+    <>
+      <Subheading>검색 결과</Subheading>
+      {withOccurrenceKeys(results.data.results, (row) =>
+        JSON.stringify([
+          row.source,
+          row.feature_id ?? row.poi_id ?? row.external_id ?? [row.name, row.coord],
+        ]),
+      ).map(({ item: row, key }) => (
+        <Result key={key} row={row} choose={choose} />
+      ))}
+    </>
   );
 }

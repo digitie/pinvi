@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { TelegramTimeField } from '../../../components/TelegramTimeField';
+import { useState, useEffect } from 'react';
 import { Platform, Linking, View, Switch, Pressable, Text } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -18,7 +19,6 @@ import {
   Body,
   Loading,
   ErrorView,
-  Field,
   ChipGroup,
   ErrorBanner,
 } from '../../../components/ui';
@@ -73,7 +73,10 @@ function Device({ owner }: { owner: string }) {
   const device = useQuery({ queryKey, queryFn: () => syncDevice(owner), retry: false });
   const change = useMutation({
     mutationFn: (input: NonNullable<Parameters<typeof syncDevice>[1]>) => syncDevice(owner, input),
-    onSuccess: (status) => client.setQueryData(queryKey, status),
+    onSuccess: (status) => {
+      if (status.testAfter) client.setQueryData(['push-test-after', owner], status.testAfter);
+      client.setQueryData(queryKey, status);
+    },
   });
   const active = device.data?.enabled;
   return (
@@ -97,11 +100,10 @@ function Device({ owner }: { owner: string }) {
               if (!change.isPending) change.mutate({ preview });
             }}
           />
-          <Button
-            label="테스트 알림 보내기"
-            variant="secondary"
-            disabled={change.isPending}
-            onPress={() => change.mutate({ test: true })}
+          <TestNotification
+            owner={owner}
+            pending={change.isPending}
+            send={() => change.mutate({ test: true })}
           />
         </>
       )}
@@ -115,6 +117,39 @@ function Device({ owner }: { owner: string }) {
         onPress={() => void Linking.openSettings()}
       />
     </Card>
+  );
+}
+function TestNotification({
+  owner,
+  pending,
+  send,
+}: {
+  owner: string;
+  pending: boolean;
+  send: () => void;
+}) {
+  const { data: deadline = 0 } = useQuery<number>({
+    queryKey: ['push-test-after', owner],
+    enabled: false,
+  });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= deadline) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  const seconds = Math.min(60, Math.max(0, Math.ceil((deadline - now) / 1000)));
+  return (
+    <Button
+      variant="secondary"
+      disabled={pending || seconds > 0}
+      label={seconds ? '테스트 다시 보내기 · ' + seconds + '초' : '테스트 알림 보내기'}
+      onPress={send}
+    />
   );
 }
 function Toggle({
@@ -180,13 +215,12 @@ function Preferences({ owner, prefs }: { owner: string; prefs: TravelNotificatio
             onToggle={(v) => edit({ [key]: v })}
           />
         ))}
-        <Field
-          label="발송 시각 (한국 시간)"
+        <TelegramTimeField
           value={push.send_time}
-          maxLength={5}
-          onChangeText={(send_time) => edit({ send_time })}
-          error={valid ? undefined : '08:00 형식으로 입력해 주세요.'}
+          disabled={save.isPending}
+          onChange={(send_time) => edit({ send_time })}
         />
+        {!valid && <ErrorBanner message="08:00 형식으로 입력해 주세요." />}
         <ChipGroup
           label="주간 요약 요일"
           value={String(push.weekday)}

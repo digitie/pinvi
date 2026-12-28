@@ -18,7 +18,7 @@ function useRecentList(
   email = false,
 ) {
   const [snapshot, setSnapshot] = useState<{ account: typeof account; terms: string[] }>();
-  const terms = snapshot?.account === account ? snapshot.terms : [];
+  const terms = snapshot && snapshot.account === account ? snapshot.terms : [];
 
   const change = useCallback(
     (transform?: (items: string[]) => string[]) => {

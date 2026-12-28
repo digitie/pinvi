@@ -3,11 +3,15 @@ import { LEGAL_DOC_LINKS } from '@pinvi/domain';
 import { PolicyLink } from '../PolicyLink';
 import { Muted } from '../ui';
 
-export function LegalLinks() {
+export function LegalLinks({ expanded = false }: { expanded?: boolean }) {
   return (
-    <View className="mt-5 border-t border-hairline pt-4">
+    <View className="mt-6 gap-2">
       <Muted>약관·정책 · 외부 브라우저에서 열기</Muted>
-      <View className="flex-row flex-wrap gap-x-4">
+      <View
+        className={
+          expanded ? 'rounded-2xl bg-surface-soft px-4 py-2' : 'flex-row flex-wrap gap-x-4'
+        }
+      >
         {LEGAL_DOC_LINKS.map((doc) => (
           <PolicyLink key={doc.slug} {...doc} inline={doc.label} />
         ))}

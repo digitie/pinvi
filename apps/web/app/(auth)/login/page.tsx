@@ -364,65 +364,98 @@ export default function LoginPage() {
         </Link>
       </p>
 
-      {/* 소셜 로그인 — provider가 하나도 없으면(로딩 완료 후) 구분선·섹션을 렌더하지 않는다. */}
-      {oauthProvidersLoading || visibleOAuthProviders.length > 0 || oauthError ? (
-        <>
-          {/* 구분선은 실제로 아래에 소셜 버튼이 있거나 올 때만. 오류만 있으면 문장만 남긴다. */}
-          {oauthProvidersLoading || visibleOAuthProviders.length > 0 ? (
-            <div className="flex items-center gap-3" aria-hidden="true">
-              <span className="h-px flex-1 bg-hairline" />
-              <span className="text-sm text-muted">또는</span>
-              <span className="h-px flex-1 bg-hairline" />
-            </div>
-          ) : null}
-
-          <div className="space-y-2" aria-busy={oauthProvidersLoading || undefined}>
-            {oauthError && (
-              <p className="text-sm text-error-text" role="alert" data-testid="oauth-error">
-                <ErrorText>{oauthError}</ErrorText>
-              </p>
-            )}
-
-            {oauthProvidersLoading ? (
-              // 로딩 중 자리 고정 — 버튼 1개 높이(44px)만큼 skeleton, 도착 후 layout shift 없음.
-              <div className="min-h-11 animate-pulse rounded-sm bg-canvas" aria-hidden="true" />
-            ) : null}
-
-            {visibleOAuthProviders.includes('google') && (
-              <label className="flex min-h-12 items-center gap-3 text-sm text-ink">
-                <input
-                  type="checkbox"
-                  className="checkbox"
-                  checked={rememberGoogle}
-                  disabled={!hydrated || !!oauthLoading}
-                  onChange={(e) => setRememberGoogle(e.target.checked)}
-                  aria-label="Google 로그인 유지"
-                />
-                <span>
-                  Google 로그인 유지{' '}
-                  <span className="text-muted">· 1년간, 공용 기기에서는 꺼 주세요</span>
-                </span>
-              </label>
-            )}
-            {visibleOAuthProviders.map((provider) => {
-              const label = OAUTH_PROVIDER_LABELS[provider];
-              return (
-                <Button
-                  key={provider}
-                  variant="secondary"
-                  fullWidth
-                  disabled={oauthDisabled(provider)}
-                  loading={oauthLoading === provider}
-                  onClick={() => onOAuthStart(provider)}
-                  data-testid={`${provider}-oauth-start`}
-                >
-                  {oauthLoading === provider ? `${label} 연결 중…` : `${label}로 계속하기`}
-                </Button>
-              );
-            })}
-          </div>
-        </>
-      ) : null}
+      <SocialLogin
+        oauthProvidersLoading={oauthProvidersLoading}
+        visibleOAuthProviders={visibleOAuthProviders}
+        oauthError={oauthError}
+        rememberGoogle={rememberGoogle}
+        hydrated={hydrated}
+        oauthLoading={oauthLoading}
+        setRememberGoogle={setRememberGoogle}
+        oauthDisabled={oauthDisabled}
+        onOAuthStart={onOAuthStart}
+      />
     </div>
   );
+}
+
+function SocialLogin({
+  oauthProvidersLoading,
+  visibleOAuthProviders,
+  oauthError,
+  rememberGoogle,
+  hydrated,
+  oauthLoading,
+  setRememberGoogle,
+  oauthDisabled,
+  onOAuthStart,
+}: {
+  oauthProvidersLoading: boolean;
+  visibleOAuthProviders: OAuthProviderName[];
+  oauthError?: string | null;
+  rememberGoogle: boolean;
+  hydrated: boolean;
+  oauthLoading: OAuthProviderName | null;
+  setRememberGoogle: (value: boolean) => void;
+  oauthDisabled: (provider: OAuthProviderName) => boolean;
+  onOAuthStart: (provider: OAuthProviderName) => Promise<void>;
+}) {
+  return oauthProvidersLoading || visibleOAuthProviders.length > 0 || oauthError ? (
+    <>
+      {/* 구분선은 실제로 아래에 소셜 버튼이 있거나 올 때만. 오류만 있으면 문장만 남긴다. */}
+      {oauthProvidersLoading || visibleOAuthProviders.length > 0 ? (
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-hairline" />
+          <span className="text-sm text-muted">또는</span>
+          <span className="h-px flex-1 bg-hairline" />
+        </div>
+      ) : null}
+
+      <div className="space-y-2" aria-busy={oauthProvidersLoading || undefined}>
+        {oauthError && (
+          <p className="text-sm text-error-text" role="alert" data-testid="oauth-error">
+            <ErrorText>{oauthError}</ErrorText>
+          </p>
+        )}
+
+        {oauthProvidersLoading ? (
+          // 로딩 중 자리 고정 — 버튼 1개 높이(44px)만큼 skeleton, 도착 후 layout shift 없음.
+          <div className="min-h-11 animate-pulse rounded-sm bg-canvas" aria-hidden="true" />
+        ) : null}
+
+        {visibleOAuthProviders.includes('google') && (
+          <label className="flex min-h-12 items-center gap-3 text-sm text-ink">
+            <input
+              type="checkbox"
+              className="checkbox"
+              checked={rememberGoogle}
+              disabled={!hydrated || !!oauthLoading}
+              onChange={(e) => setRememberGoogle(e.target.checked)}
+              aria-label="Google 로그인 유지"
+            />
+            <span>
+              Google 로그인 유지{' '}
+              <span className="text-muted">· 1년간, 공용 기기에서는 꺼 주세요</span>
+            </span>
+          </label>
+        )}
+        {visibleOAuthProviders.map((provider) => {
+          const label = OAUTH_PROVIDER_LABELS[provider];
+          return (
+            <Button
+              key={provider}
+              variant="secondary"
+              fullWidth
+              disabled={oauthDisabled(provider)}
+              loading={oauthLoading === provider}
+              onClick={() => onOAuthStart(provider)}
+              data-testid={`${provider}-oauth-start`}
+            >
+              {oauthLoading === provider ? `${label} 연결 중…` : `${label}로 계속하기`}
+            </Button>
+          );
+        })}
+      </div>
+    </>
+  ) : null;
 }

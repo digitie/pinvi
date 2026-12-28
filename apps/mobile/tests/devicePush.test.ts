@@ -157,3 +157,14 @@ it.each([
   expect(mock.request).not.toHaveBeenCalled();
   expect(mock.put).not.toHaveBeenCalled();
 });
+
+it('keeps registration active after the test rate limit and distinguishes delivery errors', async () => {
+  await syncDevice('a', { enable: true });
+  mock.test.mockRejectedValueOnce(Object.assign(new Error(), { status: 429 }));
+  const result = await syncDevice('a', { test: true });
+  expect(result.enabled).toBe(true);
+  expect(result.message).toContain('1분');
+  expect(result.testAfter).toBeGreaterThan(Date.now());
+  mock.test.mockRejectedValueOnce(new Error('offline'));
+  expect((await syncDevice('a', { test: true })).message).toContain('기기는 등록');
+});
