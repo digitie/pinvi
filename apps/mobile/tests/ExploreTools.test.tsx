@@ -270,3 +270,13 @@ it('이동하거나 축소하면 직전 범위의 날씨 실패 안내를 즉시
   expect(screen.queryByText(retryLabel)).toBeNull();
   expect(mock.request).toHaveBeenCalledOnce();
 });
+
+it('검색 예시를 눌러 검색하고 지우면 빈 화면으로 돌아가지 않는다', async () => {
+  mount();
+  press('장소·주소 검색');
+  press('강구항');
+  await screen.findByText('검색 결과');
+  fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+  expect(screen.getByText('검색 예시')).toBeTruthy();
+  expect(screen.queryByText('검색 결과')).toBeNull();
+});

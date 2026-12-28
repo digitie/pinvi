@@ -122,7 +122,7 @@ export default function LoginPage() {
   const hydrated = useHydrated();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  // "로그인 유지" — 이메일 로그인과 소셜 로그인 모두에 적용한다(서버가 refresh 세션을 1년 유지).
+  const [rememberGoogle, setRememberGoogle] = useState(true);
   const [rememberMe, setRememberMe] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -254,7 +254,7 @@ export default function LoginPage() {
       const result = await authApi(apiClient).startOAuth(provider, {
         return_to: safeLoginReturnTo(new URLSearchParams(window.location.search).get('next')),
         mode: 'login',
-        remember_me: rememberMe,
+        remember_me: provider === 'google' ? rememberGoogle : rememberMe,
       });
       window.location.assign(result.authorize_url);
     } catch (err) {
@@ -388,6 +388,22 @@ export default function LoginPage() {
               <div className="min-h-11 animate-pulse rounded-sm bg-canvas" aria-hidden="true" />
             ) : null}
 
+            {visibleOAuthProviders.includes('google') && (
+              <label className="flex min-h-12 items-center gap-3 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={rememberGoogle}
+                  disabled={!hydrated || !!oauthLoading}
+                  onChange={(e) => setRememberGoogle(e.target.checked)}
+                  aria-label="Google 로그인 유지"
+                />
+                <span>
+                  Google 로그인 유지{' '}
+                  <span className="text-muted">· 1년간, 공용 기기에서는 꺼 주세요</span>
+                </span>
+              </label>
+            )}
             {visibleOAuthProviders.map((provider) => {
               const label = OAUTH_PROVIDER_LABELS[provider];
               return (

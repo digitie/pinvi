@@ -55,7 +55,7 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [unverified, setUnverified] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
-  // "로그인 유지" — 이메일 로그인과 Google 로그인 모두에 적용(서버가 refresh 세션을 365일 유지).
+  const [rememberGoogle, setRememberGoogle] = useState(true);
   const [rememberMe, setRememberMe] = useState(false);
 
   const onGoogle = async () => {
@@ -63,7 +63,7 @@ export default function LoginScreen() {
     setError(null);
     setGoogleLoading(true);
     try {
-      const result = await loginWithGoogle({ rememberMe });
+      const result = await loginWithGoogle({ rememberMe: rememberGoogle });
       await adoptSession(result);
       // 성공 시 상태 전환 → 그룹 가드가 홈으로 이동.
     } catch (err) {
@@ -166,6 +166,12 @@ export default function LoginScreen() {
             <Muted>또는</Muted>
             <View className="h-px flex-1 bg-hairline" />
           </View>
+          <Checkbox
+            label="Google 로그인 유지"
+            summary="이 기기에서 1년간 유지해요. 공용 기기에서는 꺼 주세요."
+            checked={rememberGoogle}
+            onToggle={setRememberGoogle}
+          />
           <Button
             label="Google로 로그인"
             variant="secondary"

@@ -245,7 +245,7 @@ export function Checkbox({
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       onPress={() => onToggle(!checked)}
-      className="min-h-11 flex-row items-start gap-3 py-1.5"
+      className="min-h-[48px] flex-row items-start gap-3 py-1.5"
     >
       <View
         className={`mt-0.5 h-5 w-5 items-center justify-center rounded-sm border ${checked ? 'border-cta bg-cta' : 'border-border-strong bg-canvas'}`}
@@ -290,7 +290,7 @@ export function ChipGroup<T extends string>({
               accessibilityState={{ selected: active }}
               android_ripple={{ color: '#88888833' }}
               onPress={() => onChange(opt.value)}
-              className={`min-h-11 overflow-hidden justify-center rounded-xl border px-3 py-2 ${active ? 'border-ink bg-ink' : 'border-hairline bg-canvas'}`}
+              className={`min-h-[48px] overflow-hidden justify-center rounded-xl border px-3 py-2 ${active ? 'border-ink bg-ink' : 'border-hairline bg-canvas'}`}
             >
               <Text
                 className={`text-sm font-medium font-pinvi-medium ${active ? 'text-canvas' : 'text-body'}`}

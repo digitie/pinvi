@@ -28,7 +28,7 @@ function BeachValue({ row }: { row: BeachGuideRow }) {
           const href = safeExternalUrl(row.href);
           if (href) void Linking.openURL(href);
         }}
-        className="min-h-11 justify-center"
+        className="min-h-[48px] justify-center"
         testID="place-sheet-visit-guide-beach-related-site-link"
       >
         <Text className="text-sm text-ink underline">{row.text}</Text>
@@ -55,7 +55,7 @@ function BeachValue({ row }: { row: BeachGuideRow }) {
                 accessibilityRole="link"
                 accessibilityLabel={`${segment.text} 전화 걸기`}
                 onPress={() => void Linking.openURL(segment.href)}
-                className="min-h-11 justify-center"
+                className="min-h-[48px] justify-center"
                 testID="place-sheet-visit-guide-beach-tel"
               >
                 <Text className="text-sm text-ink underline">{segment.text}</Text>
@@ -107,7 +107,7 @@ function BadgeToggle({
       accessibilityLabel={label}
       accessibilityState={{ expanded }}
       onPress={onToggle}
-      className={`min-h-11 justify-center rounded-sm border px-3 ${
+      className={`min-h-[48px] justify-center rounded-sm border px-3 ${
         expanded ? 'border-ink bg-ink' : 'border-hairline bg-canvas'
       }`}
       testID={testID}

@@ -18,6 +18,7 @@ import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge'
 import { stationLines, transportInsight } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
+import { PoiRiseSetLine } from './TripDayHeader';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { useSeen } from '@/lib/detailSection';
@@ -442,11 +443,13 @@ function IntroductionSections({
 
 /** 펼쳐 둔 날씨 — 기본 카드를 먼저 그리고, 화면에 들어온 뒤에만 날씨 상세(ADR-086)를 읽는다. */
 function WeatherSection({
+  riseSet,
   target,
   weather,
   ready,
   sectionRef,
 }: {
+  riseSet: TripViewPoi['rise_set'];
   target: { tripId: string; poiId: string };
   weather: ReturnType<typeof usePoiWeather>;
   ready: boolean;
@@ -461,6 +464,7 @@ function WeatherSection({
       className={`${SECTION_CLASS} outline-hidden`}
       data-testid="place-info-weather"
     >
+      <PoiRiseSetLine riseSet={riseSet} />
       <WeatherForecastBody
         card={opened.card}
         loading={opened.loading}
@@ -662,6 +666,7 @@ function PlaceInfoContent({
         />
         <IntroductionSections card={card} details={details} />
         <WeatherSection
+          riseSet={poi.rise_set}
           target={{ tripId, poiId: poi.poi_id }}
           weather={weather}
           ready={!loading}

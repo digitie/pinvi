@@ -104,6 +104,19 @@ const server = vi.hoisted(() => ({
 function poi(id: string, title: string, coord: { lon: number; lat: number } | null, color: string) {
   return {
     poi_id: id,
+    rise_set:
+      id === 'poi-a'
+        ? {
+            status: 'success' as const,
+            locdate: '2026-11-16',
+            sunrise_at: '2026-11-15T22:11:00Z',
+            sunset_at: '2026-11-16T08:22:00Z',
+            moonrise_at: null,
+            moonset_at: null,
+            fetched_at: null,
+            updated_at: '2026-11-16T00:00:00Z',
+          }
+        : null,
     version: 1,
     feature_id: coord ? `feature-${id}` : null,
     sort_order: id,
@@ -941,6 +954,8 @@ describe('모바일 여행 상세 지도', () => {
     const current = await sheet.findByTestId('place-sheet-current');
     expect(current.querySelector('[data-lucide="CloudRain"]')).toBeTruthy();
     expect(current.textContent).toContain('12°');
+    expect(sheet.getByText('일출 07:11')).toBeTruthy();
+    expect(sheet.getByText('일몰 17:22')).toBeTruthy();
     expect(sheet.getByTestId('place-sheet-forecast').textContent).toContain('기상청');
     expect(requests()).toEqual(['/trips/trip-1/pois/poi-a/weather/detail']);
     fireEvent.click(sheet.getByRole('button', { name: '날씨 새로고침' }));

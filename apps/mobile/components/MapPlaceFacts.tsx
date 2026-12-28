@@ -108,7 +108,7 @@ export function MapEvidence({ card }: { card: FeatureDetailCard }) {
           accessibilityRole="button"
           accessibilityState={{ expanded: more }}
           onPress={() => setMore(!more)}
-          className="min-h-11 justify-center"
+          className="min-h-[48px] justify-center"
         >
           <Body>{more ? '접기' : '영상 ' + (videos.length - 1) + '편 더 보기'}</Body>
         </Pressable>
@@ -131,7 +131,7 @@ function OpeningHours({ info }: { info: FeatureSourceInfo }) {
             accessibilityRole="button"
             accessibilityLabel="영업 정보"
             accessibilityState={{ expanded: open }}
-            className="flex-row items-center gap-2 min-h-11"
+            className="flex-row items-center gap-2 min-h-[48px]"
             onPress={() => setOpen(!open)}
           >
             <Clock size={17} color={ink} />

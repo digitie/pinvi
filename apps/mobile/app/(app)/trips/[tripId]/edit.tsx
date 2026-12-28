@@ -504,7 +504,7 @@ function TripDayList({
                       <View className="flex-row gap-2">
                         <View
                           accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
-                          className="min-h-11 min-w-11 items-center justify-center rounded-md bg-surface-soft"
+                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-md bg-surface-soft"
                           style={Platform.OS === 'web' ? webDragStyle : undefined}
                           onStartShouldSetResponder={() =>
                             !pending.reorder && !pending.delete && !pending.day

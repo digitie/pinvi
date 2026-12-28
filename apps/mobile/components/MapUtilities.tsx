@@ -1,3 +1,4 @@
+import { mapStylePosition } from './mapControl';
 import { MapStyleButton } from './MapStyleMenu';
 import { Info } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +11,7 @@ export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?:
   const [open, setOpen] = useState(false);
   return (
     <>
-      <View className="absolute bottom-6 left-16">
+      <View style={mapStylePosition} className="absolute">
         <MapStyleButton />
       </View>
       <View pointerEvents="box-none" className="absolute bottom-0 right-0 flex-row items-end">

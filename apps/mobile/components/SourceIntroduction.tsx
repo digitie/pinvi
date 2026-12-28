@@ -141,7 +141,7 @@ function OriginalImage({
             accessibilityLabel={`${credit.site.name} — 출처 누리집 열기`}
             accessibilityHint="브라우저에서 열립니다"
             onPress={() => void Linking.openURL(credit.site.url)}
-            className="min-h-11 justify-center"
+            className="min-h-[48px] justify-center"
             testID="place-sheet-introduction-image-source-site"
           >
             <Text className="text-xs text-ink underline">{credit.site.name}</Text>
@@ -153,7 +153,7 @@ function OriginalImage({
           accessibilityRole="link"
           accessibilityHint="브라우저에서 열립니다"
           onPress={() => void Linking.openURL(image.license_url)}
-          className="min-h-11 justify-center"
+          className="min-h-[48px] justify-center"
           testID="place-sheet-introduction-license"
         >
           <Text className="text-xs text-ink underline">{image.license_label}</Text>
@@ -287,7 +287,7 @@ function Overview({ text }: { text: string }) {
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((value) => !value)}
-          className="min-h-11 justify-center"
+          className="min-h-[48px] justify-center"
           testID="place-sheet-introduction-overview-toggle"
         >
           <Text className="text-xs font-semibold text-ink underline">

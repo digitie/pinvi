@@ -39,7 +39,7 @@ export function Select<T extends string>({
                 onChange(option.value);
                 setOpen(false);
               }}
-              className="min-h-11 justify-center border-t border-hairline-soft px-3 active:bg-surface-strong"
+              className="min-h-[48px] justify-center border-t border-hairline-soft px-3 active:bg-surface-strong"
             >
               <Body className={option.value === value ? 'font-bold text-primary' : 'text-ink'}>
                 {option.label}

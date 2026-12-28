@@ -134,7 +134,7 @@ export default function SettingsScreen() {
               key={title}
               accessibilityRole="button"
               onPress={() => router.push(href)}
-              className="min-h-11 flex-row items-center gap-3 active:bg-surface-strong"
+              className="min-h-[48px] flex-row items-center gap-3 active:bg-surface-strong"
             >
               <Icon size={18} color={ink} />
               <Body className="flex-1 text-ink">{title}</Body>
@@ -159,7 +159,7 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           disabled={busy}
           onPress={signOut}
-          className="min-h-11 flex-row items-center gap-2 active:opacity-60"
+          className="min-h-[48px] flex-row items-center gap-2 active:opacity-60"
         >
           <LogOut size={17} color={ink} />
           <Body>로그아웃</Body>
@@ -167,7 +167,7 @@ export default function SettingsScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/settings/withdrawal')}
-          className="min-h-11 justify-center active:opacity-60"
+          className="min-h-[48px] justify-center active:opacity-60"
         >
           <Muted>회원 탈퇴</Muted>
         </Pressable>

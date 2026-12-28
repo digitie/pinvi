@@ -101,7 +101,7 @@ function MarkerFields({ form, change }: Fields) {
                 accessibilityLabel={MARKER_PALETTE[key].name}
                 accessibilityState={{ selected: key === form.color }}
                 onPress={() => change({ color: key })}
-                className="size-11 items-center justify-center"
+                className="size-[48px] items-center justify-center"
               >
                 <View
                   className="size-8 rounded-full"
@@ -123,7 +123,7 @@ function MarkerFields({ form, change }: Fields) {
                 accessibilityLabel={label}
                 accessibilityState={{ selected: icon === form.icon }}
                 onPress={() => change({ icon })}
-                className="min-h-11 flex-row items-center gap-1 rounded-md border px-2"
+                className="min-h-[48px] flex-row items-center gap-1 rounded-md border px-2"
                 style={{ borderColor: icon === form.icon ? color.hex : 'transparent' }}
               >
                 <MarkerIcon icon={icon} color={color.hex} size={18} />

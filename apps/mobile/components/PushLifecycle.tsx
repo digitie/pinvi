@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRootNavigationState, useRouter, type Href } from 'expo-router';
 import { useAuth } from '../lib/auth';
 import { api, getSessionRevision } from '../lib/api';
-import { subscribe, syncDevice } from '../lib/devicePush';
+import { requestInitialPermission, subscribe, syncDevice } from '../lib/devicePush';
 import { parseTap } from '../lib/travelAlerts';
 
 async function destination(tap: NonNullable<ReturnType<typeof parseTap>>): Promise<Href> {
@@ -33,6 +33,9 @@ export function PushLifecycle() {
   const ready = useRootNavigationState()?.key;
   const client = useQueryClient();
   const seen = useRef(new Set<string>());
+  useEffect(() => {
+    if (ready) void requestInitialPermission().catch(() => {});
+  }, [ready]);
   useEffect(() => {
     if (!owner || !ready) return;
     let active = true;

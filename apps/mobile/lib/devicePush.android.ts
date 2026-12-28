@@ -59,30 +59,61 @@ export async function disconnect(owner: string) {
 type Change = { enable?: boolean; preview?: boolean; token?: string; test?: boolean };
 type Status = { enabled: boolean; preview: boolean; message: string };
 const off = (message = ''): Status => ({ enabled: false, preview: false, message });
+async function ensureChannels() {
+  const blocked: string[] = [];
+  await Promise.all(
+    Object.entries(channels).map(async ([id, name]) => {
+      const channel =
+        (await N.getNotificationChannelAsync(id)) ??
+        (await N.setNotificationChannelAsync(id, {
+          name,
+          importance: id === 'trip_alert' ? N.AndroidImportance.HIGH : N.AndroidImportance.DEFAULT,
+          lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE,
+        }));
+      if (channel?.importance === N.AndroidImportance.NONE) blocked.push(name);
+    }),
+  );
+  return blocked;
+}
+
+// Permission belongs to the installation. Registration belongs to one signed-in account.
+const promptKey = 'pinvi.notifications.prompt.v1';
+let starting: Promise<void> | undefined;
+export function requestInitialPermission() {
+  return (starting ??= (async () => {
+    if (await Store.getItemAsync(promptKey)) return;
+    const permission = await N.getPermissionsAsync();
+    if (permission.granted || !permission.canAskAgain) {
+      await Store.setItemAsync(promptKey, 'done');
+      return;
+    }
+    await ensureChannels();
+    await Store.setItemAsync(promptKey, 'done');
+    const result = await N.requestPermissionsAsync();
+    if (result.granted) await Store.setItemAsync(promptKey, 'accepted');
+  })().finally(() => {
+    starting = undefined;
+  }));
+}
+
 export function syncDevice(owner: string, change: Change = {}): Promise<Status> {
   return queue(async (check) => {
+    if (starting) await starting;
     let device = await read();
+    const accepted = (await Store.getItemAsync(promptKey)) === 'accepted';
+    if (accepted || change.enable !== undefined) {
+      check();
+      await Store.setItemAsync(promptKey, 'done');
+    }
+    const firstGrant = accepted && !device && change.enable === undefined;
     check();
     if (device?.owner !== owner) device = null;
     if (device && (!device.enabled || change.enable === false)) {
       await revoke(device, check);
       device = null;
     }
-    if (!device && !change.enable) return off();
-    const blocked: string[] = [];
-    await Promise.all(
-      Object.entries(channels).map(async ([id, name]) => {
-        const channel =
-          (await N.getNotificationChannelAsync(id)) ??
-          (await N.setNotificationChannelAsync(id, {
-            name,
-            importance:
-              id === 'trip_alert' ? N.AndroidImportance.HIGH : N.AndroidImportance.DEFAULT,
-            lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE,
-          }));
-        if (channel?.importance === N.AndroidImportance.NONE) blocked.push(name);
-      }),
-    );
+    if (!device && !firstGrant && !change.enable) return off();
+    const blocked = await ensureChannels();
     let permission = await N.getPermissionsAsync();
     if (!permission.granted && permission.canAskAgain && change.enable)
       permission = await N.requestPermissionsAsync();

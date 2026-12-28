@@ -1,3 +1,4 @@
+import { mapControl, mapIconSize } from './mapControl';
 import { mapStyleOptions } from '@pinvi/domain';
 import { Check, ChevronDown, Layers } from 'lucide-react-native';
 import { useRef, useState, type ComponentRef } from 'react';
@@ -101,10 +102,10 @@ export function MapStyleButton() {
         accessibilityLabel="지도 종류"
         accessibilityState={{ expanded: !!anchor }}
         onPress={() => button.current?.measureInWindow((x, y, w) => setAnchor({ x: x + w / 2, y }))}
-        style={{ width: 48, height: 48 }}
+        style={mapControl}
         className="items-center justify-center rounded-full border border-hairline bg-canvas shadow-sm active:bg-surface-strong"
       >
-        <Layers size={20} color={ink} />
+        <Layers size={mapIconSize} color={ink} />
       </Pressable>
       {anchor && (
         <Modal transparent visible onRequestClose={close}>

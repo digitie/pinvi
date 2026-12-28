@@ -37,6 +37,7 @@ vi.mock('../lib/api', () => ({
   },
 }));
 vi.mock('../lib/devicePush', () => ({
+  requestInitialPermission: async () => {},
   subscribe: mock.subscribe,
   syncDevice: async () => ({ enabled: false }),
 }));
