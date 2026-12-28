@@ -96,8 +96,8 @@ export function ManualForm({
 }
 
 function useManualLocation(userId: string, initial?: Coord) {
-  const [latitude, setLatitude] = useState(initial?.lat.toString() ?? '');
-  const [longitude, setLongitude] = useState(initial?.lon.toString() ?? '');
+  const [latitude, setLatitude] = useState(() => initial?.lat.toString() ?? '');
+  const [longitude, setLongitude] = useState(() => initial?.lon.toString() ?? '');
   const valid = /^\d+(?:\.\d+)?$/;
   const coord = CoordSchema.safeParse({
     lon: valid.test(longitude.trim()) ? Number(longitude) : null,

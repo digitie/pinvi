@@ -121,6 +121,22 @@ function TripDetail({ tripId }: { tripId: string }) {
   return <TripContent tripId={tripId} view={tripQuery.data} />;
 }
 
+function mapPoiTarget(
+  view: TripView,
+  editable: boolean,
+  userId: string | null | undefined,
+  initialDay?: number,
+) {
+  if (!editable || !userId || !view.days.length) return undefined;
+  return {
+    userId,
+    tripId: view.trip.trip_id,
+    days: view.days,
+    initialDay,
+    tripTitle: view.trip.title,
+  };
+}
+
 function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const [mapOpen, setMapOpen] = useState(false);
   const [tools, setTools] = useState(false);
@@ -175,17 +191,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         {mapOpen && (
           <View className="absolute inset-0">
             <TripMapPanel
-              poiTarget={
-                editable && memberId && days.length
-                  ? {
-                      userId: memberId,
-                      tripId,
-                      days,
-                      initialDay: chosen?.day_index,
-                      tripTitle: view.trip.title,
-                    }
-                  : undefined
-              }
+              poiTarget={mapPoiTarget(view, editable, memberId, chosen?.day_index)}
               savedFeatures={savedFeatures}
               ordinals={ordinals}
               points={points}
