@@ -489,7 +489,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     { width: 1280, height: 720 },
     { width: 390, height: 844 },
   ]) {
-    test(`사진만 가로로 넘기고 장소 본문과 AI 정보는 고정한다 (${viewport.width})`, async ({
+    test(`사진만 가로로 넘기고 이용 안내와 보강 정보 아이콘은 고정한다 (${viewport.width})`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport);
@@ -510,10 +510,11 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
         refreshing: false,
         refreshable: [],
         data: {
-          category: 'museum',
+          category: 'general',
           checked_at: '2026-12-27T00:00:00Z',
-          sources: [],
-          exhibitions: [],
+          confidence: 4,
+          visit: { parking: '건물 뒤 공영주차장', source_ids: ['s'] },
+          sources: [{ id: 's', title: '시설 안내', url: 'https://example.org/guide' }],
         },
       }));
       await page.goto(`/trips/${tripId}`);
@@ -524,7 +525,19 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       const body = page.getByTestId('place-info-scroll');
       const gallery = body.getByTestId('place-info-introduction-gallery');
       await expect(gallery).toBeAttached();
-      await expect(body.getByText('AI 추가 정보')).toBeAttached();
+      const guide = body.getByRole('region', { name: '이용 안내' });
+      await expect(guide.getByText('건물 뒤 공영주차장')).toBeAttached();
+      await expect(body.getByText(/AI 추가 정보|AI 신뢰도/)).toHaveCount(0);
+      const info = body.getByRole('button', { name: 'AI 보강 정보' });
+      await info.click();
+      const popup = page.getByRole('dialog', { name: 'AI 보강 정보' });
+      await expect(popup.getByText('AI 신뢰도 4/5')).toBeVisible();
+      await expect(popup.getByText('26.12.27 확인')).toBeVisible();
+      await popup.getByRole('button', { name: '출처 보기' }).click();
+      await expect(popup.getByRole('link', { name: /시설 안내/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(popup).toHaveCount(0);
+      await expect(info).toBeVisible();
       await gallery.evaluate((el) => (el.scrollLeft = el.scrollWidth));
       await expect.poll(() => gallery.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
       expect(

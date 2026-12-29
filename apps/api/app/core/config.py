@@ -815,6 +815,8 @@ class Settings(BaseSettings):
     pinvi_kor_travel_map_admin_features_read_token: SecretStr | None = None
     # Map 장소 조사 전용 서비스 자격. 미설정 시 원장만 유지하고 전송을 중단한다.
     pinvi_kor_travel_map_ai_research_token: SecretStr | None = None
+    # pinvi:enrichment:write 전용. 다른 Map 자격으로 대체하지 않는다.
+    pinvi_kor_travel_map_enrichment_token: SecretStr | None = None
     place_ai_enabled: bool = Field(False, validation_alias="PINVI_PLACE_AI_ENABLED")
     place_ai_api_key: SecretStr | None = Field(None, validation_alias="PINVI_PLACE_AI_API_KEY")
     place_ai_model: str = Field("gpt-6-luna", validation_alias="PINVI_PLACE_AI_MODEL")
@@ -1413,10 +1415,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_map_feature_credentials(self) -> Self:
-        """관리자 Feature 읽기와 장소 조사 쓰기 자격은 다른 자격과 분리한다."""
+        """관리자 Feature 읽기와 장소 조사·보강 쓰기 자격을 각각 분리한다."""
         secret = self.pinvi_kor_travel_map_admin_features_read_token
         research = self.pinvi_kor_travel_map_ai_research_token
-        if secret is None and research is None:
+        enrichment = self.pinvi_kor_travel_map_enrichment_token
+        if secret is None and research is None and enrichment is None:
             return self
         credentials = (
             self.pinvi_kor_travel_map_service_token,
@@ -1455,7 +1458,7 @@ class Settings(BaseSettings):
                     "admin features read token must not reuse another trust-boundary credential"
                 )
             other.add(token)
-        if research is not None:
+        if research is not None or enrichment is not None:
             other.update(
                 service.get_secret_value().strip()
                 for service in (
@@ -1465,9 +1468,15 @@ class Settings(BaseSettings):
                 )
                 if service is not None
             )
-            token = research.get_secret_value()
-            if not re.fullmatch(r"[!-~]{32,512}", token) or token in other:
-                raise ValueError("Map 장소 조사에는 별도 서비스 자격이 필요합니다.")
+            if enrichment and self.place_ai_api_key and enrichment == self.place_ai_api_key:
+                raise ValueError("Map 장소 보강 자격으로 AI 제공자 키를 사용할 수 없습니다.")
+            for credential in (research, enrichment):
+                if credential is None:
+                    continue
+                token = credential.get_secret_value()
+                if not re.fullmatch(r"[!-~]{32,512}", token) or token in other:
+                    raise ValueError("Map 장소 조사와 보강에는 각각 별도 서비스 자격이 필요합니다.")
+                other.add(token)
             if self.pinvi_environment == "production":
                 _validate_production_map_root_url(
                     self.pinvi_kor_travel_map_api_base_url,
@@ -1659,6 +1668,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "pinvi_kor_travel_map_ai_research_token",
+        "pinvi_kor_travel_map_enrichment_token",
         "pinvi_kor_travel_map_admin_features_read_token",
         "pinvi_kor_travel_map_curation_snapshot_token",
         "pinvi_kor_travel_map_curation_cutover_mapping_token",

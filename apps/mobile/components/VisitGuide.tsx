@@ -13,6 +13,7 @@ import {
   type BeachGuideRow,
   type BeachGuideView,
   type VisitGuideOmittable,
+  type VisitGuideRow,
 } from '@pinvi/domain';
 import type { VisitGuide as VisitGuideData } from '@pinvi/schemas';
 
@@ -122,6 +123,23 @@ function BadgeToggle({
   );
 }
 
+export function GuideRows({ rows }: { rows: VisitGuideRow[] }) {
+  return (
+    <>
+      {rows.map((row) => (
+        <View key={row.key} className="gap-0.5" testID={`place-sheet-visit-guide-${row.key}`}>
+          <Text className="text-xs font-semibold text-muted">{row.label}</Text>
+          {withDisplayKeys(row.lines, (line) => line).map(({ item: line, key }) => (
+            <Text key={key} className="text-sm text-body">
+              {line}
+            </Text>
+          ))}
+        </View>
+      ))}
+    </>
+  );
+}
+
 /**
  * 이용 안내(Map visitor_info): 원천 문장 그대로의 이용시간·휴무·요금·주차 등 + 무장애 배지(눌러 펼침) +
  * 출처(+ 기준일). 문장은 텍스트로만 그린다(RN Text는 줄바꿈을 그대로 보인다). 반려동물 동반 여부는 `pet_note`
@@ -143,16 +161,7 @@ export function VisitGuide({
   return (
     <View className="gap-2" testID="place-sheet-visit-guide">
       {beach ? <BeachSection view={beach} /> : null}
-      {rows.map((row) => (
-        <View key={row.key} className="gap-0.5" testID={`place-sheet-visit-guide-${row.key}`}>
-          <Text className="text-xs font-semibold text-muted">{row.label}</Text>
-          {withDisplayKeys(row.lines, (line) => line).map(({ item: line, key }) => (
-            <Text key={key} className="text-sm text-body">
-              {line}
-            </Text>
-          ))}
-        </View>
-      ))}
+      <GuideRows rows={rows} />
       {accessibility.length > 0 ? (
         <View className="flex-row flex-wrap gap-2">
           <BadgeToggle

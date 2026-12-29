@@ -12,8 +12,15 @@ import {
 } from 'react-native';
 import { ScreenArea } from './ScreenArea';
 import { colors } from '@pinvi/design-tokens';
-import { BookOpen, Flag } from 'lucide-react-native';
-import { aiReferences, compactAiHours, safeExternalUrl } from '@pinvi/domain';
+import { BookOpen, Flag, Sparkles } from 'lucide-react-native';
+import { GuideRows } from './VisitGuide';
+import {
+  aiReferences,
+  compactAiHours,
+  safeExternalUrl,
+  visitCoverage,
+  type VisitGuideRow,
+} from '@pinvi/domain';
 import { useMinuteNow } from '@pinvi/hooks';
 import { readManagedPhoto } from '../lib/api';
 import {
@@ -32,8 +39,10 @@ interface Props {
   tripId: string;
   poiId: string;
   date?: string | null;
-  hasHours?: boolean;
-  hasWebsite?: boolean;
+  coverage?: ReturnType<typeof visitCoverage>;
+  sourceMenus?: string[];
+  exceptions?: string[];
+  userUrl?: string | null;
 }
 
 interface Publication {
@@ -126,7 +135,6 @@ const labels: Record<string, string> = {
   homepage: '홈페이지',
   visit: '방문 정보',
   tips: '알아두면 좋은 점',
-  classification: '장소 분류',
   family: '아이 동반',
   reviews: '후기',
   notices: '공지',
@@ -215,33 +223,32 @@ function researchLinks(data: PlaceData, references: ReturnType<typeof aiReferenc
     ]),
   );
   const sources = new Map(data.sources.map((source) => [source.id, source]));
-  const add = (field: ReportField, ids: string[]) => {
-    for (const id of ids) {
+  for (const tip of data.tips) {
+    for (const id of tip.source_ids) {
       const source = sources.get(id);
       const url = safeExternalUrl(source?.url);
       if (!source || !url) continue;
       const entry = byUrl.get(url) ?? { title: source.title, url, fields: new Set<ReportField>() };
-      entry.fields.add(field);
+      entry.fields.add('tips');
       byUrl.set(url, entry);
     }
-  };
-  if (data.classification) add('classification', data.classification.source_ids);
-  for (const tip of data.tips) add('tips', tip.source_ids);
+  }
   return Array.from(byUrl.values());
 }
 
 function ResearchHeading({
   data,
   references,
+  visitLabels,
   action,
 }: {
   data: PlaceData;
   references: ReturnType<typeof aiReferences>;
+  visitLabels: string[];
   action: (field: ReportField) => ReactNode;
 }) {
   const [panel, setPanel] = useState<'sources' | 'report' | null>(null);
   const fields: ReportField[] = [...references.fields];
-  if (data.classification) fields.push('classification');
   if (data.tips.length) fields.push('tips');
   const links = researchLinks(data, references);
   const controls = [
@@ -251,14 +258,9 @@ function ResearchHeading({
   return (
     <View>
       <View className="flex-row items-center">
-        <View className="min-w-0 flex-1">
-          <Heading>AI 추가 정보</Heading>
-          <View className="flex-row flex-wrap gap-x-2">
-            <Confidence score={data.confidence} />
-            <Muted>
-              {koreaDay(Date.parse(data.checked_at)).slice(2).replaceAll('-', '.')} 확인
-            </Muted>
-          </View>
+        <View className="min-w-0 flex-1 flex-row flex-wrap gap-x-2">
+          <Confidence score={data.confidence} />
+          <Muted>{koreaDay(Date.parse(data.checked_at))} 확인</Muted>
         </View>
         {controls.map(
           ({ id, label, Icon, count }) =>
@@ -276,15 +278,14 @@ function ResearchHeading({
             ),
         )}
       </View>
-      {data.classification && (
-        <View>
-          <Heading>
-            AI 분류 {data.classification.applied ? '적용' : '제안'} · {data.classification.label} (
-            {data.classification.code}) · 신뢰도 {data.classification.confidence}/5
-          </Heading>
-          <Muted>{data.classification.reason}</Muted>
-        </View>
-      )}
+      <Body>
+        {fields.length
+          ? '보강 항목 · ' +
+            fields
+              .flatMap((field) => (field === 'visit' ? visitLabels : [labels[field]]))
+              .join(', ')
+          : '표시 중인 보강 항목이 없습니다.'}
+      </Body>
       {data.confidence === 1 && <Muted>근거가 부족해요. 방문 전 공식 안내를 확인해 주세요.</Muted>}
       {panel === 'sources' &&
         links.map((source) => (
@@ -298,39 +299,173 @@ function ResearchHeading({
   );
 }
 
-export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit }: Props) {
+function InfoButton({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="AI 보강 정보"
+        accessibilityState={{ expanded: open }}
+        className="h-[48px] w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
+        onPress={() => setOpen(true)}
+      >
+        <Sparkles color={colors.muted} size={20} />
+      </Pressable>
+      {open && (
+        <Modal onRequestClose={close} animationType="slide">
+          <ScreenArea style={{ padding: 16 }}>
+            <View className="flex-row items-center justify-between">
+              <Heading>AI 보강 정보</Heading>
+              <Button label="닫기" onPress={close} variant="secondary" />
+            </View>
+            <ScrollView>{children}</ScrollView>
+          </ScreenArea>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function visitRows(
+  v: PlaceData['visit'],
+  coverage: ReturnType<typeof visitCoverage>,
+  exceptions: string[],
+) {
+  const schedule: VisitGuideRow[] = [];
+  const guide: VisitGuideRow[] = [];
+  function add(rows: VisitGuideRow[], key: string, label: string, value?: string | null) {
+    if (value?.trim()) rows.push({ key, label, lines: [value.trim()] });
+  }
+  if (!coverage.hours) add(schedule, 'hours', '영업시간', compactAiHours(v.hours));
+  if (!coverage.closed_days) add(schedule, 'closed_days', '휴무일', v.closed_days);
+  const shownExceptions = new Set(exceptions);
+  const extra = [...new Set(v.hours_exceptions)].filter(
+    (line) => line.trim() && !shownExceptions.has(line),
+  );
+  if (extra.length) schedule.push({ key: 'exceptions', label: '예외일', lines: extra });
+  add(schedule, 'break_time', '휴게시간', v.break_time);
+  add(schedule, 'last_order', '마지막 주문', v.last_order);
+  add(schedule, 'last_entry', '입장 마감', v.last_entry);
+  if (!coverage.admission) add(guide, 'fees', '요금', v.admission);
+  if (!coverage.parking && !coverage.parkingFees.includes(v.parking?.trim() ?? ''))
+    add(guide, 'parking', '주차', v.parking);
+  return { schedule, guide };
+}
+
+function categoryContent(raw: PlaceData, sourceMenus: string[], closed: boolean, today: string) {
+  const museum = ['museum', 'gallery'].includes(raw.category);
+  const food = raw.category === 'restaurant' || raw.category === 'cafe';
+  const names = new Set(sourceMenus.map((name) => name.trim()));
+  const menus = food
+    ? raw.menus.filter((menu) => {
+        const name = menu.name.trim();
+        if (!name || names.has(name)) return false;
+        names.add(name);
+        return true;
+      })
+    : [];
+  const exhibitions =
+    museum && !closed ? raw.exhibitions.filter((e) => !e.end_date || e.end_date >= today) : [];
+  const photoIds = new Set((museum ? exhibitions : menus).flatMap((item) => item.photo_ids));
+  const photos = raw.photos.filter(
+    (p) =>
+      (photoIds.has(p.id) || (food && ['menu', 'menu_board', 'menu_photo'].includes(p.kind))) &&
+      (p.url.startsWith('/api/v1/') || safeExternalUrl(p.url)),
+  );
+  return { menus, photos, exhibitions };
+}
+
+export function useAiPlaceInfo({
+  tripId,
+  poiId,
+  date,
+  canEdit,
+  coverage = visitCoverage(null),
+  sourceMenus = [],
+  exceptions = [],
+  userUrl,
+}: Props) {
   const path =
     '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
-  const { result, posting, failed, readError, refresh } = usePublication(path);
+  const publication = usePublication(path);
   const today = koreaDay(Number(useMinuteNow()));
+  const day = date || today;
+  const raw = publication.result?.data;
+  const controls = <RefreshStatus {...publication} canEdit={canEdit} />;
+  if (!raw)
+    return {
+      action: (
+        <InfoButton>
+          {!publication.result && !publication.readError && <Muted>불러오는 중</Muted>}
+          {controls}
+        </InfoButton>
+      ),
+      schedule: [],
+      website: null,
+      guide: null,
+    };
 
+  const { schedule, guide } = visitRows(raw.visit, coverage, exceptions);
+  const visitLabels = [...schedule, ...guide].map((row) => row.label);
+  const notices = raw.notices.filter((n) => overlaps(n, day));
+  const closed = notices.some((n) => n.closure_scope === 'full');
+  const website =
+    coverage.homepage || raw.homepage?.url === userUrl ? null : safeExternalUrl(raw.homepage?.url);
+  const data = {
+    ...raw,
+    notices,
+    ...categoryContent(raw, sourceMenus, closed, today),
+    reservations: coverage.reservations || closed ? [] : raw.reservations,
+  };
+  const references = aiReferences(data, {
+    notices,
+    homepage: !!website,
+    visit: !!visitLabels.length,
+    museum: data.exhibitions.length > 0,
+    closed,
+  });
+  const hasGuide =
+    guide.length ||
+    data.tips.length ||
+    references.fields.some((field) => field !== 'visit' && field !== 'homepage');
+  return {
+    action: (
+      <InfoButton>
+        <ResearchHeading
+          data={data}
+          references={references}
+          visitLabels={visitLabels}
+          action={(field) => (
+            <FieldStatus
+              key={field + data.checked_at}
+              path={path}
+              data={data}
+              field={field}
+              today={today}
+            />
+          )}
+        />
+        {controls}
+      </InfoButton>
+    ),
+    schedule,
+    website,
+    guide: hasGuide ? (
+      <>
+        <GuideRows rows={guide} />
+        <PlaceContent data={data} day={day} />
+      </>
+    ) : null,
+  };
+}
+
+function PlaceContent({ data, day }: SectionProps & { day: string }) {
   const [selected, setSelected] = useState<string>();
   const [photo, setPhoto] = useState<string>();
   const trigger = useRef<{ focus(): void } | null>(null);
-  const data = result?.data;
-  const controls = (
-    <RefreshStatus
-      result={result}
-      canEdit={canEdit}
-      posting={posting}
-      failed={failed}
-      readError={readError}
-      refresh={refresh}
-    />
-  );
-  if (!data) return controls;
-  const day = date || today;
-  const { museum, notices, closed, pictures, visit } = describePlace(data, day, hasHours);
-  const status = (field: ReportField) => (
-    <FieldStatus
-      key={field + data.checked_at}
-      path={path}
-      data={data}
-      field={field}
-      today={today}
-    />
-  );
-  const events = closed ? [] : data.exhibitions.filter((e) => !e.end_date || e.end_date >= today);
+  const { exhibitions: events, photos: pictures } = data;
   const detail = events.find((e) => e.id === selected);
   const preview = pictures.find((p) => p.id === photo);
   const close = () => {
@@ -362,112 +497,55 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
   };
 
   return (
-    <View className="mt-4 gap-3 border-t border-hairline pt-4">
-      <ResearchHeading
-        key={path}
-        data={data}
-        action={status}
-        references={aiReferences(data, {
-          notices,
-          homepage: !hasWebsite,
-          visit: Boolean(visit),
-          museum,
-          closed,
-        })}
-      />
-      <VisitInfo
-        data={data}
-        notices={notices}
-        closed={closed}
-        visit={visit}
-        hasWebsite={hasWebsite}
-      />
-      {museum ? (
-        closed ? null : (
-          <ExhibitionList
-            day={day}
-            events={events}
-            images={images}
-            onSelect={(id, target) => {
-              trigger.current = target;
-              setSelected(id);
-            }}
-          />
-        )
-      ) : (
-        data.category !== 'general' && <FoodInfo data={data} pictures={pictures} images={images} />
+    <>
+      <VisitInfo data={data} />
+      {events.length > 0 && (
+        <ExhibitionList
+          day={day}
+          events={events}
+          images={images}
+          onSelect={(id, target) => {
+            trigger.current = target;
+            setSelected(id);
+          }}
+        />
+      )}
+      {(data.category === 'restaurant' || data.category === 'cafe') && (
+        <FoodInfo data={data} pictures={pictures} images={images} />
       )}
       <PlaceNotes data={data} />
-      {controls}
       <PlacePreview preview={preview} detail={detail} close={close} images={images} />
-    </View>
+    </>
   );
 }
 
-function visitSummary(v: PlaceData['visit'], hasHours?: boolean) {
-  return join(
-    !hasHours ? compactAiHours(v.hours) : null,
-    v.hours_exceptions?.join(' · '),
-    v.closed_days && '휴무 ' + v.closed_days,
-    v.break_time && '휴게 ' + v.break_time,
-    v.last_order && '마지막 주문 ' + v.last_order,
-    v.last_entry && '입장 마감 ' + v.last_entry,
-    v.admission && '입장료 ' + v.admission,
-    v.parking && '주차 ' + v.parking,
-  );
-}
 interface SectionProps {
   data: PlaceData;
 }
-function VisitInfo({
-  data,
-  notices,
-  closed,
-  visit,
-  hasWebsite,
-}: SectionProps & {
-  notices: PlaceData['notices'];
-  closed: boolean;
-  visit: string;
-  hasWebsite?: boolean;
-}) {
+function VisitInfo({ data }: SectionProps) {
   return (
     <>
-      {' '}
-      {notices.map((n) => (
-        <View key={n.text} className="rounded-lg border border-hairline p-3">
+      {data.notices.map((n) => (
+        <View key={n.text} className="gap-0.5">
           <Text className="font-bold text-ink">{n.text}</Text>
           <Muted>{join(n.start_date, n.end_date ? '~ ' + n.end_date : '공식 안내 확인')}</Muted>
         </View>
       ))}
-      {data.homepage && !hasWebsite && (
-        <View>
-          {external(
-            data.homepage.scope === 'brand' ? '브랜드 홈페이지' : '공식 홈페이지',
-            data.homepage.url,
-          )}
+      {!!data.reservations.length && <Text className="text-xs font-semibold text-muted">예약</Text>}
+      {data.reservations.map((r) => (
+        <View key={r.target}>
+          <Body>
+            {join(
+              r.target,
+              statusLabel[r.status],
+              r.deadline && '마감 ' + r.deadline,
+              r.method,
+              r.notes,
+            )}
+          </Body>
+          {r.status !== 'unavailable' && external('예약처', r.url)}
         </View>
-      )}
-      {!closed &&
-        data.reservations.map((r) => (
-          <View key={r.target}>
-            <Body>
-              {join(
-                r.target,
-                statusLabel[r.status],
-                r.deadline && '마감 ' + r.deadline,
-                r.method,
-                r.notes,
-              )}
-            </Body>
-            {r.status !== 'unavailable' && external('예약처', r.url)}
-          </View>
-        ))}
-      {visit ? (
-        <View>
-          <Body>{visit}</Body>
-        </View>
-      ) : null}
+      ))}
     </>
   );
 }
@@ -489,7 +567,7 @@ function FoodInfo({
           .filter((p) => ['menu', 'menu_board', 'menu_photo'].includes(p.kind) && !linked.has(p.id))
           .map((p) => p.id),
       )}
-      {!!menus.length && <Heading>확인한 메뉴</Heading>}
+      {!!menus.length && <Text className="text-xs font-semibold text-muted">메뉴</Text>}
       {menus.map((m, index) => (
         <View key={m.id}>
           <Body>
@@ -512,9 +590,9 @@ function PlaceNotes({ data }: SectionProps) {
       {(['tips', 'family', 'reviews'] as const).map((key) =>
         data[key].length ? (
           <View key={key}>
-            <Heading>
+            <Text className="text-xs font-semibold text-muted">
               {key === 'tips' ? '알아두면 좋은 점' : key === 'family' ? '아이와 함께' : '후기 요약'}
-            </Heading>
+            </Text>
             {data[key].slice(0, key === 'reviews' ? 3 : undefined).map((item) => (
               <View key={item.text}>
                 <Body>{join(names.get(item.menu_id ?? ''), item.text)}</Body>
@@ -591,9 +669,9 @@ function ExhibitionList({
   const ordered = [...current, ...events.filter((e) => !matches(e))];
   return (
     <View className="gap-3">
-      <Heading>
+      <Text className="text-sm font-semibold text-ink">
         {current.length ? '전시·행사 ' + current.length + '건' : '해당 날짜에 확인된 전시 없음'}
-      </Heading>
+      </Text>
       {!expanded &&
         images(
           current.flatMap((e) => e.photo_ids),
@@ -650,7 +728,7 @@ function refreshMessage({ result, readError, failed }: RefreshStatusProps, busy:
 function refreshAction({ result, canEdit, failed, readError }: RefreshStatusProps, busy: boolean) {
   if (!result || !canEdit || busy || readError) return null;
   // 최초·재시도는 can_start, 기존 공개본 갱신은 서버가 허용한 항목으로 판단한다.
-  const fields = result.data ? result.refreshable : [];
+  const fields = result.data ? result.refreshable.filter((key) => key !== 'classification') : [];
   if (!result.can_start && !fields.length) return null;
   const retry = failed || result.status === 'failed';
   const label = retry ? '다시 시도' : result.data ? '장소 정보 업데이트' : '장소 AI 보강';
@@ -758,15 +836,4 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
       clearTimeout(timer);
     },
   };
-}
-
-function describePlace(data: PlaceData, day: string, hasHours?: boolean) {
-  const museum = ['museum', 'gallery'].includes(data.category);
-  const notices = data.notices.filter((n) => overlaps(n, day));
-  const closed = notices.some((n) => n.closure_scope === 'full');
-  const pictures = data.photos.filter(
-    (p) => p.url.startsWith('/api/v1/') || safeExternalUrl(p.url),
-  );
-  const visit = visitSummary(data.visit, hasHours);
-  return { museum, notices, closed, pictures, visit };
 }

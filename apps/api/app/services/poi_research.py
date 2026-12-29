@@ -191,24 +191,24 @@ async def _worker(client: MapResearchClient) -> None:
 
 @asynccontextmanager
 async def poi_research_lifespan(app: FastAPI) -> AsyncIterator[None]:
-    if settings.place_ai_enabled:
-        from app.services.place_ai import place_ai_lifespan
+    from app.services.place_ai import place_ai_lifespan
 
-        async with place_ai_lifespan(app):
+    # 유료 조사를 꺼도 기존 공개본의 수정과 숨김은 Map에 반영한다.
+    async with place_ai_lifespan(app):
+        token = (
+            None if settings.place_ai_enabled else settings.pinvi_kor_travel_map_ai_research_token
+        )
+        if token is None:
             yield
-        return
-    token = settings.pinvi_kor_travel_map_ai_research_token
-    if token is None:
-        yield
-        return
-    async with httpx.AsyncClient(
-        base_url=settings.pinvi_kor_travel_map_api_base_url, trust_env=False, timeout=8
-    ) as http:
-        client = MapResearchClient(http, token=token.get_secret_value())
-        task = asyncio.create_task(_worker(client), name="poi-research")
-        try:
-            yield
-        finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            return
+        async with httpx.AsyncClient(
+            base_url=settings.pinvi_kor_travel_map_api_base_url, trust_env=False, timeout=8
+        ) as http:
+            client = MapResearchClient(http, token=token.get_secret_value())
+            task = asyncio.create_task(_worker(client), name="poi-research")
+            try:
+                yield
+            finally:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task

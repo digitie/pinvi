@@ -617,3 +617,60 @@ async def test_admin_poi_copy_move_delete_operations_manage_children_and_audit(
     assert move_audit.action == "poi.move"
     assert delete_audit is not None
     assert delete_audit.action == "poi.delete"
+
+
+async def test_research_filters_and_exact_review(client, session_factory, auth_cookies) -> None:
+    from app.models.place_ai import PlaceAI
+
+    admin = await _create_user(session_factory, email="admin@example.com", roles=["user", "admin"])
+    owner = await _create_user(session_factory, email="owner@example.com")
+    _, current, other = await _create_poi_fixture(
+        session_factory, owner_id=owner, added_by_id=owner
+    )
+    key = "01912345-6789-7abc-8def-0123456789ab"
+    async with session_factory.begin() as db:
+        poi = await db.get(TripDayPoi, current)
+        poi.feature_id = key
+        poi.external_ref = None
+        poi.feature_snapshot = {"name": "해운대", "category": {}}
+        private = await db.get(TripDayPoi, other)
+        private.is_private = True
+        private.feature_id = None
+        private.source = "manual"
+        private.feature_snapshot = {"name": "노출 금지", "category": []}
+        db.add(
+            PlaceAI(
+                feature_id=key,
+                name="해운대",
+                address="부산",
+                updated_at=datetime.now(UTC),
+                policy={"original_code": "01020000"},
+                data={"confidence": 2, "sources": []},
+            )
+        )
+    cookies = auth_cookies(str(admin))
+    response = await client.get(
+        "/admin/pois?confidence=2&ai_status=ready&place_kind=map&limit=1", cookies=cookies
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()["data"]
+    assert result["total"] == 1 and result["can_manage_questions"]
+    assert result["items"][0]["research"]["confidence"] == 2
+    assert (
+        result["items"][0]["research"]["category"]
+        and "01020000" not in result["items"][0]["research"]["category"]
+    )
+    impossible = await client.get("/admin/pois?ai_status=empty&confidence=2", cookies=cookies)
+    assert impossible.json()["data"]["total"] == 0
+    assert (await client.get("/admin/pois?confidence=4", cookies=cookies)).json()["data"][
+        "total"
+    ] == 0
+    excluded = (
+        await client.get("/admin/pois?place_kind=private&ai_status=excluded", cookies=cookies)
+    ).json()["data"]
+    assert excluded["total"] == 1
+    assert excluded["items"][0]["feature_label"] == "개인 장소"
+    assert excluded["items"][0]["research"]["has_record"] is False
+    for attachment_id, count in [(current, 1), (other, 0)]:
+        result = await client.get(f"/admin/ai-places?poi_id={attachment_id}", cookies=cookies)
+        assert result.json()["data"]["total"] == count

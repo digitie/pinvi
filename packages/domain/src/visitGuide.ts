@@ -9,6 +9,7 @@ import type {
   AccessibilityItem,
   BeachGuide,
   FeeAudience,
+  PoiPlaceDetails,
   VisitFee,
   VisitGuide,
 } from '@pinvi/schemas';
@@ -103,7 +104,7 @@ export function visitGuideRows(
   const omit = new Set(options.omit ?? []);
   const rows: VisitGuideRow[] = [];
   const push = (key: string, label: string, ...values: (string | null | undefined)[]) => {
-    const lines = values.filter((value): value is string => Boolean(value));
+    const lines = values.filter((value): value is string => Boolean(value?.trim()));
     if (lines.length > 0) rows.push({ key, label, lines });
   };
   if (!omit.has('usage_hours')) push('usage_hours', '이용시간', guide.usage_hours);
@@ -325,4 +326,21 @@ export function omitShownHours(
   }
   if (details.closed_days && details.sources.closed_days === provider) omit.push('rest_days');
   return omit;
+}
+
+/** 원천에 이미 표시하는 항목은 보강본에서 다시 노출하지 않는다. */
+export function visitCoverage(
+  details: PoiPlaceDetails | null | undefined,
+  guides: readonly VisitGuide[] = [],
+) {
+  const rows = new Set(guides.flatMap((guide) => visitGuideRows(guide).map((row) => row.key)));
+  return {
+    hours: Boolean(details?.opening_hours.some((line) => line.trim())) || rows.has('usage_hours'),
+    closed_days: Boolean(details?.closed_days?.trim()) || rows.has('rest_days'),
+    parking: rows.has('parking'),
+    parkingFees: guides.map((g) => g.parking_fee?.trim() ?? '').filter(Boolean),
+    admission: rows.has('fees'),
+    reservations: rows.has('reservation'),
+    homepage: Boolean(details?.website?.trim()),
+  };
 }

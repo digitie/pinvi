@@ -1623,7 +1623,22 @@ class AdminPoiDeleteRequest(BaseModel):
     access_reason: str = Field(min_length=1, max_length=500)
 
 
+class AdminPoiResearch(BaseModel):
+    kind: Literal["map", "manual", "private", "external"]
+    status: str
+    confidence: int | None
+    category: str | None
+    proposed: str | None
+    reason: str | None
+    checked_at: str | None
+    sources: list[dict[str, str]]
+    source_count: int
+    address: str | None
+    has_record: bool
+
+
 class AdminPoiSummary(BaseModel):
+    research: AdminPoiResearch | None = None
     attachment_id: uuid.UUID
     trip_id: uuid.UUID
     trip_title: str
@@ -1674,6 +1689,7 @@ class AdminPoiCreateRequest(BaseModel):
 
 
 class AdminPoiPagedResponse(BaseModel):
+    can_manage_questions: bool = False
     items: list[AdminPoiSummary]
     total: int
     page: int

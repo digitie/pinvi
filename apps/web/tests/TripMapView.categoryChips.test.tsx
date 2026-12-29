@@ -142,7 +142,7 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
       onClick={onClick}
     />
   ),
-  Popup: () => <div data-testid="mock-popup" />,
+  Popup: ({ children }: { children: ReactNode }) => <div data-testid="mock-popup">{children}</div>,
   MapFallback: () => null,
   MapLoadingSkeleton: () => null,
   UserLocationMarker: () => null,
@@ -624,11 +624,15 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     const onSelectPoi = vi.fn();
     await renderSettled({
       selectedPoiId: POI.poiId,
-      poiPreview: { poi_id: POI.poiId, feature_id: 'saved' },
+      poiPreview: {
+        poi_id: POI.poiId,
+        feature_id: 'saved',
+        feature: { category: '01040103', category_label: '전시관' },
+      },
       showSelectedPoiPopup: false,
       onSelectPoi,
     });
-    expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+    expect(screen.getByTestId('feature-popup-category')).toHaveTextContent('전시관');
     fireEvent.click(screen.getByTestId('transport-probe'));
     expect(onSelectPoi).toHaveBeenCalledWith(null);
   });

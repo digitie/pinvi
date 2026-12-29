@@ -85,14 +85,15 @@ async def test_pin_search_scope(
     assert "unused" not in str(args) and "never.example" not in str(args)
     data = (await client.get(url, cookies=cookies)).json()["data"]["data"]
     assert data["tips"][0]["text"] == "입구는 동문"
-    assert data["classification"]["applied"]
-    ai._validate({k: v for k, v in data.items() if k != "checked_fields"})
-    assert data["classification"]["label"] != "untrusted"
+    assert "classification" not in data
     async with session_factory.begin() as db:
         poi = await db.get(ai.Poi, UUID(pin["attachment_id"]))
         assert await ai.trip_classifications(db, [poi]) == {poi.attachment_id: "01040103"}
         assert poi.feature_snapshot["category"] == "01040000"
         p = await db.get(ai.P, ai.pin_key(poi))
+        assert p.data["classification"]["applied"]
+        assert p.data["classification"]["label"] != "untrusted"
+        ai._validate(p.data)
         assert "주차 입구" not in str(p.policy)
         if private is not False:
             with pytest.raises(ai.HTTPException) as exc:

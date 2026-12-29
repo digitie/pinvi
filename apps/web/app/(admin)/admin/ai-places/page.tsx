@@ -2,7 +2,8 @@
 
 import { QuestionManager } from './QuestionManager';
 import { BookOpen } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -557,7 +558,7 @@ function Review({
   const [requested, setAction] = useState<Action | null>(null);
   const { previous, permitted } = reviewActions(row, options);
   const describe = (code: string | null | undefined) =>
-    code ? [options[code], code].filter(Boolean).join(' · ') : '미지정';
+    code ? (options[code] ?? '기타') : '미지정';
   const action = requested && permitted.includes(requested) ? requested : null;
 
   return (
@@ -692,8 +693,20 @@ function PlaceList({
 }
 
 export default function AiPlacesPage() {
+  return (
+    <Suspense>
+      <FromPoi />
+    </Suspense>
+  );
+}
+function FromPoi() {
+  const search = useSearchParams();
+  const poi = search?.get('poi') ?? '';
+  return <AiPlaces key={poi} poi={poi} />;
+}
+function AiPlaces({ poi }: { poi: string }) {
   const client = useQueryClient();
-  const [filter, setFilter] = useState({ q: '', status: '', offset: 0 });
+  const [filter, setFilter] = useState({ q: '', status: '', offset: 0, poi_id: poi });
   const [id, setId] = useState('');
   const [managing, setManaging] = useState(false);
   const [completed, setCompleted] = useState(0);
@@ -707,6 +720,7 @@ export default function AiPlacesPage() {
         offset: String(filter.offset),
         limit: String(limit),
       });
+      if (!filter.poi_id) params.delete('poi_id');
       return apiClient.request(endpoint + '?' + params, { signal, schema: listSchema });
     },
   });
@@ -731,6 +745,7 @@ export default function AiPlacesPage() {
           },
       );
       await client.invalidateQueries({ queryKey: [endpoint] });
+      await client.invalidateQueries({ queryKey: ['admin', 'pois'] });
     },
   });
   const { items, total } = list.data ?? { items: [], total: 0 };
@@ -759,10 +774,22 @@ export default function AiPlacesPage() {
       description="조사 결과는 신뢰도와 관계없이 바로 공개됩니다. 공개 후 출처를 확인하고 필요한 내용을 수정하거나 숨길 수 있습니다."
     >
       <fieldset disabled={mutation.isPending} className="min-w-0 space-y-4 text-sm">
+        {filter.poi_id && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setId('');
+              setFilter({ ...filter, poi_id: '' });
+            }}
+          >
+            선택한 POI만 표시 중 · 전체 보기
+          </Button>
+        )}
         <form
           className="flex flex-wrap items-center gap-2"
           action={(form) => {
             const next = {
+              poi_id: '',
               q: String(form.get('q')).trim(),
               status: String(form.get('status')),
               offset: 0,

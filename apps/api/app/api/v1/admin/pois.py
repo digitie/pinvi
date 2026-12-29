@@ -24,15 +24,18 @@ from app.schemas.admin import (
     AdminPoiLinkStatusRequest,
     AdminPoiMoveRequest,
     AdminPoiPagedResponse,
+    AdminPoiResearch,
     AdminPoiSummary,
 )
 from app.schemas.envelope import Envelope
+from app.services import admin_poi_ai
 from app.services.admin_audit import append_admin_audit
 from app.services.admin_pois import (
     AdminPoiNotFoundError,
     AdminPoiRow,
     AdminPoiTripNotFoundError,
     create_admin_poi,
+    extract_feature_address_label,
     extract_feature_label,
     get_admin_poi,
     list_admin_pois,
@@ -174,6 +177,9 @@ async def list_pois_endpoint(
     limit: int = 50,
     trip_id: uuid.UUID | None = None,
     has_broken_link: bool | None = None,
+    place_kind: admin_poi_ai.Kind | None = None,
+    ai_status: admin_poi_ai.Status | None = None,
+    confidence: Annotated[int | None, Query(ge=1, le=5)] = None,
     q: str | None = None,
     sort: Annotated[AdminPoiSort | None, Query()] = None,
     order: Annotated[SortOrder, Query()] = "asc",
@@ -186,13 +192,27 @@ async def list_pois_endpoint(
         limit=limit,
         trip_id=trip_id,
         has_broken_link=has_broken_link,
+        place_kind=place_kind,
+        ai_status=ai_status,
+        confidence=confidence,
         q=q,
         sort=sort,
         order=order,
     )
+    research = await admin_poi_ai.summaries(db, [row.poi for row in rows])
+    items = [_to_summary(row) for row in rows]
+    for row, item in zip(rows, items, strict=True):
+        item.research = AdminPoiResearch.model_validate(research[str(item.attachment_id)])
+        if item.research.kind == "private":
+            item.feature_label = "개인 장소"
+        else:
+            item.research.address = item.research.address or extract_feature_address_label(
+                row.poi.feature_snapshot
+            )
     return Envelope.of(
         AdminPoiPagedResponse(
-            items=[_to_summary(row) for row in rows],
+            items=items,
+            can_manage_questions="admin" in _admin.roles,
             total=total,
             page=page,
             limit=limit,

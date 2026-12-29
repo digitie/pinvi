@@ -674,3 +674,67 @@ for (const viewport of [
     });
   });
 }
+
+test('장소 구분·보강·신뢰도 필터와 선택한 POI의 검토 경로를 유지한다', async ({ page }) => {
+  const requests: URL[] = [];
+  await page.route(
+    (url) => adminPath(url) === '/admin/pois',
+    async (route) => {
+      requests.push(new URL(route.request().url()));
+      await route.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                ...poiSummary,
+                research: {
+                  kind: 'map',
+                  status: 'ready',
+                  confidence: 2,
+                  category: '해안·섬',
+                  proposed: '관광',
+                  reason: '주소가 일치하지 않습니다.',
+                  checked_at: '2026-12-29',
+                  sources: [{ title: '관광 안내', url: 'https://example.org/place' }],
+                  source_count: 1,
+                  has_record: true,
+                },
+              },
+            ],
+            total: 1,
+            page: 1,
+            limit: 50,
+            can_manage_questions: true,
+          },
+        },
+      });
+    },
+  );
+  await page.goto('/admin/pois');
+  await page.locator('#placeKind').selectOption('map');
+  await page.locator('#aiStatus').selectOption('ready');
+  await page.locator('#confidence').selectOption('2');
+  await expect
+    .poll(() =>
+      requests.some(
+        ({ searchParams: s }) =>
+          s.get('confidence') === '2' &&
+          s.get('place_kind') === 'map' &&
+          s.get('ai_status') === 'ready',
+      ),
+    )
+    .toBe(true);
+  await page.getByText('해운대 해수욕장', { exact: true }).first().click();
+  const panel = page.getByRole('complementary', { name: 'POI 요약' });
+  await expect(panel).toContainText('주소가 일치하지 않습니다.');
+  await expect(panel.getByText('보강 결과 보기')).toHaveAttribute(
+    'href',
+    '/admin/ai-places?poi=' + poiId,
+  );
+  await expect(panel.getByText('관광 안내')).toHaveAttribute('href', 'https://example.org/place');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(panel).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByLabel('요약 닫기').click();
+  await expect(panel).toHaveCount(0);
+});
