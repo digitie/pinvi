@@ -72,6 +72,311 @@ function Summary({ items }: { items: Question[] }) {
   );
 }
 
+function CategoryPicker({ data, choose }: { data: Library; choose: (scope: string) => void }) {
+  const { scope } = data;
+  const common = scope === 'common';
+  const [filter, setFilter] = useState('');
+  const filtered = data.catalog.filter((c) => (c.code + ' ' + c.label).includes(filter.trim()));
+  return (
+    <aside className="space-y-2">
+      <Button
+        className="w-full"
+        variant={common ? 'default' : 'outline'}
+        onClick={() => choose('common')}
+      >
+        범용 질문 · 전체 {data.catalog.length}개 분류
+      </Button>
+      <Input
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        aria-label="분류 검색"
+        placeholder="분류명 또는 코드"
+      />
+      <p className="text-xs text-muted">Common 분류 {filtered.length}개 · 미지정은 미분류로 조사</p>
+      <div className="max-h-60 overflow-y-auto rounded-md border lg:max-h-[65vh]">
+        {!filtered.length && <p className="p-3">일치하는 분류가 없습니다.</p>}
+        {filtered.map((c) => (
+          <button
+            key={c.code}
+            type="button"
+            aria-pressed={scope === c.code}
+            title={c.label}
+            onClick={() => choose(c.code)}
+            className="block w-full border-b px-3 py-2 text-left last:border-0 hover:bg-surface-soft aria-pressed:bg-surface-soft aria-pressed:font-bold"
+          >
+            <span className={['', '', 'pl-3', 'pl-6', 'pl-9'][c.depth]}>
+              {c.label.split(' > ').at(-1)}
+            </span>
+            <span className="block text-right text-xs text-muted">
+              {c.code} · {states[c.state]}
+            </span>
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function QuestionScope({ data }: { data: Library }) {
+  const { scope } = data;
+  const common = scope === 'common';
+  const selected = data.catalog.find((c) => c.code === scope);
+  return (
+    <>
+      <div>
+        <h2 className="text-lg font-semibold">
+          {selected ? selected.label + ' · ' + scope : '범용 질문'}
+        </h2>
+        <p className="mt-1 text-muted">
+          {common
+            ? '미분류를 포함한 모든 장소에 적용합니다. 기본 방문 질문과 자유 조사 문구를 따로 수정할 수 있습니다.'
+            : '범용 질문에 아래 질문을 더합니다. 상위 질문을 수정하면 이 분류에서만 덮어씁니다.'}
+        </p>
+        <p>
+          질문당 240자, 상속 포함 24개, 표시 문구 총 1,600자까지입니다. 개인정보는 입력하지 마세요.
+        </p>
+      </div>
+      {data.parent && (
+        <p>
+          상위 설정을 따르면 이 분류의 추가 질문이 사라집니다. 제품 기본값 또는 이전 버전을 복원하면
+          해당 문구가 고정됩니다.
+        </p>
+      )}
+      <div className="grid gap-3 md:grid-cols-2">
+        <details className="rounded-md border p-3" open>
+          <summary className="mb-2 cursor-pointer font-medium">현재 적용 중</summary>
+          <Summary items={data.questions} />
+        </details>
+        <div className="space-y-2">
+          {data.parent && (
+            <details className="rounded-md border p-3" open>
+              <summary className="mb-2 cursor-pointer font-medium">
+                상위 질문 · {data.parent}
+              </summary>
+              <Summary items={data.inherited} />
+            </details>
+          )}
+          <details className="rounded-md border p-3">
+            <summary className="mb-2 cursor-pointer font-medium">제품 기본 질문</summary>
+            <Summary items={data.defaults} />
+          </details>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function QuestionList({
+  data,
+  items,
+  change,
+}: {
+  data: Library;
+  items: Question[];
+  change: (items: Question[]) => void;
+}) {
+  function move(i: number, step: number) {
+    const next = [...items];
+    const [item] = next.splice(i, 1);
+    if (item) next.splice(i + step, 0, item);
+    change(next);
+  }
+  return (
+    <>
+      <h3 className="font-semibold">질문 편집 · {items.filter((q) => !q.hidden).length}개 표시</h3>
+      {items.map((q, i) => {
+        const parent = data.inherited.find((p) => p.id === q.id);
+        const original = data.defaults.find((p) => p.id === q.id);
+        const same = (base?: Question) => base?.text === q.text && base.hidden === q.hidden;
+        const state = same(parent) ? '상속' : same(original) ? '기본값' : '직접 수정';
+        function update(fields: Partial<Question>) {
+          change(items.map((item) => (item.id === q.id ? { ...item, ...fields } : item)));
+        }
+        return (
+          <div key={q.id} className="space-y-2 rounded-md border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label id={'question-label-' + q.id} htmlFor={'question-' + q.id}>
+                {i + 1}. {q.id === 'tips' ? '알아두면 좋은 점 · 자유 조사' : state}
+              </label>
+              <div className="flex items-center gap-3">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={q.hidden}
+                    onChange={(e) => update({ hidden: e.target.checked })}
+                  />{' '}
+                  숨김
+                </label>
+                <button
+                  type="button"
+                  disabled={!i}
+                  className="p-1 underline disabled:opacity-40"
+                  aria-label={i + 1 + '번 질문 위로'}
+                  onClick={() => move(i, -1)}
+                >
+                  위로
+                </button>
+                <button
+                  type="button"
+                  disabled={i === items.length - 1}
+                  className="p-1 underline disabled:opacity-40"
+                  aria-label={i + 1 + '번 질문 아래로'}
+                  onClick={() => move(i, 1)}
+                >
+                  아래로
+                </button>
+              </div>
+            </div>
+            <textarea
+              aria-labelledby={'question-label-' + q.id}
+              id={'question-' + q.id}
+              rows={2}
+              maxLength={240}
+              value={q.text}
+              className="block w-full rounded border bg-transparent p-2"
+              onChange={(e) => update({ text: e.target.value.replace(/[\r\n\t]+/g, ' ') })}
+            />
+            {!data.questions.some((item) => item.id === q.id) && (
+              <button
+                type="button"
+                className="underline"
+                onClick={() => change(items.filter((item) => item.id !== q.id))}
+              >
+                추가 취소
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function QuestionHistory({
+  data,
+  change,
+  restore,
+}: {
+  data: Library;
+  change: (items: Question[]) => void;
+  restore: (revision: number) => void;
+}) {
+  return (
+    <details className="rounded-md border p-3">
+      <summary className="cursor-pointer font-semibold">
+        초안과 게시 이력 · {data.history.length}건
+      </summary>
+      <ol className="divide-y">
+        {data.history.map((h) => (
+          <li key={h.revision} className="space-y-2 py-3">
+            <p>
+              v{h.revision} · {actions[h.action]} · {h.actor} ·{' '}
+              {new Date(h.created_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
+            </p>
+            <p>
+              {h.reason} · 기본값 {h.defaults_version}
+            </p>
+            <Summary items={h.questions} />
+            {h.action === 'draft' ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const ids = new Set(h.questions.map((q) => q.id));
+                  change([...h.questions, ...data.questions.filter((q) => !ids.has(q.id))]);
+                }}
+              >
+                v{h.revision} 초안 불러오기
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => restore(h.revision)}>
+                v{h.revision} 이전 버전 복구
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function QuestionPreview({
+  data,
+  preview,
+  proposed,
+  disabled,
+  confirm,
+}: {
+  data: Library;
+  preview?: z.infer<typeof previewSchema>;
+  proposed?: Change;
+  disabled: boolean;
+  confirm: (change: Change) => void;
+}) {
+  const common = data.scope === 'common';
+  const [place, setPlace] = useState('예시 방문지');
+  const [day, setDay] = useState('');
+  if (!preview || !proposed) return null;
+  return (
+    <div className="space-y-3 rounded-md border p-4">
+      <h3 className="font-semibold">
+        {actions[proposed.action]} {proposed.restore_revision && 'v' + proposed.restore_revision} ·
+        게시 전 비교
+      </h3>
+      <p>
+        {common ? '전체 분류 중' : '선택한 분류 외 하위'} {preview.affected}개 분류의 질문이
+        바뀝니다. 다음 조사부터 적용하며 기존 결과는 유지합니다.
+      </p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <h4 className="font-medium">현재</h4>
+          <Summary items={data.questions} />
+        </div>
+        <div>
+          <h4 className="font-medium">변경 후</h4>
+          <Summary items={preview.questions} />
+        </div>
+      </div>
+      <details>
+        <summary className="cursor-pointer">조사 질문과 화면 예시 · 외부 호출 없음</summary>
+        <div className="my-2 flex flex-wrap gap-2">
+          <Input aria-label="예시 장소" value={place} onChange={(e) => setPlace(e.target.value)} />
+          <Input
+            aria-label="예시 방문일"
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </div>
+        <p>조사 요청에 포함될 질문</p>
+        <pre className="my-2 max-h-60 overflow-auto whitespace-pre-wrap rounded border p-2 text-xs">
+          {preview.prompt}
+        </pre>
+        <p>고정 예시 · 실제 조사 결과와 다를 수 있습니다.</p>
+        <div className="my-2 rounded border p-3">
+          <strong>
+            {place} · {day || '방문일 미지정'}
+          </strong>
+          <p>알아두면 좋은 점</p>주말에는 동문으로 입장하세요.
+        </div>
+        <pre className="whitespace-pre-wrap text-xs">
+          {JSON.stringify(
+            {
+              category: 'general',
+              classification: null,
+              tips: [{ text: '주말에는 동문으로 입장하세요.', source_ids: ['s1'] }],
+            },
+            null,
+            2,
+          )}
+        </pre>
+      </details>
+      <Button disabled={disabled} onClick={() => confirm(proposed)}>
+        {actions[proposed.action]} 확인
+      </Button>
+    </div>
+  );
+}
+
 function Editor({
   data,
   onSaved,
@@ -85,13 +390,8 @@ function Editor({
 }) {
   const [items, setItems] = useState(data.questions);
   const [reason, setReason] = useState('');
-  const [filter, setFilter] = useState('');
   const [discard, setDiscard] = useState<{ target: string | null } | null>(null);
-  const [place, setPlace] = useState('예시 방문지');
-  const [day, setDay] = useState('');
   const scope = data.scope;
-  const common = scope === 'common';
-  const selected = data.catalog.find((c) => c.code === scope);
   const url = endpoint + '/' + scope;
   const preview = useMutation({
     retry: false,
@@ -120,7 +420,6 @@ function Editor({
   const error = preview.error ?? save.error;
   const conflict = error instanceof ApiError && error.status === 409;
   const edited = JSON.stringify(items) !== JSON.stringify(data.questions);
-  const filtered = data.catalog.filter((c) => (c.code + ' ' + c.label).includes(filter.trim()));
   const proposed = preview.variables;
   function choose(target: string | null) {
     if (target === scope) return;
@@ -131,12 +430,6 @@ function Editor({
     preview.reset();
     save.reset();
     setItems(next);
-  }
-  function move(i: number, step: number) {
-    const next = [...items];
-    const [item] = next.splice(i, 1);
-    if (item) next.splice(i + step, 0, item);
-    change(next);
   }
   function check(action: Change['action'], restore_revision?: number) {
     save.reset();
@@ -168,151 +461,10 @@ function Editor({
         </div>
       )}
       <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <aside className="space-y-2">
-          <Button
-            className="w-full"
-            variant={common ? 'default' : 'outline'}
-            onClick={() => choose('common')}
-          >
-            범용 질문 · 전체 {data.catalog.length}개 분류
-          </Button>
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            aria-label="분류 검색"
-            placeholder="분류명 또는 코드"
-          />
-          <p className="text-xs text-muted">
-            Common 분류 {filtered.length}개 · 미지정은 미분류로 조사
-          </p>
-          <div className="max-h-60 overflow-y-auto rounded-md border lg:max-h-[65vh]">
-            {!filtered.length && <p className="p-3">일치하는 분류가 없습니다.</p>}
-            {filtered.map((c) => (
-              <button
-                key={c.code}
-                type="button"
-                aria-pressed={scope === c.code}
-                title={c.label}
-                onClick={() => choose(c.code)}
-                className="block w-full border-b px-3 py-2 text-left last:border-0 hover:bg-muted/10 aria-pressed:bg-primary/10 aria-pressed:font-bold"
-              >
-                <span className={['', '', 'pl-3', 'pl-6', 'pl-9'][c.depth]}>
-                  {c.label.split(' > ').at(-1)}
-                </span>
-                <span className="block text-right text-xs text-muted">
-                  {c.code} · {states[c.state]}
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
+        <CategoryPicker data={data} choose={choose} />
         <section className="min-w-0 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">
-              {selected ? selected.label + ' · ' + scope : '범용 질문'}
-            </h2>
-            <p className="mt-1 text-muted">
-              {common
-                ? '미분류를 포함한 모든 장소에 적용합니다. 기본 방문 질문과 자유 조사 문구를 따로 수정할 수 있습니다.'
-                : '범용 질문에 아래 질문을 더합니다. 상위 질문을 수정하면 이 분류에서만 덮어씁니다.'}
-            </p>
-            <p>
-              질문당 240자, 상속 포함 24개, 표시 문구 총 1,600자까지입니다. 개인정보는 입력하지
-              마세요.
-            </p>
-          </div>
-          {data.parent && (
-            <p>
-              상위 설정을 따르면 이 분류의 추가 질문이 사라집니다. 제품 기본값 또는 이전 버전을
-              복원하면 해당 문구가 고정됩니다.
-            </p>
-          )}
-          <div className="grid gap-3 md:grid-cols-2">
-            <details className="rounded-md border p-3" open>
-              <summary className="mb-2 cursor-pointer font-medium">현재 적용 중</summary>
-              <Summary items={data.questions} />
-            </details>
-            <div className="space-y-2">
-              {data.parent && (
-                <details className="rounded-md border p-3" open>
-                  <summary className="mb-2 cursor-pointer font-medium">
-                    상위 질문 · {data.parent}
-                  </summary>
-                  <Summary items={data.inherited} />
-                </details>
-              )}
-              <details className="rounded-md border p-3">
-                <summary className="mb-2 cursor-pointer font-medium">제품 기본 질문</summary>
-                <Summary items={data.defaults} />
-              </details>
-            </div>
-          </div>
-          <h3 className="font-semibold">
-            질문 편집 · {items.filter((q) => !q.hidden).length}개 표시
-          </h3>
-          {items.map((q, i) => {
-            const parent = data.inherited.find((p) => p.id === q.id);
-            const original = data.defaults.find((p) => p.id === q.id);
-            const same = (base?: Question) => base?.text === q.text && base.hidden === q.hidden;
-            const state = same(parent) ? '상속' : same(original) ? '기본값' : '직접 수정';
-            function update(fields: Partial<Question>) {
-              change(items.map((item) => (item.id === q.id ? { ...item, ...fields } : item)));
-            }
-            return (
-              <div key={q.id} className="space-y-2 rounded-md border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor={'question-' + q.id}>
-                    {i + 1}. {q.id === 'tips' ? '알아두면 좋은 점 · 자유 조사' : state}
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={q.hidden}
-                        onChange={(e) => update({ hidden: e.target.checked })}
-                      />{' '}
-                      숨김
-                    </label>
-                    <button
-                      type="button"
-                      disabled={!i}
-                      className="p-1 underline disabled:opacity-40"
-                      aria-label={i + 1 + '번 질문 위로'}
-                      onClick={() => move(i, -1)}
-                    >
-                      위로
-                    </button>
-                    <button
-                      type="button"
-                      disabled={i === items.length - 1}
-                      className="p-1 underline disabled:opacity-40"
-                      aria-label={i + 1 + '번 질문 아래로'}
-                      onClick={() => move(i, 1)}
-                    >
-                      아래로
-                    </button>
-                  </div>
-                </div>
-                <textarea
-                  id={'question-' + q.id}
-                  rows={2}
-                  maxLength={240}
-                  value={q.text}
-                  className="block w-full rounded border bg-transparent p-2"
-                  onChange={(e) => update({ text: e.target.value.replace(/[\r\n\t]+/g, ' ') })}
-                />
-                {!data.questions.some((item) => item.id === q.id) && (
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => change(items.filter((item) => item.id !== q.id))}
-                  >
-                    추가 취소
-                  </button>
-                )}
-              </div>
-            );
-          })}
+          <QuestionScope data={data} />
+          <QuestionList data={data} items={items} change={change} />
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
@@ -339,40 +491,11 @@ function Editor({
               제품 기본값 복원
             </Button>
           </div>
-          <details className="rounded-md border p-3">
-            <summary className="cursor-pointer font-semibold">
-              초안과 게시 이력 · {data.history.length}건
-            </summary>
-            <ol className="divide-y">
-              {data.history.map((h) => (
-                <li key={h.revision} className="space-y-2 py-3">
-                  <p>
-                    v{h.revision} · {actions[h.action]} · {h.actor} ·{' '}
-                    {new Date(h.created_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
-                  </p>
-                  <p>
-                    {h.reason} · 기본값 {h.defaults_version}
-                  </p>
-                  <Summary items={h.questions} />
-                  {h.action === 'draft' ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        const ids = new Set(h.questions.map((q) => q.id));
-                        change([...h.questions, ...data.questions.filter((q) => !ids.has(q.id))]);
-                      }}
-                    >
-                      v{h.revision} 초안 불러오기
-                    </Button>
-                  ) : (
-                    <Button variant="outline" onClick={() => check('restore', h.revision)}>
-                      v{h.revision} 이전 버전 복구
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </details>
+          <QuestionHistory
+            data={data}
+            change={change}
+            restore={(revision) => check('restore', revision)}
+          />
           <Input
             aria-label="변경 사유"
             maxLength={500}
@@ -418,72 +541,13 @@ function Editor({
               )}
             </div>
           )}
-          {preview.data && proposed && (
-            <div className="space-y-3 rounded-md border p-4">
-              <h3 className="font-semibold">
-                {actions[proposed.action]}{' '}
-                {proposed.restore_revision && 'v' + proposed.restore_revision} · 게시 전 비교
-              </h3>
-              <p>
-                {common ? '전체 분류 중' : '선택한 분류 외 하위'} {preview.data.affected}개 분류의
-                질문이 바뀝니다. 다음 조사부터 적용하며 기존 결과는 유지합니다.
-              </p>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div>
-                  <h4 className="font-medium">현재</h4>
-                  <Summary items={data.questions} />
-                </div>
-                <div>
-                  <h4 className="font-medium">변경 후</h4>
-                  <Summary items={preview.data.questions} />
-                </div>
-              </div>
-              <details>
-                <summary className="cursor-pointer">조사 질문과 화면 예시 · 외부 호출 없음</summary>
-                <div className="my-2 flex flex-wrap gap-2">
-                  <Input
-                    aria-label="예시 장소"
-                    value={place}
-                    onChange={(e) => setPlace(e.target.value)}
-                  />
-                  <Input
-                    aria-label="예시 방문일"
-                    type="date"
-                    value={day}
-                    onChange={(e) => setDay(e.target.value)}
-                  />
-                </div>
-                <p>조사 요청에 포함될 질문</p>
-                <pre className="my-2 max-h-60 overflow-auto whitespace-pre-wrap rounded border p-2 text-xs">
-                  {preview.data.prompt}
-                </pre>
-                <p>고정 예시 · 실제 조사 결과와 다를 수 있습니다.</p>
-                <div className="my-2 rounded border p-3">
-                  <strong>
-                    {place} · {day || '방문일 미지정'}
-                  </strong>
-                  <p>알아두면 좋은 점</p>주말에는 동문으로 입장하세요.
-                </div>
-                <pre className="whitespace-pre-wrap text-xs">
-                  {JSON.stringify(
-                    {
-                      category: 'general',
-                      classification: null,
-                      tips: [{ text: '주말에는 동문으로 입장하세요.', source_ids: ['s1'] }],
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
-              </details>
-              <Button
-                disabled={!reason.trim() || conflict}
-                onClick={() => save.mutate({ ...proposed, reason: reason.trim() })}
-              >
-                {actions[proposed.action]} 확인
-              </Button>
-            </div>
-          )}
+          <QuestionPreview
+            data={data}
+            preview={preview.data}
+            proposed={proposed}
+            disabled={!reason.trim() || conflict}
+            confirm={(change) => save.mutate({ ...change, reason: reason.trim() })}
+          />
         </section>
       </div>
     </fieldset>

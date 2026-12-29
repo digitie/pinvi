@@ -1896,16 +1896,8 @@ type TripDetailView2Model = Extract<
   { renderBranch: 'render2' }
 >;
 function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const {
-    conflict,
-    desktopPanelCollapsed,
-    detailGridClassName,
-    manualPoiCoord,
-    mobileWebLayout,
-    selectedDay,
-    setDesktopPanelCollapsed,
-    tripEditOpen,
-  } = viewModel;
+  const { desktopPanelCollapsed, detailGridClassName, mobileWebLayout, setDesktopPanelCollapsed } =
+    viewModel;
   return (
     <div
       className={
@@ -1932,25 +1924,32 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
 
-      {viewModel.canEdit && tripEditOpen && <TripSettingsDialog viewModel={viewModel} />}
+      {viewModel.canEdit && <TripEditDialogs viewModel={viewModel} />}
+    </div>
+  );
+}
 
-      {viewModel.canEdit && viewModel.manualSearch && selectedDay && (
+function TripEditDialogs({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { conflict, manualPoiCoord, selectedDay, tripEditOpen } = viewModel;
+  return (
+    <>
+      {tripEditOpen && <TripSettingsDialog viewModel={viewModel} />}
+
+      {viewModel.manualSearch && selectedDay && (
         <ManualSearchDialog
           result={viewModel.manualSearch}
           onClose={() => viewModel.setManualSearch(null)}
           onAdd={viewModel.handleAddPlace}
         />
       )}
-      {viewModel.canEdit && manualPoiCoord && selectedDay && (
-        <ManualPlaceDialog viewModel={viewModel} />
-      )}
+      {manualPoiCoord && selectedDay && <ManualPlaceDialog viewModel={viewModel} />}
 
-      {viewModel.canEdit && conflict && <TripConflictDialog viewModel={viewModel} />}
+      {conflict && <TripConflictDialog viewModel={viewModel} />}
 
       {/* ADR-055 F2: POI가 있는 일자 삭제 경고 — 확인 시 force로 함께 삭제. */}
-      {viewModel.canEdit && <DeletePoiDialog viewModel={viewModel} />}
-      {viewModel.canEdit && <DeleteTripDayDialog viewModel={viewModel} />}
-    </div>
+      <DeletePoiDialog viewModel={viewModel} />
+      <DeleteTripDayDialog viewModel={viewModel} />
+    </>
   );
 }
 

@@ -325,6 +325,81 @@ function Comparison({ row }: { row: Row }) {
   );
 }
 
+function ReviewFields({
+  row,
+  action,
+  selected,
+  setSelected,
+}: {
+  row: Row;
+  action: 'publish' | 'refresh';
+  selected: string[];
+  setSelected: (keys: string[]) => void;
+}) {
+  const category = row.data?.category ?? row.candidate?.category;
+  const selectedFields = new Set(selected);
+  return (
+    <>
+      {action === 'publish' && (
+        <p>
+          선택한 분야만 공개하고 나머지 후보는 폐기합니다. 사진과 출처는 관련 항목에 함께
+          반영됩니다.
+        </p>
+      )}
+      {action === 'refresh' && (
+        <p>선택한 분야를 다시 조사하면 비용이 발생할 수 있습니다. 이전 요청과 비용을 확인하세요.</p>
+      )}
+      <fieldset className="flex flex-wrap gap-3">
+        <legend>대상 분야</legend>
+        {Object.entries(fields)
+          .filter(
+            ([key]) =>
+              !(category === 'general' && (key === 'menus' || key === 'exhibitions')) &&
+              key !== 'photos' &&
+              key !== 'sources' &&
+              !(key === 'menus' && (category === 'museum' || category === 'gallery')) &&
+              !(key === 'exhibitions' && (category === 'restaurant' || category === 'cafe')),
+          )
+          .filter(([key]) => action === 'refresh' || row.candidate?.[key] != null)
+          .map(([key, label]) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                checked={selectedFields.has(key)}
+                onChange={(e) =>
+                  setSelected(
+                    e.target.checked ? [...selected, key] : selected.filter((k) => k !== key),
+                  )
+                }
+              />{' '}
+              {label}
+            </label>
+          ))}
+      </fieldset>
+    </>
+  );
+}
+
+function reviewParameters(
+  action: Action,
+  selected: string[],
+  restore: string,
+  code: string,
+  options: Record<string, string>,
+): Record<string, unknown> | null {
+  switch (action) {
+    case 'refresh':
+    case 'publish':
+      return selected.length ? { fields: selected } : null;
+    case 'lock_classification':
+      return options[code] ? { code } : null;
+    case 'restore':
+      return restore ? { restore_revision: Number(restore) } : null;
+    default:
+      return {};
+  }
+}
+
 function ReviewForm({
   row,
   options,
@@ -348,22 +423,21 @@ function ReviewForm({
   const [restore, setRestore] = useState('');
   const [code, setCode] = useState(row.locked_code ?? row.effective_code ?? '');
   const [invalid, setInvalid] = useState(false);
+  const selectingFields = action === 'refresh' || action === 'publish';
+  const parameters = reviewParameters(action, selected, restore, code, options);
+  const disabled = busy || !reason.trim() || !parameters;
 
-  const category = row.data?.category ?? row.candidate?.category;
-  const selectedFields = new Set(selected);
   return (
     <form
       className="space-y-3 rounded-md border p-4"
       action={() => {
-        if (busy || !reason.trim()) return;
+        if (disabled) return;
         const payload: Record<string, unknown> = {
+          ...parameters,
           action,
           revision: row.revision,
           reason: reason.trim(),
         };
-        if (action === 'refresh' || action === 'publish') payload.fields = selected;
-        if (action === 'lock_classification') payload.code = code;
-        if (action === 'restore') payload.restore_revision = Number(restore);
         if (action === 'edit') {
           try {
             payload.data = documentSchema.parse(JSON.parse(draft));
@@ -399,43 +473,8 @@ function ReviewForm({
       )}
       {action === 'unlock_classification' && <p>다음 조사부터 AI 자동 교정을 허용합니다.</p>}
       {action === 'undo_classification' && <p>직전 자동 교정 전의 분류로 되돌립니다.</p>}
-      {action === 'publish' && (
-        <p>
-          선택한 분야만 공개하고 나머지 후보는 폐기합니다. 사진과 출처는 관련 항목에 함께
-          반영됩니다.
-        </p>
-      )}
-      {action === 'refresh' && (
-        <p>선택한 분야를 다시 조사하면 비용이 발생할 수 있습니다. 이전 요청과 비용을 확인하세요.</p>
-      )}
-      {(action === 'refresh' || action === 'publish') && (
-        <fieldset className="flex flex-wrap gap-3">
-          <legend>대상 분야</legend>
-          {Object.entries(fields)
-            .filter(
-              ([key]) =>
-                !(category === 'general' && (key === 'menus' || key === 'exhibitions')) &&
-                key !== 'photos' &&
-                key !== 'sources' &&
-                !(key === 'menus' && (category === 'museum' || category === 'gallery')) &&
-                !(key === 'exhibitions' && (category === 'restaurant' || category === 'cafe')),
-            )
-            .filter(([key]) => action === 'refresh' || row.candidate?.[key] != null)
-            .map(([key, label]) => (
-              <label key={key}>
-                <input
-                  type="checkbox"
-                  checked={selectedFields.has(key)}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked ? [...selected, key] : selected.filter((k) => k !== key),
-                    )
-                  }
-                />{' '}
-                {label}
-              </label>
-            ))}
-        </fieldset>
+      {selectingFields && (
+        <ReviewFields action={action} row={row} selected={selected} setSelected={setSelected} />
       )}
       {action === 'edit' && (
         <label className="block">
@@ -474,16 +513,7 @@ function ReviewForm({
         onChange={(e) => setReason(e.target.value)}
       />
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          disabled={
-            busy ||
-            !reason.trim() ||
-            ((action === 'refresh' || action === 'publish') && !selected.length) ||
-            (action === 'lock_classification' && !options[code]) ||
-            (action === 'restore' && !restore)
-          }
-        >
+        <Button type="submit" disabled={disabled}>
           {actions[action]} 확인
         </Button>
         <Button type="button" variant="outline" onClick={() => cancel()}>
@@ -492,6 +522,25 @@ function ReviewForm({
       </div>
     </form>
   );
+}
+
+function reviewActions(row: Row, options: Record<string, string>) {
+  const available: Action[] = row.candidate || row.is_private ? [] : ['refresh'];
+  if (Object.keys(options).length) available.push('lock_classification');
+  if (row.locked_code) available.push('unlock_classification');
+  if (row.can_undo_classification && !row.locked_code) available.push('undo_classification');
+  if (row.candidate) available.push('publish', 'reject');
+  if (row.data) available.push('edit');
+  available.push(row.hidden ? 'show' : 'hide');
+  const previous = [
+    ...new Set(row.history.map((h) => h.revision).filter((v) => v > 0 && v < row.revision)),
+  ];
+  if (previous.length) available.push('restore');
+  const allowed = new Set(row.allowed_actions);
+  const permitted = available.filter(
+    (key) => allowed.has(key) && (row.status !== 'pending' || key === 'hide' || key === 'show'),
+  );
+  return { previous, permitted };
 }
 
 function Review({
@@ -506,23 +555,9 @@ function Review({
   apply: (payload: Record<string, unknown>) => void;
 }) {
   const [requested, setAction] = useState<Action | null>(null);
-  const available: Action[] = row.candidate || row.is_private ? [] : ['refresh'];
-  if (Object.keys(options).length) available.push('lock_classification');
-  if (row.locked_code) available.push('unlock_classification');
-  if (row.can_undo_classification && !row.locked_code) available.push('undo_classification');
+  const { previous, permitted } = reviewActions(row, options);
   const describe = (code: string | null | undefined) =>
     code ? [options[code], code].filter(Boolean).join(' · ') : '미지정';
-  if (row.candidate) available.push('publish', 'reject');
-  if (row.data) available.push('edit');
-  available.push(row.hidden ? 'show' : 'hide');
-  const previous = [
-    ...new Set(row.history.map((h) => h.revision).filter((v) => v > 0 && v < row.revision)),
-  ];
-  if (previous.length) available.push('restore');
-  const allowed = new Set(row.allowed_actions);
-  const permitted = available.filter(
-    (key) => allowed.has(key) && (row.status !== 'pending' || key === 'hide' || key === 'show'),
-  );
   const action = requested && permitted.includes(requested) ? requested : null;
 
   return (
@@ -605,6 +640,57 @@ function Review({
   );
 }
 
+function PlaceList({
+  items,
+  total,
+  row,
+  loaded,
+  offset,
+  navigate,
+  select,
+}: {
+  items: Row[];
+  total: number;
+  row: Row | undefined;
+  loaded: boolean;
+  offset: number;
+  navigate: (offset: number) => void;
+  select: (featureId: string) => void;
+}) {
+  return (
+    <aside className="space-y-2">
+      <div className="flex items-center justify-between">
+        총 {total}곳
+        <Button variant="outline" disabled={!offset} onClick={() => navigate(offset - limit)}>
+          이전
+        </Button>
+        <Button
+          variant="outline"
+          disabled={offset + limit >= total}
+          onClick={() => navigate(offset + limit)}
+        >
+          다음
+        </Button>
+      </div>
+      {loaded && !items.length && <p>검색 결과가 없습니다.</p>}
+      {items.map((item) => (
+        <button
+          type="button"
+          className="block w-full rounded-md border p-3 text-left [overflow-wrap:anywhere] aria-pressed:border-current"
+          key={item.feature_id}
+          aria-pressed={item === row}
+          onClick={() => select(item.feature_id)}
+        >
+          <strong>{item.name}</strong> · {statuses[item.status] ?? item.status}{' '}
+          {item.hidden && '· 숨김'}
+          <Rating row={item} />
+          <span className="block text-xs text-muted">{item.address}</span>
+        </button>
+      ))}
+    </aside>
+  );
+}
+
 export default function AiPlacesPage() {
   const client = useQueryClient();
   const [filter, setFilter] = useState({ q: '', status: '', offset: 0 });
@@ -660,7 +746,11 @@ export default function AiPlacesPage() {
     <AdminPage
       actions={
         list.data?.can_manage_questions && (
-          <Button variant="outline" disabled={mutation.isPending} onClick={() => setManaging(true)}>
+          <Button
+            variant="outline"
+            aria-disabled={mutation.isPending}
+            onClick={() => !mutation.isPending && setManaging(true)}
+          >
             질문 관리
           </Button>
         )
@@ -732,43 +822,18 @@ export default function AiPlacesPage() {
           </p>
         )}
         <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
-          <aside className="space-y-2">
-            <div className="flex items-center justify-between">
-              총 {total}곳
-              <Button
-                variant="outline"
-                disabled={!filter.offset}
-                onClick={() => navigate(filter.offset - limit)}
-              >
-                이전
-              </Button>
-              <Button
-                variant="outline"
-                disabled={filter.offset + limit >= total}
-                onClick={() => navigate(filter.offset + limit)}
-              >
-                다음
-              </Button>
-            </div>
-            {list.isSuccess && !items.length && <p>검색 결과가 없습니다.</p>}
-            {items.map((item) => (
-              <button
-                type="button"
-                className="block w-full rounded-md border p-3 text-left [overflow-wrap:anywhere] aria-pressed:border-current"
-                key={item.feature_id}
-                aria-pressed={item === row}
-                onClick={() => {
-                  mutation.reset();
-                  setId(item.feature_id);
-                }}
-              >
-                <strong>{item.name}</strong> · {statuses[item.status] ?? item.status}{' '}
-                {item.hidden && '· 숨김'}
-                <Rating row={item} />
-                <span className="block text-xs text-muted">{item.address}</span>
-              </button>
-            ))}
-          </aside>
+          <PlaceList
+            items={items}
+            total={total}
+            row={row}
+            loaded={list.isSuccess}
+            offset={filter.offset}
+            navigate={navigate}
+            select={(featureId) => {
+              mutation.reset();
+              setId(featureId);
+            }}
+          />
           {row && (
             <Review
               key={row.feature_id + ':' + row.revision + ':' + row.updated_at + ':' + completed}

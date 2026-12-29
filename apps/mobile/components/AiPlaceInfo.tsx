@@ -625,55 +625,57 @@ function ExhibitionList({
     </View>
   );
 }
-function RefreshStatus({
-  result,
-  posting,
-  canEdit,
-  failed,
-  readError,
-  refresh,
-}: {
+type RefreshStatusProps = {
   result?: AiResult;
   posting: boolean;
   canEdit: boolean;
   failed: boolean;
   readError?: boolean;
   refresh: (consent: boolean) => void;
-}) {
-  const busy = posting || result?.refreshing || result?.status === 'pending';
-  const fields = result?.refreshable ?? [];
-  const retry = failed || result?.status === 'failed';
+};
+
+function refreshMessage({ result, readError, failed }: RefreshStatusProps, busy: boolean) {
+  if (readError) return 'AI 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.';
+  if (failed)
+    return result?.data
+      ? '업데이트하지 못했습니다. 이전 정보를 표시합니다.'
+      : '보강 요청을 확인하지 못했습니다.';
+  if (result?.notice) return result.notice;
+  if (busy) return result?.data ? '업데이트 중' : 'AI로 장소 정보를 검색하고 있습니다.';
+  if (result?.status === 'failed') return 'AI 정보를 확인하지 못했습니다.';
+  if (result && !result.data) return '아직 AI로 확인한 정보가 없습니다.';
+  return null;
+}
+
+function refreshAction({ result, canEdit, failed, readError }: RefreshStatusProps, busy: boolean) {
+  if (!result || !canEdit || busy || readError) return null;
   // 최초·재시도는 can_start, 기존 공개본 갱신은 서버가 허용한 항목으로 판단한다.
-  const update = result?.data && fields.length > 0;
-  const allowed = canEdit && !busy && !readError && (result?.can_start || update);
-  const label = retry ? '다시 시도' : result?.data ? '장소 정보 업데이트' : '장소 AI 보강';
-  function statusMessage() {
-    if (readError) return 'AI 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.';
-    if (failed)
-      return result?.data
-        ? '업데이트하지 못했습니다. 이전 정보를 표시합니다.'
-        : '보강 요청을 확인하지 못했습니다.';
-    if (result?.notice) return result.notice;
-    if (busy) return result?.data ? '업데이트 중' : 'AI로 장소 정보를 검색하고 있습니다.';
-    if (retry) return 'AI 정보를 확인하지 못했습니다.';
-    if (result && !result.data) return '아직 AI로 확인한 정보가 없습니다.';
-    return null;
-  }
-  const message = statusMessage();
-  if (!message && !allowed) return null;
+  const fields = result.data ? result.refreshable : [];
+  if (!result.can_start && !fields.length) return null;
+  const retry = failed || result.status === 'failed';
+  const label = retry ? '다시 시도' : result.data ? '장소 정보 업데이트' : '장소 AI 보강';
+  return { label, fields, needsConsent: result.needs_consent };
+}
+
+function RefreshStatus(props: RefreshStatusProps) {
+  const { result, posting, refresh } = props;
+  const busy = posting || result?.refreshing || result?.status === 'pending';
+  const message = refreshMessage(props, busy);
+  const action = refreshAction(props, busy);
+  if (!message && !action) return null;
   return (
     <View className="mt-4 gap-2" accessibilityLiveRegion="polite">
       {message && <Muted>{message}</Muted>}
-      {allowed && (
+      {action && (
         <>
-          {update && (
-            <Muted>갱신 대상 · {fields.map((key) => labels[key] ?? key).join(', ')}</Muted>
+          {action.fields.length > 0 && (
+            <Muted>갱신 대상 · {action.fields.map((key) => labels[key] ?? key).join(', ')}</Muted>
           )}
           <Muted>AI 보강에는 유료 검색을 사용합니다. 월 한도는 2,000회입니다.</Muted>
-          {result?.needs_consent ? (
-            <PinConsent key={label} label={label} submit={() => refresh(true)} />
+          {action.needsConsent ? (
+            <PinConsent key={action.label} label={action.label} submit={() => refresh(true)} />
           ) : (
-            <Button label={label} onPress={() => refresh(false)} />
+            <Button label={action.label} onPress={() => refresh(false)} />
           )}
         </>
       )}

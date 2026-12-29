@@ -397,11 +397,13 @@ async def refresh_info(
         await db.execute(
             insert(P)
             .values(
-                feature_id=key,
-                updated_at=at,
-                policy={"private": private},
-                job=_job("initial"),
-                due=at,
+                dict(
+                    feature_id=key,
+                    updated_at=at,
+                    policy={"private": private},
+                    job=_job("initial"),
+                    due=at,
+                )
             )
             .on_conflict_do_nothing(index_elements=[P.feature_id])
         )
