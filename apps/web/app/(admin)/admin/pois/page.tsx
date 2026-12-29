@@ -467,7 +467,7 @@ function summaryColumns(
       cell: (poi) => (
         <button
           type="button"
-          className="block w-full rounded-md px-2 py-2 text-left aria-pressed:bg-primary/10 aria-pressed:text-primary"
+          className="block w-full rounded-md px-2 py-2 text-left aria-pressed:bg-surface-soft aria-pressed:text-primary"
           aria-pressed={active === poi.attachment_id}
           onClick={() => select(poi.attachment_id)}
         >
