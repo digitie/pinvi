@@ -627,7 +627,7 @@ describe('모바일 여행 상세 지도', () => {
       act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom }));
     move(7);
     fireEvent.click(screen.getByText('휴게소'));
-    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13);
+    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
     move(16.5);
     fireEvent.click(screen.getByText('카페'));
     expect(map.zoomTo).toHaveBeenCalledOnce();
@@ -653,7 +653,7 @@ describe('모바일 여행 상세 지도', () => {
     act(() => latePress?.(oldMarker));
     fireEvent.click(screen.getByText('카페'));
     expect(map.flyTo).not.toHaveBeenCalled();
-    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13);
+    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
     const requests = () => server.paths.filter((path) => path.includes('category_groups='));
     expect(requests()).toHaveLength(0);
     move(13);

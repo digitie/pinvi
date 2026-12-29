@@ -16,3 +16,7 @@ export const mapSelected = 'bg-pv-map-selected';
 export const mapWeather = 'rounded-lg bg-pv-map-weather';
 export const mapControlClass =
   'items-center justify-center rounded-full shadow-sm active:bg-surface-strong ' + mapTonal;
+
+// MapLibre 기본 flyTo는 2초다. 터치 이동과 이동 종료 후 조회 대기는 따로 조절한다.
+export const MAP_ANIMATION_MS = 200;
+export const MAP_SETTLE_MS = 100;

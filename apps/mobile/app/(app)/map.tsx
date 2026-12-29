@@ -1,4 +1,5 @@
 import {
+  MAP_ANIMATION_MS,
   mapControlClass,
   mapControl,
   mapIconSize,
@@ -125,6 +126,7 @@ function ActiveMapScreen() {
     mapRef.current?.flyTo({
       center: [location.coord.lon, location.coord.lat],
       zoom: MY_LOCATION_ZOOM,
+      durationMs: MAP_ANIMATION_MS,
     });
   }, [location, autoCenter.resolved]);
 
@@ -379,7 +381,11 @@ function beginAutoCenter({
     if (resolvedOnce) {
       // 이미 지도가 떠 있다 — 늦게 온 좌표는 카메라 이동으로 반영한다.
       if (!interacted.current && outcome.source === 'device') {
-        mapRef.current?.flyTo({ center: outcome.center, zoom: AUTO_CENTER_ZOOM });
+        mapRef.current?.flyTo({
+          center: outcome.center,
+          zoom: AUTO_CENTER_ZOOM,
+          durationMs: MAP_ANIMATION_MS,
+        });
       }
       return;
     }

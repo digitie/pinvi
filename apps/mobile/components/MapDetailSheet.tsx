@@ -1,6 +1,7 @@
 import { mapSelected } from './mapControl';
 import { useState, type ReactNode, type Ref } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   Pressable,
@@ -21,6 +22,7 @@ import { MapLinkButton } from './PlaceExtras';
 type Props = {
   title: string;
   category?: string | null;
+  busyLabel?: string;
   onClose: () => void;
   children: ReactNode;
   accessory?: ReactNode;
@@ -31,6 +33,7 @@ type Props = {
 export function MapDetailSheet({
   title,
   category,
+  busyLabel,
   onClose,
   children,
   accessory,
@@ -65,6 +68,7 @@ export function MapDetailSheet({
               </Text>
             ) : null}
           </View>
+          {busyLabel && <ActivityIndicator accessibilityLabel={busyLabel} color={ink} />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="닫기"

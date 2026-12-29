@@ -1,5 +1,5 @@
 import { colors, spacing } from '@pinvi/design-tokens';
-import { mapSelected } from './mapControl';
+import { MAP_ANIMATION_MS, MAP_SETTLE_MS, mapSelected } from './mapControl';
 import { TripMapButtons } from './TripMapButtons';
 import { ExploreSearch } from './ExploreSearch';
 import { exploreBbox } from '../lib/cameraBbox';
@@ -70,12 +70,12 @@ function fitMapToPoints(
   if (!map || !bounds || !target) return;
   const single = bounds.west === bounds.east && bounds.south === bounds.north;
   if (single || target.zoom >= FIT_MAX_ZOOM) {
-    map.flyTo(target);
+    map.flyTo({ ...target, durationMs: MAP_ANIMATION_MS });
     return;
   }
   map.fitBounds(
     { sw: [bounds.west, bounds.south], ne: [bounds.east, bounds.north] },
-    { paddingPx: padding },
+    { paddingPx: padding, durationMs: MAP_ANIMATION_MS },
   );
 }
 
@@ -281,7 +281,7 @@ function TripMapCanvas({
   const [result, setResult] = useState<PlaceSearchResult | null>(null);
   const item = result ? searchFeature(result) : null;
   const [viewport, setViewport] = useState<MapCamera | null>(null);
-  const settled = useDebounce(viewport, 250);
+  const settled = useDebounce(viewport, MAP_SETTLE_MS);
   // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
   const places = useExplorePlaces({
     mapRef,
@@ -303,6 +303,7 @@ function TripMapCanvas({
     if (!point) return;
     mapRef.current?.flyTo({
       center: [point.lon, point.lat],
+      durationMs: MAP_ANIMATION_MS,
       zoom: Math.max(lastZoomRef.current ?? 0, FOCUS_ZOOM),
     });
   }, [focus, points, mapRef]);
@@ -416,7 +417,11 @@ function TripMapCanvas({
           places.closeFeature();
           setResult(row);
           if (row.coord)
-            mapRef.current?.flyTo({ center: [row.coord.lon, row.coord.lat], zoom: 15 });
+            mapRef.current?.flyTo({
+              center: [row.coord.lon, row.coord.lat],
+              zoom: 15,
+              durationMs: MAP_ANIMATION_MS,
+            });
         }}
       />
       <TripOverlays

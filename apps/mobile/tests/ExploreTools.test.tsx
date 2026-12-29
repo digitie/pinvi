@@ -117,7 +117,7 @@ it('지도 범위로 검색하고 출처를 표시하며 내부 장소는 실제
     bbox: '126.00000,36.00000,128.00000,38.00000',
   });
   press('서울숲');
-  expect(mock.flyTo).toHaveBeenCalledWith({ center: [127, 37], zoom: 15 });
+  expect(mock.flyTo).toHaveBeenCalledWith({ center: [127, 37], zoom: 15, durationMs: 200 });
   await screen.findByText('일정에 추가');
 });
 it('주소 선택은 지도만 이동하고 좌표 없는 내부 결과는 이동 없이 상세를 연다', async () => {
@@ -125,7 +125,7 @@ it('주소 선택은 지도만 이동하고 좌표 없는 내부 결과는 이�
   search();
   await screen.findByText('도로명');
   press('도로명');
-  expect(mock.flyTo).toHaveBeenCalledWith({ center: [128, 38], zoom: 15 });
+  expect(mock.flyTo).toHaveBeenCalledWith({ center: [128, 38], zoom: 15, durationMs: 200 });
   search();
   await screen.findByText('전시');
   press('전시');

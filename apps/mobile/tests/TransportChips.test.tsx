@@ -23,6 +23,7 @@ vi.mock('../lib/api', () => ({
       }
       if (path.startsWith('/features/in-bounds')) {
         const params = new URLSearchParams(path.split('?')[1]);
+        if (params.has('recommendations') && requests.pending) await requests.pending;
         if (params.get('zoom') === '13' && params.get('category_groups') === '06040100')
           return {
             items: [
@@ -261,7 +262,7 @@ it('휴게소 다음 역을 선택해도 칩 순서로 요청하고 장소 전�
     );
   click('휴게소');
   click('역');
-  expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13);
+  expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
   expect(requests.paths.some((path) => path.includes('category_groups='))).toBe(false);
   move(CAMERA);
   await waitFor(() =>
@@ -286,7 +287,7 @@ it.each([
     expect(map.zoomTo).not.toHaveBeenCalled();
     const chip = screen.getByRole('button', { name: label });
     fireEvent.click(chip);
-    expect(map.zoomTo).toHaveBeenCalledWith(13);
+    expect(map.zoomTo).toHaveBeenCalledWith(13, 200);
     fireEvent.click(chip);
     fireEvent.click(screen.getByText('전체'));
     expect(map.zoomTo).toHaveBeenCalledOnce();
@@ -311,14 +312,18 @@ it('확대 후 휴게소를 개별 선택하고 다시 축소하면 사용자가
   expect(screen.getByText('선택한 장소 솔빛휴게소')).toBeTruthy();
   move({ ...CAMERA, zoom: 9 });
   await screen.findByText('12곳 확대');
-  expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13);
+  expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
   expect(map.flyTo).not.toHaveBeenCalled();
 });
 
 it('묶음을 누르면 그 좌표로 이동하고 개별 장소가 보이는 줌까지 바로 확대한다', async () => {
   renderHarness({ ...CAMERA, center: [126, 36], zoom: 6 });
   fireEvent.click(await screen.findByText('12곳 확대'));
-  expect(map.flyTo).toHaveBeenCalledExactlyOnceWith({ center: [127, 37.5], zoom: 13 });
+  expect(map.flyTo).toHaveBeenCalledExactlyOnceWith({
+    center: [127, 37.5],
+    zoom: 13,
+    durationMs: 200,
+  });
   expect(screen.queryByText('12곳 확대')).toBeNull();
   fireEvent.click(screen.getByText('카페'));
   expect(map.zoomTo).not.toHaveBeenCalled();
@@ -381,13 +386,61 @@ it('탐색 주유소에는 웹과 같은 브랜드·가격 순서와 유종별 �
   );
 });
 
-it('추천여행지 선택은 적용 후에만 지도 조회에 들어간다', async () => {
+it('추천여행지는 체크 즉시 조회하고 연속 선택과 해제, 초기화 뒤에도 일반 분류를 보존한다', async () => {
+  renderHarness({ ...CAMERA, zoom: 14 });
+  fireEvent.click(await screen.findByRole('button', { name: '장소' }));
+  fireEvent.click(screen.getByText('추천여행지'));
+  expect(screen.queryByText('지도에 적용')).toBeNull();
+  const last = () =>
+    new URLSearchParams(
+      requests.paths
+        .filter((p) => p.startsWith('/features/in-bounds'))
+        .at(-1)
+        ?.split('?')[1],
+    );
+  fireEvent.click(screen.getByText('한국관광 100선'));
+  await waitFor(() => expect(last().getAll('recommendations')).toEqual(['tourism100']));
+  fireEvent.click(screen.getByText('숲 여행'));
+  await waitFor(() => expect(last().getAll('recommendations')).toEqual(['tourism100', 'forest']));
+  fireEvent.click(screen.getByText('한국관광 100선'));
+  await waitFor(() => expect(last().getAll('recommendations')).toEqual(['forest']));
+  fireEvent.click(screen.getByText('초기화'));
+  expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  expect(screen.getByRole('button', { name: '장소' }).getAttribute('aria-pressed')).toBe('true');
+});
+it('지연된 추천 조회는 목록을 닫아도 진행 중 표시가 남고 응답 완료 시 사라진다', async () => {
   renderHarness(CAMERA);
+  let finish!: () => void;
+  requests.pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
   fireEvent.click(await screen.findByText('추천여행지'));
   fireEvent.click(screen.getByText('한국관광 100선'));
-  expect(requests.paths.some((p) => p.includes('recommendations='))).toBe(false);
-  fireEvent.click(screen.getByText('지도에 적용'));
-  await waitFor(() =>
-    expect(requests.paths.some((p) => p.includes('recommendations=tourism100'))).toBe(true),
-  );
+  expect(screen.queryByLabelText('추천여행지 적용 중')).toBeNull();
+  await screen.findByLabelText('추천여행지 적용 중');
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  expect(screen.getByLabelText('추천여행지 적용 중')).toBeTruthy();
+  finish();
+  await waitFor(() => expect(screen.queryByLabelText('추천여행지 적용 중')).toBeNull());
+});
+
+it('연속 확대·축소는 마지막 화면이 멈춘 뒤 100ms에 한 번만 조회한다', async () => {
+  const move = renderHarness(CAMERA);
+  await screen.findByText('12곳 확대');
+  const paths = () => requests.paths.filter((p) => p.startsWith('/features/in-bounds'));
+  const before = paths().length;
+  vi.useFakeTimers();
+  try {
+    move({ ...CAMERA, zoom: 16 });
+    await act(() => vi.advanceTimersByTimeAsync(60));
+    move({ ...CAMERA, zoom: 9 });
+    await act(() => vi.advanceTimersByTimeAsync(99));
+    expect(paths()).toHaveLength(before);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(paths()).toHaveLength(before + 1);
+    expect(paths().at(-1)).toContain('zoom=9');
+  } finally {
+    vi.useRealTimers();
+  }
 });
