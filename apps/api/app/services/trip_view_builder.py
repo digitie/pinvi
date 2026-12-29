@@ -186,6 +186,7 @@ async def build_trip_view(
     poi_result = await db.execute(poi_query)
     pois = list(poi_result.scalars())
     from app.services.place_ai import trip_classifications
+    from app.services.place_ai_questions import CATEGORIES
 
     categories = await trip_classifications(db, pois) if settings.place_ai_enabled else {}
     attachment_counts: dict[uuid.UUID, int] = {}
@@ -360,7 +361,11 @@ async def build_trip_view(
 
         feature_view = _poi_feature_view(poi, resolved_features)
         if corrected := categories.get(poi.attachment_id):
-            feature_view = {**feature_view, "category": corrected}
+            feature_view = {
+                **feature_view,
+                "category": corrected,
+                "category_label": CATEGORIES[corrected].label.split(">")[-1].strip(),
+            }
         title = _poi_title(feature_view)
 
         pois_by_day_index.setdefault(poi.day_index, []).append(

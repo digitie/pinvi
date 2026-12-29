@@ -18,7 +18,7 @@ import {
   Sunrise,
   Sunset,
 } from 'lucide-react-native';
-import { AiPlaceInfo } from './AiPlaceInfo';
+import { useAiPlaceInfo } from './AiPlaceInfo';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
 import { PlaceTransport } from './TransportInsights';
 import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -41,6 +41,8 @@ import {
   formatKstTime,
   omitShownHours,
   visitGuideHasContent,
+  visitCoverage,
+  type VisitGuideRow,
   stationLines,
   ferryPortKey,
   featureResolutionNotice,
@@ -55,13 +57,14 @@ import {
 } from '@pinvi/domain';
 import type {
   FeatureWeatherCard,
+  TransportDetailResponse,
   PoiPlaceDetails,
   SourceIntroduction as SourceIntroductionData,
   TripViewPoi,
   TripView,
 } from '@pinvi/schemas';
 import { type FeatureSourceInfo, useFeatureSourceInfo } from '../lib/featureIntroduction';
-import { useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { MapEvidence } from './MapPlaceFacts';
 import { MapActions } from './MapDetailSheet';
@@ -73,7 +76,7 @@ import { WeatherBadge } from './PoiWeatherBadge';
 import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
-import { VisitGuides } from './VisitGuide';
+import { GuideRows, VisitGuides } from './VisitGuide';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { Button, Muted } from './ui';
 
@@ -88,15 +91,34 @@ export interface PlaceSheetProps {
   onClose: () => void;
 }
 
-export function PlaceSheet({
-  visitDate,
-  tripId,
-  poi,
-  coord,
-  canEdit,
-  onShowInPlan,
-  onClose,
-}: PlaceSheetProps) {
+function useSheetDetails({ tripId, poi, visitDate, canEdit }: PlaceSheetProps) {
+  const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
+  const info = useFeatureSourceInfo(poi.feature_id);
+  const { hours } = info;
+  const details = remainingPlaceDetails(query.data ?? null, hours);
+  const coverage = visitCoverage(query.data, info.visitGuides);
+  // 교통 상세가 읽은 메뉴만 구독한다. 여기서는 추가 요청을 보내지 않는다.
+  const food = useQuery<TransportDetailResponse>({
+    queryKey: ['transport', 'detail', info.menuRef?.kind, info.menuRef?.state_feature_id],
+    queryFn: skipToken,
+  }).data?.food;
+  const ai = useAiPlaceInfo({
+    tripId,
+    poiId: poi.poi_id,
+    date: visitDate,
+    canEdit,
+    coverage: { ...coverage, hours: coverage.hours || !!hours },
+    exceptions: hours?.groups.flatMap((group) => group.lines),
+    userUrl: poi.user_url,
+    sourceMenus: food
+      ? [...(food.menus ?? []), ...food.featured, ...food.seasonal].map((item) => item.name)
+      : [],
+  });
+  return { query, refresh, info, details, ai };
+}
+
+export function PlaceSheet(props: PlaceSheetProps) {
+  const { tripId, poi, coord, canEdit, onShowInPlan, onClose } = props;
   const router = useRouter();
   const reducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
@@ -118,10 +140,7 @@ export function PlaceSheet({
   };
   // 좌표를 모르는 장소는 날씨를 묻지 않는다(목록 배지와 같은 공유 캐시).
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
-  const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
-  const info = useFeatureSourceInfo(poi.feature_id);
-  const { hours } = info;
-  const details = remainingPlaceDetails(query.data ?? null, hours);
+  const { query, refresh, info, details, ai } = useSheetDetails(props);
   const openEditor = () => {
     onClose();
     router.push(`/trips/${tripId}/poi/${poi.poi_id}`);
@@ -145,6 +164,8 @@ export function PlaceSheet({
       header={
         <SheetHeader
           name={name}
+          categoryLabel={poi.feature.category_label}
+          infoAction={ai.action}
           info={info}
           expanded={expanded}
           onClose={onClose}
@@ -200,6 +221,8 @@ export function PlaceSheet({
         {transport ? <PlaceTransport info={info} name={name} /> : null}
         {info.detail ? <MapEvidence card={info.detail} /> : null}
         <SheetFacts
+          schedule={ai.schedule}
+          website={details?.website || ai.website}
           info={info}
           name={name}
           poi={poi}
@@ -210,16 +233,7 @@ export function PlaceSheet({
           showSources={!transport}
           onExpand={() => setExpanded(true)}
         />
-        <AiPlaceInfo
-          canEdit={canEdit}
-          key={tripId + ':' + poi.poi_id}
-          tripId={tripId}
-          poiId={poi.poi_id}
-          date={visitDate}
-          hasHours={Boolean(hours || query.data?.opening_hours.length)}
-          hasWebsite={Boolean(query.data?.website)}
-        />
-        <Introductions info={info} details={details} />
+        <Introductions info={info} details={details} extraGuide={ai.guide} />
         {coord && (
           <View
             testID="place-sheet-forecast"
@@ -365,6 +379,7 @@ function KakaoPhone({ tripId, poiId }: { tripId: string; poiId: string }) {
 }
 
 function HoursContent({
+  schedule,
   tripId,
   poiId,
   loading,
@@ -375,6 +390,7 @@ function HoursContent({
   refreshed,
   onRefresh,
 }: {
+  schedule: VisitGuideRow[];
   tripId: string;
   poiId: string;
   loading: boolean;
@@ -390,7 +406,7 @@ function HoursContent({
   let body: ReactNode;
   if (loading && !details) body = <Muted>불러오는 중</Muted>;
   else if (hasAnyPlaceDetail(details)) body = <DetailsList details={details} />;
-  else body = hours ? null : <Muted>확인된 영업 정보가 없습니다.</Muted>;
+  else body = hours || schedule.length ? null : <Muted>확인된 영업 정보가 없습니다.</Muted>;
   return (
     <View className="gap-2">
       {hours && hours.week.length > 0 && (
@@ -433,6 +449,7 @@ function HoursContent({
       ))}
       {hours && <Muted>{hours.source}</Muted>}
       {body}
+      <GuideRows rows={schedule} />
       {needsKakaoPhone ? <KakaoPhone tripId={tripId} poiId={poiId} /> : null}
       <View className="flex-row items-center gap-2">
         <Muted className="flex-1">
@@ -477,13 +494,17 @@ function visitLabel(view: TripView | undefined, poiId: string) {
 }
 
 function SheetHeader({
+  infoAction,
   name,
+  categoryLabel,
   info,
   expanded,
   onClose,
   visit,
 }: {
   name: string;
+  infoAction: ReactNode;
+  categoryLabel: unknown;
   info: FeatureSourceInfo;
   expanded: boolean;
   onClose: () => void;
@@ -491,7 +512,10 @@ function SheetHeader({
 }) {
   const { ink } = usePalette();
   const station = stationLines(info.place);
-  const subtitle = [featureCategory(info.place), visit].filter(Boolean).join(' · ');
+  const category = [categoryLabel, featureCategory(info.place)].find(
+    (label): label is string => typeof label === 'string' && !!label.trim() && !/\d{8}/.test(label),
+  );
+  const subtitle = [category, visit].filter(Boolean).join(' · ');
   return (
     <View className="gap-1 pb-2">
       <View className="flex-row items-start gap-2">
@@ -522,6 +546,7 @@ function SheetHeader({
             </Text>
           ) : null}
         </View>
+        {infoAction}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="닫기"
@@ -595,6 +620,8 @@ function SheetSummary({
 }
 
 function SheetFacts({
+  schedule,
+  website,
   info,
   name,
   poi,
@@ -605,6 +632,8 @@ function SheetFacts({
   showSources,
   onExpand,
 }: {
+  schedule: VisitGuideRow[];
+  website: string | null;
   info: FeatureSourceInfo;
   name: string;
   poi: TripViewPoi;
@@ -638,8 +667,15 @@ function SheetFacts({
           <LinkText url={telHref(details.phone)} label={details.phone} />
         </Fact>
       ) : null}
-      <HoursDisclosure hours={hours} closure={closure} details={details} onExpand={onExpand}>
+      <HoursDisclosure
+        schedule={schedule}
+        hours={hours}
+        closure={closure}
+        details={details}
+        onExpand={onExpand}
+      >
         <HoursContent
+          schedule={schedule}
           tripId={tripId}
           poiId={poi.poi_id}
           hours={hours}
@@ -651,16 +687,18 @@ function SheetFacts({
           onRefresh={() => refresh.mutate()}
         />
       </HoursDisclosure>
-      <LinksContent userUrl={poi.user_url} website={details?.website ?? null} />
+      <LinksContent userUrl={poi.user_url} website={website} />
       {showSources && info.place ? <PlaceSources card={info.place} /> : null}
     </View>
   );
 }
 
 function Introductions({
+  extraGuide,
   info,
   details,
 }: {
+  extraGuide: ReactNode;
   info: FeatureSourceInfo;
   details: PoiPlaceDetails | null;
 }) {
@@ -693,12 +731,13 @@ function Introductions({
           {about}
         </View>
       )}
-      {guide && (
+      {(guide || extraGuide) && (
         <View testID="place-sheet-guide" className="gap-1.5 border-t border-hairline pt-3">
           <Text accessibilityRole="header" className="text-sm font-semibold text-ink">
             이용 안내
           </Text>
           {guide}
+          {extraGuide}
         </View>
       )}
       {wikipediaSection && (
@@ -711,12 +750,14 @@ function Introductions({
 }
 
 function HoursDisclosure({
+  schedule,
   hours,
   closure,
   details,
   onExpand,
   children,
 }: {
+  schedule: VisitGuideRow[];
   hours: CardHours | null;
   closure: FeatureSourceInfo['closure'];
   details: PoiPlaceDetails | null;
@@ -726,9 +767,8 @@ function HoursDisclosure({
   const { ink } = usePalette();
   const now = useMinuteNow();
   const [hoursOpen, setHoursOpen] = useState(false);
-  const today =
-    hours?.headline ||
-    (!closure && details && now ? todayHoursLine(details.opening_hours, now) : null);
+  const lines = schedule.find((row) => row.key === 'hours')?.lines ?? details?.opening_hours ?? [];
+  const today = hours?.headline || (!closure && now ? todayHoursLine(lines, now) : null);
   return (
     <>
       <Pressable

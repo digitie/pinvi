@@ -1,6 +1,7 @@
 """장소 공개본과 검토 후보. 편집 이력과 감사 기록을 함께 저장한다."""
 
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -120,8 +121,9 @@ async def list_places(
     status: str = Query("", max_length=16),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    poi_id: UUID | None = None,
 ) -> Envelope[dict[str, Any]]:
-    data = await place_ai.admin_list(db, q, status, limit, offset)
+    data = await place_ai.admin_list(db, q, status, limit, offset, poi_id=poi_id)
     data["can_manage_questions"] = "admin" in _actor.roles
     for item in data["items"]:
         item["allowed_actions"] = _allowed(_actor, item)

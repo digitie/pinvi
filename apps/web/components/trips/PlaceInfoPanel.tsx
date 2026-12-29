@@ -1,6 +1,6 @@
 'use client';
 
-import { AiPlaceInfo } from './AiPlaceInfo';
+import { usePlaceEnrichment } from './AiPlaceInfo';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
@@ -24,6 +24,7 @@ import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { useSeen } from '@/lib/detailSection';
 import { useDetailSteps, type DetailSteps } from '@/lib/useDetailSteps';
 import type { StationTrail } from '@/lib/useStationTrail';
+import { tripCategoryLabel } from './tripCategoryLabel';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -201,7 +202,9 @@ function HoursContent({
   state,
   refreshState,
   onRefresh,
+  hasGuideHours,
 }: {
+  hasGuideHours: boolean;
   tripId: string;
   poiId: string;
   hours: CardHours | null;
@@ -227,7 +230,7 @@ function HoursContent({
   } else {
     body = (
       <p className="text-sm text-muted" data-testid="place-info-hours-empty">
-        확인된 영업 정보가 없습니다.
+        {hasGuideHours ? '영업시간은 이용 안내에서 확인하세요.' : '확인된 영업 정보가 없습니다.'}
       </p>
     );
   }
@@ -282,29 +285,40 @@ function InfoRow({
 }
 
 /** 영업 정보 — 오늘 영업시간 한 줄을 늘 보이고, 누르면 주간 시간·전화 등을 펼친다(카카오 전화는 펼친 뒤에만 조회). */
-function HoursDisclosure({ headline, children }: { headline: ReactNode; children: ReactNode }) {
+function HoursDisclosure({
+  headline,
+  action,
+  children,
+}: {
+  headline: ReactNode;
+  action: ReactNode;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const regionId = useId();
   return (
     <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={regionId}
-        onClick={() => setOpen(!open)}
-        className="focus-ring flex min-h-11 w-full items-center gap-3 rounded-sm text-left text-sm text-ink"
-        data-testid="place-info-hours-toggle"
-      >
-        <Clock className="size-5 shrink-0 text-muted" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
-          {headline && <span data-testid="place-info-today-hours">{headline}</span>}
-        </span>
-        <ChevronDown
-          className={`size-5 shrink-0 text-muted ${open ? 'rotate-180' : ''}`}
-          aria-hidden="true"
-        />
-      </button>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={regionId}
+          onClick={() => setOpen(!open)}
+          className="focus-ring flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm text-left text-sm text-ink"
+          data-testid="place-info-hours-toggle"
+        >
+          <Clock className="size-5 shrink-0 text-muted" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
+            {headline && <span data-testid="place-info-today-hours">{headline}</span>}
+          </span>
+          <ChevronDown
+            className={`size-5 shrink-0 text-muted ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        {action}
+      </div>
       {open && (
         <section
           id={regionId}
@@ -387,15 +401,19 @@ function PanelHeader({
 function IntroductionSections({
   card,
   details,
+  guides,
+  extraGuide,
 }: {
   card: FeatureDetailCard | null;
   details: PoiPlaceDetails | null;
+  guides: ReturnType<typeof cardVisitGuides>;
+  extraGuide: ReactNode;
 }) {
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   const introduction = cardIntroduction(card);
   const layout = introductionLayout(introduction, cardWikipedia(card), failedImageUrls);
   // 영업 정보가 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
-  const visitGuides = cardVisitGuides(card)
+  const visitGuides = guides
     .map((guide) => ({ guide, omit: omitShownHours(details, guide.provider) }))
     .filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
   return (
@@ -417,7 +435,7 @@ function IntroductionSections({
           </div>
         </section>
       )}
-      {visitGuides.length > 0 && (
+      {(visitGuides.length > 0 || extraGuide) && (
         <section aria-label="이용 안내" className={SECTION_CLASS} data-testid="place-info-guide">
           <h3 className="mb-1.5 text-sm font-semibold text-ink">이용 안내</h3>
           <div className="space-y-3">
@@ -429,6 +447,7 @@ function IntroductionSections({
                 omit={omit}
               />
             ))}
+            {extraGuide}
           </div>
         </section>
       )}
@@ -563,7 +582,12 @@ export function PlaceInfoPanel({ onClose, trail, closeDirect, ...props }: PlaceI
           trail={trail}
         />
       ) : (
-        <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} trail={trail} />
+        <PlaceInfoContent
+          key={JSON.stringify([props.tripId, props.poi.poi_id])}
+          {...props}
+          steps={steps}
+          trail={trail}
+        />
       )}
     </DetailPanel>
   );
@@ -592,11 +616,22 @@ function PlaceInfoContent({
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
   const { card, loading } = useFeatureDetailCard(poi.feature_id);
   const hours = useCardHours(card);
+  const guides = cardVisitGuides(card);
+  const enrichment = usePlaceEnrichment({
+    tripId,
+    poiId: poi.poi_id,
+    date: visitDate,
+    canRefresh: canRefreshAi,
+    details,
+    guides,
+    hasCardHours: Boolean(hours),
+    userUrl: poi.user_url,
+  });
   const todayHours =
     details && !cardTemporarilyClosed(card) ? todayHoursLine(details.opening_hours, now) : null;
   const station = stationLines(card);
   const insight = card && transportInsight(card, 'place-info');
-  const category = featureCategory(card);
+  const category = tripCategoryLabel(poi.feature.category_label, featureCategory(card));
 
   const actions = (timetable: ReactNode) => (
     <PlaceActions
@@ -639,6 +674,7 @@ function PlaceInfoContent({
             phone={station ? details?.phone : null}
           />
           <HoursDisclosure
+            action={enrichment.infoButton}
             headline={hours?.headline ? <HoursHeadline hours={hours} /> : todayHours}
           >
             <HoursContent
@@ -648,23 +684,23 @@ function PlaceInfoContent({
               state={state}
               refreshState={refreshState}
               onRefresh={refresh}
+              hasGuideHours={enrichment.hasGuideHours}
             />
           </HoursDisclosure>
           <PlaceLinks
-            urls={[...new Set([poi.user_url, details?.website])].filter((url) => url != null)}
+            urls={[...new Set([poi.user_url, details?.website, enrichment.homepage])].filter(
+              (url) => url != null,
+            )}
           />
           {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
         </div>
-        <AiPlaceInfo
-          key={tripId}
-          tripId={tripId}
-          poiId={poi.poi_id}
-          date={visitDate}
-          canRefresh={canRefreshAi}
+        <IntroductionSections
+          card={card}
           details={details}
-          userUrl={poi.user_url}
+          guides={guides}
+          extraGuide={enrichment.guide}
         />
-        <IntroductionSections card={card} details={details} />
+        {enrichment.sections}
         <WeatherSection
           riseSet={poi.rise_set}
           target={{ tripId, poiId: poi.poi_id }}

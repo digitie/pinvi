@@ -12,6 +12,7 @@ import {
   hasAccessibilityBadge,
   safeExternalUrl,
   visitGuideHasContent,
+  visitCoverage,
   visitGuideRows,
 } from './visitGuide';
 
@@ -313,4 +314,23 @@ describe('해수욕장 안내(ADR-085)', () => {
     ]);
     expect(contactSegments('1644-0000').map((segment) => segment.kind)).toEqual(['tel']);
   });
+});
+
+it('여러 출처의 화면에 표시되는 이용 정보만 중복을 제거한다', () => {
+  expect(
+    visitCoverage(null, [
+      guide({ fee_text: '무료', parking: '가능' }),
+      guide({ usage_hours: '10:00', rest_days: '수요일', reservation: '사전예약' }),
+    ]),
+  ).toEqual({
+    hours: true,
+    closed_days: true,
+    parking: true,
+    parkingFees: [],
+    admission: true,
+    reservations: true,
+    homepage: false,
+  });
+  expect(visitCoverage(null, [guide({ parking_fee: ' 무료 ' })]).parkingFees).toEqual(['무료']);
+  expect(visitCoverage(null, [guide({ parking: '  ' })]).parking).toBe(false);
 });

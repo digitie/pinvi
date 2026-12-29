@@ -30,6 +30,7 @@ import {
 
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
+import { tripCategoryLabel } from './tripCategoryLabel';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 import {
   ClientClusterBubble,
@@ -159,7 +160,12 @@ export interface TripMapViewProps {
   onPreviewPoi?: (poiId: string) => void;
   mobilePanelOpen?: boolean;
   onPreviewFeature?: () => void;
-  poiPreview?: { user_note?: string | null; poi_id: string; feature_id: string | null } | null;
+  poiPreview?: {
+    user_note?: string | null;
+    poi_id: string;
+    feature_id: string | null;
+    feature?: Record<string, unknown>;
+  } | null;
   onMarkerContextMenu?: (poiId: string) => void;
   onAddFeature?: (feature: FeatureSummary) => void;
   onCreatePoiAtCoordinate?: (coord: { lon: number; lat: number }) => void;
@@ -1632,6 +1638,7 @@ function TripMapFeaturePopup({
   title,
   featureId: detailId,
   savedKind,
+  savedCategory,
   savedNote,
   notice,
   feature,
@@ -1648,6 +1655,7 @@ function TripMapFeaturePopup({
   notice?: string | null;
   savedNote?: string | null;
   savedKind?: string | null;
+  savedCategory?: string;
   feature?: FeatureSummary;
   lngLat: [number, number];
   onClose: () => void;
@@ -1658,6 +1666,12 @@ function TripMapFeaturePopup({
   overlayRoot: HTMLElement | null;
 }) {
   const { card, loading, error } = useFeatureDetailCard(detailId, NO_ENRICHMENT, { cache: true });
+  // 미리보기 카드가 자체 분류를 먼저 읽으므로 저장 장소의 최종 라벨을 카드에도 반영한다.
+  const categoryLabel = savedCategory ?? tripCategoryLabel(feature?.category_label);
+  const previewCard = card && {
+    ...card,
+    category_label: savedCategory ?? tripCategoryLabel(card.category_label) ?? null,
+  };
   const weather = useFeatureWeather((feature?.kind ?? savedKind) === 'place' ? detailId : null, {
     lon: lngLat[0],
     lat: lngLat[1],
@@ -1679,9 +1693,9 @@ function TripMapFeaturePopup({
           name={title}
           savedNote={savedNote}
           savedTitle={feature ? undefined : title}
-          categoryLabel={feature?.category_label}
+          categoryLabel={categoryLabel}
           extraLine={feature?.kind === 'route' ? routeSummaryLine(feature.route) : notice}
-          card={card}
+          card={previewCard}
           loading={loading}
           error={error}
           weather={weather}
@@ -1780,6 +1794,7 @@ function TripMapPopups({
           title={selected.title}
           featureId={viewModel.poiPreview.feature_id}
           savedKind={selected.kind}
+          savedCategory={tripCategoryLabel(viewModel.poiPreview.feature?.category_label)}
           savedNote={viewModel.poiPreview.user_note}
           notice={selectedResolutionNotice}
           lngLat={[selected.lon, selected.lat]}

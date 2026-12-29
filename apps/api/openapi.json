@@ -6676,6 +6676,16 @@
             "title": "Recent Audit",
             "type": "array"
           },
+          "research": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminPoiResearch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sort_order": {
             "title": "Sort Order",
             "type": "string"
@@ -6818,6 +6828,11 @@
       },
       "AdminPoiPagedResponse": {
         "properties": {
+          "can_manage_questions": {
+            "default": false,
+            "title": "Can Manage Questions",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AdminPoiSummary"
@@ -6845,6 +6860,123 @@
           "limit"
         ],
         "title": "AdminPoiPagedResponse",
+        "type": "object"
+      },
+      "AdminPoiResearch": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "has_record": {
+            "title": "Has Record",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "map",
+              "manual",
+              "private",
+              "external"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "proposed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source_count": {
+            "title": "Source Count",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "confidence",
+          "category",
+          "proposed",
+          "reason",
+          "checked_at",
+          "sources",
+          "source_count",
+          "address",
+          "has_record"
+        ],
+        "title": "AdminPoiResearch",
         "type": "object"
       },
       "AdminPoiSummary": {
@@ -6905,6 +7037,16 @@
             "format": "uuid",
             "title": "Owner User Id",
             "type": "string"
+          },
+          "research": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminPoiResearch"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sort_order": {
             "title": "Sort Order",
@@ -41072,6 +41214,23 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "poi_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Poi Id"
+            }
           }
         ],
         "responses": {
@@ -50774,6 +50933,71 @@
                 }
               ],
               "title": "Has Broken Link"
+            }
+          },
+          {
+            "in": "query",
+            "name": "place_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "map",
+                    "manual",
+                    "private",
+                    "external"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Place Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ai_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "empty",
+                    "pending",
+                    "ready",
+                    "failed",
+                    "review",
+                    "hidden",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ai Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confidence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confidence"
             }
           },
           {

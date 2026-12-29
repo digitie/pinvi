@@ -160,6 +160,19 @@ function renderPanel(onClose = vi.fn(), item = poi) {
 }
 
 describe('PlaceInfoPanel', () => {
+  it.each([
+    ['전시관', '전시관'],
+    ['01040103', '관광'],
+    [null, '관광'],
+  ])('여행 분류 라벨(%s)을 우선하고 코드는 표시하지 않는다', async (label, expected) => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue({ ...placeCard(null), category_label: '관광' });
+    renderPanel(vi.fn(), { ...poi, feature: { category: '01040103', category_label: label } });
+    await waitFor(() =>
+      expect(screen.getByTestId('place-info-subtitle').textContent).toBe(expected),
+    );
+  });
+
   it.each(['manual', 'kakao', 'naver'])(
     '%s 장소도 정식 ID 없이 보강 권한을 조회한다',
     async (source) => {
@@ -182,6 +195,8 @@ describe('PlaceInfoPanel', () => {
         feature_resolution_state: 'not_linked' as const,
       };
       render(<Panel tripId="t1" canRefreshAi poi={item} coord={null} onClose={vi.fn()} />);
+      expect(screen.queryByText('장소 AI 보강')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'AI 보강 정보' }));
       expect(await screen.findByText('장소 AI 보강')).toBeTruthy();
       expect(aiFetch).toHaveBeenCalledWith(
         expect.stringContaining('/trips/t1/pois/' + POI_ID + '/ai-info'),
@@ -211,6 +226,144 @@ describe('PlaceInfoPanel', () => {
       expect.stringContaining('/trips/t1/pois/' + POI_ID + '/ai-info'),
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+
+  it('원본과 보강을 이용 안내 하나에 표시하고 중복된 값과 신고 대상은 생략한다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(
+      placeCard(null, {
+        provider: 'tourapi',
+        attribution: '한국관광공사',
+        reference_date: null,
+        parking: '동문 공영주차장',
+        fees: [{ audience: 'adult', amount_krw: 5000 }],
+        reservation: '현장 접수',
+        accommodation_available: null,
+        accessibility: [],
+      }),
+    );
+    aiFetch.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          status: 'ready',
+          refreshing: false,
+          data: {
+            category: 'general',
+            checked_at: '2026-12-26T16:00:00Z',
+            confidence: 4,
+            visit: {
+              hours: '08:00~16:00',
+              closed_days: '매주 월요일',
+              parking: '서문 주차장',
+              admission: '무료',
+              last_entry: '17:30',
+              source_ids: ['v'],
+            },
+            homepage: {
+              title: '대체 홈페이지',
+              url: 'https://example.org/other',
+              scope: 'branch',
+              source_ids: ['h'],
+            },
+            reservations: [{ target: '단체', status: 'required', source_ids: ['h'] }],
+            sources: [
+              { id: 'v', title: '관람 안내', url: 'https://example.org/visit' },
+              { id: 'h', title: '예약 안내', url: 'https://example.org/other' },
+            ],
+          },
+        },
+      }),
+    );
+    renderPanel();
+    await screen.findByText('17:30');
+    await screen.findByText('동문 공영주차장');
+    const guide = screen.getByRole('region', { name: '이용 안내' });
+    expect(guide).toHaveTextContent('성인 5,000원');
+    expect(guide).toHaveTextContent('현장 접수');
+    expect(guide).toHaveTextContent('입장 마감17:30');
+    expect(screen.getByTestId('place-info-links')).toHaveTextContent('www.hahoe.or.kr');
+    expect(screen.getByTestId('place-info-scroll')).not.toHaveTextContent(
+      /서문 주차장|무료|08:00~16:00|매주 월요일|단체|example.org|AI 추가 정보|AI 신뢰도/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'AI 보강 정보' }));
+    const popup = within(screen.getByRole('dialog', { name: 'AI 보강 정보' }));
+    expect(popup.getByText('AI 신뢰도 4/5')).toBeVisible();
+    fireEvent.click(popup.getByRole('button', { name: '출처 보기' }));
+    expect(popup.getByRole('link')).toHaveAttribute('href', 'https://example.org/visit');
+    fireEvent.click(popup.getByRole('button', { name: '정보 오류 신고' }));
+    expect(popup.getByRole('button', { name: '방문 정보 오류 신고' })).toBeVisible();
+    expect(popup.queryByText(/예약 오류 신고|홈페이지 오류 신고/)).toBeNull();
+    expect(aiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['  30분당 1,000원  ', false],
+    ['북문 주차장 이용', true],
+  ] as const)('원본 주차 요금과 같은 보강 문구만 생략한다 (%s)', async (parking, visible) => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(
+      placeCard(null, {
+        provider: 'tourapi',
+        attribution: '한국관광공사',
+        parking: null,
+        parking_fee: '30분당 1,000원',
+        fees: [],
+        accommodation_available: null,
+        accessibility: [],
+      }),
+    );
+    aiFetch.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          status: 'ready',
+          refreshing: false,
+          data: {
+            category: 'general',
+            checked_at: '2026-12-26T16:00:00Z',
+            visit: { parking, last_entry: '17:30' },
+          },
+        },
+      }),
+    );
+    renderPanel();
+    await screen.findByText('17:30');
+    await screen.findByTestId('place-info-visit-guide-parking_fee');
+    const guide = within(screen.getByRole('region', { name: '이용 안내' }));
+    expect(guide.getAllByText('30분당 1,000원')).toHaveLength(1);
+    expect(guide.queryByText('북문 주차장 이용') !== null).toBe(visible);
+  });
+
+  it('원본이 비어 있으면 보강 홈페이지와 이용시간을 기존 링크와 이용 안내에 둔다', async () => {
+    api.placeDetails.mockResolvedValue(
+      details({ opening_hours: [], closed_days: null, website: null, phone: null }),
+    );
+    aiFetch.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          status: 'ready',
+          refreshing: false,
+          data: {
+            category: 'general',
+            checked_at: '2026-12-26T16:00:00Z',
+            visit: {
+              hours: '매일 10:00~17:00',
+              hours_exceptions: ['설날 휴무'],
+              parking: '남문 주차장',
+            },
+            homepage: { title: '홈페이지', url: 'https://example.org/site', scope: 'branch' },
+          },
+        },
+      }),
+    );
+    renderPanel();
+    const guide = await screen.findByRole('region', { name: '이용 안내' });
+    expect(guide).toHaveTextContent('매일 10:00~17:00');
+    expect(guide).toHaveTextContent('설날 휴무');
+    expect(guide).toHaveTextContent('남문 주차장');
+    expect(screen.getByTestId('place-info-links')).toHaveTextContent('https://example.org/site');
+    fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+    expect(screen.queryByText('확인된 영업 정보가 없습니다.')).toBeNull();
+    expect(screen.queryByText(/AI 보강 정보|AI 추가 정보|AI 신뢰도/)).toBeNull();
   });
 
   it('여행의 장소 상세는 닫기를 글자 없이 그린다', () => {

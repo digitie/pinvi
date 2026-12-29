@@ -4,6 +4,7 @@
 
 import json
 import re
+from copy import deepcopy
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -16,6 +17,7 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.services.place_ai_evidence import EvidenceTransport
+from app.services.place_ai_fields import matches_field
 from app.services.source_introduction import source_image_url
 
 Category = Literal["restaurant", "cafe", "museum", "gallery", "general"]
@@ -223,6 +225,83 @@ class Result(Record):
     exhibitions: list[Exhibition] = []
 
 
+_TEXT = TypeAdapter(Text, config=ConfigDict(strict=True, str_strip_whitespace=True))
+_SCHEDULE = TypeAdapter(Schedule)
+
+
+def _valid_text(field: str, value: Any) -> bool:
+    try:
+        return matches_field(field, _TEXT.validate_python(value))
+    except ValueError:
+        return False
+
+
+def sanitize_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """저장본과 새 조사에서 잘못된 값만 비운다. 근거와 신뢰도는 변경하지 않는다."""
+    cleaned = deepcopy(data)
+    for group in ("visit", "exhibitions"):
+        items = cleaned.get(group)
+        keys = (
+            Visit.model_fields.keys() - {"source_ids", "opening_hours"}
+            if group == "visit"
+            else {"admission", "hours"}
+        )
+        for item in items if isinstance(items, list) else [items]:
+            if not isinstance(item, dict):
+                continue
+            for key in keys & item.keys():
+                if item[key] is not None and not _valid_text(key, item[key]):
+                    item[key] = None
+            if item.get("opening_hours") is not None:
+                try:
+                    _SCHEDULE.validate_python(item["opening_hours"], strict=True)
+                except ValueError:
+                    item["opening_hours"] = None
+
+    ids: list[str] = []
+    menus = cleaned.get("menus")
+    if isinstance(menus, list):
+        kept = [m for m in menus if isinstance(m, dict) and _valid_text("name", m.get("name"))]
+        for menu in kept:
+            price = menu.get("price_krw")
+            if price is not None and (type(price) is not int or price < 0):
+                menu["price_krw"] = None
+        cleaned["menus"] = kept
+        ids = [m["id"] for m in kept if isinstance(m.get("id"), str)]
+    # 삭제된 메뉴의 메모를 장소 전체의 설명으로 바꾸지 않는다.
+    for key in ("family", "tips", "reviews", "notices"):
+        if isinstance(cleaned.get(key), list):
+            cleaned[key] = [
+                note
+                for note in cleaned[key]
+                if isinstance(note, dict)
+                and _valid_text("text", note.get("text"))
+                and (note.get("menu_id") is None or note["menu_id"] in ids)
+            ]
+    return cleaned
+
+
+def public_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """여행자와 지도에는 최종 정보에서 사용한 출처만 보낸다."""
+    clean = sanitize_fields(data)
+    clean.pop("classification", None)
+    used = set()
+    for key, group in clean.items():
+        if key == "sources":
+            continue
+        for item in group if isinstance(group, list) else [group]:
+            if not isinstance(item, dict):
+                continue
+            if key == "visit" and not any(v for k, v in item.items() if k != "source_ids"):
+                item["source_ids"] = []
+                continue
+            used.update(item.get("source_ids", []))
+            if item.get("source_id"):
+                used.add(item["source_id"])
+    clean["sources"] = [s for s in clean.get("sources", []) if s.get("id") in used]
+    return clean
+
+
 def validate_result(data: dict[str, Any]) -> dict[str, Any]:
     result = Result.model_validate(data)
     for group in (result.photos, result.sources, result.menus, result.exhibitions):
@@ -290,9 +369,11 @@ notices의 closure_scope는 전체 휴관·휴업이 명시되면 full, 일부 �
 tips는 다른 항목과 겹치지 않는 장소별 발견과 방문자가 할 일을 근거와 함께 최대 3개, 없으면 []로 둔다.
 홈페이지는 공식 지점 우선, 본사·기관 구분, SNS/지도/예매처 제외. 최종 HTTPS만 인용한다.
 좌석·단체·코스·상품 사전 주문과 현장 대기를 구분한다. 명시적 불가 외 미확인은 unknown.
+메뉴명은 실제 음식·음료명만 쓰고 가격·운영시간·주차 안내를 넣지 않는다.
 메뉴는 단품·세트와 단위를 명시하고 대표 최대 4개, 가격은 원 정수, 미확인 null, 무료 0.
 아이 동반 시설과 메뉴 특성을 구별하고 알레르기 안전을 단정하지 않는다.
 허용된 실제 비협찬 후기만 작성 시기와 함께 최대 3개 익명 요약한다. 개인정보·복제·사진 금지.
+visit과 전시의 admission은 입장·관람 요금과 무료·할인 조건만 적는다. 운영시간·입장 마감·주차료는 제외한다.
 전시는 진행·예정·상설을 구분하고 시설과 전시별 요금·마감·회차를 분리한다.
 detailed_research_content 문자열 안에 아래 스키마의 JSON 객체 하나를 직렬화한다.
 checked_at, photos는 서버가 넣는다. 내부 스키마의 필수 키를 모두 반환한다.
@@ -382,6 +463,7 @@ def _hours_prompt(fields: list[str]) -> str:
             "장소의 구조화된 운영시간은 detailed_research_content와 같은 최상위 opening_hours로만 "
             "보내고 근거는 내부 visit.source_ids에 넣는다. visit 안에 운영시간을 넣지 않는다. "
             "같은 검색에서 주차와 입장 마감도 반드시 조사하고 visit.parking과 visit.last_entry를 항상 반환한다. "
+            "closed_days는 휴무일, break_time은 휴게 시간, last_order는 주문 마감만 적고 항목을 섞지 않는다. "
             "parking에는 전용 또는 인근 주차장 이름·위치, 이용 가능 여부, 요금·무료 시간·할인 조건을 확인한 만큼만 적는다. "
             "last_entry는 마지막 입장 시각 또는 공식 상대 기준과 요일·시즌 예외만 적는다. "
             "폐관 시각, 매표 마감, 마지막 주문으로 추정하지 않는다. 각각 확인 불가 또는 해당 없음은 null로 둔다."
@@ -553,6 +635,7 @@ def _supported_facts(
     # Old clients and archived payloads can omit the score. Never invent an AI rating.
     if type(score) is int and 1 <= score <= 5:
         accepted["confidence"] = score
+    data = sanitize_fields(data)
     # Validate menus before notes that may refer to them.
     for field in sorted(fields, key=lambda k: k != "menus"):
         group = data.get(field)
@@ -595,6 +678,11 @@ def _supported_facts(
                 except ValueError:
                     continue
             accepted.update(chunk)
-    if not any(accepted.get(f) for f in fields) and accepted.get("confidence") != 1:
+    visit = accepted.get("visit") or {}
+    has_visit = any(v for k, v in visit.items() if k != "source_ids")
+    has_detail = has_visit or any(
+        accepted.get(f) for f in fields if f not in ("visit", "classification")
+    )
+    if not has_detail and accepted.get("confidence") != 1:
         raise ValueError("No supported facts")
     return validate_result(accepted)

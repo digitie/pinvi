@@ -1,3 +1,4 @@
+import { aiSchema } from '../lib/aiPlace';
 import { useImperativeHandle } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -85,6 +86,7 @@ const server = vi.hoisted(() => ({
   // 위키백과 보조 소개(ADR-082) — 기본은 빈 목록(서버 kill switch `PINVI_WIKIPEDIA_ENABLED=false`와 같은 응답).
   supplements: (_path: string): unknown[] => [],
   // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
+  ai: null as object | null,
   nightHours: false,
   snapshotMinute: undefined as number | undefined,
   closedFeature: null as string | null,
@@ -123,7 +125,10 @@ function poi(id: string, title: string, coord: { lon: number; lat: number } | nu
     feature_id: coord ? `feature-${id}` : null,
     sort_order: id,
     title,
-    feature: coord ? { coord } : {},
+    feature: {
+      ...(coord && { coord }),
+      ...(id === 'poi-a' && { category: '01040103', category_label: '누각' }),
+    },
     marker_color: null,
     marker_icon: null,
     display_marker_color: color,
@@ -224,7 +229,7 @@ vi.mock('../lib/api', () => ({
       }
       if (path.endsWith('/weather/detail')) return rainyPoiCard();
       if (path.endsWith('/ai-info'))
-        return { status: 'empty', data: null, refreshable: [], refreshing: false };
+        return server.ai ?? { status: 'empty', data: null, refreshable: [], refreshing: false };
       if (path.endsWith('/place-details/kakao-phone')) {
         return {
           provider: 'kakao',
@@ -296,6 +301,7 @@ function detailCard(path: string) {
     fuel_station_insights_available: server.transportEnabled,
     feature_id: path.split('/')[2],
     name: '경포대',
+    category_label: '관광',
     marker_color: 'P-02',
     marker_icon: 'attraction',
     hours_summary: server.nightHours
@@ -426,6 +432,7 @@ beforeEach(() => {
   server.detailEnabled = false;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
+  server.ai = null;
   server.nightHours = false;
   server.snapshotMinute = undefined;
   server.closedFeature = null;
@@ -681,6 +688,9 @@ describe('모바일 여행 상세 지도', () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: /^2일차(?: ·|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: '좌표 없는 메모 장소 정보' }));
+    const info = await screen.findByRole('button', { name: 'AI 보강 정보' });
+    expect(screen.queryByText('아직 AI로 확인한 정보가 없습니다.')).toBeNull();
+    fireEvent.click(info);
     await screen.findByText('아직 AI로 확인한 정보가 없습니다.');
     expect(server.paths).toContain('/trips/trip-1/pois/poi-d/ai-info');
     expect(screen.queryByText('장소 AI 보강')).toBeNull();
@@ -789,12 +799,14 @@ describe('모바일 여행 상세 지도', () => {
     const sheet = await screen.findByTestId('place-sheet');
     expect(screen.queryByTestId('trip-map-preview')).toBeNull();
     expect(within(sheet).getByTestId('place-sheet-title').textContent).toBe('경포대');
-    expect(within(sheet).getByTestId('place-sheet-subtitle').textContent).toContain('1일차 1번째');
     expect(server.paths).toContain('/trips/trip-1/pois/poi-a/ai-info');
     expect(within(sheet).queryByTestId('place-sheet-hours')).toBeNull();
     expect(within(sheet).queryByTestId('place-sheet-memo')).toBeNull();
     // 저장된 영업시간 요약(오늘 줄)은 요약에 늘 보인다.
     expect(await within(sheet).findByTestId('place-sheet-today-hours')).toBeTruthy();
+    expect(within(sheet).getByTestId('place-sheet-subtitle').textContent).toBe(
+      '누각 · 1일차 1번째',
+    );
     // 편집할 수 있는 사람(소유자)에게만 편집 화면 연결.
     expect(within(sheet).getByRole('button', { name: '장소 편집' })).toBeTruthy();
   });
@@ -1022,6 +1034,46 @@ describe('모바일 여행 상세 지도', () => {
     expect(
       within(intro).getByRole('link', { name: '경포대 대표 사진 — 원본 이미지 열기' }),
     ).toBeTruthy();
+  });
+
+  it('원천 영업시간·요금·주차를 우선하고 보강한 휴무일과 메뉴를 기존 항목에 넣는다', async () => {
+    server.menuLayer = 'rest_area';
+    server.ai = aiSchema.parse({
+      status: 'ready',
+      refreshing: false,
+      data: {
+        checked_at: '2026-12-27T00:00:00Z',
+        category: 'cafe',
+        visit: {
+          hours: '중복 시간',
+          admission: '중복 요금',
+          parking: '중복 주차',
+          closed_days: '매주 수요일',
+        },
+        menus: [
+          { id: 'm', name: '쑥차', price_krw: 4000, featured: false },
+          { id: 'n', name: '돈가스', price_krw: 8000, featured: false },
+        ],
+        homepage: { title: '홈', url: 'https://example.org/' },
+      },
+    });
+    await renderMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    const guide = within(await sheet.findByTestId('place-sheet-guide'));
+    expect(await guide.findByText('쑥차 · 4,000원')).toBeTruthy();
+    expect(await guide.findByText('성인 2,000원 · 어린이 무료')).toBeTruthy();
+    expect(guide.getByText('가능')).toBeTruthy();
+    await sheet.findByTestId('menu-recommendations');
+    await waitFor(() => expect(guide.queryByText(/돈가스/)).toBeNull());
+    expect(sheet.getByTestId('place-sheet-links').textContent).toContain('https://example.org/');
+    fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+    expect(within(sheet.getByTestId('place-sheet-hours')).getByText('매주 수요일')).toBeTruthy();
+    expect(sheet.queryByText(/중복|AI 추가 정보|AI 신뢰도/)).toBeNull();
+    const action = sheet.getByRole('button', { name: 'AI 보강 정보' });
+    expect(action.querySelector('[data-lucide="Sparkles"]')).toBeTruthy();
+    fireEvent.click(action);
+    expect(await screen.findByText('보강 항목 · 홈페이지, 휴무일, 메뉴')).toBeTruthy();
   });
 
   it('이용 안내 항목은 요금·출처와 무장애 배지(펼침)를 보인다', async () => {

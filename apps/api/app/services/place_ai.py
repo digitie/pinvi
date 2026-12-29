@@ -247,8 +247,11 @@ def _restart(db: AsyncSession, p: P, actor: UUID | None) -> None:
 
 
 def _audit(db: AsyncSession, p: P, action: str, reason: str = "", actor: object = None) -> None:
+    from app.services.place_ai_map_sync import enqueue as enqueue_map_sync
+
     p.revision += 1
     p.updated_at = now()
+    enqueue_map_sync(p, action)
     db.add(
         Revision(
             feature_id=p.feature_id,
@@ -299,8 +302,9 @@ async def _linked(db: AsyncSession, trip_id: UUID, poi_id: UUID, lock: bool = Fa
 
 async def _recheck(p: P, data: Doc) -> Doc:
     from app.services.place_ai_photos import recheck_photos
+    from app.services.place_ai_provider import sanitize_fields
 
-    return await recheck_photos(data, p.feature_id, name=p.name, address=p.address)
+    return await recheck_photos(sanitize_fields(data), p.feature_id, name=p.name, address=p.address)
 
 
 def _display_hours(data: Doc) -> Doc:
@@ -324,6 +328,8 @@ def _display_hours(data: Doc) -> Doc:
 
 
 async def _info(p: P | None) -> Doc:
+    from app.services.place_ai_provider import public_fields
+
     if not p or p.hidden:
         return dict(status="empty", data=None, refreshable=[], refreshing=False)
     status = "ready" if p.data else "pending" if p.job else "failed" if p.error else "empty"
@@ -343,7 +349,7 @@ async def _info(p: P | None) -> Doc:
         status=status,
         notice=notice,
         data={
-            **_display_hours(await _recheck(p, p.data)),
+            **_display_hours(public_fields(await _recheck(p, p.data))),
             "checked_fields": dict(p.policy.get("checked", {})),
         }
         if p.data
@@ -526,9 +532,25 @@ async def _row(db: AsyncSession, p: P, status: str) -> Doc:
 
 
 async def admin_list(
-    db: AsyncSession, q: str | None = "", status: str | None = "", limit: int = 50, offset: int = 0
+    db: AsyncSession,
+    q: str | None = "",
+    status: str | None = "",
+    limit: int = 50,
+    offset: int = 0,
+    *,
+    poi_id: UUID | None = None,
 ) -> Doc:
     query = select(P, _status())
+    if poi_id:
+        poi = await db.scalar(
+            select(Poi)
+            .join(Trip, Trip.trip_id == Poi.trip_id)
+            .where(Poi.attachment_id == poi_id, Trip.deleted_at.is_(None))
+        )
+        key = _key(poi)
+        query = query.where(
+            P.feature_id == key, P.policy["private"].astext.is_distinct_from("true")
+        )
     if q:
         query = query.where(
             or_(*(col.icontains(q, autoescape=True) for col in (P.name, P.address, P.feature_id)))
@@ -946,7 +968,14 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         return {}
     if not p.policy.get("private"):
         p.name, p.address = name, address
+    detail = dto.get("detail")
     raw_code = dto.get("category")
+    if not pin_id(p.feature_id):
+        # 보강 분류가 포함된 Map 응답은 원천 분류를 별도로 보낸다.
+        if isinstance(detail, dict) and "source_category_code" in detail:
+            raw_code = detail["source_category_code"]
+        elif _override(p.policy) and "original_code" in p.policy:
+            raw_code = p.policy["original_code"]
     original = raw_code if isinstance(raw_code, str) and raw_code in CATEGORIES else None
     p.policy = {**p.policy, "original_code": original}
     code = None if p.policy.get("private") else _override(p.policy) or original
@@ -1057,8 +1086,9 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
 
     from app.services.place_ai_identity import stabilize
     from app.services.place_ai_photos import attach_photos
+    from app.services.place_ai_provider import sanitize_fields
 
-    result = _validate(result)
+    result = _validate(sanitize_fields(result))
     if result["photos"]:
         raise ValueError("Unexpected provider photos")
     stabilize(deepcopy(p.data or {}), result)
@@ -1069,6 +1099,8 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
         and (k != "visit" or any(v for key, v in result[k].items() if key != "source_ids"))
     ]
     dto = claim["dto"]
+    if not evidenced and not p.data and result.get("confidence") != 1:
+        raise ValueError("No supported facts")
     # Keep operator corrections across automated updates. New material goes live
     # immediately, independent of a homepage match or confidence score.
     protected = set(p.policy.get("protected", []))
@@ -1214,13 +1246,18 @@ async def _worker(app: FastAPI) -> None:
 
 @asynccontextmanager
 async def place_ai_lifespan(app: FastAPI) -> AsyncIterator[None]:
-    if not settings.place_ai_enabled or not settings.place_ai_api_key:
-        yield
-        return
-    task = asyncio.create_task(_worker(app), name="place-ai")
+    from app.services.place_ai_map_sync import worker as map_sync_worker
+
+    tasks = []
+    if settings.place_ai_enabled and settings.place_ai_api_key:
+        tasks.append(asyncio.create_task(_worker(app), name="place-ai"))
+    if settings.pinvi_kor_travel_map_enrichment_token:
+        tasks.append(asyncio.create_task(map_sync_worker(), name="place-ai-map-sync"))
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task

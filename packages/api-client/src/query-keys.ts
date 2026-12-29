@@ -190,6 +190,9 @@ export const queryKeys = {
         page?: number;
         tripId?: string;
         hasBrokenLink?: boolean;
+        placeKind?: string;
+        aiStatus?: string;
+        confidence?: number;
         q?: string;
       } & AdminSortParams<'pois'>,
     ) => ['admin', 'pois', params] as const,

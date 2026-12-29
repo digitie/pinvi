@@ -12,6 +12,8 @@ import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminPoiCreateRequest, AdminPoiSummary, AdminTripSummary } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QuestionManager } from '../ai-places/QuestionManager';
+import { type Filters, ResearchFilters, KindLabel, Status, PoiResearchPanel } from './PoiResearch';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -40,7 +42,13 @@ const formatDateTime = (value: string | null) =>
   value ? new Date(value).toLocaleString('ko-KR') : '—';
 
 const formatLinkStatus = (poi: AdminPoiSummary) =>
-  poi.feature_link_broken_at ? `끊김 ${formatDateTime(poi.feature_link_broken_at)}` : '정상';
+  poi.feature_link_broken_at
+    ? `끊김 ${formatDateTime(poi.feature_link_broken_at)}`
+    : poi.research?.kind === 'external'
+      ? '미연결'
+      : poi.research?.kind === 'manual' || poi.research?.kind === 'private'
+        ? '직접 등록'
+        : '정상';
 
 const toKstIso = (value: string) => (value ? `${value}:00+09:00` : null);
 
@@ -446,7 +454,61 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
   );
 }
 
+function summaryColumns(
+  select: (id: string) => void,
+  active?: string,
+): AdminTableColumn<AdminPoiSummary>[] {
+  return [
+    {
+      key: 'feature',
+      header: '장소 / 여행',
+      sortable: true,
+      sortKey: 'feature_label',
+      cell: (poi) => (
+        <button
+          type="button"
+          className="block w-full rounded-md px-2 py-2 text-left aria-pressed:bg-surface-soft aria-pressed:text-primary"
+          aria-pressed={active === poi.attachment_id}
+          onClick={() => select(poi.attachment_id)}
+        >
+          <strong>{poi.feature_label || poi.feature_id || '이름 없는 장소'}</strong>
+          <span className="block text-xs text-muted">
+            {poi.trip_title} · {poi.day_index}일차{' '}
+            {poi.research?.category && ' · ' + poi.research.category}
+          </span>
+        </button>
+      ),
+    },
+    { key: 'kind', header: '장소 구분', cell: (poi) => <KindLabel poi={poi} /> },
+    {
+      key: 'link',
+      header: '지도 연결',
+      cell: (poi) =>
+        poi.feature_link_broken_at ? (
+          <strong className="text-error-text">끊김</strong>
+        ) : poi.research?.kind === 'external' ? (
+          '미연결'
+        ) : poi.research?.kind === 'map' ? (
+          '정상'
+        ) : (
+          '직접 등록'
+        ),
+    },
+    { key: 'research', header: 'AI 보강', cell: (poi) => <Status poi={poi} /> },
+    {
+      key: 'updated_at',
+      header: '수정',
+      sortable: true,
+      cell: (poi) => new Date(poi.updated_at).toLocaleDateString('ko-KR'),
+    },
+  ];
+}
 export default function AdminPoisPage() {
+  const [filters, setFilters] = useState<Filters>({});
+  const [selected, setSelected] = useState('');
+  const [full, setFull] = useState(false);
+  const [questions, setQuestions] = useState(false);
+
   const [linkFilter, setLinkFilter] = useState('');
   const [queryInput, setQueryInput] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -457,11 +519,18 @@ export default function AdminPoisPage() {
   const hasBrokenLink = linkFilter === '' ? undefined : linkFilter === 'true';
 
   const poisQuery = useQuery({
-    queryKey: queryKeys.admin.pois({ page, hasBrokenLink, q: submittedQuery, ...sort.params }),
+    queryKey: queryKeys.admin.pois({
+      ...filters,
+      page,
+      hasBrokenLink,
+      q: submittedQuery,
+      ...sort.params,
+    }),
     queryFn: () =>
       adminApi(apiClient).listPois({
         page,
         limit: 50,
+        ...filters,
         hasBrokenLink,
         q: submittedQuery || undefined,
         ...sort.params,
@@ -471,6 +540,9 @@ export default function AdminPoisPage() {
 
   const data = poisQuery.data ?? null;
 
+  if (questions && data?.can_manage_questions)
+    return <QuestionManager close={() => setQuestions(false)} />;
+  const current = data?.items.find((p) => p.attachment_id === selected);
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
 
@@ -483,17 +555,33 @@ export default function AdminPoisPage() {
   return (
     <AdminPage
       title="POI"
-      description="여행계획 POI 조회와 연결 상태 관리"
+      description="여행 장소 · 지도 연결 · AI 보강"
       actions={
-        <button
-          type="button"
-          onClick={() => setShowCreateDialog(true)}
-          className="inline-flex items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 py-2 text-sm text-on-primary"
-          data-testid="admin-poi-create-open"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          생성
-        </button>
+        <>
+          {data?.can_manage_questions && (
+            <Button variant="outline" onClick={() => setQuestions(true)}>
+              분류별 질문 관리
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setFull(!full);
+              setSelected('');
+            }}
+          >
+            {full ? '요약 보기' : '전체 열 보기'}
+          </Button>
+          <button
+            type="button"
+            onClick={() => setShowCreateDialog(true)}
+            className="inline-flex items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 py-2 text-sm text-on-primary"
+            data-testid="admin-poi-create-open"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            POI 생성
+          </button>
+        </>
       }
     >
       {showCreateDialog && <AdminPoiCreateDialog onClose={() => setShowCreateDialog(false)} />}
@@ -511,7 +599,7 @@ export default function AdminPoisPage() {
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="feature_id, 이름, 여행, 소유자 이메일, poi_id"
+              placeholder="장소명, 주소, 여행명, 소유자, ID"
               data-testid="admin-pois-search"
             />
           </FilterField>
@@ -521,6 +609,13 @@ export default function AdminPoisPage() {
             </Button>
           </FilterActions>
         </form>
+        <ResearchFilters
+          value={filters}
+          change={(v) => {
+            setFilters(v);
+            setPage(1);
+          }}
+        />
         <FilterField htmlFor="admin-pois-broken-filter" label="연결">
           <NativeSelect
             id="admin-pois-broken-filter"
@@ -541,35 +636,55 @@ export default function AdminPoisPage() {
         <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
 
-      <AdminTable
-        columns={columns}
-        serverSort={sort.serverSort}
-        rows={data?.items ?? []}
-        {...tableLoad(poisQuery, '장소 목록을 불러오지 못했습니다')}
-        rowKey={(poi) => poi.attachment_id}
-        rowTestId={(poi) => `admin-pois-row-${poi.attachment_id}`}
-      />
+      <div
+        className={
+          current
+            ? 'grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(19rem,31%)]'
+            : 'min-w-0'
+        }
+      >
+        {current && (
+          <div className="xl:col-start-2 xl:row-start-1">
+            <PoiResearchPanel poi={current} close={() => setSelected('')} />
+          </div>
+        )}
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+          <AdminTable
+            columns={full ? columns : summaryColumns(setSelected, selected)}
+            onRowClick={full ? undefined : (poi) => setSelected(poi.attachment_id)}
+            serverSort={sort.serverSort}
+            rows={data?.items ?? []}
+            {...tableLoad(poisQuery, '장소 목록을 불러오지 못했습니다')}
+            rowKey={(poi) => poi.attachment_id}
+            rowTestId={(poi) => `admin-pois-row-${poi.attachment_id}`}
+          />
 
-      <div className="flex items-center justify-between text-sm">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-          className="rounded-sm border border-hairline px-3 py-1 disabled:opacity-50"
-        >
-          이전
-        </button>
-        <span className="text-muted">
-          {page} / {totalPages}
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => setPage((p) => p + 1)}
-          className="rounded-sm border border-hairline px-3 py-1 disabled:opacity-50"
-        >
-          다음
-        </button>
+          <div className="flex items-center justify-between text-sm">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-sm border border-hairline px-3 py-1 disabled:opacity-50"
+            >
+              이전
+            </button>
+            <span className="text-muted">
+              {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded-sm border border-hairline px-3 py-1 disabled:opacity-50"
+            >
+              다음
+            </button>
+          </div>
+          <p className="mt-4 text-xs text-muted">
+            신뢰도는 5점이 가장 높습니다. 낮은 점수도 여행자에게 표시합니다. 개인 장소는 자동
+            보강에서 제외합니다.
+          </p>
+        </div>
       </div>
     </AdminPage>
   );

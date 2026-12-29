@@ -1958,6 +1958,21 @@ export const AdminPoiDeleteRequestSchema = z.object({
 export type AdminPoiDeleteRequest = z.infer<typeof AdminPoiDeleteRequestSchema>;
 
 export const AdminPoiSummarySchema = z.object({
+  research: z
+    .object({
+      kind: z.enum(['map', 'manual', 'private', 'external']),
+      status: z.string(),
+      confidence: z.number().nullish(),
+      category: z.string().nullish(),
+      proposed: z.string().nullish(),
+      reason: z.string().nullish(),
+      checked_at: z.string().nullish(),
+      sources: z.array(z.object({ title: z.string(), url: z.string() })),
+      source_count: z.number(),
+      address: z.string().nullish(),
+      has_record: z.boolean(),
+    })
+    .nullish(),
   attachment_id: z.string().uuid(),
   trip_id: z.string().uuid(),
   trip_title: z.string(),
@@ -2018,6 +2033,7 @@ export const AdminPoiCreateRequestSchema = z.object({
 export type AdminPoiCreateRequest = z.infer<typeof AdminPoiCreateRequestSchema>;
 
 export const AdminPoiPagedResponseSchema = z.object({
+  can_manage_questions: z.boolean().optional(),
   items: z.array(AdminPoiSummarySchema),
   total: z.number().int(),
   page: z.number().int(),

@@ -1399,6 +1399,9 @@ export const adminApi = (client: ApiClient) => ({
       limit?: number;
       tripId?: string;
       hasBrokenLink?: boolean;
+      placeKind?: string;
+      aiStatus?: string;
+      confidence?: number;
       q?: string;
     } & AdminSortParams<'pois'> = {},
   ) => {
@@ -1406,6 +1409,9 @@ export const adminApi = (client: ApiClient) => ({
     if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.tripId) qs.set('trip_id', params.tripId);
+    if (params.placeKind) qs.set('place_kind', params.placeKind);
+    if (params.aiStatus) qs.set('ai_status', params.aiStatus);
+    if (params.confidence) qs.set('confidence', String(params.confidence));
     if (params.hasBrokenLink !== undefined) {
       qs.set('has_broken_link', String(params.hasBrokenLink));
     }

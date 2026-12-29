@@ -17,6 +17,7 @@ from app.models.audit import AdminAuditLog
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.user import User
+from app.services import admin_poi_ai
 from app.services.admin_sorts import AdminPoiSort, SortOrder, admin_poi_order
 from app.services.poi import (
     SortOrderConflictError,
@@ -53,12 +54,16 @@ async def list_admin_pois(
     limit: int = 50,
     trip_id: uuid.UUID | None = None,
     has_broken_link: bool | None = None,
+    place_kind: admin_poi_ai.Kind | None = None,
+    ai_status: admin_poi_ai.Status | None = None,
+    confidence: int | None = None,
     q: str | None = None,
     sort: AdminPoiSort | None = None,
     order: SortOrder = "asc",
 ) -> tuple[list[AdminPoiRow], int]:
     added_by = aliased(User)
     filters = _poi_filters(trip_id=trip_id, has_broken_link=has_broken_link, q=q)
+    filters.extend(await admin_poi_ai.filters(db, place_kind, ai_status, confidence))
     base = (
         select(
             TripDayPoi,
