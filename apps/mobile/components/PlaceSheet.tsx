@@ -21,7 +21,7 @@ import {
 import { useAiPlaceInfo } from './AiPlaceInfo';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
 import { PlaceTransport } from './TransportInsights';
-import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -102,9 +102,15 @@ function useSheetDetails({ tripId, poi, visitDate, canEdit }: PlaceSheetProps) {
     queryKey: ['transport', 'detail', info.menuRef?.kind, info.menuRef?.state_feature_id],
     queryFn: skipToken,
   }).data?.food;
+  const client = useQueryClient();
+  const onConflict = useCallback(() => {
+    void client.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId), exact: true });
+  }, [client, tripId]);
   const ai = useAiPlaceInfo({
     tripId,
     poiId: poi.poi_id,
+    poiVersion: poi.version,
+    onConflict,
     date: visitDate,
     canEdit,
     coverage: { ...coverage, hours: coverage.hours || !!hours },

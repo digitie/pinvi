@@ -1,3 +1,4 @@
+import { subscribePlaceAi } from '@pinvi/hooks';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { apiClient } from './api';
@@ -15,6 +16,7 @@ const schema = z.object({
   status: z.enum(['empty', 'pending', 'ready', 'failed']),
   refreshable: z.array(str).default([]),
   refreshing: z.boolean(),
+  deferred_until: timestamp.nullish(),
   can_start: z.boolean().default(false),
   needs_consent: z.boolean().default(false),
   data: z
@@ -123,7 +125,12 @@ const reportSchema = z.object({ reported: z.literal(true) });
 type ReportState = 'pending' | 'done' | 'failed';
 
 // Mounted per trip/POI. A manual request supersedes any outstanding read.
-export function useAiPlaceInfo(tripId: string, poiId: string) {
+export function useAiPlaceInfo(
+  tripId: string,
+  poiId: string,
+  poiVersion: number,
+  onStaleConsent?: () => void,
+) {
   const [result, setResult] = useState<Result>();
   const [refreshStatus, setRefreshStatus] = useState<'idle' | 'sending' | 'error'>('idle');
   const [reports, setReports] = useState<Record<string, ReportState>>({});
@@ -158,9 +165,11 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     let active: AbortController | undefined;
     let timer: number | undefined;
     let updating = false;
+    let missedUpdate = false;
     let delay = 5000;
     async function load(post = false, consent = false) {
       if (updating || (active && !post)) return;
+      missedUpdate = false;
       window.clearTimeout(timer);
       active?.abort();
       const controller = new AbortController();
@@ -171,11 +180,16 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
       }
       try {
         const request = (): Promise<Result> =>
-          apiClient.request(path + (post ? '/refresh' : '') + (consent ? '?consent=true' : ''), {
-            method: post ? 'POST' : 'GET',
-            schema,
-            signal: controller.signal,
-          });
+          apiClient.request(
+            path +
+              (post ? '/refresh' : '') +
+              (consent ? '?consent=true&poi_version=' + poiVersion : ''),
+            {
+              method: post ? 'POST' : 'GET',
+              schema,
+              signal: controller.signal,
+            },
+          );
         const next = await request();
         if (disposed) return;
         if (controller.signal.aborted) return;
@@ -189,11 +203,21 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
             : next,
         );
         delay = 5000;
-        if (next.refreshing || next.status === 'pending') timer = window.setTimeout(resume, delay);
+        if (next.refreshing || next.status === 'pending') {
+          const deferred = next.deferred_until ? Date.parse(next.deferred_until) - Date.now() : 0;
+          timer = window.setTimeout(resume, Math.min(2_147_483_647, Math.max(delay, deferred)));
+        }
       } catch (e) {
         if (disposed) return;
         if (controller.signal.aborted) return;
         const status = e && typeof e === 'object' && 'status' in e ? Number(e.status) : 0;
+        if (post && consent && status === 409) {
+          setResult(undefined);
+          setReadError(true);
+          reportPath.current = '';
+          onStaleConsent?.();
+          return;
+        }
         if (post && status === 403) {
           setRefreshStatus('error');
           setResult((prev) => prev && { ...prev, can_start: false, refreshable: [] });
@@ -213,6 +237,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
           if (!controller.signal.aborted) {
             active = undefined;
             updating = false;
+            if (missedUpdate) resume();
             if (post) setRefreshStatus((current) => (current === 'sending' ? 'idle' : current));
           }
         }
@@ -223,16 +248,22 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     }
     refresh.current = (consent) => void load(true, consent);
     void load();
+    const unsubscribe = subscribePlaceAi(tripId, () => {
+      // GET 또는 갱신 POST가 끝나기 전에 도착한 완료 알림도 한 번 더 읽는다.
+      if (active) missedUpdate = true;
+      else resume();
+    });
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('focus', resume);
     return () => {
       disposed = true;
+      unsubscribe();
       active?.abort();
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('focus', resume);
     };
-  }, [tripId, poiId]);
+  }, [tripId, poiId, poiVersion, onStaleConsent]);
   return {
     result,
     sending: refreshStatus === 'sending',

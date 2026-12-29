@@ -10,6 +10,7 @@ import {
 } from '@pinvi/api-client';
 import type { TripView } from '@pinvi/schemas';
 import { companionDisplayName } from '@pinvi/domain';
+import { notifyPlaceAiChanged } from '@pinvi/hooks';
 import { refreshSession } from '../lib/api';
 import { Button, Muted } from './ui';
 
@@ -95,10 +96,15 @@ function LiveConnection({ tripId, userId, day, members }: Props) {
           setStatus(next);
           if (next !== 'open') setPeers(new Map());
           if (next === 'open' || next === 'permission-denied') reload();
+          if (next === 'open') notifyPlaceAiChanged(tripId);
         },
         onEvent: (event) => {
           if (stopped || (event.trip_id && event.trip_id !== tripId)) return;
-          if (event.type === 'presence.update') {
+          if (event.type === 'place_ai.changed') {
+            if (event.trip_id !== tripId) return;
+            reload();
+            notifyPlaceAiChanged(tripId);
+          } else if (event.type === 'presence.update') {
             const id = event.payload?.user_id;
             if (typeof id !== 'string' || id === userId) return;
             const viewing = event.payload?.viewing_day;

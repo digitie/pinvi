@@ -31709,6 +31709,19 @@
             ],
             "title": "Data"
           },
+          "deferred_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "월 한도 소진으로 보강을 재개할 예정 시각. 미래이면 대기 중입니다.",
+            "title": "Deferred Until"
+          },
           "needs_consent": {
             "default": false,
             "title": "Needs Consent",
@@ -63523,6 +63536,24 @@
               "title": "Consent",
               "type": "boolean"
             }
+          },
+          {
+            "description": "동의 화면에 표시한 POI의 version. consent=true이면 필수입니다.",
+            "in": "query",
+            "name": "poi_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "동의 화면에 표시한 POI의 version. consent=true이면 필수입니다.",
+              "title": "Poi Version"
+            }
           }
         ],
         "responses": {
@@ -63535,6 +63566,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "동의 버전 누락·불일치 또는 보강 불가"
           },
           "422": {
             "content": {

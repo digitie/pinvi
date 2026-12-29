@@ -27,9 +27,14 @@ async def test_poi_research_route(
             "data": None,
             "refreshable": [],
             "refreshing": False,
+            "deferred_until": None,
             "can_start": False,
             "needs_consent": False,
         }
+    # 공개 장소의 기존 작업에도 잘못된 동의를 재사용하지 않는다.
+    refresh = url + "/refresh?consent=true"
+    assert (await client.post(refresh, cookies=cookies)).status_code == 409
+    assert (await client.post(refresh + "&poi_version=0", cookies=cookies)).status_code == 409
     assert (await client.post(url + "/refresh", cookies=cookies)).status_code == 200
     assert (await client.get("/admin/ai-places", cookies=cookies)).status_code in {403, 404, 401}
 

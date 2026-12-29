@@ -77,6 +77,25 @@ async def test_calendar_month_end_and_independent_clocks() -> None:
     assert (await ai._info(p))["data"] is None
 
 
+async def test_monthly_deferral_preserves_data_and_excludes_retry_delays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai, "now", lambda: AT)
+    p = _place()
+    existing = (await ai._info(p))["data"]
+    p.due = AT + timedelta(seconds=30)
+    p.job = {**ai._job("user"), "preflight_failures": 1}
+    assert (await ai._info(p))["deferred_until"] is None
+    p.due = datetime(2027, 1, 1, tzinfo=ai.KST)
+    p.job = {**p.job, "deferred_until": p.due.isoformat()}
+    info = await ai._info(p)
+    assert info["deferred_until"] == p.due.isoformat()
+    assert info["status"] == "ready" and info["refreshing"]
+    assert info["data"] == existing
+    p.hidden = True
+    assert (await ai._info(p)).get("deferred_until") is None
+
+
 def test_last_show_once_and_manual_midnight() -> None:
     p = _place()
     assert p.data

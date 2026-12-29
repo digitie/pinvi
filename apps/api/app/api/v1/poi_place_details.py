@@ -11,10 +11,10 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field
 
 from app.clients.kakao_local import KakaoLocalClientDep
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
@@ -153,6 +153,10 @@ class PlaceInfo(BaseModel):
     data: dict[str, Any] | None
     refreshable: list[str]
     refreshing: bool
+    deferred_until: AwareDatetime | None = Field(
+        default=None,
+        description="월 한도 소진으로 보강을 재개할 예정 시각. 미래이면 대기 중입니다.",
+    )
     can_start: bool = False
     needs_consent: bool = False
 
@@ -196,18 +200,38 @@ async def read_ai_place(
     return Envelope.of(info)
 
 
-@router.post("/{poi_id}/ai-info/refresh")
+def _consent_version(value: str | None) -> int | None:
+    # 소수 표기 등의 잘못된 버전도 누락과 동일하게 동의 검증에서 거절한다.
+    if value and len(value) <= 10 and value.isascii() and value.isdecimal():
+        return int(value)
+    return None
+
+
+@router.post(
+    "/{poi_id}/ai-info/refresh",
+    responses={409: {"description": "동의 버전 누락·불일치 또는 보강 불가"}},
+)
 async def refresh_ai_place(
     trip_id: uuid.UUID,
     poi_id: uuid.UUID,
     db: DbSession,
     current_user_id: CurrentUserId,
     consent: bool = False,
+    poi_version: Annotated[
+        int | None,
+        BeforeValidator(_consent_version),
+        Query(description="동의 화면에 표시한 POI의 version. consent=true이면 필수입니다."),
+    ] = None,
 ) -> Envelope[PlaceInfo]:
     await _load_poi(db, trip_id, poi_id, current_user_id, write=True)
     info = PlaceInfo.model_validate(
         await place_ai.refresh_info(
-            db, trip_id, poi_id, uuid.UUID(current_user_id), consent=consent
+            db,
+            trip_id,
+            poi_id,
+            uuid.UUID(current_user_id),
+            consent=consent,
+            poi_version=poi_version,
         )
     )
     await db.commit()

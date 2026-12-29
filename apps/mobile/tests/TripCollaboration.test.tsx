@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { beforeEach, it, expect, vi } from 'vitest';
+import { subscribePlaceAi } from '@pinvi/hooks';
 import { ApiError, queryKeys } from '@pinvi/api-client';
 import { tripInviteError, tripShareExpiry, sharedTripPatch } from '@pinvi/domain';
 import type { TripResponse, TripView } from '@pinvi/schemas';
@@ -152,7 +153,7 @@ it('공유 편집 충돌 시 기존 버전으로 재전송하지 않고 최신 �
   await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(mock.trips.updateShared).toHaveBeenCalledOnce();
 });
-it('실시간 이벤트로 해당 여행의 댓글을 갱신하고 이탈 시 소켓을 닫는다', async () => {
+function localSockets() {
   const close = vi.fn();
   const sockets: EventTarget[] = [];
   class LocalSocket extends EventTarget {
@@ -166,6 +167,11 @@ it('실시간 이벤트로 해당 여행의 댓글을 갱신하고 이탈 시 �
   }
   vi.stubGlobal('WebSocket', LocalSocket);
   mock.token.mockResolvedValue('fixture');
+  return { close, sockets };
+}
+
+it('실시간 이벤트로 해당 여행의 댓글을 갱신하고 이탈 시 소켓을 닫는다', async () => {
+  const { close, sockets } = localSockets();
   try {
     const { client, unmount } = mount(
       <TripLive tripId="trip" userId="viewer" members={[]} day={2} />,
@@ -227,3 +233,53 @@ it.each([401, 403, 404, 410])(
     expect(screen.queryByText('동행 전용')).toBeNull();
   },
 );
+
+it('현재 여행의 AI 변경과 소켓 재연결 때만 상세 화면과 보강 정보를 다시 읽는다', async () => {
+  const { sockets } = localSockets();
+  const changed = vi.fn();
+  const unsubscribe = subscribePlaceAi('trip', changed);
+  try {
+    const { client, unmount } = mount(
+      <TripLive tripId="trip" userId="viewer" members={[]} day={2} />,
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    vi.useFakeTimers();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const socket = sockets[0]!;
+    const emit = (trip_id?: string) =>
+      socket.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({ type: 'place_ai.changed', trip_id }),
+        }),
+      );
+    act(() => {
+      emit();
+      emit('other');
+      vi.advanceTimersByTime(250);
+    });
+    expect(changed).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    act(() => {
+      emit('trip');
+      vi.advanceTimersByTime(250);
+    });
+    expect(changed).toHaveBeenCalledOnce();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.trips.detail('trip') });
+    invalidate.mockClear();
+    act(() => {
+      socket.dispatchEvent(new CloseEvent('close', { code: 1006 }));
+      vi.advanceTimersByTime(1000);
+      sockets[1]!.dispatchEvent(new Event('open'));
+      vi.advanceTimersByTime(250);
+    });
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.trips.detail('trip') });
+    unmount();
+    emit('trip');
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    unsubscribe();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

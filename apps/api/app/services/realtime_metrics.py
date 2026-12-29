@@ -16,6 +16,7 @@ _KNOWN_EVENT_TYPES: Final = {
     "day.created",
     "day.deleted",
     "day.updated",
+    "place_ai.changed",
     "poi.created",
     "poi.deleted",
     "poi.moved",

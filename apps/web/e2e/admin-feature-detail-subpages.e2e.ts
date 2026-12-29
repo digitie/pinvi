@@ -226,3 +226,24 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
 
   expect(requests.some((url) => url.includes('12701'))).toBe(false);
 });
+
+test('장소 날씨 갱신 시 관측 시각이 없으면 정상으로 단정하지 않고 지연과 정상 회복을 구분한다', async ({
+  page,
+}) => {
+  let data: AdminFeatureWeatherValuesResponse = { ...weatherValuesResponse, latest_at: null };
+  await page.route(
+    (url) => adminPath(url) === '/admin/features/f_place_1/weather-values',
+    (route) => route.fulfill({ json: { data } }),
+  );
+  await page.goto('/admin/features/f_place_1/weather-values?lat=37.5&lon=127');
+  const freshness = page.getByTestId('admin-feature-weather-freshness');
+  const refresh = page.getByTestId('admin-feature-weather-refresh');
+  await expect(page.locator('[data-testid^="admin-feature-weather-row-T1H-"]')).toHaveCount(3);
+  await expect(freshness).toHaveText('판정 불가');
+  data = { ...weatherValuesResponse, is_stale: true };
+  await refresh.click();
+  await expect(freshness).toHaveText('오래된 정보');
+  data = weatherValuesResponse;
+  await refresh.click();
+  await expect(freshness).toHaveText('지연 신호 없음');
+});

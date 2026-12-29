@@ -547,6 +547,7 @@ export interface PlaceInfoPanelProps {
   coord: { lon: number; lat: number } | null;
   visitDate?: string | null;
   canRefreshAi?: boolean;
+  onStaleConsent?: () => void;
   /** 일정에서의 자리 — "2일차 3번째". */
   visit?: { day: number; stop: number } | null;
   /** 옆 역으로 옮겨 간 길(`useStationTrail(poi_id)`). */
@@ -583,7 +584,12 @@ export function PlaceInfoPanel({ onClose, trail, closeDirect, ...props }: PlaceI
         />
       ) : (
         <PlaceInfoContent
-          key={JSON.stringify([props.tripId, props.poi.poi_id])}
+          key={JSON.stringify([
+            props.tripId,
+            props.poi.poi_id,
+            props.poi.version,
+            props.poi.feature_id,
+          ])}
           {...props}
           steps={steps}
           trail={trail}
@@ -600,6 +606,7 @@ function PlaceInfoContent({
   visit,
   visitDate,
   canRefreshAi,
+  onStaleConsent,
   steps,
   trail,
   onShowInPlan,
@@ -622,6 +629,8 @@ function PlaceInfoContent({
     poiId: poi.poi_id,
     date: visitDate,
     canRefresh: canRefreshAi,
+    poiVersion: poi.version,
+    onStaleConsent,
     details,
     guides,
     hasCardHours: Boolean(hours),

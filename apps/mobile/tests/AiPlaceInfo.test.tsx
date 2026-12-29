@@ -1,3 +1,5 @@
+import { notifyPlaceAiChanged } from '@pinvi/hooks';
+import { AppState } from 'react-native';
 import { visitCoverage } from '@pinvi/domain';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -20,14 +22,30 @@ function openInfo() {
   fireEvent.click(screen.getByRole('button', { name: 'AI 보강 정보' }));
 }
 
+function deferredResponse() {
+  let resolve!: (response: object) => void;
+  const promise = new Promise<object>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 const request = vi.hoisted(() => vi.fn());
 const readManagedPhoto = vi.hoisted(() => vi.fn());
 vi.mock('../lib/api', () => ({ readManagedPhoto, apiClient: { request } }));
 afterEach(() => {
+  vi.restoreAllMocks();
   request.mockReset();
   vi.useRealTimers();
 });
-const props = { canEdit: true, tripId: 't', poiId: 'p', date: '2099-04-01' };
+const props = {
+  canEdit: true,
+  tripId: 't',
+  poiId: 'p',
+  poiVersion: 7,
+  onConflict: vi.fn(),
+  date: '2099-04-01',
+};
 const base = { checked_at: '2026-12-26T15:00:00Z', category: 'cafe' };
 const ready = (data: object) =>
   aiSchema.parse({ status: 'ready', data, refreshing: false, refreshable: ['menus'] });
@@ -38,11 +56,14 @@ it('조사 중에는 상태를 표시하고 GET만 반복한다', async () => {
     .mockResolvedValueOnce(ready(base));
   render(<AiPlaceInfo {...props} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  expect(screen.getByRole('progressbar')).toBeTruthy();
   expect(screen.queryByText('AI로 장소 정보를 검색하고 있습니다.')).toBeNull();
   openInfo();
   expect(screen.getByText('AI로 장소 정보를 검색하고 있습니다.')).toBeTruthy();
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(screen.getByText('AI 신뢰도 미평가')).toBeTruthy();
+  expect(screen.queryByText('AI 보강 중')).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(10000));
   expect(request.mock.calls.map(([path, init]) => [path, init.method])).toEqual(
     Array(2).fill(['/trips/t/pois/p/ai-info', 'GET']),
@@ -293,7 +314,7 @@ it('개인 핀마다 동의 후에만 보강을 요청하고 처리 중에는 �
   await screen.findByText('처리 대기 중');
   expect(screen.queryByText('장소 AI 보강')).toBeNull();
   expect(calls).toHaveBeenCalledTimes(2);
-  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true$/);
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true&poi_version=7$/);
   expect(calls.mock.calls[1]?.[1].method).toBe('POST');
 });
 
@@ -373,5 +394,194 @@ it('기존 개인 핀 갱신도 작성자의 새 동의를 받은 뒤 전송한�
   fireEvent.click(screen.getByText('동의하고 보강'));
   await screen.findByText('업데이트 중');
   expect(screen.getByText('입구는 동쪽')).toBeTruthy();
-  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true$/);
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true&poi_version=7$/);
+});
+
+it('같은 핀의 버전이 바뀌면 열린 동의와 이전 정보, 진행 중인 조회를 버린다', async () => {
+  const late = deferredResponse();
+  const old = ready({ ...base, visit: { parking: '편집 전 주차장' } });
+  mockInfo({ ...old, needs_consent: true }).mockReturnValueOnce(late.promise);
+  mockInfo(pin, { ...pin, status: 'pending' });
+  const view = render(<AiPlaceInfo {...props} />);
+  openInfo();
+  fireEvent.click(await screen.findByText('장소 정보 업데이트'));
+  expect(screen.getByText('동의하고 보강')).toBeTruthy();
+  act(() => notifyPlaceAiChanged('t'));
+  view.rerender(<AiPlaceInfo {...props} poiVersion={8} />);
+  expect(screen.queryByText(/동의하고 보강|편집 전 주차장|닫기/)).toBeNull();
+  expect(request.mock.calls[1]?.[1].signal.aborted).toBe(true);
+  await act(async () => late.resolve(old));
+  openInfo();
+  expect(screen.queryByText(/동의하고 보강|편집 전 주차장/)).toBeNull();
+  fireEvent.click(await screen.findByText('장소 AI 보강'));
+  fireEvent.click(screen.getByText('동의하고 보강'));
+  await screen.findByText('AI 보강 중');
+  expect(request.mock.calls.map(([path]) => path)).toEqual([
+    ...Array(3).fill('/trips/t/pois/p/ai-info'),
+    '/trips/t/pois/p/ai-info/refresh?consent=true&poi_version=8',
+  ]);
+});
+
+it('월 한도 소진 시 기존 정보와 재개 시각을 표시하고 예정 시각에 다시 조회한다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-31T14:59:40Z'));
+  const delayed = {
+    ...pin,
+    status: 'pending',
+    refreshing: true,
+    deferred_until: '2027-01-01T00:00:00+09:00',
+  };
+  mockInfo(
+    ready({ ...base, visit: { parking: '기존 주차장' } }),
+    delayed,
+    { ...delayed, status: 'ready' },
+    { ...delayed, deferred_until: '2026-12-31T15:00:00Z' },
+    ready({ ...base, visit: { parking: '최신 주차장' } }),
+  );
+  render(<AiPlaceInfo {...props} />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  openInfo();
+  fireEvent.click(screen.getByText('장소 정보 업데이트'));
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.getByText('AI 보강 대기')).toBeTruthy();
+  expect(screen.getByText(/월 한도.*2027-01-01 00:00.*재개/)).toBeTruthy();
+  expect(screen.getByText('기존 주차장')).toBeTruthy();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.queryByText('장소 AI 보강')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => notifyPlaceAiChanged('t'));
+  expect(screen.getByText('기존 주차장')).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(9999));
+  expect(request).toHaveBeenCalledTimes(3);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  expect(screen.queryByText('AI 보강 대기')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByText('최신 주차장')).toBeTruthy();
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual([
+    'GET',
+    'POST',
+    'GET',
+    'GET',
+    'GET',
+  ]);
+});
+
+it('긴 월 한도 대기 중 알림 조회 실패에도 폴링하지 않고 앱 복귀 시 즉시 읽는다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+  const subscriptions = vi.spyOn(AppState, 'addEventListener');
+  mockInfo({ ...pin, status: 'pending', deferred_until: '2027-01-01T00:00:00Z' })
+    .mockRejectedValueOnce({ status: 503 })
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '복귀 후 주차장' } }));
+  render(<AiPlaceInfo {...props} />);
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.getByText('AI 보강 대기')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => notifyPlaceAiChanged('t'));
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(request).toHaveBeenCalledTimes(2);
+  const change = subscriptions.mock.calls.find(([event]) => event === 'change')![1];
+  act(() => change('background'));
+  await act(async () => change('active'));
+  expect(screen.getByText('복귀 후 주차장')).toBeTruthy();
+  expect(screen.queryByText('AI 보강 대기')).toBeNull();
+});
+
+it('POST 중 받은 변경 알림은 전송이 끝나면 한 번만 조회하고 기존 정보를 교체한다', async () => {
+  const post = deferredResponse();
+  request
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '기존 주차장' } }))
+    .mockReturnValueOnce(post.promise)
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '새 주차장' } }));
+  render(<AiPlaceInfo {...props} />);
+  await screen.findByText('기존 주차장');
+  openInfo();
+  fireEvent.click(screen.getByText('장소 정보 업데이트'));
+  fireEvent.click(screen.getByText('닫기'));
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  act(() => {
+    notifyPlaceAiChanged('t');
+    notifyPlaceAiChanged('t');
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1]?.[1].signal.aborted).toBe(false);
+  expect(screen.getByText('기존 주차장')).toBeTruthy();
+  await act(async () => post.resolve({ status: 'pending', data: null, refreshing: true }));
+  expect(screen.getByText('새 주차장')).toBeTruthy();
+  expect(screen.queryByText('기존 주차장')).toBeNull();
+  expect(screen.queryByText('AI 보강 중')).toBeNull();
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'POST', 'GET']);
+});
+
+it('백그라운드에서는 조회를 멈추고 복귀하면 알림 없이도 최신 정보를 읽는다', async () => {
+  vi.useFakeTimers();
+  const subscriptions = vi.spyOn(AppState, 'addEventListener');
+  request
+    .mockResolvedValueOnce({ ...ready({ ...base, visit: { parking: '기존' } }), refreshing: true })
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '최신' } }));
+  render(<AiPlaceInfo {...props} />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText('기존')).toBeTruthy();
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  const change = subscriptions.mock.calls.find(([event]) => event === 'change')![1];
+  act(() => change('background'));
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => change('active'));
+  expect(screen.getByText('최신')).toBeTruthy();
+  expect(screen.queryByText('AI 보강 중')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('다른 여행과 이전 장소의 늦은 응답을 무시하고 상세를 닫으면 구독과 조회를 해제한다', async () => {
+  const late = deferredResponse();
+  request
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '옛 장소' } }))
+    .mockReturnValueOnce(late.promise)
+    .mockResolvedValueOnce({ status: 'pending', data: null, refreshing: false })
+    .mockReturnValueOnce(new Promise(() => {}));
+  const view = render(<AiPlaceInfo {...props} />);
+  await screen.findByText('옛 장소');
+  act(() => notifyPlaceAiChanged('다른 여행'));
+  expect(request).toHaveBeenCalledTimes(1);
+  act(() => notifyPlaceAiChanged('t'));
+  expect(request).toHaveBeenCalledTimes(2);
+  view.rerender(<AiPlaceInfo {...props} poiId="다음" />);
+  expect(screen.queryByText('옛 장소')).toBeNull();
+  expect(request.mock.calls[1]?.[1].signal.aborted).toBe(true);
+  await act(async () => late.resolve(ready({ ...base, visit: { parking: '늦은 응답' } })));
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  expect(screen.queryByText(/옛 장소|늦은 응답/)).toBeNull();
+  act(() => notifyPlaceAiChanged('t'));
+  view.unmount();
+  expect(request.mock.calls[3]?.[1].signal.aborted).toBe(true);
+  act(() => notifyPlaceAiChanged('t'));
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+it('전송 중 여행이 바뀌면 POST와 예약된 재조회를 취소하고 새 여행만 구독한다', async () => {
+  const post = deferredResponse();
+  request
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '이전 여행' } }))
+    .mockReturnValueOnce(post.promise)
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '새 여행' } }))
+    .mockResolvedValueOnce(ready({ ...base, visit: { parking: '새 여행 갱신' } }));
+  const view = render(<AiPlaceInfo {...props} />);
+  await screen.findByText('이전 여행');
+  openInfo();
+  fireEvent.click(screen.getByText('장소 정보 업데이트'));
+  act(() => notifyPlaceAiChanged('t'));
+  view.rerender(<AiPlaceInfo {...props} tripId="next" />);
+  expect(request.mock.calls[1]?.[1].signal.aborted).toBe(true);
+  expect(screen.queryByText('AI 보강 중')).toBeNull();
+  expect(screen.queryByText('닫기')).toBeNull();
+  await act(async () => post.resolve({ status: 'pending', data: null, refreshing: true }));
+  act(() => notifyPlaceAiChanged('t'));
+  expect(screen.getByText('새 여행')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(3);
+  await act(async () => notifyPlaceAiChanged('next'));
+  expect(screen.getByText('새 여행 갱신')).toBeTruthy();
+  expect(request.mock.calls[3]?.[0]).toBe('/trips/next/pois/p/ai-info');
 });
