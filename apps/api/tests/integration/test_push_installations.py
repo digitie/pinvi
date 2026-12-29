@@ -138,14 +138,20 @@ async def test_owner_isolation_and_cursor(
     assert (await client.get(HISTORY)).json()["data"]["items"] == []
 
 
-async def test_migration_round_trip(session_factory: Any) -> None:
+async def test_migration_round_trip(session_factory: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import AsyncMock
+
     from alembic.config import Config
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
     from alembic.script import ScriptDirectory
     from sqlalchemy import Connection, inspect, text
 
+    from app.services import cache_target_final_boundary as boundary
     from tests.integration import test_cache_target_causal_canary as canary
+
+    # 0124 당시에 생성된 감사 기록을 재현한다.
+    monkeypatch.setattr(boundary, "_schema_revision", AsyncMock(return_value="20261228_0124"))
 
     await canary.test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence(
         session_factory
@@ -161,11 +167,17 @@ async def test_migration_round_trip(session_factory: Any) -> None:
         original = conn.execute(audit).one()
         assert original.schema_revision == "20261228_0124"
         with Operations.context(MigrationContext.configure(conn)):
+            latest = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(
+                "20261229_0125"
+            )
+            assert latest is not None
+            latest.module.downgrade()
             script.module.downgrade()
             assert conn.execute(audit).one() == original
             assert not inspect(conn).has_table("push_installations", schema="app")
             assert inspect(conn).has_table("telegram_notification_preferences", schema="app")
             script.module.upgrade()
+            latest.module.upgrade()
             assert conn.execute(audit).one() == original
             assert inspect(conn).has_table("push_deliveries", schema="app")
 

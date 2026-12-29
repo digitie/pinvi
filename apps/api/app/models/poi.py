@@ -129,6 +129,8 @@ class TripDayPoi(Base, TimestampMixin):
     custom_marker_icon: Mapped[str | None] = mapped_column(String(64))
     # ADR-054: POI 출처('feature'|'manual'|'kakao'|'naver'). 외부 pick은 external_ref로 opaque 참조를
     # 저장하고(제공자 콘텐츠 미저장), 승인된 feature가 생기면 reconciliation이 feature_id를 채운다.
+    is_private: Mapped[bool | None] = mapped_column(nullable=True)
+    pin_consent_owner_id: Mapped[uuid.UUID | None] = mapped_column(PgUUID(as_uuid=True))
     source: Mapped[str | None] = mapped_column(String(16))
     external_ref: Mapped[dict[str, Any] | None] = mapped_column(JSONB(astext_type=Text()))
     planned_arrival_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

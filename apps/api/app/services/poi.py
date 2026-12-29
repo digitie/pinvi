@@ -139,6 +139,7 @@ async def create_poi(
     currency: str = "KRW",
     user_url: str | None = None,
     source: str | None = None,
+    is_private: bool | None = None,
     external_ref: dict[str, Any] | None = None,
 ) -> TripDayPoi:
     if await _lock_active_trip(db, trip_id) is None:
@@ -152,6 +153,7 @@ async def create_poi(
         feature_snapshot=feature_snapshot,
         custom_marker_color=custom_marker_color,
         custom_marker_icon=custom_marker_icon,
+        is_private=is_private,
         source=source
         or (
             "feature" if feature_id else external_ref.get("provider") if external_ref else "manual"
@@ -174,7 +176,12 @@ async def create_poi(
     )
     try:
         await db.flush()
-        await enqueue_research(db, [research_reference(poi)])
+        if poi.source == "manual" and poi.is_private is False:
+            from app.services.place_ai import enqueue
+
+            await enqueue(db, [poi])
+        else:
+            await enqueue_research(db, [research_reference(poi)])
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

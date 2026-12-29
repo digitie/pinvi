@@ -18,10 +18,13 @@ import { PoiDragLayer } from '@/components/trips/PoiDragLayer';
 import { TripDayOptimizeDialog } from '@/components/trips/TripDayOptimizeDialog';
 import { TripEditDialog } from '@/components/trips/TripEditDialog';
 import { TripExportButton } from '@/components/trips/TripExportButton';
+import { TripManualPoiDialog, ManualPlaceFields } from '@/components/trips/TripManualPoiDialog';
 import {
-  TripManualPoiDialog,
-  type ManualPoiCreateInput,
-} from '@/components/trips/TripManualPoiDialog';
+  emptyManualFields,
+  type ManualFields,
+  type ManualPlaceInput,
+  manualPoiCreate,
+} from '@/lib/manualPoiCreate';
 import { TripMapView } from '@/components/trips/TripMapView';
 import { TripPanelHandle } from '@/components/trips/TripPanelHandle';
 import { TripPoiList } from '@/components/trips/TripPoiList';
@@ -77,7 +80,6 @@ import {
 } from '@pinvi/api-client';
 import {
   appendRank,
-  buildManualPoiCreate,
   extractCoord,
   isNoopPoiMove,
   paletteHex,
@@ -700,6 +702,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (editingPoiId == null) setMobilePanelOpen(false);
     else setSelectedPoiId(null);
   });
+  const [manualSearch, setManualSearch] = useState<PlaceSearchResult | null>(null);
   const [manualPoiCoord, setManualPoiCoord] = useState<{ lon: number; lat: number } | null>(null);
   const [tripEditOpen, setTripEditOpen] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
@@ -1164,6 +1167,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const addPoiToSelectedDay = (input: {
     feature_id: string | null;
     source: 'feature' | 'manual' | 'kakao' | 'naver';
+    manual?: ManualFields;
+    addressLabel?: string | null;
     external_ref: {
       provider: 'kakao' | 'naver';
       external_id: string;
@@ -1189,6 +1194,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         sort_order: appendRank(last),
         feature_id: input.feature_id,
         source: input.source,
+        ...(input.manual && {
+          is_private: input.manual.isPrivate,
+          user_note: input.manual.note.trim() || null,
+        }),
         external_ref: input.external_ref,
         feature_snapshot: {
           coord: { lon: input.coord.lon, lat: input.coord.lat },
@@ -1198,6 +1207,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           marker_color: input.marker_color,
           marker_icon: input.marker_icon,
           category: input.category,
+          ...(input.addressLabel && { address_label: input.addressLabel }),
           ...(input.kind != null ? { kind: input.kind } : {}),
           ...(input.route != null ? { route: input.route } : {}),
         },
@@ -1238,7 +1248,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   // 검색 결과 pick(F3/F4) — 외부(kakao/naver)는 source + external_ref만 저장 → 서버가 feature-request를
   // best-effort auto-fire. feature는 feature_id 연결, address/my_poi는 manual snapshot.
-  const handleAddPlace = (result: PlaceSearchResult) => {
+  const handleAddPlace = (result: PlaceSearchResult, manual?: ManualFields) => {
     if (!guardDaySelected()) return;
     const dayIndex = selectedDay!.day_index;
     if (!result.coord) {
@@ -1260,14 +1270,25 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     // §5.1(ADR-054): kakao/naver 파생 콘텐츠(category/마커 스타일 등)는 DB에 저장 금지.
     // provider 소스면 name + coord + external_ref만 남기고 provider 파생 필드는 null로 보낸다
     // (external_id가 없어 manual로 저장되는 provider 행도 동일하게 콘텐츠 미저장).
+    if (!externalRef && !result.feature_id && !manual) {
+      setManualSearch(result);
+      return;
+    }
     const providerSourced = provider != null;
     void addPoiToSelectedDay({
       feature_id: result.feature_id,
       source: externalRef ? externalRef.provider : result.feature_id ? 'feature' : 'manual',
       external_ref: externalRef,
+      manual,
+      addressLabel:
+        manual && !providerSourced
+          ? result.road_address ||
+            result.address ||
+            (result.source === 'address' ? result.name : null)
+          : null,
       coord: result.coord,
       name: result.name,
-      category: providerSourced ? null : (result.category ?? null),
+      category: manual?.category || (providerSourced ? null : (result.category ?? null)),
       marker_color: providerSourced ? null : (result.marker_color ?? null),
       marker_icon: providerSourced ? null : (result.marker_icon ?? null),
       kind: providerSourced ? null : result.kind,
@@ -1301,7 +1322,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleCreateManualPoi = (input: ManualPoiCreateInput): Promise<boolean> => {
+  const handleCreateManualPoi = (input: ManualPlaceInput): Promise<boolean> => {
     if (selectedDay == null) {
       setManualPoiError('일자를 먼저 선택해주세요.');
       return Promise.resolve(false);
@@ -1313,7 +1334,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       async () => {
         const created = await poiApi(apiClient).create(
           tripId,
-          buildManualPoiCreate(input, selectedDay.day_index, last),
+          manualPoiCreate(input, selectedDay.day_index, last),
         );
         setSelectedDayIndex(selectedDay.day_index);
         setPreviewPoiId(null);
@@ -1781,6 +1802,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     handleUseServerConflict,
     handleViewportBboxChange,
     holidayMap,
+    manualSearch,
+    setManualSearch,
     manualPoiCoord,
     manualPoiError,
     mapPoints,
@@ -1873,16 +1896,8 @@ type TripDetailView2Model = Extract<
   { renderBranch: 'render2' }
 >;
 function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const {
-    conflict,
-    desktopPanelCollapsed,
-    detailGridClassName,
-    manualPoiCoord,
-    mobileWebLayout,
-    selectedDay,
-    setDesktopPanelCollapsed,
-    tripEditOpen,
-  } = viewModel;
+  const { desktopPanelCollapsed, detailGridClassName, mobileWebLayout, setDesktopPanelCollapsed } =
+    viewModel;
   return (
     <div
       className={
@@ -1909,18 +1924,32 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
 
-      {viewModel.canEdit && tripEditOpen && <TripSettingsDialog viewModel={viewModel} />}
+      {viewModel.canEdit && <TripEditDialogs viewModel={viewModel} />}
+    </div>
+  );
+}
 
-      {viewModel.canEdit && manualPoiCoord && selectedDay && (
-        <ManualPlaceDialog viewModel={viewModel} />
+function TripEditDialogs({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { conflict, manualPoiCoord, selectedDay, tripEditOpen } = viewModel;
+  return (
+    <>
+      {tripEditOpen && <TripSettingsDialog viewModel={viewModel} />}
+
+      {viewModel.manualSearch && selectedDay && (
+        <ManualSearchDialog
+          result={viewModel.manualSearch}
+          onClose={() => viewModel.setManualSearch(null)}
+          onAdd={viewModel.handleAddPlace}
+        />
       )}
+      {manualPoiCoord && selectedDay && <ManualPlaceDialog viewModel={viewModel} />}
 
-      {viewModel.canEdit && conflict && <TripConflictDialog viewModel={viewModel} />}
+      {conflict && <TripConflictDialog viewModel={viewModel} />}
 
       {/* ADR-055 F2: POI가 있는 일자 삭제 경고 — 확인 시 force로 함께 삭제. */}
-      {viewModel.canEdit && <DeletePoiDialog viewModel={viewModel} />}
-      {viewModel.canEdit && <DeleteTripDayDialog viewModel={viewModel} />}
-    </div>
+      <DeletePoiDialog viewModel={viewModel} />
+      <DeleteTripDayDialog viewModel={viewModel} />
+    </>
   );
 }
 
@@ -3131,6 +3160,33 @@ function TripSettingsDialog({ viewModel }: { viewModel: TripDetailView2Model }) 
       onClose={closeTripEdit}
       onCancelBusy={cancelTripEditAndClose}
     />
+  );
+}
+
+function ManualSearchDialog({
+  result,
+  onClose,
+  onAdd,
+}: {
+  result: PlaceSearchResult;
+  onClose: () => void;
+  onAdd: (result: PlaceSearchResult, fields: ManualFields) => void;
+}) {
+  const [fields, setFields] = useState(emptyManualFields);
+  return (
+    <ConfirmDialog
+      open
+      title="장소 추가"
+      description={result.name}
+      confirmLabel="추가"
+      onCancel={onClose}
+      onConfirm={() => {
+        onClose();
+        onAdd(result, fields);
+      }}
+    >
+      <ManualPlaceFields value={fields} onChange={setFields} />
+    </ConfirmDialog>
   );
 }
 

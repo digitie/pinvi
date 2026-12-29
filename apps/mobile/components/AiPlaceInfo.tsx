@@ -40,9 +40,11 @@ interface Publication {
   result?: AiResult;
   posting: boolean;
   failed: boolean;
+  readError?: boolean;
 }
 type PublicationAction =
-  { type: 'start' | 'denied' | 'unavailable' | 'failed' } | { type: 'received'; result: AiResult };
+  | { type: 'start' | 'denied' | 'unavailable' | 'failed' | 'readError' }
+  | { type: 'received'; result: AiResult };
 const emptyPublication: Publication = { posting: false, failed: false };
 function publicationReducer(state: Publication, action: PublicationAction): Publication {
   switch (action.type) {
@@ -51,12 +53,14 @@ function publicationReducer(state: Publication, action: PublicationAction): Publ
     case 'failed':
       return { ...state, posting: false, failed: true };
     case 'unavailable':
-      return emptyPublication;
+      return { ...emptyPublication, readError: true };
+    case 'readError':
+      return { ...state, readError: true };
     case 'denied':
       return {
         posting: false,
         failed: true,
-        result: state.result ? { ...state.result, refreshable: [] } : undefined,
+        result: state.result ? { ...state.result, can_start: false, refreshable: [] } : undefined,
       };
     case 'received': {
       const next = action.result;
@@ -64,7 +68,7 @@ function publicationReducer(state: Publication, action: PublicationAction): Publ
         (next.refreshing || next.status === 'pending') && !next.data && state.result?.data;
       return {
         posting: false,
-        failed: next.status === 'failed',
+        failed: false,
         result: retain ? { ...next, data: retain } : next,
       };
     }
@@ -73,13 +77,13 @@ function publicationReducer(state: Publication, action: PublicationAction): Publ
 
 function usePublication(path: string) {
   const [state, dispatch] = useReducer(publicationReducer, emptyPublication);
-  const refresh = useRef<() => void>(() => {});
+  const refresh = useRef<(consent: boolean) => void>(() => {});
   useEffect(() => {
     const watcher = watchPublication(path, dispatch);
     refresh.current = watcher.refresh;
     return watcher.dispose;
   }, [path]);
-  return { ...state, refresh: () => refresh.current() };
+  return { ...state, refresh: (consent: boolean) => refresh.current(consent) };
 }
 
 function external(label: string, url?: string | null) {
@@ -121,6 +125,8 @@ const labels: Record<string, string> = {
   reservations: '예약',
   homepage: '홈페이지',
   visit: '방문 정보',
+  tips: '알아두면 좋은 점',
+  classification: '장소 분류',
   family: '아이 동반',
   reviews: '후기',
   notices: '공지',
@@ -201,6 +207,29 @@ function FieldStatus({
 function Confidence({ score }: { score?: number | null }) {
   return <Muted>AI 신뢰도 {score == null ? '미평가' : score + '/5'}</Muted>;
 }
+function researchLinks(data: PlaceData, references: ReturnType<typeof aiReferences>) {
+  const byUrl = new Map(
+    references.links.map((link) => [
+      link.url,
+      { ...link, fields: new Set<ReportField>(link.fields) },
+    ]),
+  );
+  const sources = new Map(data.sources.map((source) => [source.id, source]));
+  const add = (field: ReportField, ids: string[]) => {
+    for (const id of ids) {
+      const source = sources.get(id);
+      const url = safeExternalUrl(source?.url);
+      if (!source || !url) continue;
+      const entry = byUrl.get(url) ?? { title: source.title, url, fields: new Set<ReportField>() };
+      entry.fields.add(field);
+      byUrl.set(url, entry);
+    }
+  };
+  if (data.classification) add('classification', data.classification.source_ids);
+  for (const tip of data.tips) add('tips', tip.source_ids);
+  return Array.from(byUrl.values());
+}
+
 function ResearchHeading({
   data,
   references,
@@ -211,7 +240,10 @@ function ResearchHeading({
   action: (field: ReportField) => ReactNode;
 }) {
   const [panel, setPanel] = useState<'sources' | 'report' | null>(null);
-  const { fields, links } = references;
+  const fields: ReportField[] = [...references.fields];
+  if (data.classification) fields.push('classification');
+  if (data.tips.length) fields.push('tips');
+  const links = researchLinks(data, references);
   const controls = [
     { id: 'sources', label: '출처 보기', Icon: BookOpen, count: links.length },
     { id: 'report', label: '정보 오류 신고', Icon: Flag, count: fields.length },
@@ -244,6 +276,15 @@ function ResearchHeading({
             ),
         )}
       </View>
+      {data.classification && (
+        <View>
+          <Heading>
+            AI 분류 {data.classification.applied ? '적용' : '제안'} · {data.classification.label} (
+            {data.classification.code}) · 신뢰도 {data.classification.confidence}/5
+          </Heading>
+          <Muted>{data.classification.reason}</Muted>
+        </View>
+      )}
       {data.confidence === 1 && <Muted>근거가 부족해요. 방문 전 공식 안내를 확인해 주세요.</Muted>}
       {panel === 'sources' &&
         links.map((source) => (
@@ -260,21 +301,26 @@ function ResearchHeading({
 export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit }: Props) {
   const path =
     '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
-  const { result, posting, failed, refresh } = usePublication(path);
+  const { result, posting, failed, readError, refresh } = usePublication(path);
   const today = koreaDay(Number(useMinuteNow()));
 
   const [selected, setSelected] = useState<string>();
   const [photo, setPhoto] = useState<string>();
   const trigger = useRef<{ focus(): void } | null>(null);
   const data = result?.data;
-  if (!data) return null;
-  const day = date || today;
-  const { museum, notices, closed, pictures, visit, visible } = describePlace(
-    data,
-    day,
-    hasHours,
-    hasWebsite,
+  const controls = (
+    <RefreshStatus
+      result={result}
+      canEdit={canEdit}
+      posting={posting}
+      failed={failed}
+      readError={readError}
+      refresh={refresh}
+    />
   );
+  if (!data) return controls;
+  const day = date || today;
+  const { museum, notices, closed, pictures, visit } = describePlace(data, day, hasHours);
   const status = (field: ReportField) => (
     <FieldStatus
       key={field + data.checked_at}
@@ -315,9 +361,6 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
       ));
   };
 
-  const busy = posting || result.refreshing || result.status === 'pending';
-  const refreshable = canEdit ? result.refreshable : [];
-  if (!visible && !refreshable.length) return <Confidence score={data.confidence} />;
   return (
     <View className="mt-4 gap-3 border-t border-hairline pt-4">
       <ResearchHeading
@@ -352,9 +395,10 @@ export function AiPlaceInfo({ tripId, poiId, date, hasHours, hasWebsite, canEdit
           />
         )
       ) : (
-        <FoodInfo data={data} pictures={pictures} images={images} />
+        data.category !== 'general' && <FoodInfo data={data} pictures={pictures} images={images} />
       )}
-      <RefreshInfo failed={failed} busy={busy} refreshable={refreshable} refresh={refresh} />
+      <PlaceNotes data={data} />
+      {controls}
       <PlacePreview preview={preview} detail={detail} close={close} images={images} />
     </View>
   );
@@ -437,7 +481,7 @@ function FoodInfo({
 }) {
   const menus = [...data.menus].sort((a, b) => Number(b.featured) - Number(a.featured));
   const linked = new Set(menus.flatMap((menu) => menu.photo_ids));
-  const names = new Map(menus.map((menu) => [menu.id, menu.name]));
+
   return (
     <>
       {images(
@@ -458,10 +502,19 @@ function FoodInfo({
           {index < 4 && images(m.photo_ids, 1)}
         </View>
       ))}
-      {(['family', 'reviews'] as const).map((key) =>
+    </>
+  );
+}
+function PlaceNotes({ data }: SectionProps) {
+  const names = new Map(data.menus.map((menu) => [menu.id, menu.name]));
+  return (
+    <>
+      {(['tips', 'family', 'reviews'] as const).map((key) =>
         data[key].length ? (
           <View key={key}>
-            <Heading>{key === 'family' ? '아이와 함께' : '후기 요약'}</Heading>
+            <Heading>
+              {key === 'tips' ? '알아두면 좋은 점' : key === 'family' ? '아이와 함께' : '후기 요약'}
+            </Heading>
             {data[key].slice(0, key === 'reviews' ? 3 : undefined).map((item) => (
               <View key={item.text}>
                 <Body>{join(names.get(item.menu_id ?? ''), item.text)}</Body>
@@ -572,30 +625,76 @@ function ExhibitionList({
     </View>
   );
 }
-function RefreshInfo({
-  failed,
-  busy,
-  refreshable,
-  refresh,
-}: {
+type RefreshStatusProps = {
+  result?: AiResult;
+  posting: boolean;
+  canEdit: boolean;
   failed: boolean;
-  busy: boolean;
-  refreshable: string[];
-  refresh: () => void;
-}) {
+  readError?: boolean;
+  refresh: (consent: boolean) => void;
+};
+
+function refreshMessage({ result, readError, failed }: RefreshStatusProps, busy: boolean) {
+  if (readError) return 'AI 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.';
+  if (failed)
+    return result?.data
+      ? '업데이트하지 못했습니다. 이전 정보를 표시합니다.'
+      : '보강 요청을 확인하지 못했습니다.';
+  if (result?.notice) return result.notice;
+  if (busy) return result?.data ? '업데이트 중' : 'AI로 장소 정보를 검색하고 있습니다.';
+  if (result?.status === 'failed') return 'AI 정보를 확인하지 못했습니다.';
+  if (result && !result.data) return '아직 AI로 확인한 정보가 없습니다.';
+  return null;
+}
+
+function refreshAction({ result, canEdit, failed, readError }: RefreshStatusProps, busy: boolean) {
+  if (!result || !canEdit || busy || readError) return null;
+  // 최초·재시도는 can_start, 기존 공개본 갱신은 서버가 허용한 항목으로 판단한다.
+  const fields = result.data ? result.refreshable : [];
+  if (!result.can_start && !fields.length) return null;
+  const retry = failed || result.status === 'failed';
+  const label = retry ? '다시 시도' : result.data ? '장소 정보 업데이트' : '장소 AI 보강';
+  return { label, fields, needsConsent: result.needs_consent };
+}
+
+function RefreshStatus(props: RefreshStatusProps) {
+  const { result, posting, refresh } = props;
+  const busy = posting || result?.refreshing || result?.status === 'pending';
+  const message = refreshMessage(props, busy);
+  const action = refreshAction(props, busy);
+  if (!message && !action) return null;
   return (
-    <>
-      {' '}
-      {failed && <Muted>업데이트하지 못했습니다. 이전 정보를 표시합니다.</Muted>}
-      {busy ? (
-        <Muted>업데이트 중</Muted>
-      ) : refreshable.length ? (
-        <View className="gap-2">
-          <Muted>{refreshable.map((key) => labels[key] ?? key).join(', ')}</Muted>
-          <Button label="장소 정보 업데이트" onPress={refresh} />
-        </View>
-      ) : null}
-    </>
+    <View className="mt-4 gap-2" accessibilityLiveRegion="polite">
+      {message && <Muted>{message}</Muted>}
+      {action && (
+        <>
+          {action.fields.length > 0 && (
+            <Muted>갱신 대상 · {action.fields.map((key) => labels[key] ?? key).join(', ')}</Muted>
+          )}
+          <Muted>AI 보강에는 유료 검색을 사용합니다. 월 한도는 2,000회입니다.</Muted>
+          {action.needsConsent ? (
+            <PinConsent key={action.label} label={action.label} submit={() => refresh(true)} />
+          ) : (
+            <Button label={action.label} onPress={() => refresh(false)} />
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+function PinConsent({ label, submit }: { label: string; submit: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <Button label={label} onPress={() => setOpen(true)} />;
+  return (
+    <View className="gap-2">
+      <Muted>
+        작성자가 동의하면 이 핀의 장소명과 주소(없으면 좌표)만 외부 AI 검색 서비스에 전송합니다.
+        개인 메모는 항상 제외합니다.
+      </Muted>
+      <Button label="동의하고 보강" onPress={submit} />
+      <Button label="취소" onPress={() => setOpen(false)} />
+    </View>
   );
 }
 
@@ -606,7 +705,7 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
   let current: AbortController | undefined;
   let waiting = false;
   let sending = false;
-  async function load(post = false) {
+  async function load(post = false, consent = false) {
     if (cancelled || !active || sending) return;
     clearTimeout(timer);
     current?.abort();
@@ -617,7 +716,7 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
       dispatch({ type: 'start' });
     }
     try {
-      const next = await readPlace(path, post, request.signal);
+      const next = await readPlace(path, post, request.signal, consent);
       if (cancelled || request.signal.aborted) return;
       waiting = next.status === 'pending' || next.refreshing;
       dispatch({ type: 'received', result: next });
@@ -630,6 +729,10 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
         waiting = false;
         dispatch({ type: 'unavailable' });
       } else if (post) dispatch({ type: 'failed' });
+      else {
+        waiting = true;
+        dispatch({ type: 'readError' });
+      }
     } finally {
       if (!cancelled && !request.signal.aborted) {
         if (post) {
@@ -647,7 +750,7 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
   });
   void load();
   return {
-    refresh: () => void load(true),
+    refresh: (consent: boolean) => void load(true, consent),
     dispose() {
       cancelled = true;
       subscription.remove();
@@ -657,7 +760,7 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
   };
 }
 
-function describePlace(data: PlaceData, day: string, hasHours?: boolean, hasWebsite?: boolean) {
+function describePlace(data: PlaceData, day: string, hasHours?: boolean) {
   const museum = ['museum', 'gallery'].includes(data.category);
   const notices = data.notices.filter((n) => overlaps(n, day));
   const closed = notices.some((n) => n.closure_scope === 'full');
@@ -665,13 +768,5 @@ function describePlace(data: PlaceData, day: string, hasHours?: boolean, hasWebs
     (p) => p.url.startsWith('/api/v1/') || safeExternalUrl(p.url),
   );
   const visit = visitSummary(data.visit, hasHours);
-  const visible =
-    museum ||
-    visit ||
-    (data.homepage && !hasWebsite) ||
-    [data.menus, notices, data.reservations, data.family, data.reviews].some(
-      (items) => items.length,
-    ) ||
-    pictures.some((p) => p.kind.startsWith('menu'));
-  return { museum, notices, closed, pictures, visit, visible };
+  return { museum, notices, closed, pictures, visit };
 }

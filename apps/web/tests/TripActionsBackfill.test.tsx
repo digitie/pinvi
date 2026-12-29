@@ -11,7 +11,8 @@ it('소유자가 유료 상한을 확인하면 조회한 장소 수만 접수하
   render(<TripActions tripId="trip" isOwner canEdit canLeave={false} menuOnEdit={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: '여행 메뉴' }));
   fireEvent.click(await screen.findByText('장소 AI 일괄 보강'));
-  await screen.findByText(/미검색 장소 4곳.*최대 8회의 유료 검색/);
+  await screen.findByText(/보강 대상 4곳.*최대 8회의 유료 검색/);
+  expect(screen.getByText(/개인 핀.*개별 보강/)).toBeTruthy();
   expect(request).toHaveBeenCalledExactlyOnceWith(
     '/trips/trip/pois/ai-backfill',
     expect.objectContaining({ method: 'POST', body: '{}' }),

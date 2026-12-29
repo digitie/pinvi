@@ -30,6 +30,8 @@ _LEASE = timedelta(seconds=60)
 
 
 def research_reference(poi: TripDayPoi) -> str | None:
+    if poi.is_private:
+        return None
     if (
         poi.source not in (None, "feature")
         or poi.external_ref is not None

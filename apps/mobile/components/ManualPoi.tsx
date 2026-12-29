@@ -3,11 +3,32 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Modal, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { geoApi, queryKeys } from '@pinvi/api-client';
-import { buildManualPoiCreate, friendlyErrorText, geoCandidateAddressLabel } from '@pinvi/domain';
+import {
+  EXPLORE_CATEGORIES,
+  buildManualPoiCreate,
+  friendlyErrorText,
+  geoCandidateAddressLabel,
+} from '@pinvi/domain';
 import { CoordSchema, type Coord, type TripViewDay } from '@pinvi/schemas';
 import { api, apiClient } from '../lib/api';
 import { tripAccess } from '../lib/invites';
-import { Button, ChipGroup, ErrorBanner, Field, Heading, Muted, Screen } from './ui';
+import { Button, Checkbox, ChipGroup, ErrorBanner, Field, Heading, Muted, Screen } from './ui';
+
+const categories = [
+  { value: '', label: '선택 안 함' },
+  ...EXPLORE_CATEGORIES.filter((item) => item.codes.length === 1).map((item) => ({
+    value: item.codes[0],
+    label: item.label,
+  })),
+  { value: '01040100', label: '박물관' },
+  { value: '01040200', label: '미술관·갤러리' },
+  { value: '01050000', label: '자연명소' },
+  { value: '04010000', label: '온천' },
+  { value: '05070000', label: '전통시장' },
+  { value: '06010000', label: '주차장' },
+  { value: '06030200', label: '지하철역' },
+  { value: '06030300', label: '기차역' },
+];
 
 type Props = { tripId: string; userId: string; days: TripViewDay[] };
 export function ManualPoi(props: Props) {
@@ -39,6 +60,9 @@ export function ManualForm({
 }) {
   const [chosenDay, setDay] = useState<number | undefined>(initialDay);
   const day = chosenDay ?? days[0]!.day_index;
+  const [isPrivate, setPrivate] = useState(false);
+  const [note, setNote] = useState('');
+  const [category, setCategory] = useState('');
   const [title, setTitle] = useState('');
   const reduced = useReducedMotion();
   const location = useManualLocation(userId, initialCoord);
@@ -82,6 +106,32 @@ export function ManualForm({
             placeholder={label ?? '장소 이름을 입력하세요'}
           />
           <LocationFields location={location} saving={save.isPending} />
+          <ChipGroup
+            label="카테고리"
+            options={categories}
+            value={category}
+            onChange={setCategory}
+          />
+          <Field
+            label="메모"
+            value={note}
+            onChangeText={setNote}
+            multiline
+            numberOfLines={2}
+            className="min-h-16"
+          />
+          <Checkbox
+            label="개인 장소"
+            checked={isPrivate}
+            onToggle={(next) => {
+              if (!save.isPending) setPrivate(next);
+            }}
+            summary={
+              isPrivate
+                ? '자동 보강을 끕니다. 작성자가 동의하면 장소명과 주소(없으면 좌표)만 외부 AI에 보냅니다. 메모는 항상 제외합니다.'
+                : '장소명과 주소(없으면 좌표), 카테고리와 메모에서 추린 장소 단서를 외부 AI에 보내 자동 보강합니다. 유료 검색은 월 2,000회 한도입니다. 자동 검색을 원치 않으면 개인 장소를 체크하세요.'
+            }
+          />
           {save.isError && <ErrorBanner message={friendlyErrorText(save.error)} />}
           <Button
             label="장소 추가"
@@ -89,7 +139,13 @@ export function ManualForm({
             disabled={!name || !coord || !active || address.isFetching}
             onPress={() => {
               if (coord && name && active)
-                submit({ day, input: { title: name, coord, addressLabel: label, candidate } });
+                submit({
+                  day,
+                  isPrivate,
+                  category,
+                  note,
+                  input: { title: name, coord, addressLabel: label, candidate },
+                });
             }}
           />
           <Button label="취소" disabled={save.isPending} variant="secondary" onPress={cancel} />
@@ -165,7 +221,13 @@ function LocationFields({
   );
 }
 
-type Request = { day: number; input: Parameters<typeof buildManualPoiCreate>[0] };
+type Request = {
+  day: number;
+  isPrivate: boolean;
+  category: string;
+  note: string;
+  input: Parameters<typeof buildManualPoiCreate>[0];
+};
 function useCreatePoi(tripId: string, userId: string, close: () => void) {
   const client = useQueryClient();
   const busy = useRef(false);
@@ -177,14 +239,19 @@ function useCreatePoi(tripId: string, userId: string, close: () => void) {
   );
   const save = useMutation({
     retry: false,
-    mutationFn: async ({ day, input }: Request) => {
+    mutationFn: async ({ day, input, isPrivate, category, note }: Request) => {
       const current = await api.trips.get(tripId);
       if (!busy.current || !tripAccess(current, userId).editable)
         throw new Error('여행을 편집할 권한이 없습니다.');
       const target = current.days.find((item) => item.day_index === day);
       if (!target) throw new Error('선택한 일차가 없어졌습니다. 일정을 다시 확인하세요.');
       const body = buildManualPoiCreate(input, day, target.pois.at(-1)?.sort_order ?? null);
-      return api.pois.create(tripId, body);
+      return api.pois.create(tripId, {
+        ...body,
+        is_private: isPrivate,
+        user_note: note.trim() || null,
+        feature_snapshot: { ...body.feature_snapshot, ...(category && { category }) },
+      });
     },
     onSuccess: () =>
       Promise.all([

@@ -61,10 +61,24 @@
               "hide",
               "show",
               "restore",
-              "reject"
+              "reject",
+              "lock_classification",
+              "unlock_classification",
+              "undo_classification"
             ],
             "title": "Action",
             "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "data": {
             "anyOf": [
@@ -13264,6 +13278,69 @@
           "last_error"
         ],
         "title": "CacheTargetSyncStatus",
+        "type": "object"
+      },
+      "Change": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "draft",
+              "publish",
+              "inherit",
+              "defaults",
+              "restore"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "questions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Question"
+                },
+                "maxItems": 24,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Questions"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "title": "Reason",
+            "type": "string"
+          },
+          "restore_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Revision"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "action",
+          "reason"
+        ],
+        "title": "Change",
         "type": "object"
       },
       "Charger": {
@@ -31473,6 +31550,11 @@
       },
       "PlaceInfo": {
         "properties": {
+          "can_start": {
+            "default": false,
+            "title": "Can Start",
+            "type": "boolean"
+          },
           "data": {
             "anyOf": [
               {
@@ -31484,6 +31566,11 @@
               }
             ],
             "title": "Data"
+          },
+          "needs_consent": {
+            "default": false,
+            "title": "Needs Consent",
+            "type": "boolean"
           },
           "notice": {
             "anyOf": [
@@ -31542,6 +31629,8 @@
               "reservations",
               "family",
               "reviews",
+              "tips",
+              "classification",
               "exhibitions",
               "photos"
             ],
@@ -32006,6 +32095,17 @@
             "title": "Feature Snapshot",
             "type": "object"
           },
+          "is_private": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Private"
+          },
           "planned_arrival_at": {
             "anyOf": [
               {
@@ -32380,6 +32480,17 @@
             "additionalProperties": true,
             "title": "Feature Snapshot",
             "type": "object"
+          },
+          "is_private": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Private"
           },
           "planned_arrival_at": {
             "anyOf": [
@@ -33762,6 +33873,34 @@
           }
         },
         "title": "PushPreferences",
+        "type": "object"
+      },
+      "Question": {
+        "additionalProperties": false,
+        "properties": {
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 240,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "Question",
         "type": "object"
       },
       "RailDeparture": {
@@ -40964,6 +41103,171 @@
           }
         ],
         "summary": "List Places",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ai-places/questions": {
+      "get": {
+        "operationId": "get_questions_admin_ai_places_questions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "common",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_dict_str__Any__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "AdminAccount": [],
+            "AdminProxySecret": []
+          }
+        ],
+        "summary": "Get Questions",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ai-places/questions/{scope}": {
+      "post": {
+        "operationId": "update_questions_admin_ai_places_questions__scope__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_dict_str__Any__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "AdminAccount": [],
+            "AdminProxySecret": []
+          }
+        ],
+        "summary": "Update Questions",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/ai-places/questions/{scope}/preview": {
+      "post": {
+        "operationId": "preview_questions_admin_ai_places_questions__scope__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_dict_str__Any__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "AdminAccount": [],
+            "AdminProxySecret": []
+          }
+        ],
+        "summary": "Preview Questions",
         "tags": [
           "admin"
         ]
@@ -62984,6 +63288,16 @@
               "format": "uuid",
               "title": "Poi Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "consent",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Consent",
+              "type": "boolean"
             }
           }
         ],

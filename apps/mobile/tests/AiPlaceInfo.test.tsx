@@ -14,14 +14,14 @@ const props = { canEdit: true, tripId: 't', poiId: 'p', date: '2099-04-01' };
 const base = { checked_at: '2026-12-26T15:00:00Z', category: 'cafe' };
 const ready = (data: object) =>
   aiSchema.parse({ status: 'ready', data, refreshing: false, refreshable: ['menus'] });
-it('hides pending information and polls only GET until published', async () => {
+it('조사 중에는 상태를 표시하고 GET만 반복한다', async () => {
   vi.useFakeTimers();
   request
     .mockResolvedValueOnce({ status: 'pending', data: null })
     .mockResolvedValueOnce(ready(base));
   render(<AiPlaceInfo {...props} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(screen.queryByText('AI 추가 정보')).toBeNull();
+  expect(screen.getByText('AI로 장소 정보를 검색하고 있습니다.')).toBeTruthy();
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(screen.getByText('AI 추가 정보')).toBeTruthy();
   await act(() => vi.advanceTimersByTimeAsync(10000));
@@ -191,4 +191,104 @@ it('출처는 아이콘을 눌렀을 때 한 번만 보여준다', async () => {
   expect(screen.getByText(/공식 안내문/)).toBeTruthy();
   fireEvent.click(toggle);
   expect(screen.queryByText(/공식 안내문/)).toBeNull();
+});
+
+const pin = {
+  status: 'empty',
+  data: null,
+  refreshing: false,
+  can_start: true,
+  needs_consent: true,
+};
+function mockInfo(...results: object[]) {
+  for (const data of results) request.mockResolvedValueOnce(aiSchema.parse(data));
+
+  return request;
+}
+
+it('개인 핀마다 동의 후에만 보강을 요청하고 처리 중에는 중복 요청을 막는다', async () => {
+  const calls = mockInfo(pin, { ...pin, status: 'pending', notice: '처리 대기 중' });
+  render(<AiPlaceInfo {...props} />);
+  fireEvent.click(await screen.findByText('장소 AI 보강'));
+  expect(screen.getByText(/장소명과 주소.*좌표.*개인 메모/)).toBeTruthy();
+  expect(screen.getByText(/유료 검색.*2,000회/)).toBeTruthy();
+  fireEvent.click(screen.getByText('취소'));
+  expect(calls).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText('장소 AI 보강'));
+  fireEvent.click(screen.getByText('동의하고 보강'));
+  await screen.findByText('처리 대기 중');
+  expect(screen.queryByText('장소 AI 보강')).toBeNull();
+  expect(calls).toHaveBeenCalledTimes(2);
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true$/);
+  expect(calls.mock.calls[1]?.[1].method).toBe('POST');
+});
+
+it.each([
+  [false, true],
+  [true, false],
+])('편집 권한(%s)과 서버 허용(%s)이 모두 있어야 시작한다', async (edit, can_start) => {
+  mockInfo({ ...pin, can_start, notice: '핀을 추가한 사람이 동의해야 합니다.' });
+  render(<AiPlaceInfo {...props} canEdit={edit} />);
+  await screen.findByText('핀을 추가한 사람이 동의해야 합니다.');
+  expect(screen.queryByText('장소 AI 보강')).toBeNull();
+});
+
+it('실패한 일반 장소를 동의 쿼리 없이 재시도하고 분류와 방문 팁의 출처를 표시한다', async () => {
+  const calls = mockInfo(
+    { ...pin, status: 'failed', needs_consent: false },
+    {
+      status: 'ready',
+      refreshing: false,
+      data: {
+        checked_at: '2026-12-29T00:00:00Z',
+        category: 'general',
+        tips: [{ text: '북문으로 입장하세요.', source_ids: ['s'] }],
+        classification: {
+          code: '04010000',
+          label: '온천',
+          confidence: 4,
+          reason: '온천 이용 안내 확인',
+          source_ids: ['s'],
+          applied: true,
+        },
+        sources: [{ id: 's', title: '시설 공지', url: 'https://example.org/' }],
+      },
+    },
+  );
+  render(<AiPlaceInfo {...props} />);
+  fireEvent.click(await screen.findByText('다시 시도'));
+  await screen.findByText('알아두면 좋은 점');
+  expect(screen.getByText(/북문으로 입장하세요/)).toBeTruthy();
+  expect(screen.getByText(/적용.*온천.*4\/5/)).toBeTruthy();
+  expect(screen.getByText('온천 이용 안내 확인')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('출처 보기'));
+  expect(screen.getAllByText(/시설 공지/)).toHaveLength(1);
+  fireEvent.click(screen.getByLabelText('정보 오류 신고'));
+  expect(screen.getByText('장소 분류 오류 신고')).toBeTruthy();
+  expect(screen.getByText('알아두면 좋은 점 오류 신고')).toBeTruthy();
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh$/);
+  expect(calls.mock.calls[1]?.[1].method).toBe('POST');
+});
+
+it('기존 개인 핀 갱신도 작성자의 새 동의를 받은 뒤 전송한다', async () => {
+  const current = {
+    ...pin,
+    status: 'ready',
+    can_start: false,
+    refreshable: ['tips'],
+    data: {
+      category: 'general',
+      checked_at: '2026-01-01T00:00:00Z',
+      classification: null,
+      tips: [{ text: '입구는 동쪽' }],
+    },
+  };
+  const calls = mockInfo(current, { ...current, refreshing: true });
+  render(<AiPlaceInfo {...props} />);
+  fireEvent.click(await screen.findByText('장소 정보 업데이트'));
+  expect(calls).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText('동의하고 보강'));
+  await screen.findByText('업데이트 중');
+  expect(screen.getByText('입구는 동쪽')).toBeTruthy();
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true$/);
 });

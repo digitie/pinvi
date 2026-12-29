@@ -27,6 +27,8 @@ async def test_poi_research_route(
             "data": None,
             "refreshable": [],
             "refreshing": False,
+            "can_start": False,
+            "needs_consent": False,
         }
     assert (await client.post(url + "/refresh", cookies=cookies)).status_code == 200
     assert (await client.get("/admin/ai-places", cookies=cookies)).status_code in {403, 404, 401}

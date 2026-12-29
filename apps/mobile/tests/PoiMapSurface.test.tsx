@@ -12,6 +12,30 @@ const mock = vi.hoisted(() => ({
   os: 'android',
   point: [128.9, 37.8],
 }));
+vi.mock('@react-native-picker/picker', () => ({
+  Picker: Object.assign(
+    ({
+      children,
+      prompt,
+      selectedValue,
+      onValueChange,
+    }: {
+      children: React.ReactNode;
+      prompt: string;
+      selectedValue: string;
+      onValueChange: (value: string) => void;
+    }) => (
+      <select
+        aria-label={prompt}
+        value={selectedValue}
+        onChange={(e) => onValueChange(e.target.value)}
+      >
+        {children}
+      </select>
+    ),
+    { Item: 'option' },
+  ),
+}));
 vi.mock('../components/MapSurface', () => ({ MapSurface: () => <div>map</div> }));
 vi.mock('../lib/api', () => ({
   apiClient: { request: mock.request },
@@ -87,6 +111,8 @@ it('uses the trip map day and native longitude/latitude, then confirms before ad
   expect(mock.request.mock.calls[0]?.[0]).toContain('coord_source=map_pick');
   expect(mock.listPage).not.toHaveBeenCalled();
   expect(mock.create).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('카테고리'), { target: { value: '02020000' } });
+  await click('개인 장소');
   await click('장소 추가');
   await waitFor(() =>
     expect(mock.create).toHaveBeenCalledWith(
@@ -95,8 +121,10 @@ it('uses the trip map day and native longitude/latitude, then confirms before ad
         day_index: 3,
         sort_order: 'am',
         source: 'manual',
+        is_private: true,
         feature_snapshot: expect.objectContaining({
           coord: { lon: 128.9, lat: 37.8 },
+          category: '02020000',
           address_label: '강릉시 해안로',
         }),
       }),

@@ -185,6 +185,9 @@ async def build_trip_view(
     )
     poi_result = await db.execute(poi_query)
     pois = list(poi_result.scalars())
+    from app.services.place_ai import trip_classifications
+
+    categories = await trip_classifications(db, pois) if settings.place_ai_enabled else {}
     attachment_counts: dict[uuid.UUID, int] = {}
     if include_attachment_counts and pois:
         # 장소마다 따로 세지 않고 한 번에 묶어 센다(부분 색인 `idx_*_trip_poi`가 있으면 그것을 쓴다).
@@ -356,6 +359,8 @@ async def build_trip_view(
             broken_count += 1
 
         feature_view = _poi_feature_view(poi, resolved_features)
+        if corrected := categories.get(poi.attachment_id):
+            feature_view = {**feature_view, "category": corrected}
         title = _poi_title(feature_view)
 
         pois_by_day_index.setdefault(poi.day_index, []).append(

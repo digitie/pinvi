@@ -677,6 +677,15 @@ describe('모바일 여행 상세 지도', () => {
     expect(map.props?.initialCenter).toEqual([128.95, 37.77]);
   });
 
+  it('정식 ID와 좌표가 없는 핀도 목록에서 AI 상태를 조회한다', async () => {
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: /^2일차(?: ·|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '좌표 없는 메모 장소 정보' }));
+    await screen.findByText('아직 AI로 확인한 정보가 없습니다.');
+    expect(server.paths).toContain('/trips/trip-1/pois/poi-d/ai-info');
+    expect(screen.queryByText('장소 AI 보강')).toBeNull();
+  });
+
   it('장소 정보 버튼은 목록의 지도 이동 버튼과 분리돼 선택을 바꾸지 않는다', async () => {
     renderScreen();
     const row = await screen.findByTestId('trip-poi-row-poi-b');

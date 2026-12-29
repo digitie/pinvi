@@ -32,6 +32,7 @@ export const PoiRiseSetResponseSchema = z.object({
 export type PoiRiseSetResponse = z.infer<typeof PoiRiseSetResponseSchema>;
 
 export const PoiCreateSchema = z.object({
+  is_private: z.boolean().nullish(),
   day_index: z.number().int().min(1),
   sort_order: z.string().min(1).max(80),
   feature_id: z.string().min(1).max(200).nullable().optional(),

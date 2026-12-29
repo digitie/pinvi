@@ -1,5 +1,6 @@
 import { TripManualPoiDialog } from '@/components/trips/TripManualPoiDialog';
-import { ApiError } from '@pinvi/api-client';
+import { manualPoiCreate } from '@/lib/manualPoiCreate';
+import { ApiError, poiApi, type ApiClient } from '@pinvi/api-client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -11,14 +12,14 @@ vi.mock('@pinvi/api-client', async (importOriginal) => ({
   geoApi: () => ({ reverse }),
 }));
 
-const open = (saving = false) =>
+const open = (saving = false, onCreate = vi.fn()) =>
   render(
     <TripManualPoiDialog
       coord={{ lon: 127, lat: 37.5 }}
       dayLabel="1일차"
       saving={saving}
       onClose={vi.fn()}
-      onCreate={vi.fn()}
+      onCreate={onCreate}
     />,
   );
 
@@ -57,3 +58,44 @@ it('저장하는 동안에는 다시 조회할 수 없다', async () => {
   open(true);
   expect(await screen.findByRole('button', { name: '다시 조회' })).toBeDisabled();
 });
+
+it.each([false, true])(
+  '수동 장소의 개인 장소(%s) 선택과 메모·분류를 전달한다',
+  async (isPrivate) => {
+    reverse.mockResolvedValueOnce({ candidates: [] });
+    const onCreate = vi.fn().mockResolvedValue(true);
+    open(false, onCreate);
+    await screen.findByText('주소 결과 없음');
+    fireEvent.change(screen.getByLabelText('이름'), { target: { value: '온천 입구' } });
+    fireEvent.change(screen.getByLabelText('메모'), { target: { value: '북문 집결' } });
+    fireEvent.change(screen.getByLabelText('카테고리'), { target: { value: '04010000' } });
+    const box = screen.getByRole('checkbox', { name: '개인 장소' });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/카테고리와 메모.*자동 보강/)).toBeTruthy();
+    if (isPrivate) {
+      fireEvent.click(box);
+      expect(screen.getByText(/메모는 항상 제외/)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByTestId('manual-poi-submit'));
+    expect(onCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ isPrivate, note: '북문 집결', category: '04010000' }),
+    );
+    const request = vi.fn();
+    await poiApi({ request } as unknown as ApiClient).create(
+      't',
+      manualPoiCreate(onCreate.mock.calls[0]?.[0], 1, null),
+    );
+    expect(request).toHaveBeenCalledWith(
+      '/trips/t/pois',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    const body = JSON.parse(request.mock.calls[0]?.[1].body);
+    expect(body).toMatchObject({
+      is_private: isPrivate,
+      user_note: '북문 집결',
+      feature_snapshot: { category: '04010000' },
+    });
+    expect(body.feature_snapshot).not.toHaveProperty('user_note');
+    expect(body.feature_snapshot).not.toHaveProperty('is_private');
+  },
+);
