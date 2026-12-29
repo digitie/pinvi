@@ -1,4 +1,10 @@
-import { mapControlClass, mapControl, mapIconSize, mapLocationPosition } from './mapControl';
+import {
+  MAP_ANIMATION_MS,
+  mapControlClass,
+  mapControl,
+  mapIconSize,
+  mapLocationPosition,
+} from './mapControl';
 import { hasLocationConsent } from '@pinvi/domain';
 import { LocateFixed } from 'lucide-react-native';
 import { type RefObject, useState } from 'react';
@@ -43,7 +49,8 @@ export function TripMapButtons({
         high_accuracy: true,
         max_age_ms: 30000,
       });
-      if (mapRef.current === map) map.flyTo({ center: [coord.lon, coord.lat], zoom: 15 });
+      if (mapRef.current === map)
+        map.flyTo({ center: [coord.lon, coord.lat], zoom: 15, durationMs: MAP_ANIMATION_MS });
     } catch {
       if (mapRef.current === map)
         Alert.alert(

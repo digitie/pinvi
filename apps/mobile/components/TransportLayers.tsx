@@ -31,7 +31,8 @@ import { apiClient } from '../lib/api';
 import { FuelInfo, TransportMenus } from './RecommendedMenus';
 import { Button, Body, Muted } from './ui';
 
-const DEBOUNCE_MS = 400;
+import { MAP_SETTLE_MS } from './mapControl';
+
 /** 클러스터링이 없는 네이티브 마커라 레이어당 상한을 낮게 둔다. */
 const LIMIT = 100;
 
@@ -41,7 +42,7 @@ export function useMobileTransport(camera: MapCamera | null) {
   const [settled, setSettled] = useState<MapCamera | null>(camera);
 
   useEffect(() => {
-    const id = setTimeout(() => setSettled(camera), DEBOUNCE_MS);
+    const id = setTimeout(() => setSettled(camera), MAP_SETTLE_MS);
     return () => clearTimeout(id);
   }, [camera]);
 

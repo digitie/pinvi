@@ -1,3 +1,4 @@
+import { MAP_ANIMATION_MS } from './mapControl';
 import { Search } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { useCallback, useState, type RefObject } from 'react';
@@ -181,7 +182,12 @@ export function useExploreTools({
   function choose(row: PlaceSearchResult) {
     const item = searchFeature(row);
     setPanel(item ? { type: 'feature', item } : null);
-    if (row.coord) mapRef.current?.flyTo({ center: [row.coord.lon, row.coord.lat], zoom: 15 });
+    if (row.coord)
+      mapRef.current?.flyTo({
+        center: [row.coord.lon, row.coord.lat],
+        zoom: 15,
+        durationMs: MAP_ANIMATION_MS,
+      });
   }
   const press = markerPress({ panel, places, selection, interacted, open, close, markers });
   const picking = panel?.type === 'pick';

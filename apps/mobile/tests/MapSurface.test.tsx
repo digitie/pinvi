@@ -99,7 +99,11 @@ it('묶음을 누르면 확대하고 늦은 탭은 무시하며 겹친 장소를
   expect(screen.queryByText('장소 선택')).toBeNull();
   const group = initial.markers![0]!;
   act(() => initial.onFeaturePress!(group));
-  expect(mapRef.current.flyTo).toHaveBeenCalledWith({ center: [129, 36], zoom: 15 });
+  expect(mapRef.current.flyTo).toHaveBeenCalledWith({
+    center: [129, 36],
+    zoom: 15,
+    durationMs: 200,
+  });
   const camera = { center: [129, 36] as [number, number], zoom: 15 };
   act(() => initial.onCameraChanged!(camera));
   expect(move).toHaveBeenCalledWith(camera);

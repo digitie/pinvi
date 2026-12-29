@@ -162,7 +162,11 @@ describe('모바일 공유 화면 지도', () => {
     await screen.findByTestId('vworld-map');
     fireEvent.click(screen.getByTestId('trip-poi-row-poi-b'));
     await waitFor(() =>
-      expect(map.flyTo).toHaveBeenLastCalledWith({ center: [128.95, 37.77], zoom: 14 }),
+      expect(map.flyTo).toHaveBeenLastCalledWith({
+        center: [128.95, 37.77],
+        zoom: 14,
+        durationMs: 200,
+      }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
     await waitFor(() =>

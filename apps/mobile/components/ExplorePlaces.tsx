@@ -1,5 +1,6 @@
+import { useDebounce } from '@pinvi/hooks';
 import { spacing } from '@pinvi/design-tokens';
-import { mapSelected, mapWeather } from './mapControl';
+import { MAP_ANIMATION_MS, mapSelected, mapWeather } from './mapControl';
 import {
   BedDouble,
   Coffee,
@@ -27,7 +28,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
 import {
@@ -135,11 +136,17 @@ function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOpti
   const liveZoom = current?.zoom ?? initialZoom;
   function zoomForCategory() {
     const map = mapRef.current;
-    if (map && liveZoom < INDIVIDUAL_MARKER_ZOOM && beginZoom()) map.zoomTo(INDIVIDUAL_MARKER_ZOOM);
+    if (map && liveZoom < INDIVIDUAL_MARKER_ZOOM && beginZoom())
+      map.zoomTo(INDIVIDUAL_MARKER_ZOOM, MAP_ANIMATION_MS);
   }
   function zoomToCluster(center: [number, number]) {
     const map = mapRef.current;
-    if (map && beginZoom()) map.flyTo({ center, zoom: Math.max(INDIVIDUAL_MARKER_ZOOM, liveZoom) });
+    if (map && beginZoom())
+      map.flyTo({
+        center,
+        durationMs: MAP_ANIMATION_MS,
+        zoom: Math.max(INDIVIDUAL_MARKER_ZOOM, liveZoom),
+      });
   }
   return { bbox, zoom, zoomForCategory, zoomToCluster };
 }
@@ -236,6 +243,7 @@ export function useExplorePlaces(options: ExploreOptions) {
     all,
     selectAll,
     includesPlaces,
+    fetching: show && query.isFetching,
     failed: show && query.isError,
     retry: query.refetch,
   };
@@ -243,23 +251,33 @@ export function useExplorePlaces(options: ExploreOptions) {
 export type ExploreState = ReturnType<typeof useExplorePlaces>;
 function RecommendationChip({ state }: { state: ExploreState }) {
   const { ink } = usePalette();
-  const [draft, setDraft] = useState<string[] | null>(null);
-  const selected = RECOMMENDATIONS.filter((r) => state.selectedSet.has(r.id)).map((r) => r.id);
-  const on = selected.length > 0;
+  const [open, setOpen] = useState(false);
+  const on = RECOMMENDATIONS.some(({ id }) => state.selectedSet.has(id));
+  const busy = state.fetching && (open || on);
+  const delayed = useDebounce(busy, 150);
+  const loading = busy && delayed;
   return (
     <>
-      <MapChipButton selected={on} onPress={() => setDraft(selected)}>
+      <MapChipButton selected={on} onPress={() => setOpen(true)}>
         <MapChipIcon>
-          <Compass size={16} color={ink} />
+          {loading && !open ? (
+            <ActivityIndicator accessibilityLabel="추천여행지 적용 중" color={ink} />
+          ) : (
+            <Compass size={16} color={ink} />
+          )}
         </MapChipIcon>
         <Text className={on ? 'font-pinvi-semibold text-canvas' : 'font-pinvi-semibold text-ink'}>
           추천여행지
         </Text>
       </MapChipButton>
-      {draft && (
-        <MapDetailSheet title="추천여행지" onClose={() => setDraft(null)}>
+      {open && (
+        <MapDetailSheet
+          title="추천여행지"
+          busyLabel={loading ? '추천여행지 적용 중' : undefined}
+          onClose={() => setOpen(false)}
+        >
           {RECOMMENDATIONS.map(({ id, label, description }) => {
-            const checked = draft.includes(id);
+            const checked = state.selectedSet.has(id);
             return (
               <Pressable
                 key={id}
@@ -267,7 +285,11 @@ function RecommendationChip({ state }: { state: ExploreState }) {
                 accessibilityState={{ checked }}
                 style={{ minHeight: spacing[12] }}
                 className="flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
-                onPress={() => setDraft(checked ? draft.filter((v) => v !== id) : [...draft, id])}
+                onPress={() =>
+                  state.setSelected((prev) =>
+                    prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id],
+                  )
+                }
               >
                 <View className="h-5 w-5 items-center justify-center rounded-sm border border-hairline">
                   {checked ? <Check size={16} color={ink} /> : null}
@@ -279,22 +301,16 @@ function RecommendationChip({ state }: { state: ExploreState }) {
               </Pressable>
             );
           })}
-          <View className="flex-row gap-3">
-            <Button label="초기화" variant="secondary" onPress={() => setDraft([])} />
-            <Button
-              className="flex-1"
-              label={draft.length ? '지도에 적용' : '선택 지우기'}
-              onPress={() => {
-                state.setSelected([
-                  ...EXPLORE_CATEGORIES.filter((c) => state.selectedSet.has(c.label)).map(
-                    (c) => c.label,
-                  ),
-                  ...draft,
-                ]);
-                setDraft(null);
-              }}
-            />
-          </View>
+          <Button
+            label="초기화"
+            variant="secondary"
+            disabled={!on}
+            onPress={() =>
+              state.setSelected((prev) =>
+                prev.filter((value) => !RECOMMENDATIONS.some((r) => r.id === value)),
+              )
+            }
+          />
         </MapDetailSheet>
       )}
     </>

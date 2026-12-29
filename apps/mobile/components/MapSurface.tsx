@@ -3,6 +3,7 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'r
 import { MapDetailSheet } from './MapDetailSheet';
 import { Button } from './ui';
 import { DETAIL_ZOOM, groupMapPins, overlappingPins } from './mapPinGroups';
+import { MAP_ANIMATION_MS } from './mapControl';
 import { samePoint } from '../lib/cameraBbox';
 import { VWorldMapView } from './VWorldMap';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from './VWorldMap.types';
@@ -96,6 +97,7 @@ export function MapSurface({
     const sameLocation = group.every((m) => samePoint(m.coordinate, pin.coordinate));
     map.flyTo({
       center: pin.coordinate,
+      durationMs: MAP_ANIMATION_MS,
       zoom: sameLocation ? DETAIL_ZOOM : Math.min(DETAIL_ZOOM, zoom + 1.5),
     });
   }
