@@ -1,3 +1,4 @@
+import { notifyPlaceAiChanged } from '@pinvi/hooks';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { usePlaceEnrichment } from '@/components/trips/AiPlaceInfo';
@@ -17,7 +18,7 @@ function openInfo() {
   fireEvent.click(screen.getByRole('button', { name: 'AI 보강 정보' }));
 }
 
-const props = { canRefresh: true, tripId: 'trip', poiId: 'poi', date: '2026-12-27' };
+const props = { canRefresh: true, tripId: 'trip', poiId: 'poi', poiVersion: 7, date: '2026-12-27' };
 const cafe = {
   category: 'cafe',
   checked_at: '2026-12-26T16:00:00Z',
@@ -332,7 +333,7 @@ it('개인 핀마다 동의 후에만 보강을 요청하고 처리 중에는 �
   await screen.findByText('처리 대기 중');
   expect(screen.queryByText('장소 AI 보강')).toBeNull();
   expect(calls).toHaveBeenCalledTimes(2);
-  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true$/);
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true&poi_version=7$/);
   expect(calls.mock.calls[1]?.[1].method).toBe('POST');
 });
 
@@ -408,5 +409,85 @@ it('기존 개인 핀 갱신도 작성자의 새 동의를 받은 뒤 전송한�
   fireEvent.click(screen.getByText('동의하고 보강'));
   await screen.findByText('업데이트 중');
   expect(screen.getByText('입구는 동쪽')).toBeTruthy();
-  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true$/);
+  expect(calls.mock.calls[1]?.[0]).toMatch(/ai-info\/refresh\?consent=true&poi_version=7$/);
+});
+
+it('보강 상태를 접힌 화면에 표시하고 같은 여행의 완료 알림으로 즉시 결과를 갱신한다', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(response(null, { status: 'pending' }))
+    .mockResolvedValueOnce(response(cafe))
+    .mockResolvedValueOnce(response(cafe, { refreshing: true }))
+    .mockResolvedValueOnce(response({ ...cafe, menus: [{ ...cafe.menus[0], name: '녹차' }] }));
+  vi.stubGlobal('fetch', fetcher);
+  const { unmount } = render(<AiPlaceInfo {...props} />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  notifyPlaceAiChanged('another');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const changed = () =>
+    act(async () => {
+      notifyPlaceAiChanged('trip');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  await changed();
+  expect(screen.queryByText('AI 보강 중')).toBeNull();
+  expect(screen.getByText('0원')).toBeTruthy();
+  await changed();
+  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  expect(screen.getByText('0원')).toBeTruthy();
+  await changed();
+  expect(screen.getByText('녹차')).toBeTruthy();
+  expect(screen.queryByText('AI 보강 중')).toBeNull();
+  unmount();
+  await changed();
+  expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+it('첫 응답보다 먼저 받은 완료 이벤트는 한 번만 다시 조회한다', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(response(null, { status: 'pending' }))
+    .mockResolvedValueOnce(response(cafe));
+  vi.stubGlobal('fetch', fetcher);
+  render(<AiPlaceInfo {...props} />);
+  notifyPlaceAiChanged('trip');
+  notifyPlaceAiChanged('trip');
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText('0원')).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('월 한도 대기 중에는 5초 폴링을 멈추고 재개 시각에 다시 읽는다', async () => {
+  vi.useFakeTimers();
+  const calls = mockInfo(
+    { ...pin, status: 'pending', deferred_until: new Date(Date.now() + 60000).toISOString() },
+    { status: 'ready', refreshing: false, data: cafe },
+  );
+  render(<AiPlaceInfo {...props} />);
+  await act(() => vi.advanceTimersByTimeAsync(55000));
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('AI 보강 대기')).toBeVisible();
+  openInfo();
+  expect(screen.getByText(/월 한도에 도달/)).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(calls).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('AI 보강 대기')).toBeNull();
+  expect(screen.getByText('0원')).toBeTruthy();
+});
+
+it('동의 중 핀이 바뀌면 이전 정보와 동의 버튼을 제거하고 최신 여행을 요청한다', async () => {
+  const calls = mockInfo(pin);
+  calls.mockResolvedValueOnce(Response.json({ detail: 'changed' }, { status: 409 }));
+  const onStaleConsent = vi.fn();
+  render(<AiPlaceInfo {...props} onStaleConsent={onStaleConsent} />);
+  openInfo();
+  fireEvent.click(await screen.findByText('장소 AI 보강'));
+  fireEvent.click(screen.getByText('동의하고 보강'));
+  await screen.findByText(/AI 정보를 불러오지 못했습니다/);
+  expect(screen.queryByText('동의하고 보강')).toBeNull();
+  expect(onStaleConsent).toHaveBeenCalledOnce();
 });

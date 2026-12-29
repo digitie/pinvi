@@ -222,3 +222,77 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   );
   expect(deleteBody).toEqual({ access_reason: 'override 원복' });
 });
+
+test('표시 이름만 보정하면 기본 아이콘과 색을 덮어쓰지 않고 바뀐 행을 보여 준다', async ({
+  page,
+}) => {
+  const catalog = structuredClone(baseCategoryMappings);
+  const writes: unknown[] = [];
+  await page.route(
+    (url) => adminPath(url) === '/admin/category-mappings',
+    (route) => route.fulfill({ json: { data: catalog } }),
+  );
+  await page.route(
+    (url) => adminPath(url) === '/admin/category-mappings/99990000',
+    (route) => {
+      writes.push(route.request().postDataJSON());
+      const item = catalog.items[1]!;
+      Object.assign(item, {
+        display_name_ko: '새 해변',
+        effective_label: '새 해변',
+        has_override: true,
+      });
+      catalog.override_count = 2;
+      return route.fulfill({ json: { data: item } });
+    },
+  );
+  await page.goto('/admin/category-mapping');
+  await page.getByTestId('admin-category-edit-99990000').click();
+  const save = page.getByTestId('admin-category-save');
+  const reason = page.getByTestId('admin-category-access-reason');
+  await reason.fill('  명칭 변경  ');
+  await expect(save).toBeDisabled();
+  await page.getByTestId('admin-category-display-name').fill('  새 해변  ');
+  await save.click();
+  const row = page.getByTestId('admin-category-row-99990000');
+  await expect(row).toContainText('새 해변');
+  await expect(row).toContainText('직접 고침');
+  await expect(reason).toHaveValue('');
+  expect(writes).toEqual([{ display_name_ko: '새 해변', access_reason: '명칭 변경' }]);
+});
+
+test('분류 저장 실패 시 입력을 유지하고 다른 분류를 열면 오류와 사유를 지운다', async ({
+  page,
+}) => {
+  await page.route(
+    (url) => adminPath(url) === '/admin/category-mappings',
+    (route) => route.fulfill({ json: { data: baseCategoryMappings } }),
+  );
+  await page.route(
+    (url) => adminPath(url) === '/admin/category-mappings/01070100',
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: { error: { code: 'INVALID_INPUT', message: '지원하지 않는 아이콘입니다.' } },
+      }),
+  );
+  await page.goto('/admin/category-mapping');
+  await page.getByTestId('admin-category-edit-01070100').click();
+  const icon = page.getByTestId('admin-category-marker-icon');
+  const reason = page.getByTestId('admin-category-access-reason');
+  await icon.fill('unknown-icon');
+  await reason.fill('   ');
+  await expect(page.getByTestId('admin-category-save')).toBeDisabled();
+  await expect(page.getByTestId('admin-category-rollback')).toBeDisabled();
+  await reason.fill('해안 표식 변경');
+  await page.getByTestId('admin-category-save').click();
+  const status = page.getByTestId('admin-category-mutation-status');
+  await expect(status).toHaveAttribute('role', 'alert');
+  await expect(status).toContainText('지원하지 않는 아이콘입니다.');
+  await expect(icon).toHaveValue('unknown-icon');
+  await expect(reason).toHaveValue('해안 표식 변경');
+  await page.getByTestId('admin-category-edit-99990000').click();
+  await expect(status).toHaveCount(0);
+  await expect(reason).toHaveValue('');
+  await expect(icon).not.toHaveValue('unknown-icon');
+});

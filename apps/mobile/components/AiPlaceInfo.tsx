@@ -1,5 +1,6 @@
-import { type ReactNode, useReducer, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   AppState,
   Image,
@@ -21,7 +22,7 @@ import {
   visitCoverage,
   type VisitGuideRow,
 } from '@pinvi/domain';
-import { useMinuteNow } from '@pinvi/hooks';
+import { subscribePlaceAi, useMinuteNow } from '@pinvi/hooks';
 import { readManagedPhoto } from '../lib/api';
 import {
   reportPlace,
@@ -38,6 +39,8 @@ interface Props {
   canEdit: boolean;
   tripId: string;
   poiId: string;
+  poiVersion: number;
+  onConflict: () => void;
   date?: string | null;
   coverage?: ReturnType<typeof visitCoverage>;
   sourceMenus?: string[];
@@ -50,15 +53,27 @@ interface Publication {
   posting: boolean;
   failed: boolean;
   readError?: boolean;
+  conflict?: boolean;
 }
 type PublicationAction =
-  | { type: 'start' | 'denied' | 'unavailable' | 'failed' | 'readError' }
+  | { type: 'start' | 'denied' | 'unavailable' | 'failed' | 'readError' | 'conflict' }
   | { type: 'received'; result: AiResult };
 const emptyPublication: Publication = { posting: false, failed: false };
+function deferredUntil(result?: AiResult) {
+  const time = result?.deferred_until ? Date.parse(result.deferred_until) : 0;
+  return time > Date.now() ? time : 0;
+}
+
+function inProgress(result?: AiResult) {
+  return result?.status === 'pending' || !!result?.refreshing;
+}
+
 function publicationReducer(state: Publication, action: PublicationAction): Publication {
   switch (action.type) {
     case 'start':
       return { ...state, posting: true, failed: false };
+    case 'conflict':
+      return { ...emptyPublication, conflict: true };
     case 'failed':
       return { ...state, posting: false, failed: true };
     case 'unavailable':
@@ -73,8 +88,7 @@ function publicationReducer(state: Publication, action: PublicationAction): Publ
       };
     case 'received': {
       const next = action.result;
-      const retain =
-        (next.refreshing || next.status === 'pending') && !next.data && state.result?.data;
+      const retain = (inProgress(next) || deferredUntil(next)) && !next.data && state.result?.data;
       return {
         posting: false,
         failed: false,
@@ -84,15 +98,33 @@ function publicationReducer(state: Publication, action: PublicationAction): Publ
   }
 }
 
-function usePublication(path: string) {
-  const [state, dispatch] = useReducer(publicationReducer, emptyPublication);
-  const refresh = useRef<(consent: boolean) => void>(() => {});
+function usePublication(tripId: string, path: string, poiVersion: number, onConflict: () => void) {
+  const key = path + '@' + poiVersion;
+  const [snapshot, setSnapshot] = useState({ key, state: emptyPublication });
+  if (snapshot.key !== key) setSnapshot({ key, state: emptyPublication });
+  const refresh = useRef<(key: string, consent: boolean) => void>(() => {});
   useEffect(() => {
-    const watcher = watchPublication(path, dispatch);
-    refresh.current = watcher.refresh;
+    const watcher = watchPublication(tripId, path, poiVersion, (action) => {
+      setSnapshot((prev) =>
+        prev.key === key ? { key, state: publicationReducer(prev.state, action) } : prev,
+      );
+      if (action.type === 'conflict') onConflict();
+    });
+    // 이전 동의창에서 뒤늦게 전달된 클릭을 새 버전에 적용하지 않는다.
+    refresh.current = (source, consent) => {
+      if (source === key) watcher.refresh(consent);
+    };
     return watcher.dispose;
-  }, [path]);
-  return { ...state, refresh: (consent: boolean) => refresh.current(consent) };
+  }, [tripId, path, poiVersion, key, onConflict]);
+  const { state } = snapshot;
+  const resumeAt = deferredUntil(state.result);
+  return {
+    ...state,
+    key,
+    resumeAt,
+    busy: !resumeAt && (state.posting || inProgress(state.result)),
+    refresh: (consent: boolean) => refresh.current(key, consent),
+  };
 }
 
 function external(label: string, url?: string | null) {
@@ -299,7 +331,15 @@ function ResearchHeading({
   );
 }
 
-function InfoButton({ children }: { children: ReactNode }) {
+function InfoButton({
+  busy,
+  deferred,
+  children,
+}: {
+  busy: boolean;
+  deferred: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -307,11 +347,21 @@ function InfoButton({ children }: { children: ReactNode }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="AI 보강 정보"
-        accessibilityState={{ expanded: open }}
-        className="h-[48px] w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
+        accessibilityState={{ expanded: open, busy }}
+        accessibilityLiveRegion="polite"
+        className="min-h-[48px] min-w-[48px] flex-row items-center justify-center gap-1 rounded-full bg-surface-soft px-2 active:bg-surface-strong"
         onPress={() => setOpen(true)}
       >
-        <Sparkles color={colors.muted} size={20} />
+        {deferred ? (
+          <Text className="text-xs font-semibold text-muted">AI 보강 대기</Text>
+        ) : busy ? (
+          <>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text className="text-xs font-semibold text-primary">AI 보강 중</Text>
+          </>
+        ) : (
+          <Sparkles color={colors.muted} size={20} />
+        )}
       </Pressable>
       {open && (
         <Modal onRequestClose={close} animationType="slide">
@@ -380,6 +430,8 @@ function categoryContent(raw: PlaceData, sourceMenus: string[], closed: boolean,
 export function useAiPlaceInfo({
   tripId,
   poiId,
+  poiVersion,
+  onConflict,
   date,
   canEdit,
   coverage = visitCoverage(null),
@@ -389,7 +441,7 @@ export function useAiPlaceInfo({
 }: Props) {
   const path =
     '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
-  const publication = usePublication(path);
+  const { key, ...publication } = usePublication(tripId, path, poiVersion, onConflict);
   const today = koreaDay(Number(useMinuteNow()));
   const day = date || today;
   const raw = publication.result?.data;
@@ -397,8 +449,10 @@ export function useAiPlaceInfo({
   if (!raw)
     return {
       action: (
-        <InfoButton>
-          {!publication.result && !publication.readError && <Muted>불러오는 중</Muted>}
+        <InfoButton key={key} busy={publication.busy} deferred={!!publication.resumeAt}>
+          {!publication.result && !publication.readError && !publication.conflict && (
+            <Muted>불러오는 중</Muted>
+          )}
           {controls}
         </InfoButton>
       ),
@@ -432,7 +486,7 @@ export function useAiPlaceInfo({
     references.fields.some((field) => field !== 'visit' && field !== 'homepage');
   return {
     action: (
-      <InfoButton>
+      <InfoButton key={key} busy={publication.busy} deferred={!!publication.resumeAt}>
         <ResearchHeading
           data={data}
           references={references}
@@ -455,7 +509,7 @@ export function useAiPlaceInfo({
     guide: hasGuide ? (
       <>
         <GuideRows rows={guide} />
-        <PlaceContent data={data} day={day} />
+        <PlaceContent key={key} data={data} day={day} />
       </>
     ) : null,
   };
@@ -705,14 +759,34 @@ function ExhibitionList({
 }
 type RefreshStatusProps = {
   result?: AiResult;
-  posting: boolean;
+  busy: boolean;
+  resumeAt: number;
   canEdit: boolean;
   failed: boolean;
   readError?: boolean;
+  conflict?: boolean;
   refresh: (consent: boolean) => void;
 };
 
-function refreshMessage({ result, readError, failed }: RefreshStatusProps, busy: boolean) {
+function refreshMessage({
+  result,
+  readError,
+  failed,
+  busy,
+  resumeAt,
+  conflict,
+}: RefreshStatusProps) {
+  if (conflict) return '장소 정보가 변경되었습니다. 최신 정보를 확인한 뒤 다시 동의해 주세요.';
+  if (resumeAt) {
+    const time = new Date(resumeAt + 9 * 3600000).toISOString().slice(11, 16);
+    return (
+      '월 한도를 모두 사용했습니다. ' +
+      koreaDay(resumeAt) +
+      ' ' +
+      time +
+      ' (한국 시간)에 AI 보강을 재개합니다.'
+    );
+  }
   if (readError) return 'AI 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.';
   if (failed)
     return result?.data
@@ -725,8 +799,8 @@ function refreshMessage({ result, readError, failed }: RefreshStatusProps, busy:
   return null;
 }
 
-function refreshAction({ result, canEdit, failed, readError }: RefreshStatusProps, busy: boolean) {
-  if (!result || !canEdit || busy || readError) return null;
+function refreshAction({ result, canEdit, failed, readError, busy, resumeAt }: RefreshStatusProps) {
+  if (!result || !canEdit || busy || resumeAt || readError) return null;
   // 최초·재시도는 can_start, 기존 공개본 갱신은 서버가 허용한 항목으로 판단한다.
   const fields = result.data ? result.refreshable.filter((key) => key !== 'classification') : [];
   if (!result.can_start && !fields.length) return null;
@@ -736,10 +810,9 @@ function refreshAction({ result, canEdit, failed, readError }: RefreshStatusProp
 }
 
 function RefreshStatus(props: RefreshStatusProps) {
-  const { result, posting, refresh } = props;
-  const busy = posting || result?.refreshing || result?.status === 'pending';
-  const message = refreshMessage(props, busy);
-  const action = refreshAction(props, busy);
+  const { refresh } = props;
+  const message = refreshMessage(props);
+  const action = refreshAction(props);
   if (!message && !action) return null;
   return (
     <View className="mt-4 gap-2" accessibilityLiveRegion="polite">
@@ -776,15 +849,33 @@ function PinConsent({ label, submit }: { label: string; submit: () => void }) {
   );
 }
 
-function watchPublication(path: string, dispatch: (action: PublicationAction) => void) {
+function watchPublication(
+  tripId: string,
+  path: string,
+  poiVersion: number,
+  dispatch: (action: PublicationAction) => void,
+) {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active = AppState.currentState !== 'background';
   let current: AbortController | undefined;
   let waiting = false;
+  let resumeAt = 0;
+  // 한 달은 타이머의 최대 지연(약 24.8일)보다 길 수 있다.
+  function scheduleResume() {
+    const delay = resumeAt - Date.now();
+    if (delay > 0) timer = setTimeout(scheduleResume, Math.min(delay, 2_147_483_647));
+    else void load();
+  }
   let sending = false;
+  let reloadAfterPost = false;
   async function load(post = false, consent = false) {
-    if (cancelled || !active || sending) return;
+    if (cancelled || !active) return;
+    // 전송 중 도착한 완료 알림과 앱 복귀는 POST 응답 뒤 한 번의 GET으로 확인한다.
+    if (sending) {
+      if (!post) reloadAfterPost = true;
+      return;
+    }
     clearTimeout(timer);
     current?.abort();
     const request = new AbortController();
@@ -794,17 +885,23 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
       dispatch({ type: 'start' });
     }
     try {
-      const next = await readPlace(path, post, request.signal, consent);
+      const next = await readPlace(path, post, request.signal, consent, poiVersion);
       if (cancelled || request.signal.aborted) return;
-      waiting = next.status === 'pending' || next.refreshing;
+      resumeAt = deferredUntil(next);
+      waiting = inProgress(next);
       dispatch({ type: 'received', result: next });
     } catch (error) {
       if (cancelled || request.signal.aborted) return;
       const code =
         error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0;
-      if (post && code === 403) dispatch({ type: 'denied' });
+      if (post && consent && code === 409) {
+        // 여행 상세가 새 버전을 제공할 때까지 기존 동의와 예약된 GET을 모두 폐기한다.
+        cancelled = true;
+        dispatch({ type: 'conflict' });
+      } else if (post && code === 403) dispatch({ type: 'denied' });
       else if ([401, 403, 404, 410].includes(code)) {
         waiting = false;
+        resumeAt = 0;
         dispatch({ type: 'unavailable' });
       } else if (post) dispatch({ type: 'failed' });
       else {
@@ -813,14 +910,17 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
       }
     } finally {
       if (!cancelled && !request.signal.aborted) {
-        if (post) {
-          sending = false;
-        }
-        if (active && waiting) timer = setTimeout(() => void load(), 5000);
+        sending = false;
+        if (reloadAfterPost) {
+          reloadAfterPost = false;
+          void load();
+        } else if (active && resumeAt > Date.now()) scheduleResume();
+        else if (active && waiting) timer = setTimeout(() => void load(), 5000);
       }
     }
   }
 
+  const unsubscribe = subscribePlaceAi(tripId, () => void load());
   const subscription = AppState.addEventListener('change', (state) => {
     active = state === 'active';
     if (active) void load();
@@ -831,6 +931,7 @@ function watchPublication(path: string, dispatch: (action: PublicationAction) =>
     refresh: (consent: boolean) => void load(true, consent),
     dispose() {
       cancelled = true;
+      unsubscribe();
       subscription.remove();
       current?.abort();
       clearTimeout(timer);

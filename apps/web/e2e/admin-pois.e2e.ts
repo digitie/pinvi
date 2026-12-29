@@ -1,5 +1,5 @@
 import { expectDialogBodyFits } from './dialog-body-geometry';
-import { expect, test } from './fixtures';
+import { expect, test, type Page } from './fixtures';
 import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminOperationImpact,
@@ -731,10 +731,189 @@ test('장소 구분·보강·신뢰도 필터와 선택한 POI의 검토 경로�
     'href',
     '/admin/ai-places?poi=' + poiId,
   );
+  await panel.getByText('출처 1건').click();
+  await expect(panel.getByRole('link', { name: '관광 안내' })).toBeVisible();
   await expect(panel.getByText('관광 안내')).toHaveAttribute('href', 'https://example.org/place');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(panel).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByLabel('요약 닫기').click();
   await expect(panel).toHaveCount(0);
+});
+
+const mapResearch = {
+  kind: 'map',
+  status: 'ready',
+  confidence: 4,
+  category: '해안·섬',
+  proposed: null,
+  reason: null,
+  checked_at: '2026-12-29',
+  sources: [],
+  source_count: 0,
+  address: '부산 예시로 3',
+  has_record: true,
+} satisfies NonNullable<AdminPoiSummary['research']>;
+
+async function openSummary(page: Page, poi: AdminPoiSummary) {
+  await page.route(
+    (url) => adminPath(url) === '/admin/pois',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: { items: [poi], total: 1, page: 1, limit: 50, can_manage_questions: false },
+        },
+      }),
+  );
+  await page.goto('/admin/pois');
+  await page
+    .getByTestId('admin-pois-row-' + poiId)
+    .getByRole('button', { name: /해운대 해수욕장/ })
+    .click();
+  const panel = page.getByRole('complementary', { name: 'POI 요약' });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+test('개인 핀은 자동 제외와 동의를 안내하고 보강 기록 없이 검토 화면을 열지 않는다', async ({
+  page,
+}) => {
+  const panel = await openSummary(page, {
+    ...poiSummary,
+    feature_id: null,
+    research: {
+      ...mapResearch,
+      kind: 'private',
+      status: 'excluded',
+      has_record: false,
+      confidence: null,
+      category: null,
+      checked_at: null,
+    },
+  });
+  await expect(panel.getByText('자동 제외')).toBeVisible();
+  await expect(panel.getByText(/작성자가 직접 동의/)).toBeVisible();
+  await expect(panel.getByRole('link', { name: '보강 결과 보기' })).toHaveCount(0);
+  await expect(panel.getByRole('link', { name: '연결 확인' })).toHaveAttribute(
+    'href',
+    '/admin/pois/' + poiId,
+  );
+  await expect(page.getByRole('button', { name: '분류별 질문 관리' })).toHaveCount(0);
+});
+
+test('요약에서 출처를 펼치면 유효한 HTTPS 링크만 새 창에서 열 수 있다', async ({ page }) => {
+  const sources = [
+    { title: '공식 안내', url: 'https://example.org/info' },
+    { title: '일반 연결', url: 'http://example.org/old' },
+    { title: '계정 포함', url: 'https://guest@example.org/private' },
+    { title: '잘못된 주소', url: '잘못된 주소' },
+  ];
+  const panel = await openSummary(page, {
+    ...poiSummary,
+    research: { ...mapResearch, sources, source_count: sources.length },
+  });
+  await panel.getByText('출처 4건').click();
+  const links = panel.locator('details').getByRole('link');
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveAccessibleName('공식 안내');
+  await expect(links).toHaveAttribute('target', '_blank');
+  await expect(links).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
+test('연결 끊김 POI에서 전체 열로 전환하면 요약을 닫고 상세와 여행 링크를 제공한다', async ({
+  page,
+}) => {
+  const panel = await openSummary(page, {
+    ...poiSummary,
+    feature_link_broken_at: '2026-12-28T01:00:00Z',
+    research: mapResearch,
+  });
+  await expect(panel.getByText('끊김')).toBeVisible();
+  await page.getByRole('button', { name: '전체 열 보기' }).click();
+  await expect(panel).toHaveCount(0);
+  const row = page.getByTestId('admin-pois-row-' + poiId);
+  await expect(row.getByRole('link', { name: poiSummary.feature_label! })).toHaveAttribute(
+    'href',
+    '/admin/pois/' + poiId,
+  );
+  await expect(row.getByRole('link', { name: poiSummary.trip_title })).toHaveAttribute(
+    'href',
+    '/admin/trips/' + tripId,
+  );
+  await expect(row).toContainText('끊김');
+  await page.getByRole('button', { name: '요약 보기' }).click();
+  await expect(row.getByRole('button', { name: /해운대 해수욕장/ })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
+test('POI에서 연 보강 결과는 해당 첨부로 한정하고 전체 보기에서 제한을 해제한다', async ({
+  page,
+}) => {
+  const panel = await openSummary(page, { ...poiSummary, research: mapResearch });
+  await page.route(
+    (url) => adminPath(url) === '/admin/ai-places',
+    (route) => {
+      const id = new URL(route.request().url()).searchParams.get('poi_id');
+      const item = {
+        feature_id: poiSummary.feature_id,
+        name: poiSummary.feature_label,
+        address: mapResearch.address,
+        revision: 2,
+        status: 'ready',
+        hidden: false,
+        history: [],
+        data: { confidence: 4 },
+        candidate: null,
+        updated_at: poiSummary.updated_at,
+        next_auto_at: null,
+        error: null,
+        allowed_actions: ['hide'],
+      };
+      const items =
+        id === poiId ? [item] : [{ ...item, name: '바다공원', feature_id: 'park' }, item];
+      return route.fulfill({ json: { data: { items, total: items.length } } });
+    },
+  );
+  await panel.getByRole('link', { name: '보강 결과 보기' }).click();
+  await expect(page.getByRole('heading', { name: '해운대 해수욕장' })).toBeVisible();
+  await expect(page.getByText('총 1곳')).toBeVisible();
+  await page.getByRole('button', { name: /선택한 POI만 표시 중/ }).click();
+  await expect(page.getByRole('heading', { name: '바다공원' })).toBeVisible();
+  await expect(page.getByText('총 2곳')).toBeVisible();
+  await expect(page.getByRole('button', { name: /선택한 POI만 표시 중/ })).toHaveCount(0);
+});
+
+test('POI 생성에서 좌표 한쪽 누락과 숫자 오류를 서버 전송 전에 차단한다', async ({ page }) => {
+  let writes = 0;
+  await page.route(
+    (url) => adminPath(url) === '/admin/pois',
+    (route) => {
+      if (route.request().method() === 'POST') writes++;
+      return route.fulfill({ json: { data: { items: [], total: 0, page: 1, limit: 50 } } });
+    },
+  );
+  await page.route(
+    (url) => adminPath(url) === '/admin/trips',
+    (route) =>
+      route.fulfill({ json: { data: { items: [tripSummary], total: 1, page: 1, limit: 8 } } }),
+  );
+  await page.goto('/admin/pois');
+  await page.getByTestId('admin-poi-create-open').click();
+  await page.getByTestId('admin-poi-trip-search').fill('부산');
+  await page.getByTestId('admin-poi-trip-search-submit').click();
+  await page.getByTestId('admin-poi-trip-result-' + tripId).click();
+  await page.getByTestId('admin-poi-create-name').fill('해변 입구');
+  await page.getByTestId('admin-poi-create-reason').fill('동선 확인');
+  await page.getByTestId('admin-poi-create-lon').fill('129.1');
+  const submit = page.getByTestId('admin-poi-create-submit');
+  const error = page.getByTestId('admin-poi-create-error');
+  await submit.click();
+  await expect(error).toHaveText('좌표는 lon과 lat을 함께 입력하세요.');
+  await page.getByTestId('admin-poi-create-lat').fill('북위');
+  await submit.click();
+  await expect(error).toHaveText('좌표는 숫자로 입력하세요.');
+  await expect(page.getByTestId('admin-poi-trip-selected')).toContainText(tripId);
+  expect(writes).toBe(0);
 });

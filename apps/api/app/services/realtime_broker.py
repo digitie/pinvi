@@ -240,6 +240,10 @@ class RealtimeBroker:
             self._record_send_failure("send_error")
             await self._remove(connection, reason="send_error")
 
+    async def connected_trip_ids(self) -> set[uuid.UUID]:
+        async with self._lock:
+            return set(self._connections)
+
     async def connection_count(self, trip_id: uuid.UUID) -> int:
         async with self._lock:
             return len(self._connections.get(trip_id, set()))

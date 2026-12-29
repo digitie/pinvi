@@ -1,5 +1,6 @@
 'use client';
 
+import { notifyPlaceAiChanged } from '@pinvi/hooks';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
@@ -784,12 +785,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (realtimeReloadTimerRef.current != null) return;
     realtimeReloadTimerRef.current = setTimeout(() => {
       realtimeReloadTimerRef.current = null;
-      void reload();
+      void reloadQuietly();
     }, 250);
-  }, [reload]);
+  }, [reloadQuietly]);
 
   const handleRealtimeEvent = useCallback(
     (event: TripRealtimeEvent) => {
+      if (event.type === 'place_ai.changed') {
+        if (!event.trip_id || event.trip_id === tripId) {
+          notifyPlaceAiChanged(tripId);
+          scheduleRealtimeReload();
+        }
+        return;
+      }
       if (event.type === 'presence.update') {
         const userId = typeof event.payload?.user_id === 'string' ? event.payload.user_id : null;
         if (!userId) return;
@@ -816,13 +824,21 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   useEffect(() => {
     // presence 리셋도 위 loadedTripId 조정에서 렌더 중에 처리한다(같은 이유).
+    let connected = false;
     const client = new TripRealtimeClient({
       apiBaseUrl: PINVI_API_URL,
       tripId,
       onEvent: handleRealtimeEvent,
       onStatus: (status) => {
         setRealtimeStatus(status);
-        if (status === 'open') setRealtimeCloseInfo(null);
+        if (status === 'open') {
+          setRealtimeCloseInfo(null);
+          if (connected) {
+            notifyPlaceAiChanged(tripId);
+            scheduleRealtimeReload();
+          }
+          connected = true;
+        }
       },
       onClose: setRealtimeCloseInfo,
       // REST 401 자동 갱신과 같은 single-flight를 쓴다 — 따로 `/auth/refresh`를 부르면 동시
@@ -846,7 +862,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         realtimeReloadTimerRef.current = null;
       }
     };
-  }, [handleRealtimeEvent, tripId]);
+  }, [handleRealtimeEvent, scheduleRealtimeReload, tripId]);
 
   useEffect(() => {
     realtimeClientRef.current?.setViewingDay(selectedDayIndex);
@@ -2133,6 +2149,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
   return (
     <PlaceInfoPanel
       canRefreshAi={viewModel.canEdit}
+      onStaleConsent={viewModel.reloadQuietly}
       visitDate={
         day && (day.effective_date ?? day.date ?? plannedDateForDay(viewModel.view, day.day_index))
       }

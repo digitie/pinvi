@@ -32,6 +32,7 @@ from app.models.poi_research import PoiResearchRequest
 from app.models.trip import Trip
 from app.services.feature_detail import address_line
 from app.services.place_ai_questions import CATEGORIES, resolve_questions
+from app.services.place_ai_realtime import changed
 from app.services.place_ai_scope import confirmed_classification, pin_id, pin_input, pin_key
 
 type Doc = dict[str, Any]
@@ -166,7 +167,13 @@ async def enqueue(db: AsyncSession, pois: Iterable[Poi | str | UUID | None]) -> 
         )
         for key in ids
     ]
-    await db.execute(insert(P).values(rows).on_conflict_do_nothing(index_elements=[P.feature_id]))
+    inserted = await db.scalars(
+        insert(P)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=[P.feature_id])
+        .returning(P.feature_id)
+    )
+    changed(db.sync_session, inserted)
 
 
 async def backfill(db: AsyncSession, trip_id: UUID, maximum: int | None) -> int:
@@ -209,7 +216,9 @@ async def backfill(db: AsyncSession, trip_id: UUID, maximum: int | None) -> int:
         .on_conflict_do_nothing(index_elements=[P.feature_id])
         .returning(P.feature_id)
     )
-    return len(pending) - len(fresh) + len(inserted.all())
+    created = inserted.all()
+    changed(db.sync_session, created)
+    return len(pending) - len(fresh) + len(created)
 
 
 def _retryable(p: P) -> bool:
@@ -356,6 +365,7 @@ async def _info(p: P | None) -> Doc:
         else None,
         refreshable=_expired(p, now()) if settings.place_ai_enabled else [],
         refreshing=bool(p.job and p.data),
+        deferred_until=(p.job or {}).get("deferred_until") if p.due and p.due > now() else None,
     )
 
 
@@ -383,13 +393,28 @@ async def get_info(
 
 
 async def refresh_info(
-    db: AsyncSession, trip_id: UUID, poi_id: UUID, user_id: UUID, *, consent: bool = False
+    db: AsyncSession,
+    trip_id: UUID,
+    poi_id: UUID,
+    user_id: UUID,
+    *,
+    consent: bool = False,
+    poi_version: int | None = None,
 ) -> Doc:
     poi, p = await _load_link(db, trip_id, poi_id, True)
     key = _key(poi, consent=True)
     private = _requires_consent(poi)
     if private and (not consent or user_id != (poi.pin_consent_owner_id or poi.added_by_user_id)):
         raise HTTPException(403, "등록자가 이 핀의 AI 검색에 동의해야 합니다.")
+    # 잠금 후 다시 읽은 버전으로 확인한다. 공개 대상으로 바뀌어도 이전 동의는 무효다.
+    if consent and poi_version != poi.version:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "VERSION_CONFLICT",
+                "message": "최신 앱에서 장소를 다시 불러온 뒤 변경 내용을 확인하고 다시 동의해 주세요.",
+            },
+        )
     if not key or not user_id or not settings.place_ai_enabled:
         raise HTTPException(409, "Refresh unavailable")
     if p and p.job and not p.hidden:
@@ -400,7 +425,7 @@ async def refresh_info(
         if await db.get(PoiResearchRequest, key):
             raise HTTPException(409, "Existing research request")
         at = now()
-        await db.execute(
+        inserted = await db.scalars(
             insert(P)
             .values(
                 dict(
@@ -412,10 +437,12 @@ async def refresh_info(
                 )
             )
             .on_conflict_do_nothing(index_elements=[P.feature_id])
+            .returning(P.feature_id)
         )
         p = await db.get(P, key, with_for_update=True, populate_existing=True)
         if not p or not p.job or p.hidden:
             raise HTTPException(409, "Research changed")
+        changed(db.sync_session, inserted)
         _audit(db, p, "consent" if private else "start", actor=user_id)
     elif _retryable(p):
         _restart(db, p, user_id)
@@ -909,7 +936,8 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         _schedule(p, at)
         if not p.due or p.due > at:
             return {}
-    job = p.job or _job("auto", AUTO)
+    job = dict(p.job) if p.job else _job("auto", AUTO)
+    job.pop("deferred_until", None)
     if not await db.scalar(select(_active(p.feature_id))):
         p.job = None
         p.due = None
@@ -1006,7 +1034,6 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         if p.due and p.due <= at and await db.scalar(select(_active(p.feature_id, p.due))):
             fields = list(dict.fromkeys([*fields, *AUTO]))
     if not await _reserve(db, at):
-        p.job = job
         if job["kind"] == "auto":
             # Never keep an expired D-1 reservation in front of manual work.
             end = max(_ends(p.data or {}).values())
@@ -1019,6 +1046,7 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         p.due = (
             at.replace(day=1, hour=0, minute=0, second=0, microsecond=0) + timedelta(days=32)
         ).replace(day=1)
+        p.job = {**job, "deferred_until": p.due.isoformat()}
         return {}
     if job["kind"] == "auto":
         cycle = max(_ends(p.data or {}).values()).isoformat()

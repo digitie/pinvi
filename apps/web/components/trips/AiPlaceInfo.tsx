@@ -1,7 +1,7 @@
 'use client';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { BackPopover } from '@/components/ui/BackPopover';
-import { BookOpen, Flag, Sparkles } from 'lucide-react';
+import { BookOpen, Flag, LoaderCircle, Sparkles } from 'lucide-react';
 import { useState, useRef, type ReactNode } from 'react';
 import type { PoiPlaceDetails, VisitGuide } from '@pinvi/schemas';
 import { API_BASE_URL } from '@/lib/api';
@@ -17,6 +17,8 @@ import { ExternalLink } from '@/components/map/DetailLinks';
 type Props = {
   tripId: string;
   poiId: string;
+  poiVersion: number;
+  onStaleConsent?: () => void;
   date?: string | null;
   details?: PoiPlaceDetails | null;
   guides?: readonly VisitGuide[];
@@ -195,7 +197,13 @@ function ResearchHeading({
   );
 }
 
-function InfoButton({ children }: { children: ReactNode }) {
+function progress(result: Result | undefined, sending: boolean, readError: boolean) {
+  if (readError) return null;
+  if (result?.deferred_until) return 'AI 보강 대기';
+  return sending || result?.refreshing || result?.status === 'pending' ? 'AI 보강 중' : null;
+}
+
+function InfoButton({ children, state }: { children: ReactNode; state: string | null }) {
   return (
     <BackPopover>
       <PopoverTrigger asChild>
@@ -203,9 +211,22 @@ function InfoButton({ children }: { children: ReactNode }) {
           type="button"
           aria-label="AI 보강 정보"
           title="AI 보강 정보"
-          className="focus-ring grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-primary"
+          aria-busy={state === 'AI 보강 중'}
+          className="focus-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-primary"
         >
-          <Sparkles size={19} aria-hidden="true" />
+          {state ? (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1 px-1 text-xs font-medium text-primary"
+            >
+              {state === 'AI 보강 중' && (
+                <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+              )}
+              {state}
+            </span>
+          ) : (
+            <Sparkles size={19} aria-hidden="true" />
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -225,6 +246,8 @@ function InfoButton({ children }: { children: ReactNode }) {
 export function usePlaceEnrichment({
   tripId,
   poiId,
+  poiVersion,
+  onStaleConsent,
   date,
   details,
   guides,
@@ -235,7 +258,10 @@ export function usePlaceEnrichment({
   const { result, sending, error, readError, refresh, report, reportState } = useAiPlaceInfo(
     tripId,
     poiId,
+    poiVersion,
+    onStaleConsent,
   );
+  const state = progress(result, sending, readError);
   const data = result?.data;
   const controls = (
     <RefreshStatus
@@ -250,7 +276,7 @@ export function usePlaceEnrichment({
   if (!data) {
     return {
       infoButton: (
-        <InfoButton>
+        <InfoButton state={state}>
           {controls}
           {!result && !readError && <p role="status">불러오는 중</p>}
         </InfoButton>
@@ -323,7 +349,7 @@ export function usePlaceEnrichment({
   );
   return {
     infoButton: (
-      <InfoButton>
+      <InfoButton state={state}>
         <ResearchHeading key={poiId} data={data} references={references} action={sectionActions} />
         {controls}
       </InfoButton>
@@ -551,6 +577,14 @@ function refreshMessage({ result, readError, failed }: RefreshStatusProps, busy:
     return result?.data
       ? '업데이트하지 못했습니다. 이전 정보를 표시합니다.'
       : '보강 요청을 확인하지 못했습니다.';
+  if (result?.deferred_until) {
+    const resume = new Date(result.deferred_until).toLocaleString('ko-KR', {
+      timeZone: 'Asia/Seoul',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    return '월 한도에 도달했습니다. ' + resume + ' 이후 다시 검색합니다.';
+  }
   if (result?.notice) return result.notice;
   if (busy) return result?.data ? '업데이트 중' : 'AI로 장소 정보를 검색하고 있습니다.';
   if (result?.status === 'failed') return 'AI 정보를 확인하지 못했습니다.';

@@ -1,3 +1,4 @@
+import { notifyPlaceAiChanged } from '@pinvi/hooks';
 import { aiSchema } from '../lib/aiPlace';
 import { useImperativeHandle } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -87,6 +88,7 @@ const server = vi.hoisted(() => ({
   supplements: (_path: string): unknown[] => [],
   // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
   ai: null as object | null,
+  editedPin: false,
   nightHours: false,
   snapshotMinute: undefined as number | undefined,
   closedFeature: null as string | null,
@@ -184,7 +186,19 @@ const TRIP_VIEW = {
 vi.mock('../lib/api', () => ({
   api: {
     trips: {
-      get: async () => ({ ...TRIP_VIEW, weather_detail_available: server.detailEnabled }),
+      get: async () => {
+        const view = { ...TRIP_VIEW, weather_detail_available: server.detailEnabled };
+        if (!server.editedPin) return view;
+        return {
+          ...view,
+          days: view.days.map((day) => ({
+            ...day,
+            pois: day.pois.map((poi) =>
+              poi.poi_id === 'poi-d' ? { ...poi, title: '편집된 핀', version: 2 } : poi,
+            ),
+          })),
+        };
+      },
       listComments: async () => [],
       createShareToken: vi.fn(),
       revokeShareToken: vi.fn(),
@@ -228,6 +242,10 @@ vi.mock('../lib/api', () => ({
         };
       }
       if (path.endsWith('/weather/detail')) return rainyPoiCard();
+      if (path.endsWith('/ai-info/refresh?consent=true&poi_version=1') && server.editedPin)
+        throw { status: 409 };
+      if (path.endsWith('/ai-info/refresh?consent=true&poi_version=2'))
+        return { status: 'pending', data: null, refreshing: false };
       if (path.endsWith('/ai-info'))
         return server.ai ?? { status: 'empty', data: null, refreshable: [], refreshing: false };
       if (path.endsWith('/place-details/kakao-phone')) {
@@ -433,6 +451,7 @@ beforeEach(() => {
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
   server.ai = null;
+  server.editedPin = false;
   server.nightHours = false;
   server.snapshotMinute = undefined;
   server.closedFeature = null;
@@ -694,6 +713,39 @@ describe('모바일 여행 상세 지도', () => {
     await screen.findByText('아직 AI로 확인한 정보가 없습니다.');
     expect(server.paths).toContain('/trips/trip-1/pois/poi-d/ai-info');
     expect(screen.queryByText('장소 AI 보강')).toBeNull();
+  });
+
+  it('동의 후 409이면 여행 상세와 핀을 다시 읽고 새 버전에 재동의해야 전송한다', async () => {
+    server.ai = aiSchema.parse({
+      status: 'empty',
+      data: null,
+      refreshing: false,
+      needs_consent: true,
+      can_start: true,
+    });
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: /^2일차(?: ·|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '좌표 없는 메모 장소 정보' }));
+    const openConsent = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'AI 보강 정보' }));
+      fireEvent.click(await screen.findByText('장소 AI 보강'));
+    };
+    await openConsent();
+    server.editedPin = true;
+    fireEvent.click(screen.getByText('동의하고 보강'));
+    await waitFor(() =>
+      expect(screen.getByTestId('place-sheet-title').textContent).toBe('편집된 핀'),
+    );
+    expect(screen.queryByText('동의하고 보강')).toBeNull();
+    const path = '/trips/trip-1/pois/poi-d/ai-info';
+    const calls = () => server.paths.filter((url) => url.startsWith(path));
+    await waitFor(() =>
+      expect(calls()).toEqual([path, path + '/refresh?consent=true&poi_version=1', path]),
+    );
+    await openConsent();
+    fireEvent.click(screen.getByText('동의하고 보강'));
+    await screen.findByText('AI 보강 중');
+    expect(calls().slice(3)).toEqual([path + '/refresh?consent=true&poi_version=2']);
   });
 
   it('장소 정보 버튼은 목록의 지도 이동 버튼과 분리돼 선택을 바꾸지 않는다', async () => {
@@ -1038,6 +1090,11 @@ describe('모바일 여행 상세 지도', () => {
 
   it('원천 영업시간·요금·주차를 우선하고 보강한 휴무일과 메뉴를 기존 항목에 넣는다', async () => {
     server.menuLayer = 'rest_area';
+    server.ai = aiSchema.parse({ status: 'pending', refreshing: false, data: null });
+    await renderMap();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    await sheet.findByText('AI 보강 중');
     server.ai = aiSchema.parse({
       status: 'ready',
       refreshing: false,
@@ -1057,11 +1114,10 @@ describe('모바일 여행 상세 지도', () => {
         homepage: { title: '홈', url: 'https://example.org/' },
       },
     });
-    await renderMap();
-    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
-    const sheet = within(await screen.findByTestId('place-sheet'));
+    act(() => notifyPlaceAiChanged('trip-1'));
     const guide = within(await sheet.findByTestId('place-sheet-guide'));
     expect(await guide.findByText('쑥차 · 4,000원')).toBeTruthy();
+    expect(sheet.queryByText('AI 보강 중')).toBeNull();
     expect(await guide.findByText('성인 2,000원 · 어린이 무료')).toBeTruthy();
     expect(guide.getByText('가능')).toBeTruthy();
     await sheet.findByTestId('menu-recommendations');

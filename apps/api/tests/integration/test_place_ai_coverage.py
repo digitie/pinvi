@@ -70,9 +70,10 @@ async def test_pin_search_scope(
         assert state["can_start"] and state["needs_consent"]
         assert not await ai.run_once(session_factory, client_mock)
         assert (await client.post(url + "/refresh", cookies=cookies)).status_code == 403
-        assert (
-            await client.post(url + "/refresh?consent=true", cookies=cookies)
-        ).status_code == 200
+        refresh = url + "/refresh?consent=true"
+        assert (await client.post(refresh, cookies=cookies)).status_code == 409
+        response = await client.post(f"{refresh}&poi_version={pin['version']}", cookies=cookies)
+        assert response.status_code == 200
     else:
         assert state["status"] == "pending"
     assert await ai.run_once(session_factory, client_mock)
@@ -116,6 +117,62 @@ async def test_pin_search_scope(
                 code=code,
             )
             assert (await ai.trip_classifications(db, [poi])).get(poi.attachment_id) == target
+
+
+async def test_consent_requires_displayed_version_after_editor_change(
+    client, verified_user, auth_cookies, session_factory, search
+):
+    from app.models.companion import TripCompanion
+    from tests.integration.test_trips_api import _create_verified_user
+
+    owner = auth_cookies(verified_user[0])
+    trip = await _make_trip(client, owner)
+    editor = await _create_verified_user(session_factory, "editor@pinvi.test")
+    async with session_factory.begin() as db:
+        db.add(
+            TripCompanion(
+                trip_id=UUID(trip),
+                user_id=UUID(editor),
+                role="editor",
+                invited_at=ai.now(),
+                joined_at=ai.now(),
+            )
+        )
+    pin = await _add_poi(
+        client,
+        owner,
+        trip,
+        source="manual",
+        is_private=True,
+        feature_snapshot={"title": "전시관", "address": "어느 도로"},
+    )
+    url = f"/trips/{trip}/pois/{pin['attachment_id']}"
+    assert (await client.get(url + "/ai-info", cookies=owner)).json()["data"]["needs_consent"]
+    edited = await client.patch(
+        url,
+        cookies=auth_cookies(editor),
+        headers={"If-Match": str(pin["version"])},
+        json={"feature_snapshot": {"title": "새 장소", "address": "새 도로"}},
+    )
+    assert edited.status_code == 200, edited.text
+    refresh = url + "/ai-info/refresh?consent=true"
+    for version in (pin["version"], "invalid", "2.0"):
+        result = await client.post(f"{refresh}&poi_version={version}", cookies=owner)
+        assert result.status_code == 409, result.text
+    source = AsyncMock()
+    assert not await ai.run_once(session_factory, source)
+    search.assert_not_awaited()
+    source.get_feature.assert_not_awaited()
+
+    detail = (await client.get(f"/trips/{trip}", cookies=owner)).json()["data"]
+    version = detail["days"][0]["pois"][0]["version"]
+    assert version > pin["version"]
+    current = f"{refresh}&poi_version={version}"
+    assert (await client.post(current, cookies=auth_cookies(editor))).status_code == 403
+    assert (await client.post(current, cookies=owner)).status_code == 200
+    assert await ai.run_once(session_factory, source)
+    search.assert_awaited_once()
+    assert search.await_args.args[:2] == ("새 장소", "새 도로")
 
 
 @pytest.mark.asyncio
