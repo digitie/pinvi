@@ -622,11 +622,219 @@ function tripPanels(requestedPanel: TripDetailPanelTab, isOwner: boolean, compan
   return { panelTabs, activePanel };
 }
 
+function removedVisits(
+  view: TripView | null,
+  busy: boolean,
+  selected: string | null,
+  recent: string | null,
+) {
+  return {
+    selected: !busy && view && selected && !findPoi(view, selected),
+    recent: recent && !findPoi(view, recent),
+  };
+}
+
+function useVisitRemoval({
+  tripId,
+  view,
+  busy,
+  canEdit,
+  editingPoiId,
+  leaveEditor,
+  setBusy,
+  reloadQuietly,
+  runMutation,
+  onDeleted,
+  returnFocus,
+}: {
+  tripId: string;
+  view: TripView | null;
+  busy: boolean;
+  canEdit: boolean;
+  editingPoiId: string | null;
+  leaveEditor: (next: () => void) => void;
+  setBusy: (busy: boolean) => void;
+  reloadQuietly: () => Promise<TripView | null>;
+  runMutation: (fn: () => Promise<unknown>, options: MutationOptions) => Promise<boolean>;
+  onDeleted: (target: NonNullable<ReturnType<typeof removalTarget>>, refreshed: boolean) => void;
+  returnFocus: () => HTMLElement | null;
+}) {
+  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<ReturnType<typeof removalTarget>>(null);
+  const [poiDeleteNeedsReload, setPoiDeleteNeedsReload] = useState(false);
+  const [poiDeleteError, setPoiDeleteError] = useState<string | null>(null);
+  const poiDeleteReturnRef = useRef<HTMLElement | null>(null);
+  const handleDelete = (poiId: string) => {
+    if (!canEdit || busy || poiDeleteConfirm) return;
+    const target = removalTarget(view, poiId);
+    if (!target) return;
+    const open = () => {
+      poiDeleteReturnRef.current = null;
+      setPoiDeleteError(null);
+      setPoiDeleteNeedsReload(false);
+      setPoiDeleteConfirm(target);
+    };
+    if (editingPoiId === poiId) leaveEditor(open);
+    else open();
+  };
+
+  // 다른 방문이 앞에 추가되면 이 장소의 버전이 그대로여도 확인한 순번이 달라진다.
+  const currentTarget = poiDeleteConfirm && removalTarget(view, poiDeleteConfirm.poiId);
+  const deleteAllowed =
+    canEdit &&
+    poiDeleteConfirm &&
+    currentTarget &&
+    currentTarget.dayIndex === poiDeleteConfirm.dayIndex &&
+    currentTarget.stop === poiDeleteConfirm.stop &&
+    currentTarget.name === poiDeleteConfirm.name &&
+    currentTarget.version === poiDeleteConfirm.version;
+  const invalidated = poiDeleteConfirm && !busy && !deleteAllowed;
+  if (invalidated) setPoiDeleteConfirm(null);
+  const removalNotice = invalidated
+    ? canEdit
+      ? '장소 정보가 바뀌었습니다. 일정을 다시 확인해 주세요.'
+      : '일정을 수정할 권한이 없습니다.'
+    : null;
+
+  const confirmDeletePoi = async () => {
+    const target = poiDeleteConfirm;
+    if (!target || busy || !deleteAllowed) return;
+
+    // 삭제 오류와 조회 오류가 겹친 뒤의 첫 재시도는 조회만 한다.
+    if (poiDeleteNeedsReload) {
+      setBusy(true);
+      try {
+        const latest = await reloadQuietly();
+        if (latest) {
+          setPoiDeleteNeedsReload(false);
+          setPoiDeleteConfirm(removalTarget(latest, target.poiId));
+          setPoiDeleteError('최신 일정을 불러왔습니다. 삭제할 방문을 다시 확인해 주세요.');
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    setPoiDeleteError(null);
+    let refreshed = false;
+    const ok = await runMutation(
+      () => poiApi(apiClient).delete(tripId, target.poiId, target.version),
+      {
+        refresh: async () => {
+          const latest = await reloadQuietly();
+          refreshed = latest != null;
+          return latest;
+        },
+        onConflict: (latest) => {
+          if (latest) setPoiDeleteConfirm(removalTarget(latest, target.poiId));
+          setPoiDeleteError('다른 사용자가 장소를 변경했습니다. 삭제할 방문을 다시 확인해 주세요.');
+        },
+        captureError: setPoiDeleteError,
+      },
+    );
+    if (!ok) {
+      setPoiDeleteNeedsReload(!refreshed);
+      return;
+    }
+
+    onDeleted(target, refreshed);
+    poiDeleteReturnRef.current = returnFocus();
+    setPoiDeleteConfirm(null);
+  };
+
+  return {
+    removalNotice,
+    poiDeleteConfirm,
+    setPoiDeleteConfirm,
+    poiDeleteNeedsReload,
+    poiDeleteError,
+    poiDeleteReturnRef,
+    handleDelete,
+    confirmDeletePoi,
+  };
+}
+
+function useTripLoader(tripId: string) {
+  const [loaded, setLoaded] = useState<{ view: TripView; seq: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [deletedPoiReloadFailed, setDeletedPoiReloadFailed] = useState(false);
+  // 저장 직후 `reload()`가 그보다 먼저 출발한 실시간 재조회에 합류하면 낡은 view로 끝난다(#699 — 내보내기
+  // 미리보기가 방금 저장한 메모를 빠뜨렸다). 진행 중이면 끝난 뒤 한 번 더 읽는다. 여행마다 새 loader라 다른
+  // 여행의 진행 중 조회에도 합류하지 않는다.
+  // 조회마다 출발 순번을 매긴다(#733) — 새 POI가 어느 조회보다 늦게 만들어졌는지 가린다.
+  const reloader = useMemo(
+    () =>
+      createSequencedReload(async (seq, quiet): Promise<TripView | null> => {
+        try {
+          const res = await tripApi(apiClient).get(tripId);
+          setLoaded({ view: res, seq });
+          setDeletedPoiReloadFailed(false);
+          setError(null);
+          return res;
+        } catch (err) {
+          // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
+          const denied = err instanceof ApiError && [401, 403, 404, 410].includes(err.status);
+          if (quiet && !denied) return null;
+          setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
+          return null;
+        }
+      }),
+    [tripId],
+  );
+  return { loaded, setLoaded, error, deletedPoiReloadFailed, setDeletedPoiReloadFailed, reloader };
+}
+
+function useTripMutation(
+  reload: () => Promise<TripView | null>,
+  setMutationError: (message: string | null) => void,
+) {
+  const [addNotice, setAddNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const runMutation = useCallback(
+    async (fn: () => Promise<unknown>, options: MutationOptions = {}): Promise<boolean> => {
+      const refresh = options.refresh ?? reload;
+      setMutationError(null);
+      setAddNotice(null);
+      setBusy(true);
+      try {
+        await fn();
+        await refresh();
+        return true;
+      } catch (err) {
+        if (isVersionConflictError(err) && options.onConflict) {
+          const latest = await refresh();
+          options.onConflict(latest);
+          return false;
+        }
+        const message = publicErrorText(err, '변경에 실패했습니다.');
+        // captureError를 준 호출부(다이얼로그)는 오류를 **자기 모달 안에서** 보여준다 —
+        // 전역 배너는 scrim 뒤라 보이지도, aria-modal 안에서 읽히지도 않는다(T-315 4·5차 리뷰).
+        if (options.captureError) options.captureError(message);
+        else setMutationError(message);
+        await refresh();
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [reload, setMutationError],
+  );
+
+  return { addNotice, setAddNotice, busy, setBusy, runMutation };
+}
+
 function useTripDetailModel({ tripId }: TripDetailProps) {
+  const { loaded, setLoaded, error, deletedPoiReloadFailed, setDeletedPoiReloadFailed, reloader } =
+    useTripLoader(tripId);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const { addNotice, setAddNotice, busy, setBusy, runMutation } = useTripMutation(
+    reloader.reload,
+    setMutationError,
+  );
   const mobileWebLayout = useMobileWebLayout();
   // 서버 조회 결과와 그 조회의 출발 순번. 화면의 `view`는 그 결과에, 이 조회가 출발한 뒤 POST로 만들어진
   // POI를 끼운 값이다(#733) — 이 조회보다 늦게 출발한 조회가 끝나면 서버 결과만 쓴다.
-  const [loaded, setLoaded] = useState<{ view: TripView; seq: number } | null>(null);
+
   const [pendingCreatedPois, setPendingCreatedPois] = useState<PendingCreatedPoi[]>([]);
   const view = useMemo(
     () =>
@@ -639,7 +847,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     [loaded, pendingCreatedPois],
   );
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+
   const [realtimeStatus, setRealtimeStatus] = useState<TripRealtimeStatus>('idle');
   const [realtimeCloseInfo, setRealtimeCloseInfo] = useState<TripRealtimeCloseInfo | null>(null);
   const [presence, setPresence] = useState<Map<string, PresenceEntry>>(() => new Map());
@@ -658,13 +866,9 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       if (trail.stations.length === 1) setPoiFocusRequest((value) => value + 1);
     },
   };
-  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<ReturnType<typeof removalTarget>>(null);
-  const [poiDeleteNeedsReload, setPoiDeleteNeedsReload] = useState(false);
-  const [deletedPoiReloadFailed, setDeletedPoiReloadFailed] = useState(false);
+
   // 웹 첨부 목록은 컴포넌트가 보관한다. 해당 일자와 여행의 목록만 새로 받는다.
   const [attachmentKeys, setAttachmentKeys] = useState<Record<string, string>>({});
-  const [poiDeleteError, setPoiDeleteError] = useState<string | null>(null);
-  const poiDeleteReturnRef = useRef<HTMLElement | null>(null);
   // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
@@ -722,9 +926,9 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   });
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useTripPanelCollapsed();
-  const [mutationError, setMutationError] = useState<string | null>(null);
+
   // 외부(kakao/naver) pick 추가 후 best-effort auto-request 안내(F4). 다음 변경 시 자동 소거.
-  const [addNotice, setAddNotice] = useState<string | null>(null);
+
   const [savingPoiId, setSavingPoiId] = useState<string | null>(null);
   const [editingPoiId, setEditingPoiId] = useState<string | null>(null);
   useSinglePanelWhenNarrowed(mobileWebLayout, selectedPoiId != null, () => {
@@ -739,7 +943,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [conflictError, setConflictError] = useState<string | null>(null);
   const [tripEditError, setTripEditError] = useState<string | null>(null);
   const [manualPoiError, setManualPoiError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+
   const realtimeClientRef = useRef<TripRealtimeClient | null>(null);
   const realtimeReloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Track the latest viewing day so a freshly (re)created realtime client can re-apply it
@@ -752,29 +956,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedDayIndexRef.current = selectedDayIndex;
   }, [selectedDayIndex]);
 
-  // 저장 직후 `reload()`가 그보다 먼저 출발한 실시간 재조회에 합류하면 낡은 view로 끝난다(#699 — 내보내기
-  // 미리보기가 방금 저장한 메모를 빠뜨렸다). 진행 중이면 끝난 뒤 한 번 더 읽는다. 여행마다 새 loader라 다른
-  // 여행의 진행 중 조회에도 합류하지 않는다.
-  // 조회마다 출발 순번을 매긴다(#733) — 새 POI가 어느 조회보다 늦게 만들어졌는지 가린다.
-  const reloader = useMemo(
-    () =>
-      createSequencedReload(async (seq, quiet): Promise<TripView | null> => {
-        try {
-          const res = await tripApi(apiClient).get(tripId);
-          setLoaded({ view: res, seq });
-          setDeletedPoiReloadFailed(false);
-          setError(null);
-          return res;
-        } catch (err) {
-          // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
-          const denied = err instanceof ApiError && [401, 403, 404, 410].includes(err.status);
-          if (quiet && !denied) return null;
-          setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
-          return null;
-        }
-      }),
-    [tripId],
-  );
   // 장소를 끌거나 동선 비교 창을 연 동안에는 뒤에서 다시 받지 않는다(일정 목록이 알린다).
   const planBusyRef = useRef(false);
   useStaleReload(
@@ -1138,36 +1319,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const runMutation = useCallback(
-    async (fn: () => Promise<unknown>, options: MutationOptions = {}): Promise<boolean> => {
-      const refresh = options.refresh ?? reload;
-      setMutationError(null);
-      setAddNotice(null);
-      setBusy(true);
-      try {
-        await fn();
-        await refresh();
-        return true;
-      } catch (err) {
-        if (isVersionConflictError(err) && options.onConflict) {
-          const latest = await refresh();
-          options.onConflict(latest);
-          return false;
-        }
-        const message = publicErrorText(err, '변경에 실패했습니다.');
-        // captureError를 준 호출부(다이얼로그)는 오류를 **자기 모달 안에서** 보여준다 —
-        // 전역 배너는 scrim 뒤라 보이지도, aria-modal 안에서 읽히지도 않는다(T-315 4·5차 리뷰).
-        if (options.captureError) options.captureError(message);
-        else setMutationError(message);
-        await refresh();
-        return false;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [reload],
-  );
-
   // 장소 추가: POST 응답으로 행을 곧바로 그리고, 뒤따르는 재조회(weather 보강 포함)가 서버 값으로
   // 덮어쓴다(#733). POST보다 먼저 출발한 진행 중 조회의 결과가 행을 지우지 않게, POST 뒤에 출발한
   // 조회(runMutation이 기다리는 재조회)가 끝날 때까지 pending에 둔다.
@@ -1429,108 +1580,60 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       .finally(() => setSavingPoiId(null));
   };
 
-  // 동행이 지운 장소도 선택·미리보기·최근 표시에서 빠진다. 목록에서 열었다면 보던 자리로 돌아간다.
-  if (!busy && view && selectedPoiId && !selectedPoi) closePoiDetail(null);
-  if (recentPoiId && !findPoi(view, recentPoiId)) setRecentPoiId(null);
-
-  const handleDelete = (poiId: string) => {
-    if (!canEdit || busy || poiDeleteConfirm) return;
-    const target = removalTarget(view, poiId);
-    if (!target) return;
-    const open = () => {
-      poiDeleteReturnRef.current = null;
-      setPoiDeleteError(null);
-      setPoiDeleteNeedsReload(false);
-      setPoiDeleteConfirm(target);
-    };
-    if (editingPoiId === poiId) leaveEditor(open);
-    else open();
-  };
-
-  // 다른 방문이 앞에 추가되면 이 장소의 버전이 그대로여도 확인한 순번이 달라진다.
-  const currentTarget = poiDeleteConfirm && removalTarget(view, poiDeleteConfirm.poiId);
-  const deleteAllowed =
-    canEdit &&
-    poiDeleteConfirm &&
-    currentTarget &&
-    currentTarget.dayIndex === poiDeleteConfirm.dayIndex &&
-    currentTarget.stop === poiDeleteConfirm.stop &&
-    currentTarget.name === poiDeleteConfirm.name &&
-    currentTarget.version === poiDeleteConfirm.version;
-  if (poiDeleteConfirm && !busy && !deleteAllowed) {
-    setPoiDeleteConfirm(null);
-    setMutationError(
-      canEdit
-        ? '장소 정보가 바뀌었습니다. 일정을 다시 확인해 주세요.'
-        : '일정을 수정할 권한이 없습니다.',
-    );
-  }
-
-  const confirmDeletePoi = async () => {
-    const target = poiDeleteConfirm;
-    if (!target || busy || !deleteAllowed) return;
-
-    // 삭제 오류와 조회 오류가 겹친 뒤의 첫 재시도는 조회만 한다.
-    if (poiDeleteNeedsReload) {
-      setBusy(true);
-      try {
-        const latest = await reloadQuietly();
-        if (latest) {
-          setPoiDeleteNeedsReload(false);
-          setPoiDeleteConfirm(removalTarget(latest, target.poiId));
-          setPoiDeleteError('최신 일정을 불러왔습니다. 삭제할 방문을 다시 확인해 주세요.');
-        }
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
-    setPoiDeleteError(null);
-    let refreshed = false;
-    const ok = await runMutation(
-      () => poiApi(apiClient).delete(tripId, target.poiId, target.version),
-      {
-        refresh: async () => {
-          const latest = await reloadQuietly();
-          refreshed = latest != null;
-          return latest;
-        },
-        onConflict: (latest) => {
-          if (latest) setPoiDeleteConfirm(removalTarget(latest, target.poiId));
-          setPoiDeleteError('다른 사용자가 장소를 변경했습니다. 삭제할 방문을 다시 확인해 주세요.');
-        },
-        captureError: setPoiDeleteError,
-      },
-    );
-    if (!ok) {
-      setPoiDeleteNeedsReload(!refreshed);
-      return;
-    }
-
-    // DELETE가 확정된 항목은 후속 조회가 끊겨도 행·지도·첨부에 다시 노출하지 않는다.
-    if (!refreshed) {
-      setLoaded(
-        (current) =>
-          current && {
-            ...current,
-            view: {
-              ...current.view,
-              days: current.view.days.map((day) => ({
-                ...day,
-                pois: day.pois.filter((poi) => poi.poi_id !== target.poiId),
-              })),
+  // 일자 목록 컨테이너 — 삭제로 트리거가 사라졌을 때 포커스를 받아 준다.
+  const dayListRef = useRef<HTMLElement | null>(null);
+  const {
+    removalNotice,
+    poiDeleteConfirm,
+    setPoiDeleteConfirm,
+    poiDeleteNeedsReload,
+    poiDeleteError,
+    poiDeleteReturnRef,
+    handleDelete,
+    confirmDeletePoi,
+  } = useVisitRemoval({
+    tripId,
+    view,
+    busy,
+    canEdit,
+    editingPoiId,
+    leaveEditor,
+    setBusy,
+    reloadQuietly,
+    runMutation,
+    returnFocus: () => dayListRef.current,
+    onDeleted: (target, refreshed) => {
+      // DELETE가 확정된 항목은 후속 조회가 끊겨도 행·지도·첨부에 다시 노출하지 않는다.
+      if (!refreshed) {
+        setLoaded(
+          (current) =>
+            current && {
+              ...current,
+              view: {
+                ...current.view,
+                days: current.view.days.map((day) => ({
+                  ...day,
+                  pois: day.pois.filter((poi) => poi.poi_id !== target.poiId),
+                })),
+              },
             },
-          },
-      );
-      setDeletedPoiReloadFailed(true);
-    }
-    setAttachmentKeys((keys) => ({ ...keys, [target.dayIndex]: target.poiId, trip: target.poiId }));
-    if (selectedPoiId === target.poiId) closePoiDetail(null);
-    if (recentPoiId === target.poiId) setRecentPoiId(null);
-    poiDeleteReturnRef.current = dayListRef.current;
-    setPoiDeleteConfirm(null);
-  };
+        );
+        setDeletedPoiReloadFailed(true);
+      }
+      setAttachmentKeys((keys) => ({
+        ...keys,
+        [target.dayIndex]: target.poiId,
+        trip: target.poiId,
+      }));
+      if (selectedPoiId === target.poiId) closePoiDetail(null);
+      if (recentPoiId === target.poiId) setRecentPoiId(null);
+    },
+  });
+  // 동행이 지운 장소도 선택·미리보기·최근 표시에서 빠진다. 목록에서 열었다면 보던 자리로 돌아간다.
+  const removed = removedVisits(view, busy, selectedPoiId, recentPoiId);
+  if (removed.selected) closePoiDetail(null);
+  if (removed.recent) setRecentPoiId(null);
+  if (removalNotice) setMutationError(removalNotice);
 
   const handleAddDay = () => {
     if (!view) {
@@ -1622,8 +1725,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const dayDeleteTriggerRef = useRef<HTMLElement | null>(null);
   const dayUpdateAbortRef = useRef<AbortController | null>(null);
   const tripEditAbortRef = useRef<AbortController | null>(null);
-  // 일자 목록 컨테이너 — 삭제로 트리거가 사라졌을 때 포커스를 받아 준다.
-  const dayListRef = useRef<HTMLElement | null>(null);
 
   const dayVersion = (dayIndex: number) =>
     view?.days.find((d) => d.day_index === dayIndex)?.version ?? 0;

@@ -298,22 +298,14 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         </View>
       </View>
       {sheet ? (
-        <PlaceSheet
+        <SelectedVisit
           key={sheet.poi.poi_id}
           tripId={tripId}
-          poi={sheet.poi}
-          visitDate={sheet.date}
-          coord={
-            linking.pointById.get(sheet.poi.poi_id)
-              ? {
-                  lon: linking.pointById.get(sheet.poi.poi_id)!.lon,
-                  lat: linking.pointById.get(sheet.poi.poi_id)!.lat,
-                }
-              : null
-          }
-          canEdit={editable}
-          onRemove={editable ? () => removal.ask(sheet.poi.poi_id) : undefined}
-          removalDisabled={removal.pending || drag.saving || !!drag.source}
+          sheet={sheet}
+          editable={editable}
+          removal={removal}
+          drag={drag}
+          linking={linking}
           onShowInPlan={() => {
             setSheetPoiId(null);
             setMapOpen(false);
@@ -325,6 +317,41 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         />
       ) : null}
     </ScreenArea>
+  );
+}
+
+function SelectedVisit({
+  sheet,
+  tripId,
+  linking,
+  editable,
+  removal,
+  drag,
+  onShowInPlan,
+  onClose,
+}: {
+  sheet: NonNullable<ReturnType<typeof findSheetPlace>>;
+  tripId: string;
+  linking: ReturnType<typeof useTripMapLinking>;
+  editable: boolean;
+  removal: ReturnType<typeof useTripPoiRemoval>;
+  drag: PoiDrag;
+  onShowInPlan: () => void;
+  onClose: () => void;
+}) {
+  const point = linking.pointById.get(sheet.poi.poi_id);
+  return (
+    <PlaceSheet
+      tripId={tripId}
+      poi={sheet.poi}
+      visitDate={sheet.date}
+      coord={point ? { lon: point.lon, lat: point.lat } : null}
+      canEdit={editable}
+      onRemove={editable ? () => removal.ask(sheet.poi.poi_id) : undefined}
+      removalDisabled={removal.pending || drag.saving || !!drag.source}
+      onShowInPlan={onShowInPlan}
+      onClose={onClose}
+    />
   );
 }
 
