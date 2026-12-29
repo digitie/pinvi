@@ -8,7 +8,7 @@ import { LandslideNotice } from '@/components/map/LandslideNotice';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
 import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
-import { PlaceActions } from '@/components/map/PlaceDetailParts';
+import { DETAIL_ACTION_CLASS, PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
@@ -68,6 +68,7 @@ import {
   NotebookPen,
   Phone,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
@@ -554,6 +555,8 @@ export interface PlaceInfoPanelProps {
   trail: StationTrail;
   onClose: () => void;
   onShowInPlan?: () => void;
+  onRemoveFromPlan?: () => void;
+  removeDisabled?: boolean;
   /** 목록에서 연 상세 — 닫기 버튼은 날씨 위치에서도 바로 목록으로 간다. */
   closeDirect?: boolean;
 }
@@ -610,6 +613,8 @@ function PlaceInfoContent({
   steps,
   trail,
   onShowInPlan,
+  onRemoveFromPlan,
+  removeDisabled,
 }: Omit<PlaceInfoPanelProps, 'onClose' | 'closeDirect'> & {
   steps: DetailSteps;
 }) {
@@ -650,7 +655,23 @@ function PlaceInfoContent({
       address={card?.address_line}
       coord={coord}
       phone={station ? null : details?.phone}
-      extra={timetable}
+      extra={
+        <>
+          {onRemoveFromPlan && (
+            <button
+              type="button"
+              className={`${DETAIL_ACTION_CLASS} disabled:opacity-50`}
+              disabled={removeDisabled}
+              aria-haspopup="dialog"
+              onClick={onRemoveFromPlan}
+            >
+              <Trash2 className="size-4 text-error-text" aria-hidden="true" />
+              <span className="text-error-text">일정에서 삭제</span>
+            </button>
+          )}
+          {timetable}
+        </>
+      }
     />
   );
   return (

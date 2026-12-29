@@ -280,6 +280,7 @@ export function usePoiDrag(options: Options) {
       day.pois.some((poi) => poi.poi_id === picked.poi_id && poi.version === picked.version),
     );
   return {
+    saving,
     menu:
       picked && pickedDay
         ? {

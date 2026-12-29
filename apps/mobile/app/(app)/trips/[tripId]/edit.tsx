@@ -27,6 +27,7 @@ import {
   type TripDateRangeError,
   type TripEditForm,
 } from '@pinvi/domain';
+import { tripReadBlocked, useTripPoiRemoval } from '../../../../lib/useTripPoiRemoval';
 import { tripAccess } from '../../../../lib/invites';
 import { useAuth } from '../../../../lib/auth';
 import { api } from '../../../../lib/api';
@@ -200,17 +201,7 @@ export default function TripEditScreen() {
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: ({ poiId }: { poiId: string; dayIndex: number }) => api.pois.delete(tripId, poiId),
-    onSuccess: async (_data, { dayIndex }) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
-      clearOrder(dayIndex);
-    },
-    onError: (err, { dayIndex }) => {
-      clearOrder(dayIndex); // rollback → 삭제 전 목록
-      Alert.alert('삭제 실패', friendlyErrorText(err));
-    },
-  });
+  const removal = useTripPoiRemoval(tripId);
 
   const addDayMutation = useMutation({
     mutationFn: (dayIndex: number) => api.trips.createDay(tripId, { day_index: dayIndex }),
@@ -235,7 +226,7 @@ export default function TripEditScreen() {
   });
 
   // 오류를 로딩보다 먼저 판정 — 캐시 없이 GET이 실패하면 form도 null이라 로딩만 도는 것을 막는다.
-  if (tripQuery.isError) {
+  if (tripReadBlocked(tripQuery.error) || (tripQuery.isError && !tripQuery.data)) {
     return (
       <Screen>
         <ErrorView
@@ -309,7 +300,7 @@ export default function TripEditScreen() {
       !from ||
       isNoopPoiMove(poiId, from, target) ||
       moveMutation.isPending ||
-      deleteMutation.isPending ||
+      removal.pending ||
       deleteDayMutation.isPending
     )
       return;
@@ -323,21 +314,6 @@ export default function TripEditScreen() {
       return updated;
     });
     moveMutation.mutate({ poiId, version: poi.version, target, dayIndexes: [...touched] });
-  };
-
-  const onDelete = (dayIndex: number, poiId: string, title: string) => {
-    confirmDestructive({
-      title: '장소 삭제',
-      message: `"${title}"을(를) 삭제할까요?`,
-      confirmLabel: '삭제',
-      onConfirm: () => {
-        setOrder((prev) => ({
-          ...prev,
-          [dayIndex]: idsForDay(dayIndex).filter((id) => id !== poiId),
-        }));
-        deleteMutation.mutate({ poiId, dayIndex });
-      },
-    });
   };
 
   return (
@@ -369,7 +345,7 @@ export default function TripEditScreen() {
           idsForDay={idsForDay}
           poiById={poiById}
           onDeleteDay={onDeleteDay}
-          onDelete={onDelete}
+          onDelete={removal.ask}
           move={move}
           canMove={(poiId, direction) => stepTarget(poiId, direction) != null}
           onEditPoi={(poiId) => router.push(`/trips/${tripId}/poi/${poiId}`)}
@@ -377,8 +353,8 @@ export default function TripEditScreen() {
             day: deleteDayMutation.isPending,
             dayIndex: deleteDayMutation.variables?.dayIndex,
             reorder: moveMutation.isPending,
-            delete: deleteMutation.isPending,
-            poiId: deleteMutation.variables?.poiId,
+            delete: removal.pending,
+            poiId: removal.pendingId,
           }}
         />
 
@@ -420,7 +396,7 @@ function TripDayList({
   idsForDay: (day: number) => string[];
   poiById: Map<string, TripViewPoi>;
   onDeleteDay: (day: number, version: number) => void;
-  onDelete: (day: number, id: string, title: string) => void;
+  onDelete: (id: string) => void;
   move: (poiId: string, direction: 'up' | 'down' | PoiMoveTarget) => void;
   canMove: (poiId: string, direction: 'up' | 'down') => boolean;
   onEditPoi: (id: string) => void;
@@ -542,7 +518,7 @@ function TripDayList({
                           className="flex-1"
                           disabled={pending.delete || pending.reorder}
                           loading={pending.delete && pending.poiId === poiId}
-                          onPress={() => onDelete(day.day_index, poiId, poi.title ?? '이 장소')}
+                          onPress={() => onDelete(poiId)}
                         />
                       </View>
                     </View>

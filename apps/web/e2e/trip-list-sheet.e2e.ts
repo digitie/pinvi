@@ -183,6 +183,10 @@ async function mockApi(page: Page, userId = ownerId) {
     moves: [] as { poiId: string; body: Record<string, unknown> }[],
     optimize: [] as Record<string, unknown>[],
     gets: [] as string[],
+    deletes: [] as string[],
+    deleteVersions: [] as (string | undefined)[],
+    failDelete: false,
+    denyTrip: false,
     failTrip: false,
   };
   await page.clock.setSystemTime(NOW);
@@ -194,6 +198,31 @@ async function mockApi(page: Page, userId = ownerId) {
       const ok = (data: unknown, status = 200) => route.fulfill({ status, json: { data } });
       if (method === 'GET') state.gets.push(path);
       let m: RegExpExecArray | null;
+      if (method === 'DELETE') {
+        state.deletes.push(path);
+        const version = request.headers()['if-match'];
+        state.deleteVersions.push(version);
+        const target = /\/trips\/([0-9a-f-]{36})\/pois\/([0-9a-f-]{36})$/.exec(path);
+        if (!target || target[1] !== tripId) return route.fulfill({ status: 404 });
+        const visit = state.view.days
+          .flatMap((day) => day.pois)
+          .find((poi) => poi.poi_id === target[2]);
+        if (!visit) return route.fulfill({ status: 404 });
+        if (version !== String(visit.version))
+          return route.fulfill({
+            status: 409,
+            json: { error: { code: 'VERSION_CONFLICT', message: '방문 정보가 바뀌었습니다.' } },
+          });
+        if (state.failDelete)
+          return route.fulfill({
+            status: 409,
+            json: { error: { code: 'CONFLICT', message: '장소를 삭제하지 못했습니다.' } },
+          });
+        for (const day of state.view.days) {
+          day.pois = day.pois.filter((poi) => poi.poi_id !== target[2]);
+        }
+        return route.fulfill({ status: 204 });
+      }
       if (/\/auth\/(refresh|me)$/.test(path))
         return ok({
           user_id: userId,
@@ -205,8 +234,10 @@ async function mockApi(page: Page, userId = ownerId) {
           email_verified_at: T,
           has_password: true,
         });
-      if (/\/trips\/[0-9a-f-]{36}$/.test(path))
+      if (/\/trips\/[0-9a-f-]{36}$/.test(path)) {
+        if (state.denyTrip) return route.fulfill({ status: 403 });
         return state.failTrip ? route.abort('connectionfailed') : ok(state.view);
+      }
       if ((m = /\/pois\/([0-9a-f-]{36})\/move$/.exec(path))) {
         const body = request.postDataJSON() as { day_index: number; before_poi_id: string | null };
         state.moves.push({ poiId: m[1]!, body });
@@ -899,6 +930,150 @@ test.describe('여행 목록 — 장소 줄', () => {
     await expect(page.getByTestId('trip-day-optimize-open')).toHaveCount(0);
   });
 
+  test('일정에서 삭제 — 이름을 확인하고 취소하거나 이 여행의 한 항목만 지운다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    // 같은 날 첫 번째와 세 번째에 같은 원본을 같은 이름으로 담았다.
+    const visits = state.view.days[1]!.pois;
+    visits[0] = { ...visits[2]!, poi_id: pid(2), sort_order: visits[0]!.sort_order };
+    visits[2]!.version = 7;
+    await enter(page);
+    await openPlace(page, 4);
+    const remove = detail(page).getByRole('button', { name: '일정에서 삭제' });
+    await remove.tap();
+    const dialog = page.getByTestId('poi-delete-confirm');
+    await expect(dialog).toContainText('2일차 · 3번째 방문 · 소담책방');
+    await expect(dialog).toContainText('메모와 첨부 파일');
+    await expect(dialog).toContainText('다른 여행');
+    await dialog.getByRole('button', { name: '취소' }).tap();
+    await expect(remove).toBeVisible();
+    expect(state.deletes).toEqual([]);
+    await remove.tap();
+    await dialog.getByRole('button', { name: '일정에서 삭제' }).tap();
+    await expectList(page);
+    await expect(poiRow(page, 4)).toHaveCount(0);
+    await expect(poiRow(page, 2)).toContainText('소담책방');
+    expect(state.deleteVersions).toEqual(['7']);
+    expect(state.deletes).toEqual([
+      expect.stringMatching(new RegExp(`/trips/${tripId}/pois/${pid(4)}$`)),
+    ]);
+    await back(page, 0);
+    await expectLeft(page);
+  });
+
+  test('일정에서 삭제 — 참여한 편집자는 실패를 확인창에서 보고 다시 시도한다', async ({ page }) => {
+    const state = await mockApi(page, guestId);
+    state.view.companions[0]!.role = 'editor';
+    state.failDelete = true;
+    await enter(page);
+    await openPlace(page, 2);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    const dialog = page.getByTestId('poi-delete-confirm');
+    const confirm = dialog.getByRole('button', { name: '일정에서 삭제' });
+    await confirm.tap();
+    await expect(dialog.getByRole('alert')).toContainText('장소를 삭제하지 못했습니다.');
+    await expect(detail(page)).toBeVisible();
+    await expect(confirm).toBeEnabled();
+    state.failDelete = false;
+    await confirm.tap();
+    await expectList(page);
+    await expect(poiRow(page, 2)).toHaveCount(0);
+    expect(state.deletes).toHaveLength(2);
+  });
+
+  test('일정에서 삭제 — 버전 충돌은 최신 순번과 이름을 보고 다시 확인해야 지운다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    await openPlace(page, 4);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    const dialog = page.getByTestId('poi-delete-confirm');
+    const confirm = dialog.getByRole('button', { name: '일정에서 삭제' });
+    const visits = state.view.days[1]!.pois;
+    const changed = visits.splice(2, 1)[0]!;
+    visits.unshift({ ...changed, version: 8, title: '소담책방 본점', sort_order: '000001' });
+    await confirm.tap();
+    await expect(dialog).toContainText('2일차 · 1번째 방문 · 소담책방 본점');
+    await expect(dialog.getByRole('alert')).toContainText('다시 확인');
+    expect(state.deleteVersions).toEqual(['1']);
+    await confirm.tap();
+    await expectList(page);
+    await expect(poiRow(page, 4)).toHaveCount(0);
+    expect(state.deleteVersions).toEqual(['1', '8']);
+  });
+
+  test('일정에서 삭제 — 삭제와 조회가 모두 실패하면 오류를 유지하고 조회부터 재시도한다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    await openPlace(page, 2);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    state.failDelete = state.failTrip = true;
+    const dialog = page.getByTestId('poi-delete-confirm');
+    await dialog.getByRole('button', { name: '일정에서 삭제' }).tap();
+    await expect(dialog.getByRole('alert')).toContainText('장소를 삭제하지 못했습니다.');
+    await expect(dialog).toContainText('최신 일정을 불러오지 못했습니다.');
+    await expect(detail(page)).toBeVisible();
+    state.failTrip = state.failDelete = false;
+    await dialog.getByRole('button', { name: '일정 다시 불러오기' }).tap();
+    await expect(dialog).toContainText('최신 일정을 불러왔습니다.');
+    expect(state.deletes).toHaveLength(1);
+    await dialog.getByRole('button', { name: '일정에서 삭제' }).tap();
+    await expectList(page);
+    await expect(poiRow(page, 2)).toHaveCount(0);
+    expect(state.deletes).toHaveLength(2);
+  });
+
+  test('일정에서 삭제 — 삭제 성공 뒤 조회가 끊겨도 방문과 첨부는 사라지고 조회만 재시도한다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    const row = poiRow(page, 3);
+    await choosePoiMenu(page, '파일 2개', row);
+    await expect(row.getByTestId('trip-attachment-list')).toContainText('예약 확인서 1.pdf');
+    const dayLoads = () => state.gets.filter((path) => path.endsWith('/days/2/attachments')).length;
+    const before = dayLoads();
+    await openPlace(page, 3);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    state.failTrip = true;
+    await page.getByTestId('poi-delete-confirm-confirm').tap();
+    await expectList(page);
+    await expect(row).toHaveCount(0);
+    await expect(page.getByText('예약 확인서 1.pdf')).toHaveCount(0);
+    await expect.poll(dayLoads).toBeGreaterThan(before);
+    const warning = page.getByTestId('poi-delete-reload');
+    await expect(warning).toContainText('일정에서 삭제했습니다.');
+    state.failTrip = false;
+    state.view.days[1]!.pois[0]!.title = '다시 받은 전망대';
+    await warning.getByRole('button', { name: '다시 시도' }).tap();
+    await expect(warning).toHaveCount(0);
+    await expect(poiRow(page, 2)).toContainText('다시 받은 전망대');
+    expect(state.deletes).toHaveLength(1);
+  });
+
+  test('일정에서 삭제 — 재조회가 접근을 거부하면 기존 일정도 가린다', async ({ page }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    await openPlace(page, 4);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    state.denyTrip = true;
+    await page.getByTestId('poi-delete-confirm-confirm').tap();
+    await expect(page.getByTestId('trip-detail-error')).toBeVisible();
+    await expect(page.getByTestId('trip-detail-shell')).toHaveCount(0);
+  });
+
+  test('일정에서 삭제 — 보기 동행의 상세에는 삭제 단추가 없다', async ({ page }) => {
+    await mockApi(page, guestId);
+    await enter(page);
+    await openPlace(page, 4);
+    await expect(detail(page).getByTestId('place-show-in-plan')).toBeVisible();
+    await expect(detail(page).getByRole('button', { name: '일정에서 삭제' })).toHaveCount(0);
+  });
+
   test('10분이 지나 돌아오면 다시 받고, 실패해도 보던 화면을 둔다', async ({ page }) => {
     const state = await mockApi(page);
     await enter(page);
@@ -941,6 +1116,7 @@ test.describe('여행 목록 — 편집 중에 들어온 동행의 수정', () =
     const patches: { ifMatch: string | undefined; body: unknown }[] = [];
     let asked = 0;
     await page.route(/\/trips\/[0-9a-f-]{36}(\/pois\/[0-9a-f-]{36})?$/, async (route, request) => {
+      if (request.method() === 'DELETE') return route.fallback();
       if (request.method() === 'PATCH') {
         patches.push({ ifMatch: request.headers()['if-match'], body: request.postDataJSON() });
         return route.fulfill({
@@ -958,6 +1134,36 @@ test.describe('여행 목록 — 편집 중에 들어온 동행의 수정', () =
     await expect.poll(() => asked).toBe(1);
     return { release, patches };
   }
+
+  test('일정에서 삭제 — 확인 중 동행이 장소를 고치면 이전 확인은 무효다', async ({ page }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    const { release } = await comeBackSlowly(page, state);
+    await openPlace(page, 2);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    await expect(page.getByTestId('poi-delete-confirm')).toBeVisible();
+    release();
+    await expect(page.getByTestId('poi-delete-confirm')).toHaveCount(0);
+    await expect(detail(page)).toContainText('동행이 고친 메모');
+    expect(state.deletes).toEqual([]);
+  });
+
+  test('일정에서 삭제 — 확인 중 편집 권한이 사라지면 확인창과 단추가 닫힌다', async ({ page }) => {
+    const state = await mockApi(page, guestId);
+    state.view.companions[0]!.role = 'editor';
+    await enter(page);
+    state.view.companions[0]!.role = 'viewer';
+    const { release } = await comeBackSlowly(page, state);
+    await openPlace(page, 4);
+    const remove = detail(page).getByRole('button', { name: '일정에서 삭제' });
+    await remove.tap();
+    await expect(page.getByTestId('poi-delete-confirm')).toBeVisible();
+    release();
+    await expect(page.getByTestId('poi-delete-confirm')).toHaveCount(0);
+    await expect(detail(page)).toBeVisible();
+    await expect(remove).toHaveCount(0);
+    expect(state.deletes).toEqual([]);
+  });
 
   test('장소: 연 때의 version으로 저장해 충돌 창이 뜬다', async ({ page }) => {
     const state = await mockApi(page);
@@ -1048,6 +1254,27 @@ test.describe('여행 목록 — 동선 최적화', () => {
     await back(page, 1);
     await back(page, 0);
     await expectLeft(page);
+  });
+});
+
+test.describe('데스크톱 일정에서 삭제', () => {
+  test.use({ viewport: { width: 1366, height: 900 }, isMobile: false, hasTouch: false });
+
+  test('행 메뉴로 다른 항목을 지워도 선택한 상세는 유지된다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await poiRow(page, 4).locator('button[aria-current]').click();
+    await expect(detail(page)).toContainText('소담책방');
+    await choosePoiMenu(page, '장소 삭제', poiRow(page, 2));
+    await page.getByTestId('poi-delete-confirm-confirm').click();
+    await expect(poiRow(page, 2)).toHaveCount(0);
+    await isSelected(page, 4);
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).click();
+    await expect(page.getByTestId('poi-delete-confirm')).toContainText('소담책방');
+    await page.getByTestId('poi-delete-confirm-confirm').click();
+    await expect(detail(page)).toHaveCount(0);
+    await expect(poiRow(page, 4)).toHaveCount(0);
+    await expect(page.getByTestId('trip-layer-list')).toBeFocused();
   });
 });
 
@@ -1153,6 +1380,21 @@ test.describe('여행 목록 시트와 지도', () => {
       'aria-selected',
       'true',
     );
+  });
+
+  test('일정에서 삭제 — 지도에서 연 장소를 지우면 선택과 핀이 사라진다', async ({ page }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    await openFromMap(page, '소담책방');
+    await detail(page).getByRole('button', { name: '일정에서 삭제' }).tap();
+    await page.getByTestId('poi-delete-confirm-confirm').tap();
+    await expectMapOnly(page);
+    const map = page.getByTestId('trip-detail-map');
+    await expect(map.getByRole('button', { name: /소담책방/ })).toHaveCount(0);
+    await expect(page.getByTestId('trip-map-detail-open')).toHaveCount(0);
+    expect(state.deletes).toHaveLength(1);
+    await back(page, 0);
+    await expectLeft(page);
   });
 
   test('지도 → 장소 → 일정에서 보기 → 뒤로는 지도다', async ({ page }) => {

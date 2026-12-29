@@ -160,6 +160,35 @@ function renderPanel(onClose = vi.fn(), item = poi) {
 }
 
 describe('PlaceInfoPanel', () => {
+  it('좌표와 원본 연결이 없는 수동 장소도 편집할 수 있을 때만 일정에서 삭제한다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    const onRemoveFromPlan = vi.fn();
+    const props = {
+      tripId: 't1',
+      poi: { ...poi, feature_id: null, feature_resolution_state: 'not_linked' as const },
+      coord: null,
+      onClose: vi.fn(),
+      onShowInPlan: vi.fn(),
+    };
+    const { rerender } = render(<Panel {...props} />);
+    const actions = within(screen.getByTestId('place-actions'));
+    const remove = { name: '일정에서 삭제' };
+    expect(actions.queryByRole('button', remove)).toBeNull();
+
+    rerender(<Panel {...props} onRemoveFromPlan={onRemoveFromPlan} removeDisabled />);
+    const button = actions.getByRole('button', remove);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onRemoveFromPlan).not.toHaveBeenCalled();
+
+    rerender(<Panel {...props} onRemoveFromPlan={onRemoveFromPlan} />);
+    fireEvent.click(actions.getByRole('button', remove));
+    expect(onRemoveFromPlan).toHaveBeenCalledOnce();
+    expect(props.onShowInPlan).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.placeDetails).toHaveBeenCalled());
+  });
+
   it.each([
     ['전시관', '전시관'],
     ['01040103', '관광'],

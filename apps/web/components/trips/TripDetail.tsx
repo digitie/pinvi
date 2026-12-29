@@ -34,6 +34,7 @@ import { TripSharing } from '@/components/trips/TripSharing';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
+import { LoadFailure } from '@/components/app/LoadFailure';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
@@ -205,6 +206,8 @@ type ConflictState =
 type TripDetailPanelTab = 'plan' | 'files' | 'share' | 'people' | 'comments';
 
 interface MutationOptions {
+  /** 변경과 재조회 결과를 구분해야 할 때만 지정한다. */
+  refresh?: () => Promise<TripView | null>;
   onConflict?: (latest: TripView | null) => void;
   /** 주면 전역 배너 대신 이 콜백으로 오류를 넘긴다(다이얼로그 소유 오류). */
   captureError?: (message: string) => void;
@@ -382,12 +385,34 @@ function findPoi(view: TripView | null, poiId: string | null): TripViewPoi | nul
   return view?.days.flatMap((day) => day.pois).find((poi) => poi.poi_id === poiId) ?? null;
 }
 
+function removalTarget(view: TripView | null, poiId: string) {
+  for (const day of view?.days ?? []) {
+    const index = day.pois.findIndex((poi) => poi.poi_id === poiId);
+    const poi = day.pois[index];
+    if (poi) {
+      return {
+        poiId,
+        dayIndex: day.day_index,
+        stop: index + 1,
+        version: poi.version,
+        name: poi.title?.trim() || '제목 없는 장소',
+      };
+    }
+  }
+  return null;
+}
+
 export interface TripDetailProps {
   tripId: string;
 }
 
-export function TripDetail(...args: Parameters<typeof useTripDetailModel>) {
-  const viewModel = useTripDetailModel(...args);
+export function TripDetail({ tripId }: TripDetailProps) {
+  // 이전 여행에서 늦게 끝난 삭제·재조회가 새 여행의 선택과 확인창을 바꾸지 않게 한다.
+  return <TripDetailForTrip key={tripId} tripId={tripId} />;
+}
+
+function TripDetailForTrip(props: TripDetailProps) {
+  const viewModel = useTripDetailModel(props);
   if (viewModel.renderBranch === 'render0') return <TripDetailView0 />;
   if (viewModel.renderBranch === 'render1') return <TripDetailView1 viewModel={viewModel} />;
   if (viewModel.renderBranch === 'render2') {
@@ -633,11 +658,14 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       if (trail.stations.length === 1) setPoiFocusRequest((value) => value + 1);
     },
   };
-  // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
-  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<{ poiId: string; name: string } | null>(
-    null,
-  );
+  const [poiDeleteConfirm, setPoiDeleteConfirm] = useState<ReturnType<typeof removalTarget>>(null);
+  const [poiDeleteNeedsReload, setPoiDeleteNeedsReload] = useState(false);
+  const [deletedPoiReloadFailed, setDeletedPoiReloadFailed] = useState(false);
+  // 웹 첨부 목록은 컴포넌트가 보관한다. 해당 일자와 여행의 목록만 새로 받는다.
+  const [attachmentKeys, setAttachmentKeys] = useState<Record<string, string>>({});
+  const [poiDeleteError, setPoiDeleteError] = useState<string | null>(null);
   const poiDeleteReturnRef = useRef<HTMLElement | null>(null);
+  // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
     poiCount: number;
@@ -724,16 +752,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedDayIndexRef.current = selectedDayIndex;
   }, [selectedDayIndex]);
 
-  // 다른 여행으로 전환되면(언마운트 없이 tripId prop만 바뀌는 경우) 로딩 표시와 참가자 현황을
-  // 새 여행 기준으로 즉시 리셋한다. 두 값 모두 effect 안에서 동기 setState로 리셋하면 커밋 이후
-  // 추가 렌더를 유발한다(react-hooks/set-state-in-effect) — 렌더 중 조정 패턴으로 옮긴다.
-  const [loadedTripId, setLoadedTripId] = useState(tripId);
-  if (loadedTripId !== tripId) {
-    setLoadedTripId(tripId);
-    setLoading(true);
-    setPresence(new Map());
-  }
-
   // 저장 직후 `reload()`가 그보다 먼저 출발한 실시간 재조회에 합류하면 낡은 view로 끝난다(#699 — 내보내기
   // 미리보기가 방금 저장한 메모를 빠뜨렸다). 진행 중이면 끝난 뒤 한 번 더 읽는다. 여행마다 새 loader라 다른
   // 여행의 진행 중 조회에도 합류하지 않는다.
@@ -744,11 +762,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         try {
           const res = await tripApi(apiClient).get(tripId);
           setLoaded({ view: res, seq });
+          setDeletedPoiReloadFailed(false);
           setError(null);
           return res;
         } catch (err) {
           // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
-          const denied = err instanceof ApiError && err.status >= 401 && err.status <= 404;
+          const denied = err instanceof ApiError && [401, 403, 404, 410].includes(err.status);
           if (quiet && !denied) return null;
           setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
           return null;
@@ -767,8 +786,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   useEffect(() => {
     let cancelled = false;
-    // loading의 초기값이 이미 true이고, 트립 전환 시 리셋은 위 loadedTripId 조정에서 처리한다 —
-    // 여기서 또 setLoading(true)을 부르면 매 effect 실행마다 불필요한 동기 setState가 된다.
     void reload().then((res) => {
       if (cancelled) return;
       if (res) setSelectedDayIndex((current) => current ?? res.days[0]?.day_index ?? null);
@@ -823,7 +840,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   );
 
   useEffect(() => {
-    // presence 리셋도 위 loadedTripId 조정에서 렌더 중에 처리한다(같은 이유).
     let connected = false;
     const client = new TripRealtimeClient({
       apiBaseUrl: PINVI_API_URL,
@@ -1009,8 +1025,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   };
 
   /** 상세를 닫는다. 목록에서 열었으면 보던 목록으로, 지도에서 열었으면 지도로 돌아간다. */
-  const closePoiDetail = () => {
-    const seen = selectedPoiId;
+  const closePoiDetail = (seen: string | null = selectedPoiId) => {
     selectPoi(null);
     setRecentPoiId(seen);
     if (!listOrigin) return;
@@ -1125,16 +1140,17 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   const runMutation = useCallback(
     async (fn: () => Promise<unknown>, options: MutationOptions = {}): Promise<boolean> => {
+      const refresh = options.refresh ?? reload;
       setMutationError(null);
       setAddNotice(null);
       setBusy(true);
       try {
         await fn();
-        await reload();
+        await refresh();
         return true;
       } catch (err) {
         if (isVersionConflictError(err) && options.onConflict) {
-          const latest = await reload();
+          const latest = await refresh();
           options.onConflict(latest);
           return false;
         }
@@ -1143,7 +1159,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         // 전역 배너는 scrim 뒤라 보이지도, aria-modal 안에서 읽히지도 않는다(T-315 4·5차 리뷰).
         if (options.captureError) options.captureError(message);
         else setMutationError(message);
-        await reload();
+        await refresh();
         return false;
       } finally {
         setBusy(false);
@@ -1413,20 +1429,107 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       .finally(() => setSavingPoiId(null));
   };
 
+  // 동행이 지운 장소도 선택·미리보기·최근 표시에서 빠진다. 목록에서 열었다면 보던 자리로 돌아간다.
+  if (!busy && view && selectedPoiId && !selectedPoi) closePoiDetail(null);
+  if (recentPoiId && !findPoi(view, recentPoiId)) setRecentPoiId(null);
+
   const handleDelete = (poiId: string) => {
-    const poi = view?.days.flatMap((day) => day.pois).find((item) => item.poi_id === poiId);
-    poiDeleteReturnRef.current = null;
-    setPoiDeleteConfirm({ poiId, name: poi?.title ?? poi?.feature_id ?? '장소' });
+    if (!canEdit || busy || poiDeleteConfirm) return;
+    const target = removalTarget(view, poiId);
+    if (!target) return;
+    const open = () => {
+      poiDeleteReturnRef.current = null;
+      setPoiDeleteError(null);
+      setPoiDeleteNeedsReload(false);
+      setPoiDeleteConfirm(target);
+    };
+    if (editingPoiId === poiId) leaveEditor(open);
+    else open();
   };
 
-  const confirmDeletePoi = () => {
+  // 다른 방문이 앞에 추가되면 이 장소의 버전이 그대로여도 확인한 순번이 달라진다.
+  const currentTarget = poiDeleteConfirm && removalTarget(view, poiDeleteConfirm.poiId);
+  const deleteAllowed =
+    canEdit &&
+    poiDeleteConfirm &&
+    currentTarget &&
+    currentTarget.dayIndex === poiDeleteConfirm.dayIndex &&
+    currentTarget.stop === poiDeleteConfirm.stop &&
+    currentTarget.name === poiDeleteConfirm.name &&
+    currentTarget.version === poiDeleteConfirm.version;
+  if (poiDeleteConfirm && !busy && !deleteAllowed) {
+    setPoiDeleteConfirm(null);
+    setMutationError(
+      canEdit
+        ? '장소 정보가 바뀌었습니다. 일정을 다시 확인해 주세요.'
+        : '일정을 수정할 권한이 없습니다.',
+    );
+  }
+
+  const confirmDeletePoi = async () => {
     const target = poiDeleteConfirm;
-    if (!target) return;
-    void runMutation(() => poiApi(apiClient).delete(tripId, target.poiId)).then((ok) => {
-      // 지운 장소의 메뉴 단추는 사라진다 — 포커스를 일자 목록으로 넘긴다.
-      if (ok) poiDeleteReturnRef.current = dayListRef.current;
-      setPoiDeleteConfirm(null);
-    });
+    if (!target || busy || !deleteAllowed) return;
+
+    // 삭제 오류와 조회 오류가 겹친 뒤의 첫 재시도는 조회만 한다.
+    if (poiDeleteNeedsReload) {
+      setBusy(true);
+      try {
+        const latest = await reloadQuietly();
+        if (latest) {
+          setPoiDeleteNeedsReload(false);
+          setPoiDeleteConfirm(removalTarget(latest, target.poiId));
+          setPoiDeleteError('최신 일정을 불러왔습니다. 삭제할 방문을 다시 확인해 주세요.');
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    setPoiDeleteError(null);
+    let refreshed = false;
+    const ok = await runMutation(
+      () => poiApi(apiClient).delete(tripId, target.poiId, target.version),
+      {
+        refresh: async () => {
+          const latest = await reloadQuietly();
+          refreshed = latest != null;
+          return latest;
+        },
+        onConflict: (latest) => {
+          if (latest) setPoiDeleteConfirm(removalTarget(latest, target.poiId));
+          setPoiDeleteError('다른 사용자가 장소를 변경했습니다. 삭제할 방문을 다시 확인해 주세요.');
+        },
+        captureError: setPoiDeleteError,
+      },
+    );
+    if (!ok) {
+      setPoiDeleteNeedsReload(!refreshed);
+      return;
+    }
+
+    // DELETE가 확정된 항목은 후속 조회가 끊겨도 행·지도·첨부에 다시 노출하지 않는다.
+    if (!refreshed) {
+      setLoaded(
+        (current) =>
+          current && {
+            ...current,
+            view: {
+              ...current.view,
+              days: current.view.days.map((day) => ({
+                ...day,
+                pois: day.pois.filter((poi) => poi.poi_id !== target.poiId),
+              })),
+            },
+          },
+      );
+      setDeletedPoiReloadFailed(true);
+    }
+    setAttachmentKeys((keys) => ({ ...keys, [target.dayIndex]: target.poiId, trip: target.poiId }));
+    if (selectedPoiId === target.poiId) closePoiDetail(null);
+    if (recentPoiId === target.poiId) setRecentPoiId(null);
+    poiDeleteReturnRef.current = dayListRef.current;
+    setPoiDeleteConfirm(null);
   };
 
   const handleAddDay = () => {
@@ -1783,6 +1886,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     conflict,
     conflictError,
     poiDeleteConfirm,
+    poiDeleteError,
+    poiDeleteNeedsReload,
+    deletedPoiReloadFailed,
+    attachmentKeys,
     poiDeleteReturnRef,
     confirmDeletePoi,
     setPoiDeleteConfirm,
@@ -1940,6 +2047,15 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
 
+      {viewModel.deletedPoiReloadFailed && (
+        <div className="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-lg shadow-card">
+          <LoadFailure
+            message="일정에서 삭제했습니다. 최신 일정을 불러오지 못했습니다."
+            onRetry={viewModel.reloadQuietly}
+            testId="poi-delete-reload"
+          />
+        </div>
+      )}
       {viewModel.canEdit && <TripEditDialogs viewModel={viewModel} />}
     </div>
   );
@@ -2162,8 +2278,12 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
       }
       visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
       trail={stationTrail}
-      onClose={viewModel.closePoiDetail}
+      onClose={() => viewModel.closePoiDetail()}
       closeDirect={viewModel.listOrigin != null}
+      onRemoveFromPlan={
+        viewModel.canEdit ? () => viewModel.handleDelete(selectedPoi.poi_id) : undefined
+      }
+      removeDisabled={viewModel.busy}
       onShowInPlan={() => {
         if (day) viewModel.showInPlan(selectedPoi.poi_id, day.day_index);
       }}
@@ -2636,6 +2756,7 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
     <div id="trip-panel-files" role="tabpanel" aria-label="파일" className="space-y-4 p-4 md:p-5">
       {selectedDay && (
         <TripAttachments
+          key={`day-${selectedDay.day_index}-${viewModel.attachmentKeys[selectedDay.day_index] ?? ''}`}
           readOnly={!viewModel.canEdit}
           tripId={tripId}
           dayIndex={selectedDay.day_index}
@@ -2644,13 +2765,18 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
       )}
       {selectedPoi && (
         <TripAttachments
+          key={selectedPoi.poi_id}
           readOnly={!viewModel.canEdit}
           tripId={tripId}
           poiId={selectedPoi.poi_id}
           title={`${selectedPoi.title ?? '선택 장소'} 파일`}
         />
       )}
-      <TripAttachments readOnly={!viewModel.canEdit} tripId={tripId} />
+      <TripAttachments
+        key={viewModel.attachmentKeys.trip}
+        readOnly={!viewModel.canEdit}
+        tripId={tripId}
+      />
     </div>
   );
 }
@@ -2844,6 +2970,7 @@ function TripDayHeading({
   const dayWeatherDetailTarget = firstPoi ? { tripId, poiId: firstPoi.poi_id } : null;
   return (
     <TripAttachmentsDisclosure
+      key={viewModel.attachmentKeys[day.day_index]}
       readOnly={!viewModel.canEdit}
       tripId={tripId}
       dayIndex={day.day_index}
@@ -3266,15 +3393,33 @@ function DeletePoiDialog({ viewModel }: { viewModel: TripDetailView2Model }) {
     <ConfirmDialog
       open={poiDeleteConfirm != null}
       tone="danger"
-      title="이 장소를 여행에서 삭제할까요?"
-      description={`${poiDeleteConfirm?.name ?? ''} · 적어 둔 메모와 올린 파일도 함께 지워지며 되돌릴 수 없습니다.`}
-      confirmLabel="장소 삭제"
+      title="이 장소를 일정에서 삭제할까요?"
+      description={
+        poiDeleteConfirm && (
+          <>
+            <strong className="block wrap-anywhere text-ink">
+              {poiDeleteConfirm.dayIndex}일차 · {poiDeleteConfirm.stop}번째 방문 ·{' '}
+              {poiDeleteConfirm.name}
+            </strong>
+            이 일정에서 메모와 첨부 파일도 함께 사라지며 되돌릴 수 없습니다. 원본 장소와 다른
+            여행에는 영향이 없습니다.
+          </>
+        )
+      }
+      confirmLabel={viewModel.poiDeleteNeedsReload ? '일정 다시 불러오기' : '일정에서 삭제'}
       busy={busy}
       onConfirm={confirmDeletePoi}
       onCancel={() => setPoiDeleteConfirm(null)}
       returnFocusRef={poiDeleteReturnRef}
       testId="poi-delete-confirm"
-    />
+    >
+      {viewModel.poiDeleteError && (
+        <p role="alert" className="text-error-text">
+          <ErrorText>{viewModel.poiDeleteError}</ErrorText>
+          {viewModel.poiDeleteNeedsReload && ' 최신 일정을 불러오지 못했습니다.'}
+        </p>
+      )}
+    </ConfirmDialog>
   );
 }
 

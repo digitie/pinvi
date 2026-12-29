@@ -51,6 +51,10 @@ export function useTripMapLinking(points: readonly TripMapPoint[]) {
     pointById,
     mapCollapsed,
     toggleMap,
+    clearRemoved: (id: string) => {
+      setSelectedPoiId((current) => (current === id ? null : current));
+      setFocus((current) => (current?.poiId === id ? null : current));
+    },
     showDay: (resetScroll = true) => {
       setMapCollapsed(false);
       setSelectedPoiId(null);

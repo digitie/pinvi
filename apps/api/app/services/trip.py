@@ -926,6 +926,7 @@ async def create_attachment(
         raise TripAttachmentStorageRefError(
             "첨부 대상이 변경되었습니다. 다시 불러와 주세요."
         ) from exc
+    parent = None
     if trip_poi_id is not None:
         parent = await db.scalar(
             select(TripDayPoi)
@@ -997,6 +998,10 @@ async def create_attachment(
         uploaded_by_user_id=uploaded_by_user_id,
         **payload,
     )
+    # 동행이 첨부하기 전에 확인한 방문을 그대로 삭제하지 못하게 한다.
+    # 여행·일자 첨부는 방문 버전에 영향을 주지 않는다.
+    if parent is not None:
+        parent.version += 1
     db.add(attachment)
     await db.commit()
     await db.refresh(attachment)
@@ -1036,7 +1041,7 @@ async def update_attachment(
     attachment_id: uuid.UUID,
     trip_id: uuid.UUID | None = None,
     trip_day_index: int | None = None,
-    trip_poi_id: uuid.UUID | None = None,
+    locked_poi: TripDayPoi | None = None,
     patch: dict[str, Any],
 ) -> CuratedPlanAttachment:
     """첨부 메타 수정 — sort_order(재정렬) / description."""
@@ -1046,17 +1051,19 @@ async def update_attachment(
     ]
     if trip_id is not None:
         filters.append(CuratedPlanAttachment.trip_id == trip_id)
-        if trip_day_index is None and trip_poi_id is None:
+        if trip_day_index is None and locked_poi is None:
             filters.append(CuratedPlanAttachment.trip_day_index.is_(None))
     if trip_day_index is not None:
         filters.append(CuratedPlanAttachment.trip_day_index == trip_day_index)
-    if trip_poi_id is not None:
-        filters.append(CuratedPlanAttachment.trip_poi_id == trip_poi_id)
+    if locked_poi is not None:
+        filters.append(CuratedPlanAttachment.trip_poi_id == locked_poi.attachment_id)
     attachment = await db.scalar(select(CuratedPlanAttachment).where(*filters))
     if attachment is None:
         raise TripAttachmentNotFoundError("첨부를 찾을 수 없습니다.")
     for key, value in patch.items():
         setattr(attachment, key, value)
+    if locked_poi is not None and db.is_modified(attachment):
+        locked_poi.version += 1
     await db.commit()
     await db.refresh(attachment)
     return attachment
@@ -1095,7 +1102,7 @@ async def delete_attachment(
     attachment_id: uuid.UUID,
     trip_id: uuid.UUID | None = None,
     trip_day_index: int | None = None,
-    trip_poi_id: uuid.UUID | None = None,
+    locked_poi: TripDayPoi | None = None,
 ) -> None:
     filters = [
         CuratedPlanAttachment.attachment_id == attachment_id,
@@ -1103,16 +1110,18 @@ async def delete_attachment(
     ]
     if trip_id is not None:
         filters.append(CuratedPlanAttachment.trip_id == trip_id)
-        if trip_day_index is None and trip_poi_id is None:
+        if trip_day_index is None and locked_poi is None:
             filters.append(CuratedPlanAttachment.trip_day_index.is_(None))
     if trip_day_index is not None:
         filters.append(CuratedPlanAttachment.trip_day_index == trip_day_index)
-    if trip_poi_id is not None:
-        filters.append(CuratedPlanAttachment.trip_poi_id == trip_poi_id)
+    if locked_poi is not None:
+        filters.append(CuratedPlanAttachment.trip_poi_id == locked_poi.attachment_id)
     attachment = await db.scalar(select(CuratedPlanAttachment).where(*filters))
     if attachment is None:
         raise TripAttachmentNotFoundError("첨부를 찾을 수 없습니다.")
     attachment.deleted_at = datetime.now(UTC)
+    if locked_poi is not None:
+        locked_poi.version += 1
     await db.commit()
 
 

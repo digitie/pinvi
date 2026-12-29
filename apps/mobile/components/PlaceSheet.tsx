@@ -1,3 +1,4 @@
+import { RemoveTripPoiButton } from './RemoveTripPoiButton';
 import { mapWeather } from './mapControl';
 import { usePalette } from '../lib/theme';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -87,6 +88,8 @@ export interface PlaceSheetProps {
   coord: { lon: number; lat: number } | null;
   /** 편집할 수 있는 사람이면 장소 편집 화면(`poi/[poiId]`)으로 가는 버튼을 보인다. */
   canEdit: boolean;
+  onRemove?: () => void;
+  removalDisabled?: boolean;
   onShowInPlan: () => void;
   onClose: () => void;
 }
@@ -222,6 +225,13 @@ export function PlaceSheet(props: PlaceSheetProps) {
             >
               <PencilLine size={16} color={ink} />
             </Pressable>
+          )}
+          {canEdit && props.onRemove && (
+            <RemoveTripPoiButton
+              title={name}
+              onRemove={props.onRemove}
+              disabled={props.removalDisabled}
+            />
           )}
         </MapActions>
         {transport ? <PlaceTransport info={info} name={name} /> : null}

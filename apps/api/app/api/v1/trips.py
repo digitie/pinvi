@@ -1353,11 +1353,11 @@ async def update_trip_poi_attachment_endpoint(
     """POI 첨부 재정렬(sort_order)/설명 수정 — 편집 권한 필요."""
     try:
         await get_trip_for_user_write(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
-        await get_poi(db, attachment_id=poi_id, trip_id=trip_id)
+        poi = await get_poi(db, attachment_id=poi_id, trip_id=trip_id, for_update=True)
         attachment = await update_attachment(
             db,
             attachment_id=attachment_id,
-            trip_poi_id=poi_id,
+            locked_poi=poi,
             patch=body.model_dump(exclude_unset=True),
         )
     except (TripNotFoundError, TripPermissionError) as exc:
@@ -1383,8 +1383,8 @@ async def delete_trip_poi_attachment_endpoint(
 ) -> None:
     try:
         await get_trip_for_user_write(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
-        await get_poi(db, attachment_id=poi_id, trip_id=trip_id)
-        await delete_attachment(db, attachment_id=attachment_id, trip_poi_id=poi_id)
+        poi = await get_poi(db, attachment_id=poi_id, trip_id=trip_id, for_update=True)
+        await delete_attachment(db, attachment_id=attachment_id, locked_poi=poi)
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
     except (PoiNotFoundError, TripAttachmentNotFoundError) as exc:
