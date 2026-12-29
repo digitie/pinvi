@@ -574,7 +574,7 @@ function SheetSummary({
           accessibilityLabel="날씨 예보"
           onPress={onForecast}
           className={
-            'min-h-[56px] flex-row flex-wrap items-center justify-between px-4 py-2 active:opacity-80 ' +
+            'min-h-[56px] flex-row flex-wrap content-center items-center justify-between px-4 py-2 active:opacity-80 ' +
             mapWeather
           }
         >

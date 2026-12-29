@@ -467,7 +467,7 @@ export function ExploreCard({
             accessibilityState={{ expanded: forecast }}
             onPress={() => setForecast(!forecast)}
             className={
-              'flex-row flex-wrap items-center justify-between px-4 py-2 active:opacity-80 ' +
+              'flex-row flex-wrap content-center items-center justify-between px-4 py-2 active:opacity-80 ' +
               mapWeather
             }
             style={{ minHeight: 48 }}
