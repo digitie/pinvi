@@ -66,6 +66,7 @@ def _to_response(
         custom_marker_color=poi.custom_marker_color,
         custom_marker_icon=poi.custom_marker_icon,
         source=poi.source,
+        is_private=poi.is_private,
         external_ref=poi.external_ref,
         planned_arrival_at=poi.planned_arrival_at,
         planned_departure_at=poi.planned_departure_at,
@@ -176,6 +177,7 @@ async def create_poi_endpoint(
             currency=body.currency,
             user_url=body.user_url,
             source=body.source,
+            is_private=body.is_private,
             external_ref=external_ref,
         )
     except TripDayValidationError as exc:

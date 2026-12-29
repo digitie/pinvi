@@ -31,11 +31,13 @@ from app.models.poi import TripDayPoi as Poi
 from app.models.poi_research import PoiResearchRequest
 from app.models.trip import Trip
 from app.services.feature_detail import address_line
+from app.services.place_ai_questions import CATEGORIES, resolve_questions
+from app.services.place_ai_scope import confirmed_classification, pin_id, pin_input, pin_key
 
 type Doc = dict[str, Any]
 KST = ZoneInfo("Asia/Seoul")
 logger = logging.getLogger(__name__)
-COMMON = ["homepage", "visit", "reservations", "notices", "family", "reviews"]
+COMMON = ["homepage", "visit", "reservations", "notices", "family", "reviews", "tips"]
 AUTO = ["exhibitions", "notices"]
 
 
@@ -46,6 +48,8 @@ def now() -> datetime:
 def _fields(category: str) -> list[str]:
     if category == "infer":
         return [*COMMON, "exhibitions", "menus"]
+    if category == "general":
+        return list(COMMON)
     return [*COMMON, "exhibitions" if category in ("gallery", "museum") else "menus"]
 
 
@@ -86,7 +90,8 @@ def _expired(p: P, at: datetime) -> list[str]:
 def _schedule(p: P, at: datetime) -> None:
     p.due = None
     if (
-        not p.data
+        p.feature_id.startswith("pin:")
+        or not p.data
         or p.hidden
         or p.error
         or p.candidate
@@ -109,7 +114,8 @@ def _schedule(p: P, at: datetime) -> None:
 def _reference(value: Poi | str | UUID | None) -> str | None:
     if isinstance(value, Poi):
         if (
-            value.source not in (None, "feature")
+            value.is_private
+            or value.source not in (None, "feature")
             or value.external_ref is not None
             or value.deleted_at
             or value.feature_link_broken_at
@@ -122,12 +128,18 @@ def _reference(value: Poi | str | UUID | None) -> str | None:
         return None
 
 
+def _key(poi: Poi | str | UUID | None, *, consent: bool = False) -> str | None:
+    if isinstance(poi, Poi) and (consent or poi.is_private is False):
+        return pin_key(poi) or _reference(poi)
+    return _reference(poi)
+
+
 def _job(kind: str, fields: list[str] | None = None) -> Doc:
     return dict(kind=kind, fields=fields or [], id=str(uuid4()))
 
 
 async def enqueue(db: AsyncSession, pois: Iterable[Poi | str | UUID | None]) -> None:
-    ids = sorted({key for poi in pois if (key := _reference(poi))})
+    ids = sorted({key for poi in pois if (key := _key(poi))})
     if not ids or not settings.place_ai_enabled:
         return
     await db.flush()
@@ -161,40 +173,77 @@ async def backfill(db: AsyncSession, trip_id: UUID, maximum: int | None) -> int:
     if not settings.place_ai_enabled or not settings.place_ai_api_key:
         raise HTTPException(503, "AI 장소 보강을 사용할 수 없습니다.")
     pois = await db.scalars(select(Poi).where(Poi.trip_id == trip_id, Poi.deleted_at.is_(None)))
-    keys = sorted(
-        {
-            key
-            for poi in pois
-            if (key := _reference(poi))
-            and (
-                not (poi.feature_snapshot or {}).get("category")
-                or _category(poi.feature_snapshot or {})
-            )
-        }
-    )
+    keys = sorted({key for poi in pois if (key := _key(poi))})
     if not keys:
         return 0
-    existing = set(await db.scalars(select(P.feature_id).where(P.feature_id.in_(keys))))
+    rows = select(P).where(P.feature_id.in_(keys)).order_by(P.feature_id)
+    existing = {
+        p.feature_id: p
+        for p in await db.scalars(rows if maximum is None else rows.with_for_update())
+    }
     prior = set(
         await db.scalars(
             select(PoiResearchRequest.feature_id).where(PoiResearchRequest.feature_id.in_(keys))
         )
     )
-    pending = [key for key in keys if key not in existing and key not in prior]
+    pending = [
+        key
+        for key in keys
+        if key not in prior
+        and (key not in existing or (not existing[key].data and _retryable(existing[key])))
+    ]
     if maximum is None or not pending:
         return len(pending)
     if len(pending) > maximum:
         raise HTTPException(409, "장소 수가 변경되었습니다. 다시 확인해 주세요.")
     at = now()
+    for key in pending:
+        if key in existing:
+            _restart(db, existing[key], None)
+    fresh = [key for key in pending if key not in existing]
+    if not fresh:
+        return len(pending)
     inserted = await db.scalars(
         insert(P)
-        .values(
-            [dict(feature_id=key, updated_at=at, job=_job("initial"), due=at) for key in pending]
-        )
+        .values([dict(feature_id=key, updated_at=at, job=_job("initial"), due=at) for key in fresh])
         .on_conflict_do_nothing(index_elements=[P.feature_id])
         .returning(P.feature_id)
     )
-    return len(inserted.all())
+    return len(pending) - len(fresh) + len(inserted.all())
+
+
+def _retryable(p: P) -> bool:
+    # Only one recovery of a known failure. Never replay a lost paid response.
+    return bool(
+        not p.hidden
+        and not p.job
+        and not p.candidate
+        and not p.policy.get("coverage_retry")
+        and p.error
+        in {
+            "unsupported",
+            "no_evidence",
+            "invalid_result",
+            "validation_failed",
+            "invalid_json",
+            "incomplete_fields",
+            "unverified_citation",
+            "missing_citation",
+            "uncited_link",
+            "invalid_citation",
+            "invalid_visit_hours",
+            "invalid_exhibition_hours",
+            "invalid_opening_hours",
+        }
+    )
+
+
+def _restart(db: AsyncSession, p: P, actor: UUID | None) -> None:
+    p.policy = {**p.policy, "coverage_retry": True}
+    p.error = None
+    p.job = {**_job("user" if p.data else "initial"), "retried": True}
+    p.due = now()
+    _audit(db, p, "coverage_retry", actor=actor)
 
 
 def _audit(db: AsyncSession, p: P, action: str, reason: str = "", actor: object = None) -> None:
@@ -220,7 +269,9 @@ def _audit(db: AsyncSession, p: P, action: str, reason: str = "", actor: object 
     )
 
 
-async def _linked(db: AsyncSession, trip_id: UUID, poi_id: UUID, lock: bool = False) -> P | None:
+async def _load_link(
+    db: AsyncSession, trip_id: UUID, poi_id: UUID, lock: bool = False
+) -> tuple[Poi, P | None]:
     query = (
         select(Poi)
         .join(Trip, Trip.trip_id == Poi.trip_id)
@@ -238,8 +289,12 @@ async def _linked(db: AsyncSession, trip_id: UUID, poi_id: UUID, lock: bool = Fa
     )
     if not poi:
         raise HTTPException(404, "POI not found")
-    key = _reference(poi)
-    return await db.get(P, key, with_for_update=lock, populate_existing=True) if key else None
+    key = _key(poi, consent=True)
+    return poi, await db.get(P, key, with_for_update=lock, populate_existing=True) if key else None
+
+
+async def _linked(db: AsyncSession, trip_id: UUID, poi_id: UUID, lock: bool = False) -> P | None:
+    return (await _load_link(db, trip_id, poi_id, lock))[1]
 
 
 async def _recheck(p: P, data: Doc) -> Doc:
@@ -272,13 +327,17 @@ async def _info(p: P | None) -> Doc:
     if not p or p.hidden:
         return dict(status="empty", data=None, refreshable=[], refreshing=False)
     status = "ready" if p.data else "pending" if p.job else "failed" if p.error else "empty"
-    notice = None
+    notice = (
+        "갱신하지 못해 이전 정보를 표시합니다."
+        if p.data and p.error and p.error != "reported"
+        else None
+    )
     if not p.data:
         if p.candidate:
             notice = "AI 검색을 마쳤습니다. 확인된 항목부터 공개됩니다."
         elif p.error == "no_evidence":
             notice = "공개 자료에서 확인할 수 있는 정보가 없습니다."
-        elif p.error and p.error not in {"unsupported", "legacy"}:
+        elif p.error and p.error != "legacy":
             notice = "AI 정보를 확인하지 못했습니다. 기존 장소 정보는 그대로 볼 수 있습니다."
     return dict(
         status=status,
@@ -294,20 +353,71 @@ async def _info(p: P | None) -> Doc:
     )
 
 
-async def get_info(db: AsyncSession, trip_id: UUID, poi_id: UUID) -> Doc:
-    return await _info(await _linked(db, trip_id, poi_id))
+def _requires_consent(poi: Poi) -> bool:
+    return pin_key(poi) is not None and poi.is_private is not False
 
 
-async def refresh_info(db: AsyncSession, trip_id: UUID, poi_id: UUID, user_id: UUID) -> Doc:
-    p = await _linked(db, trip_id, poi_id, True)
+async def get_info(
+    db: AsyncSession, trip_id: UUID, poi_id: UUID, user_id: UUID | None = None
+) -> Doc:
+    poi, p = await _load_link(db, trip_id, poi_id)
+    info = await _info(p)
+    private = _requires_consent(poi)
+    if private and user_id != (poi.pin_consent_owner_id or poi.added_by_user_id):
+        info["refreshable"] = []
+        return info
+    available = bool(
+        settings.place_ai_enabled and settings.place_ai_api_key and _key(poi, consent=True)
+    )
+    info["needs_consent"] = private
+    if available and not p:
+        available = not await db.get(PoiResearchRequest, _key(poi, consent=True))
+    info["can_start"] = available and (not p or _retryable(p))
+    return info
+
+
+async def refresh_info(
+    db: AsyncSession, trip_id: UUID, poi_id: UUID, user_id: UUID, *, consent: bool = False
+) -> Doc:
+    poi, p = await _load_link(db, trip_id, poi_id, True)
+    key = _key(poi, consent=True)
+    private = _requires_consent(poi)
+    if private and (not consent or user_id != (poi.pin_consent_owner_id or poi.added_by_user_id)):
+        raise HTTPException(403, "등록자가 이 핀의 AI 검색에 동의해야 합니다.")
+    if not key or not user_id or not settings.place_ai_enabled:
+        raise HTTPException(409, "Refresh unavailable")
     if p and p.job and not p.hidden:
         return await _info(p)
-    if not p or not user_id or not settings.place_ai_enabled or not (fields := _expired(p, now())):
+    if not settings.place_ai_api_key:
+        raise HTTPException(503, "AI 검색을 사용할 수 없습니다.")
+    if p is None:
+        if await db.get(PoiResearchRequest, key):
+            raise HTTPException(409, "Existing research request")
+        at = now()
+        await db.execute(
+            insert(P)
+            .values(
+                feature_id=key,
+                updated_at=at,
+                policy={"private": private},
+                job=_job("initial"),
+                due=at,
+            )
+            .on_conflict_do_nothing(index_elements=[P.feature_id])
+        )
+        p = await db.get(P, key, with_for_update=True, populate_existing=True)
+        if not p or not p.job or p.hidden:
+            raise HTTPException(409, "Research changed")
+        _audit(db, p, "consent" if private else "start", actor=user_id)
+    elif _retryable(p):
+        _restart(db, p, user_id)
+    elif fields := _expired(p, now()):
+        p.job = _job("user", fields)
+        p.due = now()
+        _audit(db, p, "user_refresh", ",".join(fields), user_id)
+    else:
         raise HTTPException(409, "Refresh unavailable")
-    p.job = _job("user", fields)
-    p.due = now()
-    _audit(db, p, "user_refresh", ",".join(fields))
-    return await _info(p)
+    return {**await _info(p), "needs_consent": private}
 
 
 def _status() -> Any:
@@ -319,6 +429,55 @@ def _status() -> Any:
         (P.data.is_not(None), "ready"),
         else_="empty",
     )
+
+
+def _override(policy: Doc) -> str | None:
+    code = policy.get("locked_code") or policy.get("corrected_code")
+    return str(code) if code in CATEGORIES else None
+
+
+async def trip_classifications(db: AsyncSession, pois: list[Poi]) -> dict[UUID, str]:
+    keys = {poi.attachment_id: _key(poi, consent=True) for poi in pois}
+    ids = {key for key in keys.values() if key}
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(P.feature_id, P.policy).where(
+            P.feature_id.in_(ids), P.hidden.is_(False), P.data.is_not(None)
+        )
+    )
+    overrides = {k: _override(policy) for k, policy in rows}
+    return {pid: code for pid, key in keys.items() if key and (code := overrides.get(key))}
+
+
+def _classification(policy: Doc, data: Doc) -> Doc:
+    # Canonical label and applied status are always derived server-side.
+    if item := data.get("classification"):
+        code = item["code"]
+        return {
+            **data,
+            "classification": {
+                **item,
+                "label": CATEGORIES[code].label.replace(">", "/"),
+                "applied": not policy.get("locked_code") and code == policy.get("corrected_code"),
+            },
+        }
+    return data
+
+
+def _correct(policy: Doc, item: Doc | None) -> Doc:
+    if (
+        not item
+        or policy.get("locked_code")
+        or not item.get("identity_match")
+        or not item.get("official")
+        or item["confidence"] <= 2
+        or not item["source_ids"]
+        or item["code"] == "00000000"
+        or item["code"] == (_override(policy) or policy.get("original_code"))
+    ):
+        return policy
+    return {**policy, "previous_code": policy.get("corrected_code"), "corrected_code": item["code"]}
 
 
 async def _row(db: AsyncSession, p: P, status: str) -> Doc:
@@ -334,13 +493,20 @@ async def _row(db: AsyncSession, p: P, status: str) -> Doc:
     )
     return dict(
         feature_id=p.feature_id,
-        name=p.name,
-        address=p.address,
+        name="개인 장소" if p.policy.get("private") else p.name,
+        address="" if p.policy.get("private") else p.address,
+        is_private=bool(p.policy.get("private")),
+        original_code=p.policy.get("original_code"),
+        effective_code=_override(p.policy) or p.policy.get("original_code"),
+        locked_code=p.policy.get("locked_code"),
+        can_undo_classification="previous_code" in p.policy,
         revision=p.revision,
         status=status,
         conflicts=p.policy.get("conflicts", []),
-        data=await _recheck(p, p.data) if p.data else None,
-        candidate=await _recheck(p, p.candidate) if p.candidate else None,
+        data=await _recheck(p, p.data) if p.data and not p.policy.get("private") else None,
+        candidate=await _recheck(p, p.candidate)
+        if p.candidate and not p.policy.get("private")
+        else None,
         hidden=p.hidden,
         updated_at=p.updated_at.isoformat(),
         error=p.error,
@@ -371,7 +537,11 @@ async def admin_list(
     rows = await db.execute(
         query.order_by(P.updated_at.desc(), P.feature_id).offset(offset).limit(limit)
     )
-    return dict(items=[await _row(db, p, s) for p, s in rows], total=total)
+    return dict(
+        items=[await _row(db, p, s) for p, s in rows],
+        total=total,
+        classification_options={k: c.label for k, c in CATEGORIES.items()},
+    )
 
 
 def _validate(data: Doc) -> Doc:
@@ -404,6 +574,9 @@ def _merge(old: Doc | None, new: Doc, fields: list[str], at: datetime) -> Doc:
         if photo["id"] in photos and photos[photo["id"]]["url"] != photo["url"]:
             raise ValueError("Conflicting photo identity")
         photos[photo["id"]] = photo
+    if classification := incoming.get("classification"):
+        classification["source_ids"] = [renamed[i] for i in classification["source_ids"]]
+        base["classification"] = classification
     for field in fields:
         value = incoming[field]
         if not value or (field == "visit" and not value.get("source_ids")):
@@ -475,6 +648,8 @@ def _merge(old: Doc | None, new: Doc, fields: list[str], at: datetime) -> Doc:
         photo for key, photo in photos.items() if key in photo_ids or photo["kind"] == "menu_board"
     ]
     used = {photo["source_id"] for photo in base["photos"]}
+    if base.get("classification"):
+        used.update(base["classification"]["source_ids"])
     for k in _fields(new["category"]):
         obj = base.get(k)
         for fact in obj if isinstance(obj, list) else [obj]:
@@ -512,6 +687,7 @@ async def admin_action(
     fields: list[str] | None = None,
     data: Doc | None = None,
     restore_revision: int | None = None,
+    code: str | None = None,
 ) -> Doc:
     p = await db.get(P, str(feature_id), with_for_update=True, populate_existing=True)
     if not p:
@@ -522,7 +698,24 @@ async def admin_action(
         raise HTTPException(422, "Invalid reason or fields")
     if action in ("hide", "show"):
         p.hidden = action == "hide"
+    elif action in ("lock_classification", "unlock_classification", "undo_classification"):
+        policy = dict(p.policy)
+        if action == "lock_classification" and code in CATEGORIES:
+            policy["locked_code"] = code
+        elif action == "unlock_classification" and policy.get("locked_code"):
+            del policy["locked_code"]
+        elif (
+            action == "undo_classification"
+            and not policy.get("locked_code")
+            and "previous_code" in policy
+        ):
+            policy["corrected_code"] = policy.pop("previous_code")
+        else:
+            raise HTTPException(409, "Invalid classification transition")
+        p.policy = policy
     elif action == "refresh":
+        if p.policy.get("private"):
+            raise HTTPException(403, "개인 장소는 등록자 동의가 필요합니다.")
         if (
             p.candidate
             or not settings.place_ai_enabled
@@ -564,6 +757,8 @@ async def admin_action(
         result["checked_at"] = prior["checked_at"]
         result["confidence"] = prior.get("confidence")
         normalized = _validate(prior)
+        if result.get("classification") != normalized.get("classification"):
+            raise HTTPException(422, "Use the classification controls")
         changed = {k for k in _fields(result["category"]) if result[k] != normalized[k]}
         p.policy = {**p.policy, "protected": sorted(changed.union(p.policy.get("protected", [])))}
         p.data = await _recheck(p, result)
@@ -591,6 +786,8 @@ async def admin_action(
         p.error = None
     else:
         raise HTTPException(409, "Invalid transition")
+    if p.data:
+        p.data = _classification(p.policy, p.data)
     if not p.job:
         _schedule(p, now())
     _audit(db, p, action, reason, user_id)
@@ -603,6 +800,13 @@ async def admin_action(
 def _active(key: Any, due: Any = None) -> Any:
     from sqlalchemy import Date, cast
 
+    if isinstance(key, str) and (pid := pin_id(key)):
+        return (
+            select(Poi.attachment_id)
+            .join(Trip, Trip.trip_id == Poi.trip_id)
+            .where(Poi.attachment_id == pid, Poi.deleted_at.is_(None), Trip.deleted_at.is_(None))
+            .exists()
+        )
     query = (
         select(Poi.attachment_id)
         .join(Trip, Trip.trip_id == Poi.trip_id)
@@ -613,6 +817,7 @@ def _active(key: Any, due: Any = None) -> Any:
             ),
             Poi.deleted_at.is_(None),
             Poi.feature_link_broken_at.is_(None),
+            Poi.is_private.is_not(True),
             or_(Poi.external_ref.is_(None), Poi.external_ref == JSON.NULL),
             or_(Poi.source.is_(None), Poi.source == "feature"),
             Trip.deleted_at.is_(None),
@@ -690,9 +895,34 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
             _schedule(p, at)
             _audit(db, p, "cancelled", "unlinked")
         return {}
+    note = None
+    dto: Doc | None
     try:
-        async with asyncio.timeout(8):
-            dto = await client.get_feature(p.feature_id)
+        if pid := pin_id(p.feature_id):
+            poi = await db.get(Poi, pid)
+            if (
+                not poi
+                or pin_key(poi) != p.feature_id
+                or not (identity := pin_input(poi))
+                or (_requires_consent(poi) and not p.policy.get("private"))
+            ):
+                _stop(db, p, "identity_unverified")
+                return {}
+            title, location = identity
+            code = None
+            if poi.is_private is False:
+                note = poi.user_note
+                code = poi.feature_snapshot.get("category")
+            dto = dict(
+                feature_id=p.feature_id,
+                name=title,
+                address={"full": location},
+                kind="place",
+                category=code,
+            )
+        else:
+            async with asyncio.timeout(8):
+                dto = await client.get_feature(p.feature_id)
     except KorTravelMapFeatureNotFound:
         dto = None
     except Exception:
@@ -704,22 +934,27 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         not dto
         or str(dto.get("feature_uuid") or dto.get("feature_id")) != p.feature_id
         or dto.get("kind") != "place"
-        or not (category := _category(dto))
     ):
-        _stop(db, p, "unsupported")
+        _stop(db, p, "identity_unverified")
         return {}
     name = str(dto.get("name") or "").strip()
     address = address_line(dto.get("address"))
     if not name or not address or (p.name and (p.name != name or p.address != address)):
         _stop(db, p, "identity_unverified")
         return {}
-    p.name, p.address = name, address
-    if category == "infer" and (p.data or p.candidate):
-        category = (p.data or p.candidate or {})["category"]
+    if not p.policy.get("private"):
+        p.name, p.address = name, address
+    raw_code = dto.get("category")
+    original = raw_code if isinstance(raw_code, str) and raw_code in CATEGORIES else None
+    p.policy = {**p.policy, "original_code": original}
+    code = None if p.policy.get("private") else _override(p.policy) or original
+    existing = p.data or p.candidate
+    category = existing["category"] if existing else "infer"
     fields = job["fields"] or _fields(category)
-    if not set(fields) <= set(_fields(category)) or (p.data and category != p.data["category"]):
+    if not set(fields) <= set(_fields(category)):
         _stop(db, p, "category_changed")
         return {}
+    questions = await resolve_questions(db, code)
     at = now()
     if job["kind"] == "auto":
         _schedule(p, at)
@@ -769,6 +1004,9 @@ async def _claim(db: AsyncSession, client: KorTravelMapClient) -> Doc | None:
         category=category,
         fields=fields,
         dto=dto,
+        questions=questions,
+        category_code=code,
+        note=note,
     )
 
 
@@ -835,7 +1073,7 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
     if "menus" in protected:
         protected.update(
             k
-            for k in ("family", "notices", "reviews")
+            for k in ("family", "notices", "reviews", "tips")
             if any(note.get("menu_id") for note in result[k])
         )
     allowed = [k for k in fields if k not in protected]
@@ -843,7 +1081,9 @@ def _apply(p: P, claim: Doc, result: Doc, at: datetime) -> str:
     candidate = attach_photos(_merge(p.data, result, allowed, at), dto, p.feature_id, at)
     if p.data and not evidenced:
         candidate["confidence"] = p.data.get("confidence")
-    p.policy = {**p.policy, "conflicts": sorted(_conflicts(dto, candidate))}
+    policy = _correct(p.policy, confirmed_classification(result, dto))
+    candidate = _classification(policy, candidate)
+    p.policy = {**policy, "conflicts": sorted(_conflicts(dto, candidate))}
     p.candidate = None
     kind = claim["job"]["kind"]
     if kind == "user":
@@ -913,7 +1153,13 @@ async def run_once(
     try:
         async with asyncio.timeout(480):
             result = await research_place(
-                claim["name"], claim["address"], claim["category"], claim["fields"]
+                claim["name"],
+                claim["address"],
+                claim["category"],
+                claim["fields"],
+                questions=claim["questions"],
+                category_code=claim["category_code"],
+                note=claim["note"],
             )
     except Exception as exc:
         failure = _failure_code(exc)
@@ -925,6 +1171,7 @@ async def run_once(
                 if (
                     p.job
                     and p.job["kind"] == "initial"
+                    and not p.policy.get("private")
                     and not p.job.get("retried")
                     and failure
                     in {
@@ -933,9 +1180,9 @@ async def run_once(
                         "unverified_citation",
                         "validation_failed",
                         "no_evidence",
-                        "search_timeout",
                     }
                 ):
+                    p.policy = {**p.policy, "coverage_retry": True}
                     p.job = {**_job("initial"), "retried": True}
                     p.due = now() + timedelta(seconds=30)
                     _audit(db, p, "failed", failure)

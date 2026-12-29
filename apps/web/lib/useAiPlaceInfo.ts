@@ -15,9 +15,11 @@ const schema = z.object({
   status: z.enum(['empty', 'pending', 'ready', 'failed']),
   refreshable: z.array(str).default([]),
   refreshing: z.boolean(),
+  can_start: z.boolean().default(false),
+  needs_consent: z.boolean().default(false),
   data: z
     .object({
-      category: z.enum(['restaurant', 'cafe', 'museum', 'gallery']),
+      category: z.enum(['restaurant', 'cafe', 'museum', 'gallery', 'general']),
       checked_at: timestamp,
       confidence: z.number().int().min(1).max(5).nullish(),
       checked_fields: z.record(str, timestamp).default({}),
@@ -38,6 +40,17 @@ const schema = z.object({
           }),
         )
         .default([]),
+      classification: z
+        .object({
+          ...refs,
+          code: str.regex(/^\d{8}$/),
+          label: str,
+          confidence: z.number().int().min(1).max(5),
+          reason: str,
+          applied: z.boolean().optional(),
+        })
+        .nullish(),
+      tips: z.array(note).max(3).default([]),
       family: notes,
       reviews: notes,
       notices: z
@@ -91,7 +104,7 @@ const schema = z.object({
     })
     .nullable(),
 });
-type Result = z.output<typeof schema>;
+export type Result = z.output<typeof schema>;
 export type PlaceInfo = NonNullable<Result['data']>;
 
 export type ReportField =
@@ -101,6 +114,8 @@ export type ReportField =
   | 'notices'
   | 'reservations'
   | 'family'
+  | 'tips'
+  | 'classification'
   | 'reviews'
   | 'exhibitions'
   | 'photos';
@@ -133,7 +148,8 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
       update('failed');
     }
   }
-  const refresh = useRef<() => void>(() => {});
+  const refresh = useRef<(consent: boolean) => void>(() => {});
+  const [readError, setReadError] = useState(false);
   useEffect(() => {
     const path =
       '/trips/' + encodeURIComponent(tripId) + '/pois/' + encodeURIComponent(poiId) + '/ai-info';
@@ -143,7 +159,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     let timer: number | undefined;
     let updating = false;
     let delay = 5000;
-    async function load(post = false) {
+    async function load(post = false, consent = false) {
       if (updating || (active && !post)) return;
       window.clearTimeout(timer);
       active?.abort();
@@ -155,7 +171,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
       }
       try {
         const request = (): Promise<Result> =>
-          apiClient.request(path + (post ? '/refresh' : ''), {
+          apiClient.request(path + (post ? '/refresh' : '') + (consent ? '?consent=true' : ''), {
             method: post ? 'POST' : 'GET',
             schema,
             signal: controller.signal,
@@ -164,9 +180,13 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
         if (disposed) return;
         if (controller.signal.aborted) return;
 
+        setReadError(false);
+        setRefreshStatus('idle');
         reportPath.current = path;
         setResult((prev) =>
-          next.refreshing && !next.data && prev?.data ? { ...next, data: prev.data } : next,
+          (next.refreshing || next.status === 'pending') && !next.data && prev?.data
+            ? { ...next, data: prev.data }
+            : next,
         );
         delay = 5000;
         if (next.refreshing || next.status === 'pending') timer = window.setTimeout(resume, delay);
@@ -174,11 +194,18 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
         if (disposed) return;
         if (controller.signal.aborted) return;
         const status = e && typeof e === 'object' && 'status' in e ? Number(e.status) : 0;
+        if (post && status === 403) {
+          setRefreshStatus('error');
+          setResult((prev) => prev && { ...prev, can_start: false, refreshable: [] });
+          return;
+        }
         if ([401, 403, 404, 410].includes(status)) {
+          setReadError(true);
           setResult(undefined);
           return;
         }
         if (post) setRefreshStatus('error');
+        else setReadError(true);
         delay = Math.min(delay * 2, 60000);
         timer = window.setTimeout(resume, delay);
       } finally {
@@ -194,7 +221,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     function resume() {
       if (!document.hidden) void load();
     }
-    refresh.current = () => void load(true);
+    refresh.current = (consent) => void load(true, consent);
     void load();
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('focus', resume);
@@ -212,6 +239,7 @@ export function useAiPlaceInfo(tripId: string, poiId: string) {
     error: refreshStatus === 'error',
     report,
     reportState,
-    refresh: () => refresh.current(),
+    readError,
+    refresh: (consent: boolean) => refresh.current(consent),
   };
 }

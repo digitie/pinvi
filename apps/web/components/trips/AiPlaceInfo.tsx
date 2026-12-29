@@ -4,7 +4,12 @@ import { useState, useRef, type ReactNode } from 'react';
 import type { PoiPlaceDetails } from '@pinvi/schemas';
 import { API_BASE_URL } from '@/lib/api';
 import { aiReferences, compactAiHours, safeExternalUrl } from '@pinvi/domain';
-import { useAiPlaceInfo, type PlaceInfo, type ReportField } from '@/lib/useAiPlaceInfo';
+import {
+  useAiPlaceInfo,
+  type Result,
+  type PlaceInfo,
+  type ReportField,
+} from '@/lib/useAiPlaceInfo';
 import { ExternalLink } from '@/components/map/DetailLinks';
 
 type Props = {
@@ -26,6 +31,8 @@ const labels: Record<string, string> = {
   homepage: '홈페이지',
   menus: '메뉴',
   photos: '사진',
+  tips: '알아두면 좋은 점',
+  classification: '장소 분류',
   family: '아이 동반',
   reviews: '후기',
   visit: '방문 정보',
@@ -89,13 +96,27 @@ function Popup({
 function koreanDate(value: Date) {
   return new Date(value.getTime() + 9 * 3600000).toISOString().slice(0, 10);
 }
-function PlaceNotice({ notice, status }: { notice?: string | null; status?: string }) {
-  const message = notice ?? (status === 'pending' ? 'AI로 장소 정보를 검색하고 있습니다.' : null);
-  return message ? (
-    <p role="status" className="text-sm text-muted">
-      {message}
-    </p>
-  ) : null;
+function researchLinks(data: PlaceInfo, references: ReturnType<typeof aiReferences>) {
+  const byUrl = new Map(
+    references.links.map((link) => [
+      link.url,
+      { ...link, fields: new Set<ReportField>(link.fields) },
+    ]),
+  );
+  const sources = new Map(data.sources.map((source) => [source.id, source]));
+  const add = (field: ReportField, ids: string[]) => {
+    for (const id of ids) {
+      const source = sources.get(id);
+      const url = safeExternalUrl(source?.url);
+      if (!source || !url) continue;
+      const entry = byUrl.get(url) ?? { title: source.title, url, fields: new Set<ReportField>() };
+      entry.fields.add(field);
+      byUrl.set(url, entry);
+    }
+  };
+  if (data.classification) add('classification', data.classification.source_ids);
+  for (const tip of data.tips) add('tips', tip.source_ids);
+  return Array.from(byUrl.values());
 }
 
 function ResearchHeading({
@@ -108,7 +129,10 @@ function ResearchHeading({
   action: (field: ReportField) => ReactNode;
 }) {
   const [panel, setPanel] = useState<'sources' | 'report' | null>(null);
-  const { fields, links } = references;
+  const fields: ReportField[] = [...references.fields];
+  if (data.classification) fields.push('classification');
+  if (data.tips.length) fields.push('tips');
+  const links = researchLinks(data, references);
   const checked = koreanDate(new Date(data.checked_at));
   const controls = [
     { id: 'sources', label: '출처 보기', Icon: BookOpen, count: links.length },
@@ -143,6 +167,15 @@ function ResearchHeading({
             ),
         )}
       </div>
+      {data.classification && (
+        <div>
+          <h4 className="font-bold">
+            AI 분류 {data.classification.applied ? '적용' : '제안'} · {data.classification.label} (
+            {data.classification.code}) · 신뢰도 {data.classification.confidence}/5
+          </h4>
+          <p className="text-sm text-muted">{data.classification.reason}</p>
+        </div>
+      )}
       {data.confidence === 1 && (
         <p className="mt-1 text-xs">근거가 부족해요. 방문 전 공식 안내를 확인해 주세요.</p>
       )}
@@ -172,10 +205,23 @@ function ResearchHeading({
   );
 }
 
-export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh = true }: Props) {
-  const { result, sending, error, refresh, report, reportState } = useAiPlaceInfo(tripId, poiId);
+export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh = false }: Props) {
+  const { result, sending, error, readError, refresh, report, reportState } = useAiPlaceInfo(
+    tripId,
+    poiId,
+  );
   const data = result?.data;
-  if (!data) return <PlaceNotice notice={result?.notice} status={result?.status} />;
+  const controls = (
+    <RefreshStatus
+      result={result}
+      canEdit={canRefresh}
+      posting={sending}
+      failed={error}
+      readError={readError}
+      refresh={refresh}
+    />
+  );
+  if (!data) return controls;
   const day = date || koreanDate(new Date());
   const matches = (x: Period) =>
     (!x.start_date || x.start_date <= day) && (!x.end_date || day <= x.end_date);
@@ -283,7 +329,7 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
         )
       ) : (
         <>
-          {menus.length > 0 && (
+          {data.category !== 'general' && menus.length > 0 && (
             <div>
               <h4 className="font-bold">{menus[0]?.featured ? '대표 메뉴' : '확인한 메뉴'}</h4>
               <div className="grid grid-cols-2 gap-3">
@@ -299,18 +345,24 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
               </div>
             </div>
           )}
-          {board.length > 0 && (
+          {data.category !== 'general' && board.length > 0 && (
             <Popup title="메뉴판" trigger="메뉴판 확대">
               {board.map((p) => photo(p, true))}
             </Popup>
           )}
         </>
       )}
-      {(['family', 'reviews'] as const).map(
+      {(['tips', 'family', 'reviews'] as const).map(
         (key) =>
           data[key].length > 0 && (
             <div key={key}>
-              <h4 className="font-bold">{key === 'family' ? '아이와 함께' : '후기 요약'}</h4>
+              <h4 className="font-bold">
+                {key === 'tips'
+                  ? '알아두면 좋은 점'
+                  : key === 'family'
+                    ? '아이와 함께'
+                    : '후기 요약'}
+              </h4>
               {data[key].slice(0, key === 'reviews' ? 3 : undefined).map((item) => (
                 <div key={JSON.stringify(item)}>
                   {[item.menu_id && menuNames.get(item.menu_id), item.text]
@@ -321,13 +373,7 @@ export function AiPlaceInfo({ tripId, poiId, date, details, userUrl, canRefresh 
             </div>
           ),
       )}
-      <RefreshStatus
-        pending={sending || result.refreshing}
-        canRefresh={canRefresh}
-        fields={result.refreshable}
-        error={error}
-        refresh={refresh}
-      />
+      {controls}
     </section>
   );
 }
@@ -398,34 +444,81 @@ function Exhibitions({
 }
 
 function RefreshStatus({
-  pending,
-  canRefresh,
-  fields,
-  error,
+  result,
+  posting,
+  canEdit,
+  failed,
+  readError,
   refresh,
 }: {
-  pending: boolean;
-  canRefresh: boolean;
-  fields: string[];
-  error: boolean;
-  refresh: () => void;
+  result?: Result;
+  posting: boolean;
+  canEdit: boolean;
+  failed: boolean;
+  readError?: boolean;
+  refresh: (consent: boolean) => void;
 }) {
+  const busy = posting || result?.refreshing || result?.status === 'pending';
+  const fields = result?.refreshable ?? [];
+  const retry = failed || result?.status === 'failed';
+  // 최초·재시도는 can_start, 기존 공개본 갱신은 서버가 허용한 항목으로 판단한다.
+  const update = result?.data && fields.length > 0;
+  const allowed = canEdit && !busy && !readError && (result?.can_start || update);
+  const label = retry ? '다시 시도' : result?.data ? '장소 정보 업데이트' : '장소 AI 보강';
+  function statusMessage() {
+    if (readError) return 'AI 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.';
+    if (failed)
+      return result?.data
+        ? '업데이트하지 못했습니다. 이전 정보를 표시합니다.'
+        : '보강 요청을 확인하지 못했습니다.';
+    if (result?.notice) return result.notice;
+    if (busy) return result?.data ? '업데이트 중' : 'AI로 장소 정보를 검색하고 있습니다.';
+    if (retry) return 'AI 정보를 확인하지 못했습니다.';
+    if (result && !result.data) return '아직 AI로 확인한 정보가 없습니다.';
+    return null;
+  }
+  const message = statusMessage();
+  if (!message && !allowed) return null;
   return (
-    <div role="status">
-      {pending
-        ? '업데이트 중'
-        : canRefresh &&
-          fields.length > 0 && (
-            <>
-              <p className="mb-1 text-xs text-muted">
-                확인 후 3개월 경과 또는 전시 종료 · {fields.map((k) => labels[k] ?? k).join(', ')}
-              </p>
-              <button type="button" className={button} onClick={refresh}>
-                장소 정보 업데이트
-              </button>
-            </>
+    <div role="status" className="space-y-2 text-sm text-muted">
+      {message && <p>{message}</p>}
+      {allowed && (
+        <>
+          {update && <p>갱신 대상 · {fields.map((key) => labels[key] ?? key).join(', ')}</p>}
+          <p>AI 보강에는 유료 검색을 사용합니다. 월 한도는 2,000회입니다.</p>
+          {result?.needs_consent ? (
+            <PinConsent key={label} label={label} submit={() => refresh(true)} />
+          ) : (
+            <button type="button" className={button} onClick={() => refresh(false)}>
+              {label}
+            </button>
           )}
-      {error && <p>업데이트 요청을 확인하지 못했습니다.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PinConsent({ label, submit }: { label: string; submit: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <button type="button" className={button} onClick={() => setOpen(true)}>
+        {label}
+      </button>
+    );
+  return (
+    <div className="space-y-2">
+      <p>
+        작성자가 동의하면 이 핀의 장소명과 주소(없으면 좌표)만 외부 AI 검색 서비스에 전송합니다.
+        개인 메모는 항상 제외합니다.
+      </p>
+      <button type="button" className={button} onClick={submit}>
+        동의하고 보강
+      </button>
+      <button type="button" className={button} onClick={() => setOpen(false)}>
+        취소
+      </button>
     </div>
   );
 }

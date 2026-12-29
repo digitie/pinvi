@@ -1483,5 +1483,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0125는 장소 AI 질문 이력 표와 개인 핀 여부 열을 더한다.
+  if [ "${applied_revision}" = "20261229_0125" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

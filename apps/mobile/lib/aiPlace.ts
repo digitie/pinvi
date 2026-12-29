@@ -6,12 +6,17 @@ const optional = str.nullish();
 const ids = z.array(str).default([]);
 const cited = { source_ids: ids };
 const period = { start_date: optional, end_date: optional };
-const facts = z
-  .array(z.object({ ...cited, ...period, text: str, closure_scope: optional, menu_id: optional }))
-  .default([]);
+const note = z.object({
+  ...cited,
+  ...period,
+  text: str,
+  closure_scope: optional,
+  menu_id: optional,
+});
+const facts = z.array(note).default([]);
 const link = { title: str, url: str };
 const dataSchema = z.object({
-  category: z.enum(['restaurant', 'cafe', 'museum', 'gallery']),
+  category: z.enum(['restaurant', 'cafe', 'museum', 'gallery', 'general']),
   checked_at: str.refine((value) => Number.isFinite(Date.parse(value))),
   confidence: z.number().int().min(1).max(5).nullish(),
   checked_fields: z.record(str, str).default({}),
@@ -30,6 +35,17 @@ const dataSchema = z.object({
       }),
     )
     .default([]),
+  classification: z
+    .object({
+      ...cited,
+      code: str.regex(/^\d{8}$/),
+      label: str,
+      confidence: z.number().int().min(1).max(5),
+      reason: str,
+      applied: z.boolean().optional(),
+    })
+    .nullish(),
+  tips: z.array(note).max(3).default([]),
   family: facts,
   reviews: facts,
   notices: facts,
@@ -82,19 +98,25 @@ const dataSchema = z.object({
     .default([]),
 });
 export const aiSchema = z.object({
+  notice: optional,
   status: z.enum(['empty', 'pending', 'ready', 'failed']),
   data: dataSchema.nullable(),
   refreshable: ids,
   refreshing: z.boolean(),
+  can_start: z.boolean().default(false),
+  needs_consent: z.boolean().default(false),
 });
 export type AiResult = z.output<typeof aiSchema>;
 export type PlaceData = z.output<typeof dataSchema>;
-export function readPlace(path: string, refresh: boolean, signal: AbortSignal) {
-  return apiClient.request(path + (refresh ? '/refresh' : ''), {
-    schema: aiSchema,
-    method: refresh ? 'POST' : 'GET',
-    signal,
-  });
+export function readPlace(path: string, refresh: boolean, signal: AbortSignal, consent = false) {
+  return apiClient.request(
+    path + (refresh ? '/refresh' : '') + (refresh && consent ? '?consent=true' : ''),
+    {
+      schema: aiSchema,
+      method: refresh ? 'POST' : 'GET',
+      signal,
+    },
+  );
 }
 export function koreaDay(time: number) {
   return new Date(time + 9 * 3600000).toISOString().slice(0, 10);
@@ -115,6 +137,8 @@ export type ReportField =
   | 'notices'
   | 'reservations'
   | 'family'
+  | 'tips'
+  | 'classification'
   | 'reviews'
   | 'exhibitions'
   | 'photos';

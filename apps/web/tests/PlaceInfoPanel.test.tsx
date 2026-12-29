@@ -160,6 +160,36 @@ function renderPanel(onClose = vi.fn(), item = poi) {
 }
 
 describe('PlaceInfoPanel', () => {
+  it.each(['manual', 'kakao', 'naver'])(
+    '%s 장소도 정식 ID 없이 보강 권한을 조회한다',
+    async (source) => {
+      api.placeDetails.mockResolvedValue(details());
+      aiFetch.mockResolvedValueOnce(
+        Response.json({
+          data: {
+            data: null,
+            status: 'empty',
+            refreshing: false,
+            can_start: true,
+            needs_consent: source === 'manual',
+          },
+        }),
+      );
+      const item = {
+        ...poi,
+        source,
+        feature_id: null,
+        feature_resolution_state: 'not_linked' as const,
+      };
+      render(<Panel tripId="t1" canRefreshAi poi={item} coord={null} onClose={vi.fn()} />);
+      expect(await screen.findByText('장소 AI 보강')).toBeTruthy();
+      expect(aiFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/trips/t1/pois/' + POI_ID + '/ai-info'),
+        expect.objectContaining({ method: 'GET' }),
+      );
+    },
+  );
+
   it('reads published AI information for this saved trip POI', async () => {
     api.placeDetails.mockResolvedValue(details());
     aiFetch.mockResolvedValueOnce(

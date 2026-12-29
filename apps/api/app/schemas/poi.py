@@ -24,6 +24,7 @@ class PoiCreate(BaseModel):
     feature_snapshot: dict[str, Any] = Field(default_factory=dict)
     # ADR-054: 외부 pick(kakao/naver)이면 source + external_ref를 실어 보낸다. 서버가 POI 생성 후
     # best-effort로 feature-request를 auto-fire하고, 승인되면 reconciliation이 feature_id를 채운다.
+    is_private: bool | None = Field(default=None, strict=True)
     source: PoiSource | None = None
     external_ref: ExternalRef | None = None
     custom_marker_color: str | None = Field(default=None, pattern=r"^P-(0[1-9]|1[0-6])$")
@@ -94,6 +95,7 @@ class PoiResponse(BaseModel):
     feature_snapshot: dict[str, Any]
     custom_marker_color: str | None
     custom_marker_icon: str | None
+    is_private: bool | None = None
     source: str | None = None
     external_ref: ExternalRef | None = None
     planned_arrival_at: datetime | None

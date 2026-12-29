@@ -81,7 +81,8 @@ it('대상만 먼저 조회하고 유료 검색 상한을 확인한 뒤에만 �
   mount();
   expect(mock.fetcher).not.toHaveBeenCalled();
   await press('장소 AI 일괄 보강');
-  await screen.findByText(/미검색 장소 3곳.*최대 6회의 유료 검색/);
+  await screen.findByText(/보강 대상 3곳.*최대 6회의 유료 검색/);
+  expect(screen.getByText(/개인 핀.*개별 보강/)).toBeTruthy();
   expect(mock.fetcher).toHaveBeenCalledExactlyOnceWith(
     'https://mock.invalid/trips/one%2Ftwo/pois/ai-backfill',
     expect.objectContaining({ method: 'POST', body: '{}' }),

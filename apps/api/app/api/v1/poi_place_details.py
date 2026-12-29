@@ -153,6 +153,8 @@ class PlaceInfo(BaseModel):
     data: dict[str, Any] | None
     refreshable: list[str]
     refreshing: bool
+    can_start: bool = False
+    needs_consent: bool = False
 
 
 class BackfillRequest(BaseModel):
@@ -188,17 +190,25 @@ async def read_ai_place(
     trip_id: uuid.UUID, poi_id: uuid.UUID, db: DbSession, current_user_id: CurrentUserId
 ) -> Envelope[PlaceInfo]:
     await _load_poi(db, trip_id, poi_id, current_user_id, write=False)
-    info = PlaceInfo.model_validate(await place_ai.get_info(db, trip_id, poi_id))
+    info = PlaceInfo.model_validate(
+        await place_ai.get_info(db, trip_id, poi_id, uuid.UUID(current_user_id))
+    )
     return Envelope.of(info)
 
 
 @router.post("/{poi_id}/ai-info/refresh")
 async def refresh_ai_place(
-    trip_id: uuid.UUID, poi_id: uuid.UUID, db: DbSession, current_user_id: CurrentUserId
+    trip_id: uuid.UUID,
+    poi_id: uuid.UUID,
+    db: DbSession,
+    current_user_id: CurrentUserId,
+    consent: bool = False,
 ) -> Envelope[PlaceInfo]:
     await _load_poi(db, trip_id, poi_id, current_user_id, write=True)
     info = PlaceInfo.model_validate(
-        await place_ai.refresh_info(db, trip_id, poi_id, uuid.UUID(current_user_id))
+        await place_ai.refresh_info(
+            db, trip_id, poi_id, uuid.UUID(current_user_id), consent=consent
+        )
     )
     await db.commit()
     return Envelope.of(info)
@@ -213,6 +223,8 @@ class PlaceReport(BaseModel):
         "reservations",
         "family",
         "reviews",
+        "tips",
+        "classification",
         "exhibitions",
         "photos",
     ]

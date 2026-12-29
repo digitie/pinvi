@@ -237,3 +237,43 @@ def test_search_failure_codes_do_not_copy_provider_content() -> None:
     assert ai._failure_code(ValueError("private response")) == "validation_failed"
     assert ai._failure_code(TimeoutError()) == "search_timeout"
     assert ai._failure_code(RuntimeError("private response")) == "outcome_unknown"
+
+
+@pytest.mark.parametrize(
+    ("score", "official", "branch", "applies"),
+    [
+        (1, True, True, False),
+        (2, True, True, False),
+        (3, True, True, True),
+        (4, False, True, False),
+        (5, True, False, False),
+        (5, True, True, True),
+    ],
+)
+def test_classification_gate(score: int, official: bool, branch: bool, applies: bool) -> None:
+    item = dict(
+        code="01040103",
+        confidence=score,
+        official=official,
+        identity_match=branch,
+        source_ids=["s"],
+        applied=True,
+    )
+    assert bool(ai._override(ai._correct({}, item))) == applies
+    assert ai._override(ai._correct({"locked_code": "01000000"}, item)) == "01000000"
+    assert not ai._override(ai._correct({}, {**item, "source_ids": []}))
+
+
+def test_branch_and_source_required_to_correct() -> None:
+    from app.services.place_ai_scope import confirmed_classification
+
+    data: ai.Doc = {
+        "classification": {"source_ids": ["s"]},
+        "sources": [{"id": "s", "url": "https://blog.example.org/", "title": "갤러리 본점"}],
+    }
+    dto = {"name": "갤러리 본점", "urls": {"homepage": "https://gallery.example.org/"}}
+    assert confirmed_classification(data, dto) is None
+    data["sources"][0].update(url="https://gallery.example.org/", title="갤러리 지점")
+    assert confirmed_classification(data, dto) is None
+    data["sources"][0].update(title="갤러리 본점의 전시")
+    assert confirmed_classification(data, dto) == data["classification"]

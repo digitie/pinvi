@@ -37,7 +37,7 @@ def stabilize(base: Doc, incoming: Doc) -> None:
             if field == "menus":
                 menu_ids[item["id"]] = canonical
             item["id"] = canonical
-    for group in ("notices", "family", "reviews"):
+    for group in ("notices", "family", "reviews", "tips"):
         for note in incoming.get(group, []):
             if ref := note.get("menu_id"):
                 if ref not in menu_ids:

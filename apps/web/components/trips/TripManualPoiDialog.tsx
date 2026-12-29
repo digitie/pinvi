@@ -2,23 +2,88 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
+import { FormSelect } from '@/components/forms/FormSelect';
+import { FormTextArea } from '@/components/forms/FormTextArea';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { emptyManualFields, type ManualFields, type ManualPlaceInput } from '@/lib/manualPoiCreate';
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
-import {
-  type GeoCandidate,
-  type ManualPoiCreateInput,
-  geoCandidateAddressLabel,
-} from '@pinvi/domain';
+import { EXPLORE_CATEGORIES, type GeoCandidate, geoCandidateAddressLabel } from '@pinvi/domain';
 import { geoApi } from '@pinvi/api-client';
 import { Loader2 } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
 const DIALOG_LABEL = 'block text-sm font-semibold text-ink';
 
-export type { ManualPoiCreateInput } from '@pinvi/domain';
+const categories = [
+  { value: '', label: '선택 안 함' },
+  ...EXPLORE_CATEGORIES.filter((item) => item.codes.length === 1).map((item) => ({
+    value: item.codes[0],
+    label: item.label,
+  })),
+  { value: '01040100', label: '박물관' },
+  { value: '01040200', label: '미술관·갤러리' },
+  { value: '01050000', label: '자연명소' },
+  { value: '04010000', label: '온천' },
+  { value: '05070000', label: '전통시장' },
+  { value: '06010000', label: '주차장' },
+  { value: '06030200', label: '지하철역' },
+  { value: '06030300', label: '기차역' },
+];
+
+export function ManualPlaceFields({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: ManualFields;
+  onChange: (value: ManualFields) => void;
+  disabled?: boolean;
+}) {
+  const { isPrivate, note, category } = value;
+  return (
+    <div className="space-y-1">
+      <FormSelect
+        id="manual-category"
+        label="카테고리"
+        value={category}
+        disabled={disabled}
+        onChange={(e) => onChange({ ...value, category: e.target.value })}
+      >
+        {categories.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </FormSelect>
+      <FormTextArea
+        id="manual-note"
+        label="메모"
+        rows={2}
+        disabled={disabled}
+        value={note}
+        onChange={(e) => onChange({ ...value, note: e.target.value })}
+      />
+      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-ink">
+        <input
+          type="checkbox"
+          checked={isPrivate}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, isPrivate: e.target.checked })}
+          className="size-5 accent-primary"
+        />
+        개인 장소
+      </label>
+      <p aria-live="polite" className="text-xs leading-relaxed text-muted">
+        {isPrivate
+          ? '자동 보강을 끕니다. 작성자가 동의하면 장소명과 주소(없으면 좌표)만 외부 AI에 보냅니다. 메모는 항상 제외합니다.'
+          : '장소명과 주소(없으면 좌표), 카테고리와 메모에서 추린 장소 단서를 외부 AI에 보내 자동 보강합니다. 유료 검색은 월 2,000회 한도입니다. 자동 검색을 원치 않으면 개인 장소를 체크하세요.'}
+      </p>
+    </div>
+  );
+}
 
 export interface TripManualPoiDialogProps {
   coord: { lon: number; lat: number };
@@ -26,7 +91,7 @@ export interface TripManualPoiDialogProps {
   saving?: boolean;
   error?: string | null;
   onClose: () => void;
-  onCreate: (input: ManualPoiCreateInput) => Promise<boolean>;
+  onCreate: (input: ManualPlaceInput) => Promise<boolean>;
 }
 
 export function TripManualPoiDialog({
@@ -40,6 +105,7 @@ export function TripManualPoiDialog({
   const titleRef = useRef<HTMLInputElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
   const titleTouchedRef = useRef(false);
+  const [fields, setFields] = useState(emptyManualFields);
   const [title, setTitle] = useState('');
   const [candidate, setCandidate] = useState<GeoCandidate | null>(null);
   const [addressLabel, setAddressLabel] = useState<string | null>(null);
@@ -53,6 +119,7 @@ export function TripManualPoiDialog({
   const [syncedCoord, setSyncedCoord] = useState(coord);
   if (coord.lat !== syncedCoord.lat || coord.lon !== syncedCoord.lon) {
     setSyncedCoord(coord);
+    setFields(emptyManualFields);
     setCandidate(null);
     setAddressLabel(null);
     setGeoError(null);
@@ -114,6 +181,7 @@ export function TripManualPoiDialog({
     setTitleError(null);
     await onCreate({
       title: effectiveTitle,
+      ...fields,
       coord,
       addressLabel,
       candidate,
@@ -128,7 +196,12 @@ export function TripManualPoiDialog({
       size="sm"
       busy={saving}
       // 주소에서 저절로 채운 이름은 쓴 내용이 아니다.
-      unsaved={title.trim() !== '' && title !== addressLabel}
+      unsaved={Boolean(
+        fields.note.trim() ||
+        fields.category ||
+        fields.isPrivate ||
+        (title.trim() && title !== addressLabel),
+      )}
       initialFocusRef={titleRef}
       testId="manual-poi-dialog"
       footer={(requestClose) => (
@@ -179,6 +252,7 @@ export function TripManualPoiDialog({
           maxLength={200}
         />
 
+        <ManualPlaceFields value={fields} onChange={setFields} disabled={saving} />
         {error && (
           <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
             <ErrorText>{error}</ErrorText>

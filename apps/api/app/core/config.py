@@ -819,7 +819,7 @@ class Settings(BaseSettings):
     place_ai_api_key: SecretStr | None = Field(None, validation_alias="PINVI_PLACE_AI_API_KEY")
     place_ai_model: str = Field("gpt-6-luna", validation_alias="PINVI_PLACE_AI_MODEL")
     place_ai_monthly_limit: int = Field(
-        300, ge=0, le=300, validation_alias="PINVI_PLACE_AI_MONTHLY_LIMIT"
+        2000, ge=0, le=2000, validation_alias="PINVI_PLACE_AI_MONTHLY_LIMIT"
     )
     # 범용 Feature 요청 큐 write 전용 principal. admin/public/general service token fallback 금지.
     kor_travel_map_feature_request_token: SecretStr | None = None

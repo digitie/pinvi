@@ -45,6 +45,7 @@ from app.models import (  # noqa: E402,F401
     moderation,
     oauth_identity,
     place_ai,
+    place_ai_questions,
     poi,
     poi_place_detail,
     poi_research,

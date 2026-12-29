@@ -137,6 +137,8 @@ it('수동 장소는 유효한 좌표와 이름을 확인하고 최신 일차 �
     day_index: 1,
     sort_order: 'am',
     source: 'manual',
+    is_private: false,
+    user_note: null,
     feature_id: null,
     custom_marker_icon: 'marker',
     custom_marker_color: 'P-08',
@@ -187,3 +189,28 @@ it('수동 추가 직전 권한이 사라지면 생성하지 않는다', async (
   await screen.findByText('여행을 편집할 권한이 없습니다.');
   expect(server.create).not.toHaveBeenCalled();
 });
+
+it.each([false, true])(
+  '수동 장소를 저장할 때 개인 장소(%s), 메모와 Common 코드를 구분한다',
+  async (isPrivate) => {
+    open(TripEditScreen);
+    await press('장소 직접 추가');
+    type('장소 이름', '산책로');
+    type('위도', '37.8');
+    type('경도', '128.9');
+    type('메모', '  북문 집결  ');
+    fireEvent.click(screen.getByText('자연명소'));
+    expect(screen.getByText(/카테고리와 메모.*자동 보강/)).toBeTruthy();
+    if (isPrivate) {
+      fireEvent.click(screen.getByText('개인 장소'));
+      expect(screen.getByText(/메모는 항상 제외/)).toBeTruthy();
+    }
+    await press('장소 추가');
+    await waitFor(() => expect(server.create).toHaveBeenCalledOnce());
+    expect(server.create.mock.calls[0]?.[1]).toMatchObject({
+      is_private: isPrivate,
+      user_note: '북문 집결',
+      feature_snapshot: { category: '01050000' },
+    });
+  },
+);
