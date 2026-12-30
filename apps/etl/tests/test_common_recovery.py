@@ -26,7 +26,6 @@ from pinvi.etl.run_tags import INFRA_RETRY_JOBS, PINVI_LOCATION_NAME, PINVI_PROJ
 def resource_env(monkeypatch):
     monkeypatch.setenv("PINVI_DATABASE_URL", "postgresql+asyncpg://unused/unused")
     monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", "unused")
-    monkeypatch.setenv("PINVI_KOR_TRAVEL_WEATHER_BASE_URL", "http://weather.invalid")
 
 
 @pytest.mark.parametrize(

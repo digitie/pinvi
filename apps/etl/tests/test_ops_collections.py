@@ -69,7 +69,6 @@ def test_schedule_metadata_is_what_common_builds_from_the_api_catalog(
     [
         resources.PinviDatabaseResource(dsn="postgresql+asyncpg://localhost/x"),
         resources.PinviNotificationPlannerResource(),
-        resources.KorTravelWeatherResource(base_url="http://weather.invalid"),
     ],
 )
 def test_resources_mark_the_run_only_inside_a_run(
@@ -95,7 +94,7 @@ def test_resources_mark_the_run_only_inside_a_run(
 def test_every_job_uses_a_resource_that_marks_the_run() -> None:
     from pinvi.etl.definitions import defs
 
-    marking = {"db", "notification_planner", "kor_travel_weather"}
+    marking = {"db", "notification_planner"}
     jobs = [job for job in defs.get_repository_def().get_all_jobs() if job.name[0] != "_"]
     assert len(jobs) == 6
     for job in jobs:

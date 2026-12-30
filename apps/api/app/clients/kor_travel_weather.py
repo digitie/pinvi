@@ -61,7 +61,7 @@ _NEARBY_LIMIT_MAX = 100  # 서버 스키마 상한(OpenAPI `nearby` limit maximu
 # 단위는 **논리 호출**(`_send` 1회 — 재시도 attempt가 아니다), 회로는 엔드포인트마다 하나다(T-378). 연속 실패가 임계에 닿으면 open
 # 동안 transport를 부르지 않고 즉시 `KorTravelWeatherUnavailable`이며, open이 끝나면 half-open
 # 시험 호출 1회만 내보낸다. env·settings로 노출하지 않는다 — 값을 바꾸기로 하면(ADR-074 열린
-# 결정 2) 그때 settings로 승격한다. ETL `KorTravelWeatherResource`에는 적용하지 않는다.
+# 결정 2) 그때 settings로 승격한다. 보존 기간 점검은 별도 클라이언트로 화면 회로와 분리한다.
 _CIRCUIT_FAILURE_THRESHOLD = 3
 # 30초보다 드문 view도 곧바로 새 timeout 시험을 만들지 않게 한다(#621).
 _CIRCUIT_OPEN_SECONDS = 120.0
