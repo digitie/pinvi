@@ -5,6 +5,7 @@ import type { MapCamera } from '../lib/cameraBbox';
 
 const requests = vi.hoisted(() => ({
   paths: [] as string[],
+  rest: 'cluster' as 'cluster' | 'visible' | 'empty' | 'error',
   pending: null as Promise<void> | null,
 }));
 
@@ -24,18 +25,29 @@ vi.mock('../lib/api', () => ({
       if (path.startsWith('/features/in-bounds')) {
         const params = new URLSearchParams(path.split('?')[1]);
         if (params.has('recommendations') && requests.pending) await requests.pending;
-        if (params.get('zoom') === '13' && params.get('category_groups') === '06040100')
+        const restOnly = params.get('category_groups') === '06040100';
+        if (restOnly && requests.rest === 'error') throw new Error('조회 실패');
+        if (restOnly && requests.rest === 'empty') return { items: [], clusters: [] };
+        if (restOnly || requests.rest === 'visible') {
+          const coord = { lat: 37.5, lon: 127.08 };
+          const [w, s, e, n] = params.get('bbox')!.split(',').map(Number);
+          if (coord.lon < w! || coord.lon > e! || coord.lat < s! || coord.lat > n!)
+            return { items: [], clusters: [] };
+          if (requests.rest === 'cluster' && Number(params.get('zoom')) < 12)
+            return { items: [], clusters: [{ cluster_key: 'r', feature_count: 2, coord }] };
           return {
             items: [
               {
                 feature_id: 'rest-1',
                 name: '솔빛휴게소',
+                category: '06040101',
                 marker_color: 'P-08',
-                coord: { lat: 37.5, lon: 127 },
+                coord,
               },
             ],
             clusters: [],
           };
+        }
         return {
           items: [
             {
@@ -113,6 +125,7 @@ function Harness({ camera }: { camera: MapCamera | null }) {
         onReset={selection.reset}
         onMobilitySearch={selection.openSearch}
       />
+      {!places.fetching && !places.failed && places.markers.length === 0 && <span>조회 완료</span>}
       {places.markers.map((marker) => (
         <button key={marker.id} onClick={() => selection.press(marker.id)}>
           {marker.ariaLabel}
@@ -152,6 +165,7 @@ beforeEach(() => {
   map.flyTo.mockClear();
   map.zoomTo.mockClear();
   requests.paths = [];
+  requests.rest = 'cluster';
   requests.pending = null;
 });
 
@@ -261,9 +275,11 @@ it('휴게소 다음 역을 선택해도 칩 순서로 요청하고 장소 전�
         ?.split('?')[1],
     );
   click('휴게소');
+  await waitFor(() => expect(lastQuery().get('category_groups')).toBe('06040100'));
+  expect(lastQuery().get('zoom')).toBe('8');
   click('역');
   expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
-  expect(requests.paths.some((path) => path.includes('category_groups='))).toBe(false);
+  expect(lastQuery().getAll('category_groups')).toEqual(['06040100']);
   move(CAMERA);
   await waitFor(() =>
     expect(lastQuery().getAll('category_groups')).toEqual(['06030300', '06030200', '06040100']),
@@ -275,7 +291,6 @@ it('휴게소 다음 역을 선택해도 칩 순서로 요청하고 장소 전�
 });
 
 it.each([
-  ['휴게소', 7],
   ['음식점', 12.75],
   ['역', 10],
   ['여객선', 8],
@@ -303,17 +318,71 @@ it('장소 전체에 포함되어 선택할 수 없는 분류는 지도를 움�
   expect(map.flyTo).not.toHaveBeenCalled();
 });
 
-it('확대 후 휴게소를 개별 선택하고 다시 축소하면 사용자가 고른 줌을 유지한다', async () => {
+const restCamera: MapCamera = {
+  center: [127.08, 37.5],
+  zoom: 13,
+  bounds: { sw: [127.07, 37.49], ne: [127.09, 37.51] },
+};
+
+it('보이는 휴게소로 한 번만 확대하고 실제로 좁아진 범위에서도 선택한다', async () => {
+  requests.rest = 'visible';
   const move = renderHarness({ ...CAMERA, zoom: 8 });
+  await screen.findByRole('button', { name: '솔빛휴게소' });
   fireEvent.click(screen.getByText('휴게소'));
+  expect(map.flyTo).toHaveBeenCalledExactlyOnceWith({
+    center: restCamera.center,
+    durationMs: 200,
+    zoom: 13,
+  });
+  expect(map.zoomTo).not.toHaveBeenCalled();
   expect(requests.paths.some((path) => path.includes('category_groups='))).toBe(false);
-  move({ ...CAMERA, zoom: 13 });
+  move(restCamera);
   fireEvent.click(await screen.findByRole('button', { name: '솔빛휴게소' }));
   expect(screen.getByText('선택한 장소 솔빛휴게소')).toBeTruthy();
   move({ ...CAMERA, zoom: 9 });
+  await waitFor(() =>
+    expect(requests.paths.some((p) => p.includes('zoom=9') && p.includes('06040100'))).toBe(true),
+  );
+  expect(map.flyTo).toHaveBeenCalledOnce();
+});
+
+it('분류가 불명확한 묶음 대신 원래 범위를 조회하고 휴게소 묶음을 누를 때만 확대한다', async () => {
+  const move = renderHarness({ ...CAMERA, zoom: 8 });
   await screen.findByText('12곳 확대');
-  expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
+  fireEvent.click(screen.getByText('휴게소'));
+  const cluster = await screen.findByText('2곳 확대');
+  const path = requests.paths.find((p) => p.includes('category_groups=06040100'))!;
+  const params = new URLSearchParams(path.split('?')[1]);
+  expect(params.get('bbox')).toBe('126.900,37.400,127.100,37.600');
+  expect(params.get('zoom')).toBe('8');
   expect(map.flyTo).not.toHaveBeenCalled();
+  expect(map.zoomTo).not.toHaveBeenCalled();
+  fireEvent.click(cluster);
+  expect(map.flyTo).toHaveBeenCalledExactlyOnceWith({
+    center: restCamera.center,
+    durationMs: 200,
+    zoom: 13,
+  });
+  move(restCamera);
+  await screen.findByRole('button', { name: '솔빛휴게소' });
+});
+
+it('낮은 줌의 정상 빈 결과는 오류가 아니고 실패 시에는 같은 범위에서 재시도한다', async () => {
+  requests.rest = 'empty';
+  const move = renderHarness({ ...CAMERA, zoom: 7 });
+  await screen.findByText('12곳 확대');
+  fireEvent.click(screen.getByText('휴게소'));
+  await screen.findByText('조회 완료');
+  expect(screen.queryByText('장소 다시 불러오기')).toBeNull();
+  requests.rest = 'error';
+  move({ ...CAMERA, zoom: 8 });
+  const retry = await screen.findByText('장소 다시 불러오기');
+  requests.rest = 'cluster';
+  fireEvent.click(retry);
+  await screen.findByText('2곳 확대');
+  expect(screen.queryByText('장소 다시 불러오기')).toBeNull();
+  expect(map.flyTo).not.toHaveBeenCalled();
+  expect(map.zoomTo).not.toHaveBeenCalled();
 });
 
 it('묶음을 누르면 그 좌표로 이동하고 개별 장소가 보이는 줌까지 바로 확대한다', async () => {
@@ -348,7 +417,7 @@ it('직접 확대한 직후에는 이전 묶음을 숨기고 새 범위에서만
 it('이동 도중 축소로 멈추면 그 범위를 조회하고 다음 분류를 켤 때 다시 확대한다', async () => {
   const move = renderHarness({ ...CAMERA, zoom: 7 });
   await screen.findByText('12곳 확대');
-  fireEvent.click(screen.getByText('휴게소'));
+  fireEvent.click(screen.getByText('숙박'));
   move({ ...CAMERA, zoom: 10 });
   fireEvent.click(screen.getByText('역'));
   expect(map.zoomTo).toHaveBeenCalledOnce();
@@ -364,7 +433,7 @@ it('카메라 응답이 없어도 대기를 풀고 캐시된 묶음을 다시 �
   await screen.findByText('12곳 확대');
   vi.useFakeTimers();
   try {
-    fireEvent.click(screen.getByText('휴게소'));
+    fireEvent.click(screen.getByText('숙박'));
     fireEvent.click(screen.getByText('전체'));
     expect(screen.queryByText('12곳 확대')).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(3000));

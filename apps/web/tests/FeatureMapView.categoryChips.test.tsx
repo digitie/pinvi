@@ -576,7 +576,6 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
   });
 
   it.each([
-    ['06040100', 8],
     [CAFE, 12.5],
     ['06060000', 8],
   ] as const)('%s 칩을 켜면 현재 중심에서 개별 마커 줌으로 바로 조회한다', async (code, zoom) => {
@@ -596,16 +595,43 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
     expect(map.easeTo).toHaveBeenCalledTimes(1);
   });
 
+  it('화면에 보이는 휴게소로만 확대하고 새 줌으로 한 번 조회한다', async () => {
+    h.zoom = 8;
+    h.items = [{ ...station('r', '솔빛휴게소', 127.08), category: '06040101' }];
+    await renderSettled();
+    await screen.findByRole('button', { name: '마커 솔빛휴게소' });
+    const map = h.map as ReturnType<typeof fakeMap>;
+    await tap(group('06040100'));
+    expect(map.easeTo).toHaveBeenCalledExactlyOnceWith({
+      center: [127.08, 37.55],
+      zoom: 13,
+      duration: 0,
+    });
+    expect(h.lastParams).toMatchObject({ zoom: 13, categoryGroups: ['06040100'] });
+    expect(h.requests).toHaveLength(2);
+  });
+
+  it('다른 범위의 휴게소와 분류를 모르는 묶음은 확대 근거가 아니다', async () => {
+    h.zoom = 8;
+    h.items = [{ ...station('r', '먼 휴게소', 128), category: '06040101' }];
+    h.clusters = [{ cluster_key: 'a', coord: { lon: 127, lat: 37.5 }, feature_count: 3 }];
+    await renderSettled();
+    await tap(group('06040100'));
+    expect((h.map as ReturnType<typeof fakeMap>).easeTo).not.toHaveBeenCalled();
+    expect(h.lastParams).toMatchObject({ zoom: 8, categoryGroups: ['06040100'] });
+    await screen.findByRole('button', { name: '휴게소 3곳 — 눌러 확대' });
+  });
+
   it('칩 확대 직후 이동 종료가 같은 분류를 두 번 조회하지 않는다', async () => {
     h.zoom = 8;
     await renderSettled();
     vi.useFakeTimers();
     try {
-      await tap(group('06040100'));
+      await tap(group(CAFE));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(500);
       });
-      expect(h.requests).toEqual([DEFAULT, { categoryGroups: ['06040100'] }]);
+      expect(h.requests).toEqual([DEFAULT, { categoryGroups: [CAFE] }]);
     } finally {
       vi.useRealTimers();
     }

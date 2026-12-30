@@ -95,6 +95,7 @@ import {
   exploreSelectionAtZoom,
   featureResolutionNotice,
   isPlannedFeature,
+  isRestAreaCategory,
   isStationCategory,
   pointsBounds,
   resolveMarkerStyle,
@@ -879,13 +880,18 @@ function useTripMapViewModel({
     notifyUserMove();
     userMovedRef.current = true;
   }, [notifyUserMove]);
-  const revealMarkers = useCallback(
-    () => revealIndividualMarkers(mapRef.current, beginMarkerMove),
-    [beginMarkerMove],
-  );
   const toggleGroupFilter = useCallback(
-    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group, revealMarkers)),
-    [handleFilterQueryChange, toggleGroup, revealMarkers],
+    (group: ExploreCategoryGroup) =>
+      handleFilterQueryChange(
+        toggleGroup(group, () =>
+          revealIndividualMarkers(
+            mapRef.current,
+            beginMarkerMove,
+            isRestAreaCategory(group) ? [...featurePoints, ...featureClusterPoints] : undefined,
+          ),
+        ),
+      ),
+    [handleFilterQueryChange, toggleGroup, beginMarkerMove, featurePoints, featureClusterPoints],
   );
 
   /**

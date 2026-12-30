@@ -682,7 +682,7 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     [0, 240, 500, 180],
     [300, 240, 650, 180],
   ])(
-    '휴게소를 켜면 왼쪽 %i·아래 %i 픽셀을 뺀 화면 가운데를 유지한다',
+    '음식점을 켜면 왼쪽 %i·아래 %i 픽셀을 뺀 화면 가운데를 유지한다',
     async (left, bottom, x, y) => {
       const map = h.map as ReturnType<typeof fakeMap>;
       let zoom = 8;
@@ -704,16 +704,38 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
       area.getBoundingClientRect = () => new DOMRect(10 + left, 60, 1000 - left, 600);
       sheet.getBoundingClientRect = () => new DOMRect(10, 660 - bottom, 1000, bottom);
       await renderSettled({ points: [] }, 300);
-      await tap(group(REST_AREA));
+      await tap(group(RESTAURANT));
       expect(unproject).toHaveBeenCalledWith([x, y]);
       expect(map.easeTo).toHaveBeenCalledExactlyOnceWith({
         around: { lng: 127.1, lat: 37.4 },
         zoom: 13,
         duration: 0,
       });
-      expect(h.requests.at(-1)).toEqual({ limit: 2000, categoryGroups: [REST_AREA] });
+      expect(h.requests.at(-1)).toEqual({ limit: 2000, categoryGroups: [RESTAURANT] });
     },
   );
+
+  it('여행 지도에서 보이던 휴게소를 확대할 때 왼쪽 패널을 피한다', async () => {
+    const map = h.map as ReturnType<typeof fakeMap>;
+    map.getZoom = () => 8;
+    const container = map.getContainer();
+    const boundary = document.createElement('div');
+    boundary.dataset.mapFitBoundary = '';
+    const area = document.createElement('div');
+    area.dataset.mapFitArea = '';
+    boundary.append(container, area);
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
+    area.getBoundingClientRect = () => new DOMRect(300, 0, 700, 600);
+    h.items = [{ ...RESTAURANT_FEATURE, category: '06040101', name: '솔빛휴게소' }];
+    await renderSettled({ points: [] }, 300);
+    await tap(group(REST_AREA));
+    expect(map.easeTo).toHaveBeenCalledExactlyOnceWith({
+      center: [126.99, 37.56],
+      offset: [150, 0],
+      zoom: 13,
+      duration: 0,
+    });
+  });
 
   it('묶음만 온 범위는 비었다고 하지 않고 묶음 거품을 그린다', async () => {
     await renderSettled();

@@ -71,6 +71,39 @@ export function isRestAreaCategory(category: string | null | undefined): boolean
   return inCategoryGroup(category, REST_AREA_CODE);
 }
 
+/** 화면 안의 실제 휴게소를 먼저 고른다. 분류를 알 수 없는 묶음은 확대 근거가 아니다. */
+export function visibleRestAreaTarget(
+  points: readonly {
+    lngLat: readonly [number, number];
+    category?: string | null;
+    restArea?: boolean;
+  }[],
+  {
+    sw: [west, south],
+    ne: [east, north],
+  }: { sw: readonly [number, number]; ne: readonly [number, number] },
+): [number, number] | null {
+  const visible = points.filter(
+    ({ lngLat: [lon, lat] }) => west <= lon && lon <= east && south <= lat && lat <= north,
+  );
+  const places = visible.filter(({ category }) => isRestAreaCategory(category));
+  const candidates = places.length ? places : visible.filter((point) => point.restArea);
+  const x = (west + east) / 2;
+  const y = (south + north) / 2;
+  let target: [number, number] | null = null;
+  let best = Infinity;
+  for (const {
+    lngLat: [lon, lat],
+  } of candidates) {
+    const distance = (lon - x) ** 2 + (lat - y) ** 2;
+    if (distance < best) {
+      best = distance;
+      target = [lon, lat];
+    }
+  }
+  return target;
+}
+
 export interface ExploreZoomSelection {
   categoryGroups: string[];
   /** 지금 확대에서 숨기는 분류 — 장소 전체를 조회할 때 결과와 묶음 개수에서 뺀다. */
