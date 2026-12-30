@@ -37,6 +37,7 @@ from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
 from app.core.openapi import install_openapi
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
+from app.db.map_auth import map_stores
 from app.middleware.admin_proxy import AdminProxyMiddleware
 from app.middleware.cors import PinviCORSMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
@@ -117,6 +118,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with (
         # 공용 운영 콘솔 관측 기록(요청 로그·system 로그 큐, 보존 삭제) — 가장 먼저 열고 가장 나중에 닫는다.
         ops_telemetry_lifespan(app),
+        map_stores(),
         # 공용 운영 콘솔 `WS {ops}/live` hub(원장 tailer는 구독자가 있을 때만 돈다).
         ops_live_lifespan(app),
         # Dagster GraphQL client(프로세스 수명)와 브리지 leader task(§6.1) — live hub 뒤에 연다(휘발 run 로그).

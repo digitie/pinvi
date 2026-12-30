@@ -1,6 +1,6 @@
 """여행과 공유 화면, 장소와 관리자, 영역 관측을 위한 Weather 인증 클라이언트.
 
-공개 REST client(`kor_travel_weather.py`, 인증 없음·재시도 있음)와 **따로** 둔다. 이 표면은 token이 있어야 열리고
+공개 REST client(`kor_travel_weather.py`, 공개 경로·재시도 있음)와 **따로** 둔다. 이 표면은 token이 있어야 열리고
 재시도하지 않으며 오류 의미가 다르다. 설계는 transport export client(`kor_travel_transport.py`)와 같다.
 
 - 인증: `x-kor-travel-weather-service-token` 헤더. 토큰은 로그·오류 메시지에 싣지 않는다(API 호출 로그는 URL만 남긴다).

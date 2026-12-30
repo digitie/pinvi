@@ -44,7 +44,7 @@ Pinvi 날씨 데이터 소스를 `kor-travel-map`에서 **`kor-travel-weather`**
 | 키               | `feature_id`                                 | `location_id` (문자열, 서비스 고유)                              |
 | 좌표→날씨 해석   | 생산자가 spatial KNN으로 anchor feature 선택 | **소비자(Pinvi)가** `/v1/weather/resolve`로 해석 후 캐시         |
 | Trip 조회        | `POST /v1/features/weather/batch` **1회**    | location별 fanout (`/markers` 1회 + location당 `/forecast` 1회)  |
-| 인증             | ServiceToken 필수                            | **인증 없음** (공개 read)                                        |
+| 인증             | ServiceToken 필수                            | 내부 서비스 읽기 토큰 (T524)                                        |
 | 카드 dedupe      | 서버 계산 `card_key` (anchor bundle ordinal) | **`location_id`가 곧 dedupe 키**                                 |
 | 보존             | 3년 immutable                                | **7일**(2026-10-13 소유자 결정, ADR-073 — 16일에서 축소), 가드 임계 6일(하루 여유), T-367 guard가 감시 |
 | 기상청(KMA) 예보 | 전국 격자 자동 생성                          | **128/1,432 location(~9%, 수도권·강원 위주)** — §1.2, G-1은 이 부분 상태로 영구 수용 |

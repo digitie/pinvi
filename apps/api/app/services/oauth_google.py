@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from typing import Literal
 from urllib.parse import urlencode
 
 import httpx
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -439,6 +441,62 @@ async def exchange_code_for_claims(
     provider: OAuthProviderName = "google",
     client: httpx.AsyncClient | None = None,
 ) -> OAuthClaims:
+    info = await _exchange_userinfo(
+        provider=provider, code=code, code_verifier=code_verifier, state=state, client=client
+    )
+    return _claims_from_userinfo(provider, info)
+
+
+def map_code_verifier(state: str) -> str:
+    """Domain separate the provider proof from all ordinary PinVi OAuth flows."""
+    return _derive_code_verifier("map-auth:" + state)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class MapIdentity:
+    sub: str
+    verified_email: str
+
+
+async def map_google_identity(*, code: str, state: str) -> MapIdentity | None:
+    """인증된 Google UserInfo에서 주체와 검증된 이메일만 가져온다."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=settings.pinvi_oauth_http_timeout_seconds,
+            trust_env=False,
+            follow_redirects=False,
+        ) as client:
+            info = await _exchange_userinfo(
+                provider="google", code=code, code_verifier=map_code_verifier(state), client=client
+            )
+    except OAuthError, httpx.HTTPError, ValueError, TypeError:
+        return None
+    sub = info.get("sub")
+    email = info.get("email")
+    if (
+        not isinstance(sub, str)
+        or not re.fullmatch(r"[!-~]{1,255}", sub)
+        or info.get("email_verified") is not True
+        or not isinstance(email, str)
+        or len(email) > 254
+        or email != email.strip()
+    ):
+        return None
+    try:
+        normalized = validate_email(email, check_deliverability=False).normalized
+    except EmailNotValidError:
+        return None
+    return MapIdentity(sub, normalized)
+
+
+async def _exchange_userinfo(
+    *,
+    code: str,
+    code_verifier: str,
+    state: str | None = None,
+    provider: OAuthProviderName = "google",
+    client: httpx.AsyncClient | None = None,
+) -> dict[str, object]:
     config = get_provider_config(provider)
     owns_client = client is None
     http = client or ApiCallLoggingClient(
@@ -457,8 +515,9 @@ async def exchange_code_for_claims(
         )
         if token_resp.status_code != 200:
             raise OAuthProviderError(f"token exchange 실패: {token_resp.status_code}")
-        access_token = token_resp.json().get("access_token")
-        if not access_token:
+        tokens = token_resp.json()
+        access_token = tokens.get("access_token") if isinstance(tokens, dict) else None
+        if not isinstance(access_token, str) or not access_token.strip():
             raise OAuthProviderError("access_token 누락")
 
         userinfo_resp = await http.get(
@@ -474,7 +533,7 @@ async def exchange_code_for_claims(
 
     if not isinstance(info, dict):
         raise OAuthProviderError("userinfo 응답 형식이 올바르지 않습니다.")
-    return _claims_from_userinfo(provider, info)
+    return info
 
 
 async def _enqueue_signup_verification(db: AsyncSession, *, user: User, now: datetime) -> bool:

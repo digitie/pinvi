@@ -254,6 +254,16 @@ class SecretRedactingFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
+            if (
+                record.name == "uvicorn.access"
+                and isinstance(record.args, tuple)
+                and len(record.args) >= 3
+            ):
+                path = str(record.args[2]).split("?", 1)[0].rstrip("/")
+                if path.startswith("/map-auth/") or (
+                    path.startswith("/auth/oauth/") and path.endswith("/callback")
+                ):
+                    return False
             self._redact_message(record)
         except Exception:
             record.msg = _UNREDACTABLE

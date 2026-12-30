@@ -1,7 +1,7 @@
 """`kor-travel-weather` 공개 REST client (transport-only) — ADR-068.
 
-`kor-travel-weather`의 `/v1/weather/*` 공개 read를 호출하는 httpx 기반 client다. **인증
-헤더가 없다** — 해당 서비스의 공개 read는 API key/ServiceToken을 요구하지 않는다
+`kor-travel-weather`의 `/v1/weather/*` 공개 read를 호출하는 httpx 기반 client다. 운영에서는 날씨 전용
+읽기 자격을 헤더로 보낸다. 관리자나 다른 서비스의 키는 쓰지 않는다.
 (`docs/integrations/kor-travel-weather.md` §2.1).
 
 - transport 역할만 한다(kor_travel_map.py와 동일 원칙). 응답은 envelope(`{data, meta}`)에서
@@ -41,6 +41,7 @@ from kortravelcommon.backoff import exponential_delay
 from pydantic import ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
+from app.clients.kor_travel_weather_detail import SERVICE_TOKEN_HEADER
 from app.clients.weather_alert_events import RegionalAlertEvents
 from app.core.config import Settings, settings
 from app.core.time import parse_iso_datetime
@@ -738,7 +739,7 @@ def _require_aware_datetime(value: datetime, *, field_name: str) -> None:
 
 
 class KorTravelWeatherClient:
-    """`kor-travel-weather` 공개 REST 전송 전용 client (httpx.AsyncClient 1개, 인증 없음)."""
+    """`kor-travel-weather` 공개 REST 전송 전용 client (httpx.AsyncClient 1개, 서비스 읽기 전용)."""
 
     def __init__(
         self,
@@ -1262,9 +1263,13 @@ def kor_travel_weather_timeout(app_settings: Settings) -> httpx.Timeout:
 
 
 def create_kor_travel_weather_client(app_settings: Settings) -> KorTravelWeatherClient:
-    """설정 기반 client 생성 (httpx.AsyncClient 1개, 인증 헤더 없음)."""
+    """날씨 전용 세션만 사용하고 리다이렉트 대상에 자격을 전달하지 않는다."""
+    secret = app_settings.pinvi_kor_travel_weather_service_token
+    token = secret.get_secret_value().strip() if secret else ""
     http = ApiCallLoggingClient(
         base_url=app_settings.pinvi_kor_travel_weather_base_url,
+        headers={SERVICE_TOKEN_HEADER: token} if token else {},
+        follow_redirects=False,
         timeout=kor_travel_weather_timeout(app_settings),
         event_hooks=api_call_event_hooks(provider="kor_travel_weather"),
     )
