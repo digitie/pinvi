@@ -1874,11 +1874,16 @@ test.describe('컴팩트 팝업·날씨 — 실제 터치 이동', () => {
       await expect(card).toHaveCount(0);
       await dot.tap();
       await expect(card).toBeVisible();
+      // 로딩 카드가 상세 정보로 커지면 미리 고른 빈 좌표를 덮을 수 있다.
+      await expect(card).toHaveAttribute('data-loaded', 'true');
+      await previewActions(page, prefix);
       const blank = await canvasPoint(page);
       await page.touchscreen.tap(blank.x, blank.y);
       await expect(card).toHaveCount(0);
       await dot.tap();
       await expect(card).toBeVisible();
+      await expect(card).toHaveAttribute('data-loaded', 'true');
+      await previewActions(page, prefix);
       await touchPan(page, dx * 2, -32);
       await expect(dot).not.toBeInViewport();
       await previewActions(page, prefix);

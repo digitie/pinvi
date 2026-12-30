@@ -56,3 +56,26 @@ export async function mockAdminSession(
       }),
   );
 }
+
+/** 설정 시험의 session은 mockAdminSession이 답한다. 로그인 흐름에서만 실제 세션을 읽고 바꾼다. */
+export async function routeLocalAdminAuth(page: Page, flow: 'settings' | 'login') {
+  const { origin } = new URL(test.info().project.use.baseURL!);
+  const allowed = new Set(['GET /api/auth/accounts', 'GET /api/auth/password']);
+  if (flow === 'login') {
+    allowed.add('GET /api/auth/session');
+    allowed.add('POST /api/auth/login');
+    allowed.add('POST /api/auth/logout');
+  }
+  await page.route(
+    (url) => url.origin === origin && url.pathname.startsWith('/api/auth/'),
+    async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (!allowed.has(`${request.method()} ${url.pathname}`)) return route.fallback();
+      const response = await route.fetch({ maxRedirects: 0 });
+      // 리디렉션은 브라우저에 넘기지 않고 공통 네트워크 차단 규칙으로 돌린다.
+      if (response.status() >= 300 && response.status() < 400) return route.fallback();
+      await route.fulfill({ response });
+    },
+  );
+}

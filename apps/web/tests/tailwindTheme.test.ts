@@ -19,4 +19,13 @@ it('CSS 테마만으로 기존 유틸리티를 생성한다', async () => {
   expect(rule?.toString()).toContain('transition-duration: 200ms;');
   expect(rule?.toString()).toContain('z-index: 60;');
   expect(rule?.toString()).toContain('background-color: var(--color-primary);');
+
+  // 관리자 버튼의 대비를 높여도 공개 화면의 기본 브랜드색은 유지한다.
+  const primary: string[] = [];
+  result.root.walkRules(/^:root\b/, (root) => {
+    root.walkDecls('--color-primary', ({ value }) => {
+      primary.push(value);
+    });
+  });
+  expect(primary).toEqual(['#ff385c']);
 });
