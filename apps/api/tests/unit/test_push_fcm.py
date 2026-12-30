@@ -289,3 +289,37 @@ def test_different_precipitation_types_keep_distinct_labels_in_expanded_text() -
     assert expanded and "🌨️ 0° 60%" in expanded
     assert "🌨️ 비/눈 0° 60%" in expanded
     assert "🌧️ 소나기 0° 60%" in expanded
+
+
+def test_push_alert_redacts_trip_label_without_removing_official_time() -> None:
+    from datetime import UTC, datetime
+
+    from app.clients.weather_alert_events import ScopedAlertEvent
+    from app.services.push_planner import _push_alert_message
+    from app.services.telegram_weather import alert_message
+
+    stamp = datetime(2026, 12, 30, 5, 20, tzinfo=UTC)
+    event = ScopedAlertEvent(
+        event_id="test",
+        announcement_id="notice",
+        area_code="area",
+        area_name="청송",
+        warning_name="대설",
+        stress_name="주의보",
+        action="issued",
+        issued_at=stamp,
+        starts_at=None,
+        ends_at=None,
+        all_ends_at=None,
+        correlation_status="unresolved",
+        first_seen_at=stamp,
+        scope_status="verified",
+        bjd_prefixes=[],
+    )
+    assert _push_alert_message("새해여행", event) == alert_message("새해여행", event)
+    for label in ("문의 010-0000-0000", "https://example.test", "test@example.test"):
+        text = _push_alert_message(label, event)
+        assert label not in text
+        assert text == alert_message("여행", event)
+        assert "청송 · 대설 주의보" in text
+        assert "12/30 14:20 KST" in text

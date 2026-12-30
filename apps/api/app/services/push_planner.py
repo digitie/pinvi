@@ -186,6 +186,10 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
             )
 
 
+def _push_alert_message(title: str, event: ScopedAlertEvent) -> str:
+    return alerts.alert_message(push_label(title, "여행", 160), event)
+
+
 async def _plan_alerts(app: FastAPI, uid: UUID, now: datetime) -> None:
     prepared = await alerts.prepare_weather(
         uid, now=now, client=getattr(app.state, "kor_travel_weather_client", None), push=True
@@ -235,7 +239,7 @@ async def _plan_alerts(app: FastAPI, uid: UUID, now: datetime) -> None:
                     key=f"weather:{trip.trip_id}:{digest}",
                     kind="weather_alert",
                     title=f"⚠️ 기상특보 · {alerts.ACTIONS[event.action]}",
-                    body=alerts.alert_message(trip, event),
+                    body=_push_alert_message(trip.title, event),
                     trip=trip,
                     version=pref.version,
                     expires=expiry,
