@@ -18,6 +18,7 @@ from app.api.v1.map_auth import map_callback
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
 from app.core.session_cookies import set_session_cookies
+from app.db import session as db_session
 from app.models.oauth_identity import UserOAuthIdentity
 from app.models.user import User
 from app.schemas.auth import AuthUser
@@ -234,7 +235,6 @@ async def oauth_link(
 async def oauth_callback(
     provider: OAuthProvider,
     request: Request,
-    db: DbSession,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -242,7 +242,20 @@ async def oauth_callback(
 ) -> RedirectResponse:
     """Provider redirect 처리 — state 검증 → 토큰 교환 → 안전 매칭 → 세션 쿠키."""
     if any(item.startswith("map.") for item in request.query_params.getlist("state")):
-        return await map_callback(request, db, provider, state, code)
+        return await map_callback(request, provider, state, code)
+    async with db_session.async_session_factory() as db:
+        return await _pinvi_callback(db, provider, request, code, state, error, error_description)
+
+
+async def _pinvi_callback(
+    db: AsyncSession,
+    provider: OAuthProvider,
+    request: Request,
+    code: str | None,
+    state: str | None,
+    error: str | None,
+    error_description: str | None,
+) -> RedirectResponse:
     label = provider_label(provider)
     if error:
         return await _provider_error_redirect(

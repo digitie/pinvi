@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from typing import Literal
 from urllib.parse import urlencode
 
 import httpx
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -450,8 +452,14 @@ def map_code_verifier(state: str) -> str:
     return _derive_code_verifier("map-auth:" + state)
 
 
-async def map_google_authenticated(*, code: str, state: str) -> bool:
-    """Use only the result of Google's authenticated UserInfo call. No ID token decoding."""
+@dataclass(frozen=True, slots=True, repr=False)
+class MapIdentity:
+    sub: str
+    verified_email: str
+
+
+async def map_google_identity(*, code: str, state: str) -> MapIdentity | None:
+    """인증된 Google UserInfo에서 주체와 검증된 이메일만 가져온다."""
     try:
         async with httpx.AsyncClient(
             timeout=settings.pinvi_oauth_http_timeout_seconds,
@@ -462,9 +470,23 @@ async def map_google_authenticated(*, code: str, state: str) -> bool:
                 provider="google", code=code, code_verifier=map_code_verifier(state), client=client
             )
     except OAuthError, httpx.HTTPError, ValueError, TypeError:
-        return False
+        return None
     sub = info.get("sub")
-    return isinstance(sub, str) and bool(sub.strip())
+    email = info.get("email")
+    if (
+        not isinstance(sub, str)
+        or not re.fullmatch(r"[!-~]{1,255}", sub)
+        or info.get("email_verified") is not True
+        or not isinstance(email, str)
+        or len(email) > 254
+        or email != email.strip()
+    ):
+        return None
+    try:
+        normalized = validate_email(email, check_deliverability=False).normalized
+    except EmailNotValidError:
+        return None
+    return MapIdentity(sub, normalized)
 
 
 async def _exchange_userinfo(

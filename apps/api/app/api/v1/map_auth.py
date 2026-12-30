@@ -1,15 +1,26 @@
 """Raw, same-origin map login contract, independent of PinVi users and sessions."""
 
-from typing import Annotated, Literal, cast
+from contextlib import asynccontextmanager
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import DbSession
-from app.core.map_credentials import PROOF_PATTERN, Client, Denied, cookie_name, credential
+from app.core.map_credentials import (
+    PROOF_PATTERN,
+    Client,
+    Denied,
+    cookie_name,
+    credential,
+    request_client,
+)
 from app.core.openapi import MAP_SESSION, declares_security
+from app.db.map_auth import map_session
 from app.services import map_auth as auth
+
+MapSession = Annotated[AsyncSession, Depends(map_session)]
 
 
 class _StrictBody(BaseModel):
@@ -71,13 +82,13 @@ router = APIRouter(
 
 
 @router.post("/start", response_model=MapAuthorization)
-async def start(client: Client, body: MapStart, db: DbSession) -> dict[str, str]:
+async def start(client: Client, body: MapStart, db: MapSession) -> dict[str, str]:
     url = await auth.start(db, client, body.code_challenge, body.remember_me)
     return {"authorize_url": url}
 
 
 @router.post("/exchange", response_model=AndroidSession | MapStatus)
-async def exchange(client: Client, body: MapExchange, db: DbSession) -> JSONResponse:
+async def exchange(client: Client, body: MapExchange, db: MapSession) -> JSONResponse:
     token, remember = await auth.exchange(db, client, body.code, body.code_verifier)
     payload = {"authenticated": True, "remember_me": remember}
     if client == "fuel-android":
@@ -97,14 +108,14 @@ async def exchange(client: Client, body: MapExchange, db: DbSession) -> JSONResp
 
 @router.get("/session", response_model=MapStatus)
 @declares_security(MAP_SESSION)
-async def session(request: Request, client: Client, db: DbSession) -> dict[str, bool]:
+async def session(request: Request, client: Client, db: MapSession) -> dict[str, bool]:
     remember = await auth.session(db, *credential(request, client))
     return {"authenticated": True, "remember_me": remember}
 
 
 @router.get("/check", status_code=204)
 @declares_security(MAP_SESSION)
-async def check(request: Request, client: Client, db: DbSession) -> Response:
+async def check(request: Request, client: Client, db: MapSession) -> Response:
     """클라이언트 전용 자격만 허용한다. fuel의 check에 한해 Android Bearer도 허용한다."""
     await auth.session(db, *credential(request, client, check=True))
     return Response(status_code=204)
@@ -112,7 +123,7 @@ async def check(request: Request, client: Client, db: DbSession) -> Response:
 
 @router.post("/logout", status_code=204)
 @declares_security(MAP_SESSION)
-async def logout(request: Request, client: Client, body: MapLogout, db: DbSession) -> Response:
+async def logout(request: Request, client: Client, body: MapLogout, db: MapSession) -> Response:
     await auth.logout(db, *credential(request, client))
     response = Response(status_code=204)
     if client != "fuel-android":
@@ -123,16 +134,14 @@ async def logout(request: Request, client: Client, body: MapLogout, db: DbSessio
 
 
 async def map_callback(
-    request: Request, db: DbSession, provider: str, state: str | None, code: str | None
+    request: Request, provider: str, state: str | None, code: str | None
 ) -> RedirectResponse:
     query = request.query_params
     if provider != "google" or not state or len(query.getlist("state")) != 1:
         raise Denied
-    match = auth.STATE.fullmatch(state)
-    if not match:
-        raise Denied
-    client = cast(Client, match[1])
+    client = request_client(request)
     if "error" in query or len(query.getlist("code")) != 1:
         code = None
-    destination = await auth.callback(db, client, state, code)
+    async with asynccontextmanager(map_session)(client) as db:
+        destination = await auth.callback(db, client, state, code)
     return RedirectResponse(destination, status_code=303)

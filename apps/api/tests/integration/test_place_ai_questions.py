@@ -3,7 +3,6 @@
 import asyncio
 from typing import Any
 
-import pytest
 from sqlalchemy import select
 
 from app.models.audit import AdminAuditLog
@@ -114,22 +113,14 @@ async def test_concurrent_first_publication(client: Any, session_factory: Any) -
     assert sorted(r.status_code for r in results) == [200, 409]
 
 
-async def test_question_migration_round_trip(
-    session_factory: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from unittest.mock import AsyncMock
-
+async def test_question_migration_round_trip(session_factory: Any) -> None:
     from alembic.config import Config
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
     from alembic.script import ScriptDirectory
     from sqlalchemy import Connection, inspect, text
 
-    from app.services import cache_target_final_boundary as boundary
     from tests.integration import test_cache_target_causal_canary as canary
-
-    # 0125 당시 작성된 감사 기록으로 하향 이행을 검증한다.
-    monkeypatch.setattr(boundary, "_schema_revision", AsyncMock(return_value="20261229_0125"))
 
     await canary.test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence(
         session_factory

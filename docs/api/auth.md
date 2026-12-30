@@ -441,7 +441,9 @@ Cookie: pinvi_access=...
 
 ### 6.6 지도용 Google 로그인
 
-기존 Google 클라이언트와 등록된 `/auth/oauth/google/callback`을 사용한다. 사용자 가입·연결·세션 발급 경로와 분리한다. Google의 [OpenID Connect UserInfo](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo)를 위해 `openid profile`만 요청한다. 공급자 응답에서 유효한 주체가 있는지 확인하고 계정·프로필·공급자 토큰을 보관하지 않는다. 지도 자격은 일반 사용자나 관리자 권한을 부여하지 않는다.
+기존 Google 클라이언트와 등록된 `/auth/oauth/google/callback`을 사용한다. 지도는 `openid email`을 요청한다. Google의 [UserInfo](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo)에서 유효한 `sub`와 이메일, 불리언 `email_verified=true`를 모두 확인한다. 사용자 식별에는 저장소 안의 Google `sub`만 쓴다. 같은 이메일의 다른 계정을 연결하지 않는다. 이름·사진·공급자 토큰은 저장하지 않는다. PinVi 계정과 로그인·관리 권한은 독립적이다.
+
+Fuel 웹·Android와 EV는 `fuel_ev_auth`에서 한 사용자를 공유한다. Forest는 `forest_auth`에서 별도로 식별한다. 각 DB의 `map_auth.users`에 내부 UUID, Google 주체, 검증된 이메일과 생성 시각을 저장한다. 동일 주체가 다시 인증하면 검증된 이메일을 갱신하고, 교환권을 세션으로 바꿀 때 마지막 로그인 시각을 기록한다. 계정 정보는 지도 API 응답에 포함하지 않는다. [전용 DB 설치와 연결 조건](../execplan/map-auth.md)을 따른다.
 
 경로는 `/map-auth/{client}` 아래에 있다. 서버에 설정된 HTTPS 콜백 기준 주소가 `https://pinvi-api.example.com`이면 fuel, ev, forest의 고정 출처는 각각 `https://fuel.example.com`, `https://ev.example.com`, `https://fr.example.com`이다. 요청의 Host, 전달 헤더, 임의 복귀 URL을 참조하지 않는다. 웹은 같은 출처 프록시에서 브라우저의 Origin을 그대로 전달한다. 모든 웹 POST는 해당 Origin이 정확히 한 번 필요하다. GET은 이 값 또는 생략만 허용한다. fuel-android는 Origin을 보내지 않는다. CORS를 열지 않으며 응답은 캐시하지 않는다.
 
@@ -454,7 +456,7 @@ Cookie: pinvi_access=...
 | GET check | 게이트웨이용 204 또는 401. fuel의 check에만 fuel-android Bearer를 추가 허용한다. 사용자 자격을 데이터 서버로 넘기지 않는다. |
 | POST logout | JSON `{}`와 해당 자격으로 즉시 폐기하고 204를 반환한다. 웹 쿠키도 삭제한다. |
 
-응답은 최상위 JSON이다. 로그인 유지 시 30일, 그 외 서버에서 12시간이 지나면 만료된다. 웹은 유지 시에만 Max-Age를 설정한다. 앱은 유지 시에만 안전한 기기 저장소에 보관한다. DB에는 목적·소비자·만료·유지 여부 및 다이제스트와 임시 challenge만 둔다. 시작과 교환 요청은 주소별 OAuth 한도를, 게이트웨이 요청은 지도 세션별 한도를 적용한다. 프록시에서도 질의 문자열, Location, 인증 헤더, 쿠키, 요청·응답 본문을 로그에 남기지 않는다. 클라이언트는 복귀 즉시 fragment를 지우고 자신이 시작한 흐름의 verifier만 사용한다.
+응답은 최상위 JSON이다. 로그인 유지 시 30일, 그 외 서버에서 12시간이 지나면 만료된다. 웹은 유지 시에만 Max-Age를 설정한다. 앱은 유지 시에만 안전한 기기 저장소에 보관한다. 전용 DB의 `map_auth.grants`에는 목적·소비자·만료·유지 여부, 다이제스트와 임시 challenge를 둔다. 교환권과 세션은 내부 UUID를 참조한다. 같은 DB를 쓰더라도 자격은 소비자별로 분리한다. 시작과 교환 요청은 주소별 OAuth 한도를, 게이트웨이 요청은 지도 세션별 한도를 적용한다. 프록시에서도 질의 문자열, Location, 인증 헤더, 쿠키, 요청·응답 본문을 로그에 남기지 않는다. 클라이언트는 복귀 즉시 fragment를 지우고 자신이 시작한 흐름의 verifier만 사용한다.
 
 ## 7. 탈퇴
 
