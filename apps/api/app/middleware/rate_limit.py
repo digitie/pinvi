@@ -37,8 +37,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.errors import build_error
+from app.core.map_credentials import Client, Denied, credential
 from app.core.security import InvalidTokenError, decode_access_token
 from app.db import session as db_session
+from app.middleware.map_auth import map_request
 
 logger = logging.getLogger(__name__)
 
@@ -538,7 +540,9 @@ def _policy_for_request(path: str) -> RateLimitPolicy:
         return rate_limit_policy_for_name("public")
     if normalized_path in AUTH_LOW_PATHS:
         return rate_limit_policy_for_name("auth_low")
-    if OAUTH_LIMIT_PATH_RE.match(normalized_path):
+    if OAUTH_LIMIT_PATH_RE.match(normalized_path) or re.fullmatch(
+        r"/map-auth/[^/]+/(start|exchange)", normalized_path
+    ):
         return rate_limit_policy_for_name("oauth")
     if normalized_path in {"/storage/upload-urls", "/admin/storage/upload-urls"}:
         return rate_limit_policy_for_name("storage_upload_urls")
@@ -637,6 +641,23 @@ def _identity_key(
     policy: RateLimitPolicy,
     email: str | None,
 ) -> str:
+    if map_request(request.scope):
+        # Gateway checks share an upstream IP. Apply the normal limit per opaque
+        # session, never by PinVi JWT subject or a client-supplied account ID.
+        match = re.fullmatch(
+            r"/map-auth/(fuel|ev|forest|fuel-android)/(session|check|logout)", path
+        )
+        if match:
+            try:
+                client, value = credential(
+                    request, cast(Client, match[1]), check=match[2] == "check"
+                )
+            except Denied:
+                pass
+            else:
+                # As with Bearer, only _bucket_hash output goes to storage.
+                return f"map:{client}:{value}"
+        return f"map:ip:{_client_ip(request)}"
     if policy.identity_kind == "ip":
         return f"ip:{_client_ip(request)}"
     if policy.identity_kind == "ip_email":

@@ -7,6 +7,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
+from app.middleware import map_auth
 
 UPLOAD_PATH = "/storage/uploads/"
 
@@ -19,6 +20,7 @@ class PinviCORSMiddleware:
     """
 
     def __init__(self, app: ASGIApp) -> None:
+        self._app = app
         self._default = CORSMiddleware(
             app,
             allow_origins=settings.pinvi_cors_allowed_origins,
@@ -36,6 +38,9 @@ class PinviCORSMiddleware:
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and map_auth.map_request(scope):
+            await map_auth.serve(self._app, scope, receive, send)
+            return
         admin_upload = (
             self._admin_origin
             and scope["type"] == "http"

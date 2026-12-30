@@ -1488,5 +1488,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0126은 별도 지도 로그인 자격 표를 더한다.
+  if [ "${applied_revision}" = "20261230_0126" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

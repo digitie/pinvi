@@ -461,3 +461,20 @@ def test_access_redaction_failure_never_reaches_tuple_formatter() -> None:
     )
     assert SecretRedactingFilter().filter(record) is False
     assert record.args is None
+
+
+def test_map_auth_and_oauth_callback_urls_are_not_access_logged() -> None:
+    for path in (
+        "/map-auth/fuel/start",
+        "/auth/oauth/google/callback?state=map.fuel.synthetic&code=unused",
+    ):
+        record = logging.LogRecord(
+            "uvicorn.access",
+            logging.INFO,
+            __file__,
+            1,
+            '%s - "%s %s HTTP/%s" %d',
+            ("test", "GET", path, "1.1", 200),
+            None,
+        )
+        assert not SecretRedactingFilter().filter(record)

@@ -23,6 +23,8 @@ PUBLIC = {
     "GET /health/feature-reference-reconciliation",
     "GET /readyz",
     "GET /version",
+    "POST /map-auth/{client}/start",
+    "POST /map-auth/{client}/exchange",
     "POST /auth/login",
     "GET /auth/oauth/providers",
     "GET /auth/oauth/{provider}/callback",
@@ -156,3 +158,19 @@ async def test_readyz_follows_the_database(failure: Exception | None, state: str
     assert body["status"] == ("ok" if failure is None else "degraded")
     assert [(item["name"], item["status"]) for item in body["components"]] == [("db", state)]
     assert "private-marker" not in response.text
+
+
+def test_map_credentials_never_advertise_pinvi_access() -> None:
+    for op in [
+        "GET /map-auth/{client}/session",
+        "GET /map-auth/{client}/check",
+        "POST /map-auth/{client}/logout",
+    ]:
+        item = _operations()[op]
+        assert item["security"] == [
+            {"MapFuel": []},
+            {"MapEv": []},
+            {"MapForest": []},
+            {"MapAndroid": []},
+        ]
+        assert "content" not in item["responses"]["422"]

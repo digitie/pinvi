@@ -439,6 +439,23 @@ Cookie: pinvi_access=...
 - `app.user_oauth_identities` row 삭제 + `admin_audit_log`/`app` audit 기록
 - 응답 204
 
+### 6.6 지도용 Google 로그인
+
+기존 Google 클라이언트와 등록된 `/auth/oauth/google/callback`을 사용한다. 사용자 가입·연결·세션 발급 경로와 분리한다. Google의 [OpenID Connect UserInfo](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo)를 위해 `openid profile`만 요청한다. 공급자 응답에서 유효한 주체가 있는지 확인하고 계정·프로필·공급자 토큰을 보관하지 않는다. 지도 자격은 일반 사용자나 관리자 권한을 부여하지 않는다.
+
+경로는 `/map-auth/{client}` 아래에 있다. 서버에 설정된 HTTPS 콜백 기준 주소가 `https://pinvi-api.example.com`이면 fuel, ev, forest의 고정 출처는 각각 `https://fuel.example.com`, `https://ev.example.com`, `https://fr.example.com`이다. 요청의 Host, 전달 헤더, 임의 복귀 URL을 참조하지 않는다. 웹은 같은 출처 프록시에서 브라우저의 Origin을 그대로 전달한다. 모든 웹 POST는 해당 Origin이 정확히 한 번 필요하다. GET은 이 값 또는 생략만 허용한다. fuel-android는 Origin을 보내지 않는다. CORS를 열지 않으며 응답은 캐시하지 않는다.
+
+| 호출 | 요청과 결과 |
+|---|---|
+| POST start | JSON `code_challenge`, `remember_me` → `authorize_url`. 클라이언트는 32바이트 난수의 base64url 무패딩 verifier를 보관하고 S256 challenge만 전송한다. |
+| GET Google callback | 서버가 발급한 10분 state를 먼저 소비하고 별도 Google S256으로 검증한다. 웹 `/#map_code=…`, 앱 `digitie-fuel://oauth?map_code=…`로 303 이동한다. 거절은 같은 목적지에 `map_error=denied`를 쓴다. 식별 불가·위조된 요청은 실패할 수 있다. |
+| POST exchange | JSON `code`, `code_verifier`. 90초 교환권과 앱별 증명을 함께 확인해 한 번만 소비한다. 웹은 `__Host-kt-{client}` 쿠키(Secure, HttpOnly, SameSite=Lax, Path=/), 앱은 JSON의 `token`을 받는다. |
+| GET session | 해당 앱의 쿠키 또는 Android Bearer로 `authenticated`, `remember_me`를 조회한다. 실패 시 401. |
+| GET check | 게이트웨이용 204 또는 401. fuel의 check에만 fuel-android Bearer를 추가 허용한다. 사용자 자격을 데이터 서버로 넘기지 않는다. |
+| POST logout | JSON `{}`와 해당 자격으로 즉시 폐기하고 204를 반환한다. 웹 쿠키도 삭제한다. |
+
+응답은 최상위 JSON이다. 로그인 유지 시 30일, 그 외 서버에서 12시간이 지나면 만료된다. 웹은 유지 시에만 Max-Age를 설정한다. 앱은 유지 시에만 안전한 기기 저장소에 보관한다. DB에는 목적·소비자·만료·유지 여부 및 다이제스트와 임시 challenge만 둔다. 시작과 교환 요청은 주소별 OAuth 한도를, 게이트웨이 요청은 지도 세션별 한도를 적용한다. 프록시에서도 질의 문자열, Location, 인증 헤더, 쿠키, 요청·응답 본문을 로그에 남기지 않는다. 클라이언트는 복귀 즉시 fragment를 지우고 자신이 시작한 흐름의 verifier만 사용한다.
+
 ## 7. 탈퇴
 
 ### 7.1 `DELETE /users/me`

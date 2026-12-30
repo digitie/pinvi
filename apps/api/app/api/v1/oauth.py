@@ -14,6 +14,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.map_auth import map_callback
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
 from app.core.session_cookies import set_session_cookies
@@ -240,6 +241,8 @@ async def oauth_callback(
     error_description: str | None = None,
 ) -> RedirectResponse:
     """Provider redirect 처리 — state 검증 → 토큰 교환 → 안전 매칭 → 세션 쿠키."""
+    if any(item.startswith("map.") for item in request.query_params.getlist("state")):
+        return await map_callback(request, db, provider, state, code)
     label = provider_label(provider)
     if error:
         return await _provider_error_redirect(
