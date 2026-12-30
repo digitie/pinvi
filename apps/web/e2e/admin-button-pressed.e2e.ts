@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import { adminPath, mockAdminSession } from './admin-session';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,8 +60,8 @@ type Probe = {
 };
 
 /** 요소의 최종 계산 색(전환 종료 뒤)을 캔버스로 sRGB 정수로 읽는다 — oklch 등 어떤 표기든 같은 축이 된다. */
-async function probe(page: Page, selector: string): Promise<Probe> {
-  return page.locator(selector).evaluate(async (el) => {
+async function probe(target: Locator): Promise<Probe> {
+  return target.evaluate(async (el) => {
     await Promise.all(
       el
         .getAnimations()
@@ -163,8 +163,8 @@ test('관리자 공통 Button outline·ghost 눌림(aria-pressed)은 글자 4.5:
     });
 
   for (const variant of ['outline', 'ghost'] as const) {
-    const on = await probe(page, `#pressed-${variant}-on`);
-    const off = await probe(page, `#pressed-${variant}-off`);
+    const on = await probe(page.locator(`#pressed-${variant}-on`));
+    const off = await probe(page.locator(`#pressed-${variant}-off`));
     expect(contrast(on.text, on.bg), `${variant} 눌림 글자/배경`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(on.border, on.page), `${variant} 눌림 테두리/페이지`).toBeGreaterThanOrEqual(3);
     expect(on.inset, `${variant} 굵기 단서 = 테두리 색`).toEqual(on.border);
@@ -173,7 +173,7 @@ test('관리자 공통 Button outline·ghost 눌림(aria-pressed)은 글자 4.5:
     expect(off.inset, `${variant} 꺼짐에는 굵기 단서 없음`).toBeNull();
 
     await page.locator(`#pressed-${variant}-on`).hover();
-    const hovered = await probe(page, `#pressed-${variant}-on`);
+    const hovered = await probe(page.locator(`#pressed-${variant}-on`));
     expect(
       contrast(hovered.text, hovered.bg),
       `${variant} 눌림 hover 글자/배경`,
@@ -187,3 +187,38 @@ test('관리자 공통 Button outline·ghost 눌림(aria-pressed)은 글자 4.5:
     await page.mouse.move(0, 0);
   }
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`관리자 계정 화면과 대화상자의 기본 버튼은 글자 대비 4.5:1을 지킨다 (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await mockAdminSession(page);
+    await page.route(/\/api\/auth\//, async (route) =>
+      route.fulfill({ response: await route.fetch() }),
+    );
+    await page.goto('/admin/settings');
+
+    async function check(button: Locator) {
+      await expect(button).toBeVisible();
+      await page.mouse.move(0, 0);
+      const resting = await probe(button);
+      expect(contrast(resting.text, resting.bg)).toBeGreaterThanOrEqual(4.5);
+      await button.hover();
+      const hovered = await probe(button);
+      expect(contrast(hovered.text, hovered.bg)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const add = page.getByRole('button', { name: '계정 추가', exact: true });
+      await check(page.getByRole('button', { name: '비밀번호 변경', exact: true }));
+      await check(add);
+      await add.click();
+      const dialog = page.getByRole('dialog');
+      await check(dialog.getByRole('button', { name: '계정 추가', exact: true }));
+      await dialog.getByRole('button', { name: '취소' }).click();
+      await expect(dialog).toBeHidden();
+    }
+  });
+}

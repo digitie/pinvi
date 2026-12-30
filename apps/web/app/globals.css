@@ -507,6 +507,15 @@ body {
 :is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
   background-color: var(--color-admin-subtle);
 }
+/* 계정 대화상자는 body 아래에 열린다. 관리자 기본 버튼에만 불투명한 CTA 색을 쓴다. */
+body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
+  background-color: var(--color-cta);
+
+  &:enabled:is(:hover, :active) {
+    background-color: var(--color-cta-hover);
+  }
+}
+
 /* 복원 창은 body 아래 포털에 열린다. 회색 하단에서 실행 단추의 글자 대비를 확보한다. */
 [data-slot='restore-swap-dialog'][data-step='confirm']
   [data-slot='dialog-footer']
