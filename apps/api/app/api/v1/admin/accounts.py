@@ -7,15 +7,16 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from kortravelcommon.web.admin_roles_issues import make_admin_roles_issue_router
+from starlette.types import Receive, Scope, Send
 
 from app.core.admin_roles_issue_metrics import COUNTERS
 from app.core.config import settings
 from app.core.deps import DbSession
 from app.core.errors import build_error
-from app.core.rbac import AdminActor, require_admin_web, require_role
+from app.core.rbac import AdminActor, require_admin_proxy, require_admin_web, require_role
 from app.schemas.admin_accounts import (
     AdminAccountsSyncRequest,
     AdminAuthEventCreate,
@@ -92,9 +93,17 @@ def _report_error(status_code: int, code: str, message: str) -> Response:
     return JSONResponse(build_error(code, message), status_code=status_code)
 
 
+class _ReportRouter(APIRouter):
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # 공용 라우터는 Depends보다 먼저 Origin을 검사한다. 그 앞에서 관리 API의 503·404를 지킨다.
+        if scope["type"] == "http" and scope["method"] == "POST":
+            require_admin_proxy(Request(scope))
+        await super().handle(scope, receive, send)
+
+
 def roles_issue_router() -> APIRouter:
     """웹 서버가 전달한 원래 Origin을 계정 조회 전에 확인하고 관리자별로 집계한다."""
-    return make_admin_roles_issue_router(
+    report = make_admin_roles_issue_router(
         path="/roles-issues",
         operation_id="report_admin_roles_issues_admin_roles_issues_post",
         subject_guard=_report_subject,
@@ -103,6 +112,9 @@ def roles_issue_router() -> APIRouter:
         on_dropped=COUNTERS.dropped,
         render_error=_report_error,
     )
+    guarded = _ReportRouter()
+    guarded.include_router(report)
+    return guarded
 
 
 router.include_router(roles_issue_router())

@@ -45,7 +45,8 @@ def _not_found() -> HTTPException:
     )
 
 
-def _from_admin_web(request: Request) -> bool:
+def require_admin_proxy(request: Request) -> None:
+    """DB 조회 없이 관리자 로그인 설정과 웹 프록시의 신뢰 여부만 확인한다."""
     if settings.admin_proxy_problem() is not None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -54,13 +55,15 @@ def _from_admin_web(request: Request) -> bool:
                 "message": "관리자 로그인 설정을 확인해야 합니다.",
             },
         )
-    return getattr(request.state, "admin_proxy", False) is True
+    if getattr(request.state, "admin_proxy", False) is not True:
+        raise _not_found()
 
 
 @declares_security(ADMIN_WEB)
 def require_admin_web(request: Request) -> None:
     """관리 화면의 웹 서버가 계정 없이 스스로 보낸 요청(목록 맞추기, 로그인 기록)만 받는다."""
-    if not _from_admin_web(request) or request.state.admin_id is not None:
+    require_admin_proxy(request)
+    if request.state.admin_id is not None:
         raise _not_found()
 
 
@@ -70,7 +73,8 @@ def require_role(*allowed: AdminRole) -> Callable[[Request, DbSession], Awaitabl
     @declares_security(ADMIN)
     async def dependency(request: Request, db: DbSession) -> AdminActor:
         admin_id: uuid.UUID | None = getattr(request.state, "admin_id", None)
-        if not _from_admin_web(request) or admin_id is None:
+        require_admin_proxy(request)
+        if admin_id is None:
             raise _not_found()
         account = await db.scalar(select(AdminAccount).where(AdminAccount.admin_id == admin_id))
         # 읽기 트랜잭션을 닫는다 — 외부 호출 동안 풀 커넥션을 쥐지 않게(#621, `get_current_user_id`와 같은 규칙).

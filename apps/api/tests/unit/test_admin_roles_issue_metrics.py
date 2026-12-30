@@ -11,6 +11,7 @@ import pytest
 from fastapi import FastAPI, Request
 from kortravelcommon.web.admin_roles_issues_metrics import admin_roles_issue_counters
 from prometheus_client import REGISTRY
+from pydantic import SecretStr
 
 from app.api.v1.admin.accounts import roles_issue_router
 from app.core import admin_roles_issue_metrics as metrics
@@ -103,6 +104,39 @@ def test_common_counters_and_closed_labels() -> None:
     assert counters.issues is metrics.ADMIN_ROLES_ISSUES_TOTAL
     assert counters.reports_dropped is metrics.ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL
     assert len(_counts()) == 6
+
+
+@pytest.mark.parametrize("origin", [None, PUBLIC, ORIGIN])
+async def test_broken_proxy_precedes_origin_and_session(
+    client: httpx.AsyncClient, db: _FakeDb, monkeypatch: pytest.MonkeyPatch, origin: str | None
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_admin_proxy_secret", SecretStr(""))
+    del client.headers["origin"]
+    headers = {"origin": origin} if origin is not None else {}
+    before = _counts()
+    response = await client.post(PATH, headers=headers, json={"issues": ["missing"]})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "ADMIN_LOGIN_UNAVAILABLE"
+    assert db.sessions == 0
+    assert _counts() == before
+
+
+@pytest.mark.parametrize("origin", [None, PUBLIC, ORIGIN])
+@pytest.mark.parametrize("forged", [False, True])
+async def test_untrusted_proxy_hides_route_before_origin_and_session(
+    client: httpx.AsyncClient, db: _FakeDb, origin: str | None, forged: bool
+) -> None:
+    del client.headers["origin"]
+    del client.headers[SECRET_HEADER]
+    headers = {"origin": origin} if origin is not None else {}
+    if forged:
+        headers[SECRET_HEADER] = "x" * 40
+    before = _counts()
+    response = await client.post(PATH, headers=headers, json={"issues": ["missing"]})
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "RESOURCE_NOT_FOUND"
+    assert db.sessions == 0
+    assert _counts() == before
 
 
 @pytest.mark.parametrize("origin", [None, "", "null", "*", PUBLIC, ORIGIN + "/", ORIGIN + ".evil"])
