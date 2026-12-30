@@ -134,11 +134,14 @@ def test_called_jobs_are_not_skipped_on_pull_requests(name: str) -> None:
                 # 검사는 PR에서도 실행한다. 캐시 업로드만 main에서, 복원 실패가 아닌 미적중일 때 한다.
                 assert "run" not in step
                 assert any(
-                    step.get("if") == (
+                    step.get("if")
+                    == (
                         "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
                         f"steps.{archive}.outputs.cache-hit != 'true' && "
                         f"steps.{archive}.outputs.cache-primary-key != ''"
-                    ) and step.get("with", {}).get("key") == "${{ steps." + archive + ".outputs.cache-primary-key }}"
+                    )
+                    and step.get("with", {}).get("key")
+                    == "${{ steps." + archive + ".outputs.cache-primary-key }}"
                     for archive in ("npm_archive", "pip_archive")
                 ), (job_id, step)
                 continue
