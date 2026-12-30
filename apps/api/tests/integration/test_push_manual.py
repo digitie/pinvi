@@ -159,3 +159,15 @@ async def test_cap_counts_occurrences_across_trips(manual: Any, session_factory:
             .values(status="accepted")
         )
     assert (await ac.post(url, json={**body, "request_id": str(uuid4())})).status_code == 200
+
+
+async def test_manual_summary_hides_link_in_trip_title(manual: Any, session_factory: Any) -> None:
+    ac, uid, paths = manual
+    async with session_factory.begin() as db:
+        await db.execute(
+            update(Trip).where(Trip.owner_user_id == uid).values(title="https://example.org/")
+        )
+    preview = await ac.post(paths[0] + "/preview", json={"day_index": None})
+    assert preview.status_code == 200
+    assert "example.org" not in preview.text
+    assert "전체 일정" in preview.text

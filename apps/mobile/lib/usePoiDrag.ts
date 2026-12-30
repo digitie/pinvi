@@ -21,6 +21,7 @@ type Options = {
   enabled: boolean;
   scrollRef: RefObject<ScrollViewInstance | null>;
   onDrop: (dayIndex: number) => void;
+  onRemove?: (poiId: string, isMoving: () => boolean) => void;
 };
 type Box = { y: number; height: number };
 type Layout = { days: Map<number, Box>; rows: Map<string, Box> };
@@ -99,7 +100,7 @@ function useMovePlace({ tripId, onDrop, enabled }: Options, orders: PoiDayOrder[
       },
     );
   }
-  return { move, saving: mutation.isPending };
+  return { move, saving: mutation.isPending, lock };
 }
 
 function useDragSession(enabled: boolean, orders: PoiDayOrder[]) {
@@ -158,18 +159,22 @@ function targetAt(session: Session, offset: number, layout: Layout, orders: PoiD
 }
 
 export function usePoiDrag(options: Options) {
-  const { days, enabled, scrollRef } = options;
+  const { days, enabled, scrollRef, onRemove } = options;
   const orders = useMemo(
     () => days.map((day) => ({ dayIndex: day.day_index, poiIds: day.pois.map((p) => p.poi_id) })),
     [days],
   );
-  const [picked, setPicked] = useState<Place | null>(null);
-  const { move, saving } = useMovePlace(options, orders);
+  const [choice, setChoice] = useState<{ place: Place; returnFocus?: () => void } | null>(null);
+  const picked = choice?.place;
+  const menuKey = useRef<{ id: string; key: string } | null>(null);
+  const { move, saving, lock } = useMovePlace(options, orders);
   const { session, source, setSource, aim, setAim, previewY, cancel } = useDragSession(
     enabled,
     orders,
   );
   const { layout, scroll, onDayLayout, onRowLayout, scrollProps } = useDragLayout();
+  // 같은 프레임에서 이동을 시작한 경우와 삭제 확인창이 열린 사이의 이동도 확인한다.
+  const isMoving = () => lock.current || !!session.current;
 
   // 손가락이 멈춰 있어도 가장자리에서는 계속 스크롤하고 놓을 자리를 다시 계산한다.
   function tick(drag: Session) {
@@ -222,28 +227,68 @@ export function usePoiDrag(options: Options) {
     drag.pageY = pageY;
     if (Math.abs(pageY - drag.startY) >= 6) drag.moving = true;
   }
-  function finish(event: GestureResponderEvent) {
+  function finish(event: GestureResponderEvent, returnFocus?: () => void) {
     track(event);
     const drag = session.current;
     if (!drag) return;
     const target = targetAt(drag, scroll.current.offset, layout.current, orders);
     cancel();
-    if (!drag.moving) setPicked(drag.source);
+    if (!drag.moving) setChoice({ place: drag.source, returnFocus });
     else move(drag.source, target);
   }
-  function handle(place: Place): ViewProps {
+  function handle(place: Place, returnFocus?: () => void): ViewProps {
+    const disabled = !enabled || saving;
+    function openMenu() {
+      if (disabled || isMoving()) return;
+      setChoice((current) =>
+        current?.place.poi_id === place.poi_id && current.place.version === place.version
+          ? current
+          : { place, returnFocus },
+      );
+    }
     return {
-      accessibilityRole: 'adjustable',
-      accessibilityLabel: (place.title || '장소') + ' 순서 이동',
-      accessibilityHint: '눌러 이동할 위치를 고르거나 위아래로 끌어 옮깁니다',
-      accessibilityState: { disabled: saving },
+      accessibilityRole: 'button',
+      tabIndex: disabled ? -1 : 0,
+      focusable: !disabled,
+      accessibilityLabel: (place.title || '장소') + ' 일정 메뉴',
+      accessibilityHint:
+        '눌러 이동하거나 일정에서 지울 수 있습니다. 위아래로 끌어 옮길 수도 있습니다',
+      accessibilityState: { disabled },
+      'aria-disabled': disabled,
+      'aria-expanded': picked?.poi_id === place.poi_id && !!pickedDay,
+      // 터치와 마우스는 기존 responder가 탭과 드래그를 구분한다.
+      // 키보드·보조기술 클릭만 받으며 드래그 직후 합성 클릭은 무시한다.
+      onClick: ({ nativeEvent }) => {
+        if ('pointerType' in nativeEvent && nativeEvent.pointerType) return;
+        if ('detail' in nativeEvent && nativeEvent.detail) return;
+        openMenu();
+      },
+      onAccessibilityTap: openMenu,
+      // 닫기 버튼에서 누른 키를 초점 복귀 뒤 놓아도 메뉴를 다시 열지 않는다.
+      onKeyDown: (event) => {
+        const { key, repeat } = event.nativeEvent;
+        if (key !== 'Enter' && key !== ' ') return;
+        event.preventDefault();
+        if (!disabled && !repeat && !isMoving()) menuKey.current = { id: place.poi_id, key };
+      },
+      onBlur: () => {
+        menuKey.current = null;
+      },
+      onKeyUp: (event) => {
+        const pressed = menuKey.current;
+        if (pressed?.id !== place.poi_id || pressed.key !== event.nativeEvent.key) return;
+        menuKey.current = null;
+        event.preventDefault();
+        openMenu();
+      },
       accessibilityActions: [
-        { name: 'activate', label: '위치 선택' },
+        { name: 'activate', label: '일정 메뉴 열기' },
         { name: 'decrement', label: '위로 이동' },
         { name: 'increment', label: '아래로 이동' },
       ],
       onAccessibilityAction: ({ nativeEvent: { actionName } }) => {
-        if (actionName === 'activate' && enabled && !saving) setPicked(place);
+        if (disabled || isMoving() || pickedDay) return;
+        if (actionName === 'activate') openMenu();
         if (actionName === 'increment' || actionName === 'decrement')
           move(
             place,
@@ -257,7 +302,7 @@ export function usePoiDrag(options: Options) {
         return true;
       },
       onResponderMove: track,
-      onResponderRelease: finish,
+      onResponderRelease: (event) => finish(event, returnFocus),
       onResponderTerminationRequest: () => false,
       onResponderTerminate: cancel,
     };
@@ -265,6 +310,8 @@ export function usePoiDrag(options: Options) {
   const pickedDay =
     picked &&
     enabled &&
+    !saving &&
+    !source &&
     days.find((day) =>
       day.pois.some((poi) => poi.poi_id === picked.poi_id && poi.version === picked.version),
     );
@@ -275,9 +322,19 @@ export function usePoiDrag(options: Options) {
         ? {
             title: picked.title || '장소',
             targets: movementOptions(orders, picked.poi_id, pickedDay.day_index),
-            close: () => setPicked(null),
+            close: () => {
+              setChoice(null);
+              choice.returnFocus?.();
+            },
+            remove: onRemove
+              ? () => {
+                  if (isMoving()) return;
+                  setChoice(null);
+                  onRemove(picked.poi_id, isMoving);
+                }
+              : undefined,
             select: (target: PoiMoveTarget) => {
-              setPicked(null);
+              setChoice(null);
               move(picked, target);
             },
           }

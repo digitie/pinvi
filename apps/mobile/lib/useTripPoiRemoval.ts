@@ -81,10 +81,10 @@ export function useTripPoiRemoval(tripId: string, onRemoved?: (id: string) => vo
     },
   });
 
-  function ask(id: string) {
+  function ask(id: string, isMoving?: () => boolean) {
     const current = () => findVisit(client.getQueryData<TripView>(detail), id, userId);
     const visit = current();
-    if (busy.current || !visit) return;
+    if (busy.current || isMoving?.() || !visit) return;
     confirmDestructive({
       title: '일정에서 삭제',
       message:
@@ -96,7 +96,7 @@ export function useTripPoiRemoval(tripId: string, onRemoved?: (id: string) => vo
         '’ 방문을 삭제할까요? 이 일정의 메모와 첨부 파일도 보이지 않게 되며 되돌릴 수 없습니다. 원본 장소와 다른 방문은 그대로 남습니다.',
       confirmLabel: '삭제',
       onConfirm: () => {
-        if (busy.current) return;
+        if (busy.current || isMoving?.()) return;
         if (!onlineManager.isOnline()) {
           Alert.alert('오프라인 상태예요', '인터넷 연결 후 다시 삭제해 주세요.');
           return;

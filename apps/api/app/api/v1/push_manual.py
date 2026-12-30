@@ -18,8 +18,9 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.schemas.envelope import Envelope
 from app.services.auth_session import lock_user_sessions
+from app.services.place_weather_brief import push_label
 from app.services.push_outbox import devices, enqueue_push
-from app.services.telegram_itinerary import effective_date, summary
+from app.services.telegram_itinerary import effective_date
 from app.services.telegram_notifications import owned_trip_locked
 from app.services.trip import TripNotFoundError, TripPermissionError
 
@@ -82,7 +83,7 @@ async def _preview(
         if index is None
         else f"{index}일차 · {target_date or '날짜 미정'}"
     )
-    text = f"{summary(trip.title, 80)} · {scope} · 장소 {len(places)}곳"
+    text = f"{push_label(trip.title, '여행', 80)} · {scope} · 장소 {len(places)}곳"
     targets = await devices(db, trip.owner_user_id)
     # Bind the submitted summary to the underlying itinerary and exact installation bindings.
     snapshot = [

@@ -115,27 +115,57 @@ def test_weather_push_highlights_late_rain_and_counts_places_once() -> None:
     places[0].times = ["09:00"]
     places[2].afternoon = places[3].afternoon = rain
     brief = PlaceWeatherBrief(date=date(2027, 1, 5), places=places)
-    title, body, expanded = render_push_weather(brief, "내일 출발 · 01.05 날씨")
-    assert title == "내일 출발 · 오후 비 예보"
-    assert body == "공원 외 1곳에 비 예보"
+    title, body, expanded = render_push_weather(
+        brief, "내일 출발 · 01.05 날씨", trip_title="겨울 여행"
+    )
+    assert title == "내일 오후 비 · 공원"
+    assert body == "🌧️ 강수 확률 80% · 15:00 5°"
     assert expanded and expanded.splitlines() == [
-        "1월 5일 화요일 · 4곳",
+        "1월 5일 (화) · 겨울 여행",
+        "",
         "강구항 · 09:00",
-        "오전 ☀️ 맑음 0% 2°C · 오후 미제공",
-        "공원 · 시간 미정",
-        "오전 ☀️ 맑음 0% 2°C · 오후 🌧️ 15:00 비 80% 5°C",
-        "시장 · 시간 미정",
-        "오전 ☀️ 맑음 0% 2°C · 오후 🌧️ 15:00 비 80% 5°C",
-        "외 1곳",
+        "오전 ☀️ 2° 0%  ·  오후 미제공",
+        "공원",
+        "오전 ☀️ 2° 0%  ·  오후 15:00 🌧️ 5° 80%",
+        "시장",
+        "오전 ☀️ 2° 0%  ·  오후 15:00 🌧️ 5° 80%",
+        "외 1곳은 앱에서 확인하세요.",
     ]
-    places = brief.places
     places[2].morning = Period(
         label="눈", icon="snow", precipitation_probability=None, temperature_c=0
     )
     assert render_push_weather(brief, "오늘 · 여행")[:2] == (
-        "오늘 · 비·눈 예보",
-        "공원 외 1곳에 비·눈 예보",
+        "오늘 오후 비 · 공원",
+        "🌧️ 강수 확률 80% · 15:00 5°",
     )
+    # 장소와 시각이 다른 비·눈을 한 위치의 현상으로 합치지 않는다.
+    places[2].afternoon = None
+    assert render_push_weather(brief, "오늘 · 여행")[:2] == (
+        "오늘 오후 비 · 시장",
+        "🌧️ 강수 확률 80% · 15:00 5°",
+    )
+
+
+@pytest.mark.parametrize("lead", ["출발 7일 전", "출발 2일 전", "내일", "오늘"])
+def test_push_precipitation_and_temperature_are_local_to_one_period(lead: str) -> None:
+    from datetime import date
+
+    from app.schemas.place_weather_brief import Period, PlaceWeather, PlaceWeatherBrief
+    from app.services.place_weather_brief import render_push_weather
+
+    snow = Period(label="눈", icon="snow", precipitation_probability=60, temperature_c=-1)
+    sun = Period(label="맑음", icon="sun", precipitation_probability=0, temperature_c=-5)
+    place = PlaceWeather(name="청송 얼음골", times=[], morning=sun, afternoon=snow)
+    brief = PlaceWeatherBrief(date=date(2027, 1, 1), places=[place])
+    expected = "1/1 출발일" if lead.startswith("출발 ") else lead
+    assert render_push_weather(brief, lead, trip_title="새해여행") == (
+        f"{expected} 오후 눈 · 청송 얼음골",
+        "🌨️ 강수 확률 60% · 오후 -1°",
+        "1월 1일 (금) · 새해여행\n\n청송 얼음골\n오전 ☀️ -5° 0%  ·  오후 🌨️ -1° 60%",
+    )
+    snow.temperature_c = 0
+    snow.precipitation_probability = None
+    assert render_push_weather(brief, lead)[1] == "🌨️ 오후 0°"
 
 
 def test_weather_push_daily_and_unavailable() -> None:
@@ -147,18 +177,21 @@ def test_weather_push_daily_and_unavailable() -> None:
     brief = PlaceWeatherBrief(date=date(2027, 1, 5), places=[])
     assert render_push_weather(brief, "오늘")[2] is None
     brief.places.append(PlaceWeather(name="항구", times=[]))
-    assert render_push_weather(brief, "오늘")[1] == "항구 · 오전 미제공 · 오후 미제공"
+    assert render_push_weather(brief, "오늘")[:2] == (
+        "오늘 예보 미제공 · 항구",
+        "아직 확인된 날씨가 없어요.",
+    )
     brief.places[0].daily = Period(
         label="흐림", icon="cloud", precipitation_probability=None, temperature_c=None
     )
-    assert render_push_weather(brief, "오늘")[1] == "항구 · 하루 ☁️ 흐림"
+    assert render_push_weather(brief, "오늘")[1] == "하루 ☁️"
     chance = Period(
         label="16:00 흐림", icon="cloud", precipitation_probability=70, temperature_c=None
     )
     brief.places.append(PlaceWeather(name="시장", times=[], afternoon=chance))
     assert render_push_weather(brief, "오늘")[:2] == (
-        "오늘",
-        "시장 · 오전 미제공 · 오후 ☁️ 16:00 흐림 70%",
+        "오늘 날씨 · 시장",
+        "오전 미제공  ·  오후 16:00 ☁️ 70%",
     )
 
 
@@ -197,7 +230,10 @@ def test_weather_expansion_is_device_private_and_optional(
     assert message["android"]["notification"]["visibility"] == "PRIVATE"
     device.preview = False
     hidden = push_outbox.message_for(event, device, now)
-    assert hidden["notification"] == {"title": "Pinvi 여행 알림", "body": "앱을 열어 확인하세요."}
+    assert hidden["notification"] == {
+        "title": "Pinvi 여행 알림",
+        "body": "새로운 소식이 있어요. 앱에서 확인하세요.",
+    }
     assert set(hidden["data"]) == {"v", "kind", "trip_id", "event_id", "date", "day_index"}
     assert "강구항" not in json.dumps(hidden, ensure_ascii=False)
     device.preview = True
@@ -206,3 +242,84 @@ def test_weather_expansion_is_device_private_and_optional(
     assert "weather_expanded" not in fallback["data"]
     del event.payload["weather_expanded"]
     assert fallback == push_outbox.message_for(event, device, now)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "010-1234-5678",
+        "me@example.org",
+        "http://example.org",
+        "www.example.org",
+        "\uff10\uff11\uff10 \uff11\uff12\uff13\uff14 \uff15\uff16\uff17\uff18",
+    ],
+)
+def test_weather_preview_does_not_forward_contacts_or_links(name: str) -> None:
+    from datetime import date
+
+    from app.schemas.place_weather_brief import PlaceWeather, PlaceWeatherBrief
+    from app.services.place_weather_brief import render_push_weather
+
+    brief = PlaceWeatherBrief(date=date(2027, 1, 1), places=[PlaceWeather(name=name, times=[])])
+    title, _, details = render_push_weather(brief, "내일 · " + name, trip_title=name)
+    assert title == "내일 예보 미제공 · 방문지"
+    assert details and "1월 1일 (금) · 1곳" in details and name not in details
+    brief.places.clear()
+    assert render_push_weather(brief, "내일 · " + name)[0] == "내일 날씨"
+
+
+def test_different_precipitation_types_keep_distinct_labels_in_expanded_text() -> None:
+    from datetime import date
+
+    from app.schemas.place_weather_brief import Period, PlaceWeather, PlaceWeatherBrief
+    from app.services.place_weather_brief import render_push_weather
+
+    snow = Period(label="15:00 눈", icon="snow", precipitation_probability=60, temperature_c=0)
+    mixed = snow.model_copy(update={"label": "15:00 비/눈", "icon": "sleet"})
+    shower = snow.model_copy(update={"label": "15:00 소나기", "icon": "rain"})
+    brief = PlaceWeatherBrief(
+        date=date(2027, 1, 5),
+        places=[
+            PlaceWeather(name=name, times=[], afternoon=period)
+            for name, period in (("산", snow), ("광장", mixed), ("공원", shower))
+        ],
+    )
+    title, _, expanded = render_push_weather(brief, "출발 7일 전 · 01.05 날씨")
+    assert title == "1/5 출발일 오후 눈 · 산"
+    assert expanded and "🌨️ 0° 60%" in expanded
+    assert "🌨️ 비/눈 0° 60%" in expanded
+    assert "🌧️ 소나기 0° 60%" in expanded
+
+
+def test_push_alert_redacts_trip_label_without_removing_official_time() -> None:
+    from datetime import UTC, datetime
+
+    from app.clients.weather_alert_events import ScopedAlertEvent
+    from app.services.push_planner import _push_alert_message
+    from app.services.telegram_weather import alert_message
+
+    stamp = datetime(2026, 12, 30, 5, 20, tzinfo=UTC)
+    event = ScopedAlertEvent(
+        event_id="test",
+        announcement_id="notice",
+        area_code="area",
+        area_name="청송",
+        warning_name="대설",
+        stress_name="주의보",
+        action="issued",
+        issued_at=stamp,
+        starts_at=None,
+        ends_at=None,
+        all_ends_at=None,
+        correlation_status="unresolved",
+        first_seen_at=stamp,
+        scope_status="verified",
+        bjd_prefixes=[],
+    )
+    assert _push_alert_message("새해여행", event) == alert_message("새해여행", event)
+    for label in ("문의 010-0000-0000", "https://example.test", "test@example.test"):
+        text = _push_alert_message(label, event)
+        assert label not in text
+        assert text == alert_message("여행", event)
+        assert "청송 · 대설 주의보" in text
+        assert "12/30 14:20 KST" in text
