@@ -73,6 +73,7 @@ import { PlaceSources } from './PlaceSources';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
 
+import { connectedShape } from '../lib/connectedShape';
 import { WeatherBadge } from './PoiWeatherBadge';
 import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { SourceIntroduction } from './SourceIntroduction';
@@ -138,7 +139,7 @@ function VisitActions({
   name: string;
   openEditor: () => void;
 }) {
-  const { ink, danger } = usePalette();
+  const { ink, danger, muted } = usePalette();
   const actions = [
     { label: '일정에서 보기', icon: Bookmark, onPress: onShowInPlan },
     ...(canEdit
@@ -168,11 +169,16 @@ function VisitActions({
           disabled={'disabled' in action && action.disabled}
           android_ripple={{ foreground: true }}
           onPress={action.onPress}
-          className={`min-h-12 grow flex-row items-center justify-center gap-1.5 overflow-hidden bg-surface-strong px-4 active:opacity-75 disabled:opacity-40 ${index === 0 ? 'rounded-l-full' : 'rounded-l-sm'} ${index === actions.length - 1 ? 'rounded-r-full' : 'rounded-r-sm'}`}
+          className={`min-h-12 grow flex-row items-center justify-center gap-1.5 overflow-hidden bg-surface-strong px-4 active:opacity-75 ${connectedShape(false, index, actions.length - 1)}`}
         >
-          <action.icon size={18} color={'danger' in action ? danger : ink} />
+          <action.icon
+            size={18}
+            color={
+              'disabled' in action && action.disabled ? muted : 'danger' in action ? danger : ink
+            }
+          />
           <Text
-            className={`font-pinvi-semibold ${'danger' in action ? 'text-pv-danger' : 'text-ink'}`}
+            className={`font-pinvi-semibold ${'disabled' in action && action.disabled ? 'text-muted' : 'danger' in action ? 'text-pv-danger' : 'text-ink'}`}
           >
             {action.label}
           </Text>

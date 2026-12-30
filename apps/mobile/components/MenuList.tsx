@@ -26,10 +26,14 @@ export function MenuRow({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`min-h-12 flex-row items-center gap-3 rounded-sm px-3 active:bg-surface-strong ${disabled ? 'opacity-40' : ''}`}
+      className="min-h-12 flex-row items-center gap-3 rounded-sm px-3 active:bg-surface-strong"
     >
-      <Icon size={24} color={danger ? palette.danger : palette.ink} />
-      <Text className={`shrink text-base ${danger ? 'text-pv-danger' : 'text-ink'}`}>{label}</Text>
+      <Icon size={24} color={disabled ? palette.muted : danger ? palette.danger : palette.ink} />
+      <Text
+        className={`shrink text-base ${disabled ? 'text-muted' : danger ? 'text-pv-danger' : 'text-ink'}`}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }

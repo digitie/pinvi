@@ -152,7 +152,8 @@ function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefine
     saveMutation.mutate({ version: untouched ? latest : (edit?.version ?? latest), form });
   };
 
-  return { form, setForm, formError, dateError, setDateError, saveMutation, onSave };
+  const dated = !!(serverTrip?.start_date || serverTrip?.end_date);
+  return { form, setForm, formError, dated, dateError, setDateError, saveMutation, onSave };
 }
 
 export default function TripEditScreen() {
@@ -331,6 +332,7 @@ export default function TripEditScreen() {
         <TripBasicsCard
           form={info.form}
           formError={info.formError}
+          dated={info.dated}
           dateError={info.dateError}
           setForm={info.setForm}
           setDateError={info.setDateError}
@@ -543,11 +545,14 @@ function TripBasicsCard({
   form,
   formError,
   dateError,
+  dated,
   setForm,
   setDateError,
   saveMutation,
   onSave,
 }: {
+  /** 이미 저장된 여행 기간이 있다. */
+  dated: boolean;
   form: TripEditForm;
   formError: string | null;
   dateError: TripDateRangeError | null;
@@ -576,6 +581,7 @@ function TripBasicsCard({
       <TripPeriod
         start={form.startDate}
         end={form.endDate}
+        clearable={!dated}
         onChange={(startDate, endDate) => {
           setForm({ ...form, startDate, endDate });
           setDateError(null);

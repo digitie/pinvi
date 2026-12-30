@@ -845,7 +845,7 @@ function PinConsent({ label, submit }: { label: string; submit: () => void }) {
         개인 메모는 항상 제외합니다.
       </Muted>
       <Button label="동의하고 보강" onPress={submit} />
-      <Button label="취소" onPress={() => setOpen(false)} />
+      <Button label="취소" variant="ghost" onPress={() => setOpen(false)} />
     </View>
   );
 }

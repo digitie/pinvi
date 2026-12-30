@@ -86,6 +86,8 @@ class PinviRangeModule : Module() {
       promise.reject("ERR_RANGE_ACTIVITY", "No active screen", null)
       return null
     }
+    // 방금 닫은 창은 제거가 대기열에 남아 있을 수 있다. 끝내지 않으면 이어서 여는 창이 막힌다.
+    manager.executePendingTransactions()
     if (manager.findFragmentByTag(TAG) != null) {
       promise.resolve(null)
       return null

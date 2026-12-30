@@ -242,6 +242,7 @@ function TestNotification({
   const seconds = Math.min(60, Math.max(0, Math.ceil((deadline - now) / 1000)));
   return (
     <Button
+      variant="secondary"
       disabled={pending || seconds > 0}
       label={seconds ? '테스트 다시 보내기 · ' + seconds + '초' : '테스트 알림 보내기'}
       onPress={send}
@@ -625,6 +626,7 @@ function History({ owner }: { owner: string }) {
       <HistoryRows items={items} targets={targets.data ?? []} />
       {showApp && query.hasNextPage && (
         <Button
+          variant="secondary"
           label="더 보기"
           loading={query.isFetchingNextPage}
           onPress={() => void query.fetchNextPage()}

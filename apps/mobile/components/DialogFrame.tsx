@@ -72,10 +72,10 @@ export function DialogAction({
       onPress={onPress}
       android_ripple={{ foreground: true }}
       style={{ minHeight: 48, minWidth: 48 }}
-      className={`max-w-full items-center justify-center overflow-hidden rounded-full active:rounded-pv-label disabled:opacity-40 ${destructive ? 'bg-pv-danger px-6' : 'px-4'}`}
+      className={`max-w-full items-center justify-center overflow-hidden rounded-full active:rounded-pv-label ${destructive ? 'px-6' : 'px-4'} ${!destructive ? '' : disabled ? 'bg-surface-strong' : 'bg-pv-danger'}`}
     >
       <Text
-        className={`text-center text-sm font-pinvi-semibold ${destructive ? 'text-pv-on-danger' : 'text-pv-accent-text'}`}
+        className={`text-center text-sm font-pinvi-semibold ${disabled ? 'text-muted' : destructive ? 'text-pv-on-danger' : 'text-pv-accent-text'}`}
       >
         {label}
       </Text>

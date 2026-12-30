@@ -48,7 +48,7 @@ export function OptionSheet<T extends string>({
             <View
               accessibilityRole="radiogroup"
               accessibilityLabel={title}
-              className="gap-pv-seam overflow-hidden rounded-pv-control"
+              className="gap-pv-seam overflow-hidden rounded-pv-group"
             >
               {options.map((option) => {
                 const selected = option.value === value;

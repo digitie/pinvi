@@ -259,6 +259,7 @@ function PoiDetails({
   weatherTripId,
   showNote,
 }: Pick<PoiRowProps, 'selected' | 'visit' | 'poi' | 'point' | 'weatherTripId' | 'showNote'>) {
+  const tone = selected ? 'text-pv-on-selected' : undefined;
   return (
     <>
       {visit && <VisitTime poi={poi} selected={selected} />}
@@ -272,10 +273,10 @@ function PoiDetails({
       ) : null}
       {point && weatherTripId ? (
         // 좌표를 아는 장소만 현재 날씨를 묻는다(공유 캐시·동시 2건, 모르면 아무것도 그리지 않는다).
-        <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} />
+        <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} selected={selected} />
       ) : null}
-      {showNote && poi.user_note ? <Muted>{poi.user_note}</Muted> : null}
-      {point ? null : <Muted>좌표가 없어 지도에 표시하지 않습니다.</Muted>}
+      {showNote && poi.user_note ? <Muted className={tone}>{poi.user_note}</Muted> : null}
+      {point ? null : <Muted className={tone}>좌표가 없어 지도에 표시하지 않습니다.</Muted>}
     </>
   );
 }

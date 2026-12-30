@@ -44,6 +44,7 @@ vi.mock('lucide-react-native', async () => {
     'Sunset',
     'Ellipsis',
     'List',
+    'BriefcaseBusiness',
     'ChevronRight',
     'ChevronDown',
     'Award',

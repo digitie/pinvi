@@ -155,12 +155,7 @@ export default function PoiEditScreen() {
       footer={
         <>
           <ErrorBanner message={error} />
-          <Button
-            className="min-h-14"
-            label="저장"
-            onPress={onSave}
-            loading={saveMutation.isPending}
-          />
+          <Button large label="저장" onPress={onSave} loading={saveMutation.isPending} />
         </>
       }
     >

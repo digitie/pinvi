@@ -35,12 +35,13 @@ function day(resolution: TripWeatherResolution): Day {
     weather_cards: { rain: rainyDayCard() },
   };
 }
+const onOpen = vi.fn();
 function mount(input: Day, canEdit = true) {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(
     <QueryClientProvider client={client}>
-      <TripDayWeatherSummary day={input} tripId="trip" canEdit={canEdit} />
+      <TripDayWeatherSummary day={input} tripId="trip" canEdit={canEdit} onOpen={onOpen} />
     </QueryClientProvider>,
   );
   return invalidate;
@@ -72,9 +73,11 @@ it('첫 장소 개별 카드와 한국 유효 날짜를 우선하고 다른 날�
     },
   );
   mount(input);
-  expect(screen.getByText('날씨 · 남산 기준')).toBeTruthy();
   expect(screen.getByText(/비 · 현재 12° · 최고 19°.*최대 강수확률 0%/)).toBeTruthy();
-  expect(screen.getByText('기상청')).toBeTruthy();
+  expect(screen.getByText(/^남산 기준 · 기상청/)).toBeTruthy();
+  onOpen.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: /장소별 날씨 보기 · 2곳/ }));
+  expect(onOpen).toHaveBeenCalledOnce();
   expect(screen.queryByText('날씨 새로고침')).toBeNull();
   expect(refreshDayWeather).not.toHaveBeenCalled();
 });
@@ -92,7 +95,8 @@ it('지난 일자 시간대별 요약은 0도와 강수량 0을 보존한다', (
     }),
   );
   mount(input);
-  expect(screen.getByLabelText('아침 0~3°C · 강수 0mm')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /아침 0~3°C · 강수 0mm/ })).toBeTruthy();
+  expect(screen.getByText('0~3°')).toBeTruthy();
 });
 
 it.each(['retired', 'suppressed', 'missing'] as const)(
@@ -117,7 +121,7 @@ it('오래된 날씨를 수동 갱신하면 해당 여행과 첫 장소만 다�
   const input = day({ state: 'found', card_key: 'rain' });
   input.weather_cards.rain!.is_stale = true;
   const invalidate = mount(input);
-  expect(screen.getByText('오래된 정보')).toBeTruthy();
+  expect(screen.getByText(/오래된 정보/)).toBeTruthy();
   expect(screen.getByText(/기준 \(KST\)/)).toBeTruthy();
   fireEvent.click(screen.getByText('날씨 새로고침'));
   await screen.findByText('날씨를 다시 확인했습니다. 예보는 보통 열흘 앞까지만 있습니다.');

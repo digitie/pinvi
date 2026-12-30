@@ -77,7 +77,7 @@ it('날짜 미정 여행은 예정 수에 더하지 않고 지역 앞에 계획 
   );
   fireEvent.click(screen.getByText('모두 보기'));
   expect(push).toHaveBeenCalledWith('/trips');
-  expect(screen.getByText('예정된 여행이 없습니다.')).toBeTruthy();
+  expect(screen.getByText('다음 여행을 계획해 볼까요?')).toBeTruthy();
   expect(screen.getByText('전체 여행 1개 · 예정 0개 · 날짜 미정 1개')).toBeTruthy();
   expect(screen.getByText('날짜 미정 · 청송 · 장소 2곳')).toBeTruthy();
   expect(

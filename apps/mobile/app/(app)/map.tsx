@@ -579,7 +579,7 @@ function MapSelection({
   return (
     <Card>
       {shelters.error ? (
-        <Button label={shelters.status} onPress={shelters.reload} />
+        <Button variant="secondary" label={shelters.status} onPress={shelters.reload} />
       ) : (
         <Muted>{shelters.status}</Muted>
       )}

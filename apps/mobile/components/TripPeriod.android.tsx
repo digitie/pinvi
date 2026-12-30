@@ -8,7 +8,7 @@ import { pickRange } from '../lib/pickers.android';
 import { usePalette } from '../lib/theme';
 import type { TripPeriodProps } from './TripPeriod';
 
-export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
+export function TripPeriod({ start, end, clearable = true, onChange }: TripPeriodProps) {
   const { ink } = usePalette();
   const opening = useRef(false);
   const label = '여행 기간 (선택)';
@@ -45,7 +45,7 @@ export function TripPeriod({ start, end, onChange }: TripPeriodProps) {
           </View>
           <ChevronRight size={18} color={ink} />
         </Pressable>
-        {value ? (
+        {value && clearable ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="여행 기간 지우기"

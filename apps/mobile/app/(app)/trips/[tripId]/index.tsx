@@ -1,12 +1,13 @@
 import { tripReadBlocked, useTripPoiRemoval } from '../../../../lib/useTripPoiRemoval';
 import { TripPush } from '../../../../components/TripPush';
-import { Link } from 'expo-router';
 import {
   Download,
   PencilLine,
   Map as MapIcon,
   ArrowLeft,
-  ChevronRight,
+  BriefcaseBusiness,
+  CalendarDays,
+  MapPin,
   Ellipsis,
   EllipsisVertical,
   List,
@@ -545,6 +546,7 @@ function Itinerary({
   openMap: (search?: boolean) => void;
   setSheetPoiId: (id: string) => void;
 }) {
+  const router = useRouter();
   const colors = usePalette();
   const reducedMotion = useReducedMotion();
   const offsets = useRef(new Map<number, number>());
@@ -640,16 +642,15 @@ function Itinerary({
                 </View>
               )}
               {date && (
-                <View className="mb-2 gap-pv-seam overflow-hidden rounded-pv-card">
-                  <TripDayWeatherSummary tripId={tripId} day={day} canEdit={editable} />
-                  <Link asChild href={`/trips/${tripId}/weather/${day.day_index}?date=${date}`}>
-                    <Pressable className="min-h-12 flex-row items-center rounded-checkbox bg-success-bg px-4 active:opacity-75">
-                      <Text className="flex-1 font-semibold text-ink">
-                        장소별 날씨 보기 · {day.pois.length}곳
-                      </Text>
-                      <ChevronRight size={20} color={colors.ink} />
-                    </Pressable>
-                  </Link>
+                <View className="mb-2">
+                  <TripDayWeatherSummary
+                    tripId={tripId}
+                    day={day}
+                    canEdit={editable}
+                    onOpen={() =>
+                      router.push(`/trips/${tripId}/weather/${day.day_index}?date=${date}`)
+                    }
+                  />
                 </View>
               )}
               {!day.pois.length && <Muted>이 날의 장소가 없습니다.</Muted>}
@@ -704,7 +705,12 @@ function TripFiles({
   return (
     <>
       <RowGroup>
-        <TripAttachments tripId={tripId} title="여행 파일" readOnly={!editable} />
+        <TripAttachments
+          tripId={tripId}
+          icon={BriefcaseBusiness}
+          title="여행 파일"
+          readOnly={!editable}
+        />
       </RowGroup>
       {ordered.map((day) => (
         <View key={day.day_index} className="gap-2">
@@ -719,6 +725,7 @@ function TripFiles({
             <TripAttachments
               tripId={tripId}
               dayIndex={day.day_index}
+              icon={CalendarDays}
               title={day.day_index + '일차 파일'}
               readOnly={!editable}
               initiallyExpanded={fileDay === day.day_index}
@@ -729,6 +736,7 @@ function TripFiles({
                 tripId={tripId}
                 poiId={poi.poi_id}
                 knownCount={poi.attachment_count}
+                icon={MapPin}
                 title={(poi.title || '장소') + ' 파일'}
                 readOnly={!editable}
               />

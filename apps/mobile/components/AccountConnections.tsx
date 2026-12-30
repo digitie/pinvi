@@ -70,7 +70,11 @@ export function AccountConnections({ user }: { user: AuthUser }) {
       <Subheading>연결 계정</Subheading>
       <ErrorBanner message={error} />
       {providers.isError && (
-        <Button label="연결 가능한 계정 다시 불러오기" onPress={() => void providers.refetch()} />
+        <Button
+          variant="secondary"
+          label="연결 가능한 계정 다시 불러오기"
+          onPress={() => void providers.refetch()}
+        />
       )}
       {accountProviders(providers.data?.providers ?? [], user.oauth_identities).map(
         ({ provider, label, enabled, identity }) => {
@@ -121,6 +125,7 @@ export function AccountConnections({ user }: { user: AuthUser }) {
               {checking === provider && (
                 <Button
                   label={label + ' 연결 상태 확인'}
+                  variant="tonal"
                   disabled={busy}
                   onPress={() => change(provider, 'check')}
                 />

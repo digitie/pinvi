@@ -14,6 +14,6 @@ export function usePalette() {
     indicator: dark ? '#7a1532' : '#ffd9df',
     onSelected: dark ? '#ffd9df' : '#5c0018',
     danger: dark ? '#ffb4ab' : '#b3261e',
-    onDanger: dark ? '#690005' : '#ffffff',
+    outline: dark ? '#81818c' : colors['border-strong'],
   };
 }

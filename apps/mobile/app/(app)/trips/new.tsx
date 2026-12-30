@@ -130,7 +130,7 @@ export default function NewTripScreen() {
           <View className="gap-2 px-5 py-3">
             <ErrorBanner message={dateError?.message ?? error} />
             <Button
-              className="min-h-[56px] rounded-full"
+              large
               label="여행 만들기"
               icon={Check}
               disabled={!title.trim()}

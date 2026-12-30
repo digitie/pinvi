@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react-native';
 import { DisclosureRow } from './DisclosureRow';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
@@ -20,6 +21,7 @@ export type TripAttachmentsProps = AttachmentScope & {
   readOnly?: boolean;
   knownCount?: number | null;
   title?: string;
+  icon?: LucideIcon;
   onChanged?: () => void;
 };
 
@@ -132,7 +134,8 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
   return (
     <DisclosureRow
       label={title}
-      value={count == null ? undefined : count + '개'}
+      icon={props.icon}
+      count={count == null ? undefined : count + '개'}
       expanded={expanded}
       disabled={busy}
       onPress={() => {

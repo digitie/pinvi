@@ -269,7 +269,11 @@ export function RailInsights({
       ) : other.isPending ? (
         <Muted>역 정보 불러오는 중…</Muted>
       ) : other.isError ? (
-        <Button label="역 정보 다시 시도" onPress={() => void other.refetch()} />
+        <Button
+          variant="secondary"
+          label="역 정보 다시 시도"
+          onPress={() => void other.refetch()}
+        />
       ) : (
         <Muted>이 역의 시간표를 확인할 수 없습니다.</Muted>
       )}

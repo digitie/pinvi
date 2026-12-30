@@ -9,6 +9,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 export function MorphPressable({
   radius,
   pressedRadius,
+  outline,
   containerClassName,
   onPressIn,
   onPressOut,
@@ -16,6 +17,8 @@ export function MorphPressable({
 }: PressableProps & {
   radius: number;
   pressedRadius: number;
+  /** 테두리 색. 정하지 않으면 테두리가 없다. */
+  outline?: string;
   containerClassName?: string;
 }) {
   const reduced = useReducedMotion();
@@ -33,7 +36,14 @@ export function MorphPressable({
   };
   return (
     <View className={containerClassName}>
-      <Animated.View style={{ borderRadius: corner, overflow: 'hidden' }}>
+      <Animated.View
+        style={{
+          borderRadius: corner,
+          overflow: 'hidden',
+          borderWidth: outline ? 1 : 0,
+          borderColor: outline,
+        }}
+      >
         <Pressable
           android_ripple={{ foreground: true }}
           {...props}

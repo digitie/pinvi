@@ -35,7 +35,7 @@ export function Choice<T extends string>({
           setOpen(true);
         }}
         style={{ minHeight: spacing[12] + spacing[2] }}
-        className={`flex-row items-center gap-3 overflow-hidden bg-surface-strong px-4 py-2 ${open ? 'rounded-t-pv-option rounded-b-checkbox' : 'rounded-pv-option'} ${disabled ? 'opacity-60' : ''}`}
+        className="flex-row items-center gap-3 overflow-hidden rounded-t-checkbox bg-surface-strong px-4 py-2"
       >
         <View className="flex-1">
           {label ? (
@@ -45,15 +45,13 @@ export function Choice<T extends string>({
               {label}
             </Text>
           ) : null}
-          <Text className="text-base text-ink">{current}</Text>
+          <Text className={`text-base ${disabled ? 'text-muted' : 'text-ink'}`}>{current}</Text>
         </View>
-        <ChevronDown size={20} color={palette.ink} />
-        {open && (
-          <View
-            pointerEvents="none"
-            className="absolute bottom-0 left-0 right-0 h-0.75 bg-pv-accent"
-          />
-        )}
+        <ChevronDown size={20} color={disabled ? palette.muted : palette.ink} />
+        <View
+          pointerEvents="none"
+          className={`absolute bottom-0 left-0 right-0 ${open ? 'h-0.75 bg-pv-accent' : 'h-px bg-muted'}`}
+        />
       </Pressable>
       {open && (
         <OptionSheet

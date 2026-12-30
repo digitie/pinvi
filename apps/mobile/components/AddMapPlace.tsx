@@ -116,6 +116,7 @@ export function TripPicker({ userId, choose }: { userId: string; choose: (id: st
         trips.hasNextPage ? (
           <Button
             label="여행 더 보기"
+            variant="secondary"
             loading={trips.isFetchingNextPage}
             onPress={() => trips.fetchNextPage()}
           />

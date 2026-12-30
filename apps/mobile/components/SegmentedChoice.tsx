@@ -1,15 +1,6 @@
 import { spacing } from '@pinvi/design-tokens';
-import { Check } from 'lucide-react-native';
-import { usePalette } from '../lib/theme';
+import { connectedShape } from '../lib/connectedShape';
 import { Pressable, Text, View } from 'react-native';
-
-/** 이어진 단추 묶음에서 바깥쪽만 둥글게 한다. 고른 단추는 모두 둥글다. */
-function connectedShape(selected: boolean, index: number, last: number) {
-  if (selected || last === 0) return 'rounded-full';
-  if (index === 0) return 'rounded-l-full rounded-r-sm';
-  if (index === last) return 'rounded-l-sm rounded-r-full';
-  return 'rounded-sm';
-}
 
 /** 화면을 바꾸는 고르기. 기본은 이어진 단추, `tabs`는 밑줄 탭이다. */
 export function SegmentedChoice<T extends string>({
@@ -25,7 +16,6 @@ export function SegmentedChoice<T extends string>({
   onChange: (value: T) => void;
   tabs?: boolean;
 }) {
-  const { onSelected } = usePalette();
   return (
     <View
       aria-label={label}
@@ -33,7 +23,7 @@ export function SegmentedChoice<T extends string>({
     >
       {options.map((item, index) => {
         const selected = value === item.value;
-        const tone = selected ? 'bg-pv-selected' : 'bg-surface-strong';
+        const tone = selected ? 'bg-pv-accent' : 'bg-surface-strong';
         return (
           <Pressable
             key={item.value}
@@ -48,9 +38,8 @@ export function SegmentedChoice<T extends string>({
             android_ripple={{ foreground: true }}
             className={`flex-1 flex-row items-center overflow-hidden justify-center gap-1 px-2 py-2 active:opacity-75 ${tabs ? '' : `${tone} ${connectedShape(selected, index, options.length - 1)}`}`}
           >
-            {selected && !tabs && <Check size={18} color={onSelected} accessible={false} />}
             <Text
-              className={`shrink text-center text-sm font-pinvi-semibold ${selected ? (tabs ? 'text-pv-accent-text' : 'text-pv-on-selected') : tabs ? 'text-muted' : 'text-ink'}`}
+              className={`shrink text-center text-sm font-pinvi-semibold ${selected ? (tabs ? 'text-pv-accent-text' : 'text-pv-on-accent') : tabs ? 'text-muted' : 'text-ink'}`}
             >
               {item.label}
             </Text>

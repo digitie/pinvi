@@ -13,6 +13,7 @@ import {
 import { AirportParking } from './AirportParking';
 import { RailInsights } from './RailInsights';
 import { FerryInsights } from './FerryInsights';
+import { connectedShape } from '../lib/connectedShape';
 import { RowGroup } from './DisclosureRow';
 import { PlaceSources } from './PlaceSources';
 import type { AirportFlightsResponse } from '@pinvi/schemas';
@@ -49,10 +50,10 @@ export function AirportInsights({ iata }: { iata: string }) {
       <View className="flex-row gap-pv-seam">
         {(
           [
-            ['parking', '공항 주차장', 'rounded-l-full rounded-r-sm'],
-            ['flights', '오늘 운항', 'rounded-l-sm rounded-r-full'],
+            ['parking', '공항 주차장', 0],
+            ['flights', '오늘 운항', 1],
           ] as const
-        ).map(([key, label, shape]) => {
+        ).map(([key, label, index]) => {
           const on = open === key;
           return (
             <Pressable
@@ -64,10 +65,10 @@ export function AirportInsights({ iata }: { iata: string }) {
               aria-pressed={Platform.OS === 'web' ? on : undefined}
               android_ripple={{ foreground: true }}
               onPress={() => setOpen(on ? null : key)}
-              className={`min-h-12 flex-1 items-center justify-center overflow-hidden px-3 active:opacity-75 ${on ? 'rounded-full bg-pv-selected' : `bg-surface-strong ${shape}`}`}
+              className={`min-h-12 flex-1 items-center justify-center overflow-hidden px-3 active:opacity-75 ${on ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(on, index, 1)}`}
             >
               <Text
-                className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-selected' : 'text-ink'}`}
+                className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-accent' : 'text-ink'}`}
               >
                 {label}
               </Text>

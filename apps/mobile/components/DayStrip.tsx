@@ -1,5 +1,6 @@
 import { formatTripDateWithWeekday, tripWeekday } from '@pinvi/domain';
 import { Text } from 'react-native';
+import { connectedShape } from '../lib/connectedShape';
 import { ChipButton, ChipStrip } from './ChipStrip';
 
 export interface DayOption {
@@ -24,8 +25,6 @@ export function DayStrip({
       {days.map(({ index, date, title }, position) => {
         const active = selected === index;
         const label = date ? formatTripDateWithWeekday(date).replace(/^\d+년 /, '') : null;
-        const first = position === 0 ? 'rounded-l-full' : 'rounded-l-sm';
-        const last = position === days.length - 1 ? 'rounded-r-full' : 'rounded-r-sm';
         return (
           <ChipButton
             key={index ?? 'all'}
@@ -36,14 +35,14 @@ export function DayStrip({
               index === null ? '전체' : [index + '일차', label, title].filter(Boolean).join(' · ')
             }
             onPress={() => onSelect(index)}
-            className={`min-h-14 min-w-14 grow items-center justify-center overflow-hidden px-3 py-1 ${active ? 'rounded-full bg-pv-selected' : `bg-surface-strong ${first} ${last}`}`}
+            className={`min-h-14 min-w-14 grow items-center justify-center overflow-hidden px-3 py-1 ${active ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(active, position, days.length - 1, true)}`}
           >
             {label && (
-              <Text className={`text-xs ${active ? 'text-pv-on-selected' : 'text-muted'}`}>
+              <Text className={`text-xs ${active ? 'text-pv-on-accent' : 'text-muted'}`}>
                 {tripWeekday(date)?.label}
               </Text>
             )}
-            <Text className={`font-pinvi-semibold ${active ? 'text-pv-on-selected' : 'text-ink'}`}>
+            <Text className={`font-pinvi-semibold ${active ? 'text-pv-on-accent' : 'text-ink'}`}>
               {date
                 ? Number(date.slice(5, 7)) + '/' + Number(date.slice(8))
                 : index === null

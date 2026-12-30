@@ -103,7 +103,7 @@ type ButtonVariant = 'primary' | 'tonal' | 'secondary' | 'ghost' | 'danger';
 const BUTTON_BG: Record<ButtonVariant, string> = {
   primary: 'bg-pv-accent',
   tonal: 'bg-pv-selected',
-  secondary: 'bg-surface-strong',
+  secondary: 'bg-canvas',
   ghost: 'bg-transparent',
   danger: 'bg-error-bg',
 };
@@ -125,6 +125,7 @@ export function Button({
   loading = false,
   selected,
   compact = false,
+  large = false,
   accessibilityLabel = label,
   className,
 }: {
@@ -140,6 +141,8 @@ export function Button({
   selected?: boolean;
   /** 여러 칸으로 나눈 좁은 자리에 쓴다. */
   compact?: boolean;
+  /** 화면 아래에 고정한 저장·만들기 단추(56). */
+  large?: boolean;
   className?: string;
 }) {
   const palette = usePalette();
@@ -155,11 +158,12 @@ export function Button({
   }[variant];
   const background = inactive ? 'bg-surface-strong' : BUTTON_BG[variant];
   const text = inactive ? 'text-muted' : BUTTON_TEXT[variant];
-  const minHeight = primary ? spacing[12] + spacing[1] : spacing[12];
+  const minHeight = large ? 56 : primary ? spacing[12] + spacing[1] : spacing[12];
   return (
     <MorphPressable
       radius={minHeight / 2}
       pressedRadius={spacing[3]}
+      outline={variant === 'secondary' && !inactive ? palette.outline : undefined}
       containerClassName={className}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -231,8 +235,9 @@ function ButtonContent({
 }
 
 function fieldTones(active: boolean, error?: string) {
-  if (error) return { labelTone: 'text-error-text', underline: 'bg-error-text' };
-  return { labelTone: active ? 'text-pv-accent-text' : 'text-muted', underline: 'bg-pv-accent' };
+  if (error) return { labelTone: 'text-error-text', underline: 'h-0.75 bg-error-text' };
+  if (active) return { labelTone: 'text-pv-accent-text', underline: 'h-0.75 bg-pv-accent' };
+  return { labelTone: 'text-muted', underline: 'h-px bg-muted' };
 }
 /** 라벨 + TextInput + 오류 메시지(공용 validateForm 결과 결선용). */
 export type FieldHandle = ComponentRef<typeof TextInput>;
@@ -250,7 +255,6 @@ export const Field = forwardRef<
   const disabled = props.editable === false || props.readOnly === true;
   const active = focused && !disabled;
   const { labelTone, underline } = fieldTones(active, error);
-  const highlighted = active || !!error;
   return (
     <View className="gap-1.5">
       <Pressable
@@ -258,9 +262,9 @@ export const Field = forwardRef<
         onPress={() => input.current?.focus()}
         disabled={disabled}
         style={{ minHeight: spacing[12] + spacing[2] }}
-        className={`flex-row items-center gap-3 px-4 py-2 overflow-hidden bg-surface-strong ${highlighted ? 'rounded-t-pv-option rounded-b-checkbox' : 'rounded-pv-option'} ${disabled ? 'opacity-60' : ''}`}
+        className="flex-row items-center gap-3 overflow-hidden rounded-t-checkbox bg-surface-strong px-4 py-2"
       >
-        {Icon && <Icon size={20} color={ink} />}
+        {Icon && <Icon size={20} color={disabled ? muted : ink} />}
         <View className="flex-1">
           <Text accessible={false} className={`text-xs font-pinvi-medium ${labelTone}`}>
             {label}
@@ -273,7 +277,7 @@ export const Field = forwardRef<
             placeholderTextColor={muted}
             cursorColor={accent}
             underlineColorAndroid="transparent"
-            className={`min-h-7 p-0 text-base text-ink ${className ?? ''}`}
+            className={`min-h-7 p-0 text-base ${disabled ? 'text-muted' : 'text-ink'} ${className ?? ''}`}
             {...props}
             onFocus={(event) => {
               setFocused(true);
@@ -287,12 +291,7 @@ export const Field = forwardRef<
         </View>
         {error ? <CircleAlert size={20} color={danger} accessible={false} /> : null}
         {trailing}
-        {highlighted && (
-          <View
-            pointerEvents="none"
-            className={`absolute bottom-0 left-0 right-0 h-0.75 ${underline}`}
-          />
-        )}
+        <View pointerEvents="none" className={`absolute bottom-0 left-0 right-0 ${underline}`} />
       </Pressable>
       {error ? (
         <Text className="px-3 text-sm text-error-text" accessibilityLiveRegion="polite">
@@ -335,7 +334,9 @@ export function EmptyState({
           <Icon size={40} color={onSelected} strokeWidth={1.75} accessible={false} />
         </View>
       ) : null}
-      <Text className="text-base font-semibold font-pinvi-semibold text-ink">{title}</Text>
+      <Text className="text-center text-xl font-semibold font-pinvi-semibold text-ink">
+        {title}
+      </Text>
       {description ? <Text className="text-center text-sm text-muted">{description}</Text> : null}
       {action ? <View className="mt-2">{action}</View> : null}
     </View>

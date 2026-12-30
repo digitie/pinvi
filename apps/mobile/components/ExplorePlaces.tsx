@@ -250,7 +250,7 @@ export function useExplorePlaces(options: ExploreOptions) {
 }
 export type ExploreState = ReturnType<typeof useExplorePlaces>;
 function RecommendationChip({ state }: { state: ExploreState }) {
-  const { ink, onAccent } = usePalette();
+  const { ink, onAccent, onSelected } = usePalette();
   const [open, setOpen] = useState(false);
   const on = RECOMMENDATIONS.some(({ id }) => state.selectedSet.has(id));
   const busy = state.fetching && (open || on);
@@ -260,9 +260,12 @@ function RecommendationChip({ state }: { state: ExploreState }) {
     <>
       <MapChipButton selected={on} onPress={() => setOpen(true)}>
         {loading && !open ? (
-          <ActivityIndicator accessibilityLabel="추천여행지 적용 중" color={ink} />
+          <ActivityIndicator
+            accessibilityLabel="추천여행지 적용 중"
+            color={on ? onSelected : ink}
+          />
         ) : (
-          <Compass size={16} color={ink} />
+          <Compass size={16} color={on ? onSelected : ink} />
         )}
         <Text
           className={

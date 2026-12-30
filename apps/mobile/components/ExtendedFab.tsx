@@ -16,7 +16,7 @@ export function ExtendedFab({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const { onAccent } = usePalette();
+  const { onAccent, muted } = usePalette();
   return (
     <MorphPressable
       radius={16}
@@ -29,7 +29,7 @@ export function ExtendedFab({
       onPress={onPress}
       className={`min-h-14 flex-row items-center justify-center gap-2 px-4 ${disabled ? 'bg-surface-strong' : 'bg-pv-accent'}`}
     >
-      <Icon color={disabled ? '#8a8a8a' : onAccent} size={24} />
+      <Icon color={disabled ? muted : onAccent} size={24} />
       <Text
         className={`text-base font-pinvi-semibold ${disabled ? 'text-muted' : 'text-pv-on-accent'}`}
       >
