@@ -98,6 +98,7 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
     offset,
     move,
     reload,
+    unpublished,
     results,
     selected,
     selectResult,
@@ -159,6 +160,17 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
           {notice && <p role="status">{notice}</p>}
           {page === undefined ? (
             <p role="status">불러오는 중…</p>
+          ) : unpublished ? (
+            <div>
+              <p role="status">실시간 주차 여유 정보가 아직 제공되지 않습니다.</p>
+              <button
+                type="button"
+                className="min-h-11 underline"
+                onClick={() => change('parking')}
+              >
+                일반 주차장 검색
+              </button>
+            </div>
           ) : page === null ? (
             <button type="button" className="min-h-11 underline" onClick={reload}>
               정보를 불러오지 못했습니다. 다시 시도

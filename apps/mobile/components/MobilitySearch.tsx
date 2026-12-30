@@ -116,6 +116,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
     offset,
     move,
     reload,
+    unpublished,
     results,
     selected,
     selectResult,
@@ -164,6 +165,11 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
       ) : null}
       {page === undefined ? (
         <Muted>불러오는 중…</Muted>
+      ) : unpublished ? (
+        <View accessibilityLiveRegion="polite">
+          <Body>실시간 주차 여유 정보가 아직 제공되지 않습니다.</Body>
+          <Button label="일반 주차장 검색" onPress={() => change('parking')} />
+        </View>
       ) : page === null ? (
         <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />
       ) : (

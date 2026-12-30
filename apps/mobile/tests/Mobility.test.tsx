@@ -1,3 +1,4 @@
+import { ApiError } from '@pinvi/api-client';
 import { Profiler } from 'react';
 import { act, fireEvent, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
@@ -380,5 +381,31 @@ it('갱신으로 선택한 주차장이 사라지면 검색 필드로 접근성 
   await act(async () => vi.advanceTimersByTimeAsync(32));
   expect(screen.queryByText('목록으로')).toBeNull();
   expect(navigation.focus).toHaveBeenLastCalledWith(screen.getByRole('textbox'), 'focus');
+  unmount();
+});
+
+it('미게시 상태는 만차나 검색 결과 없음으로 표시하지 않고 일반 주차장으로 전환한다', async () => {
+  vi.useFakeTimers();
+  const data = { dataset: 'parking', items: [], collected_at: '2026-01-01T15:12:00Z' };
+  request
+    .mockReset()
+    .mockResolvedValueOnce(data)
+    .mockRejectedValueOnce(
+      new ApiError('TRANSPORT_EXPORT_UNAVAILABLE', '미게시', 503, { reason: 'no_history' }),
+    )
+    .mockResolvedValueOnce(data);
+  const { unmount } = render(<SearchResults onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  expect(screen.getByText(/실시간 주차 여유 정보가 아직/)).toBeTruthy();
+  expect(screen.queryByText('검색 결과가 없습니다.')).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(180000));
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    fireEvent.click(screen.getByText('일반 주차장 검색'));
+  });
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText(/실시간 주차 여유 정보가 아직/)).toBeNull();
   unmount();
 });
