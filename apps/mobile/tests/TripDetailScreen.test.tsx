@@ -79,6 +79,7 @@ const emptyWeather = (path: string): unknown => ({
 const server = vi.hoisted(() => ({
   deleted: '',
   repeat: false,
+  move: vi.fn(),
   remove: vi.fn<(tripId: string, id: string, version: number) => Promise<void>>(),
   paths: [] as string[],
   detailEnabled: false,
@@ -189,7 +190,7 @@ const TRIP_VIEW = {
 
 vi.mock('../lib/api', () => ({
   api: {
-    pois: { delete: server.remove },
+    pois: { delete: server.remove, move: server.move },
     trips: {
       get: async () => {
         const view = {
@@ -458,6 +459,7 @@ beforeEach(() => {
   map.fitBounds.mockReset();
   map.mounts = 0;
   server.deleted = '';
+  server.move.mockReset();
   server.repeat = false;
   server.remove.mockReset().mockImplementation(async (_, id) => {
     server.deleted = id;
@@ -1319,6 +1321,90 @@ vi.mock('../lib/config', () => ({
 
 describe('일정에서 장소 삭제', () => {
   const label = '경포대 일정에서 삭제';
+  async function openMenu(id = 'poi-a') {
+    const grip = await screen.findByTestId('trip-poi-grip-' + id);
+    fireEvent.mouseDown(grip, { clientY: 140 });
+    fireEvent.mouseUp(grip, { clientY: 140 });
+    return screen.findByRole('button', { name: '일정에서 지우기' });
+  }
+  async function askToRemove() {
+    fireEvent.click(await openMenu());
+    expect(screen.queryByRole('button', { name: '일정에서 지우기' })).toBeNull();
+  }
+  it('목록에는 휴지통 없이 이동과 지우기를 같은 메뉴에 표시하고 닫으면 유지한다', async () => {
+    renderScreen();
+    await screen.findByTestId('trip-poi-row-poi-a');
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    expect(screen.getByTestId('trip-poi-grip-poi-a').textContent).toBe('⋯');
+    expect(screen.getByTestId('trip-poi-info-poi-a').textContent).toBe('정보');
+    await openMenu();
+    expect(screen.getByRole('button', { name: '아래로 이동' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2일차 끝으로 이동' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(screen.queryByText('일정에서 지우기')).toBeNull();
+    expect(server.remove).not.toHaveBeenCalled();
+    expect(server.move).not.toHaveBeenCalled();
+  });
+  it('하루 한 장소만 있어도 편집자는 메뉴에서 해당 방문을 지울 수 있다', async () => {
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const client = new QueryClient();
+    try {
+      renderScreen(client);
+      await screen.findByTestId('trip-poi-row-poi-a');
+      const first = TRIP_VIEW.days[0]!;
+      act(() => {
+        client.setQueryData(queryKeys.trips.detail('trip-1'), {
+          ...TRIP_VIEW,
+          trip: { ...TRIP_VIEW.trip, owner_user_id: 'other' },
+          companions: [{ ...TRIP_VIEW.companions[0]!, user_id: 'user-owner', role: 'editor' }],
+          days: [{ ...first, pois: [first.pois[1]!] }],
+        });
+      });
+      await waitFor(() => expect(screen.queryByTestId('trip-poi-row-poi-a')).toBeNull());
+      const remove = await openMenu('poi-b');
+      expect(screen.getByText('옮길 수 있는 다른 장소나 날짜가 없어요.')).toBeTruthy();
+      fireEvent.click(remove);
+      expect(alert.mock.calls[0]?.[1]).toContain('안목해변');
+      await act(async () => alert.mock.calls[0]?.[2]?.[1]?.onPress?.());
+      await waitFor(() => expect(server.remove).toHaveBeenCalledWith('trip-1', 'poi-b', 1));
+    } finally {
+      alert.mockRestore();
+    }
+  });
+  it('이동 저장 중에는 메뉴를 다시 열거나 앞선 확인으로 삭제할 수 없다', async () => {
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let finish!: () => void;
+    server.move.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    try {
+      renderScreen();
+      await askToRemove();
+      const staleConfirm = alert.mock.calls[0]?.[2]?.[1]?.onPress;
+      expect(staleConfirm).toBeDefined();
+      await openMenu();
+      fireEvent.click(screen.getByRole('button', { name: '아래로 이동' }));
+      await waitFor(() => expect(server.move).toHaveBeenCalledTimes(1));
+      const grip = screen.getByTestId('trip-poi-grip-poi-a');
+      fireEvent.mouseDown(grip, { clientY: 140 });
+      fireEvent.mouseUp(grip, { clientY: 140 });
+      expect(screen.queryByText('일정에서 지우기')).toBeNull();
+      await act(async () => {
+        staleConfirm?.();
+      });
+      expect(server.remove).not.toHaveBeenCalled();
+      await act(async () => {
+        finish();
+      });
+      await openMenu();
+      expect(server.move).toHaveBeenCalledTimes(1);
+    } finally {
+      finish();
+      alert.mockRestore();
+    }
+  });
   it('지도 상세에서 지운 장소만 마커와 시트에서 사라진다', async () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     try {
@@ -1346,9 +1432,8 @@ describe('일정에서 장소 삭제', () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     try {
       renderScreen();
-      const buttons = await screen.findAllByRole('button', { name: label });
-      expect(buttons).toHaveLength(2);
-      fireEvent.click(buttons[0]!);
+      await screen.findByTestId('trip-poi-row-return-visit');
+      await askToRemove();
       await act(async () => {
         alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
       });
@@ -1363,7 +1448,7 @@ describe('일정에서 장소 삭제', () => {
     const client = new QueryClient();
     try {
       renderScreen(client);
-      fireEvent.click(await screen.findByRole('button', { name: label }));
+      await askToRemove();
       expect(alert.mock.calls[0]?.[1]).toContain('1일차 1번째');
       await act(async () => {
         client.setQueryData(queryKeys.trips.detail('trip-1'), {
@@ -1390,8 +1475,7 @@ describe('일정에서 장소 삭제', () => {
       for (const key of [files, attachments]) client.setQueryData(key, []);
       server.remove.mockRejectedValueOnce(new ApiError('VERSION_CONFLICT', 'updated', 409));
       renderScreen(client);
-      const button = await screen.findByRole('button', { name: label });
-      fireEvent.click(button);
+      await askToRemove();
       await act(async () => {
         alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
       });
@@ -1399,7 +1483,7 @@ describe('일정에서 장소 삭제', () => {
       expect(server.remove).toHaveBeenCalledTimes(1);
       for (const key of [files, attachments])
         expect(client.getQueryState(key)?.isInvalidated).toBe(false);
-      fireEvent.click(button);
+      await askToRemove();
       await act(async () => {
         alert.mock.calls[2]?.[2]?.[1]?.onPress?.();
       });
@@ -1414,7 +1498,7 @@ describe('일정에서 장소 삭제', () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     try {
       renderScreen();
-      fireEvent.click(await screen.findByRole('button', { name: label }));
+      await askToRemove();
       await act(async () => {
         onlineManager.setOnline(false);
         alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
@@ -1432,12 +1516,11 @@ describe('일정에서 장소 삭제', () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     try {
       renderScreen();
-      const remove = await screen.findByRole('button', { name: label });
-      fireEvent.click(remove);
+      await askToRemove();
       expect(alert.mock.calls[0]?.[1]).toContain('1일차');
       expect(alert.mock.calls[0]?.[2]?.[0]?.style).toBe('cancel');
       expect(server.remove).not.toHaveBeenCalled();
-      fireEvent.click(remove);
+      await askToRemove();
       const confirm = alert.mock.calls[1]?.[2]?.[1]?.onPress;
       await act(async () => {
         confirm?.();
@@ -1481,7 +1564,10 @@ describe('일정에서 장소 삭제', () => {
     renderScreen();
     fireEvent.click(await screen.findByTestId('trip-poi-info-poi-a'));
     await screen.findByTestId('place-sheet');
-    expect(screen.queryAllByRole('button', { name: /일정에서 삭제/ })).toHaveLength(0);
+    expect(screen.queryByTestId('trip-poi-grip-poi-a')).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /일정에서 삭제|일정에서 지우기/ })).toHaveLength(
+      0,
+    );
     expect(server.remove).not.toHaveBeenCalled();
   });
 });

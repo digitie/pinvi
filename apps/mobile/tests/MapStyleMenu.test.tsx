@@ -9,6 +9,9 @@ import { ProfileMenu } from '../components/ProfileMenu';
 import SettingsScreen from '../app/(app)/settings/index';
 import type { PlatformVWorldMapProps } from '../components/VWorldMap.types';
 
+vi.mock('expo-application', () => ({ nativeApplicationVersion: null, nativeBuildVersion: null }));
+vi.mock('expo-constants', () => ({ default: { expoConfig: null } }));
+
 const save = vi.hoisted(() => vi.fn());
 vi.mock('../lib/storage', () => ({ asyncStorageAdapter: { setItem: save } }));
 vi.mock('../lib/api', () => ({ api: {} }));
@@ -92,6 +95,7 @@ it('설정 화면의 지도 종류는 화면 테마 선택과 독립적이다', 
     </QueryClientProvider>,
   );
   expect(screen.getByText('앱 테마')).toBeTruthy();
+  expect(screen.getByText('버전 정보 없음')).toBeTruthy();
   const theme = screen.getByRole('radio', { name: '기기 설정 따름' });
   expect(theme.getAttribute('aria-checked')).toBe('true');
   fireEvent.click(screen.getByRole('radio', { name: '회색 지도' }));

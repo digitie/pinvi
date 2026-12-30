@@ -32,6 +32,7 @@ type Options = {
   enabled: boolean;
   scrollRef: RefObject<ScrollViewInstance | null>;
   onDrop: (dayIndex: number) => void;
+  onRemove?: (poiId: string, isMoving: () => boolean) => void;
 };
 type Box = { y: number; height: number };
 type Layout = { days: Map<number, Box>; rows: Map<string, Box> };
@@ -110,7 +111,7 @@ function useMovePlace({ tripId, onDrop, enabled }: Options, orders: PoiDayOrder[
       },
     );
   }
-  return { move, saving: mutation.isPending };
+  return { move, saving: mutation.isPending, lock };
 }
 
 function useDragSession(enabled: boolean, orders: PoiDayOrder[]) {
@@ -169,18 +170,20 @@ function targetAt(session: Session, offset: number, layout: Layout, orders: PoiD
 }
 
 export function usePoiDrag(options: Options) {
-  const { days, enabled, scrollRef } = options;
+  const { days, enabled, scrollRef, onRemove } = options;
   const orders = useMemo(
     () => days.map((day) => ({ dayIndex: day.day_index, poiIds: day.pois.map((p) => p.poi_id) })),
     [days],
   );
   const [picked, setPicked] = useState<Place | null>(null);
-  const { move, saving } = useMovePlace(options, orders);
+  const { move, saving, lock } = useMovePlace(options, orders);
   const { session, source, setSource, aim, setAim, previewY, cancel } = useDragSession(
     enabled,
     orders,
   );
   const { layout, scroll, onDayLayout, onRowLayout, scrollProps } = useDragLayout();
+  // 같은 프레임에서 이동을 시작한 경우와 삭제 확인창이 열린 사이의 이동도 확인한다.
+  const isMoving = () => lock.current || !!session.current;
 
   // 손가락이 멈춰 있어도 가장자리에서는 계속 스크롤하고 놓을 자리를 다시 계산한다.
   function tick(drag: Session) {
@@ -245,16 +248,16 @@ export function usePoiDrag(options: Options) {
   function handle(place: Place): ViewProps {
     return {
       accessibilityRole: 'adjustable',
-      accessibilityLabel: (place.title || '장소') + ' 순서 이동',
-      accessibilityHint: '눌러 이동할 위치를 고르거나 위아래로 끌어 옮깁니다',
-      accessibilityState: { disabled: saving },
+      accessibilityLabel: (place.title || '장소') + ' 일정 메뉴',
+      accessibilityHint: '눌러 이동하거나 일정에서 지울 수 있습니다. 위아래로 끌어 옮길 수도 있습니다',
+      accessibilityState: { disabled: !enabled || saving },
       accessibilityActions: [
-        { name: 'activate', label: '위치 선택' },
+        { name: 'activate', label: '일정 메뉴 열기' },
         { name: 'decrement', label: '위로 이동' },
         { name: 'increment', label: '아래로 이동' },
       ],
       onAccessibilityAction: ({ nativeEvent: { actionName } }) => {
-        if (actionName === 'activate' && enabled && !saving) setPicked(place);
+        if (actionName === 'activate' && enabled && !isMoving()) setPicked(place);
         if (actionName === 'increment' || actionName === 'decrement')
           move(
             place,
@@ -276,6 +279,8 @@ export function usePoiDrag(options: Options) {
   const pickedDay =
     picked &&
     enabled &&
+    !saving &&
+    !source &&
     days.find((day) =>
       day.pois.some((poi) => poi.poi_id === picked.poi_id && poi.version === picked.version),
     );
@@ -287,6 +292,13 @@ export function usePoiDrag(options: Options) {
             title: picked.title || '장소',
             targets: movementOptions(orders, picked.poi_id, pickedDay.day_index),
             close: () => setPicked(null),
+            remove: onRemove
+              ? () => {
+                  if (isMoving()) return;
+                  setPicked(null);
+                  onRemove(picked.poi_id, isMoving);
+                }
+              : undefined,
             select: (target: PoiMoveTarget) => {
               setPicked(null);
               move(picked, target);

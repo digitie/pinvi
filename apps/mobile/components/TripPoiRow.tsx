@@ -1,4 +1,3 @@
-import { RemoveTripPoiButton } from './RemoveTripPoiButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import {
@@ -51,8 +50,6 @@ type PoiRowProps = {
   weatherTripId?: string | null;
   showNote?: boolean;
   /** 있으면 줄 끝에 '정보' 버튼 — 읽기 전용 장소 정보 시트를 연다. */
-  onRemove?: (poiId: string) => void;
-  removalDisabled?: boolean;
   onInfo?: (poiId: string) => void;
 };
 /**
@@ -74,8 +71,6 @@ export function TripPoiRow({
   weatherTripId = null,
   showNote = true,
   onInfo,
-  onRemove,
-  removalDisabled,
 }: PoiRowProps) {
   const title = poi.title ?? '제목 없는 장소';
   return (
@@ -104,28 +99,21 @@ export function TripPoiRow({
           showNote={showNote}
         />
       </Pressable>
-      <View>
-        {onInfo ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${title} 장소 정보`}
-            onPress={() => onInfo(poi.poi_id)}
-            testID={`trip-poi-info-${poi.poi_id}`}
-            className="min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
-          >
-            <Text className={visit ? 'text-lg text-muted' : 'text-xs font-semibold text-primary'}>
-              {visit ? '⋯' : '정보'}
-            </Text>
-          </Pressable>
-        ) : null}
-        {onRemove && (
-          <RemoveTripPoiButton
-            title={title}
-            onRemove={() => onRemove(poi.poi_id)}
-            disabled={removalDisabled}
-          />
-        )}
-      </View>
+      {onInfo ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${title} 장소 정보`}
+          onPress={() => onInfo(poi.poi_id)}
+          testID={`trip-poi-info-${poi.poi_id}`}
+          className="min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
+        >
+          {visit && !drag ? (
+            <Text className="text-lg text-muted">⋯</Text>
+          ) : (
+            <Text className="text-xs font-semibold text-primary">정보</Text>
+          )}
+        </Pressable>
+      ) : null}
       <PoiGrip drag={drag} poi={poi} />
     </View>
   );
@@ -292,15 +280,9 @@ function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
       className="h-12 w-12 items-center justify-center self-start"
       {...drag.handle({ poi_id: poi.poi_id, title: poi.title, version: poi.version })}
     >
-      <View pointerEvents="none" className="flex-row gap-1">
-        {[0, 1].map((column) => (
-          <View className="gap-1" key={column}>
-            {[0, 1, 2].map((dot) => (
-              <View key={dot} className="size-1 rounded-full bg-muted" />
-            ))}
-          </View>
-        ))}
-      </View>
+      <Text pointerEvents="none" className="text-lg text-muted">
+        ⋯
+      </Text>
     </View>
   );
 }
@@ -363,6 +345,9 @@ function MovementSheet({ menu }: { menu: NonNullable<PoiDrag['menu']> }) {
               <Body>옮길 수 있는 다른 장소나 날짜가 없어요.</Body>
             )}
           </ScrollView>
+          {menu.remove && (
+            <Button label="일정에서 지우기" variant="danger" onPress={menu.remove} />
+          )}
           <Button label="닫기" onPress={menu.close} />
         </View>
       </View>
