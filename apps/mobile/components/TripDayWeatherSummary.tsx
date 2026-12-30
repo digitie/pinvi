@@ -188,8 +188,8 @@ function WeatherValues({
         </View>
       ))}
       <View className="flex-row flex-wrap items-center gap-2">
-        {summary.source && <Muted>{summary.source}</Muted>}
-        {summary.asOf && <Muted>{summary.asOf} 기준 (KST)</Muted>}
+        {summary.source ? <Muted>{summary.source}</Muted> : null}
+        {summary.asOf ? <Muted>{summary.asOf} 기준 (KST)</Muted> : null}
         {stale && (
           <Muted className="rounded-full bg-warning-bg px-3 py-1 text-warning-text">
             오래된 정보

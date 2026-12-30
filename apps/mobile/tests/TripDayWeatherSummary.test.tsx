@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { TripWeatherResolution } from '@pinvi/schemas';
 import { TripDayWeatherSummary } from '../components/TripDayWeatherSummary';
@@ -142,10 +142,19 @@ it('요청 중 중복 실행을 막고 대기 안내와 오류에서 목록 재�
   fireEvent.click(button);
   fireEvent.click(button);
   expect(refreshDayWeather).toHaveBeenCalledTimes(1);
-  complete({ refreshed: 0, cooldown: 1, retry_after_seconds: 12 });
-  await screen.findByText(/12초 뒤/);
-  fireEvent.click(screen.getByText('날씨 새로고침'));
-  await waitFor(() => expect(screen.getByText(/새로 고치지 못했습니다/)).toBeTruthy());
+  await act(async () => {
+    complete({ refreshed: 0, cooldown: 1, retry_after_seconds: 12 });
+  });
+  expect(screen.getByText(/12초 뒤/)).toBeTruthy();
+  expect(invalidate).not.toHaveBeenCalled();
+  vi.setSystemTime(Date.now() + 12_000);
+  const retry = screen.getByRole('button', { name: '날씨 새로고침', busy: false });
+  await act(async () => {
+    fireEvent.click(retry);
+  });
+  expect(refreshDayWeather).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/새로 고치지 못했습니다/)).toBeTruthy();
+  expect(screen.queryByText(/서버 원문/)).toBeNull();
   expect(invalidate).not.toHaveBeenCalled();
   expect(refreshPoiWeather).not.toHaveBeenCalled();
 });
