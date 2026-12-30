@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { Alert } from '../lib/alert';
 import { ScreenArea } from './ScreenArea';
+import { BottomSheet } from './BottomSheet';
 import { usePalette } from '../lib/theme';
+import { useReducedMotion } from 'react-native-reanimated';
 import { BookOpen, Flag, Sparkles } from 'lucide-react-native';
 import { GuideRows } from './VisitGuide';
 import {
@@ -355,26 +357,22 @@ function InfoButton({
         onPress={() => setOpen(true)}
       >
         {deferred ? (
-          <Text className="text-xs font-semibold text-muted">AI 보강 대기</Text>
+          <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold text-muted">
+            AI 보강 대기
+          </Text>
         ) : busy ? (
           <>
             <ActivityIndicator size="small" color={palette.accent} />
-            <Text className="text-xs font-semibold text-pv-accent">AI 보강 중</Text>
+            <Text className="text-xs font-semibold text-pv-accent-text">AI 보강 중</Text>
           </>
         ) : (
           <Sparkles color={palette.muted} size={20} />
         )}
       </Pressable>
       {open && (
-        <Modal onRequestClose={close} animationType="slide">
-          <ScreenArea style={{ padding: 16 }}>
-            <View className="flex-row items-center justify-between">
-              <Heading>AI 보강 정보</Heading>
-              <Button label="닫기" onPress={close} variant="secondary" />
-            </View>
-            <ScrollView>{children}</ScrollView>
-          </ScreenArea>
-        </Modal>
+        <BottomSheet title="AI 보강 정보" onClose={close}>
+          <ScrollView className="shrink grow-0">{children}</ScrollView>
+        </BottomSheet>
       )}
     </>
   );
@@ -671,9 +669,10 @@ function PlacePreview({
   close: () => void;
   images: (ids: string[]) => ReactNode;
 }) {
+  const reduced = useReducedMotion();
   if (!preview && !detail) return null;
   return (
-    <Modal onRequestClose={close} animationType="slide">
+    <Modal onRequestClose={close} animationType={reduced ? 'none' : 'slide'}>
       <ScreenArea style={{ padding: 16 }}>
         <Button label={preview ? '사진 닫기' : '목록으로'} onPress={close} variant="secondary" />
         {preview ? (

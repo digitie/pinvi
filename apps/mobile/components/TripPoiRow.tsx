@@ -112,7 +112,7 @@ export function TripPoiRow({
           testID={`trip-poi-info-${poi.poi_id}`}
           className="min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
         >
-          <Text className="text-sm font-semibold text-pv-accent">정보</Text>
+          <Text className="text-sm font-semibold text-pv-accent-text">정보</Text>
         </Pressable>
       ) : null}
       <PoiGrip drag={drag} poi={poi} />
@@ -321,7 +321,7 @@ export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
         }}
       >
         <View className="h-11 flex-row items-center gap-2 rounded-lg border border-pv-accent bg-canvas px-3 shadow-md">
-          <Text className="font-bold text-pv-accent">{aim.dayIndex}일차</Text>
+          <Text className="font-bold text-pv-accent-text">{aim.dayIndex}일차</Text>
           <Text numberOfLines={1} className="flex-1 font-semibold text-ink">
             {source.title || '장소'}
           </Text>

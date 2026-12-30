@@ -411,12 +411,12 @@ function Schedule({
             accessibilityState={{ checked: weekday === push.weekday, disabled: pending }}
             className={
               weekday === push.weekday
-                ? 'min-h-12 min-w-12 items-center justify-center rounded-full bg-primary-tint'
-                : 'min-h-12 min-w-12 items-center justify-center rounded-full bg-surface-soft'
+                ? 'min-h-12 min-w-12 items-center justify-center rounded-full bg-pv-selected'
+                : 'min-h-12 min-w-12 items-center justify-center rounded-full bg-surface-strong'
             }
             onPress={() => edit({ weekday })}
           >
-            <Body>
+            <Body className={weekday === push.weekday ? 'text-pv-on-selected!' : ''}>
               {weekday === push.weekday ? '✓ ' : ''}
               {day}
             </Body>
@@ -448,12 +448,14 @@ function Departures({
             accessibilityLabel={(channel === 'push' ? '앱 알림 ' : 'Telegram ') + label}
             className={
               selected
-                ? 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-primary-tint'
-                : 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-surface-soft'
+                ? 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-pv-selected'
+                : 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-surface-strong'
             }
             onPress={() => onChange(selected ? days.filter((d) => d !== day) : [...days, day])}
           >
-            <Text className="text-sm font-pinvi-semibold text-ink">
+            <Text
+              className={`text-sm font-pinvi-semibold ${selected ? 'text-pv-on-selected' : 'text-ink'}`}
+            >
               {selected ? '✓  ' : ''}
               {label}
             </Text>

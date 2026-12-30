@@ -73,6 +73,7 @@ import { TripComments } from '../../../../components/TripComments';
 import { TripLive } from '../../../../components/TripLive';
 import { invitePath, validSegment, roleLabels, tripAccess } from '../../../../lib/invites';
 import { LeaveTrip } from '../../../../components/LeaveTrip';
+import { useReducedMotion } from 'react-native-reanimated';
 import { usePalette } from '../../../../lib/theme';
 import { TelegramTripTargets } from '../../../../components/TelegramTripTargets';
 import { PlaceSheet } from '../../../../components/PlaceSheet';
@@ -393,7 +394,7 @@ function TripTabBar({
                 onPress={() => selectTab(label)}
                 className="min-h-12 flex-1 items-center justify-center active:opacity-60"
               >
-                <Text className={selected ? 'font-bold text-pv-accent' : 'text-muted'}>
+                <Text className={selected ? 'font-bold text-pv-accent-text' : 'text-muted'}>
                   {label}
                 </Text>
                 {selected && (
@@ -545,6 +546,7 @@ function Itinerary({
   setSheetPoiId: (id: string) => void;
 }) {
   const colors = usePalette();
+  const reducedMotion = useReducedMotion();
   const offsets = useRef(new Map<number, number>());
   return (
     <>
@@ -563,7 +565,7 @@ function Itinerary({
               onChooseDay(next);
               linking.scrollRef.current?.scrollTo({
                 y: next === null ? 0 : (offsets.current.get(next) ?? 0),
-                animated: true,
+                animated: !reducedMotion,
               });
             }}
           />
@@ -603,11 +605,11 @@ function Itinerary({
                   className="min-h-12 flex-1 flex-row flex-wrap items-center gap-2 active:opacity-60"
                 >
                   <Text
-                    className={`text-lg font-bold ${tone === 'holiday' ? 'text-error-text' : tone === 'saturday' ? 'text-pv-accent' : 'text-ink'}`}
+                    className={`text-lg font-bold ${selected ? 'text-pv-on-selected' : tone === 'holiday' ? 'text-error-text' : tone === 'saturday' ? 'text-pv-accent-text' : 'text-ink'}`}
                   >
                     {formatTripDateWithWeekday(date).replace(/^\d+년 /, '')}
                   </Text>
-                  <Text className="text-sm text-muted">
+                  <Text className={`text-sm ${selected ? 'text-pv-on-selected' : 'text-muted'}`}>
                     {day.day_index}일차 {day.title}
                   </Text>
                 </Pressable>

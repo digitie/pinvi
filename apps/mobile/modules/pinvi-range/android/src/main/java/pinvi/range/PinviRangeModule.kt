@@ -2,13 +2,12 @@ package pinvi.range
 
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.util.Pair
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.FragmentActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.datepicker.MaterialDatePicker
@@ -63,22 +62,24 @@ class PinviRangeModule : Module() {
     val root = picker.view as? LinearLayout ?: return
     val confirm = root.findViewById<View>(MaterialR.id.confirm_button) ?: return
     val calendar = root.findViewById<View>(MaterialR.id.mtrl_calendar_frame) ?: return
-    val selection = root.findViewById<TextView>(MaterialR.id.mtrl_picker_header_selection_text) ?: return
 
     val margin = (16 * root.resources.displayMetrics.density).toInt()
     val button = MaterialButton(root.context).apply {
       minimumHeight = (56 * resources.displayMetrics.density).toInt()
-      setOnClickListener { confirm.performClick() }
+      setOnClickListener { if (confirm.isEnabled) confirm.performClick() }
     }
     fun update() {
       val dates = picker.selection
       val start = dates?.first
       val end = dates?.second
-      button.isEnabled = start != null && end != null
-      button.text = if (start == null || end == null) "시작일과 종료일을 골라 주세요" else {
+      // 글자 입력이 틀리면 이전 날짜가 남으므로 원래 단추가 켜졌는지를 함께 본다.
+      val ready = confirm.isEnabled && start != null && end != null
+      if (button.isEnabled != ready) button.isEnabled = ready
+      val text = if (!ready || start == null || end == null) "시작일과 종료일을 골라 주세요" else {
         val nights = (end - start) / DAY_MS
         if (nights == 0L) "당일 여행으로 정하기" else "${nights}박 ${nights + 1}일로 정하기"
       }
+      if (button.text.toString() != text) button.text = text
     }
 
     val bar = FrameLayout(root.context).apply {
@@ -86,7 +87,7 @@ class PinviRangeModule : Module() {
       setPadding(margin, margin / 2, margin, margin)
     }
     ViewCompat.setOnApplyWindowInsetsListener(bar) { view, insets ->
-      val bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+      val bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()).bottom
       view.setPadding(margin, margin / 2, margin, margin + bottom)
       insets
     }
@@ -94,8 +95,12 @@ class PinviRangeModule : Module() {
     root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     ViewCompat.requestApplyInsets(bar)
     confirm.visibility = View.INVISIBLE
-    // 날짜를 고르면 머리글 글자가 함께 바뀐다.
-    selection.doAfterTextChanged { update() }
+    // 원래 단추는 머리글보다 늦게 켜지고 꺼지므로 그리기 직전에 맞춘다.
+    val sync = ViewTreeObserver.OnPreDrawListener {
+      update()
+      true
+    }
+    root.viewTreeObserver.addOnPreDrawListener(sync)
     update()
   }
 

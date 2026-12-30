@@ -97,14 +97,13 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <View className={`rounded-xl bg-surface-soft p-4 ${className ?? ''}`}>{children}</View>;
 }
 
-/** 강조 순서: primary(화면에 하나) → tonal → secondary → outlined → ghost. */
-type ButtonVariant = 'primary' | 'tonal' | 'secondary' | 'outlined' | 'ghost' | 'danger';
+/** 강조 순서: primary(화면에 하나) → tonal → secondary → ghost. */
+type ButtonVariant = 'primary' | 'tonal' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON_BG: Record<ButtonVariant, string> = {
   primary: 'bg-pv-accent',
   tonal: 'bg-pv-selected',
   secondary: 'bg-surface-strong',
-  outlined: 'border border-border-strong bg-transparent',
   ghost: 'bg-transparent',
   danger: 'bg-error-bg',
 };
@@ -112,8 +111,7 @@ const BUTTON_TEXT: Record<ButtonVariant, string> = {
   primary: 'text-pv-on-accent',
   tonal: 'text-pv-on-selected',
   secondary: 'text-ink',
-  outlined: 'text-ink',
-  ghost: 'text-pv-accent',
+  ghost: 'text-pv-accent-text',
   danger: 'text-error-text',
 };
 
@@ -126,6 +124,7 @@ export function Button({
   disabled = false,
   loading = false,
   selected,
+  compact = false,
   accessibilityLabel = label,
   className,
 }: {
@@ -139,6 +138,8 @@ export function Button({
   disabled?: boolean;
   loading?: boolean;
   selected?: boolean;
+  /** 여러 칸으로 나눈 좁은 자리에 쓴다. */
+  compact?: boolean;
   className?: string;
 }) {
   const palette = usePalette();
@@ -149,7 +150,6 @@ export function Button({
     primary: palette.onAccent,
     tonal: palette.onSelected,
     secondary: palette.ink,
-    outlined: palette.ink,
     ghost: palette.accent,
     danger: palette.ink,
   }[variant];
@@ -177,6 +177,7 @@ export function Button({
         icon={Icon}
         foreground={inactive ? palette.muted : foreground}
         loading={loading}
+        compact={compact}
         primary={primary}
         text={text}
       />
@@ -189,6 +190,7 @@ function ButtonContent({
   icon: Icon,
   foreground,
   loading,
+  compact,
   primary,
   text,
 }: {
@@ -196,6 +198,7 @@ function ButtonContent({
   icon?: LucideIcon;
   foreground: string;
   loading: boolean;
+  compact: boolean;
   primary: boolean;
   text: string;
 }) {
@@ -203,8 +206,8 @@ function ButtonContent({
     <View
       className={
         Icon
-          ? 'shrink flex-row items-center justify-center gap-2 px-4'
-          : 'shrink items-center justify-center px-7'
+          ? `shrink flex-row items-center justify-center gap-2 ${compact ? 'px-3' : 'px-4'}`
+          : `shrink items-center justify-center ${compact ? 'px-3' : 'px-7'}`
       }
     >
       {loading ? (
@@ -227,14 +230,17 @@ function ButtonContent({
 
 function fieldTones(active: boolean, error?: string) {
   if (error) return { labelTone: 'text-error-text', underline: 'bg-error-text' };
-  return { labelTone: active ? 'text-pv-accent' : 'text-muted', underline: 'bg-pv-accent' };
+  return { labelTone: active ? 'text-pv-accent-text' : 'text-muted', underline: 'bg-pv-accent' };
 }
 /** 라벨 + TextInput + 오류 메시지(공용 validateForm 결과 결선용). */
 export type FieldHandle = ComponentRef<typeof TextInput>;
 export const Field = forwardRef<
   FieldHandle,
-  TextInputProps & { label: string; error?: string; icon?: LucideIcon }
->(function Field({ label, error, icon: Icon, className, onFocus, onBlur, ...props }, ref) {
+  TextInputProps & { label: string; error?: string; icon?: LucideIcon; trailing?: ReactNode }
+>(function Field(
+  { label, error, icon: Icon, trailing, className, onFocus, onBlur, ...props },
+  ref,
+) {
   const [focused, setFocused] = useState(false);
   const { ink, accent, muted, danger } = usePalette();
   const input = useRef<FieldHandle>(null);
@@ -278,6 +284,7 @@ export const Field = forwardRef<
           />
         </View>
         {error ? <CircleAlert size={20} color={danger} accessible={false} /> : null}
+        {trailing}
         {highlighted && (
           <View
             pointerEvents="none"

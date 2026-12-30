@@ -81,10 +81,7 @@ export function MapUtilities({
         ) : (
           <View pointerEvents="none" className="mb-2 items-end gap-1">
             <MapScale camera={camera} slots={slots} />
-            <Text
-              numberOfLines={1}
-              className="rounded-sm bg-canvas px-1 text-xs text-ink opacity-80"
-            >
+            <Text className="rounded-sm bg-canvas px-1 text-right text-xs text-ink opacity-80">
               브이월드 | MapLibre
             </Text>
           </View>

@@ -188,9 +188,9 @@ function StationData({ identity, visit }: { identity: string; visit: Visit }) {
                   {row.routeName ? row.routeName + ' · ' : ''}인접역 · 노선 순서 기준
                   {data.stale ? ' · 오래된 정보' : ''}
                 </Muted>
-                <View className="flex-row items-center gap-2">
+                <Subheading>{data.station_name}</Subheading>
+                <View className="flex-row gap-2">
                   <Stops stops={row.previous} visit={visit} />
-                  <Subheading className="shrink">{data.station_name}</Subheading>
                   <Stops stops={row.next} visit={visit} />
                 </View>
               </View>

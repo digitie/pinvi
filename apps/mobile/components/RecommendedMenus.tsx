@@ -335,7 +335,7 @@ function MenuRows({ names, numbered = false }: { names: string[]; numbered?: boo
           className="flex-row items-start gap-2"
         >
           {numbered ? (
-            <Text className="min-w-4 text-sm font-pinvi-bold leading-6 text-pv-accent">
+            <Text className="min-w-4 text-sm font-pinvi-bold leading-6 text-pv-accent-text">
               {index + 1}.
             </Text>
           ) : (

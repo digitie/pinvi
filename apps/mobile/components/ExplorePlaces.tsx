@@ -86,17 +86,17 @@ const RECOMMENDATIONS = [
 ] as const;
 
 const icons = {
-  장소: [MapPin, 'P-08'],
-  관광지: [Landmark, 'P-11'],
-  음식점: [UtensilsCrossed, 'P-01'],
-  카페: [Coffee, 'P-12'],
-  숙박: [BedDouble, 'P-10'],
-  역: [TrainFront, 'P-10'],
-  공항: [Plane, 'P-10'],
-  여객선: [Ship, 'P-10'],
-  휴게소: [Hamburger, 'P-06'],
-  '축제·행사': [PartyPopper, 'P-11'],
-  공지: [Megaphone, 'P-14'],
+  장소: MapPin,
+  관광지: Landmark,
+  음식점: UtensilsCrossed,
+  카페: Coffee,
+  숙박: BedDouble,
+  역: TrainFront,
+  공항: Plane,
+  여객선: Ship,
+  휴게소: Hamburger,
+  '축제·행사': PartyPopper,
+  공지: Megaphone,
 } as const;
 const chips = [
   { label: '장소', kind: 'place' },
@@ -259,13 +259,11 @@ function RecommendationChip({ state }: { state: ExploreState }) {
   return (
     <>
       <MapChipButton selected={on} onPress={() => setOpen(true)}>
-        <MapChipIcon>
-          {loading && !open ? (
-            <ActivityIndicator accessibilityLabel="추천여행지 적용 중" color={ink} />
-          ) : (
-            <Compass size={16} color={ink} />
-          )}
-        </MapChipIcon>
+        {loading && !open ? (
+          <ActivityIndicator accessibilityLabel="추천여행지 적용 중" color={ink} />
+        ) : (
+          <Compass size={16} color={ink} />
+        )}
         <Text
           className={
             on
@@ -324,11 +322,6 @@ function RecommendationChip({ state }: { state: ExploreState }) {
     </>
   );
 }
-export function MapChipIcon({ children }: { children: ReactNode }) {
-  return (
-    <View className="h-5 w-5 items-center justify-center rounded-full bg-canvas">{children}</View>
-  );
-}
 export function MapChipButton({
   selected,
   disabled,
@@ -358,11 +351,12 @@ export function MapChipButton({
   );
 }
 export function PlaceChips({ state }: { state: ExploreState }) {
+  const { ink, onSelected } = usePalette();
   return (
     <>
       <RecommendationChip state={state} />
       {chips.map((c) => {
-        const [Icon, tone] = icons[c.label];
+        const Icon = icons[c.label];
         const on = state.selectedSet.has(c.label);
         const disabled = state.includesPlaces && 'codes' in c;
         return (
@@ -377,9 +371,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
               );
             }}
           >
-            <MapChipIcon>
-              <Icon size={16} color={paletteHex(tone)} />
-            </MapChipIcon>
+            <Icon size={18} color={on ? onSelected : ink} />
             <Text
               className={
                 on

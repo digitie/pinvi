@@ -6,6 +6,7 @@ export interface DayOption {
   /** 없으면 모든 날짜. */
   index: number | null;
   date?: string | null;
+  title?: string | null;
 }
 
 /** 날짜 고르기. 이어진 단추이고, 화면보다 길면 가로로 민다. */
@@ -20,7 +21,7 @@ export function DayStrip({
 }) {
   return (
     <ChipStrip connected>
-      {days.map(({ index, date }, position) => {
+      {days.map(({ index, date, title }, position) => {
         const active = selected === index;
         const label = date ? formatTripDateWithWeekday(date).replace(/^\d+년 /, '') : null;
         const first = position === 0 ? 'rounded-l-full' : 'rounded-l-sm';
@@ -32,7 +33,7 @@ export function DayStrip({
             accessibilityState={{ selected: active }}
             aria-selected={active}
             accessibilityLabel={
-              index === null ? '전체' : [index + '일차', label].filter(Boolean).join(' · ')
+              index === null ? '전체' : [index + '일차', label, title].filter(Boolean).join(' · ')
             }
             onPress={() => onSelect(index)}
             className={`min-h-14 min-w-14 grow items-center justify-center overflow-hidden px-3 py-1 ${active ? 'rounded-full bg-pv-selected' : `bg-surface-strong ${first} ${last}`}`}

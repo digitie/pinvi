@@ -21,6 +21,7 @@ import {
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useReducedMotion } from 'react-native-reanimated';
 import { ArrowLeft, ArrowUpRight, History, Search, MapPin, X } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { ScreenArea } from './ScreenArea';
@@ -50,6 +51,7 @@ export function ExploreSearch({
     setSubmitted(value);
     history.save(value);
   }
+  const reduced = useReducedMotion();
   const [input, setInput] = useState('');
   function update(value: string) {
     setInput(value);
@@ -58,7 +60,7 @@ export function ExploreSearch({
   const term = input.trim();
   const [submitted, setSubmitted] = useState('');
   return (
-    <Modal onRequestClose={close} animationType="slide">
+    <Modal onRequestClose={close} animationType={reduced ? 'none' : 'slide'}>
       <ScreenArea style={{ paddingHorizontal: 12, paddingTop: 12 }}>
         <SearchField input={input} update={update} close={close} submit={() => submit(term)} />
         <ScrollView

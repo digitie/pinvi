@@ -79,7 +79,7 @@ export function BottomNavigation({ path }: { path: string }) {
                 numberOfLines={1}
                 className={
                   selected
-                    ? 'text-xs font-pinvi-semibold text-pv-accent'
+                    ? 'text-xs font-pinvi-semibold text-pv-accent-text'
                     : 'text-xs font-pinvi-medium text-muted'
                 }
               >

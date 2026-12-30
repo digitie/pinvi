@@ -145,15 +145,15 @@ function Comparison({
               className="min-w-20 flex-1 items-center gap-1"
             >
               <View
-                className={'h-20 w-20 items-center justify-center rounded-full border-4 ' + ring}
+                className={
+                  'min-h-20 min-w-20 items-center justify-center rounded-full border-4 ' + ring
+                }
               >
                 <Text className="text-xl font-pinvi-bold text-ink">
                   {row.sufficient ? (row.grade ?? '–') : '–'}
                 </Text>
-                <Text numberOfLines={2} className="text-xs text-body">
-                  {scope}
-                </Text>
               </View>
+              <Text className="text-center text-sm text-body">{scope}</Text>
               <Text className="text-sm font-pinvi-semibold text-ink">
                 {row.sufficient ? (row.grade_label ?? '비교 부족') : '비교 부족'}
               </Text>
@@ -202,7 +202,7 @@ function CertificationBadges({
       {station.is_kpetro === true ? (
         <Text
           accessibilityLabel="품질인증 · 오피넷에 품질인증 주유소로 표시된 곳입니다."
-          className="rounded-full bg-success-text px-3 py-1 text-xs font-pinvi-semibold text-on-primary"
+          className="rounded-full bg-success-bg px-3 py-1 text-xs font-pinvi-semibold text-ink"
         >
           품질인증
         </Text>
@@ -246,7 +246,7 @@ function ProductSummary({
       {row ? (
         <Text
           testID="fuel-selected-price"
-          className="text-xl font-pinvi-bold tabular-nums text-pv-accent"
+          className="text-xl font-pinvi-bold tabular-nums text-pv-accent-text"
         >
           {row.label} {formatFuelPrice(row.price)}
           {grade ? ' (' + grade + ')' : ''}

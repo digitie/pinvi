@@ -2,7 +2,16 @@ import { PeriodField } from '../../../../components/PeriodField';
 import { ManualPoi } from '../../../../components/ManualPoi';
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
+import { ArrowDown, ArrowUp, GripVertical, Trash2, type LucideIcon } from 'lucide-react-native';
+import { usePalette } from '../../../../lib/theme';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  View,
+  type HostInstance,
+  type ViewStyle,
+} from 'react-native';
 import { Alert } from '../../../../lib/alert';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -400,6 +409,7 @@ function TripDayList({
   onEditPoi: (id: string) => void;
   pending: { day: boolean; dayIndex?: number; reorder: boolean; delete: boolean; poiId?: string };
 }) {
+  const { ink } = usePalette();
   const nodes = useRef(new Map<string, HostInstance>());
   const zones = useRef<DropZone[]>([]);
   const [target, setTarget] = useState<PoiMoveTarget | null>(null);
@@ -477,7 +487,7 @@ function TripDayList({
                       <View className="flex-row gap-2">
                         <View
                           accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
-                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-primary-tint"
+                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-surface-strong"
                           style={Platform.OS === 'web' ? webDragStyle : undefined}
                           onStartShouldSetResponder={() =>
                             !pending.reorder && !pending.delete && !pending.day
@@ -494,28 +504,27 @@ function TripDayList({
                             if (drop) move(poiId, drop);
                           }}
                         >
-                          <Body>☰</Body>
+                          <GripVertical size={20} color={ink} />
                         </View>
-                        <Button
-                          label="↑"
-                          variant="secondary"
-                          className="flex-1"
+                        <View className="flex-1" />
+                        <RowAction
+                          icon={ArrowUp}
+                          label={(poi.title ?? '장소') + ' 위로 이동'}
                           disabled={!canMove(poiId, 'up') || pending.reorder || pending.delete}
                           onPress={() => move(poiId, 'up')}
                         />
-                        <Button
-                          label="↓"
-                          variant="secondary"
-                          className="flex-1"
+                        <RowAction
+                          icon={ArrowDown}
+                          label={(poi.title ?? '장소') + ' 아래로 이동'}
                           disabled={!canMove(poiId, 'down') || pending.reorder || pending.delete}
                           onPress={() => move(poiId, 'down')}
                         />
-                        <Button
-                          label="삭제"
-                          variant="danger"
-                          className="flex-1"
+                        <RowAction
+                          danger
+                          icon={Trash2}
+                          label={(poi.title ?? '장소') + ' 삭제'}
+                          busy={pending.delete && pending.poiId === poiId}
                           disabled={pending.delete || pending.reorder}
-                          loading={pending.delete && pending.poiId === poiId}
                           onPress={() => onDelete(poiId)}
                         />
                       </View>
@@ -596,5 +605,37 @@ function TripBasicsCard({
       />
       <Button label="저장" onPress={onSave} loading={saveMutation.isPending} />
     </View>
+  );
+}
+
+function RowAction({
+  icon: Icon,
+  label,
+  danger = false,
+  busy = false,
+  disabled,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  danger?: boolean;
+  busy?: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const palette = usePalette();
+  const color = danger ? palette.danger : palette.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy }}
+      disabled={disabled}
+      android_ripple={{ foreground: true }}
+      onPress={onPress}
+      className={`size-12 items-center justify-center overflow-hidden rounded-full bg-surface-strong active:opacity-75 ${disabled && !busy ? 'opacity-40' : ''}`}
+    >
+      {busy ? <ActivityIndicator color={color} /> : <Icon size={20} color={color} />}
+    </Pressable>
   );
 }

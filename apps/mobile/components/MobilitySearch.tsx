@@ -13,7 +13,7 @@ import {
 import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
-import { Button, Field, type FieldHandle, Body, Muted, Subheading } from './ui';
+import { Button, ChipGroup, Field, type FieldHandle, Body, Muted, Subheading } from './ui';
 
 function useMapBack(back: () => void) {
   const focused = useIsFocused();
@@ -132,17 +132,15 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
       title="전국 주차·충전 검색"
       onClose={onClose}
     >
-      <View className="my-2 flex-row flex-wrap gap-1">
-        {(Object.keys(searches) as Search[]).map((id) => (
-          <Button
-            key={id}
-            label={searches[id]}
-            selected={dataset === id}
-            variant={dataset === id ? 'primary' : 'secondary'}
-            onPress={() => change(id)}
-          />
-        ))}
-      </View>
+      <ChipGroup
+        label="검색할 시설"
+        value={dataset}
+        options={(Object.keys(searches) as Search[]).map((id) => ({
+          value: id,
+          label: searches[id],
+        }))}
+        onChange={change}
+      />
       <View className="mb-3 flex-row items-center gap-2">
         <View className="flex-1">
           <Field

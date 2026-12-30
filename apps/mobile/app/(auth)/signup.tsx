@@ -217,7 +217,10 @@ export default function SignupScreen() {
 
         <View className="flex-row items-center justify-center gap-1">
           <Body>이미 계정이 있으신가요?</Body>
-          <Link href="/login" className="min-h-12 px-3 py-4 text-sm font-semibold text-pv-accent">
+          <Link
+            href="/login"
+            className="min-h-12 px-3 py-4 text-sm font-semibold text-pv-accent-text"
+          >
             로그인
           </Link>
         </View>

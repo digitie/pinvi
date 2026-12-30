@@ -1,8 +1,9 @@
 import { CircleAlert, Trash2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, View, type AlertButton } from 'react-native';
+import { Platform, Text, type AlertButton } from 'react-native';
 import { listenAlerts, type AlertRequest } from '../lib/alert';
 import { usePalette } from '../lib/theme';
+import { DialogAction, DialogFrame } from './DialogFrame';
 
 /** 앱의 확인·안내 창. 여러 번 부르면 차례로 보여 준다. */
 export function AlertHost() {
@@ -38,65 +39,25 @@ function AlertDialog({
   };
   const Icon = /삭제|지우/.test(danger?.text ?? '') ? Trash2 : CircleAlert;
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismiss}>
-      <View className="flex-1 items-center justify-center bg-scrim-modal px-6">
-        <Pressable
-          accessible={false}
-          importantForAccessibility="no"
-          onPress={dismiss}
-          className="absolute inset-0"
-          testID="alert-scrim"
+    <DialogFrame
+      title={title}
+      centered={danger !== undefined}
+      icon={danger && <Icon size={24} color={palette.danger} />}
+      onDismiss={dismiss}
+      actions={buttons.map((button) => (
+        <DialogAction
+          key={button.text}
+          label={button.text ?? '확인'}
+          destructive={button.style === 'destructive'}
+          onPress={() => close(button)}
         />
-        <View
-          accessibilityViewIsModal
-          role="alertdialog"
-          aria-label={title}
-          className="max-h-[80%] w-full max-w-[400px] gap-4 rounded-pv-panel bg-pv-raised p-6"
-        >
-          {danger && (
-            <View className="items-center">
-              <Icon size={24} color={palette.danger} />
-            </View>
-          )}
-          <Text
-            accessibilityRole="header"
-            className={`text-pv-headline font-pinvi-semibold text-ink ${danger ? 'text-center' : ''}`}
-          >
-            {title}
-          </Text>
-          {message ? (
-            <ScrollView className="shrink grow-0">
-              <Text selectable className="text-sm leading-5 font-pinvi-regular text-body">
-                {message}
-              </Text>
-            </ScrollView>
-          ) : null}
-          <View className="flex-row flex-wrap justify-end gap-2 pt-2">
-            {buttons.map((button) => (
-              <AlertAction key={button.text} button={button} onPress={() => close(button)} />
-            ))}
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-function AlertAction({ button, onPress }: { button: AlertButton; onPress: () => void }) {
-  const destructive = button.style === 'destructive';
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      android_ripple={{ foreground: true }}
-      style={{ minHeight: 48, minWidth: 48 }}
-      className={`max-w-full items-center justify-center overflow-hidden rounded-full active:rounded-pv-label ${destructive ? 'bg-pv-danger px-6' : 'px-4'}`}
+      ))}
     >
-      <Text
-        className={`text-center text-sm font-pinvi-semibold ${destructive ? 'text-pv-on-danger' : 'text-pv-accent'}`}
-      >
-        {button.text ?? '확인'}
-      </Text>
-    </Pressable>
+      {message ? (
+        <Text selectable className="text-sm leading-5 font-pinvi-regular text-body">
+          {message}
+        </Text>
+      ) : null}
+    </DialogFrame>
   );
 }

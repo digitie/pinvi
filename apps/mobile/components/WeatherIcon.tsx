@@ -14,7 +14,8 @@ import { Glyph } from './Glyph';
  */
 const TONE_HEX: Record<WeatherTone, string> = {
   warning: '#8a5a11',
-  primary: colors.primary,
+  // 비·눈은 경고가 아니므로 강조색(분홍) 대신 어두운 화면과 같은 푸른색을 쓴다.
+  primary: '#0b6fa4',
   error: colors['error-text'],
   muted: colors.muted,
 };

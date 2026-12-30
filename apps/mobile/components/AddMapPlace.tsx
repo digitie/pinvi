@@ -62,7 +62,7 @@ function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: stri
         }}
       />
       {open && (
-        <BottomSheet title={item.name} onClose={close}>
+        <BottomSheet title={item.name} onClose={close} closeDisabled={saving}>
           {tripId ? (
             <DayPicker
               item={item}

@@ -519,7 +519,7 @@ it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보
   expect(sheet.queryByText('여행 복사')).toBeNull();
   expect(sheet.queryByText('장소 AI 일괄 보강')).toBeNull();
   expect(pushTripRoute).not.toHaveBeenCalled();
-  fireEvent.click(sheet.getByText('내보내기 닫기'));
+  fireEvent.click(sheet.getByRole('button', { name: '닫기' }));
   expect(screen.queryByTestId('trip-export-sheet')).toBeNull();
   fireEvent.click(tools.getByText('편집'));
   expect(pushTripRoute).toHaveBeenCalledExactlyOnceWith('/trips/trip-1/edit');

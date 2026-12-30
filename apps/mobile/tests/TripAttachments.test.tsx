@@ -122,7 +122,10 @@ it.each(cases)(
     const other = ['my-files', 'other', 1];
     for (const key of [detail, library, other]) client.setQueryData(key, 'cached');
     expect(list).not.toHaveBeenCalled();
-    press(/0개/);
+    const files = screen.getByRole('button', { name: /0개$/ });
+    expect(files.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(files);
+    expect(files.getAttribute('aria-expanded')).toBe('true');
     await screen.findByText('첨부 파일이 없습니다.');
     expect(list).toHaveBeenCalledWith(...args);
     press('파일 추가');

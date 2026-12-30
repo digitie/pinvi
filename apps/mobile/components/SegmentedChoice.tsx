@@ -33,7 +33,7 @@ export function SegmentedChoice<T extends string>({
     >
       {options.map((item, index) => {
         const selected = value === item.value;
-        const tone = selected ? 'bg-pv-selected' : 'bg-surface-soft';
+        const tone = selected ? 'bg-pv-selected' : 'bg-surface-strong';
         return (
           <Pressable
             key={item.value}
@@ -50,7 +50,7 @@ export function SegmentedChoice<T extends string>({
           >
             {selected && !tabs && <Check size={18} color={onSelected} accessible={false} />}
             <Text
-              className={`shrink text-center text-sm font-pinvi-semibold ${selected ? (tabs ? 'text-pv-accent' : 'text-pv-on-selected') : tabs ? 'text-muted' : 'text-ink'}`}
+              className={`shrink text-center text-sm font-pinvi-semibold ${selected ? (tabs ? 'text-pv-accent-text' : 'text-pv-on-selected') : tabs ? 'text-muted' : 'text-ink'}`}
             >
               {item.label}
             </Text>

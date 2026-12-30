@@ -39,7 +39,9 @@ export function Choice<T extends string>({
       >
         <View className="flex-1">
           {label ? (
-            <Text className={`text-xs font-pinvi-medium ${open ? 'text-pv-accent' : 'text-muted'}`}>
+            <Text
+              className={`text-xs font-pinvi-medium ${open ? 'text-pv-accent-text' : 'text-muted'}`}
+            >
               {label}
             </Text>
           ) : null}

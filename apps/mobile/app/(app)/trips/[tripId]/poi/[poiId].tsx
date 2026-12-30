@@ -62,6 +62,7 @@ export default function PoiEditScreen() {
       days: view.days.map((day) => ({
         index: day.day_index,
         date: day.effective_date ?? day.date,
+        title: day.title,
       })),
       editable: tripAccess(view, user?.user_id).editable,
     }),
@@ -179,6 +180,7 @@ export default function PoiEditScreen() {
               selected={form.dayIndex}
               onSelect={(day) => day !== null && change({ dayIndex: day })}
             />
+            <Muted>{[form.dayIndex + '일차', visitDay?.title].filter(Boolean).join(' · ')}</Muted>
           </View>
         )}
         <PoiDetailFields

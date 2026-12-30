@@ -46,8 +46,10 @@ function Typical({ typical }: { typical: AirportParkingTypicalNow }) {
   return (
     <View className="gap-1.5">
       <Comparison comparison={typical.comparison} label={typical.label} />
-      {detail ? <Body>{detail}</Body> : null}
-      <Muted>최근 {typical.history_days}일 같은 요일·시간대 평균 점유율과 비교</Muted>
+      {detail ? <Body className="text-pv-on-selected!">{detail}</Body> : null}
+      <Muted className="text-pv-on-selected!">
+        최근 {typical.history_days}일 같은 요일·시간대 평균 점유율과 비교
+      </Muted>
     </View>
   );
 }
@@ -60,12 +62,16 @@ function Summary({ data, now }: { data: AirportParkingResponse; now: number }) {
     <View className="gap-3 rounded-pv-option bg-pv-selected p-4">
       {free != null && capacity != null ? (
         <View className="gap-1">
-          <Muted>최근 30분 내 관측한 주차장 {totals.lot_count}곳</Muted>
+          <Muted className="text-pv-on-selected!">
+            최근 30분 내 관측한 주차장 {totals.lot_count}곳
+          </Muted>
           <View className="flex-row flex-wrap items-baseline gap-2">
-            <Heading>여유 {spaces.format(free)}면</Heading>
-            <Body>전체 {spaces.format(capacity)}면</Body>
+            <Heading className="text-pv-on-selected!">여유 {spaces.format(free)}면</Heading>
+            <Body className="text-pv-on-selected!">전체 {spaces.format(capacity)}면</Body>
           </View>
-          {time ? <Muted>{observationTime(time, now)}</Muted> : null}
+          {time ? (
+            <Muted className="text-pv-on-selected!">{observationTime(time, now)}</Muted>
+          ) : null}
         </View>
       ) : null}
       <Typical typical={typical} />

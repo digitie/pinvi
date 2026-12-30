@@ -582,7 +582,7 @@ function SheetHeader({
             {name}
           </Text>
           {station && (
-            <Text className="text-xs font-semibold text-pv-accent">
+            <Text className="text-xs font-semibold text-pv-accent-text">
               {station.lines
                 .map((l) => l.line_name)
                 .filter(Boolean)
@@ -823,7 +823,7 @@ function HoursDisclosure({
   const lines = schedule.find((row) => row.key === 'hours')?.lines ?? details?.opening_hours ?? [];
   const today = hours?.headline || (!closure && now ? todayHoursLine(lines, now) : null);
   return (
-    <>
+    <View className="overflow-hidden rounded-pv-option bg-surface-soft">
       <Pressable
         testID="place-sheet-hours-toggle"
         accessibilityRole="button"
@@ -833,7 +833,7 @@ function HoursDisclosure({
           if (!hoursOpen) onExpand();
           setHoursOpen(!hoursOpen);
         }}
-        className="min-h-[56px] flex-row items-center gap-3 rounded-pv-map-control bg-surface-soft px-3 py-2 active:bg-surface-strong"
+        className="min-h-[56px] flex-row items-center gap-3 px-4 py-2 active:bg-surface-strong"
       >
         <Clock size={20} color={ink} />
         <View className="flex-1">
@@ -851,11 +851,11 @@ function HoursDisclosure({
         {hoursOpen ? <ChevronUp size={20} color={ink} /> : <ChevronDown size={20} color={ink} />}
       </Pressable>
       {hoursOpen && (
-        <View testID="place-sheet-hours" className="pl-8 pb-2">
+        <View testID="place-sheet-hours" className="px-4 pb-4">
           {children}
         </View>
       )}
-    </>
+    </View>
   );
 }
 

@@ -140,7 +140,7 @@ export function HomeSummary({ home }: { home: UserHome }) {
             onPress={() => router.push('/trips')}
             className="min-h-[48px] flex-row items-center gap-1 active:opacity-60"
           >
-            <Text className="text-sm font-semibold text-pv-accent">모두 보기</Text>
+            <Text className="text-sm font-semibold text-pv-accent-text">모두 보기</Text>
             <ChevronRight size={16} color={palette.ink} />
           </Pressable>
         </View>
