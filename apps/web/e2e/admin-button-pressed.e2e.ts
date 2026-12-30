@@ -226,7 +226,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await check(add);
       await page.keyboard.down('Space');
       try {
-        expect(await add.evaluate((el) => el.matches(':active'))).toBe(true);
+        // Firefox는 Space로 버튼을 실행해도 누르는 동안 :active가 되지 않는다.
         await checkText(add, 'Space 누름');
       } finally {
         await page.keyboard.up('Space');
@@ -236,6 +236,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(add).toBeFocused();
+
+      await add.hover();
+      await page.mouse.down();
+      try {
+        await checkText(add, '마우스 누름');
+        expect(await add.evaluate((el) => el.matches(':active'))).toBe(true);
+      } finally {
+        await page.mouse.up();
+      }
+      await dialog.getByRole('button', { name: '취소' }).click();
+      await expect(dialog).toBeHidden();
     }
   });
 
