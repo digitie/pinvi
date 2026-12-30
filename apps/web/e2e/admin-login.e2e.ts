@@ -1,4 +1,4 @@
-import { MOCKED_ADMIN } from './admin-session';
+import { MOCKED_ADMIN, routeLocalAdminAuth } from './admin-session';
 import { expect, test } from './fixtures';
 import type { Locator } from '@playwright/test';
 
@@ -21,9 +21,7 @@ test('일반 사용자의 쿠키로는 관리 화면과 관리 API가 열리지 
 
 test('관리자로 로그인해 계정을 보고 로그아웃한다', async ({ page }) => {
   // 로그인, 세션, 계정은 실제 웹 서버가 답한다.
-  await page.route(/\/api\/auth\//, async (route) =>
-    route.fulfill({ response: await route.fetch() }),
-  );
+  await routeLocalAdminAuth(page, 'login');
   await page.goto('/admin/login?next=/admin/settings');
   await expect(page.getByText('Pinvi Admin', { exact: true })).toBeVisible();
   // 로그인하면 같은 자리에 같은 색의 메뉴가 나온다.

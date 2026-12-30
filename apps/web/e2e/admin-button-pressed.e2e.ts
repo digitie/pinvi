@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { adminPath, mockAdminSession } from './admin-session';
+import { adminPath, mockAdminSession, routeLocalAdminAuth } from './admin-session';
 import type { Locator, Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -188,25 +188,35 @@ test('관리자 공통 Button outline·ghost 눌림(aria-pressed)은 글자 4.5:
   }
 });
 
+async function checkText(button: Locator, state: string) {
+  const { text, bg } = await probe(button);
+  expect(contrast(text, bg), state).toBeGreaterThanOrEqual(4.5);
+}
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`관리자 계정 화면과 대화상자의 기본 버튼은 글자 대비 4.5:1을 지킨다 (${colorScheme})`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await mockAdminSession(page);
-    await page.route(/\/api\/auth\//, async (route) =>
-      route.fulfill({ response: await route.fetch() }),
-    );
+    await routeLocalAdminAuth(page, 'settings');
     await page.goto('/admin/settings');
 
     async function check(button: Locator) {
       await expect(button).toBeVisible();
       await page.mouse.move(0, 0);
-      const resting = await probe(button);
-      expect(contrast(resting.text, resting.bg)).toBeGreaterThanOrEqual(4.5);
+      await checkText(button, '기본');
       await button.hover();
-      const hovered = await probe(button);
-      expect(contrast(hovered.text, hovered.bg)).toBeGreaterThanOrEqual(4.5);
+      await checkText(button, '마우스 올림');
+      await page.mouse.move(0, 0);
+      await button.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(button).toBeFocused();
+      await expect(button).toHaveCSS('outline-style', 'solid');
+      await expect(button).toHaveCSS('outline-width', '2px');
+      await expect(button).toHaveCSS('outline-offset', '2px');
+      await checkText(button, '키보드 초점');
     }
 
     for (const width of [390, 1440]) {
@@ -214,11 +224,45 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const add = page.getByRole('button', { name: '계정 추가', exact: true });
       await check(page.getByRole('button', { name: '비밀번호 변경', exact: true }));
       await check(add);
-      await add.click();
+      await page.keyboard.down('Space');
+      try {
+        expect(await add.evaluate((el) => el.matches(':active'))).toBe(true);
+        await checkText(add, 'Space 누름');
+      } finally {
+        await page.keyboard.up('Space');
+      }
       const dialog = page.getByRole('dialog');
       await check(dialog.getByRole('button', { name: '계정 추가', exact: true }));
-      await dialog.getByRole('button', { name: '취소' }).click();
+      await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
+      await expect(add).toBeFocused();
+    }
+  });
+
+  test(`공개 문서의 같은 기본 버튼은 기존 브랜드색을 유지한다 (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.goto('/legal/terms-of-service');
+    await expect(page.getByTestId('legal-doc')).toBeVisible();
+    await expect(page.locator('[data-pv-surface="admin"]')).toHaveCount(0);
+    const variants = await loadButtonVariants();
+    await page.evaluate(
+      (className) => {
+        const button = document.createElement('button');
+        button.className = className;
+        button.textContent = '공개 기본 버튼';
+        document.body.prepend(button);
+      },
+      variants({ variant: 'default' }),
+    );
+    const button = page.getByRole('button', { name: '공개 기본 버튼' });
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.mouse.move(width - 1, 0);
+      expect((await probe(button)).bg).toEqual([255, 56, 92]);
+      await button.hover();
+      expect((await probe(button)).bg).not.toEqual([200, 9, 58]);
     }
   });
 }
