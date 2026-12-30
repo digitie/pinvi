@@ -52414,7 +52414,6 @@
     },
     "/admin/roles-issues": {
       "post": {
-        "description": "관리자 셸이 받은 역할의 형식 오류 종류를 센다. Origin은 관리 화면의 웹 서버가 확인한다.",
         "operationId": "report_admin_roles_issues_admin_roles_issues_post",
         "responses": {
           "204": {
@@ -52422,6 +52421,12 @@
           },
           "400": {
             "description": "본문 형식 오류 또는 512바이트 초과"
+          },
+          "401": {
+            "description": "관리 가능 주체 확인 실패"
+          },
+          "403": {
+            "description": "Origin 없음·허용 목록 아님"
           }
         },
         "security": [
@@ -52430,7 +52435,7 @@
             "AdminProxySecret": []
           }
         ],
-        "summary": "Report Admin Roles Issues",
+        "summary": "관리 셸 역할 형식 오류 보고",
         "tags": [
           "admin"
         ]

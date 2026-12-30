@@ -15,6 +15,7 @@ on:
       - '.github/workflows/mobile.yml'
       - '.github/workflows/aggregate-ci.yml'
       - 'scripts/ci_scope.py'
+      - 'scripts/_common/ci_changed_paths.py'
       - '.github/workflows/common-frontend-policy.yml'
       - '.npmrc'
       - '.nvmrc'

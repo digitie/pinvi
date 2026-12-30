@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException
-from kortravelcommon.feature.category import PLACE_CATEGORY_DEFINITIONS
+from kortravelcommon.feature.category import PLACE_CATEGORY_DEFINITIONS, category_subtree_prefix
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -123,7 +123,7 @@ def _base(scope: str, library: Library, mode: str) -> list[Question]:
         return [Question(id=k, text=v) for k, v in _BASIC.items()]
     category = CATEGORIES[scope]
     items = list(library[category.parent_code]) if category.parent_code else []
-    prefix = scope[: max(1, category.depth) * 2]
+    prefix = category_subtree_prefix(scope) if category.depth else "00"
     if mode != "inherit" and prefix in _SPECIAL:
         items.append(Question(id="q" + prefix, text=_SPECIAL[prefix]))
     return items
@@ -221,7 +221,7 @@ def _catalog(configs: dict[str, Config]) -> list[Config]:
         if cfg.get("items") or cfg.get("order"):
             state = "custom"
         elif category.parent_code and (
-            cfg.get("mode") == "inherit" or code[: category.depth * 2] not in _SPECIAL
+            cfg.get("mode") == "inherit" or category_subtree_prefix(code) not in _SPECIAL
         ):
             state = "inherited"
         result.append(dict(code=code, label=category.label, depth=category.depth, state=state))

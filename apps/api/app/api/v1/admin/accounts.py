@@ -7,14 +7,14 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
+from kortravelcommon.web.admin_roles_issues import make_admin_roles_issue_router
 
-from app.core.admin_roles_issue_metrics import (
-    MAX_REPORT_BYTES,
-    parse_admin_roles_issue_report,
-    record_admin_roles_issues,
-)
+from app.core.admin_roles_issue_metrics import COUNTERS
+from app.core.config import settings
 from app.core.deps import DbSession
+from app.core.errors import build_error
 from app.core.rbac import AdminActor, require_admin_web, require_role
 from app.schemas.admin_accounts import (
     AdminAccountsSyncRequest,
@@ -74,33 +74,35 @@ async def list_auth_events(
     )
 
 
-async def _read_bounded_body(request: Request, limit: int) -> bytes | None:
-    """본문을 ``limit``바이트까지만 읽는다. 넘으면 None."""
-    body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > limit:
-            return None
-    return bytes(body)
-
-
-@router.post(
-    "/roles-issues",
-    status_code=status.HTTP_204_NO_CONTENT,
-    response_class=Response,
-    responses={400: {"description": "본문 형식 오류 또는 512바이트 초과"}},
-)
-async def report_admin_roles_issues(
-    request: Request,
+async def _report_subject(
     admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
-) -> Response:
-    """관리자 셸이 받은 역할의 형식 오류 종류를 센다. Origin은 관리 화면의 웹 서버가 확인한다."""
-    raw = await _read_bounded_body(request, MAX_REPORT_BYTES)
-    issues = parse_admin_roles_issue_report(raw) if raw is not None else None
-    if issues is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "VALIDATION_ERROR", "message": "issues 형식이 맞지 않습니다."},
-        )
-    record_admin_roles_issues(issues, str(admin.admin_id))
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+) -> str:
+    return str(admin.admin_id)
+
+
+def _report_origins() -> list[str]:
+    # 관리 웹을 분리한 경우 일반 웹의 출처까지 허용하지 않는다.
+    origin = settings.pinvi_admin_web_origin
+    return [origin] if origin else settings.pinvi_cors_allowed_origins
+
+
+def _report_error(status_code: int, code: str, message: str) -> Response:
+    if status_code == 400:
+        code = "VALIDATION_ERROR"
+    return JSONResponse(build_error(code, message), status_code=status_code)
+
+
+def roles_issue_router() -> APIRouter:
+    """웹 서버가 전달한 원래 Origin을 계정 조회 전에 확인하고 관리자별로 집계한다."""
+    return make_admin_roles_issue_router(
+        path="/roles-issues",
+        operation_id="report_admin_roles_issues_admin_roles_issues_post",
+        subject_guard=_report_subject,
+        allowed_origins=_report_origins,
+        on_report=COUNTERS.report,
+        on_dropped=COUNTERS.dropped,
+        render_error=_report_error,
+    )
+
+
+router.include_router(roles_issue_router())

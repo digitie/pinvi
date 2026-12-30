@@ -329,7 +329,35 @@ const tripDetail: AdminTripDetail = {
 test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page }) => {
   const requests: string[] = [];
   let patchReason: string | null = null;
-  let currentTrip = tripDetail;
+  let currentTrip: AdminTripDetail = {
+    ...tripDetail,
+    attachments: [
+      {
+        attachment_id: '33333333-3333-4333-8333-333333333333',
+        trip_id: tripId,
+        trip_day_index: 1,
+        trip_poi_id: null,
+        curated_plan_id: null,
+        curated_poi_id: null,
+        notice_plan_id: null,
+        notice_poi_id: null,
+        source_attachment_id: null,
+        bucket: 'pinvi-media',
+        storage_key: `user-uploads/trip_day_attachment/${ownerUserId}/ticket.jpg`,
+        original_filename: '첫날 입장권.jpg',
+        content_type: 'image/jpeg',
+        byte_size: 1_572_864,
+        public_url: null,
+        role: 'image',
+        description: null,
+        sort_order: 0,
+        created_at: '2026-06-06T10:00:00+09:00',
+        updated_at: '2026-06-06T10:00:00+09:00',
+        target_scope: 'day',
+        uploaded_by_user_id: ownerUserId,
+      },
+    ],
+  };
 
   page.on('request', (request) => requests.push(request.url()));
 
@@ -430,12 +458,19 @@ test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page
   await page.getByRole('button', { name: '닫기' }).click();
   await expect(page.getByTestId('admin-trip-poi-dialog')).toBeHidden();
 
+  const ticket = page
+    .getByTestId('admin-trip-files')
+    .getByRole('row')
+    .filter({ hasText: '첫날 입장권.jpg' });
+  await expect(ticket).toContainText('1일차');
+  await expect(ticket).toContainText('image/jpeg · 1.5 MiB');
   await page.getByTestId('admin-trip-status-select').selectOption('archived');
   await page.getByTestId('admin-trip-status-save').click();
   await page.getByTestId('admin-trip-action-reason').fill('운영 정책 위반 처리');
   await page.getByTestId('admin-trip-action-confirm').click();
 
   await expect(page.getByTestId('admin-trip-audit-list')).toContainText('trip.update_status');
+  await expect(ticket).toContainText('image/jpeg · 1.5 MiB');
   expect(patchReason).toBe('운영 정책 위반 처리');
   expect(requests.some((url) => url.includes('/features/'))).toBe(false);
   expect(requests.some((url) => url.includes('12701'))).toBe(false);

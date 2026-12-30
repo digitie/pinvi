@@ -145,7 +145,12 @@ test('프로필에서 아바타를 업로드하고 삭제한다', async ({ page 
     buffer: Buffer.from('hello'),
   });
 
-  await expect(page.getByTestId('profile-avatar-meta')).toContainText('image/jpeg');
+  const meta = page.getByTestId('profile-avatar-meta');
+  await expect(meta).toHaveText('image/jpeg · 5 B');
+  // 예전 업로드에 크기 기록만 없을 때 이미지 자체가 없다고 표시하지 않는다.
+  currentUser = { ...currentUser, avatar_byte_size: 0 };
+  await page.reload();
+  await expect(meta).toHaveText('image/jpeg · 크기 기록 없음');
   await expect(page.getByTestId('profile-avatar-image')).toBeVisible();
 
   await page.getByTestId('profile-avatar-delete').click();

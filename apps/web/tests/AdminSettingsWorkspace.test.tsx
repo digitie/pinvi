@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
     trip_attachment_quota_bytes: 2048,
     user_attachment_quota_bytes: 4096,
   }),
+  updateFileSettings: vi.fn().mockImplementation(async (settings) => settings),
   listBackupRecords: vi.fn().mockResolvedValue([]),
   getStorageRetention: vi.fn().mockResolvedValue({ can_execute: false, errors: [] }),
   getRetentionSummary: vi.fn().mockResolvedValue({ execute_enabled: false }),
@@ -54,6 +55,21 @@ it('파일 검색과 전역 설정 저장 조건을 분리한다', async () => {
   await user.click(screen.getByTestId('admin-files-search-submit'));
   expect(api.listFiles).toHaveBeenLastCalledWith(expect.objectContaining({ q: '사진' }));
   expect(screen.getByTestId('admin-file-settings-save')).toBeDisabled();
+});
+
+it('업로드 한도를 반올림해 표시해도 설정은 바이트 단위 그대로 저장한다', async () => {
+  const user = setup(<Files />, 'storage', '전역 용량 정책');
+  const field = await screen.findByDisplayValue('1024');
+  expect(screen.getByText('1 KiB')).toBeVisible();
+  await user.clear(field);
+  await user.type(field, '1048575');
+  await user.type(screen.getByRole('textbox', { name: '사유' }), '한도 변경');
+  await user.click(screen.getByTestId('admin-file-settings-save'));
+  expect(api.updateFileSettings).toHaveBeenCalledWith(
+    expect.objectContaining({ attachment_max_upload_bytes: 1048575 }),
+  );
+  expect(await screen.findByText('1 MiB')).toBeVisible();
+  expect(field).toHaveValue('1048575');
 });
 
 it('백업 이력 갱신은 수동 백업과 별도 동작이다', async () => {

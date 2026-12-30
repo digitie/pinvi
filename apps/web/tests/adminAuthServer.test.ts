@@ -275,3 +275,48 @@ it.each([
   const { sanitizeNext } = await server();
   expect(sanitizeNext(next)).toBe(expected);
 });
+
+it('역할 오류 보고는 관리 화면의 같은 출처와 세션만 통과하고 원래 출처와 검증한 계정만 넘긴다', async () => {
+  const auth = await server();
+  const { proxy } = await import('@/proxy');
+  const { NextRequest } = await import('next/server');
+  const path = '/api/admin-proxy/admin/roles-issues';
+  const report = (origin?: string, cookie?: string) =>
+    new NextRequest(ORIGIN + path, {
+      method: 'POST',
+      headers: {
+        ...(origin ? { origin } : {}),
+        ...(cookie ? { cookie } : {}),
+        'content-type': 'application/json',
+        'x-pinvi-actor': 'forged',
+        'x-pinvi-admin-id': 'forged',
+        authorization: 'Bearer unrelated',
+      },
+      body: JSON.stringify({ issues: ['missing'] }),
+    });
+
+  const { routeForSurface } = await import('@/lib/server/web-surface');
+  expect(routeForSurface('public', path)).toBe('missing');
+  vi.stubEnv('PINVI_WEB_SURFACE', 'admin');
+  for (const origin of [undefined, 'null', 'https://other.example.test']) {
+    expect((await proxy(report(origin))).status).toBe(403);
+  }
+  expect((await proxy(report(ORIGIN))).status).toBe(401);
+  expect(api).toEqual([]);
+
+  const cookie = await signIn(auth);
+  const session = await (await auth.handleSession(request('/api/auth/session', { cookie }))).json();
+  expect((await proxy(report(undefined, cookie))).status).toBe(403);
+  expect((await proxy(report('https://other.example.test', cookie))).status).toBe(403);
+  const accepted = report(ORIGIN, cookie);
+  expect((await proxy(accepted)).headers.get('x-middleware-next')).toBe('1');
+  await proxyRequest(auth, accepted);
+  const sent = api.filter((call) => call.path === '/admin/roles-issues');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.method).toBe('POST');
+  expect(sent[0]!.headers.get('origin')).toBe(ORIGIN);
+  expect(sent[0]!.headers.get('x-pinvi-actor')).toBe(session.user_id);
+  expect(sent[0]!.headers.get('x-pinvi-admin-id')).toBe(session.user_id);
+  expect(sent[0]!.headers.get('cookie')).toBeNull();
+  expect(sent[0]!.headers.get('authorization')).toBeNull();
+});

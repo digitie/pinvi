@@ -31,6 +31,12 @@ export function fuelStationUrl(
     !url.hostname.startsWith('pinvi.') ||
     !/^[1-9]\d*$/.test(key) ||
     !Number.isSafeInteger(Number(key)) ||
+    !Number.isFinite(coord.lat) ||
+    coord.lat < 32 ||
+    coord.lat > 39.5 ||
+    !Number.isFinite(coord.lon) ||
+    coord.lon < 124 ||
+    coord.lon > 132 ||
     !['B027', 'D047', 'B034', 'K015'].includes(product)
   )
     return null;

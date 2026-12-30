@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from fastapi import FastAPI
+from kortravelcommon.public_enrichment import PinviPublicData
 from pydantic import SecretStr, ValidationError
 
 from app.clients.kor_travel_map_enrichment import MapEnrichmentClient
@@ -232,9 +233,36 @@ def test_oversized_publication_keeps_whole_facts_with_sources():
         "reviews": [{"source_ids": [str(i)], "text": "후기" * 700} for i in range(100)],
     }
     result = sync._public_data(data)
+    assert PinviPublicData.model_validate(result).model_dump(exclude_unset=True) == result
     body = {"revision": 2147483647, "category_code": "04010000", "data": result}
     assert len(httpx.Request("PUT", "https://map.test", json=body).content) <= 256 * 1024
     assert result["visit"] == data["visit"] and result["confidence"] == 1
     assert 0 < len(result["reviews"]) < len(data["reviews"])
     assert result["reviews"] == data["reviews"][: len(result["reviews"])]
     assert {s["id"] for s in result["sources"]} == {r["source_ids"][0] for r in result["reviews"]}
+
+
+def test_public_enrichment_to_map():
+    url = "https://example.org/store?q=1&q=&q=3"
+    source = {"id": "s", "title": "본점", "url": url}
+    hours = {
+        "timezone": "Asia/Seoul",
+        "partial": False,
+        "periods": [{"open": {"day": 5, "time": "2000"}, "close": {"day": 6, "time": "0200"}}],
+    }
+    data = {
+        "checked_at": "2026-12-29T12:00:00+09:00",
+        "sources": [source],
+        "visit": {"source_ids": ["s"], "opening_hours": hours},
+        "reservations": [{"source_ids": ["s"], "status": "required", "target": "단체", "url": url}],
+    }
+    raw = "https://Example.ORG:443/store?q=1&utm_id=2&q=&q=3&gclid=x#here"
+    internal = {
+        **data,
+        "category": "cafe",
+        "sources": [{**source, "url": raw}],
+        "reservations": [{**data["reservations"][0], "notes": "개인 메모"}],
+    }
+    assert sync._public_data(internal) == data
+    with pytest.raises(ValueError):
+        sync._public_data({**internal, "sources": [source, {**source, "url": url + "&b=4"}]})

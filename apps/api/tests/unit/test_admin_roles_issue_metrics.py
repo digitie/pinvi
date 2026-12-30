@@ -1,8 +1,7 @@
-"""관리자 셸 역할 형식 오류 보고(`POST /admin/roles-issues`) — 라벨 집합·본문 검사·상한."""
+"""관리 웹 프록시를 거친 역할 형식 오류 보고의 권한·수신·집계 계약."""
 
 from __future__ import annotations
 
-import json
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -10,79 +9,164 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI, Request
+from kortravelcommon.web.admin_roles_issues_metrics import admin_roles_issue_counters
 from prometheus_client import REGISTRY
 
-from app.api.v1.admin.accounts import router
+from app.api.v1.admin.accounts import roles_issue_router
 from app.core import admin_roles_issue_metrics as metrics
-from app.core.admin_roles_issue_metrics import (
-    ADMIN_ROLES_ISSUE_KINDS,
-    MAX_REPORT_BYTES,
-    AdminRolesIssueLimiter,
-    parse_admin_roles_issue_report,
-    record_admin_roles_issues,
-)
+from app.core.config import settings
 from app.core.deps import get_db
+from app.middleware.admin_proxy import LEGACY_ACCOUNT_HEADER, SECRET_HEADER, AdminProxyMiddleware
 from app.models.admin_account import AdminAccount
+from tests.integration._admin_web import admin_headers
 
 PATH = "/admin/roles-issues"
-ADMIN_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+ORIGIN = "https://admin.example.test"
+PUBLIC = "https://web.example.test"
+ADMIN_ID = uuid.UUID(int=1)
 
 
 class _FakeDb:
-    """관리자 계정을 한 번 읽는 세션 대역. 트랜잭션이 없어 release는 아무것도 하지 않는다."""
+    """실제 프록시·권한 검사로 받은 관리자 ID에 해당하는 계정 한 건만 돌려준다."""
 
-    async def scalar(self, _statement: Any) -> AdminAccount:
-        return AdminAccount(admin_id=ADMIN_ID, username="op", roles=["operator"], active=True)
+    def __init__(self) -> None:
+        self.sessions = 0
+        self.admin_id = ADMIN_ID
+        self.roles = ["operator"]
+        self.active = True
+        self.exists = True
+
+    async def scalar(self, _statement: Any) -> AdminAccount | None:
+        if not self.exists:
+            return None
+        return AdminAccount(
+            admin_id=self.admin_id, username="op", roles=self.roles, active=self.active
+        )
 
     def in_transaction(self) -> bool:
         return False
 
 
-def _app(*, from_admin_web: bool = True) -> FastAPI:
-    app = FastAPI()
-    app.include_router(router)
+@pytest.fixture
+def db() -> _FakeDb:
+    return _FakeDb()
 
-    async def fake_db() -> AsyncIterator[_FakeDb]:
-        yield _FakeDb()
+
+@pytest.fixture
+async def client(db: _FakeDb, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
+    monkeypatch.setattr(settings, "pinvi_admin_web_origin", ORIGIN)
+    monkeypatch.setattr(settings, "pinvi_cors_allowed_origins", [PUBLIC])
+    app = FastAPI()
+    app.add_middleware(AdminProxyMiddleware)
+    # 실제 등록과 같은 공용 라우터를 매번 만들어 시험 사이에 상한과 중복 기록을 공유하지 않는다.
+    app.include_router(roles_issue_router(), prefix="/admin")
+
+    async def fake_db(request: Request) -> AsyncIterator[_FakeDb]:
+        db.sessions += 1
+        db.admin_id = getattr(request.state, "admin_id", None) or ADMIN_ID
+        yield db
 
     app.dependency_overrides[get_db] = fake_db
-
-    @app.middleware("http")
-    async def mark(request: Request, call_next: Any) -> Any:
-        request.state.admin_proxy = from_admin_web
-        request.state.admin_id = ADMIN_ID
-        return await call_next(request)
-
-    return app
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://api.test",
+        headers={"origin": ORIGIN, **admin_headers(ADMIN_ID)},
+    ) as http:
+        yield http
 
 
 def _issue_count(issue: str) -> float:
     value = REGISTRY.get_sample_value("pinvi_web_admin_roles_issues_total", {"issue": issue})
-    return value or 0.0
+    assert value is not None
+    return value
 
 
 def _dropped() -> float:
     value = REGISTRY.get_sample_value("pinvi_web_admin_roles_issue_reports_dropped_total")
-    return value or 0.0
+    assert value is not None
+    return value
 
 
-def test_issue_kinds_match_common_closed_set() -> None:
-    # 공용 `AdminRolesIssue`(@kor-travel/ui/admin-identity)와 같은 다섯 값. 바뀌면 경보·web도 함께 본다.
-    assert ADMIN_ROLES_ISSUE_KINDS == (
+def _counts() -> tuple[float, ...]:
+    return (*(_issue_count(issue) for issue in metrics.ADMIN_ROLES_ISSUE_KINDS), _dropped())
+
+
+def test_common_counters_and_closed_labels() -> None:
+    assert metrics.ADMIN_ROLES_ISSUE_KINDS == (
         "missing",
         "not-array",
         "invalid-entry",
         "unknown-role",
         "too-many",
     )
+    counters = admin_roles_issue_counters("pinvi_web")
+    assert counters.issues is metrics.ADMIN_ROLES_ISSUES_TOTAL
+    assert counters.reports_dropped is metrics.ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL
+    assert len(_counts()) == 6
 
 
-def test_all_issue_children_are_exported_from_zero() -> None:
-    for issue in ADMIN_ROLES_ISSUE_KINDS:
-        assert (
-            REGISTRY.get_sample_value("pinvi_web_admin_roles_issues_total", {"issue": issue})
-            is not None
-        )
+@pytest.mark.parametrize("origin", [None, "", "null", "*", PUBLIC, ORIGIN + "/", ORIGIN + ".evil"])
+async def test_origin_precedes_account_lookup(
+    client: httpx.AsyncClient, db: _FakeDb, origin: str | None
+) -> None:
+    del client.headers["origin"]
+    before = _counts()
+    headers = {"origin": origin} if origin is not None else {}
+    response = await client.post(PATH, headers=headers, json={"issues": ["missing", "future"]})
+    assert response.status_code == 403
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["error"]["code"] == "ADMIN_ROLES_ISSUE_ORIGIN_NOT_ALLOWED"
+    assert db.sessions == 0
+    assert _counts() == before
+
+
+async def test_repeated_origin_is_not_trusted(client: httpx.AsyncClient, db: _FakeDb) -> None:
+    response = await client.post(PATH, headers=[("origin", ORIGIN)] * 2, content=b"{}")
+    assert response.status_code == 403
+    assert db.sessions == 0
+
+
+async def test_combined_surface_uses_web_origins_only_when_admin_origin_unset(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_admin_web_origin", "")
+    data = {"issues": ["missing"]}
+    assert (await client.post(PATH, json=data)).status_code == 403
+    assert (await client.post(PATH, headers={"origin": PUBLIC}, json=data)).status_code == 204
+    monkeypatch.setattr(settings, "pinvi_cors_allowed_origins", [])
+    assert (await client.post(PATH, headers={"origin": PUBLIC}, json=data)).status_code == 403
+
+
+@pytest.mark.parametrize("role", ["admin", "operator", "cpo"])
+async def test_server_grant_allows_reporting_even_if_the_client_lost_roles(
+    client: httpx.AsyncClient, db: _FakeDb, role: str
+) -> None:
+    db.roles = [role]
+    before = _issue_count("missing")
+    response = await client.post(PATH, json={"issues": ["missing"], "roles": []})
+    assert response.status_code == 204
+    assert _issue_count("missing") == before + 1
+
+
+@pytest.mark.parametrize("reason", ["public", "conflict", "missing", "inactive", "no-role"])
+async def test_untrusted_actor_cannot_report(
+    client: httpx.AsyncClient, db: _FakeDb, reason: str
+) -> None:
+    if reason == "public":
+        del client.headers[SECRET_HEADER]
+        client.headers["authorization"] = "Bearer unrelated"
+    elif reason == "conflict":
+        client.headers[LEGACY_ACCOUNT_HEADER] = str(uuid.UUID(int=2))
+    elif reason == "missing":
+        db.exists = False
+    elif reason == "inactive":
+        db.active = False
+    else:
+        db.roles = []
+    before = _counts()
+    response = await client.post(PATH, json={"issues": ["missing", "future"], "roles": ["admin"]})
+    assert response.status_code == 404
+    assert _counts() == before
 
 
 @pytest.mark.parametrize(
@@ -93,116 +177,65 @@ def test_all_issue_children_are_exported_from_zero() -> None:
         b"[]",
         b'"unknown-role"',
         b"{}",
-        b'{"issues": []}',
-        b'{"issues": "unknown-role"}',
-        b'{"issues": ["other"]}',
-        b'{"issues": ["unknown-role", 1]}',
-        b'{"issues": ["Unknown-Role"]}',
-        json.dumps({"issues": ["missing"] * 6}).encode(),
-        b'{"issues": ["missing"], "pad": "' + b"x" * MAX_REPORT_BYTES + b'"}',
+        b'{"issues":[]}',
+        b'{"issues":"unknown-role"}',
+        b'{"issues":["unknown-role",1]}',
+        b'{"issues":["Unknown-Role"]}',
+        b'{"issues":["missing","__proto__"]}',
+        b'{"issues":["missing","' + b"x" * 33 + b'"]}',
+        b'{"issues":[' + b'"missing",' * 16 + b'"missing"]}',
     ],
 )
-def test_parse_rejects_values_outside_closed_set(raw: bytes) -> None:
-    assert parse_admin_roles_issue_report(raw) is None
+async def test_invalid_report_is_rejected_as_a_whole(client: httpx.AsyncClient, raw: bytes) -> None:
+    before = _counts()
+    response = await client.post(PATH, content=raw)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert response.headers["cache-control"] == "no-store"
+    assert _counts() == before
 
 
-def test_parse_dedupes_and_ignores_other_keys() -> None:
-    raw = json.dumps(
-        {"issues": ["unknown-role", "too-many", "unknown-role"], "roles": ["secret"], "url": "/x"}
-    ).encode()
-    assert parse_admin_roles_issue_report(raw) == ("unknown-role", "too-many")
-
-
-def test_limiter_caps_per_subject_and_total() -> None:
-    clock = [0.0]
-    limiter = AdminRolesIssueLimiter(total=7, per_subject=5, now=lambda: clock[0])
-    assert [limiter.admit("u1") for _ in range(6)] == [True] * 5 + [False]
-    assert [limiter.admit("u2") for _ in range(3)] == [True, True, False]
-    clock[0] = 60.0
-    assert limiter.admit("u1") is True
-
-
-def test_limiter_caps_subject_count() -> None:
-    limiter = AdminRolesIssueLimiter(total=100, max_subjects=2, now=lambda: 0.0)
-    assert limiter.admit("a") and limiter.admit("b")
-    assert limiter.admit("c") is False
-    assert limiter.admit("a") is True
-
-
-def test_record_counts_issue_and_dropped() -> None:
-    limiter = AdminRolesIssueLimiter(total=1, now=lambda: 0.0)
-    before_issue = _issue_count("not-array")
-    before_dropped = _dropped()
-    assert record_admin_roles_issues(("not-array",), "u", limiter=limiter) is True
-    assert record_admin_roles_issues(("not-array",), "u", limiter=limiter) is False
-    assert _issue_count("not-array") == before_issue + 1
-    assert _dropped() == before_dropped + 1
-
-
-@pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch) -> httpx.AsyncClient:
-    monkeypatch.setattr(metrics, "_limiter", AdminRolesIssueLimiter())
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://api.test")
-
-
-async def test_endpoint_counts_once_and_returns_204(client: httpx.AsyncClient) -> None:
-    before = _issue_count("unknown-role")
-    response = await client.post(PATH, content=b'{"issues":["unknown-role"]}')
+async def test_body_bound_and_beacon(client: httpx.AsyncClient) -> None:
+    raw = (b'{"issues":[' + b'"missing",' * 15 + b'"missing"]}').ljust(512)
+    before = _counts()
+    for declared, body in [("513", raw), ("1", raw + b" ")]:
+        response = await client.post(PATH, headers={"content-length": declared}, content=body)
+        assert response.status_code == 400
+    assert _counts() == before
+    response = await client.post(PATH, content=raw, headers={"content-type": "text/plain"})
     assert response.status_code == 204
-    assert _issue_count("unknown-role") == before + 1
+    assert response.content == b""
+    assert response.headers["cache-control"] == "no-store"
+    assert _issue_count("missing") == before[0] + 1
 
 
-async def test_endpoint_accepts_beacon_text_plain(client: httpx.AsyncClient) -> None:
-    before = _issue_count("missing")
-    response = await client.post(
-        PATH,
-        content=b'{"issues":["missing"]}',
-        headers={"content-type": "text/plain;charset=UTF-8"},
+async def test_unknown_issue_counts_only_as_dropped(client: httpx.AsyncClient) -> None:
+    before = _counts()
+    for issues in [["future-kind"], ["future-kind", "missing", "missing"]]:
+        response = await client.post(PATH, json={"issues": issues, "url": "/x", "roles": ["op"]})
+        assert response.status_code == 204
+    assert _counts() == (before[0] + 1, *before[1:-1], before[-1] + 2)
+    assert (
+        REGISTRY.get_sample_value("pinvi_web_admin_roles_issues_total", {"issue": "future-kind"})
+        is None
     )
-    assert response.status_code == 204
-    assert _issue_count("missing") == before + 1
 
 
-async def test_endpoint_rejects_bad_and_oversized_body(client: httpx.AsyncClient) -> None:
-    bad = await client.post(PATH, content=b'{"issues":["other"]}')
-    big = await client.post(PATH, content=b"{" + b" " * MAX_REPORT_BYTES + b"}")
-    assert bad.status_code == 400
-    assert big.status_code == 400
+async def test_dedup_uses_verified_account_and_kind(client: httpx.AsyncClient) -> None:
+    before = _counts()
+    for i in range(6):
+        response = await client.post(PATH, json={"issues": ["missing"], "subject": str(i)})
+        assert response.status_code == 204
+    await client.post(PATH, json={"issues": ["missing", "not-array"]})
+    await client.post(PATH, headers=admin_headers(uuid.UUID(int=2)), json={"issues": ["missing"]})
+    assert _counts() == (before[0] + 2, before[1] + 1, *before[2:])
 
 
-async def test_endpoint_rate_limit_still_204(client: httpx.AsyncClient) -> None:
-    before = _issue_count("invalid-entry")
-    before_dropped = _dropped()
-    statuses = [
-        (await client.post(PATH, content=b'{"issues":["invalid-entry"]}')).status_code
-        for _ in range(6)
-    ]
-    assert statuses == [204] * 6
-    assert _issue_count("invalid-entry") == before + 5
-    assert _dropped() == before_dropped + 1
-
-
-async def test_endpoint_is_hidden_outside_admin_web() -> None:
-    before = _issue_count("missing")
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=_app(from_admin_web=False)), base_url="http://api.test"
-    ) as other:
-        response = await other.post(PATH, content=b'{"issues":["missing"]}')
-    assert response.status_code == 404
-    assert _issue_count("missing") == before
-
-
-def test_common_counters_keep_document_semantics() -> None:
-    from kortravelcommon.web.admin_roles_issues_metrics import admin_roles_issue_counters
-
-    counters = admin_roles_issue_counters("pinvi_web")
-    assert counters.issues is metrics.ADMIN_ROLES_ISSUES_TOTAL
-    assert counters.reports_dropped is metrics.ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL
-    limiter = AdminRolesIssueLimiter(now=lambda: 0.0)
-    issue = "unknown-role"
-    name = "pinvi_web_admin_roles_issues_total"
-    before = REGISTRY.get_sample_value(name, {"issue": issue})
-    assert before is not None
-    for _ in range(2):
-        assert record_admin_roles_issues((issue,), "same-subject", limiter=limiter)
-    assert REGISTRY.get_sample_value(name, {"issue": issue}) == before + 2
+async def test_worker_limit_is_silent(client: httpx.AsyncClient) -> None:
+    before = _counts()
+    for i in range(1, 32):
+        response = await client.post(
+            PATH, headers=admin_headers(uuid.UUID(int=i)), json={"issues": ["missing"]}
+        )
+        assert response.status_code == 204
+    assert _counts() == (before[0] + 30, *before[1:-1], before[-1] + 1)

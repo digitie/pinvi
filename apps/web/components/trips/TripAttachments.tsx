@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBytes } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
@@ -31,12 +32,6 @@ import { type ReactNode, use, useCallback, useEffect, useId, useRef, useState } 
 import { PendingIcon } from '@/components/PendingIcon';
 
 const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 export interface TripAttachmentsProps {
   tripId: string;

@@ -109,3 +109,13 @@ it('다른 workspace나 끊긴 링크는 재사용하지 않는다', () => {
   rmSync(other, { recursive: true });
   expect(verify(root).stderr).toContain('broken link');
 });
+
+it('하위 의존성이 없는 패키지와 workspace 원본 밑의 추가 패키지도 거부한다', () => {
+  const root = fixture();
+  pkg(root, 'node_modules/left-pad/node_modules/@scope/extra', '1.0.0');
+  pkg(root, 'packages/a/node_modules/extra', '1.0.0');
+  const result = verify(root);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('extraneous node_modules/left-pad/node_modules/@scope/extra');
+  expect(result.stderr).toContain('extraneous packages/a/node_modules/extra');
+});

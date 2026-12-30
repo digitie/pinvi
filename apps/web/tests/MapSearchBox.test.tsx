@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { PlaceSearchResult } from '@pinvi/schemas';
@@ -39,6 +40,19 @@ beforeEach(() => {
 });
 
 describe('MapSearchBox', () => {
+  it('화면이 준비되기 전에 적은 검색어도 한 번 검색한다', async () => {
+    searchPlaces.mockResolvedValue({ results: [], degraded_sources: [] });
+    const box = <MapSearchBox onSelect={vi.fn()} />;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(box);
+    document.body.appendChild(container);
+    container.querySelector('input')!.value = '하회마을';
+    render(box, { container, hydrate: true });
+    await waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(1));
+    expect(searchPlaces.mock.calls[0]![0]).toMatchObject({ q: '하회마을' });
+    expect(screen.getByLabelText('장소·주소 검색')).toHaveValue('하회마을');
+  });
+
   it('getBias가 주는 지역 bbox를 검색 시점에 함께 보낸다(2026-11-02 결정)', async () => {
     searchPlaces.mockResolvedValue({ results: [], degraded_sources: [] });
     let bias: string | null = '128.2,36.3,129.1,37.4';

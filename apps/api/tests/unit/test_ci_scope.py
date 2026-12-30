@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 import yaml
@@ -22,11 +24,12 @@ ci_scope = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(ci_scope)
 
 # 바꾼 파일에 따라 도는 것과 모든 PR에서 도는 것.
-_SCOPED = ("api", "web", "mobile", "etl", "prometheus-rules")
+_POLICY = "common-frontend-policy"
+_SCOPED = ("api", "web", "mobile", "etl", "prometheus-rules", _POLICY)
 _ALWAYS = ("common-adoption", "doc-fragments")
 _CALLED = (*_SCOPED, *_ALWAYS)
 # PR에서 스스로 돌지만 gate가 보지 않는 것. 실패해도 병합을 막지 않으므로 늘리지 않는다.
-_ADVISORY = {"common-frontend-policy", "codex-pr-review"}
+_ADVISORY = {"codex-pr-review"}
 
 _STEP_CONDITIONS = {
     None,
@@ -57,8 +60,38 @@ def test_push_paths_are_the_only_list_and_are_read_exactly(name: str) -> None:
     text = (_WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8")
     assert ci_scope.push_paths(text) == on["push"]["paths"]
     # 판정과 배선을 바꾸면 불리는 쪽도 돌아야 한다.
-    for path in ("scripts/ci_scope.py", ".github/workflows/aggregate-ci.yml"):
+    for path in (
+        "scripts/ci_scope.py",
+        "scripts/_common/ci_changed_paths.py",
+        ".github/workflows/aggregate-ci.yml",
+    ):
         assert any(ci_scope.matches(pattern, path) for pattern in on["push"]["paths"])
+
+
+def test_frontend_policy_checks_both_workspaces_with_the_shared_lock() -> None:
+    policy = _load(_POLICY)
+    assert policy["on"]["push"]["branches"] == ["main"]
+    assert "workflow_dispatch" in policy["on"]
+    jobs = policy["jobs"]
+    assert set(jobs) == {"common-policy-web", "common-policy-mobile"}
+    guard = "digitie/kor-travel-common/.github/workflows/frontend-consumer-guard.yml"
+    for profile in ("web", "mobile"):
+        job = jobs[f"common-policy-{profile}"]
+        inputs = job["with"]
+        ref = inputs["common-ref"]
+        assert re.fullmatch(r"[0-9a-f]{40}", ref)
+        assert job["uses"] == f"{guard}@{ref}"
+        workspace = f"apps/{profile}"
+        assert json.loads(inputs["frontends"]) == [
+            {
+                "package": f"{workspace}/package.json",
+                "lock": "package-lock.json",
+                "workspace": workspace,
+                "profile": profile,
+            }
+        ]
+        assert json.loads(inputs["toolchain-manifests"]) == ["package.json"]
+        assert json.loads(inputs["node-dockerfiles"]) == ["apps/web/Dockerfile"]
 
 
 def test_no_other_workflow_runs_on_pull_requests() -> None:
@@ -125,12 +158,20 @@ def test_unknown_pattern_shapes_fail_instead_of_skipping(pattern: str) -> None:
     ("files", "expected"),
     [
         (["docs/a.md"], set()),
-        (["docs/a.md", "apps/web/src/a.ts"], {"web"}),
-        (["packages/schemas/src/a.ts"], {"web", "mobile"}),
+        (["docs/a.md", "apps/web/src/a.ts"], {"web", _POLICY}),
+        (["packages/schemas/src/a.ts"], {"web", "mobile", _POLICY}),
+        (["package-lock.json"], {"web", "mobile", _POLICY}),
+        (["package.json"], {"web", "mobile", _POLICY}),
+        ([".npmrc"], {"web", "mobile", _POLICY}),
+        ([".nvmrc"], {"web", "mobile", _POLICY}),
+        ([".node-version"], {_POLICY}),
+        (["apps/web/Dockerfile"], {"api", "web", _POLICY}),
+        (["apps/mobile/lib/map.ts"], {"web", "mobile", _POLICY}),
+        ([".github/workflows/common-frontend-policy.yml"], {"api", "web", "mobile", _POLICY}),
         # 종전에는 mobile.yml만 돌고 집계 job은 기다리지 않던 경로다.
         (["scripts/mobile-eas-pre-install.sh"], {"mobile"}),
         # 화면 시험이 모바일 소스를 읽는다.
-        (["apps/mobile/src/a.ts"], {"web", "mobile"}),
+        (["apps/mobile/src/a.ts"], {"web", "mobile", _POLICY}),
         (["scripts/verify-node-modules-lock.mjs"], {"web"}),
         (["apps/api/app/main.py"], {"api"}),
         # ETL 시험이 운영 콘솔 조회와 등록부를 읽는다.
@@ -140,13 +181,13 @@ def test_unknown_pattern_shapes_fail_instead_of_skipping(pattern: str) -> None:
         # API 시험이 읽는 다른 앱의 파일과 문서.
         (["apps/etl/workspace.yaml"], {"api", "etl"}),
         (["apps/etl/pyproject.toml"], {"api", "etl"}),
-        (["apps/web/playwright.live-mutating.config.ts"], {"api", "web"}),
+        (["apps/web/playwright.live-mutating.config.ts"], {"api", "web", _POLICY}),
         (
             ["apps/web/e2e/admin-feature-reference-reconciliations-live-mutating.live.ts"],
-            {"api", "web"},
+            {"api", "web", _POLICY},
         ),
-        (["apps/web/tests/fixtures/detail-card-golden.json"], {"api", "web"}),
-        (["apps/web/lib/legalDocs.ts"], {"api", "web"}),
+        (["apps/web/tests/fixtures/detail-card-golden.json"], {"api", "web", _POLICY}),
+        (["apps/web/lib/legalDocs.ts"], {"api", "web", _POLICY}),
         (["docs/legal/privacy-policy.md"], {"api", "web"}),
         (["docs/runbooks/admin-live-e2e.md"], {"api"}),
         (["docs/runbooks/v100-live-gate.md"], {"api"}),
@@ -192,6 +233,15 @@ def test_stacked_pull_request_runs_everything_and_reports_its_base(
         *(f"{name}=true" for name in _SCOPED),
         "base-branch=true",
     ]
+
+
+def test_git_failure_is_not_an_empty_diff(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_BASE_REF", "main")
+    parents = subprocess.CompletedProcess([], 0, b"merge parent1 parent2")
+    run = Mock(side_effect=[parents, subprocess.CalledProcessError(1, "git")])
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        ci_scope.changed_files()
 
 
 def test_changed_files_reads_the_merge_commit(

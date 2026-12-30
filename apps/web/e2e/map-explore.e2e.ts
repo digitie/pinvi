@@ -142,6 +142,54 @@ const afterPlace = [
 ];
 const expectedChips = ['전체', '추천여행지', '장소', ...afterPlace];
 
+test('지도 준비 전에 입력한 검색어를 한 번만 조회하고 실패 뒤 다시 검색할 수 있다', async ({
+  page,
+}) => {
+  await mockExploreRoutes(page);
+  const queries: string[] = [];
+  await page.route(/\/search\?/, async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') ?? '';
+    queries.push(query);
+    if (queries.length === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: '검색을 잠시 사용할 수 없습니다.' } },
+      });
+    }
+    return route.fulfill({
+      json: { data: { results: [{ source: 'feature', ...CENTER_FEATURE }], degraded_sources: [] } },
+    });
+  });
+
+  // 서버가 보낸 입력칸에 먼저 쓴다. 앱 스크립트는 입력을 마친 뒤에만 내려받는다.
+  let resume!: () => void;
+  const ready = new Promise<void>((resolve) => (resume = resolve));
+  await page.route(/\/_next\/static\/.*\.js(?:\?|$)/, async (route) => {
+    await ready;
+    await route.fallback();
+  });
+  const search = page.getByTestId('map-search');
+  const input = search.getByRole('textbox', { name: '장소·주소 검색' });
+  try {
+    await page.goto('/map', { waitUntil: 'commit' });
+    await input.fill('서울도서관');
+    expect(queries).toEqual([]);
+  } finally {
+    resume();
+  }
+  await expect(search.getByRole('alert')).toContainText('검색을 잠시 사용할 수 없습니다.');
+  await expect(input).toHaveValue('서울도서관');
+  await input.press('Enter');
+  const result = search.getByTestId('map-search-result-feature');
+  await expect(result).toContainText('서울도서관');
+  await expect(search.getByRole('alert')).toHaveCount(0);
+  await search.getByRole('button', { name: '검색어 지우기' }).click();
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
+  await expect(result).toHaveCount(0);
+  expect(queries).toEqual(['서울도서관', '서울도서관']);
+});
+
 test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도로 쓴다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockExploreRoutes(page);

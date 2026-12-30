@@ -9,9 +9,9 @@ import {
   DetailSheetHeader,
   DetailSheetTitle,
 } from '@kor-travel/ui/detail-sheet';
-import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
+import { useDetailSheetSwipe } from '@kor-travel/ui/sheet-swipe';
 import { X } from 'lucide-react';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { FeatureDetailBody } from '@/components/map/FeatureDetailModal';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import type { DetailSteps } from '@/lib/useDetailSteps';
@@ -45,33 +45,20 @@ export function DetailPanel({
   children: ReactNode;
 }) {
   const mobile = useMobileWebLayout();
-  // 요약 높이일 때만 지도가 피한다. 전체 높이에서는 지도가 거의 보이지 않는다.
-  const [sheet, setSheet] = useState<HTMLElement | null>(null);
-  const swiping = useSheetSwipe({
-    sheet,
-    scrollSelector: '[data-slot="detail-sheet-body"]',
+  const swipe = useDetailSheetSwipe({
+    contentKey: steps.contentKey,
     enabled: mobile,
     expanded: steps.expanded,
     fullHeight: () => window.innerHeight - 64,
-    onExpand: () => steps.onExpandedChange(true),
-    // 목록과 같이 한 번에 닫는다. 반으로 줄이는 것은 손잡이 단추가 한다.
+    onExpandedChange: steps.onExpandedChange,
     onClose,
   });
-  // 공용 시트도 머리글 끌기를 듣는다. 손가락으로 미는 동안에는 위의 규칙만 쓴다.
-  const unlessSwiping =
-    <Args extends unknown[]>(run: (...args: Args) => void) =>
-    (...args: Args) => {
-      if (!swiping.current) run(...args);
-    };
+  // 요약 높이일 때만 지도가 피한다. 전체 높이에서는 지도가 거의 보이지 않는다.
   const avoid = mobile && !steps.expanded ? '' : undefined;
   return (
     <DetailSheet
-      ref={setSheet}
+      {...swipe}
       open
-      contentKey={steps.contentKey}
-      onClose={unlessSwiping(onClose)}
-      expanded={steps.expanded}
-      onExpandedChange={unlessSwiping(steps.onExpandedChange)}
       dockedQuery={DESKTOP_LAYOUT_QUERY}
       aria-label={label}
       aria-describedby={steps.subtitleId}
