@@ -17,19 +17,18 @@
 `docs/api-reference/llm-summary.md`다. 본 문서는 Pinvi 입장의 사용 계약이다.
 
 > **v2 공개 API key ([ADR-075](../decisions.md#adr-075-kor-travel-geo-공개-api-key는-geo가-발급한-전용-key이며-vworld-key로-fallback하지-않는다-adr-048-대체))**:
-> Pinvi는 Geo가 발급한 `PINVI_KOR_TRAVEL_GEO_API_KEY`를 v2 REST의 `key` query로 보낸다.
+> Pinvi는 Geo가 발급한 `PINVI_KOR_TRAVEL_GEO_API_KEY`를 v2 POST의 `X-KTG-API-Key` 헤더로만 보낸다.
 > ADR-048의 VWorld 키 재사용 정책은 대체됐다. VWorld 키로 fallback하지 않으며,
 > 전용 키 미설정(빈 문자열 포함)은 `KorTravelGeoUnavailable`로 처리해 503으로 degrade한다.
 > 키 발급·hash 저장·폐기는 Geo가 소유한다. Pinvi 로그에는 키 원본과 query 포함
 > upstream URL을 남기지 않는다.
 
-## 현재 소스와 인증 경계 (2026-10-26)
+## 현재 소스와 인증 경계 (2026-12-31)
 
-이 정산은 PinVi main `62e2f294`의 기존 Python HTTP client와
-[Geo main `5dec2981`의 공개 인증 구현](https://github.com/digitie/kor-travel-geo/blob/5dec2981ef3842f1eb4e7942b0c58ff5c1cca6ba/src/kortravelgeo/api/public_api_key.py)을 읽어 확인했다.
-PinVi의 실제 전송은 여전히 전용 Geo 키의 `key` query다. Geo 서버는
-`X-KTG-API-Key` header도 지원하지만 이 문서 수정이 PinVi 전송을 header로 바꾼 것은 아니다.
-Geo SDK 도입이나 새로운 인증 adapter를 추가하지 않는다.
+[Geo #748](https://github.com/digitie/kor-travel-geo/pull/748)은 헤더와 URL 키를 지원한다.
+[Geo #750](https://github.com/digitie/kor-travel-geo/pull/750)은 v2 POST의 URL 키를 거절한다.
+PinVi API를 먼저 전환하고 주소 검색·좌표 변환·행정구역 조회를 확인한 뒤 Geo를 전환한다.
+Geo #750에서 PinVi를 URL 키 방식으로 되돌리면 조회가 막힌다. Geo만 #748로 복귀할 때는 헤더 방식을 유지한다.
 
 Geo의 공개 키는 관리자 권한을 주지 않는다. Geo의
 [별도 신뢰 proxy 인증](https://github.com/digitie/kor-travel-geo/blob/5dec2981ef3842f1eb4e7942b0c58ff5c1cca6ba/src/kortravelgeo/api/security.py)은
@@ -84,8 +83,8 @@ PinVi Weather 설정은 변경하지 않는다.
 `{status, query_id, input}`을 항상 싣는다(search는 `total` 추가). geocode/reverse/search는
 그 위에 `candidates[]`를 노출하지만, `within-radius`는 `candidates[]` 대신
 level별 그룹 배열(`sido[]`/`sigungu[]`/`emd[]`)을 싣는다(§3.4).
-Pinvi의 server-to-server client는 모든 v2 요청에 `?key=<PINVI_KOR_TRAVEL_GEO_API_KEY>`를
-붙인다(ADR-075). 이 key는 사용자 클라이언트에 노출하지 않는다. VWorld 키는 대체 값이 아니다.
+인증은 위 전용 키 정책을 따른다. 키는 URL·본문에 넣지 않고 인증 거절 시 URL 방식으로 재시도하지 않는다.
+진단용 `GET /v1/healthz`에는 전용 키를 보내지 않는다.
 
 ### 3.1 `POST /v2/reverse` — 좌표 → 주소/행정구역
 
@@ -216,7 +215,7 @@ Geo용 httpx client는 kor-travel-map client와 분리하며 기존 factory와 l
 - `create_kor_travel_geo_client(settings)`가 Geo base URL·timeout·재시도 설정을 받아
   `KorTravelGeoClient`를 만든다. `pinvi_kor_travel_geo_api_key`의
   `SecretStr.get_secret_value()`만 전달하며 미설정이면 빈 문자열을 전달한다.
-- `KorTravelGeoClient._auth_params()`는 빈 키를 HTTP 요청 전에
+- `KorTravelGeoClient._auth_headers()`는 빈 키를 HTTP 요청 전에
   `KorTravelGeoUnavailable`로 거절한다. VWorld 키를 읽거나 대신 보내지 않는다.
 - `kor_travel_geo_client_lifespan(app)`은 client를 `app.state.kor_travel_geo_client`에
   두고 종료 시 닫는다. 라우터는 `get_kor_travel_geo_client` /
@@ -318,7 +317,7 @@ geocoding 실패가 지도/여행 핵심 흐름을 막지 않도록 **graceful d
       `pinvi_kor_travel_geo_api_key: SecretStr | None`을 사용한다(ADR-075).
       VWorld 키 재사용·fallback은 금지한다.
 - [ ] `apps/api/app/clients/kor_travel_geo.py`의 기존 factory를 사용한다.
-      모든 v2 POST의 `key`에는 전용 키만 보내며, 키 원본을 로그에 남기지 않는다.
+      모든 v2 POST의 `X-KTG-API-Key` 헤더에만 전용 키를 보내며, 키 원본을 로그에 남기지 않는다.
 - [ ] 기존 `kor_travel_geo_client_lifespan`의 생성/close 경로를 유지한다.
 - [ ] 기존 `KorTravelGeoClientDep`로 주입하고 미설정·장애 시 503 degrade를 유지한다.
 - [ ] `apps/api/tests/unit/test_kor_travel_geo_api_key.py`로 전용 키 전달·
@@ -340,7 +339,7 @@ geocoding 실패가 지도/여행 핵심 흐름을 막지 않도록 **graceful d
 PINVI_KOR_TRAVEL_GEO_BASE_URL=http://localhost:12501   # 운영: http://kor-travel-geo:12501
 PINVI_KOR_TRAVEL_GEO_TIMEOUT_SECONDS=5.0
 PINVI_KOR_TRAVEL_GEO_MAX_ATTEMPTS=3
-PINVI_KOR_TRAVEL_GEO_API_KEY=                        # kor-travel-geo가 발급한 공개 API key(v2 `key`, ADR-075)
+PINVI_KOR_TRAVEL_GEO_API_KEY=                        # kor-travel-geo가 발급한 공개 API key(v2 헤더, ADR-075)
 PINVI_VWORLD_API_KEY=                                # 모바일 token 발급 전용 — geo key로 쓰지 않는다
 ```
 

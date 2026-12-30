@@ -17,6 +17,15 @@ from app.clients.kor_travel_geo import (
 )
 
 Handler = Callable[[httpx.Request], httpx.Response]
+GEO_KEY = "g" * 32
+
+
+def _assert_geo_auth(request: httpx.Request) -> None:
+    assert request.method == "POST"
+    assert request.headers.get_list("X-KTG-API-Key") == [GEO_KEY]
+    assert "key" not in request.url.params
+    assert GEO_KEY not in str(request.url)
+    assert GEO_KEY.encode() not in request.content
 
 
 def _client(handler: Handler, **kwargs: object) -> KorTravelGeoClient:
@@ -25,7 +34,7 @@ def _client(handler: Handler, **kwargs: object) -> KorTravelGeoClient:
         transport=httpx.MockTransport(handler),
     )
     params: dict[str, object] = {
-        "api_key": "test-vworld-key",
+        "api_key": GEO_KEY,
         "max_attempts": 2,
         "backoff_base_seconds": 0.0,
     }
@@ -37,15 +46,14 @@ async def test_reverse_posts_v2_and_passes_lon_lat() -> None:
     seen: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        _assert_geo_auth(request)
         seen["path"] = request.url.path
-        seen["key"] = request.url.params.get("key")
         seen["body"] = _json.loads(request.content)
         return httpx.Response(200, json={"status": "ok", "candidates": [{"address": "광안동"}]})
 
     client = _client(handler)
     data = await client.reverse(lon=129.118, lat=35.155, radius_m=200)
     assert seen["path"] == "/v2/reverse"
-    assert seen["key"] == "test-vworld-key"
     assert seen["body"] == {  # None은 제거, lon/lat 그대로
         "lon": 129.118,
         "lat": 35.155,
@@ -61,6 +69,7 @@ async def test_search_uses_type_key() -> None:
     seen: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        _assert_geo_auth(request)
         seen["path"] = request.url.path
         seen["body"] = _json.loads(request.content)
         return httpx.Response(200, json={"status": "ok", "total": 0, "candidates": []})
@@ -78,8 +87,8 @@ async def test_regions_within_radius_posts_radius_km_and_levels() -> None:
     seen: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        _assert_geo_auth(request)
         seen["path"] = request.url.path
-        seen["key"] = request.url.params.get("key")
         seen["body"] = _json.loads(request.content)
         return httpx.Response(
             200,
@@ -98,7 +107,6 @@ async def test_regions_within_radius_posts_radius_km_and_levels() -> None:
         lon=129.0, lat=35.0, radius_km=2.0, levels=["sigungu", "emd"]
     )
     assert seen["path"] == "/v2/regions/within-radius"
-    assert seen["key"] == "test-vworld-key"
     assert seen["body"] == {  # v2 계약: radius_km + levels[] (구 radius_m/boundary_level 폐지)
         "lon": 129.0,
         "lat": 35.0,
@@ -106,6 +114,29 @@ async def test_regions_within_radius_posts_radius_km_and_levels() -> None:
         "levels": ["sigungu", "emd"],
     }
     await client.aclose()
+
+
+async def test_geo_forbidden_never_retries_with_query_key_or_leaks_to_healthz() -> None:
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/v1/healthz":
+            assert "X-KTG-API-Key" not in request.headers
+            assert "key" not in request.url.params
+            return httpx.Response(200, json={"status": "ok"})
+        _assert_geo_auth(request)
+        return httpx.Response(403, json={"code": "FORBIDDEN"})
+
+    client = _client(handler)
+    try:
+        with pytest.raises(KorTravelGeoBadRequest) as exc:
+            await client.geocode(query="서울시청")
+        assert exc.value.code == "FORBIDDEN"
+        assert await client.healthz() == {"status": "ok"}
+        assert paths == ["/v2/geocode", "/v1/healthz"]
+    finally:
+        await client.aclose()
 
 
 async def test_missing_api_key_raises_unavailable_before_request() -> None:
@@ -126,6 +157,7 @@ async def test_5xx_retries_then_unavailable() -> None:
     attempts = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        _assert_geo_auth(request)
         attempts["n"] += 1
         return httpx.Response(503, json={"code": "UPSTREAM"})
 

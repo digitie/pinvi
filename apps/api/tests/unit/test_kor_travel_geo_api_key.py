@@ -27,7 +27,7 @@ async def test_geo_client_sends_dedicated_key() -> None:
         _settings(pinvi_kor_travel_geo_api_key=GEO_KEY, pinvi_vworld_api_key=VWORLD_KEY)
     )
     try:
-        assert client._auth_params() == {"key": GEO_KEY}
+        assert client._auth_headers() == {"X-KTG-API-Key": GEO_KEY}
     finally:
         await client.aclose()
 
@@ -36,7 +36,7 @@ async def test_geo_client_never_falls_back_to_vworld_key() -> None:
     client = create_kor_travel_geo_client(_settings(pinvi_vworld_api_key=VWORLD_KEY))
     try:
         with pytest.raises(KorTravelGeoUnavailable):
-            client._auth_params()
+            client._auth_headers()
     finally:
         await client.aclose()
 
@@ -62,6 +62,6 @@ async def test_empty_geo_key_from_compose_means_unset() -> None:
     )
     try:
         with pytest.raises(KorTravelGeoUnavailable):
-            client._auth_params()
+            client._auth_headers()
     finally:
         await client.aclose()

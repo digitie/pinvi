@@ -970,7 +970,7 @@ class Settings(BaseSettings):
     pinvi_kor_travel_geo_max_attempts: int = 3
     # worker 내 geo 동시 호출 상한(#621). 꽉 차면 기다리지 않고 `BULKHEAD_FULL`(공개 503)이다.
     pinvi_kor_travel_geo_max_concurrency: int = Field(default=8, ge=1, le=64)
-    # kor-travel-geo가 발급한 공개 API key(v2 `key`, ADR-075 — ADR-048 대체). geo는 `ops.public_api_keys`에
+    # kor-travel-geo가 발급한 공개 API key(v2 헤더, ADR-075 — ADR-048 대체). geo는 `ops.public_api_keys`에
     # 등록된 활성 key만 받는다. VWorld key로 fallback하지 않는다 — 그 값은 모바일·브라우저에 노출되므로
     # geo 자격증명이 되면 안 된다. 미설정이면 geo 호출은 KorTravelGeoUnavailable(503 degrade)이다.
     pinvi_kor_travel_geo_api_key: SecretStr | None = None
@@ -1021,10 +1021,9 @@ class Settings(BaseSettings):
     # 지도 마커를 켜면 서비스 인증으로 영역 관측을 읽는다.
     pinvi_kor_travel_weather_map_markers_enabled: bool = False
 
-    # VWorld 지도 키 (ADR-043/048) — 웹은 빌드타임 NEXT_PUBLIC_VWORLD_API_KEY를 쓰지만,
+    # VWorld 지도 키 (ADR-043/075) — 웹은 빌드타임 NEXT_PUBLIC_VWORLD_API_KEY를 쓰지만,
     # 모바일 앱(`apps/mobile`)은 키를 번들하지 않고 GET /mobile/vworld/token 으로 인증 후
-    # server-issued 키를 발급받는다(키 미설정 시 endpoint는 503). 같은 값이 kor-travel-geo
-    # v2 REST의 공개 API `key` query로도 쓰이며, 별도 geo API key 설정은 두지 않는다.
+    # server-issued 키를 발급받는다(키 미설정 시 endpoint는 503). Geo 호출에는 별도 전용 키만 쓴다.
     pinvi_vworld_api_key: str = ""
     pinvi_vworld_token_ttl_seconds: int = 600
 
