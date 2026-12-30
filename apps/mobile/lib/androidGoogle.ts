@@ -1,4 +1,4 @@
-import type { AndroidGoogleBridge } from '@kor-travel/ui/login-client';
+import type { AndroidGoogleBridge } from '@pinvi/api-client';
 import { Platform } from 'react-native';
 
 export async function androidGoogleBridge(): Promise<AndroidGoogleBridge | null> {

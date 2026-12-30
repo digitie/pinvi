@@ -45,8 +45,13 @@ export { publicApi } from './endpoints/public';
 export { noticePlanApi } from './endpoints/notice-plans';
 export { storageApi } from './endpoints/storage';
 export { telegramApi } from './endpoints/telegram';
-export { mobileAuthApi, MobileAuthResponseSchema } from './endpoints/mobile';
-export type { MobileAuthResult } from './endpoints/mobile';
+export {
+  androidGoogleSession,
+  mobileAuthApi,
+  mobileRemember,
+  MobileAuthResponseSchema,
+} from './endpoints/mobile';
+export type { AndroidGoogleBridge, MobileAuthResult } from './endpoints/mobile';
 export type { TripBucket, TripListPage, TripListParams, TripListSort } from './endpoints/trips';
 export type {
   AdminCategoryMappingListParams,

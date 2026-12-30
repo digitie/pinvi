@@ -1,7 +1,6 @@
-import { rememberPayload, signInAndroidGoogle } from '@kor-travel/ui/login-client';
 import * as WebBrowser from 'expo-web-browser';
 import type { MobileAuthResult } from '@pinvi/api-client';
-import { ApiError } from '@pinvi/api-client';
+import { androidGoogleSession, ApiError, mobileRemember } from '@pinvi/api-client';
 import { Platform } from 'react-native';
 import { androidGoogleBridge } from './androidGoogle';
 import { api } from './api';
@@ -37,34 +36,21 @@ export class OAuthProviderError extends Error {
 export async function loginWithGoogle(
   options: { rememberMe?: boolean } = {},
 ): Promise<MobileAuthResult> {
-  const payload = rememberPayload(options.rememberMe === true);
+  const payload = mobileRemember(options.rememberMe);
   try {
     if (Platform.OS === 'android') {
-      const session = await nativeGoogleLogin(payload);
+      const session = await androidGoogleSession(api.mobileAuth, payload, androidGoogleBridge);
       if (session) return session;
     }
     return await browserGoogleLogin(payload);
   } catch (err) {
     if (err instanceof ApiError) throw new OAuthProviderError(err.code);
+    if (err && typeof err === 'object' && 'code' in err) {
+      if (err.code === 'CANCELLED') throw new OAuthCancelledError();
+      if (err.code === 'FAILED') throw new OAuthProviderError('FAILED');
+    }
     throw err;
   }
-}
-
-async function nativeGoogleLogin(payload: {
-  remember_me: boolean;
-}): Promise<MobileAuthResult | null> {
-  const bridge = await androidGoogleBridge();
-  const { client_id, nonce } = await api.mobileAuth.nativeGoogleStart(payload);
-  let idToken: string;
-  try {
-    idToken = await signInAndroidGoogle({ clientId: client_id, nonce, bridge });
-  } catch (err) {
-    const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined;
-    if (code === 'UNAVAILABLE') return null;
-    if (code === 'CANCELLED') throw new OAuthCancelledError();
-    throw new OAuthProviderError('FAILED');
-  }
-  return api.mobileAuth.nativeGoogleExchange(nonce, idToken);
 }
 
 async function browserGoogleLogin(payload: { remember_me: boolean }): Promise<MobileAuthResult> {

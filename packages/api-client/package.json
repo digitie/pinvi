@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kor-travel/ui": "file:../../apps/web/vendor/kor-travel-ui-1.19.0.tgz",
     "@pinvi/schemas": "*",
     "zod": "4.6.7"
   },
