@@ -220,26 +220,15 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
   return (
     <div className="flex flex-wrap items-center gap-1" data-testid="trip-day-controls">
       {showAdd && (
-        <button
-          type="button"
-          onClick={() => {
+        <AddDayControl
+          adding={adding}
+          disabled={addDisabled}
+          reason={addDisabledReason}
+          onAdd={() => {
             setInlineAction('add');
             onAdd();
           }}
-          disabled={!adding && addDisabled}
-          {...pendingProps(adding)}
-          title={addDisabledReason ?? undefined}
-          aria-describedby={addDisabledReason ? 'trip-day-add-disabled-reason' : undefined}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          일자 추가
-        </button>
-      )}
-      {showAdd && addDisabledReason && (
-        <p id="trip-day-add-disabled-reason" className="text-xs text-muted">
-          {addDisabledReason}
-        </p>
+        />
       )}
       {selectedDay && (
         <>
@@ -350,6 +339,40 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
         </>
       )}
     </div>
+  );
+}
+
+function AddDayControl({
+  adding,
+  disabled,
+  reason,
+  onAdd,
+}: {
+  adding: boolean;
+  disabled: boolean;
+  reason: string | null;
+  onAdd: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onAdd}
+        disabled={!adding && disabled}
+        {...pendingProps(adding)}
+        title={reason ?? undefined}
+        aria-describedby={reason ? 'trip-day-add-disabled-reason' : undefined}
+        className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        일자 추가
+      </button>
+      {reason && (
+        <p id="trip-day-add-disabled-reason" className="text-xs text-muted">
+          {reason}
+        </p>
+      )}
+    </>
   );
 }
 

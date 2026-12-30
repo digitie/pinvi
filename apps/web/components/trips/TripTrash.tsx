@@ -8,9 +8,11 @@ import { tripApi, type TripListPage } from '@pinvi/api-client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+type Navigation = 'previous' | 'next' | null;
+
 export function TripTrash() {
   const [cursor, setCursor] = useState<string | null>(null);
-  const [navigation, setNavigation] = useState<'previous' | 'next' | null>(null);
+  const [navigation, setNavigation] = useState<Navigation>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; page?: TripListPage; error?: string } | null>(
@@ -47,8 +49,6 @@ export function TripTrash() {
   }, [cursor, key]);
 
   const loading = result?.key !== key;
-  const goingBack = loading && navigation === 'previous';
-  const goingForward = loading && navigation === 'next';
   const page = !loading ? result?.page : undefined;
   return (
     <section className="space-y-5">
@@ -151,37 +151,69 @@ export function TripTrash() {
           ))}
         </ul>
       )}
-      <nav aria-label="휴지통 페이지" className="flex gap-3">
-        <button
-          type="button"
-          disabled={!goingBack && (!previous.length || loading || busyId != null)}
-          {...pendingProps(goingBack)}
-          className="focus-ring min-h-11 px-3 disabled:opacity-50"
-          onClick={() => {
-            setNavigation('previous');
-            const pages = [...previous];
-            setCursor(pages.pop() ?? null);
-            setPrevious(pages);
-          }}
-        >
-          이전
-        </button>
-        <button
-          type="button"
-          disabled={!goingForward && (!page?.has_more || !page.cursor || loading || busyId != null)}
-          {...pendingProps(goingForward)}
-          className="focus-ring min-h-11 px-3 disabled:opacity-50"
-          onClick={() => {
-            if (page?.cursor) {
-              setNavigation('next');
-              setPrevious((v) => [...v, cursor]);
-              setCursor(page.cursor);
-            }
-          }}
-        >
-          다음
-        </button>
-      </nav>
+      <TrashPagination
+        loading={loading}
+        navigation={navigation}
+        restoring={busyId != null}
+        hasPrevious={previous.length > 0}
+        page={page}
+        onPrevious={() => {
+          setNavigation('previous');
+          const pages = [...previous];
+          setCursor(pages.pop() ?? null);
+          setPrevious(pages);
+        }}
+        onNext={(nextCursor) => {
+          setNavigation('next');
+          setPrevious((v) => [...v, cursor]);
+          setCursor(nextCursor);
+        }}
+      />
     </section>
+  );
+}
+
+function TrashPagination({
+  loading,
+  navigation,
+  restoring,
+  hasPrevious,
+  page,
+  onPrevious,
+  onNext,
+}: {
+  loading: boolean;
+  navigation: Navigation;
+  restoring: boolean;
+  hasPrevious: boolean;
+  page: TripListPage | undefined;
+  onPrevious: () => void;
+  onNext: (cursor: string) => void;
+}) {
+  const goingBack = loading && navigation === 'previous';
+  const goingForward = loading && navigation === 'next';
+  return (
+    <nav aria-label="휴지통 페이지" className="flex gap-3">
+      <button
+        type="button"
+        disabled={!goingBack && (!hasPrevious || loading || restoring)}
+        {...pendingProps(goingBack)}
+        className="focus-ring min-h-11 px-3 disabled:opacity-50"
+        onClick={onPrevious}
+      >
+        이전
+      </button>
+      <button
+        type="button"
+        disabled={!goingForward && (!page?.has_more || !page.cursor || loading || restoring)}
+        {...pendingProps(goingForward)}
+        className="focus-ring min-h-11 px-3 disabled:opacity-50"
+        onClick={() => {
+          if (page?.cursor) onNext(page.cursor);
+        }}
+      >
+        다음
+      </button>
+    </nav>
   );
 }
