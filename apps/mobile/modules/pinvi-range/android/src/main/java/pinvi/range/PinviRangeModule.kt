@@ -29,8 +29,8 @@ class PinviRangeModule : Module() {
       val builder = MaterialDatePicker.Builder.dateRangePicker()
         .setTheme(R.style.PinviRangeTheme)
         .setTitleText("여행 기간")
+        // 전체 화면의 취소는 X 단추라 글자를 넣으면 옆에 점처럼 잘려 보인다.
         .setPositiveButtonText("확인")
-        .setNegativeButtonText("취소")
       if (start != null && end != null && start <= end) {
         builder.setSelection(Pair(start.toLong(), end.toLong()))
       }
@@ -133,8 +133,7 @@ class PinviRangeModule : Module() {
     calendar.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     ViewCompat.requestApplyInsets(bar)
-    // 자리만 남기면 눌림 배경의 점이 보이므로 아예 뺀다.
-    confirm.visibility = View.GONE
+    confirm.visibility = View.INVISIBLE
     // 원래 단추는 머리글보다 늦게 켜지고 꺼지므로 그리기 직전에 맞춘다.
     val sync = ViewTreeObserver.OnPreDrawListener {
       update()

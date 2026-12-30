@@ -31,6 +31,8 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { mobileConfig } from '../../lib/config';
 
+const LIST_CONTENT = { paddingTop: 8, paddingBottom: FAB_SPACE };
+
 const limit = 100;
 
 // 로그인 토큰은 브라우저에 전달하지 않는다. API가 발급한 임시 프록시 주소만 연다.
@@ -326,7 +328,7 @@ function FileResults({
       keyExtractor={(item) => item.attachment_id}
       refreshing={refreshing}
       onRefresh={pending ? undefined : reload}
-      contentContainerStyle={{ paddingTop: 8, paddingBottom: FAB_SPACE }}
+      contentContainerStyle={LIST_CONTENT}
       ListEmptyComponent={
         data.items.length ? (
           <EmptyState title="이 페이지에 일치하는 파일이 없습니다" />

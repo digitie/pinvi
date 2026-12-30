@@ -97,6 +97,62 @@ export function MapDetailSheet({
   );
 }
 
+function MapAction({
+  label,
+  icon: Icon,
+  onPress,
+  primary = false,
+}: {
+  label: string;
+  icon: typeof Phone;
+  onPress: () => void;
+  primary?: boolean;
+}) {
+  const { ink, onAccent } = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{ minHeight: 48, minWidth: 48 }}
+      className={`flex-row items-center justify-center gap-1 rounded-full px-4 active:opacity-80 ${primary ? 'bg-pv-accent' : 'bg-surface-strong'}`}
+    >
+      <Icon size={18} color={primary ? onAccent : ink} />
+      <Text className={`font-pinvi-semibold ${primary ? 'text-pv-on-accent' : 'text-ink'}`}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function shareText(message: string) {
+  void Share.share({ message }).catch(() => Alert.alert('주소를 공유하지 못했습니다.'));
+}
+
+/** 주유소는 주소를 공유하거나 복사한다. 길찾기가 없으면 공유가 첫 동작이다. */
+function FuelAddressActions({ address, primary }: { address: string; primary: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      const clipboard = await import('expo-clipboard');
+      if (!(await clipboard.setStringAsync(address))) throw new Error();
+      setCopied(true);
+    } catch {
+      Alert.alert('주소를 복사하지 못했습니다.');
+    }
+  }
+  return (
+    <>
+      <MapAction
+        label="주소 공유"
+        icon={Share2}
+        onPress={() => shareText(address)}
+        primary={primary}
+      />
+      <MapAction label={copied ? '복사됨' : '주소 복사'} icon={Copy} onPress={copy} />
+    </>
+  );
+}
+
 export function MapActions({
   title,
   address,
@@ -117,31 +173,7 @@ export function MapActions({
   children?: ReactNode;
 }) {
   const [directions, setDirections] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const { ink, onAccent } = usePalette();
   const href = phone ? telHref(phone) : null;
-  const action = (label: string, Icon: typeof Phone, press: () => void, primary = false) => (
-    <Pressable
-      accessibilityRole="button"
-      onPress={press}
-      style={{ minHeight: 48, minWidth: 48 }}
-      className={
-        'flex-row items-center justify-center gap-1 ' +
-        (primary
-          ? 'rounded-full bg-pv-accent px-4 active:opacity-80'
-          : 'rounded-full bg-surface-strong px-4 active:opacity-80')
-      }
-    >
-      <Icon size={18} color={primary ? onAccent : ink} />
-      <Text
-        className={
-          primary ? 'font-pinvi-semibold text-pv-on-accent' : 'font-pinvi-semibold text-ink'
-        }
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
   const call = () => {
     if (href) void Linking.openURL(href).catch(() => Alert.alert('전화 앱을 열 수 없습니다.'));
   };
@@ -149,45 +181,23 @@ export function MapActions({
     <>
       <View className="flex-row flex-wrap items-center gap-2">
         {children}
-        {!fuel && coord
-          ? action('길찾기', Navigation, () => setDirections(!directions), !children)
-          : null}
-        {!fuel && href ? action('전화', Phone, call) : null}
-        {!fuel && address && sharePlace
-          ? action(
-              '공유',
-              Share2,
-              () =>
-                void Share.share({
-                  message: address === title ? title : [title, address].join('\n'),
-                }).catch(() => Alert.alert('주소를 공유하지 못했습니다.')),
-            )
-          : null}
-        {fuel && coord
-          ? action('길찾기', Navigation, () => setDirections(!directions), true)
-          : null}
-        {fuel && address ? (
-          <>
-            {action(
-              '주소 공유',
-              Share2,
-              () =>
-                void Share.share({ message: address }).catch(() =>
-                  Alert.alert('주소를 공유하지 못했습니다.'),
-                ),
-              !coord,
-            )}
-            {action(copied ? '복사됨' : '주소 복사', Copy, async () => {
-              try {
-                const clipboard = await import('expo-clipboard');
-                if (!(await clipboard.setStringAsync(address))) throw new Error();
-                setCopied(true);
-              } catch {
-                Alert.alert('주소를 복사하지 못했습니다.');
-              }
-            })}
-          </>
+        {coord ? (
+          <MapAction
+            label="길찾기"
+            icon={Navigation}
+            onPress={() => setDirections(!directions)}
+            primary={fuel || !children}
+          />
         ) : null}
+        {!fuel && href ? <MapAction label="전화" icon={Phone} onPress={call} /> : null}
+        {!fuel && address && sharePlace ? (
+          <MapAction
+            label="공유"
+            icon={Share2}
+            onPress={() => shareText(address === title ? title : [title, address].join('\n'))}
+          />
+        ) : null}
+        {fuel && address ? <FuelAddressActions address={address} primary={!coord} /> : null}
       </View>
       {coord && directions ? (
         <View className="flex-row gap-2">

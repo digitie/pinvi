@@ -241,6 +241,16 @@ function PoiMarker({
   );
 }
 
+function VisitTime({ poi, selected }: Pick<PoiRowProps, 'poi' | 'selected'>) {
+  const time = formatKstTime(poi.planned_arrival_at ?? poi.planned_departure_at);
+  const prefix = poi.planned_arrival_at ? '' : '출발 ';
+  return (
+    <Text className={`text-sm ${selected ? 'text-pv-on-selected' : 'text-muted'}`}>
+      {time ? prefix + time + (Number(time.slice(0, 2)) < 12 ? ' · 오전' : ' · 오후') : '시간 미정'}
+    </Text>
+  );
+}
+
 function PoiDetails({
   selected,
   visit,
@@ -249,18 +259,9 @@ function PoiDetails({
   weatherTripId,
   showNote,
 }: Pick<PoiRowProps, 'selected' | 'visit' | 'poi' | 'point' | 'weatherTripId' | 'showNote'>) {
-  const time = formatKstTime(poi.planned_arrival_at ?? poi.planned_departure_at);
   return (
     <>
-      {visit && (
-        <Text className={`text-sm ${selected ? 'text-pv-on-selected' : 'text-muted'}`}>
-          {time
-            ? (poi.planned_arrival_at ? '' : '출발 ') +
-              time +
-              (Number(time.slice(0, 2)) < 12 ? ' · 오전' : ' · 오후')
-            : '시간 미정'}
-        </Text>
-      )}
+      {visit && <VisitTime poi={poi} selected={selected} />}
       {visit && poi.feature_resolution_state === 'found' && poi.feature_id && (
         <VisitHours id={poi.feature_id} {...visit} />
       )}

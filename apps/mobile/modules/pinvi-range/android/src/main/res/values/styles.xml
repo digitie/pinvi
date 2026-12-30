@@ -39,6 +39,8 @@
     <item name="android:windowIsFloating">true</item>
     <item name="android:windowNoTitle">true</item>
     <item name="android:backgroundDimEnabled">true</item>
+    <!-- 호스트가 AppCompat이라 글자 단추에 전용 테마가 입혀지지 않아 이 색이 비게 된다. -->
+    <item name="colorOnContainer">@color/pinvi_range_primary</item>
     <item name="materialCalendarStyle">@style/Widget.Material3.MaterialCalendar</item>
     <item name="materialCalendarHeaderLayout">@style/Widget.Material3.MaterialCalendar.HeaderLayout</item>
     <item name="materialCalendarHeaderSelection">@style/Widget.Material3.MaterialCalendar.HeaderSelection</item>

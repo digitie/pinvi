@@ -29,6 +29,8 @@ import { tripScopes, type TripScope } from '../../../lib/tripScope';
 import { api } from '../../../lib/api';
 import { Button, EmptyState, ErrorView, Loading, Muted, Screen } from '../../../components/ui';
 
+const LIST_CONTENT = { paddingHorizontal: 16, paddingTop: 8, paddingBottom: FAB_SPACE };
+
 type Tab = 'future' | 'past' | 'draft';
 const tabs: { value: Tab; label: string }[] = [
   { value: 'future', label: '예정' },
@@ -121,10 +123,7 @@ export default function TripsScreen() {
           }}
         />
       </AppBar>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: FAB_SPACE }}
-      >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={LIST_CONTENT}>
         <View className="gap-2">
           <SegmentedChoice
             label="여행 상태"
