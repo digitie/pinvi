@@ -358,7 +358,9 @@ function MovementSheet({ menu }: { menu: NonNullable<PoiDrag['menu']> }) {
               <Body>옮길 수 있는 다른 장소나 날짜가 없어요.</Body>
             )}
           </ScrollView>
-          {menu.remove && <Button label="일정에서 지우기" variant="danger" onPress={menu.remove} />}
+          {menu.remove && (
+            <Button label="일정에서 지우기" variant="danger" onPress={menu.remove} />
+          )}
           <Button label="닫기" onPress={menu.close} />
         </View>
       </View>

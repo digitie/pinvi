@@ -1355,6 +1355,7 @@ describe('일정에서 장소 삭제', () => {
         close.focus();
         fireEvent.click(close);
         await waitFor(() => expect(document.activeElement).toBe(grip));
+        fireEvent.keyUp(grip, { key: 'Enter' });
         expect(screen.queryByText('일정에서 지우기')).toBeNull();
         expect(alert).not.toHaveBeenCalled();
         expect(server.remove).not.toHaveBeenCalled();

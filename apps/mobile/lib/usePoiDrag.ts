@@ -177,6 +177,7 @@ export function usePoiDrag(options: Options) {
   );
   const [choice, setChoice] = useState<{ place: Place; returnFocus?: () => void } | null>(null);
   const picked = choice?.place;
+  const menuKey = useRef<{ id: string; key: string } | null>(null);
   const { move, saving, lock } = useMovePlace(options, orders);
   const { session, source, setSource, aim, setAim, previewY, cancel } = useDragSession(
     enabled,
@@ -267,20 +268,27 @@ export function usePoiDrag(options: Options) {
       'aria-disabled': disabled,
       'aria-expanded': picked?.poi_id === place.poi_id && !!pickedDay,
       // 터치와 마우스는 기존 responder가 탭과 드래그를 구분한다.
-      // Android 키보드·보조기술 클릭만 받으며 드래그 직후 합성 클릭은 무시한다.
+      // 키보드·보조기술 클릭만 받으며 드래그 직후 합성 클릭은 무시한다.
       onClick: ({ nativeEvent }) => {
         if ('pointerType' in nativeEvent && nativeEvent.pointerType) return;
         if ('detail' in nativeEvent && nativeEvent.detail) return;
         openMenu();
       },
       onAccessibilityTap: openMenu,
+      // 닫기 버튼에서 누른 키를 초점 복귀 뒤 놓아도 메뉴를 다시 열지 않는다.
       onKeyDown: (event) => {
-        const { key } = event.nativeEvent;
-        if (key === 'Enter' || key === ' ') event.preventDefault();
+        const { key, repeat } = event.nativeEvent;
+        if (key !== 'Enter' && key !== ' ') return;
+        event.preventDefault();
+        if (!disabled && !repeat && !isMoving()) menuKey.current = { id: place.poi_id, key };
+      },
+      onBlur: () => {
+        menuKey.current = null;
       },
       onKeyUp: (event) => {
-        const { key } = event.nativeEvent;
-        if (key !== 'Enter' && key !== ' ') return;
+        const pressed = menuKey.current;
+        if (pressed?.id !== place.poi_id || pressed.key !== event.nativeEvent.key) return;
+        menuKey.current = null;
         event.preventDefault();
         openMenu();
       },
