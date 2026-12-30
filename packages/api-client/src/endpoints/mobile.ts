@@ -59,6 +59,24 @@ export const mobileAuthApi = (client: ApiClient) => ({
       schema: OAuthStartResponseSchema,
     }),
 
+  /** Android Google 로그인은 시작 시에만 유지 여부를 보낸다. */
+  nativeGoogleStart: (options: { remember_me: boolean }) =>
+    client.request('/mobile/auth/oauth/google/native/start', {
+      method: 'POST',
+      body: JSON.stringify({ remember_me: options.remember_me }),
+      schema: z.object({
+        client_id: z.string().min(1),
+        nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      }),
+    }),
+
+  nativeGoogleExchange: (nonce: string, idToken: string) =>
+    client.request('/mobile/auth/oauth/google/native/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ nonce, id_token: idToken }),
+      schema: MobileAuthResponseSchema,
+    }),
+
   /** 딥링크로 받은 1회용 code를 토큰과 교환. */
   oauthExchange: (code: string) =>
     client.request('/mobile/auth/oauth/exchange', {

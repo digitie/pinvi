@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.auth import AuthUser
 
@@ -54,3 +54,15 @@ class MobileOAuthExchangeRequest(BaseModel):
     """모바일 OAuth 1회용 교환 코드 → 토큰. Google callback이 `pinvi://oauth?code=`로 준 code."""
 
     code: str
+
+
+class NativeGoogleStartResponse(BaseModel):
+    client_id: str
+    nonce: str = Field(repr=False)
+
+
+class NativeGoogleExchangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nonce: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+    id_token: str = Field(min_length=1, max_length=8192, repr=False)

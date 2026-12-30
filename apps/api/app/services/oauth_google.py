@@ -22,6 +22,7 @@ from urllib.parse import urlencode
 
 import httpx
 from kortravelcommon.service_login import google
+from kortravelcommon.service_login.native import verify_google_id_token
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -675,3 +676,67 @@ async def link_google_to_user(
 ) -> UserOAuthIdentity:
     """로그인된 사용자가 명시적으로 Google 계정을 연결. 기존 호출자 호환 wrapper."""
     return await link_oauth_to_user(db, provider="google", user_id=user_id, claims=claims)
+
+
+def _android_state_key(client_id: str, nonce: str) -> str:
+    # 웹 callback의 state_hash는 항상 64자리 16진수다. 네이티브 상태는 웹에서 소비할 수 없다.
+    return "android:" + _hash(f"{client_id}:{nonce}")
+
+
+async def issue_android_nonce(db: AsyncSession, *, client_id: str, remember_me: bool) -> str:
+    nonce = secrets.token_urlsafe(32)
+    db.add(
+        OAuthLoginState(
+            state_hash=_android_state_key(client_id, nonce),
+            nonce_hash=_hash(nonce),
+            provider="google",
+            mode="login",
+            remember_me=remember_me,
+            expires_at=datetime.now(UTC)
+            + timedelta(seconds=settings.pinvi_oauth_state_ttl_seconds),
+        )
+    )
+    await db.commit()
+    return nonce
+
+
+async def exchange_android_google(
+    db: AsyncSession, *, client_id: str, nonce: str, id_token: str
+) -> tuple[User, bool]:
+    """검증된 Google 토큰에 대응하는 요청 하나만 로그인에 사용한다."""
+    try:
+        identity = await verify_google_id_token(id_token, client_id=client_id, nonce=nonce)
+    except ValueError:
+        raise OAuthStateInvalidError("Google 로그인 요청을 확인할 수 없습니다.") from None
+    except RuntimeError:
+        raise OAuthProviderError("Google 인증을 일시적으로 사용할 수 없습니다.") from None
+
+    now = datetime.now(UTC)
+    remember = await db.scalar(
+        update(OAuthLoginState)
+        .where(
+            OAuthLoginState.state_hash == _android_state_key(client_id, nonce),
+            OAuthLoginState.nonce_hash == _hash(nonce),
+            OAuthLoginState.provider == "google",
+            OAuthLoginState.mode == "login",
+            OAuthLoginState.consumed_at.is_(None),
+            OAuthLoginState.expires_at > now,
+        )
+        .values(consumed_at=now)
+        .returning(OAuthLoginState.remember_me)
+    )
+    if remember is None:
+        await db.rollback()
+        raise OAuthStateInvalidError("Google 로그인 요청이 만료되었거나 이미 사용되었습니다.")
+    # 계정 연결이 필요하거나 세션 발급이 거부되어도 검증된 요청은 다시 사용할 수 없다.
+    await db.commit()
+    result = await resolve_google_login(
+        db,
+        claims=GoogleClaims(
+            provider_user_id=identity.sub,
+            email=identity.verified_email,
+            email_verified=True,
+            display_name=None,
+        ),
+    )
+    return result.user, remember

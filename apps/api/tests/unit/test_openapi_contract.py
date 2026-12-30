@@ -35,6 +35,8 @@ PUBLIC = {
     "POST /mobile/auth/login",
     "POST /mobile/auth/oauth/exchange",
     "POST /mobile/auth/oauth/google/start",
+    "POST /mobile/auth/oauth/google/native/start",
+    "POST /mobile/auth/oauth/google/native/exchange",
     "POST /mobile/auth/refresh",
     "POST /mobile/auth/verify-email",
     "GET /mobile/shared/{trip_id}/{token}/vworld/token",

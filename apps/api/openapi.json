@@ -16154,6 +16154,18 @@
         "title": "Envelope[MobileVWorldTokenResponse]",
         "type": "object"
       },
+      "Envelope_NativeGoogleStartResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/NativeGoogleStartResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[NativeGoogleStartResponse]",
+        "type": "object"
+      },
       "Envelope_NoticePlanCopyResponse_": {
         "properties": {
           "data": {
@@ -21669,6 +21681,46 @@
           "ttl_seconds"
         ],
         "title": "MobileVWorldTokenResponse",
+        "type": "object"
+      },
+      "NativeGoogleExchangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id_token": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Id Token",
+            "type": "string"
+          },
+          "nonce": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "id_token"
+        ],
+        "title": "NativeGoogleExchangeRequest",
+        "type": "object"
+      },
+      "NativeGoogleStartResponse": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "nonce"
+        ],
+        "title": "NativeGoogleStartResponse",
         "type": "object"
       },
       "NoticeDetailCard": {
@@ -57737,6 +57789,90 @@
           }
         },
         "summary": "Mobile Oauth Exchange",
+        "tags": [
+          "mobile"
+        ]
+      }
+    },
+    "/mobile/auth/oauth/google/native/exchange": {
+      "post": {
+        "description": "Google ID 토큰을 검증하고 기존 PinVi 모바일 세션을 발급한다.",
+        "operationId": "mobile_native_google_exchange_mobile_auth_oauth_google_native_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeGoogleExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MobileAuthResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mobile Native Google Exchange",
+        "tags": [
+          "mobile"
+        ]
+      }
+    },
+    "/mobile/auth/oauth/google/native/start": {
+      "post": {
+        "description": "Android Google 로그인에 사용할 1회용 nonce를 발급한다.",
+        "operationId": "mobile_native_google_start_mobile_auth_oauth_google_native_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileOAuthStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NativeGoogleStartResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mobile Native Google Start",
         "tags": [
           "mobile"
         ]
