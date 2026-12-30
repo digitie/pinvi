@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+          ref: 9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
           path: common
           persist-credentials: false
       - name: Check Common adoption
@@ -47,27 +47,27 @@ jobs:
           --ux apps/mobile
 
   migrations:
-    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
     with:
       name: migration-contract
-      common-ref: 7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+      common-ref: 9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
 
   # 배포한 migration이 바뀌거나 지워지면 막는다. 설정은 kor-travel-common.policy.toml이다.
   policy:
-    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+    uses: digitie/kor-travel-common/.github/workflows/policy-check.yml@9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
 
   ledger:
-    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
     with:
       name: task-history
-      common-ref: 7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+      common-ref: 9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
       config: .github/task-ledger.toml
 
   docs:
-    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
     with:
       name: documentation-policy
-      common-ref: 7835473e45c9df50eedd7a1fabc6caa1a7c7735d
+      common-ref: 9cc2902c0d8eb3f15f148e09b9aed5fdad452b30
       # The step above runs Common's link validator with the journal fold location.
       link-check: false
       redaction-scope: docs

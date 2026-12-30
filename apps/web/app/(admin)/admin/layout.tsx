@@ -1,5 +1,7 @@
 'use client';
 
+import { useAdminTablePreferences } from '@/lib/admin-table-preferences';
+import tableView from './table-view.module.css';
 import { OPS_ROUTES, OPS_GROUPS, opsItem } from '@/lib/admin-ops-menu';
 import {
   adminIdentityQuery,
@@ -157,6 +159,7 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
       retention: standardItem('/admin/retention'),
       files: standardItem('/admin/files'),
       backup: standardItem('/admin/backup'),
+      settings: standardItem('/admin/general-settings'),
       extra: SYSTEM_EXTRA.map(menuItem),
     },
   });
@@ -451,6 +454,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
     refetchingMe,
     pathname,
   } = viewModel;
+  const table = useAdminTablePreferences();
   const permitted = !rolesMalformed && canReadOps(roles);
   const selected = opsItem(pathname);
   const navTitle = permitted && selected ? selected : adminNavTitle(menuPath(pathname));
@@ -466,7 +470,13 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       navigationKey={pathname}
       collapsedStorageKey={SIDEBAR_COLLAPSED_STORAGE_KEY}
       mainId={ADMIN_MAIN_CONTENT_ID}
-      mainClassName="overflow-x-clip px-4 py-6 sm:px-6 lg:px-8"
+      mainClassName={[
+        'overflow-x-clip px-4 py-6 sm:px-6 lg:px-8',
+        table.large && tableView.large,
+        table.lines && tableView.lines,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       labels={ADMIN_SHELL_LABELS}
       railTone="brand"
       railService={ADMIN_RAIL_SERVICE}
