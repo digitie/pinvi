@@ -1,6 +1,14 @@
 # kor-travel-map REST API 계약 — Pinvi 소비 기준 (붙이는 작업 청사진)
 
-### Map #1691과 Weather #394 병합 후 재핀
+### Map #1751과의 회전 계약 (2026-12-31)
+
+Map `dc10bd2ae371e7acfac81abb1717acc280153e6e`를 기준으로 사용자·관리자 명세,
+서비스 출처와 두 공통 검증 예시의 커밋을 맞췄다. 서비스 명세와 두 예시는 바이트가 동일하다.
+관리자·사용자 명세에서 각각 GET 26개의 인증 선택지와 인증 방식 정의가 바뀌었다.
+M05는 관리자와 전체에 같은 원본을 쓰므로 네 표면 중 관리자·전체·사용자의 지문이 바뀐다.
+배포 전 Manager의 회전 사전 검사로 실제 병합 커밋 쌍을 다시 확인한다. #1009 복귀 라벨은 유지한다.
+
+### 명세 갱신 절차
 
 Map의 사용자·서비스 경로 요약에서 코스 번호·이름, 산 이름, 데이터셋과 도형 출처를 선택 문자열로 읽는다.
 관리자 지도 필터와 연결 점검 경로는 사용하지 않는다. 공개·서비스·관리자 명세와 M05 네 표면을 함께 검증한다.
@@ -389,17 +397,14 @@ beach/festival 표면도 소비 측에서 연결했다(T-130). 남은 큰 cross-
   kor_travel_map `0e45bd7`에서 머지 완료** — client의 `{error:{code}}`·`data.next_cursor` 파싱은
   이제 실계약과 불일치, **T-181 잔여 즉시 실행 대상**(problem+json `code`,
   `meta.page.next_cursor`, batch `found`, in-bounds `max_items`).
-- **인증**: kor_travel_map ADR-060 이후 public REST surface(`/v1/features*`,
-  `/v1/public*`, `/v1/categories`, `/v1/providers*`)는 운영 설정
-  `KOR_TRAVEL_MAP_API_PUBLIC_API_KEY_REQUIRED=true`에서 `X-Kor-Travel-Map-Api-Key` header를
-  요구할 수 있다. URL `key` query는 인증에 사용하지 않는다(kor-travel-map PR #794).
-  trusted admin proxy 또는 `X-Kor-Travel-Map-Service-Token` 요청은
-  이 검증을 우회한다. Pinvi client는 `PINVI_KOR_TRAVEL_MAP_SERVICE_TOKEN`이 있으면
-  service token 헤더를 보내고, 없으면 `PINVI_KOR_TRAVEL_MAP_PUBLIC_API_KEY`(미설정 시
-  `PINVI_VWORLD_API_KEY`)를 `X-Kor-Travel-Map-Api-Key` header로 보낸다. 두 credential이
-  모두 있으면 service token만 보내며 public key header나 URL query를 함께 보내지 않는다.
-  public API key는 OpenAPI `PublicApiKey` security가 붙은 client 호출에서만 허용하고,
-  `POST /v1/features/batch`는 `ServiceToken` 전용이므로 public key를 보내지 않는다.
+- **인증**: Map #1751의 공개 GET은 표준 헤더 `X-KTM-API-Key`(`PublicApiKey`),
+  전환용 헤더 `X-Kor-Travel-Map-Api-Key`(`LegacyPublicApiKey`), 브라우저용 주소의
+  `key`(`PublicBrowserKey`), 서비스 토큰(`ServiceToken`)을 대안으로 선언한다.
+  PinVi는 `PINVI_KOR_TRAVEL_MAP_SERVICE_TOKEN`이 있으면 `X-Kor-Travel-Map-Service-Token`만 보낸다.
+  없으면 공개 조회에 한해 `PINVI_KOR_TRAVEL_MAP_PUBLIC_API_KEY`(미설정 시
+  `PINVI_VWORLD_API_KEY`)를 이전 판과 호환되는 전환용 헤더 하나에만 보낸다.
+  주소에 키를 넣거나 두 키 헤더를 함께 보내지 않는다.
+  `POST /v1/features/batch`는 서비스 토큰 전용으로 공개 키를 보내지 않는다.
   **사용자 토큰을 kor_travel_map로
   전달하지 않는다.** `/v1/admin/*`는 운영에서
   `X-Kor-Travel-Map-Admin-Proxy-Secret` + `X-Kor-Travel-Map-Actor`가 필요할 수 있으며,
@@ -905,7 +910,7 @@ total}}`로 일원화. **소비자 관점 endorse**(확장성·일관성↑). + 
   **query 없음** / `/weather/snapshot`은 `target_at`·`known_at` **둘 다 required** —
   `test_weather_snapshot_route_requires_the_bitemporal_query_pair`, §2.6b silent drift 재발
   방지선), 인증 `key` query 부재,
-  (4) public route `PublicApiKey|ServiceToken` header security와 batch `ServiceToken`-only,
+  (4) 공개 GET의 네 인증 방식과 일괄 조회의 서비스 토큰 전용 계약,
   (5) pinned SHA-256 및 표준 workspace sibling `kor-travel-map-*` 전체 파일 byte equality
   (sibling이 없는 CI에서는 pinned hash는 항상 실행, live equality만 skip —
   `PINVI_KOR_TRAVEL_MAP_OPENAPI_USER_PATH`로 override 가능),

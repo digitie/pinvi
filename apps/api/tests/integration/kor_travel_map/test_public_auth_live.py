@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 import httpx
 import pytest
 
-from app.clients.kor_travel_map import KorTravelMapClient
+from app.clients.kor_travel_map import FeatureBatchItem, KorTravelMapClient
 
 _PUBLIC_API_KEY_HEADER = "X-Kor-Travel-Map-Api-Key"
 _SERVICE_TOKEN_HEADER = "X-Kor-Travel-Map-Service-Token"
@@ -35,13 +35,13 @@ def live_env() -> dict[str, str]:
     return values
 
 
-async def _recorded_client_call(
+async def _recorded_client_call[T](
     live_env: dict[str, str],
     *,
     service_token: str,
     public_api_key: str,
-    call: Callable[[KorTravelMapClient], Awaitable[dict[str, object]]],
-) -> tuple[dict[str, bool], dict[str, object]]:
+    call: Callable[[KorTravelMapClient], Awaitable[dict[str, T]]],
+) -> tuple[dict[str, bool], dict[str, T]]:
     recorded: dict[str, bool] = {}
 
     async def capture(request: httpx.Request) -> None:
@@ -59,7 +59,8 @@ async def _recorded_client_call(
                     if public_api_key and not service_token
                     else public_header is None
                 ),
-                "query_key_absent": request.url.params.get("key") is None,
+                "query_key_absent": "key" not in request.url.params,
+                "primary_key_absent": "X-KTM-API-Key" not in request.headers,
             }
         )
 
@@ -97,6 +98,7 @@ async def test_live_public_key_header_succeeds_without_query(
         "public_api_key_present": True,
         "public_api_key_matches": True,
         "query_key_absent": True,
+        "primary_key_absent": True,
     }
 
 
@@ -116,6 +118,7 @@ async def test_live_service_token_takes_priority_over_public_key(
         "public_api_key_present": False,
         "public_api_key_matches": True,
         "query_key_absent": True,
+        "primary_key_absent": True,
     }
 
 
@@ -127,11 +130,17 @@ async def test_live_batch_uses_service_token_only(live_env: dict[str, str]) -> N
         public_api_key=live_env["PINVI_KOR_TRAVEL_MAP_PUBLIC_API_KEY"],
         call=lambda client: client.get_features([feature_id]),
     )
-    assert set(result) == {"found", "missing"}
+    # 일괄 조회는 요청 ID별로 역직렬화한다. 기존 판을 주지 않았으므로 unchanged는 불가능하다.
+    assert list(result) == [feature_id]
+    item = result[feature_id]
+    assert isinstance(item, FeatureBatchItem)
+    assert item.feature_id == feature_id
+    assert item.state in {"found", "missing", "retired", "suppressed"}
     assert recorded == {
         "service_token_present": True,
         "service_token_matches": True,
         "public_api_key_present": False,
         "public_api_key_matches": True,
         "query_key_absent": True,
+        "primary_key_absent": True,
     }
