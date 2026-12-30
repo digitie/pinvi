@@ -234,7 +234,7 @@ it('여행 카드에 날짜 범위와 동행 여부를 표시하고 빈 설명�
     ],
   });
   mount();
-  await screen.findByText(/2099년 2월 1일 - 2099년 2월 3일/);
+  await screen.findByText(/2099년 2월 1일 - 2월 3일/);
   expect(
     screen.getByRole('button', { name: /겨울 바다, 동행, 예정, 강릉, .*해변 산책, 여행 열기/ }),
   ).toBeTruthy();
@@ -252,7 +252,7 @@ it('연도를 넘긴 일정은 양쪽 연도를 표시하고 미정 날짜와 �
   expect(screen.getByText(/날짜 미정/)).toBeTruthy();
   expect(
     screen.getByRole('button', {
-      name: /미정 여행, 초안, 지역 미정, 미정 - 미정, 지도 장소 .*, 여행 열기/,
+      name: /미정 여행, 초안, 지역 미정, 날짜 미정, 장소 .*, 여행 열기/,
     }),
   ).toBeTruthy();
 });

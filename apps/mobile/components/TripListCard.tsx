@@ -29,8 +29,12 @@ export function TripListCard({
   const tone = featured
     ? { main: 'text-pv-on-selected', sub: 'text-pv-on-selected', icon: palette.onSelected }
     : { main: 'text-ink', sub: 'text-muted', icon: palette.ink };
-  const dates = formatTripDateRange(trip.start_date, trip.end_date);
-  const places = '지도 장소 ' + (pointCount == null ? '–' : pointCount + '개');
+  // 같은 해 안의 여행은 끝나는 날의 연도를 빼서 한 줄에 들어가게 한다.
+  const dates =
+    trip.start_date || trip.end_date
+      ? formatTripDateRange(trip.start_date, trip.end_date).replace(/^(\d{4}년 )(.* - )\1/, '$1$2')
+      : '날짜 미정';
+  const places = '장소 ' + (pointCount == null ? '–' : pointCount + '곳');
   const region = tripRegion(trip);
   const status = STATUS_LABELS[trip.status];
   const description = trip.description?.trim();
@@ -61,11 +65,7 @@ export function TripListCard({
           {trip.title}
         </Text>
         <Text className={`text-sm leading-5 ${tone.sub}`}>
-          {[
-            region,
-            trip.start_date || trip.end_date ? dates : '날짜 미정',
-            '장소 ' + (pointCount == null ? '–' : pointCount + '곳'),
-          ].join(' · ')}
+          {[region, dates, places].join(' · ')}
         </Text>
         {!!description && (
           <Text numberOfLines={2} className={`text-sm leading-5 ${tone.sub}`}>
