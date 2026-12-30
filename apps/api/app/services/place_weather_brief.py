@@ -1,5 +1,7 @@
 """장소별 예보. 시간별 값에는 시각을 붙여 반일 전체의 확률로 오인하지 않게 한다."""
 
+import re
+import unicodedata
 from datetime import date, datetime
 from typing import Any
 
@@ -127,7 +129,12 @@ def _fill(place: PlaceWeather, card: dict[str, Any], day: date) -> None:
 
 
 async def build_place_weather_brief(
-    db: AsyncSession, *, trip: Trip, day_index: int, client: KorTravelWeatherDetailClient | None
+    db: AsyncSession,
+    *,
+    trip: Trip,
+    day_index: int,
+    client: KorTravelWeatherDetailClient | None,
+    visit_versions: dict[str, int] | None = None,
 ) -> PlaceWeatherBrief:
     """잠금·쓰기 전 읽기 단계에서 한 번 계산해 채널 간 공유한다."""
     day = await db.get(TripDay, (trip.trip_id, day_index))
@@ -147,6 +154,9 @@ async def build_place_weather_brief(
             .order_by(TripDayPoi.sort_order, TripDayPoi.attachment_id)
         )
     )
+    if visit_versions is not None:
+        # 예보와 같은 조회에서 가져온 방문만 발송 직전 대조에 사용한다.
+        visit_versions.update({str(poi.attachment_id): poi.version for poi in pois})
     cards: dict[str, dict[str, Any]] = {}
     states: dict[str, dict[str, Any]] = {}
     now = datetime.now(KST)
@@ -224,56 +234,106 @@ def _place_detail(place: PlaceWeather) -> str:
     return f"오전 {_describe(place.morning)} · 오후 {_describe(place.afternoon)}"
 
 
-def render_push_weather(brief: PlaceWeatherBrief, title: str) -> tuple[str, str, str | None]:
-    """접힌 알림은 전체 방문지에서 강수와 안개를 찾고, 펼친 알림은 방문 순서로 세 곳을 보여 준다."""
+_HAZARDS = {"rain", "sleet", "snow", "fog"}
+
+
+def push_label(value: str, fallback: str, limit: int) -> str:
+    # 생략하기 전에 검사한다. 여행명과 수동 핀에는 자유 입력한 연락처나 링크가 있을 수 있다.
+    text = unicodedata.normalize("NFKC", value)
+    if (
+        any(unicodedata.category(c) == "Cf" for c in text)
+        or re.search(r"[@:/\\]|[^\s.]\.\w{2,}|[。｡]", text)
+        or sum(c.isdigit() for c in text) >= 7
+    ):
+        return fallback
+    return summary(text, limit) or fallback
+
+
+def _periods(place: PlaceWeather) -> list[tuple[str, Period | None]]:
+    if place.daily:
+        return [("하루", place.daily)]
+    return [("오전", place.morning), ("오후", place.afternoon)]
+
+
+def _push_period(side: str, period: Period | None) -> str:
+    if not period:
+        return f"{side} 미제공"
+    # 시간별 표본에는 대표 시각을 남기고, 하루 최저·최고를 반일 값으로 나누지 않는다.
+    if period.icon == "unknown":
+        return f"{side} {_describe(period)}"
+    time, _, label = period.label.partition(" ")
+    parts = [side]
+    if ":" in time:
+        parts.append(time)
+    else:
+        label = period.label
+    parts.append(_ICONS[period.icon])
+    # 눈·비와 같은 아이콘을 쓰는 혼합·약한 강수는 현상명도 표시한다.
+    if period.icon == "sleet" or label in {"소나기", "빗방울", "눈날림", "빗방울/눈날림"}:
+        parts.append(label)
+    if period.temperature_c is not None:
+        parts.append(f"{period.temperature_c:g}°")
+    if period.precipitation_probability is not None:
+        parts.append(f"{period.precipitation_probability:g}%")
+    return " ".join(parts)
+
+
+def _push_headline(place: PlaceWeather, lead: str) -> tuple[str, str]:
+    """한 장소의 한 예보에서만 시각·현상·수치를 가져온다."""
+    name = push_label(place.name, "방문지", 20)
+    available = [(side, p) for side, p in _periods(place) if p]
+    if not available:
+        return f"{lead} 예보 미제공 · {name}", "아직 확인된 날씨가 없어요."
+    side, period = max(available, key=lambda row: (row[1].icon in _HAZARDS, _priority(row[1])))
+    if period.icon not in _HAZARDS:
+        return f"{lead} 날씨 · {name}", "  ·  ".join(_push_period(s, p) for s, p in _periods(place))
+    clock, _, label = period.label.partition(" ")
+    if ":" not in clock:
+        clock, label = side, period.label
+    when = "" if side == "하루" else f" {side}"
+    details = [_ICONS[period.icon]]
+    if period.precipitation_probability is not None:
+        details.append(f"강수 확률 {period.precipitation_probability:g}%")
+    if period.temperature_c is not None:
+        separator = "· " if len(details) > 1 else ""
+        details.append(f"{separator}{clock} {period.temperature_c:g}°")
+    elif ":" in clock:
+        details.append(f"{clock} 기준")
+    if len(details) == 1:
+        details.append(f"{label} 예보")
+    return f"{lead}{when} {label} · {name}", " ".join(details)
+
+
+def render_push_weather(
+    brief: PlaceWeatherBrief, title: str, *, trip_title: str = ""
+) -> tuple[str, str, str | None]:
+    """변화가 큰 곳을 제목에 두고, 상세는 선택한 방문지의 일정 순서를 유지한다."""
+    lead = title.split(" · ", 1)[0]
+    if lead == "내일 출발":
+        lead = "내일"
+    elif lead.startswith("출발 "):
+        lead = f"{brief.date.month}/{brief.date.day} 출발일"
     places = brief.places
     if not places:
-        return title, render_place_weather(brief), None
+        return lead + " 날씨", render_place_weather(brief), None
 
-    affected: set[int] = set()
-    periods = set()
-    hazards = set()
-    for index, place in enumerate(places):
-        for side, period in (
-            ("오전", place.morning),
-            ("오후", place.afternoon),
-            ("하루", place.daily),
-        ):
-            if period and period.icon in {"rain", "snow", "sleet", "fog"}:
-                affected.add(index)
-                periods.add(side)
-                hazards.add(period.icon)
+    def rank(i: int) -> tuple[bool, bool, tuple[bool, float]]:
+        values = [p for _, p in _periods(places[i]) if p]
+        return any(p.icon in _HAZARDS for p in values), bool(values), _importance(places[i])
 
-    ranked = sorted(
-        range(len(places)), key=lambda i: (i in affected, _importance(places[i])), reverse=True
-    )
-    first = places[ranked[0]]
-    if affected:
-        side_label = (
-            next(iter(periods)) + " " if len(periods) == 1 and "하루" not in periods else ""
-        )
-        labels = []
-        if hazards & {"rain", "sleet"}:
-            labels.append("비")
-        if hazards & {"snow", "sleet"}:
-            labels.append("눈")
-        if "fog" in hazards:
-            labels.append("안개")
-        hazard = "·".join(labels)
-        title = f"{title.split(' · ', 1)[0]} · {side_label}{hazard} 예보"
-        more = f" 외 {len(affected) - 1}곳" if len(affected) > 1 else ""
-        body = f"{summary(first.name, 28)}{more}에 {hazard} 예보"
-    else:
-        body = f"{summary(first.name, 28)} · {_place_detail(first)}"
-
+    ranked = sorted(range(len(places)), key=rank, reverse=True)
+    heading, body = _push_headline(places[ranked[0]], lead)
     day = brief.date
     weekday = "월화수목금토일"[day.weekday()]
-    lines = [f"{day.month}월 {day.day}일 {weekday}요일 · {len(places)}곳"]
+    context = push_label(trip_title, f"{len(places)}곳", 22)
+    lines = [f"{day.month}월 {day.day}일 ({weekday}) · {context}", ""]
     selected = ranked[:3]
     for i in sorted(selected):
         place = places[i]
-        times = summary(", ".join(place.times), 32) or "시간 미정"
-        lines.extend((f"{summary(place.name, 32)} · {times}", _place_detail(place)))
+        times = summary(", ".join(place.times), 24)
+        name = push_label(place.name, "방문지", 26)
+        lines.append(f"{name} · {times}" if times else name)
+        lines.append("  ·  ".join(_push_period(s, p) for s, p in _periods(place)))
     if len(places) > len(selected):
-        lines.append(f"외 {len(places) - len(selected)}곳")
-    return title, body, "\n".join(lines)
+        lines.append(f"외 {len(places) - len(selected)}곳은 앱에서 확인하세요.")
+    return heading, body, "\n".join(lines)

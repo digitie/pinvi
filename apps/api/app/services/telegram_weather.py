@@ -224,12 +224,12 @@ async def _observe(
     return state, chosen
 
 
-def alert_message(trip: Trip, event: ScopedAlertEvent) -> str:
+def alert_message(trip_title: str, event: ScopedAlertEvent) -> str:
     def stamp(value: datetime | None) -> str:
         return value.astimezone(KST).strftime("%m/%d %H:%M") + " KST" if value else "미확인"
 
     return (
-        f"🌦 {summary(trip.title, 160)} · 기상 특보 {ACTIONS[event.action]}\n"
+        f"🌦 {summary(trip_title, 160)} · 기상 특보 {ACTIONS[event.action]}\n"
         f"{summary(event.area_name, 200)} · {summary(event.warning_name or '특보', 50)} "
         f"{summary(event.stress_name or '', 50)}\n"
         f"공식 발표: {stamp(event.issued_at)}\n"
@@ -339,7 +339,7 @@ async def plan_weather(
                 category="weather_alert",
                 fingerprint=hashlib.sha256(key.encode()).hexdigest(),
                 trip_ids=[trip.trip_id],
-                message=alert_message(trip, event),
+                message=alert_message(trip.title, event),
                 recipients=[(target, link) for target, link in targets],
                 consent_generation=pref.generation,
                 expires_at=expires,

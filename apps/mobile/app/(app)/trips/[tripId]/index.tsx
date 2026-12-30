@@ -181,6 +181,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
     enabled: editable && !removal.pending && active === '일정' && !mapOpen,
     scrollRef: linking.scrollRef,
     onDrop: chooseDay,
+    onRemove: removal.ask,
   });
   function openMap(find = false) {
     setTools(false);
@@ -255,7 +256,6 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               {active === '일정' && (
                 <Itinerary
                   drag={drag}
-                  removal={removal}
                   activeDay={chosen?.day_index}
                   onChooseDay={chooseDay}
                   visibleDays={visibleDays}
@@ -498,7 +498,6 @@ function TripHeader({
 }
 
 function Itinerary({
-  removal,
   drag,
   activeDay,
   onChooseDay,
@@ -512,7 +511,6 @@ function Itinerary({
   openMap,
   setSheetPoiId,
 }: {
-  removal: ReturnType<typeof useTripPoiRemoval>;
   drag: PoiDrag;
   activeDay?: number;
   onChooseDay: (next: number | null) => void;
@@ -640,8 +638,6 @@ function Itinerary({
                   registerRow={linking.registerRow}
                   weatherTripId={tripId}
                   onInfo={setSheetPoiId}
-                  onRemove={editable ? removal.ask : undefined}
-                  removalDisabled={removal.pending || drag.saving || !!drag.source}
                 />
               ))}
             </View>

@@ -5,6 +5,8 @@ import { useMapStyle, useScreenTheme } from '../../../lib/useMapStyle';
 import { useState } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { skipToken, useQuery } from '@tanstack/react-query';
+import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
+import Constants from 'expo-constants';
 import { useRouter, type Href } from 'expo-router';
 import {
   ChevronRight,
@@ -129,7 +131,35 @@ export default function SettingsScreen() {
         </Pressable>
       </View>
       <ErrorBanner message={error} />
+      {Platform.OS !== 'web' && <AppInfo />}
     </Screen>
+  );
+}
+
+function AppInfo() {
+  // 설치본의 일부 값만 있을 때 다른 배포본의 설정값과 섞지 않는다.
+  const installed = !!(nativeApplicationVersion || nativeBuildVersion);
+  const config = Constants.expoConfig;
+  const version = installed ? nativeApplicationVersion : config?.version;
+  const build = installed
+    ? nativeBuildVersion
+    : Platform.OS === 'android'
+      ? config?.android?.versionCode
+      : config?.ios?.buildNumber;
+  return (
+    <View className="gap-2 pt-4">
+      <Text accessibilityRole="header" className="px-1 text-sm font-pinvi-semibold text-ink">
+        앱 정보
+      </Text>
+      <View className="gap-1 rounded-pv-group bg-surface-soft px-4 py-3">
+        <Body>
+          {version || build
+            ? `${version || '버전 정보 없음'} (빌드 ${build || '정보 없음'})`
+            : '버전 정보 없음'}
+        </Body>
+        {!installed && (version || build) ? <Muted>앱 설정 기준</Muted> : null}
+      </View>
+    </View>
   );
 }
 
