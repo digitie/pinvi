@@ -132,6 +132,7 @@ function comparison(scope: string, label: string, extra: Record<string, unknown>
 function distribution(stationId: string) {
   return {
     station_id: stationId,
+    public_station_key: '128',
     station: {
       name: '테스트주유소',
       brand_code: 'SKE',
@@ -456,6 +457,45 @@ for (const viewport of [
     await shot(page, `fuel-markers-dense-${viewport.name}`);
   });
 }
+
+test('주유소 마커는 transport식 — 상세 좌표가 유가 지도 밖이어도 가격과 연락처를 유지한다', async ({
+  page,
+}) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  // 로컬 HTTP에서도 외부 링크는 숨긴다. 좌표 경계 단독 판정은 fuelStationUrl 단위 시험에서 맡는다.
+  const stationOnMap = SPARSE[0]!;
+  await mockRoutes(page, [stationOnMap]);
+  // 지도에 보인 마커와 나중에 받은 상세의 좌표가 다르다. 공개 키와 가격 응답은 정상이다.
+  await page.route(`**/transport/fuel-stations/${stationOnMap.feature_id}*`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          item: {
+            ...stationOnMap,
+            coord: { lon: 132.001, lat: CENTER.lat },
+            address: { road: '상세에서 받은 주소', jibun: null },
+          },
+          freshness: FRESHNESS,
+          fuel_insights_available: true,
+        },
+      },
+    }),
+  );
+  await page.goto('/map');
+  await pressChip(page, 'transport-layer-toggle-fuel_station');
+  await fuelMarker(page, stationOnMap.feature_id).getByTestId('fuel-station-marker').click();
+  const contact = page.locator('.fuel-contact');
+  await expect(contact.getByText('상세에서 받은 주소', { exact: true })).toBeVisible();
+  await expect(contact).toContainText(stationOnMap.phone);
+  await expect(page.getByTestId('fuel-selected-price')).toContainText('1,650원/L (B+)');
+  await expect(page.getByRole('link', { name: 'Fuel에서 열기' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '주유소 정보', exact: true })).toBeVisible();
+  await page.getByTestId('fuel-distribution-open').click();
+  await expect(page.getByTestId('fuel-distribution-dialog')).toContainText('중구 휘발유 가격 분포');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('fuel-distribution-open')).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Fuel에서 열기' })).toHaveCount(0);
+});
 
 test('주유소 마커는 transport식 — 처음 상태가 준비 전이어도 조회가 되면 보이고, 실패하면 다시 시도한다', async ({
   page,

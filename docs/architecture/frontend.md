@@ -13,7 +13,7 @@
 | 프레임워크 (모바일)  | **Expo SDK58 Dev Client** (React Native + Expo Router)                               | Expo Go 미사용, `apps/mobile` 활성 Sprint M-1 track. `v1.0.0` Web/API/Admin release blocker에서는 제외(T-284) — ADR-041/043 |
 | UI 컴포넌트 (웹)     | **shadcn/ui** + Radix Primitives                                                     | Tailwind 기반, copy-paste vendoring                                                                                         |
 | UI 컴포넌트 (모바일) | **NativeWind5 RC1** + React Native                                                   | ADR-079 확정                                                                                                                |
-| 스타일 (웹)          | **Tailwind CSS 4.3.5**                                                               | `tailwind.config.ts`에서 디자인 토큰 import                                                                                 |
+| 스타일 (웹)          | **Tailwind CSS 4.3.5**                                                               | `app/globals.css`에서 생성 테마 import                                                                                 |
 | 스타일 (모바일)      | **NativeWind5.0.0-rc.1** + Tailwind4.3.5                                             | 디자인 토큰 동일 import                                                                                                     |
 | 폼                   | **React Hook Form** + **Zod** resolver                                               | schema는 공용 패키지 (`packages/schemas`)                                                                                   |
 | 데이터 검증          | **Zod**                                                                              | 공용                                                                                                                        |
@@ -100,7 +100,7 @@ packages/                        # Next.js / Expo 공용
 │   │   ├── radii.ts            # 8/14/full
 │   │   ├── shadows.ts
 │   │   └── index.ts
-│   ├── tailwind-preset.cjs     # 토큰 정본 preset (모바일 theme.css 생성)
+│   ├── tailwind-preset.cjs     # 토큰 정본 preset (웹·모바일 theme.css 생성)
 │   └── package.json
 │
 ├── hooks/                      # 공용 React hook (RN 호환)
@@ -301,21 +301,12 @@ export const spacing = {
 } as const;
 ```
 
-### 3.5 Tailwind preset
+### 3.5 Tailwind 테마
 
-`packages/design-tokens/tailwind-preset.cjs` 한 파일에서 모든 토큰을 export →
-`apps/web/tailwind.config.ts`와 `apps/mobile/global.css`(생성된 NativeWind5 CSS 테마)가
-import:
-
-```ts
-// apps/web/tailwind.config.ts
-import preset from '@pinvi/design-tokens/tailwind-preset';
-
-export default {
-  presets: [preset],
-  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
-};
-```
+`packages/design-tokens/scripts/build-theme.mjs`가 `tailwind-preset.cjs`에서
+`@pinvi/design-tokens/theme.css`를 생성한다. 웹의 `apps/web/app/globals.css`와
+NativeWind의 `apps/mobile/global.css`가 같은 파일을 읽는다. 웹은 전환 시간만
+`--transition-duration-*`에 연결한다. 생성물은 `node scripts/check-mobile-styling.mjs`로 확인한다.
 
 ### 3.6 컴포넌트 — DESIGN.md 패턴 따름
 

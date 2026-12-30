@@ -1,3 +1,4 @@
+import { RemoveTripPoiButton } from './RemoveTripPoiButton';
 import { mapWeather } from './mapControl';
 import { usePalette } from '../lib/theme';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -87,6 +88,8 @@ export interface PlaceSheetProps {
   coord: { lon: number; lat: number } | null;
   /** 편집할 수 있는 사람이면 장소 편집 화면(`poi/[poiId]`)으로 가는 버튼을 보인다. */
   canEdit: boolean;
+  onRemove?: () => void;
+  removalDisabled?: boolean;
   onShowInPlan: () => void;
   onClose: () => void;
 }
@@ -123,6 +126,45 @@ function useSheetDetails({ tripId, poi, visitDate, canEdit }: PlaceSheetProps) {
   return { query, refresh, info, details, ai };
 }
 
+function VisitActions({
+  name,
+  canEdit,
+  onShowInPlan,
+  openEditor,
+  onRemove,
+  removalDisabled,
+}: Pick<PlaceSheetProps, 'canEdit' | 'onShowInPlan' | 'onRemove' | 'removalDisabled'> & {
+  name: string;
+  openEditor: () => void;
+}) {
+  const { ink } = usePalette();
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onShowInPlan}
+        className="min-h-[48px] flex-row items-center gap-1 rounded-full bg-surface-soft active:bg-surface-strong px-3"
+      >
+        <Bookmark size={17} color={ink} fill={ink} />
+        <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
+      </Pressable>
+      {canEdit && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="장소 편집"
+          onPress={openEditor}
+          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
+        >
+          <PencilLine size={16} color={ink} />
+        </Pressable>
+      )}
+      {canEdit && onRemove && (
+        <RemoveTripPoiButton title={name} onRemove={onRemove} disabled={removalDisabled} />
+      )}
+    </>
+  );
+}
+
 export function PlaceSheet(props: PlaceSheetProps) {
   const { tripId, poi, coord, canEdit, onShowInPlan, onClose } = props;
   const router = useRouter();
@@ -130,7 +172,6 @@ export function PlaceSheet(props: PlaceSheetProps) {
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const name = poi.title ?? '장소';
-  const { ink } = usePalette();
   const view = useQueryClient().getQueryData<TripView>(queryKeys.trips.detail(tripId));
   const [seen, setSeen] = useState(false);
   const position = useRef({ y: Infinity, offset: 0, height: 0 });
@@ -205,24 +246,14 @@ export function PlaceSheet(props: PlaceSheetProps) {
           hideContact
           sharePlace
         >
-          <Pressable
-            accessibilityRole="button"
-            onPress={onShowInPlan}
-            className="min-h-[48px] flex-row items-center gap-1 rounded-full bg-surface-soft active:bg-surface-strong px-3"
-          >
-            <Bookmark size={17} color={ink} fill={ink} />
-            <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
-          </Pressable>
-          {canEdit && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="장소 편집"
-              onPress={openEditor}
-              className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
-            >
-              <PencilLine size={16} color={ink} />
-            </Pressable>
-          )}
+          <VisitActions
+            name={name}
+            canEdit={canEdit}
+            onShowInPlan={onShowInPlan}
+            openEditor={openEditor}
+            onRemove={props.onRemove}
+            removalDisabled={props.removalDisabled}
+          />
         </MapActions>
         {transport ? <PlaceTransport info={info} name={name} /> : null}
         {info.detail ? <MapEvidence card={info.detail} /> : null}

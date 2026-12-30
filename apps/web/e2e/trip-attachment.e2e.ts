@@ -39,7 +39,7 @@ const ATTACHMENT = {
   storage_key: 'user-uploads/trip_attachment/u/2026/06/photo.jpg',
   original_filename: 'photo.jpg',
   content_type: 'image/jpeg',
-  byte_size: 5,
+  byte_size: 1_572_864,
   public_url: null,
   role: 'image',
   description: null,
@@ -62,6 +62,7 @@ test('첨부 업로드: presigned PUT 후 목록에 파일이 나타난다', asy
   await page.route(/.*\/trips\/[0-9a-f-]{36}\/attachments$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     if (request.method() === 'POST') {
+      expect(request.postDataJSON()).toMatchObject({ byte_size: ATTACHMENT.byte_size });
       uploaded = true;
       await route.fulfill({
         contentType: 'application/json',
@@ -116,8 +117,15 @@ test('첨부 업로드: presigned PUT 후 목록에 파일이 나타난다', asy
   await page.getByTestId('attachment-input').setInputFiles({
     name: 'photo.jpg',
     mimeType: 'image/jpeg',
-    buffer: Buffer.from('hello'),
+    buffer: Buffer.alloc(ATTACHMENT.byte_size),
   });
 
-  await expect(page.getByTestId('trip-attachment-list')).toContainText('photo.jpg');
+  const list = page.getByTestId('trip-attachment-list');
+  await expect(list).toContainText('photo.jpg');
+  await expect(list).toContainText('image/jpeg · 1.5 MiB');
+  await page.getByRole('tab', { name: '일정', exact: true }).click();
+  await page.getByRole('tab', { name: '파일', exact: true }).click();
+  await page.getByRole('button', { name: '첨부 목록 열기', exact: true }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list).toContainText('1.5 MiB');
 });

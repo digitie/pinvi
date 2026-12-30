@@ -58,6 +58,7 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
     trip_attachment_quota_bytes: 104857600,
     user_attachment_quota_bytes: 1073741824,
   };
+  let saveAttempts = 0;
   let settingsBody: Record<string, unknown> | null = null;
   let lastFilesUrl = '';
   let deleteBody: Record<string, unknown> | null = null;
@@ -77,6 +78,13 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
     (url) => adminPath(url) === '/admin/settings/files',
     async (route) => {
       if (route.request().method() === 'PUT') {
+        saveAttempts += 1;
+        if (saveAttempts === 1) {
+          return route.fulfill({
+            status: 503,
+            json: { error: { code: 'UNAVAILABLE', message: '용량 정책을 저장하지 못했습니다.' } },
+          });
+        }
         settingsBody = route.request().postDataJSON() as Record<string, unknown>;
         settings = {
           attachment_max_upload_bytes: Number(settingsBody.attachment_max_upload_bytes),
@@ -143,11 +151,32 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
   await expect(page.getByText('receipt.jpg')).toBeVisible();
   await expect(page.getByText('u***@example.com')).toBeVisible();
 
-  await page.getByTestId('admin-file-setting-attachment_max_upload_bytes').fill('4096');
+  const limit = page.getByTestId('admin-file-setting-attachment_max_upload_bytes');
+  const policy = (label: string) => page.locator('label').filter({ hasText: label });
+  await expect(policy('개별 파일')).toContainText('10.0 MiB');
+  await expect(policy('계획 총량')).toContainText('100.0 MiB');
+  await expect(policy('사용자 총량')).toContainText('1.0 GiB');
+  await expect(page.getByRole('row').filter({ hasText: 'receipt.jpg' })).toContainText('8 KiB');
+
+  await limit.fill('4096');
   await page.getByTestId('admin-file-setting-trip_attachment_quota_bytes').fill('8192');
   await page.getByTestId('admin-file-setting-user_attachment_quota_bytes').fill('16384');
   await page.getByLabel('사유').fill('전역 파일 정책 조정');
-  await page.getByTestId('admin-file-settings-save').click();
+  const save = page.getByTestId('admin-file-settings-save');
+  await save.click();
+  // 저장 실패 시 입력한 바이트와 사유를 보존하되 적용된 한도는 바꾸지 않는다.
+  const error = page.getByRole('alert').filter({ hasText: '용량 정책을 저장하지 못했습니다.' });
+  await expect(error).toBeVisible();
+  await expect(limit).toHaveValue('4096');
+  await expect(policy('개별 파일')).toContainText('10.0 MiB');
+  await expect(page.getByLabel('사유')).toHaveValue('전역 파일 정책 조정');
+  await save.click();
+  await expect(policy('개별 파일')).toContainText('4 KiB');
+  await expect(policy('계획 총량')).toContainText('8 KiB');
+  await expect(policy('사용자 총량')).toContainText('16 KiB');
+  await expect(error).toHaveCount(0);
+  await expect(page.getByLabel('사유')).toHaveValue('');
+  expect(saveAttempts).toBe(2);
   await expect
     .poll(() => settingsBody)
     .toMatchObject({

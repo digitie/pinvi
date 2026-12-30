@@ -217,7 +217,6 @@ async def test_published_prompt_reaches_provider(
     from unittest.mock import AsyncMock
 
     import pytest
-    from kortravelcommon import ai_search
     from pydantic import SecretStr
 
     from app.core.config import settings
@@ -240,7 +239,8 @@ async def test_published_prompt_reaches_provider(
     # 유료 호출 직전의 실제 요청 문자열만 관찰한다.
     search = AsyncMock(side_effect=RuntimeError("요청 확인"))
     monkeypatch.setattr(settings, "place_ai_api_key", SecretStr("dummy"))
-    monkeypatch.setattr(ai_search, "search", search)
+    monkeypatch.setattr(settings, "place_ai_model", "gpt-6-luna")
+    monkeypatch.setattr(provider, "search_with_tool_sources", search)
     with pytest.raises(RuntimeError, match="요청 확인"):
         await provider.research_place(
             "온천",

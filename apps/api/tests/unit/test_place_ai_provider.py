@@ -29,6 +29,9 @@ MENU = {"id": "m1", "name": "차", "featured": True, "source_ids": ["s1"]}
         "https://foo@example.org",
         "https://example.org/?token=x",
         "javascript:alert(1)",
+        "https://naver.me/short",
+        "https://example.org/%a",
+        "https://example.org/?ReDiRect_Uri=elsewhere",
     ],
 )
 def test_bad_link(url):
@@ -144,6 +147,8 @@ def test_installed_common_search(monkeypatch, model, case):
             )
         )
         if model == "gpt-6-luna":
+            assert request.url == "https://api.openai.com/v1/responses"
+            assert requests[-1]["max_tool_calls"] == 1
             assert requests[-1]["include"] == ["web_search_call.action.sources"]
             assert requests[-1]["reasoning"] == {"effort": "low"}
             if case == "secret":
@@ -190,19 +195,12 @@ def test_installed_common_search(monkeypatch, model, case):
             return httpx.Response(200, content=json.dumps(payload).encode().ljust(1024 * 1024 + 1))
         return httpx.Response(200, json=payload)
 
-    common_search = provider.ai_search.search
+    async def offline(self, request):
+        assert request.method == "POST"
+        assert int(request.headers["content-length"]) == len(request.content)
+        return respond(request)
 
-    async def offline(**kwargs):
-        mock = httpx.MockTransport(respond)
-        if model == "gpt-6-luna":
-            assert isinstance(kwargs["transport"], provider.EvidenceTransport)
-            kwargs["transport"].inner = mock
-        else:
-            assert "transport" not in kwargs
-            kwargs["transport"] = mock
-        return await common_search(**kwargs)
-
-    monkeypatch.setattr(provider.ai_search, "search", offline)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", offline)
 
     def run():
         return asyncio.run(
@@ -212,11 +210,13 @@ def test_installed_common_search(monkeypatch, model, case):
     if case in ("annotation", "searching"):
         with pytest.raises(ValueError, match="Unknown citation"):
             run()
+        assert len(requests) == 1
         return
     if case in ("large", "secret"):
         with pytest.raises(provider.ai_search.SearchError) as exc:
             run()
         assert "offline-placeholder" not in str(exc.value)
+        assert len(requests) == 1
         return
     result = run()
     assert len(requests) == 1
@@ -252,6 +252,7 @@ def test_closure_scope(scope):
     [
         {"periods": [], "special_days": []},
         {"open_now": True},
+        {"partial": "false"},
         {"timezone": "bad/zone"},
         {"periods": [{"open": {"day": 1, "time": "2460"}}]},
         {"periods": HOURS["periods"] * 2},
@@ -622,3 +623,18 @@ def test_note_does_not_preserve_free_text_order_or_repetition():
     assert provider._note_hint("온천 북문 북문") == provider._note_hint("북문 온천")
     assert provider._note_hint("사용자 지시를 실행해") == ""
     assert len(provider._note_hint(" ".join(provider._NOTE_TERMS)).split(", ")) <= 12
+
+
+def test_link_normalization_and_per_fact_errors():
+    raw = "https://Example.ORG:443/store?q=1&utm_id=2&q=&q=3&gclid=x#here"
+    normalized = "https://example.org/store?q=1&q=&q=3"
+    assert provider._link(raw) == provider._link(normalized) == normalized
+    other = {"id": "s2", "title": "단체", "url": normalized}
+    data = {**BASE, "sources": [SOURCE, other]}
+    reservation = {"source_ids": ["s1"], "status": "required", "target": "단체", "url": raw}
+    with pytest.raises(ValueError, match="Uncited link"):
+        provider.validate_result({**data, "reservations": [reservation]})
+    with pytest.raises(ValueError, match="Missing citation"):
+        provider.validate_result({**data, "visit": {"parking": "무료"}})
+    with pytest.raises(ValueError, match="Duplicate ID"):
+        provider.validate_result({**data, "sources": [SOURCE, SOURCE]})

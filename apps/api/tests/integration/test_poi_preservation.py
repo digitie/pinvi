@@ -102,10 +102,13 @@ async def test_poi_move_preserves_identity_metadata_and_attachments(
         cookies=cookies,
     )
     assert attachment.status_code == 201, attachment.text
+    detail = await client.get(f"/trips/{trip_id}", cookies=cookies)
+    after_upload = detail.json()["data"]["days"][0]["pois"][0]["version"]
+    assert after_upload == poi["version"] + 1
     moved = await client.patch(
         f"/trips/{trip_id}/pois/{poi_id}",
         json={"day_index": 2},
-        headers={"If-Match": "1"},
+        headers={"If-Match": str(after_upload)},
         cookies=cookies,
     )
     assert moved.status_code == 200, moved.text
@@ -130,21 +133,21 @@ async def test_poi_move_preserves_identity_metadata_and_attachments(
     stale = await client.patch(
         f"/trips/{trip_id}/pois/{poi_id}",
         json={"day_index": 1},
-        headers={"If-Match": "1"},
+        headers={"If-Match": str(after_upload)},
         cookies=cookies,
     )
     assert stale.status_code == 409
     missing = await client.patch(
         f"/trips/{trip_id}/pois/{poi_id}",
         json={"day_index": 99},
-        headers={"If-Match": "2"},
+        headers={"If-Match": str(value["version"])},
         cookies=cookies,
     )
     assert missing.status_code == 404
     async with session_factory() as db:
         stored = await db.get(TripDayPoi, uuid.UUID(poi_id))
         assert stored.day_index == 2
-        assert stored.version == 2
+        assert stored.version == after_upload + 1
 
 
 @pytest.mark.parametrize("delete_parent", ["poi", "trip"])
@@ -303,3 +306,160 @@ async def test_day_delete_and_poi_move_serialize_without_cascade_loss(
     async with session_factory() as db:
         row = await db.get(TripDayPoi, poi_id)
         assert row is not None and row.deleted_at is None and row.day_index == 1
+
+
+async def test_delete_only_confirmed_visit_after_edit_and_day_move(
+    client, verified_user, auth_cookies, session_factory, monkeypatch
+) -> None:
+    from app.api.v1 import pois as pois_router
+    from tests.integration.test_pois_move import _make_trip as make_multiday_trip
+
+    cookies = auth_cookies(verified_user[0])
+    trip_id = await make_multiday_trip(client, cookies)
+    poi, other = [
+        await _add_poi(client, cookies, trip_id, sort_order=rank, feature_id="f_repeat")
+        for rank in ("a0", "a1")
+    ]
+    poi_id = poi["attachment_id"]
+    path = f"/trips/{trip_id}/pois/{poi_id}"
+    events = []
+    monkeypatch.setattr(
+        pois_router.realtime_broker,
+        "publish_event_nowait",
+        lambda **kwargs: events.append(kwargs),
+    )
+
+    version = poi["version"]
+    for method, suffix, body in [
+        ("PATCH", "", {"user_note": "동행의 메모"}),
+        ("POST", "/move", {"day_index": 2}),
+    ]:
+        headers = {"If-Match": str(version)}
+        changed = await client.request(
+            method, path + suffix, json=body, headers=headers, cookies=cookies
+        )
+        assert changed.status_code == 200, changed.text
+        stale = await client.delete(path, headers=headers, cookies=cookies)
+        assert stale.status_code == 409, stale.text
+        assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+        version += 1
+
+    invalid = await client.delete(path, headers={"If-Match": "not-a-number"}, cookies=cookies)
+    assert invalid.status_code == 422
+    assert not any(e["event_type"] == "poi.deleted" for e in events)
+    async with session_factory() as db:
+        stored = await db.get(TripDayPoi, uuid.UUID(poi_id))
+        assert stored.deleted_at is None and stored.version == version
+        assert stored.user_note == "동행의 메모" and stored.day_index == 2
+
+    removed = await client.delete(path, headers={"If-Match": str(version)}, cookies=cookies)
+    assert removed.status_code == 204 and not removed.content
+    repeated = await client.delete(path, headers={"If-Match": str(version)}, cookies=cookies)
+    assert repeated.status_code == 404
+    assert [e["payload"] for e in events if e["event_type"] == "poi.deleted"] == [
+        {"poi_id": poi_id}
+    ]
+    async with session_factory() as db:
+        stored = await db.get(TripDayPoi, uuid.UUID(poi_id))
+        sibling = await db.get(TripDayPoi, uuid.UUID(other["attachment_id"]))
+        assert (
+            stored.deleted_at is not None and stored.feature_id == sibling.feature_id == "f_repeat"
+        )
+        assert sibling.deleted_at is None and sibling.version == other["version"]
+
+
+async def test_companion_attachment_changes_invalidate_only_parent_delete(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    from datetime import UTC, datetime
+
+    from app.models.companion import TripCompanion
+    from tests.integration.test_trips_api import _create_verified_user
+
+    owner = auth_cookies(verified_user[0])
+    trip_id = await _make_trip(client, owner)
+    poi, other = [
+        await _add_poi(client, owner, trip_id, sort_order=rank, feature_id=None)
+        for rank in ("a0", "a1")
+    ]
+    editor_id = await _create_verified_user(session_factory, "editor-file@example.com")
+    async with session_factory() as db:
+        db.add(
+            TripCompanion(
+                trip_id=uuid.UUID(trip_id),
+                user_id=uuid.UUID(editor_id),
+                role="editor",
+                invited_at=datetime.now(UTC),
+                joined_at=datetime.now(UTC),
+            )
+        )
+        await db.commit()
+    editor = auth_cookies(editor_id)
+    path = f"/trips/{trip_id}/pois/{poi['attachment_id']}"
+
+    async def check_conflict(previous, count):
+        stale = await client.delete(path, headers={"If-Match": str(previous)}, cookies=owner)
+        assert stale.status_code == 409, stale.text
+        assert stale.json()["error"]["code"] == "VERSION_CONFLICT"
+        detail = await client.get(f"/trips/{trip_id}", cookies=owner)
+        current, sibling = detail.json()["data"]["days"][0]["pois"]
+        assert current["version"] == previous + 1 and current["attachment_count"] == count
+        assert sibling["version"] == other["version"]
+        return current["version"]
+
+    added = await client.post(
+        path + "/attachments",
+        json=_attachment_payload(editor_id, "ticket.jpg", purpose="poi_attachment"),
+        cookies=editor,
+    )
+    assert added.status_code == 201, added.text
+    version = await check_conflict(poi["version"], 1)
+    file_path = path + "/attachments/" + added.json()["data"]["attachment_id"]
+    for _ in range(2):  # 같은 설명 재전송은 버전을 또 올리지 않는다.
+        edited = await client.patch(file_path, json={"description": "예약 증빙"}, cookies=editor)
+        assert edited.status_code == 200, edited.text
+    version = await check_conflict(version, 1)
+    assert (await client.delete(file_path, cookies=editor)).status_code == 204
+    version = await check_conflict(version, 0)
+    assert (
+        await client.delete(path, headers={"If-Match": str(version)}, cookies=owner)
+    ).status_code == 204
+    late = await client.post(
+        path + "/attachments",
+        json=_attachment_payload(editor_id, "late.jpg", purpose="poi_attachment"),
+        cookies=editor,
+    )
+    assert late.status_code == 404
+
+
+async def test_delete_rechecks_cached_version_after_waiting_for_writer(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    import asyncio
+
+    from app.services.poi import PoiVersionConflictError, get_poi, soft_delete_poi, update_poi
+    from app.services.trip import get_trip_for_user_write
+
+    user_id = verified_user[0]
+    cookies = auth_cookies(user_id)
+    trip_id = await _make_trip(client, cookies)
+    poi = await _add_poi(client, cookies, trip_id, sort_order="a0", feature_id=None)
+    ids = {"attachment_id": uuid.UUID(poi["attachment_id"]), "trip_id": uuid.UUID(trip_id)}
+    async with session_factory() as writer, session_factory() as reader:
+        cached = await get_poi(reader, **ids)
+        await get_trip_for_user_write(writer, trip_id=ids["trip_id"], user_id=uuid.UUID(user_id))
+        row = await get_poi(writer, **ids)
+        deletion = asyncio.create_task(
+            soft_delete_poi(reader, poi=cached, expected_version=cached.version)
+        )
+        try:
+            done, _ = await asyncio.wait({deletion}, timeout=0.2)
+            assert not done
+            await update_poi(
+                writer, poi=row, expected_version=row.version, patch={"user_note": "저장"}
+            )
+        finally:
+            await writer.rollback()
+        with pytest.raises(PoiVersionConflictError):
+            await asyncio.wait_for(deletion, 3)
+        assert cached.deleted_at is None and cached.user_note == "저장"

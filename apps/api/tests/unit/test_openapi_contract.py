@@ -63,6 +63,19 @@ def _operations() -> dict[str, dict[str, Any]]:
     }
 
 
+def test_only_poi_delete_allows_omitting_if_match_among_versioned_writes() -> None:
+    operations = _operations()
+    path = "/trips/{trip_id}/pois/{poi_id}"
+    deletion = operations[f"DELETE {path}"]
+    assert {"204", "409", "422"} <= deletion["responses"].keys()
+    for name in (f"DELETE {path}", f"PATCH {path}", f"POST {path}/move"):
+        (header,) = (p for p in operations[name]["parameters"] if p["name"] == "If-Match")
+        assert header["in"] == "header"
+        assert header["required"] is (name != f"DELETE {path}")
+        schema = header["schema"]
+        assert any(s["type"] == "integer" for s in schema.get("anyOf", [schema]))
+
+
 def test_every_operation_declares_its_credentials() -> None:
     operations = _operations()
     assert {name for name, item in operations.items() if "security" not in item} == PUBLIC

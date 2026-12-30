@@ -40,9 +40,11 @@ export const poiApi = (client: ApiClient) => ({
       schema: PoiResponseSchema,
     }),
 
-  delete: (tripId: string, poiId: string) =>
+  /** 확인한 방문의 version이 달라졌으면 409 VERSION_CONFLICT. 생략하면 기존 방식으로 삭제한다. */
+  delete: (tripId: string, poiId: string, version?: number) =>
     client.requestNoContent(`/trips/${tripId}/pois/${poiId}`, {
       method: 'DELETE',
+      ...(version === undefined ? {} : { headers: { 'If-Match': String(version) } }),
     }),
 
   reorder: (tripId: string, body: PoiReorderRequest) =>

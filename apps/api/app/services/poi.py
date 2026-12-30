@@ -65,25 +65,18 @@ class SortOrderConflictError(PoiError):
     code = "SORT_ORDER_CONFLICT"
 
 
+def _check_poi_version(poi: TripDayPoi, expected_version: int) -> None:
+    if poi.version != expected_version:
+        raise PoiVersionConflictError("동시 편집 충돌 — 다시 불러와 주세요.")
+
+
 async def _lock_poi_in_observed_trip(db: AsyncSession, poi: TripDayPoi) -> TripDayPoi:
     """권한을 확인한 여행을 고정한다. 잠금 대기 중 관리자 이동을 따라가지 않는다."""
     source_trip_id = poi.trip_id
     poi_id = poi.attachment_id
     if await _lock_active_trip(db, source_trip_id) is None:
         raise PoiNotFoundError("POI를 찾을 수 없습니다.")
-    locked = await db.scalar(
-        select(TripDayPoi)
-        .where(
-            TripDayPoi.attachment_id == poi_id,
-            TripDayPoi.trip_id == source_trip_id,
-            TripDayPoi.deleted_at.is_(None),
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if locked is None:
-        raise PoiNotFoundError("POI를 찾을 수 없습니다.")
-    return locked
+    return await get_poi(db, attachment_id=poi_id, trip_id=source_trip_id, for_update=True)
 
 
 async def ensure_trip_day(db: AsyncSession, *, trip_id: uuid.UUID, day_index: int) -> TripDay:
@@ -191,14 +184,18 @@ async def create_poi(
     return poi
 
 
-async def get_poi(db: AsyncSession, *, attachment_id: uuid.UUID, trip_id: uuid.UUID) -> TripDayPoi:
-    poi = await db.scalar(
-        select(TripDayPoi).where(
-            TripDayPoi.attachment_id == attachment_id,
-            TripDayPoi.trip_id == trip_id,
-            TripDayPoi.deleted_at.is_(None),
-        )
+async def get_poi(
+    db: AsyncSession, *, attachment_id: uuid.UUID, trip_id: uuid.UUID, for_update: bool = False
+) -> TripDayPoi:
+    stmt = select(TripDayPoi).where(
+        TripDayPoi.attachment_id == attachment_id,
+        TripDayPoi.trip_id == trip_id,
+        TripDayPoi.deleted_at.is_(None),
     )
+    if for_update:
+        # 호출자가 여행 행을 먼저 잠근다. 잠금 대기 전 읽은 ORM 객체도 최신 값으로 덮어쓴다.
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    poi = await db.scalar(stmt)
     if poi is None:
         raise PoiNotFoundError("POI를 찾을 수 없습니다.")
     return poi
@@ -231,8 +228,7 @@ async def update_poi(
     patch: dict[str, Any],
 ) -> TripDayPoi:
     poi = await _lock_poi_in_observed_trip(db, poi)
-    if poi.version != expected_version:
-        raise PoiVersionConflictError("동시 편집 충돌 — 다시 불러와 주세요.")
+    _check_poi_version(poi, expected_version)
     destination = patch.get("day_index")
     moved = destination is not None and destination != poi.day_index
     if moved:
@@ -288,9 +284,13 @@ async def update_poi(
     return poi
 
 
-async def soft_delete_poi(db: AsyncSession, *, poi: TripDayPoi) -> None:
+async def soft_delete_poi(
+    db: AsyncSession, *, poi: TripDayPoi, expected_version: int | None = None
+) -> None:
     # 일자 기준 유지/추가/이동과 같은 Trip→POI 순서로 직렬화한다.
     poi = await _lock_poi_in_observed_trip(db, poi)
+    if expected_version is not None:
+        _check_poi_version(poi, expected_version)
     poi.deleted_at = datetime.now(UTC)
     # 장소에 붙은 영업 정보 사본도 함께 지운다 — 다시 넣으면 새로 받는다(전역 보관 금지).
     await db.execute(
@@ -500,8 +500,7 @@ async def move_poi(
     if locked is None:
         raise PoiNotFoundError("POI를 찾을 수 없습니다.")
     poi = locked
-    if poi.version != expected_version:
-        raise PoiVersionConflictError("동시 편집 충돌 — 다시 불러와 주세요.")
+    _check_poi_version(poi, expected_version)
     from_day_index = poi.day_index
     if day_index != from_day_index:
         day = await db.scalar(

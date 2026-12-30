@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBytes } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { useRef, useState } from 'react';
@@ -19,12 +20,6 @@ import { ExternalLink, Paperclip, Trash2, Upload } from 'lucide-react';
 import { PendingIcon } from '@/components/PendingIcon';
 
 const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 function AttachmentRow({
   item,

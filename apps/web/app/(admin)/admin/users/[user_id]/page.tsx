@@ -1,5 +1,6 @@
 'use client';
 
+import { formatAvatarSize, formatBytes } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
@@ -101,16 +102,6 @@ const DESTRUCTIVE_COPY: Record<
     confirm: '즉시 익명화',
   },
 };
-
-function formatBytes(value: number | null | undefined) {
-  if (!value) {
-    return '크기 기록 없음';
-  }
-  if (value < 1024 * 1024) {
-    return `${Math.round(value / 1024)} KB`;
-  }
-  return `${(value / 1024 / 1024).toFixed(1)} MB`;
-}
 
 const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   {
@@ -800,7 +791,7 @@ function AdminUserDetailPageSection2_3({
               </p>
               <p className="text-xs text-muted" data-testid="admin-user-avatar-meta">
                 {user.has_avatar
-                  ? `${user.avatar_content_type ?? 'image'} · ${formatBytes(user.avatar_byte_size)}`
+                  ? `${user.avatar_content_type ?? 'image'} · ${formatAvatarSize(user.avatar_byte_size)}`
                   : 'RustFS 아바타 없음'}
               </p>
               {avatarSettings && (

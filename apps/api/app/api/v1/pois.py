@@ -268,17 +268,28 @@ async def update_poi_endpoint(
     return Envelope.of(response)
 
 
-@router.delete("/{poi_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{poi_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={409: {"description": "VERSION_CONFLICT — 확인한 방문이 변경됨"}},
+)
 async def delete_poi_endpoint(
     trip_id: uuid.UUID,
     poi_id: uuid.UUID,
     current_user_id: CurrentUserId,
     db: DbSession,
+    if_match: Annotated[int | None, Header(alias="If-Match")] = None,
 ) -> None:
+    """일정의 방문만 삭제한다. If-Match가 있으면 잠금 후 방문 버전을 확인한다."""
     await _trip_or_404(db, trip_id, uuid.UUID(current_user_id))
     try:
         poi = await get_poi(db, attachment_id=poi_id, trip_id=trip_id)
-        await soft_delete_poi(db, poi=poi)
+        await soft_delete_poi(db, poi=poi, expected_version=if_match)
+    except PoiVersionConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
     except PoiNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

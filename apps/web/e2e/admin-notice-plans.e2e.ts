@@ -584,13 +584,16 @@ test('Admin notice plan 생성, 편집, POI 추가, 첨부 업로드를 수행�
   await page.getByTestId('admin-notice-attachment-input').setInputFiles({
     name: 'cover.jpg',
     mimeType: 'image/jpeg',
-    buffer: Buffer.from('cover'),
+    buffer: Buffer.alloc(1536),
   });
-  await expect(page.getByTestId('admin-notice-attachments')).toContainText('cover.jpg');
+  const cover = page.getByTestId('admin-notice-attachments');
+  await expect(cover).toContainText('cover.jpg');
+  await expect(cover).toContainText('image/jpeg · 2 KiB');
   expect(uploaded).toBe(true);
   expect(attachmentBody).toMatchObject({
     bucket: 'pinvi-media',
     original_filename: 'cover.jpg',
+    byte_size: 1536,
     role: 'image',
   });
 });

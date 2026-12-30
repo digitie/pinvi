@@ -26,6 +26,7 @@
 // 2026-12-18: 시스템 상태 보드는 공용 `{ops}/dependencies` + `DependencyHealthList`(옛 `/admin/system/summary`)로
 // 바꿨다 — 통계 조회와 따로 읽어 운영 권한이 없거나 의존 확인이 실패해도 통계는 보인다.
 
+import { formatBytes } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
@@ -56,17 +57,6 @@ const formatPercent = (value: number | null | undefined) =>
   value === null || value === undefined ? '—' : `${value.toFixed(1)}%`;
 const formatLoad = (value: number | null | undefined) =>
   value === null || value === undefined ? '—' : value.toFixed(2);
-const formatBytes = (value: number | null | undefined) => {
-  if (value === null || value === undefined) return '—';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let size = value;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size >= 10 || unit === 0 ? size.toFixed(0) : size.toFixed(1)} ${units[unit]}`;
-};
 const formatDateTime = (value: string | undefined) =>
   value ? displayFormatter1.format(new Date(value)) : '—';
 const ratioPercent = (used: number | null | undefined, total: number | null | undefined) => {

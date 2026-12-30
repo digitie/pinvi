@@ -84,6 +84,42 @@ test('파일 목록 로드 실패는 원인 + 다시 시도를 준다', async ({
   await expect(page.getByRole('link', { name: '여행으로 가기' })).toBeVisible();
 });
 
+test('좁은 파일함에서 크기가 다른 파일을 구분하고 회전 후에도 각 행의 단위를 유지한다', async ({
+  page,
+}) => {
+  const samples = [
+    [0, '0 B'],
+    [1023, '1,023 B'],
+    [1024, '1 KiB'],
+    [1536, '2 KiB'],
+    [1048575, '1 MiB'],
+    [1048576, '1.0 MiB'],
+  ] as const;
+  const items = samples.map(([bytes], index) => ({
+    ...fileItem,
+    attachment_id: `33333333-3333-4333-8333-33333333333${index}`,
+    original_filename: `둘째 날 입장권 ${index}.jpg`,
+    byte_size: bytes,
+  }));
+  await page.route(/\/users\/me\/files(\?.*)?$/, (route) =>
+    route.fulfill({ json: { data: { items, total: items.length, page: 1, limit: 100 } } }),
+  );
+  await page.goto('/files');
+  const list = page.getByTestId('my-file-list');
+  for (const size of [
+    { width: 360, height: 800 },
+    { width: 800, height: 360 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(list.getByRole('listitem')).toHaveCount(items.length);
+    for (const [index, [, label]] of samples.entries()) {
+      const row = list.getByRole('listitem').filter({ hasText: items[index]!.original_filename });
+      await expect(row.getByText(`날짜 · 부산 여행 · ${label}`, { exact: true })).toBeVisible();
+    }
+    expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
 test('내 파일함에서 파일을 다운로드하고 삭제한다', async ({ page }) => {
   let items = [fileItem];
 

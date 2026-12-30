@@ -423,7 +423,8 @@ it('보강 상태를 접힌 화면에 표시하고 같은 여행의 완료 알�
   vi.stubGlobal('fetch', fetcher);
   const { unmount } = render(<AiPlaceInfo {...props} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(screen.getByText('AI 보강 중')).toBeTruthy();
+  // 동작 줄이기에서도 느리게 회전하는 공용 스타일을 쓴다.
+  expect(screen.getByText('AI 보강 중').querySelector('svg')).toHaveClass('animate-spin');
   notifyPlaceAiChanged('another');
   expect(fetcher).toHaveBeenCalledTimes(1);
   const changed = () =>

@@ -1,3 +1,4 @@
+import { tripReadBlocked, useTripPoiRemoval } from '../../../../lib/useTripPoiRemoval';
 import { TripPush } from '../../../../components/TripPush';
 import { Link } from 'expo-router';
 import {
@@ -108,7 +109,7 @@ function TripDetail({ tripId }: { tripId: string }) {
       </Screen>
     );
   }
-  if (tripQuery.isError || !tripQuery.data) {
+  if (tripReadBlocked(tripQuery.error) || !tripQuery.data) {
     return (
       <Screen>
         <ErrorView
@@ -157,7 +158,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   );
   const allPoints = useMemo(() => tripDaysToMapPoints(days), [days]);
   const linking = useTripMapLinking(allPoints);
-  // 읽기 전용 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
+  // 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
   const sheet = findSheetPlace(days, sheetPoiId);
   const vworldToken = useVWorldToken();
@@ -165,6 +166,10 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const { access, memberId, tabs, active, fileDay, seenShare, seenMembers, selectTab } =
     useTripTabs(view, linking.scrollRef, setTools);
   const { editable } = access;
+  const removal = useTripPoiRemoval(tripId, (id) => {
+    setSheetPoiId((current) => (current === id ? null : current));
+    linking.clearRemoved(id);
+  });
   const visibleDays = days;
   function chooseDay(next: number | null) {
     setDayIndex(next);
@@ -173,7 +178,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const drag = usePoiDrag({
     tripId,
     days: visibleDays,
-    enabled: editable && active === '일정' && !mapOpen,
+    enabled: editable && !removal.pending && active === '일정' && !mapOpen,
     scrollRef: linking.scrollRef,
     onDrop: chooseDay,
   });
@@ -250,6 +255,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               {active === '일정' && (
                 <Itinerary
                   drag={drag}
+                  removal={removal}
                   activeDay={chosen?.day_index}
                   onChooseDay={chooseDay}
                   visibleDays={visibleDays}
@@ -292,20 +298,14 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         </View>
       </View>
       {sheet ? (
-        <PlaceSheet
+        <SelectedVisit
           key={sheet.poi.poi_id}
           tripId={tripId}
-          poi={sheet.poi}
-          visitDate={sheet.date}
-          coord={
-            linking.pointById.get(sheet.poi.poi_id)
-              ? {
-                  lon: linking.pointById.get(sheet.poi.poi_id)!.lon,
-                  lat: linking.pointById.get(sheet.poi.poi_id)!.lat,
-                }
-              : null
-          }
-          canEdit={editable}
+          sheet={sheet}
+          editable={editable}
+          removal={removal}
+          drag={drag}
+          linking={linking}
           onShowInPlan={() => {
             setSheetPoiId(null);
             setMapOpen(false);
@@ -317,6 +317,41 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
         />
       ) : null}
     </ScreenArea>
+  );
+}
+
+function SelectedVisit({
+  sheet,
+  tripId,
+  linking,
+  editable,
+  removal,
+  drag,
+  onShowInPlan,
+  onClose,
+}: {
+  sheet: NonNullable<ReturnType<typeof findSheetPlace>>;
+  tripId: string;
+  linking: ReturnType<typeof useTripMapLinking>;
+  editable: boolean;
+  removal: ReturnType<typeof useTripPoiRemoval>;
+  drag: PoiDrag;
+  onShowInPlan: () => void;
+  onClose: () => void;
+}) {
+  const point = linking.pointById.get(sheet.poi.poi_id);
+  return (
+    <PlaceSheet
+      tripId={tripId}
+      poi={sheet.poi}
+      visitDate={sheet.date}
+      coord={point ? { lon: point.lon, lat: point.lat } : null}
+      canEdit={editable}
+      onRemove={editable ? () => removal.ask(sheet.poi.poi_id) : undefined}
+      removalDisabled={removal.pending || drag.saving || !!drag.source}
+      onShowInPlan={onShowInPlan}
+      onClose={onClose}
+    />
   );
 }
 
@@ -463,6 +498,7 @@ function TripHeader({
 }
 
 function Itinerary({
+  removal,
   drag,
   activeDay,
   onChooseDay,
@@ -476,6 +512,7 @@ function Itinerary({
   openMap,
   setSheetPoiId,
 }: {
+  removal: ReturnType<typeof useTripPoiRemoval>;
   drag: PoiDrag;
   activeDay?: number;
   onChooseDay: (next: number | null) => void;
@@ -603,6 +640,8 @@ function Itinerary({
                   registerRow={linking.registerRow}
                   weatherTripId={tripId}
                   onInfo={setSheetPoiId}
+                  onRemove={editable ? removal.ask : undefined}
+                  removalDisabled={removal.pending || drag.saving || !!drag.source}
                 />
               ))}
             </View>

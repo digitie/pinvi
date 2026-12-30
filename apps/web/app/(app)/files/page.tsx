@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBytes } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { ButtonLink } from '@/components/ui/Button';
@@ -12,12 +13,6 @@ import type { AttachmentLibraryItem } from '@pinvi/schemas';
 import { Download, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PendingIcon } from '@/components/PendingIcon';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 const scopeLabel: Record<AttachmentLibraryItem['target_scope'], string> = {
   trip: '여행',

@@ -156,7 +156,7 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   await expect(page.locator('[data-slot="backup-history"]')).toBeVisible();
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(2);
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('2 / 2');
-  // common consumers §13: 행 testid는 파일 이름, 크기는 예전 PinVi 표기(KB·MB 소수 한 자리).
+  // 행 식별자는 파일 이름이다. 백업 크기는 이진 단위에 소수 한 자리를 쓴다.
   const verifiedRow = page.getByTestId('admin-backup-row-pinvi-app-20260606-001500.dump');
   // 상태 표시는 PinVi 표(`lib/admin/backupStateLabels`, 소유자 결정 2026-12-18: 데이터는 영어 엔진 값, 화면은 한국어).
   // common 기본 문구가 바뀌어도 이 표가 정본이다.
@@ -167,7 +167,7 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   await expect(page.getByTestId('admin-backup-row-pinvi-app-20260606-003000.dump')).toContainText(
     PINVI_BACKUP_STATE_LABELS.available.label,
   );
-  await expect(verifiedRow).toContainText('1.0 MB');
+  await expect(verifiedRow).toContainText('1.0 MiB');
   await expect(page.getByTestId('admin-table-scroll')).toBeVisible();
   // 최근 50건만 받으므로 받은 최신순 그대로 보이고, 그 안에서만 바꾸는 정렬 단추는 없다.
   await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
@@ -193,10 +193,17 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
     'pinvi-app-20260606-003000.dump',
   );
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('1 / 2');
+  await expect(page.getByTestId('admin-backup-row-pinvi-app-20260606-003000.dump')).toContainText(
+    '2.0 MiB',
+  );
   await page.getByTestId('admin-backup-status-filter').selectOption('all');
 
   await page.getByTestId('admin-backup-create').click();
   await expect(page.getByText('수동 백업을 만들었습니다.')).toBeVisible();
+  await expect(page.getByTestId('admin-backup-row-pinvi-app-20260606-004500.dump')).toContainText(
+    '3.0 MiB',
+  );
+  await expect(verifiedRow).toContainText('1.0 MiB');
   await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
     'pinvi-app-20260606-004500.dump',
   );
@@ -209,6 +216,64 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   expect(requests.some((url) => url.includes('/admin/backup/restore-hotswap'))).toBe(false);
   expect(requests.some((url) => url.includes('/features/'))).toBe(false);
   expect(requests.some((url) => url.includes('12701'))).toBe(false);
+});
+
+test('Admin backup 복원 대화의 실행 단추는 기본·가리킴·누름 상태에서 글자 대비가 4.5 이상이다', async ({
+  page,
+}) => {
+  test.skip(!restoreUiEnabled, '복원 UI가 활성화된 빌드에서만 검사합니다.');
+  await mockAdminAuth(page);
+  await mockRecords(page, [verifiedRecord]);
+  await mockPlan(page);
+  await page.goto('/admin/backup');
+  await page.getByTestId('admin-backup-restore').first().click();
+  await dialog(page).getByLabel(/사유/).fill('복원 훈련을 위한 대비 검사');
+  await dialog(page).getByLabel('확인 문구').fill(restorePlan().confirm_phrase);
+
+  const button = executeButton(page);
+  await expect(button).toBeEnabled();
+  const checkContrast = async (state: string) => {
+    const ratio = await button.evaluate(async (el) => {
+      const footer = el.closest('[data-slot="dialog-footer"]');
+      const dialog = el.closest('[data-slot="restore-swap-dialog"]');
+      if (!footer || !dialog) throw new Error('복원 대화 하단을 찾지 못했습니다.');
+      await Promise.all(el.getAnimations().map((animation) => animation.finished));
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) throw new Error('색상 합성에 필요한 캔버스를 열지 못했습니다.');
+      const luminance = () => {
+        const data = ctx.getImageData(0, 0, 1, 1).data;
+        if (data[3] !== 255) throw new Error('배경이 완전히 합성되지 않았습니다.');
+        const linear = (value: number) => {
+          const c = value / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * linear(data[0]!) + 0.7152 * linear(data[1]!) + 0.0722 * linear(data[2]!);
+      };
+      // 단추의 반투명 배경을 포털 안의 실제 대화 창과 하단 배경 위에 차례로 합성한다.
+      for (const layer of [dialog, footer, el]) {
+        ctx.fillStyle = getComputedStyle(layer).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+      }
+      const bg = luminance();
+      ctx.fillStyle = getComputedStyle(el).color;
+      ctx.fillRect(0, 0, 1, 1);
+      const text = luminance();
+      return (Math.max(text, bg) + 0.05) / (Math.min(text, bg) + 0.05);
+    });
+    expect(ratio, `복원 교체 실행 단추 ${state} 글자 대비`).toBeGreaterThanOrEqual(4.5);
+  };
+
+  await checkContrast('기본');
+  await button.hover();
+  await checkContrast('가리킴');
+  await page.mouse.down();
+  try {
+    await checkContrast('누름');
+  } finally {
+    // 실행 요청이 발생하지 않도록 단추 밖에서 놓는다.
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
 });
 
 test('Admin backup 공용 복원 대화가 서버 계획·정확 문구·진행 잠금·POST body를 검증한다', async ({

@@ -52414,7 +52414,6 @@
     },
     "/admin/roles-issues": {
       "post": {
-        "description": "관리자 셸이 받은 역할의 형식 오류 종류를 센다. Origin은 관리 화면의 웹 서버가 확인한다.",
         "operationId": "report_admin_roles_issues_admin_roles_issues_post",
         "responses": {
           "204": {
@@ -52422,6 +52421,12 @@
           },
           "400": {
             "description": "본문 형식 오류 또는 512바이트 초과"
+          },
+          "401": {
+            "description": "관리 가능 주체 확인 실패"
+          },
+          "403": {
+            "description": "Origin 없음·허용 목록 아님"
           }
         },
         "security": [
@@ -52430,7 +52435,7 @@
             "AdminProxySecret": []
           }
         ],
-        "summary": "Report Admin Roles Issues",
+        "summary": "관리 셸 역할 형식 오류 보고",
         "tags": [
           "admin"
         ]
@@ -63312,6 +63317,7 @@
     },
     "/trips/{trip_id}/pois/{poi_id}": {
       "delete": {
+        "description": "일정의 방문만 삭제한다. If-Match가 있으면 잠금 후 방문 버전을 확인한다.",
         "operationId": "delete_poi_endpoint_trips__trip_id__pois__poi_id__delete",
         "parameters": [
           {
@@ -63333,11 +63339,30 @@
               "title": "Poi Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT — 확인한 방문이 변경됨"
           },
           "422": {
             "content": {

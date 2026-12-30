@@ -15,6 +15,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "_common"))
+from ci_changed_paths import changed
+
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 _ITEM = re.compile(r"""      - (['"]?)(?P<path>[^'"\s]+)\1""")
 
@@ -63,16 +66,14 @@ def changed_files() -> list[str] | None:
     base가 main이 아니거나 merge commit이 아니면 비교할 수 없으므로 모두 돌린다.
     """
 
-    def git(*args: str) -> str:
-        return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
-
     if not on_main():
         return None
-    if len(git("rev-list", "--parents", "-n", "1", "HEAD").split()) != 3:
+    parents = subprocess.run(
+        ["git", "rev-list", "--parents", "-n", "1", "HEAD"], check=True, capture_output=True
+    ).stdout.split()
+    if len(parents) != 3:
         return None
-    # 이름을 바꾼 파일은 옛 경로와 새 경로를 모두 본다.
-    names = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD")
-    return [name for name in names.split("\0") if name]
+    return changed("HEAD^1")
 
 
 def main(names: list[str]) -> int:

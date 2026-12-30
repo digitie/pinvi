@@ -527,7 +527,10 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
     buffer: Buffer.from('hello'),
   });
 
-  await expect(page.getByTestId('admin-user-avatar-meta')).toContainText('image/png');
+  const meta = page.getByTestId('admin-user-avatar-meta');
+  await expect(meta).toHaveText('image/png · 5 B');
+  const avatar = page.getByTestId('admin-user-avatar-section');
+  await expect(avatar).toContainText('전역 제한 2.0 MiB');
   await expect(page.getByTestId('admin-user-avatar-image')).toBeVisible();
   await expect(page.getByTestId('admin-user-audit-list')).toContainText('user.avatar_replace');
   expect(avatarReason).toBe('사용자 요청 대행');
@@ -536,6 +539,8 @@ test('Admin 사용자 상세에서 아바타 교체, 삭제, 전역 제한을 �
   await page.getByTestId('admin-avatar-settings-reason').fill('부하 제한 조정');
   await page.getByTestId('admin-avatar-settings-save').click();
 
+  await expect(avatar).toContainText('전역 제한 4 KiB');
+  await expect(meta).toHaveText('image/png · 5 B');
   expect(settingsBytes).toBe(4096);
   expect(settingsReason).toBe('부하 제한 조정');
 

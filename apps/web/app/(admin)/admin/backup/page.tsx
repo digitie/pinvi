@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBytes } from '@kor-travel/ui/ops';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@kor-travel/ui/settings';
@@ -57,13 +58,9 @@ function recordFilename(record: BackupRecord) {
   return record.labels.filename ?? `${record.backup_id}.dump`;
 }
 
-/** 크기는 예전 PinVi 표기(1024 단위 B·KB·MB·GB, 소수 한 자리)를 지킨다(common 기본은 KiB·천 단위 쉼표). */
 function formatSize(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return '없음';
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
-  return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  return formatBytes(value, { base: 1024 });
 }
 
 // common consumers §13(PinVi): 파일 이름은 앱 전용 열(칸 안 testid를 e2e가 찾는다), 나머지는 표준 열.

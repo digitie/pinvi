@@ -1077,3 +1077,49 @@ def test_unreadable_activation_state_is_not_a_first_activation(tmp_path: Path) -
                 read(path, require_root_owned=False)
     finally:
         directory.chmod(0o700)
+
+
+@pytest.mark.parametrize("watermark", [False, True])
+@pytest.mark.parametrize("directory_fails", [False, True])
+def test_activation_state_durability_requires_both_syncs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, watermark: bool, directory_fails: bool
+) -> None:
+    """파일 동기화 실패 때는 기존 세대를, 교체 뒤 실패 때는 새 세대를 읽는다."""
+    import stat
+
+    module = _receipt_module()
+    target = tmp_path / "generation.json"
+
+    def write(generation: int, digest: str = "a") -> None:
+        if watermark:
+            module._write_high_watermark(
+                target, generation=generation, receipt_sha256=digest * 64, require_root_owned=False
+            )
+        else:
+            module._write_durable_floor(target, generation=generation, require_root_owned=False)
+
+    write(1)
+    synced: list[bool] = []
+
+    def sync(fd: int) -> None:
+        directory = stat.S_ISDIR(os.fstat(fd).st_mode)
+        synced.append(directory)
+        if directory == directory_fails:
+            raise OSError("state sync failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", sync)
+        with pytest.raises(module.ReceiptError, match="could not be updated") as failure:
+            write(2)
+    assert isinstance(failure.value.__cause__, OSError)
+    assert synced == ([False, True] if directory_fails else [False])
+    generation = 2 if directory_fails else 1
+    assert json.loads(target.read_bytes())["generation"] == generation
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert list(tmp_path.iterdir()) == [target]
+    if watermark:
+        with pytest.raises(module.ReceiptError, match="conflicts"):
+            write(generation, "b")
+    write(3)
+    with pytest.raises(module.ReceiptError, match="backwards"):
+        write(2)

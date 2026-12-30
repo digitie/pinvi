@@ -424,7 +424,20 @@ test('Admin 홈이 앱 소유 통계를 표시한다', async ({ page }) => {
   await expect(page.getByTestId('admin-dashboard-series-growth')).toContainText('가입 / 여행 생성');
   await expect(page.getByTestId('admin-dashboard-load')).toContainText('0.70');
   await expect(page.getByTestId('admin-dashboard-capacity-disk')).toContainText('30.0%');
-  await expect(page.getByTestId('admin-dashboard-capacity')).toContainText('8 files');
+  await expect(page.getByTestId('admin-dashboard-capacity-disk')).toContainText(
+    '30.0 GiB / 100.0 GiB',
+  );
+  const capacity = page.getByTestId('admin-dashboard-capacity');
+  await expect(capacity).toContainText('8 files');
+  // 첨부 사용량과 서로 다른 두 한도를 바꿔 표시해도 통과하지 않도록 항목별로 비교한다.
+  const value = (name: string) =>
+    capacity
+      .locator('dl > div')
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .locator('dd');
+  await expect(value('사용량')).toHaveText('20.0 MiB');
+  await expect(value('사용자 기본 한도')).toHaveText('1.0 GiB');
+  await expect(value('최대 업로드')).toHaveText('10.0 MiB');
   // 막대가 실제로 칠해지고 값에 맞는 높이와 폭을 갖는다.
   const bars = (testId: string) =>
     page
