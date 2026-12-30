@@ -104,23 +104,93 @@ function useListReturn(selected: MobilityDetail | undefined) {
   };
 }
 
+function SearchCategories({
+  dataset,
+  change,
+}: Pick<ReturnType<typeof useSearch>, 'dataset' | 'change'>) {
+  return (
+    <View className="my-2 flex-row flex-wrap gap-1">
+      {(Object.keys(searches) as Search[]).map((id) => (
+        <Button
+          key={id}
+          label={searches[id]}
+          selected={dataset === id}
+          variant={dataset === id ? 'primary' : 'secondary'}
+          onPress={() => change(id)}
+        />
+      ))}
+    </View>
+  );
+}
+
+function SearchRows({
+  results,
+  selectResult,
+  restore,
+}: Pick<ReturnType<typeof useSearch>, 'results' | 'selectResult'> & {
+  restore: ReturnType<typeof useListReturn>;
+}) {
+  return (
+    <>
+      {' '}
+      {results.map((row) => (
+        <Pressable
+          key={row.id}
+          accessibilityRole="button"
+          className="min-h-[56px] gap-1 rounded-lg bg-surface-soft p-4 active:bg-surface-strong"
+          onPress={() => {
+            Keyboard.dismiss();
+            restore.remember(row.id);
+            selectResult(row.id);
+          }}
+          ref={(node) => restore.register(row.id, node)}
+        >
+          <Subheading>{row.name}</Subheading>
+          {row.address ? <Muted>{row.address}</Muted> : null}
+          {row.facts[0] ? <Body>{row.facts[0]}</Body> : null}
+        </Pressable>
+      ))}
+    </>
+  );
+}
+
+function SearchPage({
+  state,
+  restore,
+}: {
+  state: ReturnType<typeof useSearch>;
+  restore: ReturnType<typeof useListReturn>;
+}) {
+  const { page, unpublished, reload, results, offset, move, change, selectResult } = state;
+  if (page === undefined) return <Muted>불러오는 중…</Muted>;
+  if (unpublished)
+    return (
+      <View accessibilityLiveRegion="polite">
+        <Body>실시간 주차 여유 정보가 아직 제공되지 않습니다.</Body>
+        <Button label="일반 주차장 검색" onPress={() => change('parking')} />
+      </View>
+    );
+  if (page === null)
+    return <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />;
+  return (
+    <>
+      {' '}
+      <Muted>
+        수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
+      </Muted>
+      {!results.length ? <Body>검색 결과가 없습니다.</Body> : null}
+      <SearchRows results={results} selectResult={selectResult} restore={restore} />
+      <View className="flex-row justify-between">
+        {offset > 0 ? <Button label="이전" onPress={() => move(offset - 20)} /> : null}
+        {page.has_more ? <Button label="다음" onPress={() => move(offset + 20)} /> : null}
+      </View>
+    </>
+  );
+}
+
 export function SearchResults({ onClose }: { onClose: () => void }) {
-  const {
-    draft,
-    edit,
-    dataset,
-    change,
-    page,
-    search,
-    notice,
-    offset,
-    move,
-    reload,
-    unpublished,
-    results,
-    selected,
-    selectResult,
-  } = useSearch();
+  const state = useSearch();
+  const { draft, edit, dataset, change, search, notice, offset, selected, selectResult } = state;
   const restore = useListReturn(selected);
   const back = () => selectResult(null);
   useMapBack(selected ? back : onClose);
@@ -133,17 +203,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
       title="전국 주차·충전 검색"
       onClose={onClose}
     >
-      <View className="my-2 flex-row flex-wrap gap-1">
-        {(Object.keys(searches) as Search[]).map((id) => (
-          <Button
-            key={id}
-            label={searches[id]}
-            selected={dataset === id}
-            variant={dataset === id ? 'primary' : 'secondary'}
-            onPress={() => change(id)}
-          />
-        ))}
-      </View>
+      <SearchCategories dataset={dataset} change={change} />
       <View className="mb-3 flex-row items-center gap-2">
         <View className="flex-1">
           <Field
@@ -163,44 +223,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
           <Body>{notice}</Body>
         </View>
       ) : null}
-      {page === undefined ? (
-        <Muted>불러오는 중…</Muted>
-      ) : unpublished ? (
-        <View accessibilityLiveRegion="polite">
-          <Body>실시간 주차 여유 정보가 아직 제공되지 않습니다.</Body>
-          <Button label="일반 주차장 검색" onPress={() => change('parking')} />
-        </View>
-      ) : page === null ? (
-        <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />
-      ) : (
-        <>
-          <Muted>
-            수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
-          </Muted>
-          {!results.length ? <Body>검색 결과가 없습니다.</Body> : null}
-          {results.map((row) => (
-            <Pressable
-              key={row.id}
-              accessibilityRole="button"
-              className="min-h-[56px] gap-1 rounded-lg bg-surface-soft p-4 active:bg-surface-strong"
-              onPress={() => {
-                Keyboard.dismiss();
-                restore.remember(row.id);
-                selectResult(row.id);
-              }}
-              ref={(node) => restore.register(row.id, node)}
-            >
-              <Subheading>{row.name}</Subheading>
-              {row.address ? <Muted>{row.address}</Muted> : null}
-              {row.facts[0] ? <Body>{row.facts[0]}</Body> : null}
-            </Pressable>
-          ))}
-          <View className="flex-row justify-between">
-            {offset > 0 ? <Button label="이전" onPress={() => move(offset - 20)} /> : null}
-            {page.has_more ? <Button label="다음" onPress={() => move(offset + 20)} /> : null}
-          </View>
-        </>
-      )}
+      <SearchPage state={state} restore={restore} />
     </TransportCard>
   );
 }
