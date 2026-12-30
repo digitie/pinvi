@@ -151,8 +151,8 @@ def test_markers_location_id_is_repeated_array_query() -> None:
     # 남긴다 — 서버 쪽 상한이 바뀌면 이 주석과 client 상수를 함께 재검토해야 한다.
 
 
-def test_client_max_attempts_and_no_auth_headers() -> None:
-    """공개 read는 인증이 없다 — client가 헤더를 붙이지 않는지 구조적으로 확인."""
+def test_client_does_not_construct_its_own_credentials() -> None:
+    """인증 헤더는 팩토리에서 한 번 설정한다. 개별 요청이 다시 자격을 만들지 않는다."""
     import inspect
 
     source = inspect.getsource(KorTravelWeatherClient)

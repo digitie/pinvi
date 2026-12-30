@@ -1744,3 +1744,28 @@ async def test_resolve_long_read_keeps_effective_timeout_meaningful_floor() -> N
         assert calls == 4
     finally:
         await client.aclose()
+
+
+@pytest.mark.parametrize("configured", [True, False])
+async def test_weather_reader_sends_only_weather_service_header(configured: bool) -> None:
+    from pydantic import SecretStr
+
+    token = "synthetic-weather-reader-32"
+    client = create_kor_travel_weather_client(
+        Settings(
+            pinvi_kor_travel_weather_base_url="https://weather.example.test",
+            pinvi_kor_travel_weather_service_token=SecretStr(token) if configured else None,
+        )
+    )
+    try:
+        http = client._http
+        request = http.build_request("GET", "/v1/weather/nearby")
+        assert request.headers.get("x-kor-travel-weather-service-token") == (
+            token if configured else None
+        )
+        assert token not in str(request.url)
+        assert "authorization" not in request.headers
+        assert "x-ktw-api-key" not in request.headers
+        assert not http.follow_redirects
+    finally:
+        await client.aclose()
