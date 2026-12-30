@@ -1,0 +1,9 @@
+/* 관리 본문의 공용 표에만 적용한다. 선택·호버 색과 행 높이는 표가 정한다. */
+.large :is([data-slot='table-head'], [data-slot='table-cell']) {
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.lines :is([data-slot='table-head'], [data-slot='table-cell']):not(:first-child) {
+  border-inline-start: 1px solid var(--color-admin-control-line);
+}

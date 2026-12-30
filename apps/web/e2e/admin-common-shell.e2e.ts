@@ -38,7 +38,11 @@ async function mockAdmin(page: Page) {
 }
 
 async function expectTripsMenu(nav: Locator) {
-  await expect(nav.getByRole('link')).toHaveCount(34);
+  await expect(nav.getByRole('link')).toHaveCount(35);
+  await expect(nav.getByRole('link', { name: '설정', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/general-settings',
+  );
   await expect(nav.getByRole('link', { name: '비밀번호·키', exact: true })).toHaveAttribute(
     'href',
     '/admin/settings',
@@ -250,3 +254,80 @@ test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은
     }
   }
 });
+
+const generalSettings = '/admin/general-settings';
+
+async function settingsMenu(page: Page, mobile: boolean) {
+  if (mobile) await page.getByRole('button', { name: '관리 메뉴 열기' }).click();
+  const container = mobile ? page.getByRole('dialog') : page.locator(RAIL);
+  return container.getByRole('navigation', { name: '관리자 주요 메뉴' });
+}
+
+for (const width of [390, 1440]) {
+  test(`일반 설정은 독립 URL에서 표 보기를 저장하고 뒤로 가기와 새로고침에도 유지한다 (${width}px)`, async ({
+    page,
+  }) => {
+    await mockAdmin(page);
+    await page.setViewportSize({ width, height: 900 });
+    const mobile = width === 390;
+    await page.goto('/admin/trips');
+    const nav = await settingsMenu(page, mobile);
+    await nav.getByRole('link', { name: '설정', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/general-settings$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('시스템 - 설정');
+    const region = page.getByRole('region', { name: '일반 설정' });
+    const large = region.getByRole('checkbox', { name: '표 기본 글자 크게 보기' });
+    const lines = region.getByRole('checkbox', { name: '열 구분선 표시' });
+    const table = region.getByRole('table', { name: '표 보기 예시' });
+    const cell = table.getByRole('cell', { name: '기본 글자' });
+    await expect(large).not.toBeChecked();
+    await expect(lines).not.toBeChecked();
+    const normalSize = await cell.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    await large.focus();
+    await page.keyboard.press('Space');
+    await expect(large).toBeFocused();
+    await expect(large).toBeChecked();
+    await expect
+      .poll(() => cell.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)))
+      .toBeGreaterThan(normalSize);
+    await lines.click();
+    await expect(table.getByRole('cell', { name: '표시', exact: true })).toHaveCSS(
+      'border-inline-start-width',
+      '1px',
+    );
+    await expectAdminShellWidth(page);
+    const scan = await new AxeBuilder({ page })
+      .include('#admin-main-content')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze();
+    expect(scan.violations).toEqual([]);
+    await page.goBack();
+    await expect(page.locator(TITLE)).toHaveText('여행·콘텐츠 - 여행');
+    await page.goForward();
+    await expect(lines).toBeChecked();
+    await page.reload();
+    await expect(large).toBeChecked();
+    await expect(lines).toBeChecked();
+    await page.goto(generalSettings);
+    await expect(large).toBeChecked();
+    const current = await settingsMenu(page, mobile);
+    await expect(current.locator('[aria-current="page"]')).toHaveAttribute('href', generalSettings);
+    await expect(current.getByRole('link', { name: '비밀번호·키' })).toHaveAttribute(
+      'href',
+      '/admin/settings',
+    );
+    await expect(current.getByRole('link', { name: '로그인·관리자 감사' })).toHaveAttribute(
+      'href',
+      '/admin/audit',
+    );
+    if (mobile) {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: '관리 메뉴 열기' })).toBeFocused();
+    }
+    await lines.click();
+    await large.click();
+    await page.reload();
+    await expect(large).not.toBeChecked();
+    await expect(lines).not.toBeChecked();
+  });
+}
