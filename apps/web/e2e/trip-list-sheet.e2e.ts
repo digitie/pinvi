@@ -185,6 +185,7 @@ async function mockApi(page: Page, userId = ownerId) {
     gets: [] as string[],
     deletes: [] as string[],
     deleteVersions: [] as (string | undefined)[],
+    moveVersions: [] as (string | undefined)[],
     failDelete: false,
     denyTrip: false,
     failTrip: false,
@@ -241,12 +242,19 @@ async function mockApi(page: Page, userId = ownerId) {
       if ((m = /\/pois\/([0-9a-f-]{36})\/move$/.exec(path))) {
         const body = request.postDataJSON() as { day_index: number; before_poi_id: string | null };
         state.moves.push({ poiId: m[1]!, body });
+        const version = request.headers()['if-match'];
+        state.moveVersions.push(version);
         const view = structuredClone(state.view) as Trip;
         const from = view.days.find((d) => d.pois.some((poi) => poi.poi_id === m![1]))!;
         const [poi] = from.pois.splice(
           from.pois.findIndex((item) => item.poi_id === m![1]),
           1,
         );
+        if (version !== String(poi!.version))
+          return route.fulfill({
+            status: 409,
+            json: { error: { code: 'VERSION_CONFLICT', message: '방문 정보가 바뀌었습니다.' } },
+          });
         const to = view.days.find((d) => d.day_index === body.day_index)!.pois;
         const at = body.before_poi_id
           ? to.findIndex((item) => item.poi_id === body.before_poi_id)
@@ -1257,8 +1265,131 @@ test.describe('여행 목록 — 동선 최적화', () => {
   });
 });
 
+/** 파일 탭에서 바꾼 방문만 버전을 올린다. 여행 상세를 다시 받아야 바뀐 버전을 알 수 있다. */
+async function openVisitFiles(page: Page, state: Awaited<ReturnType<typeof mockApi>>) {
+  const visit = state.view.days[1]!.pois[1]!;
+  const files = [attachment(1, visit.poi_id), attachment(2, visit.poi_id)];
+  const added = attachment(3, visit.poi_id);
+  const path = `**/trips/${tripId}/pois/${visit.poi_id}/attachments`;
+  await page.route('**/storage/upload-urls', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          method: 'PUT',
+          bucket: added.bucket,
+          storage_key: added.storage_key,
+          upload_url: 'http://127.0.0.1:9555/visit.pdf',
+          headers: { 'Content-Type': added.content_type },
+          expires_at: '2027-03-06T12:00:00+09:00',
+          max_upload_bytes: 10485760,
+          public_url: null,
+        },
+      },
+    }),
+  );
+  await page.route('http://127.0.0.1:9555/visit.pdf', (route) =>
+    route.fulfill({ status: 200, body: '' }),
+  );
+  await page.route(path, (route, request) => {
+    if (request.method() === 'GET') return route.fulfill({ json: { data: files } });
+    if (request.method() !== 'POST') return route.fallback();
+    files.push(added);
+    visit.attachment_count = files.length;
+    visit.version += 1;
+    return route.fulfill({ status: 201, json: { data: added } });
+  });
+  await page.route(`${path}/${files[0]!.attachment_id}`, (route, request) => {
+    if (request.method() !== 'DELETE') return route.fallback();
+    files.shift();
+    visit.attachment_count = files.length;
+    visit.version += 1;
+    return route.fulfill({ status: 204 });
+  });
+  await enter(page);
+  await poiRow(page, 3).locator('button[aria-current]').click();
+  await expect(detail(page)).toContainText(visit.title);
+  await page.getByRole('tab', { name: '파일', exact: true }).click();
+  const section = page.getByRole('region', { name: '첨부' }).filter({
+    has: page.getByRole('heading', { name: `${visit.title} 파일`, exact: true }),
+  });
+  await section.getByRole('button', { name: /목록 열기/ }).click();
+  await expect(section.getByRole('listitem')).toHaveCount(2);
+  return section;
+}
+
 test.describe('데스크톱 일정에서 삭제', () => {
   test.use({ viewport: { width: 1366, height: 900 }, isMobile: false, hasTouch: false });
+
+  test('파일 탭에서 첨부하면 여행 갱신을 기다린 뒤 최신 버전으로 한 번만 삭제한다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    const section = await openVisitFiles(page, state);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.hostname === 'pinvi-api.e2e.invalid' && url.pathname.endsWith(`/trips/${tripId}`),
+      async (route) => {
+        await held;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    const remove = detail(page).getByRole('button', { name: '일정에서 삭제' });
+    try {
+      await section.getByTestId('attachment-input').setInputFiles({
+        name: '예약 확인서 3.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.alloc(2048),
+      });
+      await expect(section).toContainText('예약 확인서 3.pdf');
+      await page.getByRole('tab', { name: '일정', exact: true }).click();
+      await expect(remove).toBeDisabled();
+      await expect(poiRow(page, 3).locator('[data-poi-drag-handle]')).toHaveCount(0);
+      expect(state.deletes).toEqual([]);
+    } finally {
+      release();
+    }
+    await expect(poiRow(page, 3).getByTestId('trip-poi-menu')).toHaveAccessibleName(/파일 3개/);
+    await remove.click();
+    await page.getByTestId('poi-delete-confirm-confirm').click();
+    await expect(poiRow(page, 3)).toHaveCount(0);
+    expect(state.deletes).toEqual([expect.stringMatching(new RegExp(`/pois/${pid(3)}$`))]);
+    expect(state.deleteVersions).toEqual(['2']);
+  });
+
+  test('파일 탭에서 첨부 삭제 후 조회가 끊기면 조회만 다시 받고 첫 이동에 새 버전을 보낸다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    const section = await openVisitFiles(page, state);
+    await section
+      .getByRole('listitem')
+      .filter({ hasText: '예약 확인서 1.pdf' })
+      .getByRole('button', { name: '삭제', exact: true })
+      .click();
+    state.failTrip = true;
+    await page.getByTestId('trip-attachment-delete-confirm').click();
+    const warning = page.getByTestId('poi-attachment-reload');
+    await expect(warning).toContainText('첨부 파일을 변경했습니다.');
+    await expect(section.getByRole('listitem')).toHaveCount(1);
+    await expect(section).toContainText('예약 확인서 2.pdf');
+    await page.getByRole('tab', { name: '일정', exact: true }).click();
+    const row = poiRow(page, 3);
+    await expect(row.locator('[data-poi-drag-handle]')).toHaveCount(0);
+    await expect(detail(page).getByRole('button', { name: '일정에서 삭제' })).toBeDisabled();
+    state.failTrip = false;
+    await warning.getByRole('button', { name: '다시 시도' }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(row.getByTestId('trip-poi-menu')).toHaveAccessibleName(/파일 1개/);
+    expect(state.moves).toEqual([]);
+    await choosePoiMenu(page, '아래로', row);
+    await expect.poll(async () => (await names(page, 2))[2]).toBe('푸른언덕 수목원 온실 카페 본관');
+    expect(state.moves).toEqual([{ poiId: pid(3), body: { day_index: 2, before_poi_id: pid(5) } }]);
+    expect(state.moveVersions).toEqual(['2']);
+  });
 
   test('행 메뉴로 다른 항목을 지워도 선택한 상세는 유지된다', async ({ page }) => {
     await mockApi(page);

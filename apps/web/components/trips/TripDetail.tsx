@@ -758,6 +758,8 @@ function useTripLoader(tripId: string) {
   const [loaded, setLoaded] = useState<{ view: TripView; seq: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deletedPoiReloadFailed, setDeletedPoiReloadFailed] = useState(false);
+  const [requiredVisitSeq, setRequiredVisitSeq] = useState(0);
+  const [failedSeq, setFailedSeq] = useState(0);
   // 저장 직후 `reload()`가 그보다 먼저 출발한 실시간 재조회에 합류하면 낡은 view로 끝난다(#699 — 내보내기
   // 미리보기가 방금 저장한 메모를 빠뜨렸다). 진행 중이면 끝난 뒤 한 번 더 읽는다. 여행마다 새 loader라 다른
   // 여행의 진행 중 조회에도 합류하지 않는다.
@@ -774,14 +776,34 @@ function useTripLoader(tripId: string) {
         } catch (err) {
           // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
           const denied = err instanceof ApiError && [401, 403, 404, 410].includes(err.status);
-          if (quiet && !denied) return null;
+          if (quiet && !denied) {
+            setFailedSeq(seq);
+            return null;
+          }
           setError(publicErrorText(err, '여행을 불러오지 못했습니다.'));
           return null;
         }
       }),
     [tripId],
   );
-  return { loaded, setLoaded, error, deletedPoiReloadFailed, setDeletedPoiReloadFailed, reloader };
+  // 첨부 변경은 부모 방문의 version도 올린다. 변경 전 시작한 조회나 앞선 첨부의
+  // 늦은 응답으로 삭제·이동을 다시 허용하지 않는다. 실패하면 조회만 재시도한다.
+  const refreshVisit = () => {
+    setRequiredVisitSeq(reloader.startedFetches() + 1);
+    void reloader.reloadQuietly();
+  };
+  const visitPending = (loaded?.seq ?? 0) < requiredVisitSeq;
+  return {
+    loaded,
+    setLoaded,
+    error,
+    deletedPoiReloadFailed,
+    setDeletedPoiReloadFailed,
+    reloader,
+    refreshVisit,
+    visitPending,
+    visitReloadFailed: visitPending && failedSeq >= requiredVisitSeq,
+  };
 }
 
 function useTripMutation(
@@ -824,8 +846,17 @@ function useTripMutation(
 }
 
 function useTripDetailModel({ tripId }: TripDetailProps) {
-  const { loaded, setLoaded, error, deletedPoiReloadFailed, setDeletedPoiReloadFailed, reloader } =
-    useTripLoader(tripId);
+  const {
+    loaded,
+    setLoaded,
+    error,
+    deletedPoiReloadFailed,
+    setDeletedPoiReloadFailed,
+    reloader,
+    refreshVisit,
+    visitPending,
+    visitReloadFailed,
+  } = useTripLoader(tripId);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const { addNotice, setAddNotice, busy, setBusy, runMutation } = useTripMutation(
     reloader.reload,
@@ -1539,8 +1570,9 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 장소 하나 옮기기 — 같은 일자 안 순서 변경과 다른 일자로의 이동이 같은 요청이다(`POST …/pois/{id}/move`).
   // 위치는 서버가 최신 순서에 기준 장소(beforePoiId)로 정하고, version이 다르면 409 → 다시 불러온다.
   // 결과: 옮겼으면 'moved', 제자리 드롭이거나 장소를 못 찾으면 'noop'(요청 없음), 요청이 실패하면 'failed'.
+  const visitBusy = busy || visitPending;
   const handleMovePoi = (source: PoiDragSource, target: PoiMoveTarget): Promise<PoiMoveOutcome> => {
-    if (!view) return Promise.resolve('noop');
+    if (!view || visitBusy) return Promise.resolve('noop');
     const fromDay = view.days.find((day) => day.pois.some((p) => p.poi_id === source.poiId));
     const poi = fromDay?.pois.find((p) => p.poi_id === source.poiId);
     if (!fromDay || !poi) return Promise.resolve('noop');
@@ -1594,7 +1626,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   } = useVisitRemoval({
     tripId,
     view,
-    busy,
+    busy: visitBusy,
     canEdit,
     editingPoiId,
     leaveEditor,
@@ -1629,6 +1661,11 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       if (recentPoiId === target.poiId) setRecentPoiId(null);
     },
   });
+  const onVisitAttachmentsChanged = () => {
+    // 파일 탭을 떠난 뒤 첨부가 완료됐다면 이미 열어 둔 삭제 확인도 유효하지 않다.
+    setPoiDeleteConfirm(null);
+    refreshVisit();
+  };
   // 동행이 지운 장소도 선택·미리보기·최근 표시에서 빠진다. 목록에서 열었다면 보던 자리로 돌아간다.
   const removed = removedVisits(view, busy, selectedPoiId, recentPoiId);
   if (removed.selected) closePoiDetail(null);
@@ -1990,6 +2027,9 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     poiDeleteError,
     poiDeleteNeedsReload,
     deletedPoiReloadFailed,
+    visitBusy,
+    visitReloadFailed,
+    onVisitAttachmentsChanged,
     attachmentKeys,
     poiDeleteReturnRef,
     confirmDeletePoi,
@@ -2148,12 +2188,16 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
 
-      {viewModel.deletedPoiReloadFailed && (
+      {(viewModel.deletedPoiReloadFailed || viewModel.visitReloadFailed) && (
         <div className="fixed inset-x-3 bottom-4 z-40 mx-auto max-w-lg shadow-card">
           <LoadFailure
-            message="일정에서 삭제했습니다. 최신 일정을 불러오지 못했습니다."
+            message={
+              viewModel.visitReloadFailed
+                ? '첨부 파일을 변경했습니다. 장소를 삭제하거나 옮기려면 일정을 다시 불러와 주세요.'
+                : '일정에서 삭제했습니다. 최신 일정을 불러오지 못했습니다.'
+            }
             onRetry={viewModel.reloadQuietly}
-            testId="poi-delete-reload"
+            testId={viewModel.visitReloadFailed ? 'poi-attachment-reload' : 'poi-delete-reload'}
           />
         </div>
       )}
@@ -2384,7 +2428,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
       onRemoveFromPlan={
         viewModel.canEdit ? () => viewModel.handleDelete(selectedPoi.poi_id) : undefined
       }
-      removeDisabled={viewModel.busy}
+      removeDisabled={viewModel.visitBusy}
       onShowInPlan={() => {
         if (day) viewModel.showInPlan(selectedPoi.poi_id, day.day_index);
       }}
@@ -2870,6 +2914,7 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
           readOnly={!viewModel.canEdit}
           tripId={tripId}
           poiId={selectedPoi.poi_id}
+          onChanged={viewModel.onVisitAttachmentsChanged}
           title={`${selectedPoi.title ?? '선택 장소'} 파일`}
         />
       )}
@@ -2902,7 +2947,7 @@ async function refreshTripWeather(
  * 키보드 이동 뒤에는 옮긴 장소의 손잡이로 초점을 돌려주고, 다른 일자로 넘어가면 그 일자를 펼친다.
  */
 function useTripPlanPoiMoves(viewModel: TripDetailView2Model) {
-  const { busy, handleMovePoi, focusDays, selectedDayIndex, view } = viewModel;
+  const { visitBusy: busy, handleMovePoi, focusDays, selectedDayIndex, view } = viewModel;
   const dayOrders = view.days.map((day) => ({
     dayIndex: day.day_index,
     poiIds: day.pois.map((p) => p.poi_id),
@@ -3201,7 +3246,6 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
     handleDelete,
     handleEditPoi,
     mobileWebLayout,
-    reload,
     savingPoiId,
     selectedDayIndex,
     selectedPoiId,
@@ -3344,7 +3388,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       readOnlyAttachments={!viewModel.canEdit}
                       showInlineAttachments
                       loadMissingAttachments={active}
-                      onAttachmentsChanged={() => void reload()}
+                      onAttachmentsChanged={viewModel.onVisitAttachmentsChanged}
                       showVisitInfo={active}
                       isHoliday={day.holidays.length > 0}
                       dayWeatherCards={viewModel.weatherCardsByPoiId}
