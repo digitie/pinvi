@@ -18,6 +18,10 @@ def test_definitions_load() -> None:
     assert "pinvi_location_log_archive" in asset_keys
     assert "pinvi_telegram_system_outbox" in asset_keys
     assert "pinvi_weather_retention_horizon_guard" in asset_keys
+    job = defs.get_job_def("pinvi_weather_retention_horizon_job")
+    required = {key for node in job.nodes for key in node.definition.required_resource_keys}
+    assert "notification_planner" in required
+    assert "kor_travel_weather" not in required
     # KASI 해·달 출몰 job은 은퇴했다(0109 — API가 astral로 계산한다).
     assert "pinvi_trip_day_rise_sets" not in asset_keys
     job_names = {job.name for job in defs.jobs}
@@ -107,7 +111,6 @@ def test_every_scheduled_job_resolves_op_config_from_an_empty_run_config(
     for name in (
         "PINVI_DATABASE_URL",
         "DATA_GO_KR_SERVICE_KEY",
-        "PINVI_KOR_TRAVEL_WEATHER_BASE_URL",
     ):
         if not os.environ.get(name):
             monkeypatch.setenv(name, "placeholder")

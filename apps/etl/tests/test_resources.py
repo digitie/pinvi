@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import httpx
 
-from pinvi.etl.resources import KasiResource, KorTravelWeatherResource
+from pinvi.etl.resources import KasiResource, PinviNotificationPlannerResource
 
 
 def test_kasi_resource_create_client_returns_client() -> None:
@@ -24,10 +24,10 @@ def test_kasi_resource_create_client_returns_client() -> None:
     assert isinstance(client, KasiClient)
 
 
-def test_kor_travel_weather_resource_create_client_returns_httpx_client() -> None:
-    resource = KorTravelWeatherResource(base_url="http://weather.invalid")
+def test_notification_planner_resource_create_client_returns_httpx_client() -> None:
+    resource = PinviNotificationPlannerResource(base_url="http://pinvi.invalid")
 
     client = resource.create_client()
 
     assert isinstance(client, httpx.AsyncClient)
-    assert str(client.base_url) == "http://weather.invalid"
+    assert str(client.base_url) == "http://pinvi.invalid"

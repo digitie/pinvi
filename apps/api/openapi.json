@@ -16789,6 +16789,18 @@
         "title": "Envelope[WeatherMarkersInBoundsResponse]",
         "type": "object"
       },
+      "Envelope_WeatherRetentionSample_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WeatherRetentionSample"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[WeatherRetentionSample]",
+        "type": "object"
+      },
       "Envelope_dict_str__Any__": {
         "properties": {
           "data": {
@@ -40909,6 +40921,32 @@
         ],
         "title": "WeatherMetric",
         "type": "object"
+      },
+      "WeatherRetentionSample": {
+        "properties": {
+          "location_id": {
+            "title": "Location Id",
+            "type": "string"
+          },
+          "oldest_known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Known At"
+          }
+        },
+        "required": [
+          "location_id",
+          "oldest_known_at"
+        ],
+        "title": "WeatherRetentionSample",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -57542,6 +57580,36 @@
         "summary": "Pending Notifications",
         "tags": [
           "telegram"
+        ]
+      }
+    },
+    "/internal/weather/retention-horizon": {
+      "post": {
+        "description": "서울시청 기준 한 지점의 가장 오래된 수신 시각만 반환한다.",
+        "operationId": "retention_horizon_internal_weather_retention_horizon_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_WeatherRetentionSample_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceToken": []
+          },
+          {
+            "TelegramPlannerKey": []
+          }
+        ],
+        "summary": "Retention Horizon",
+        "tags": [
+          "weather"
         ]
       }
     },

@@ -14,7 +14,6 @@ from kortravelcommon.ops.context import run_id_var, step_key_var
 from pinvi.etl import ops_calllog
 from pinvi.etl.resources import (
     KasiResource,
-    KorTravelWeatherResource,
     PinviNotificationPlannerResource,
 )
 
@@ -67,7 +66,7 @@ def test_enabled_conditions(
 def test_outside_scope_resources_keep_default_transport() -> None:
     assert ops_calllog.call_log_transport("x") is None
     assert KasiResource(service_key="k").create_call_log_session() is None
-    client = KorTravelWeatherResource(base_url="http://weather.invalid").create_client()
+    client = PinviNotificationPlannerResource().create_client()
     assert not isinstance(client._transport, ops_calllog.AsyncCallLogTransport)
 
 
@@ -159,16 +158,16 @@ def test_scope_records_transport_failure_and_does_not_swallow_it(
     async def run() -> None:
         async with ops_calllog.call_log_scope(_Context()):
             transport = ops_calllog.call_log_transport(
-                ops_calllog.WEATHER_CALL_TARGET, inner=httpx.MockTransport(boom)
+                ops_calllog.PINVI_API_CALL_TARGET, inner=httpx.MockTransport(boom)
             )
             assert transport is not None
             async with httpx.AsyncClient(transport=transport) as client:
-                await client.get("http://weather.invalid/v1/x")
+                await client.post("http://pinvi.invalid/internal/weather/retention-horizon")
 
     with pytest.raises(httpx.ConnectError):
         asyncio.run(run())
     (record,) = written
-    assert record["target"] == "kor_travel_weather"
+    assert record["target"] == "pinvi_api"
     assert record["status"] is None
     assert record["error_class"].endswith("ConnectError")
 
@@ -182,9 +181,8 @@ def test_scope_resources_wrap_inside_scope(monkeypatch: pytest.MonkeyPatch) -> N
         async with ops_calllog.call_log_scope(_Context()):
             session = KasiResource(service_key="k").create_call_log_session()
             assert session is not None
-            weather = KorTravelWeatherResource(base_url="http://w.invalid").create_client()
             planner = PinviNotificationPlannerResource().create_client()
-            for client in (session, weather, planner):
+            for client in (session, planner):
                 assert isinstance(client._transport, ops_calllog.AsyncCallLogTransport)
                 await client.aclose()
 

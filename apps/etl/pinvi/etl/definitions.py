@@ -20,7 +20,6 @@ from pinvi.etl.assets import (
 from pinvi.etl.collection_loads import start as start_collection_loads
 from pinvi.etl.resources import (
     KasiResource,
-    KorTravelWeatherResource,
     PinviDatabaseResource,
     PinviNotificationPlannerResource,
 )
@@ -78,9 +77,6 @@ defs = Definitions(
         ),
         "kasi": KasiResource(
             service_key=EnvVar("DATA_GO_KR_SERVICE_KEY"),
-        ),
-        "kor_travel_weather": KorTravelWeatherResource(
-            base_url=EnvVar("PINVI_KOR_TRAVEL_WEATHER_BASE_URL"),
         ),
     },
 )

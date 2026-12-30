@@ -189,6 +189,7 @@ soft delete. trip 연결도 함께 끊음.
 - GET /users/me/telegram-notifications: 최근 발송의 대상별 진행·실패/skip 원인·다음 시도를 조회한다. trip_id로 현재 소유 여행만 좁힐 수 있다.
 - POST /internal/telegram/plan: 전용 토큰을 X-Pinvi-Service-Token으로 받는다. 옛 이름 X-Pinvi-Notification-Planner-Key도 받고, 둘이 다르면 거절한다. Dagster의 pinvi_telegram_notification_planner_job이 호출한다.
 - GET /internal/telegram/plan/pending: 같은 키만 받는 읽기 전용 점검이다. `pinvi_telegram_notification_planner_schedule`은 매분 tick마다 이 경로로 이번 분에 적재할 가능성(특보: 오늘이 기간 안인 여행, 일간: `send_time`이 지났고 발생키 없는 오늘·내일 일자, 주간: 오늘 회차 미적재)을 묻고, `due`일 때만 run을 띄운다. 외부 HTTP·잠금 없음. 점검 실패·옛 API(404)는 run을 띄우는 쪽으로 닫는다(2026-11-24, 수집 실패 감사 §4 #12).
+- `POST /internal/weather/retention-horizon`도 같은 내부 인증을 사용한다. [날씨 보존 점검](kor-travel-weather.md)만 실행하며 알림 생성이나 외부 주소 지정은 지원하지 않는다.
 
 ## 7. 메시지 생성
 

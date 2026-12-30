@@ -18,7 +18,7 @@ API(`app.middleware.api_call_logging`)와 같은 표(`ops_console.ops_call_log`)
 `PINVI_ETL_CALL_LOG_ENABLED=false`로 끈다.
 
 URL은 common 가림 규칙(query `serviceKey` 등·userinfo)으로 가린 뒤 저장한다. 키를 경로에 싣는 원천은
-이 transport로 보내지 않는다(지금 대상 셋은 모두 query·header로 싣는다).
+이 transport로 보내지 않는다(지금 대상 둘은 모두 query·header로 싣는다).
 """
 
 from __future__ import annotations
@@ -42,7 +42,6 @@ __all__ = [
     "KASI_CALL_TARGET",
     "LEDGER",
     "PINVI_API_CALL_TARGET",
-    "WEATHER_CALL_TARGET",
     "call_log_enabled",
     "call_log_scope",
     "call_log_transport",
@@ -55,7 +54,6 @@ LEDGER: Final[LedgerConfig] = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=S
 
 #: 호출 로그 `target`. API의 provider tag(`kor_travel_weather` 등)와 같은 밑줄 이름이다.
 KASI_CALL_TARGET: Final[str] = "kasi"
-WEATHER_CALL_TARGET: Final[str] = "kor_travel_weather"
 PINVI_API_CALL_TARGET: Final[str] = "pinvi_api"
 
 ENABLED_ENV: Final[str] = "PINVI_ETL_CALL_LOG_ENABLED"

@@ -30,6 +30,7 @@ from app.api.v1 import (
     trips,
     users,
     weather_markers,
+    weather_retention,
     ws,
 )
 from app.api.v1.admin import admin_router
@@ -49,6 +50,7 @@ api_router.include_router(push_installations.router)
 api_router.include_router(push_manual.router)
 api_router.include_router(telegram_notifications.router)
 api_router.include_router(telegram_planner.router)
+api_router.include_router(weather_retention.router)
 api_router.include_router(trip_telegram_targets.router)
 api_router.include_router(trips.router)
 api_router.include_router(trip_join.router)
