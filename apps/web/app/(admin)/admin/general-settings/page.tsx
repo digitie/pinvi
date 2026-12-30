@@ -4,16 +4,14 @@ import { SettingsSection } from '@kor-travel/ui/settings';
 import { useState } from 'react';
 
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
+import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Checkbox } from '@/components/admin/ui/checkbox';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/admin/ui/table';
 import { saveAdminTablePreferences, useAdminTablePreferences } from '@/lib/admin-table-preferences';
+
+const previewColumns: AdminTableColumn<{ label: string; value: string }>[] = [
+  { key: 'label', header: '항목', cell: (row) => row.label },
+  { key: 'value', header: '표시 방식', cell: (row) => row.value },
+];
 
 export default function AdminGeneralSettingsPage() {
   const preferences = useAdminTablePreferences();
@@ -53,24 +51,16 @@ export default function AdminGeneralSettingsPage() {
               표시 설정을 저장하지 못했습니다. 브라우저의 사이트 데이터 저장 권한을 확인하세요.
             </p>
           )}
-          <Table aria-label="표 보기 예시">
-            <TableHeader>
-              <TableRow>
-                <TableHead>항목</TableHead>
-                <TableHead>표시 방식</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell>기본 글자</TableCell>
-                <TableCell>{preferences.large ? '크게' : '보통'}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>열 구분선</TableCell>
-                <TableCell>{preferences.lines ? '표시' : '숨김'}</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <AdminTable
+            ariaLabel="표 보기 예시"
+            received
+            columns={previewColumns}
+            rows={[
+              { label: '기본 글자', value: preferences.large ? '크게' : '보통' },
+              { label: '열 구분선', value: preferences.lines ? '표시' : '숨김' },
+            ]}
+            rowKey={(row) => row.label}
+          />
         </div>
       </SettingsSection>
     </AdminSettingsPage>
