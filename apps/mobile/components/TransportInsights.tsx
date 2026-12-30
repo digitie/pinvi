@@ -3,6 +3,7 @@ import { SegmentedChoice } from './SegmentedChoice';
 import {
   flightBoard,
   flightChanged,
+  formatTripDateWithWeekday,
   kstDayOffset,
   kstDate,
   type FlightDirection,
@@ -12,12 +13,14 @@ import {
 import { AirportParking } from './AirportParking';
 import { RailInsights } from './RailInsights';
 import { FerryInsights } from './FerryInsights';
+import { connectedShape } from '../lib/connectedShape';
+import { RowGroup } from './DisclosureRow';
 import { PlaceSources } from './PlaceSources';
 import type { AirportFlightsResponse } from '@pinvi/schemas';
 import type { FeatureSourceInfo } from '../lib/featureIntroduction';
 import { TransportMenus } from './RecommendedMenus';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import { apiClient } from '../lib/api';
@@ -44,21 +47,34 @@ export function AirportInsights({ iata }: { iata: string }) {
   const active = open === 'parking' ? parking : flights;
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap gap-2">
-        <Button
-          label="공항 주차장"
-          selected={open === 'parking'}
-          expanded={open === 'parking'}
-          variant={open === 'parking' ? 'primary' : 'secondary'}
-          onPress={() => setOpen(open === 'parking' ? null : 'parking')}
-        />
-        <Button
-          label="오늘 운항"
-          selected={open === 'flights'}
-          expanded={open === 'flights'}
-          variant={open === 'flights' ? 'primary' : 'secondary'}
-          onPress={() => setOpen(open === 'flights' ? null : 'flights')}
-        />
+      <View className="flex-row gap-pv-seam">
+        {(
+          [
+            ['parking', '공항 주차장', 0],
+            ['flights', '오늘 운항', 1],
+          ] as const
+        ).map(([key, label, index]) => {
+          const on = open === key;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: on, expanded: on }}
+              aria-expanded={on}
+              aria-pressed={Platform.OS === 'web' ? on : undefined}
+              android_ripple={{ foreground: true }}
+              onPress={() => setOpen(on ? null : key)}
+              className={`min-h-12 flex-1 items-center justify-center overflow-hidden px-3 active:opacity-75 ${on ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(on, index, 1)}`}
+            >
+              <Text
+                className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-accent' : 'text-ink'}`}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       {open && active.isPending ? <Muted>불러오는 중</Muted> : null}
       {open && active.isError ? (
@@ -91,7 +107,8 @@ function FlightsList({ data }: { data: AirportFlightsResponse }) {
   return (
     <>
       <Muted>
-        {data.local_date} · 한국 시간 {data.sample ? '· 예시 데이터' : ''}
+        {formatTripDateWithWeekday(data.local_date)} · 한국 시간{' '}
+        {data.sample ? '· 예시 데이터' : ''}
       </Muted>
       <SegmentedChoice
         value={direction}
@@ -135,29 +152,33 @@ function FlightRows({ items, date }: { items: AirportFlightsResponse['items']; d
   const [limit, setLimit] = useState(pageSize);
   return (
     <>
-      {items.slice(0, limit).map((f) => (
-        <View
-          className="gap-1 rounded-md bg-surface-soft p-3"
-          key={[
-            f.flight_number,
-            f.direction,
-            f.scheduled_at,
-            f.origin_airport,
-            f.destination_airport,
-          ].join('|')}
-        >
-          <View className="flex-row flex-wrap justify-between gap-2">
-            <Body>
-              {displayFlight(f.estimated_at ?? f.scheduled_at, date)} · {f.flight_number}
-            </Body>
-            {f.status ? <Body>{f.status}</Body> : null}
+      <RowGroup>
+        {items.slice(0, limit).map((f) => (
+          <View
+            className="gap-1 rounded-checkbox bg-surface-soft p-4"
+            key={[
+              f.flight_number,
+              f.direction,
+              f.scheduled_at,
+              f.origin_airport,
+              f.destination_airport,
+            ].join('|')}
+          >
+            <View className="flex-row flex-wrap justify-between gap-2">
+              <Body className="font-pinvi-semibold">
+                {displayFlight(f.estimated_at ?? f.scheduled_at, date)} · {f.flight_number}
+              </Body>
+              {f.status ? <Body>{f.status}</Body> : null}
+            </View>
+            <Muted>
+              {f.origin_airport} → {f.destination_airport}
+            </Muted>
+            {flightChanged(f) ? (
+              <Muted>기존 예정 {displayFlight(f.scheduled_at, date)}</Muted>
+            ) : null}
           </View>
-          <Muted>
-            {f.origin_airport} → {f.destination_airport}
-          </Muted>
-          {flightChanged(f) ? <Muted>기존 예정 {displayFlight(f.scheduled_at, date)}</Muted> : null}
-        </View>
-      ))}
+        ))}
+      </RowGroup>
       {items.length > limit ? (
         <Button
           variant="secondary"

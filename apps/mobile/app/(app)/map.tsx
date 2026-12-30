@@ -18,7 +18,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import { LocateFixed } from 'lucide-react-native';
 import { usePalette } from '../../lib/theme';
-import { Alert, View, Pressable, ActivityIndicator } from 'react-native';
+import { View, Pressable, ActivityIndicator } from 'react-native';
+import { Alert } from '../../lib/alert';
 import { ScreenArea } from '../../components/ScreenArea';
 import { useIsFocused } from 'expo-router';
 import { PoiMapSurface } from '../../components/PoiMapSurface';
@@ -38,7 +39,16 @@ import {
 import { useLocationConsent } from '../../lib/consents';
 import { expoLocationAdapter } from '../../lib/location';
 import { useVWorldToken } from '../../lib/vworldToken';
-import { Body, Button, Card, Heading, Muted, Screen, Subheading } from '../../components/ui';
+import {
+  Body,
+  Button,
+  Card,
+  Heading,
+  Loading,
+  Muted,
+  Screen,
+  Subheading,
+} from '../../components/ui';
 import {
   TransportChips,
   FuelFreshness,
@@ -247,7 +257,7 @@ function ActiveMapScreen() {
           />
         ) : (
           <View className="flex-1 items-center justify-center">
-            <Muted>{tokenQuery.isSuccess ? '지도를 준비하는 중…' : '지도 키 발급 중…'}</Muted>
+            <Loading />
           </View>
         )}
 
@@ -312,9 +322,9 @@ function MapControls({
     <>
       {ready && !tools.picking ? (
         <View className="absolute left-2 right-2 top-2 gap-2">
-          <View className="flex-row items-start gap-2">
-            <View className="flex-1 gap-2">{tools.controls}</View>
-            <View className="h-[48px] w-[48px] items-center justify-center rounded-full border border-hairline bg-canvas shadow-md">
+          <View className="gap-2">
+            {tools.controls}
+            <View className="absolute right-1 top-1 h-[48px] w-[48px] items-center justify-center">
               <ProfileMenu showMapStyle />
             </View>
           </View>
@@ -569,7 +579,7 @@ function MapSelection({
   return (
     <Card>
       {shelters.error ? (
-        <Button label={shelters.status} onPress={shelters.reload} />
+        <Button variant="secondary" label={shelters.status} onPress={shelters.reload} />
       ) : (
         <Muted>{shelters.status}</Muted>
       )}

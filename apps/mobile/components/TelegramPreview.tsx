@@ -60,6 +60,7 @@ export function TelegramPreview({ userId }: { userId: string }) {
       {trips.hasNextPage && (
         <Button
           label="여행 더 보기"
+          variant="secondary"
           loading={trips.isFetchingNextPage}
           onPress={() => trips.fetchNextPage()}
         />

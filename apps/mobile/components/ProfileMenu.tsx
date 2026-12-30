@@ -1,36 +1,38 @@
 import { MapStyleSetting } from './MapStyleMenu';
+import {
+  CalendarDays,
+  LayoutDashboard,
+  LogOut,
+  Paperclip,
+  Send,
+  UserRound,
+} from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Alert, Modal, Pressable, FlatList, Text, View } from 'react-native';
+import { MenuRow } from './MenuList';
+import { Modal, Pressable, FlatList, Text, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
 
 const links = [
-  ['/settings', '내 정보'],
-  ['/settings/telegram', '텔레그램 알림'],
-  ['/', '홈'],
-  ['/trips', '여행'],
-  ['/files', '파일'],
+  ['/settings', '내 정보', UserRound],
+  ['/settings/telegram', 'Telegram 알림', Send],
+  ['/', '홈', LayoutDashboard],
+  ['/trips', '여행', CalendarDays],
+  ['/files', '파일', Paperclip],
 ] as const;
 
 type MenuItem = (typeof links)[number];
 
 function MenuLink({
-  item: [href, title],
+  item: [href, title, icon],
   onChoose,
 }: {
   item: MenuItem;
   onChoose: (href: MenuItem[0]) => void;
 }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      className="min-h-12 justify-center px-4 active:bg-surface-strong"
-      onPress={() => onChoose(href)}
-    >
-      <Text className="text-base text-ink">{title}</Text>
-    </Pressable>
-  );
+  return <MenuRow label={title} icon={icon} onPress={() => onChoose(href)} />;
 }
 
 export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }) {
@@ -58,8 +60,8 @@ export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }
         onPress={() => setOpen(true)}
         className="h-12 w-12 items-center justify-center"
       >
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-primary-tint">
-          <Text className="font-bold text-cta">{initial.toUpperCase()}</Text>
+        <View className="h-9 w-9 items-center justify-center rounded-full bg-pv-selected">
+          <Text className="font-bold text-pv-on-selected">{initial.toUpperCase()}</Text>
         </View>
       </Pressable>
       <Modal transparent visible={open} onRequestClose={() => setOpen(false)}>
@@ -74,7 +76,7 @@ export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }
             onPress={() => setOpen(false)}
           />
           <FlatList
-            className="w-56 rounded-md border border-hairline bg-canvas"
+            className="w-60 rounded-pv-option bg-pv-raised shadow-md"
             style={{ flexGrow: 0, marginBottom: insets.bottom + 8 }}
             contentContainerStyle={{ padding: 8 }}
             data={links}
@@ -94,18 +96,18 @@ export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }
             }
             renderItem={renderLink}
             ListFooterComponent={
-              <Pressable
-                accessibilityRole="button"
-                className="min-h-12 justify-center border-t border-hairline px-4"
-                onPress={() => {
-                  setOpen(false);
-                  void logout().catch(() =>
-                    Alert.alert('로그아웃하지 못했습니다', '잠시 후 다시 시도하세요.'),
-                  );
-                }}
-              >
-                <Text className="text-base text-ink">로그아웃</Text>
-              </Pressable>
+              <View className="mt-1 border-t border-hairline pt-1">
+                <MenuRow
+                  label="로그아웃"
+                  icon={LogOut}
+                  onPress={() => {
+                    setOpen(false);
+                    void logout().catch(() =>
+                      Alert.alert('로그아웃하지 못했습니다', '잠시 후 다시 시도하세요.'),
+                    );
+                  }}
+                />
+              </View>
             }
           />
         </View>

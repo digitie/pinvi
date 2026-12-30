@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { Award, ChevronDown, Clock, ExternalLink, TriangleAlert, Trees } from 'lucide-react-native';
 import {
   containingAreaLabel,

@@ -23,7 +23,7 @@ import {
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
-import { Badge, Heading, Body, Button, Card, Field, Muted, Screen } from '../../../components/ui';
+import { Badge, Body, Button, Card, Field, Muted, Screen } from '../../../components/ui';
 
 const requestKey = (userId: string) => ['content-reports', userId] as const;
 
@@ -55,7 +55,6 @@ function Reports({ userId }: { userId: string }) {
   });
   return (
     <Screen hasHeader>
-      <Heading className="mb-4 text-pv-title">신고 관리</Heading>
       <View className="gap-5">
         <SegmentedChoice
           value={tab}

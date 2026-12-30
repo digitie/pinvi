@@ -1,5 +1,5 @@
-import { Paperclip } from 'lucide-react-native';
-import { TripToolButton } from './TripToolButton';
+import type { LucideIcon } from 'lucide-react-native';
+import { DisclosureRow } from './DisclosureRow';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +21,7 @@ export type TripAttachmentsProps = AttachmentScope & {
   readOnly?: boolean;
   knownCount?: number | null;
   title?: string;
+  icon?: LucideIcon;
   onChanged?: () => void;
 };
 
@@ -131,23 +132,24 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
   const title = props.title ?? '첨부 파일';
   const busy = action.isPending;
   return (
-    <View className="gap-2">
-      <TripToolButton
-        icon={Paperclip}
-        expanded={expanded}
-        label={`${title}${count == null ? '' : ' ' + count + '개'} · ${expanded ? '접기' : '펼치기'}`}
-        disabled={busy}
-        onPress={() => {
-          setConfirm(undefined);
-          action.reset();
-          setExpanded(!expanded);
-        }}
-      />
+    <DisclosureRow
+      label={title}
+      icon={props.icon}
+      count={count == null ? undefined : count + '개'}
+      expanded={expanded}
+      disabled={busy}
+      onPress={() => {
+        setConfirm(undefined);
+        action.reset();
+        setExpanded(!expanded);
+      }}
+    >
       {expanded && (
         <>
           {!props.readOnly && (
             <Button
               label="파일 추가"
+              variant="tonal"
               disabled={busy}
               loading={busy && action.variables?.kind === 'upload'}
               onPress={() => {
@@ -158,7 +160,7 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
           )}
           {upload && (
             <View
-              className="gap-2 rounded-pv-control bg-primary-tint p-4"
+              className="gap-2 rounded-pv-control bg-pv-selected p-4"
               accessibilityLiveRegion="polite"
             >
               <Body>
@@ -194,7 +196,7 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
           />
         </>
       )}
-    </View>
+    </DisclosureRow>
   );
 }
 
@@ -233,7 +235,7 @@ function AttachmentRow({
   const id = item.attachment_id;
   const [more, setMore] = useState(false);
   return (
-    <Card className="gap-2">
+    <Card className="gap-2 rounded-pv-label! bg-canvas!">
       <Body>{item.original_filename}</Body>
       <Muted>
         {item.content_type} · {item.byte_size.toLocaleString('ko-KR')} B

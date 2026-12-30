@@ -7,16 +7,7 @@ import { AccountCompletion } from '../../components/AccountCompletion';
 import { AccountConnections } from '../../components/AccountConnections';
 import { AccountPassword } from '../../components/AccountPassword';
 import { AccountPhoto } from '../../components/AccountPhoto';
-import {
-  Badge,
-  Body,
-  Button,
-  Muted,
-  ErrorBanner,
-  Heading,
-  Screen,
-  Subheading,
-} from '../../components/ui';
+import { Badge, Body, Button, Muted, ErrorBanner, Screen, Subheading } from '../../components/ui';
 
 const STATUS_LABELS: Record<string, string> = {
   pending_verification: '이메일 인증 대기',
@@ -48,7 +39,6 @@ function Profile({ user }: { user: AuthUser }) {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-        <Heading className="text-pv-title">프로필 편집</Heading>
         <ErrorBanner message={error} />
 
         {section === 'password' && <AccountPassword user={user} />}

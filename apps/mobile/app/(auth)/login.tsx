@@ -150,32 +150,31 @@ export default function LoginScreen() {
             onSubmitEditing={() => form.setFocus('password')}
             placeholder="you@example.com"
           />
-          <View>
-            <Field
-              className="pr-12"
-              ref={password.field.ref}
-              label="비밀번호"
-              value={password.field.value}
-              onChangeText={password.field.onChange}
-              onBlur={password.field.onBlur}
-              error={password.fieldState.error?.message}
-              secureTextEntry={!visible}
-              autoComplete="password"
-              returnKeyType="go"
-              onSubmitEditing={() => {
-                void onSubmit();
-              }}
-              placeholder="비밀번호"
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={visible ? '비밀번호 숨기기' : '비밀번호 표시'}
-              className="absolute right-1 top-1 size-12 items-center justify-center"
-              onPress={() => setVisible(!visible)}
-            >
-              <Muted>{visible ? '숨김' : '표시'}</Muted>
-            </Pressable>
-          </View>
+          <Field
+            ref={password.field.ref}
+            label="비밀번호"
+            value={password.field.value}
+            onChangeText={password.field.onChange}
+            onBlur={password.field.onBlur}
+            error={password.fieldState.error?.message}
+            secureTextEntry={!visible}
+            autoComplete="password"
+            returnKeyType="go"
+            onSubmitEditing={() => {
+              void onSubmit();
+            }}
+            placeholder="비밀번호"
+            trailing={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={visible ? '비밀번호 숨기기' : '비밀번호 표시'}
+                className="-my-1 min-h-12 min-w-12 items-center justify-center"
+                onPress={() => setVisible(!visible)}
+              >
+                <Muted>{visible ? '숨김' : '표시'}</Muted>
+              </Pressable>
+            }
+          />
           <View className="rounded-pv-control px-3 py-2 bg-surface-soft">
             <Checkbox
               checked={rememberMe}
@@ -204,7 +203,10 @@ export default function LoginScreen() {
         </View>
 
         <View className="flex-row flex-wrap items-center justify-between gap-1">
-          <Link href="/signup" className="min-h-12 py-4 px-2 text-sm font-semibold text-cta">
+          <Link
+            href="/signup"
+            className="min-h-12 py-4 px-2 text-sm font-semibold text-pv-accent-text"
+          >
             회원가입
           </Link>
           <Pressable

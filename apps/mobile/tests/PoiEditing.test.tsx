@@ -71,7 +71,7 @@ const press = async (label: string) =>
 it('일차·마커·시간·비용·URL을 같은 버전으로 저장한다', async () => {
   open(PoiEditScreen);
   await press('3일차');
-  type('실제 비용 (KRW)', '1200.50');
+  type('실제 비용 (원)', '1200.50');
   type('도착 예정', '2026-04-02 09:30');
   type('출발 예정', '2026-04-02 10:35');
   type('참고 URL', 'https://example.org');
@@ -108,7 +108,7 @@ it('메모만 바꾸면 원래 시간의 초 단위와 자동 마커 스타일�
     expect(body).not.toHaveProperty(name);
 });
 it.each([
-  ['실제 비용 (KRW)', '-1', '0 이상의 숫자'],
+  ['실제 비용 (원)', '-1', '0 이상의 숫자'],
   ['참고 URL', 'javascript:alert(1)', 'https 주소'],
   ['출발 예정', '2026-02-30 09:00', '유효한 날짜'],
 ])('잘못된 %s 저장을 막는다', async (label, value, pattern) => {

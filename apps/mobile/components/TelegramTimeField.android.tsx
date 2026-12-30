@@ -1,28 +1,25 @@
-import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { useRef } from 'react';
 import { Keyboard, Pressable } from 'react-native';
+import { Alert } from '../lib/alert';
+import { pickTime } from '../lib/pickers.android';
 import { Body, Muted } from './ui';
 import type { TimeProps } from './TelegramTimeField';
 
 export function TelegramTimeField({ value, disabled, onChange }: TimeProps) {
-  function open() {
+  const opening = useRef(false);
+  async function open() {
+    if (opening.current) return;
     Keyboard.dismiss();
-    // KST 벽시계 값을 기기 시간대로 변환하지 않고 시·분만 전달한다.
-    const time = new Date(2000, 0, 1, 9);
-    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
-      time.setHours(Number(value.slice(0, 2)), Number(value.slice(3)));
+    opening.current = true;
+    try {
+      // KST 벽시계 값을 기기 시간대로 변환하지 않고 시·분만 전달한다.
+      const time = await pickTime('발송 시각 (KST)', value);
+      if (time) onChange(time);
+    } catch {
+      Alert.alert('시각을 선택할 수 없습니다', '잠시 후 다시 시도해 주세요.');
+    } finally {
+      opening.current = false;
     }
-    DateTimePickerAndroid.open({
-      mode: 'time',
-      is24Hour: true,
-      value: time,
-      positiveButton: { label: '확인' },
-      negativeButton: { label: '취소' },
-      onValueChange: (_, next) => {
-        const hour = String(next.getHours()).padStart(2, '0');
-        const minute = String(next.getMinutes()).padStart(2, '0');
-        onChange(hour + ':' + minute);
-      },
-    });
   }
   return (
     <Pressable

@@ -168,7 +168,7 @@ it('사진과 문서를 구분하고 여행 이름으로 검색한다', async ()
   fireEvent.click(screen.getByText('사진'));
   expect(screen.queryByText('표.pdf')).toBeNull();
   fireEvent.click(screen.getByText('전체'));
-  fireEvent.click(screen.getByText('파일 검색'));
+  fireEvent.click(screen.getByLabelText('파일 검색'));
   fireEvent.change(screen.getByLabelText('파일명, 여행 또는 장소 검색'), {
     target: { value: '경주' },
   });
@@ -185,7 +185,7 @@ it('내 여행을 펼쳐야 해당 여행의 파일을 불러온다', async () =
   mount();
   await screen.findByText('표.pdf');
   fireEvent.click(screen.getByText('파일 추가'));
-  const trip = await screen.findByText(/겨울 바다 · 펼치기/);
+  const trip = await screen.findByRole('button', { name: /^겨울 바다/ });
   expect(state.listAttachments).not.toHaveBeenCalled();
   fireEvent.click(trip);
   await waitFor(() => expect(state.listAttachments).toHaveBeenCalledWith('winter'));

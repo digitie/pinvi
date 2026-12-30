@@ -30,7 +30,7 @@ describe('MapPin — 원 안 아이콘·이름 옆 날씨', () => {
     );
     const glyph = rain.getByTestId('map-pin-weather').querySelector('[data-lucide]');
     expect(glyph?.getAttribute('data-lucide')).toBe('CloudRain');
-    expect(glyph?.getAttribute('data-color')).toBe('#ff385c');
+    expect(glyph?.getAttribute('data-color')).toBe('#0b6fa4');
     rain.unmount();
     const night = render(
       <MapPin color="#000" label="경포대" weather={{ condition: 'clear', night: true }} />,

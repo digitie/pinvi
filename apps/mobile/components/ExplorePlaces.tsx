@@ -1,6 +1,6 @@
 import { useDebounce } from '@pinvi/hooks';
 import { spacing } from '@pinvi/design-tokens';
-import { MAP_ANIMATION_MS, mapSelected, mapWeather } from './mapControl';
+import { MAP_ANIMATION_MS, mapWeather } from './mapControl';
 import {
   BedDouble,
   Coffee,
@@ -86,17 +86,17 @@ const RECOMMENDATIONS = [
 ] as const;
 
 const icons = {
-  장소: [MapPin, 'P-08'],
-  관광지: [Landmark, 'P-11'],
-  음식점: [UtensilsCrossed, 'P-01'],
-  카페: [Coffee, 'P-12'],
-  숙박: [BedDouble, 'P-10'],
-  역: [TrainFront, 'P-10'],
-  공항: [Plane, 'P-10'],
-  여객선: [Ship, 'P-10'],
-  휴게소: [Hamburger, 'P-06'],
-  '축제·행사': [PartyPopper, 'P-11'],
-  공지: [Megaphone, 'P-14'],
+  장소: MapPin,
+  관광지: Landmark,
+  음식점: UtensilsCrossed,
+  카페: Coffee,
+  숙박: BedDouble,
+  역: TrainFront,
+  공항: Plane,
+  여객선: Ship,
+  휴게소: Hamburger,
+  '축제·행사': PartyPopper,
+  공지: Megaphone,
 } as const;
 const chips = [
   { label: '장소', kind: 'place' },
@@ -250,7 +250,7 @@ export function useExplorePlaces(options: ExploreOptions) {
 }
 export type ExploreState = ReturnType<typeof useExplorePlaces>;
 function RecommendationChip({ state }: { state: ExploreState }) {
-  const { ink } = usePalette();
+  const { ink, onAccent, onSelected } = usePalette();
   const [open, setOpen] = useState(false);
   const on = RECOMMENDATIONS.some(({ id }) => state.selectedSet.has(id));
   const busy = state.fetching && (open || on);
@@ -259,14 +259,21 @@ function RecommendationChip({ state }: { state: ExploreState }) {
   return (
     <>
       <MapChipButton selected={on} onPress={() => setOpen(true)}>
-        <MapChipIcon>
-          {loading && !open ? (
-            <ActivityIndicator accessibilityLabel="추천여행지 적용 중" color={ink} />
-          ) : (
-            <Compass size={16} color={ink} />
-          )}
-        </MapChipIcon>
-        <Text className={on ? 'font-pinvi-semibold text-canvas' : 'font-pinvi-semibold text-ink'}>
+        {loading && !open ? (
+          <ActivityIndicator
+            accessibilityLabel="추천여행지 적용 중"
+            color={on ? onSelected : ink}
+          />
+        ) : (
+          <Compass size={16} color={on ? onSelected : ink} />
+        )}
+        <Text
+          className={
+            on
+              ? 'text-sm font-pinvi-semibold text-pv-on-selected'
+              : 'text-sm font-pinvi-semibold text-ink'
+          }
+        >
           추천여행지
         </Text>
       </MapChipButton>
@@ -291,8 +298,10 @@ function RecommendationChip({ state }: { state: ExploreState }) {
                   )
                 }
               >
-                <View className="h-5 w-5 items-center justify-center rounded-sm border border-hairline">
-                  {checked ? <Check size={16} color={ink} /> : null}
+                <View
+                  className={`h-6 w-6 items-center justify-center rounded-sm border ${checked ? 'border-pv-accent bg-pv-accent' : 'border-muted'}`}
+                >
+                  {checked ? <Check size={18} strokeWidth={3} color={onAccent} /> : null}
                 </View>
                 <View className="flex-1">
                   <Text className="text-base font-pinvi-semibold text-ink">{label}</Text>
@@ -316,13 +325,6 @@ function RecommendationChip({ state }: { state: ExploreState }) {
     </>
   );
 }
-export function MapChipIcon({ children }: { children: ReactNode }) {
-  return (
-    <View className="-ml-1 h-6 w-6 items-center justify-center rounded-full bg-canvas">
-      {children}
-    </View>
-  );
-}
 export function MapChipButton({
   selected,
   disabled,
@@ -339,25 +341,25 @@ export function MapChipButton({
       accessibilityRole="button"
       aria-selected={selected}
       disabled={disabled}
+      android_ripple={{ color: 'transparent' }}
       onPress={onPress}
-      className={
-        'flex-row items-center justify-center gap-1.5 border px-3.5 shadow-sm active:opacity-75 ' +
-        (selected
-          ? 'rounded-pv-option border-transparent ' + mapSelected
-          : 'rounded-full border-hairline bg-canvas') +
-        (disabled ? ' opacity-60' : '')
-      }
+      className={`justify-center ${disabled ? 'opacity-60' : ''}`}
     >
-      {children}
+      <View
+        className={`min-h-8 flex-row items-center justify-center gap-2 rounded-sm pl-2 pr-4 shadow-sm ${selected ? 'bg-pv-selected' : 'bg-canvas'}`}
+      >
+        {children}
+      </View>
     </ChipButton>
   );
 }
 export function PlaceChips({ state }: { state: ExploreState }) {
+  const { ink, onSelected } = usePalette();
   return (
     <>
       <RecommendationChip state={state} />
       {chips.map((c) => {
-        const [Icon, tone] = icons[c.label];
+        const Icon = icons[c.label];
         const on = state.selectedSet.has(c.label);
         const disabled = state.includesPlaces && 'codes' in c;
         return (
@@ -372,13 +374,11 @@ export function PlaceChips({ state }: { state: ExploreState }) {
               );
             }}
           >
-            <MapChipIcon>
-              <Icon size={16} color={paletteHex(tone)} />
-            </MapChipIcon>
+            <Icon size={18} color={on ? onSelected : ink} />
             <Text
               className={
                 on
-                  ? 'text-sm font-pinvi-semibold text-canvas'
+                  ? 'text-sm font-pinvi-semibold text-pv-on-selected'
                   : 'text-sm font-pinvi-semibold text-ink'
               }
             >

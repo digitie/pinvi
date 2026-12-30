@@ -1,16 +1,25 @@
-import { LayoutGrid, Fuel, TriangleAlert, Plane, Hamburger } from 'lucide-react-native';
+import {
+  CircleParking,
+  Moon,
+  LayoutGrid,
+  Fuel,
+  TriangleAlert,
+  Plane,
+  Hamburger,
+} from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { useMinuteNow } from '@pinvi/hooks';
 
 import { fuelPinProps } from './mapPinLayout';
 import { MapActions, MapContact } from './MapDetailSheet';
 import { TransportCard } from './TransportCard';
-import { MapChipIcon, MapChipButton, PlaceChips, type ExploreState } from './ExplorePlaces';
+import { MapChipButton, PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
-import { ChipButton, ChipStrip } from './ChipStrip';
+import { ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Alert, Linking, Pressable } from 'react-native';
+import { View, Text, Linking, Pressable } from 'react-native';
+import { Alert } from '../lib/alert';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer } from '@pinvi/schemas';
@@ -151,7 +160,7 @@ export function TransportChips({
   state: ChipState;
   places?: ExploreState;
 }) {
-  const { ink } = usePalette();
+  const { ink, onSelected } = usePalette();
   if (!state.visible && !places) return null;
   // 장소 칩이 없는 화면에서는 켠 교통 레이어가 없는 것이 '전체'다.
   const all = places ? places.all : !shelters?.active && state.enabled.size === 0;
@@ -171,13 +180,11 @@ export function TransportChips({
             state.enabled.forEach((layer) => state.toggle(layer));
           }}
         >
-          <MapChipIcon>
-            <LayoutGrid size={16} color={ink} />
-          </MapChipIcon>
+          <LayoutGrid size={18} color={all ? onSelected : ink} />
           <Text
             className={
               all
-                ? 'text-sm font-pinvi-semibold text-canvas'
+                ? 'text-sm font-pinvi-semibold text-pv-on-selected'
                 : 'text-sm font-pinvi-semibold text-ink'
             }
           >
@@ -187,13 +194,10 @@ export function TransportChips({
         {places ? <PlaceChips state={places} /> : null}
         {state.visible && shelters ? <ShelterChip shelters={shelters} places={places} /> : null}
         {state.visible && shelters && onMobilitySearch ? (
-          <ChipButton
-            accessibilityRole="button"
-            className="min-h-[48px] justify-center rounded-full border border-hairline bg-canvas px-4"
-            onPress={onMobilitySearch}
-          >
-            <Text className="text-sm text-body">주차·충전 검색</Text>
-          </ChipButton>
+          <MapChipButton selected={false} onPress={onMobilitySearch}>
+            <CircleParking size={18} color={ink} />
+            <Text className="text-sm font-pinvi-semibold text-ink">주차·충전 검색</Text>
+          </MapChipButton>
         ) : null}
         {state.visible &&
           TRANSPORT_LAYER_META.map((meta) => (
@@ -201,7 +205,11 @@ export function TransportChips({
           ))}
       </ChipStrip>
       {places?.failed ? (
-        <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
+        <Button
+          variant="secondary"
+          label="장소 다시 불러오기"
+          onPress={() => void places.retry()}
+        />
       ) : null}
     </>
   );
@@ -289,7 +297,7 @@ function TransportDetails({
       item.layer !== 'fuel_station' &&
       subtitle &&
       subtitle !== transportItemTitle(item) ? (
-        <View className="flex-row items-center gap-3 rounded-lg bg-surface-soft p-4">
+        <View className="flex-row items-center gap-3 rounded-pv-option bg-surface-soft p-4">
           {item.layer === 'highway_incident' ? <IncidentIcon /> : null}
           <View className="flex-1">
             <Body>{subtitle}</Body>
@@ -332,6 +340,7 @@ function TransportChip({
     airport: Plane,
     rest_area: Hamburger,
   }[meta.layer];
+  const { ink, onSelected } = usePalette();
   const on = state.enabled.has(meta.layer);
   const result = state.results.find((r) => r.layer === meta.layer);
   const hint =
@@ -348,10 +357,8 @@ function TransportChip({
         state.toggle(meta.layer);
       }}
     >
-      <MapChipIcon>
-        <Icon size={16} color={paletteHex(meta.layer === 'fuel_station' ? 'P-02' : 'P-14')} />
-      </MapChipIcon>
-      <Text className={`text-sm font-pinvi-semibold ${on ? 'text-canvas' : 'text-ink'}`}>
+      <Icon size={18} color={on ? onSelected : ink} />
+      <Text className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-selected' : 'text-ink'}`}>
         {meta.label}
         {hint}
       </Text>
@@ -366,18 +373,22 @@ function ShelterChip({
   shelters: import('../lib/mobility').Shelters;
   places: ExploreState | undefined;
 }) {
+  const { ink, onSelected } = usePalette();
   return (
-    <ChipButton
-      accessibilityRole="button"
-      aria-selected={shelters.active}
+    <MapChipButton
+      selected={shelters.active}
       onPress={() => {
         places?.setSelected([]);
         shelters.toggle();
       }}
-      className={`min-h-[48px] justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
     >
-      <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>졸음쉼터</Text>
-    </ChipButton>
+      <Moon size={18} color={shelters.active ? onSelected : ink} />
+      <Text
+        className={`text-sm font-pinvi-semibold ${shelters.active ? 'text-pv-on-selected' : 'text-ink'}`}
+      >
+        졸음쉼터
+      </Text>
+    </MapChipButton>
   );
 }
 
@@ -412,7 +423,9 @@ function StationContact({ address, phone }: { address: string | null; phone?: st
   if (!address && !href) return null;
   return (
     <>
-      <Text className="font-pinvi-semibold text-ink">주유소 정보</Text>
+      <Text accessibilityRole="header" className="text-base font-pinvi-semibold text-ink">
+        주소와 전화
+      </Text>
       {address ? <Body>{address}</Body> : null}
       {href ? (
         <Pressable

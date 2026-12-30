@@ -1,15 +1,15 @@
-import { History } from 'lucide-react-native';
-import { colors } from '@pinvi/design-tokens';
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { History, Trash2 } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { friendlyErrorText } from '@pinvi/domain';
 import type { TripResponse } from '@pinvi/schemas';
+import { showSnackbar } from '../../../lib/snackbar';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import {
-  Heading,
   Button,
   EmptyState,
   ErrorBanner,
@@ -28,7 +28,6 @@ export default function TripTrashScreen() {
   return (
     <Screen hasHeader contentClassName="px-4!">
       <View className="gap-3">
-        <Heading className="text-pv-title">삭제한 여행</Heading>
         <Text className="text-sm leading-5 text-muted">
           삭제한 여행은 30일 동안 초안으로 복원할 수 있습니다. 기한 이후 정리 작업에서 영구
           삭제됩니다. 복원하면 기존 공개 범위와 아직 유효한 공유 링크도 다시 적용됩니다.
@@ -44,6 +43,15 @@ export default function TripTrashScreen() {
 
 function TrashPages({ userId }: { userId: string }) {
   const client = useQueryClient();
+  const router = useRouter();
+  // 계정을 바꾸거나 화면을 떠난 뒤 끝난 복원은 다음 화면에 알리지 않는다.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const page = useQuery({
@@ -59,6 +67,11 @@ function TrashPages({ userId }: { userId: string }) {
     retry: false,
     onSuccess: async (_, trip) => {
       setCursors([]);
+      if (shown.current)
+        showSnackbar({
+          text: `‘${trip.title}’을 초안으로 복원했습니다`,
+          action: { label: '열기', onPress: () => router.push(`/trips/${trip.trip_id}`) },
+        });
       // 복원 후 이전 커서는 무효다. 첫 페이지와 이 사용자의 여행 관련 조회만 갱신한다.
       await Promise.all([
         client.invalidateQueries({ queryKey: trashKey(userId) }),
@@ -79,12 +92,6 @@ function TrashPages({ userId }: { userId: string }) {
   }
   return (
     <>
-      {restore.isSuccess && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="text-sm text-ink"
-        >{`“${restore.variables.title}” 여행을 초안으로 복원했습니다.`}</Text>
-      )}
       {restore.isError && <ErrorBanner message={friendlyErrorText(restore.error)} />}
       {page.isPending ? (
         <Loading />
@@ -136,15 +143,18 @@ function TrashItems({
   onRestore: (trip: TripResponse) => void;
 }) {
   const owned = items.filter((trip) => trip.owner_user_id === userId);
-  if (!owned.length) return <EmptyState title="휴지통에 여행이 없습니다." />;
+  if (!owned.length) return <EmptyState icon={Trash2} title="휴지통에 여행이 없습니다." />;
   return (
-    <>
+    <View className="gap-pv-seam overflow-hidden rounded-pv-group">
       {owned.map((trip) => {
         const pending = restoring === trip.trip_id;
         const disabled = busy || trip.can_restore === false;
         return (
-          <View key={trip.trip_id} className="gap-4 rounded-pv-panel bg-surface-soft p-5">
-            <View className="gap-1">
+          <View
+            key={trip.trip_id}
+            className="flex-row flex-wrap items-center gap-3 rounded-sm bg-surface-soft p-4"
+          >
+            <View className="min-w-40 flex-1 gap-0.5">
               <Text className="font-semibold text-base leading-6 text-ink">{trip.title}</Text>
               {trip.can_restore === false ? (
                 <Text className="text-sm leading-5 text-muted">
@@ -165,22 +175,18 @@ function TrashItems({
                 {trip.end_date ? ' ~ ' + trip.end_date : ''}
               </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="tonal"
+              icon={History}
+              label={pending ? '복원 중…' : '복원'}
               accessibilityLabel={trip.title + ' 복원'}
-              accessibilityState={{ disabled, busy: pending }}
+              loading={pending}
               disabled={disabled}
-              className={`min-h-12 flex-row gap-2 px-4 items-center justify-center rounded-full bg-cta ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
               onPress={() => onRestore(trip)}
-            >
-              <History size={18} color={colors['on-primary']} />
-              <Text className="font-semibold text-on-primary">
-                {pending ? '복원 중…' : '여행 복원'}
-              </Text>
-            </Pressable>
+            />
           </View>
         );
       })}
-    </>
+    </View>
   );
 }

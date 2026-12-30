@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   AccessibilityInfo,
-  Alert,
   Animated,
   BackHandler,
   Platform,
@@ -12,6 +11,7 @@ import {
   type ScrollViewInstance,
   type ViewProps,
 } from 'react-native';
+import { Alert } from './alert';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import {

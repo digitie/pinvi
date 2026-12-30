@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowUpRight, Search } from 'lucide-react-native';
+import { ArrowUpRight, RefreshCw, Search } from 'lucide-react-native';
 import { FlatList, Modal, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -20,6 +20,7 @@ import {
   Screen,
   Subheading,
 } from '../../../components/ui';
+import { AppBar, BarIcon } from '../../../components/AppBar';
 import { NoticeDetails } from '../../../components/notice-plans/NoticeDetails';
 import { NoticeCopy } from '../../../components/notice-plans/NoticeCopy';
 
@@ -45,26 +46,25 @@ export default function NoticePlansScreen() {
   const filtering = Boolean(search.trim()) || category !== 'all';
   const close = () => setPanel(undefined);
   return (
-    <Screen hasHeader scroll={false} contentClassName="px-4! pt-6!">
+    <Screen scroll={false} contentClassName="px-0! py-0!">
+      <AppBar title="추천 여행">
+        <BarIcon
+          icon={RefreshCw}
+          label="새로고침"
+          disabled={plans.isRefetching}
+          onPress={() => void plans.refetch()}
+        />
+      </AppBar>
       <FlatList
         data={visible}
         keyExtractor={(plan) => plan.notice_plan_id}
         renderItem={renderPlan}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: 4, paddingBottom: 24 }}
+        contentContainerStyle={{ gap: 4, paddingHorizontal: 16, paddingBottom: 24 }}
         refreshing={plans.isRefetching}
         onRefresh={() => void plans.refetch()}
         ListHeaderComponent={
           <View className="gap-3">
-            <View className="flex-row items-center justify-between">
-              <Heading>추천 여행</Heading>
-              <Button
-                label="새로고침"
-                variant="ghost"
-                loading={plans.isRefetching}
-                onPress={() => void plans.refetch()}
-              />
-            </View>
             {(!!plans.data?.length || !!search) && (
               <Field
                 icon={Search}

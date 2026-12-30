@@ -54,6 +54,10 @@ vi.mock('lucide-react-native', () =>
       'LayoutDashboard',
       'Newspaper',
       'Paperclip',
+      'CircleAlert',
+      'LogOut',
+      'Send',
+      'UserRound',
     ].map((name) => [name, () => <span data-icon={name} />]),
   ),
 );

@@ -62,3 +62,25 @@ it.each([
   setup(ratio);
   expect(screen.getByTestId('place-sheet').parentElement?.style.height).toBe(expected + 'px');
 });
+
+it('휴대폰의 뒤로 가기는 앞 화면으로 돌아가고 카드를 닫지 않는다', () => {
+  const onBack = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <PlaceSheetFrame
+      reducedMotion
+      name="주차장"
+      header={null}
+      expanded={false}
+      onExpand={vi.fn()}
+      onClose={onClose}
+      onBack={onBack}
+    >
+      <Text>내용</Text>
+    </PlaceSheetFrame>,
+  );
+  // 웹의 Modal은 Escape를 뒤로 가기(onRequestClose)로 넘긴다.
+  fireEvent.keyUp(document, { key: 'Escape' });
+  expect(onBack).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+});

@@ -1,8 +1,18 @@
-import { PeriodField } from '../../../../components/PeriodField';
+import { TripPeriod } from '../../../../components/TripPeriod';
 import { ManualPoi } from '../../../../components/ManualPoi';
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
+import { ArrowDown, ArrowUp, GripVertical, Trash2, type LucideIcon } from 'lucide-react-native';
+import { usePalette } from '../../../../lib/theme';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  View,
+  type HostInstance,
+  type ViewStyle,
+} from 'react-native';
+import { Alert } from '../../../../lib/alert';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
@@ -39,7 +49,6 @@ import {
   ErrorBanner,
   ErrorView,
   Field,
-  Heading,
   Loading,
   Muted,
   Screen,
@@ -143,7 +152,8 @@ function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefine
     saveMutation.mutate({ version: untouched ? latest : (edit?.version ?? latest), form });
   };
 
-  return { form, setForm, formError, dateError, setDateError, saveMutation, onSave };
+  const dated = !!(serverTrip?.start_date || serverTrip?.end_date);
+  return { form, setForm, formError, dated, dateError, setDateError, saveMutation, onSave };
 }
 
 export default function TripEditScreen() {
@@ -228,7 +238,7 @@ export default function TripEditScreen() {
   // 오류를 로딩보다 먼저 판정 — 캐시 없이 GET이 실패하면 form도 null이라 로딩만 도는 것을 막는다.
   if (tripReadBlocked(tripQuery.error) || (tripQuery.isError && !tripQuery.data)) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <ErrorView
           message={friendlyErrorText(tripQuery.error)}
           onRetry={() => tripQuery.refetch()}
@@ -238,7 +248,7 @@ export default function TripEditScreen() {
   }
   if (!tripQuery.data || !info.form || (tripQuery.isFetching && !tripQuery.isFetchedAfterMount)) {
     return (
-      <Screen scroll={false}>
+      <Screen hasHeader scroll={false}>
         <Loading />
       </Screen>
     );
@@ -247,7 +257,7 @@ export default function TripEditScreen() {
   const { owner, editable } = tripAccess(tripQuery.data, user?.user_id);
   if (!editable) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <Muted>여행을 편집할 권한이 없습니다.</Muted>
       </Screen>
     );
@@ -317,13 +327,12 @@ export default function TripEditScreen() {
   };
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
-        <Heading>여행 편집</Heading>
-
         <TripBasicsCard
           form={info.form}
           formError={info.formError}
+          dated={info.dated}
           dateError={info.dateError}
           setForm={info.setForm}
           setDateError={info.setDateError}
@@ -402,6 +411,7 @@ function TripDayList({
   onEditPoi: (id: string) => void;
   pending: { day: boolean; dayIndex?: number; reorder: boolean; delete: boolean; poiId?: string };
 }) {
+  const { ink } = usePalette();
   const nodes = useRef(new Map<string, HostInstance>());
   const zones = useRef<DropZone[]>([]);
   const [target, setTarget] = useState<PoiMoveTarget | null>(null);
@@ -479,7 +489,7 @@ function TripDayList({
                       <View className="flex-row gap-2">
                         <View
                           accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
-                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-primary-tint"
+                          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-surface-strong"
                           style={Platform.OS === 'web' ? webDragStyle : undefined}
                           onStartShouldSetResponder={() =>
                             !pending.reorder && !pending.delete && !pending.day
@@ -496,28 +506,27 @@ function TripDayList({
                             if (drop) move(poiId, drop);
                           }}
                         >
-                          <Body>☰</Body>
+                          <GripVertical size={20} color={ink} />
                         </View>
-                        <Button
-                          label="↑"
-                          variant="secondary"
-                          className="flex-1"
+                        <View className="flex-1" />
+                        <RowAction
+                          icon={ArrowUp}
+                          label={(poi.title ?? '장소') + ' 위로 이동'}
                           disabled={!canMove(poiId, 'up') || pending.reorder || pending.delete}
                           onPress={() => move(poiId, 'up')}
                         />
-                        <Button
-                          label="↓"
-                          variant="secondary"
-                          className="flex-1"
+                        <RowAction
+                          icon={ArrowDown}
+                          label={(poi.title ?? '장소') + ' 아래로 이동'}
                           disabled={!canMove(poiId, 'down') || pending.reorder || pending.delete}
                           onPress={() => move(poiId, 'down')}
                         />
-                        <Button
-                          label="삭제"
-                          variant="danger"
-                          className="flex-1"
+                        <RowAction
+                          danger
+                          icon={Trash2}
+                          label={(poi.title ?? '장소') + ' 삭제'}
+                          busy={pending.delete && pending.poiId === poiId}
                           disabled={pending.delete || pending.reorder}
-                          loading={pending.delete && pending.poiId === poiId}
                           onPress={() => onDelete(poiId)}
                         />
                       </View>
@@ -536,11 +545,14 @@ function TripBasicsCard({
   form,
   formError,
   dateError,
+  dated,
   setForm,
   setDateError,
   saveMutation,
   onSave,
 }: {
+  /** 이미 저장된 여행 기간이 있다. */
+  dated: boolean;
   form: TripEditForm;
   formError: string | null;
   dateError: TripDateRangeError | null;
@@ -566,24 +578,16 @@ function TripBasicsCard({
         maxLength={120}
         placeholder="예: 제주"
       />
-      <PeriodField
-        label="시작일"
-        value={form.startDate}
-        onChangeText={(startDate) => {
-          setForm({ ...form, startDate });
+      <TripPeriod
+        start={form.startDate}
+        end={form.endDate}
+        clearable={!dated}
+        onChange={(startDate, endDate) => {
+          setForm({ ...form, startDate, endDate });
           setDateError(null);
         }}
-        error={dateError?.field === 'startDate' ? dateError.message : undefined}
       />
-      <PeriodField
-        label="종료일"
-        value={form.endDate}
-        onChangeText={(endDate) => {
-          setForm({ ...form, endDate });
-          setDateError(null);
-        }}
-        error={dateError?.field === 'endDate' ? dateError.message : undefined}
-      />
+      {dateError ? <ErrorBanner message={dateError.message} /> : null}
       <ChipGroup
         label="공개 범위"
         value={form.visibility}
@@ -598,5 +602,37 @@ function TripBasicsCard({
       />
       <Button label="저장" onPress={onSave} loading={saveMutation.isPending} />
     </View>
+  );
+}
+
+function RowAction({
+  icon: Icon,
+  label,
+  danger = false,
+  busy = false,
+  disabled,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  danger?: boolean;
+  busy?: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const palette = usePalette();
+  const color = danger ? palette.danger : palette.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy }}
+      disabled={disabled}
+      android_ripple={{ foreground: true }}
+      onPress={onPress}
+      className={`size-12 items-center justify-center overflow-hidden rounded-full bg-surface-strong active:opacity-75 ${disabled && !busy ? 'opacity-40' : ''}`}
+    >
+      {busy ? <ActivityIndicator color={color} /> : <Icon size={20} color={color} />}
+    </Pressable>
   );
 }

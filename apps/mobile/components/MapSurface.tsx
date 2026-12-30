@@ -1,7 +1,7 @@
 import { useMapStyle } from '../lib/useMapStyle';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DisclosureRow, RowGroup } from './DisclosureRow';
 import { MapDetailSheet } from './MapDetailSheet';
-import { Button } from './ui';
 import { DETAIL_ZOOM, groupMapPins, overlappingPins } from './mapPinGroups';
 import { MAP_ANIMATION_MS } from './mapControl';
 import { samePoint } from '../lib/cameraBbox';
@@ -150,17 +150,18 @@ export function MapSurface({
       <StableMap {...props} markers={markers} onCameraChanged={camera} onFeaturePress={press} />
       {choices.length > 0 && (
         <MapDetailSheet title="장소 선택" onClose={() => setChoiceIds(null)}>
-          {choices.map((pin, index) => (
-            <Button
-              key={pin.id}
-              variant="secondary"
-              label={pin.ariaLabel ?? pin.label ?? pin.title ?? '장소 ' + (index + 1)}
-              onPress={() => {
-                setChoiceIds(null);
-                select(pin);
-              }}
-            />
-          ))}
+          <RowGroup>
+            {choices.map((pin, index) => (
+              <DisclosureRow
+                key={pin.id}
+                label={pin.ariaLabel ?? pin.label ?? pin.title ?? '장소 ' + (index + 1)}
+                onPress={() => {
+                  setChoiceIds(null);
+                  select(pin);
+                }}
+              />
+            ))}
+          </RowGroup>
         </MapDetailSheet>
       )}
     </>

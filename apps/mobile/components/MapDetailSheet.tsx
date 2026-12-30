@@ -1,8 +1,6 @@
-import { mapSelected } from './mapControl';
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -11,6 +9,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
+import { Alert } from '../lib/alert';
 import { Copy, MapPin, Navigation, Phone, Share2, X } from 'lucide-react-native';
 import { buildMapLinks, telHref } from '@pinvi/domain';
 import { PlaceSheetFrame } from './PlaceSheetFrame';
@@ -24,6 +23,7 @@ type Props = {
   category?: string | null;
   busyLabel?: string;
   onClose: () => void;
+  onBack?: () => void;
   children: ReactNode;
   accessory?: ReactNode;
   scrollRef?: Ref<ScrollViewInstance>;
@@ -35,6 +35,7 @@ export function MapDetailSheet({
   category,
   busyLabel,
   onClose,
+  onBack,
   children,
   accessory,
   scrollRef,
@@ -51,6 +52,7 @@ export function MapDetailSheet({
       expanded={expanded}
       onExpand={setExpanded}
       onClose={onClose}
+      onBack={onBack}
       header={
         <View className="flex-row items-center gap-2 pb-3">
           <View className="flex-1">
@@ -95,6 +97,62 @@ export function MapDetailSheet({
   );
 }
 
+function MapAction({
+  label,
+  icon: Icon,
+  onPress,
+  primary = false,
+}: {
+  label: string;
+  icon: typeof Phone;
+  onPress: () => void;
+  primary?: boolean;
+}) {
+  const { ink, onAccent } = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{ minHeight: 48, minWidth: 48 }}
+      className={`flex-row items-center justify-center gap-1 rounded-full px-4 active:opacity-80 ${primary ? 'bg-pv-accent' : 'bg-surface-strong'}`}
+    >
+      <Icon size={18} color={primary ? onAccent : ink} />
+      <Text className={`font-pinvi-semibold ${primary ? 'text-pv-on-accent' : 'text-ink'}`}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function shareText(message: string) {
+  void Share.share({ message }).catch(() => Alert.alert('주소를 공유하지 못했습니다.'));
+}
+
+/** 주유소는 주소를 공유하거나 복사한다. 길찾기가 없으면 공유가 첫 동작이다. */
+function FuelAddressActions({ address, primary }: { address: string; primary: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      const clipboard = await import('expo-clipboard');
+      if (!(await clipboard.setStringAsync(address))) throw new Error();
+      setCopied(true);
+    } catch {
+      Alert.alert('주소를 복사하지 못했습니다.');
+    }
+  }
+  return (
+    <>
+      <MapAction
+        label="주소 공유"
+        icon={Share2}
+        onPress={() => shareText(address)}
+        primary={primary}
+      />
+      <MapAction label={copied ? '복사됨' : '주소 복사'} icon={Copy} onPress={copy} />
+    </>
+  );
+}
+
 export function MapActions({
   title,
   address,
@@ -115,29 +173,7 @@ export function MapActions({
   children?: ReactNode;
 }) {
   const [directions, setDirections] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const { ink, canvas } = usePalette();
   const href = phone ? telHref(phone) : null;
-  const action = (label: string, Icon: typeof Phone, press: () => void, primary = false) => (
-    <Pressable
-      accessibilityRole="button"
-      onPress={press}
-      style={{ minHeight: 48, minWidth: 48 }}
-      className={
-        'flex-row items-center justify-center gap-1 ' +
-        (primary
-          ? 'rounded-full px-4 active:opacity-80 ' + mapSelected
-          : 'rounded-full bg-surface-soft active:bg-surface-strong px-3')
-      }
-    >
-      <Icon size={18} color={primary ? canvas : ink} />
-      <Text
-        className={primary ? 'font-pinvi-semibold text-canvas' : 'font-pinvi-semibold text-ink'}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
   const call = () => {
     if (href) void Linking.openURL(href).catch(() => Alert.alert('전화 앱을 열 수 없습니다.'));
   };
@@ -145,40 +181,23 @@ export function MapActions({
     <>
       <View className="flex-row flex-wrap items-center gap-2">
         {children}
-        {!fuel && address && sharePlace
-          ? action(
-              '공유',
-              Share2,
-              () =>
-                void Share.share({
-                  message: address === title ? title : [title, address].join('\n'),
-                }).catch(() => Alert.alert('주소를 공유하지 못했습니다.')),
-            )
-          : null}
-        {fuel && address ? (
-          <>
-            {action(
-              '주소 공유',
-              Share2,
-              () =>
-                void Share.share({ message: address }).catch(() =>
-                  Alert.alert('주소를 공유하지 못했습니다.'),
-                ),
-              true,
-            )}
-            {action(copied ? '복사됨' : '주소 복사', Copy, async () => {
-              try {
-                const clipboard = await import('expo-clipboard');
-                if (!(await clipboard.setStringAsync(address))) throw new Error();
-                setCopied(true);
-              } catch {
-                Alert.alert('주소를 복사하지 못했습니다.');
-              }
-            })}
-          </>
+        {coord ? (
+          <MapAction
+            label="길찾기"
+            icon={Navigation}
+            onPress={() => setDirections(!directions)}
+            primary={fuel || !children}
+          />
         ) : null}
-        {coord ? action('길찾기', Navigation, () => setDirections(!directions), !fuel) : null}
-        {!fuel && href ? action('전화', Phone, call) : null}
+        {!fuel && href ? <MapAction label="전화" icon={Phone} onPress={call} /> : null}
+        {!fuel && address && sharePlace ? (
+          <MapAction
+            label="공유"
+            icon={Share2}
+            onPress={() => shareText(address === title ? title : [title, address].join('\n'))}
+          />
+        ) : null}
+        {fuel && address ? <FuelAddressActions address={address} primary={!coord} /> : null}
       </View>
       {coord && directions ? (
         <View className="flex-row gap-2">

@@ -60,9 +60,9 @@ it('발급 전 만료 기간을 변경하고 토큰 목록을 확인할 수 있�
   );
   await screen.findByText(/발급한 토큰이 없습니다/);
   fireEvent.click(screen.getByText('30일'));
-  fireEvent.click(screen.getByText('90일'));
   expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(1);
-  fireEvent.click(screen.getByText('선택 완료'));
+  fireEvent.click(screen.getByText('90일'));
+  expect(screen.queryAllByRole('radio')).toHaveLength(0);
   expect(screen.getByText('90일')).toBeTruthy();
   expect(screen.queryByText('30일')).toBeNull();
 });

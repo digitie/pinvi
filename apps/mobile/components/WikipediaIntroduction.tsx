@@ -30,7 +30,7 @@ function ExternalLinkText({
       className="min-h-[48px] justify-center"
       testID={testID}
     >
-      <Text className="text-xs text-ink underline">{label}</Text>
+      <Text className="text-sm text-ink underline">{label}</Text>
     </Pressable>
   );
 }
@@ -70,7 +70,7 @@ export function WikipediaIntroduction({ wikipedia }: { wikipedia: IntroductionSu
           className="min-h-[48px] justify-center"
           testID="place-sheet-wiki-more"
         >
-          <Text className="text-xs font-semibold text-ink underline">
+          <Text className="text-sm font-semibold text-ink underline">
             {expanded ? '소개 접기' : '소개 더 보기'}
           </Text>
         </Pressable>

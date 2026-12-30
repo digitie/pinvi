@@ -20,7 +20,6 @@ import { useAuth } from '../../../lib/auth';
 import { AccountRequests, RequestFeedback } from '../../../components/AccountRequests';
 import {
   Badge,
-  Heading,
   Body,
   Button,
   Card,
@@ -60,7 +59,6 @@ function Requests({ userId }: { userId: string }) {
   });
   return (
     <Screen hasHeader>
-      <Heading className="mb-4 text-pv-title">개인정보 요청</Heading>
       <View className="gap-5">
         <SegmentedChoice
           value={tab}

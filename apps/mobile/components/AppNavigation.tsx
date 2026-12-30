@@ -59,14 +59,19 @@ export function BottomNavigation({ path }: { path: string }) {
               aria-selected={selected}
               android_ripple={{ color: palette.dark ? '#ffffff20' : '#00000010' }}
               onPress={() => router.navigate(href === '/home' ? '/' : href)}
-              className="min-h-[76px] flex-1 items-center justify-center gap-1 pt-1.5 pb-2"
+              className="min-h-16 flex-1 items-center justify-center gap-0.5 py-1"
             >
+              {/* 바탕색을 뒤늦게 더하면 Android가 모서리를 놓쳐 네모로 그린다. 늘 같은 모양을 두고 색만 바꾼다. */}
               <View
-                className={`h-8 w-14 items-center justify-center rounded-full ${selected ? 'bg-primary-tint' : ''}`}
+                className="h-8 w-14 items-center justify-center overflow-hidden"
+                style={{
+                  borderRadius: 16,
+                  backgroundColor: selected ? palette.indicator : 'transparent',
+                }}
               >
                 <Icon
-                  size={23}
-                  color={selected ? palette.ink : palette.dark ? '#c4c4ca' : colors.muted}
+                  size={24}
+                  color={selected ? palette.onSelected : palette.muted}
                   strokeWidth={selected ? 2.35 : 1.75}
                 />
               </View>
@@ -74,7 +79,7 @@ export function BottomNavigation({ path }: { path: string }) {
                 numberOfLines={1}
                 className={
                   selected
-                    ? 'text-xs font-pinvi-bold font-bold text-ink'
+                    ? 'text-xs font-pinvi-semibold text-pv-accent-text'
                     : 'text-xs font-pinvi-medium text-muted'
                 }
               >

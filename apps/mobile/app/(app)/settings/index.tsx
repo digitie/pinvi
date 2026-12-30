@@ -25,7 +25,7 @@ import { accountProviderLabels, safeExternalUrl, mapStyleOptions } from '@pinvi/
 import { useAuth } from '../../../lib/auth';
 import { api } from '../../../lib/api';
 import { usePalette } from '../../../lib/theme';
-import { Body, ErrorBanner, Heading, Muted, Screen, Subheading } from '../../../components/ui';
+import { Body, ErrorBanner, Muted, Screen, Subheading } from '../../../components/ui';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -88,7 +88,6 @@ export default function SettingsScreen() {
   }
   return (
     <Screen hasHeader>
-      <Heading className="mt-2 text-pv-title">설정</Heading>
       <ProfileRow />
       {groups.map((group, index) => (
         <View key={group.label} className="gap-2 pt-4">

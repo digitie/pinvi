@@ -7,7 +7,8 @@ import { SettingsRow } from '../../../components/SettingsRow';
 import type { ReactNode } from 'react';
 import { TelegramTimeField } from '../../../components/TelegramTimeField';
 import { useState, useEffect } from 'react';
-import { Platform, Linking, View, Switch, Pressable, Text } from 'react-native';
+import { Platform, Linking, View, Pressable, Text } from 'react-native';
+import { Toggle as SwitchMark } from '../../../components/Toggle';
 import {
   skipToken,
   useInfiniteQuery,
@@ -241,6 +242,7 @@ function TestNotification({
   const seconds = Math.min(60, Math.max(0, Math.ceil((deadline - now) / 1000)));
   return (
     <Button
+      variant="secondary"
       disabled={pending || seconds > 0}
       label={seconds ? '테스트 다시 보내기 · ' + seconds + '초' : '테스트 알림 보내기'}
       onPress={send}
@@ -269,7 +271,7 @@ function Toggle({
     >
       <Text className="flex-1 text-base text-ink">{label}</Text>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <Switch accessible={false} value={checked} disabled={disabled} />
+        <SwitchMark value={checked} disabled={disabled} />
       </View>
     </Pressable>
   );
@@ -410,12 +412,12 @@ function Schedule({
             accessibilityState={{ checked: weekday === push.weekday, disabled: pending }}
             className={
               weekday === push.weekday
-                ? 'min-h-12 min-w-12 items-center justify-center rounded-full bg-primary-tint'
-                : 'min-h-12 min-w-12 items-center justify-center rounded-full bg-surface-soft'
+                ? 'min-h-12 min-w-12 items-center justify-center rounded-full bg-pv-selected'
+                : 'min-h-12 min-w-12 items-center justify-center rounded-full bg-surface-strong'
             }
             onPress={() => edit({ weekday })}
           >
-            <Body>
+            <Body className={weekday === push.weekday ? 'text-pv-on-selected!' : ''}>
               {weekday === push.weekday ? '✓ ' : ''}
               {day}
             </Body>
@@ -447,12 +449,14 @@ function Departures({
             accessibilityLabel={(channel === 'push' ? '앱 알림 ' : 'Telegram ') + label}
             className={
               selected
-                ? 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-primary-tint'
-                : 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-surface-soft'
+                ? 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-pv-selected'
+                : 'min-h-12 min-w-24 flex-1 items-center justify-center rounded-pv-control bg-surface-strong'
             }
             onPress={() => onChange(selected ? days.filter((d) => d !== day) : [...days, day])}
           >
-            <Text className="text-sm font-pinvi-semibold text-ink">
+            <Text
+              className={`text-sm font-pinvi-semibold ${selected ? 'text-pv-on-selected' : 'text-ink'}`}
+            >
               {selected ? '✓  ' : ''}
               {label}
             </Text>
@@ -622,6 +626,7 @@ function History({ owner }: { owner: string }) {
       <HistoryRows items={items} targets={targets.data ?? []} />
       {showApp && query.hasNextPage && (
         <Button
+          variant="secondary"
           label="더 보기"
           loading={query.isFetchingNextPage}
           onPress={() => void query.fetchNextPage()}

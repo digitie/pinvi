@@ -1,5 +1,5 @@
 import { colors, spacing } from '@pinvi/design-tokens';
-import { MAP_ANIMATION_MS, MAP_SETTLE_MS, mapSelected } from './mapControl';
+import { MAP_ANIMATION_MS, MAP_SETTLE_MS } from './mapControl';
 import { TripMapButtons } from './TripMapButtons';
 import { ExploreSearch } from './ExploreSearch';
 import { exploreBbox } from '../lib/cameraBbox';
@@ -28,7 +28,9 @@ import type { TripTransportState } from '../lib/useTripTransport';
 import { usePoiWeatherPeekAll } from '../lib/poiWeather';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TransportChips, TransportItemCard } from './TransportLayers';
-import { Button, Muted } from './ui';
+import { usePalette } from '../lib/theme';
+import { Search } from 'lucide-react-native';
+import { Button, Loading, Muted } from './ui';
 import { useIsFocused } from 'expo-router';
 import { PoiMapSurface, type TripPoiTarget } from './PoiMapSurface';
 import type { VWorldMapHandle } from './VWorldMap';
@@ -152,6 +154,7 @@ export function TripMapPanel(props: TripMapPanelProps) {
         <TripMapCanvas
           {...props}
           mapRef={mapRef}
+          onFitAll={points.length > 1 ? fitAll : undefined}
           onSelectPoi={(poiId) => {
             if (!props.tripId) setPicked({ poiId, focusSeq: props.focus?.seq });
             props.onSelectPoi(poiId);
@@ -159,18 +162,7 @@ export function TripMapPanel(props: TripMapPanelProps) {
         />
       )}
       {preview ? <SharedPoiPreview point={preview} onClose={() => setPicked(null)} /> : null}
-      {props.fullscreen ? (
-        points.length > 1 && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={fitAll}
-            style={{ bottom: spacing[16] + spacing[4], left: spacing[3], minHeight: spacing[12] }}
-            className="absolute justify-center rounded-full bg-canvas px-4 shadow-sm active:opacity-60"
-          >
-            <Text className="text-sm text-ink">전체 보기</Text>
-          </Pressable>
-        )
-      ) : (
+      {props.fullscreen ? null : (
         <TripMapControls
           collapsed={collapsed}
           onFitAll={!collapsed && points.length > 1 ? fitAll : undefined}
@@ -240,10 +232,10 @@ function TripMapControls({
         onPress={onToggle}
         style={{ minHeight: spacing[12] }}
         className={
-          'flex-1 items-center justify-center rounded-full px-4 active:opacity-75 ' + mapSelected
+          'flex-1 items-center justify-center rounded-full bg-pv-accent px-4 active:opacity-75'
         }
       >
-        <Text className="text-sm font-semibold text-canvas">
+        <Text className="text-sm font-semibold text-pv-on-accent">
           {collapsed ? '지도 보기' : '일정 목록 보기'}
         </Text>
       </Pressable>
@@ -269,7 +261,11 @@ function TripMapCanvas({
   savedFeatures,
   ordinals,
   dayWeatherCards,
-}: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
+  onFitAll,
+}: TripMapPanelProps & {
+  mapRef: RefObject<VWorldMapHandle | null>;
+  onFitAll?: () => void;
+}) {
   const transportVisible = Boolean(transport && (transport.visible || tripId));
   const lastZoomRef = useRef<number | null>(null);
   const padding = fitPadding(transportVisible, fullscreen);
@@ -393,7 +389,7 @@ function TripMapCanvas({
         />
       ) : (
         <View className="flex-1 items-center justify-center">
-          <Muted>지도 키 발급 중…</Muted>
+          <Loading />
         </View>
       )}
 
@@ -402,6 +398,7 @@ function TripMapCanvas({
         hidden={[search, item, selectedTransport, places.feature].some(Boolean)}
         camera={viewport}
         mapRef={mapRef}
+        onFit={onFitAll}
       />
       <TripMapSearch
         fullscreen={fullscreen}
@@ -553,15 +550,17 @@ function TripMapSearch({
   item: FeatureSummary | null;
   onClose: () => void;
 }) {
+  const { ink } = usePalette();
   return (
     <>
       {fullscreen && (
         <Pressable
           accessibilityRole="button"
           onPress={() => onSearch?.(true)}
-          style={{ top: spacing[16] + spacing[2], minHeight: spacing[12] }}
-          className="absolute left-2 right-2 justify-center rounded-full bg-canvas px-5 shadow-sm active:opacity-60"
+          style={{ top: spacing[16] + spacing[2], minHeight: 56 }}
+          className="absolute left-2 right-2 flex-row items-center gap-3 rounded-full bg-canvas px-4 shadow-md active:bg-surface-strong"
         >
+          <Search size={24} color={ink} />
           <Text className="text-base text-muted">장소·주소 검색</Text>
         </Pressable>
       )}
@@ -664,7 +663,7 @@ function TripOverlays({
       {transport && (transport.visible || tripId) ? (
         <View
           className="absolute left-3 right-3"
-          style={{ top: fullscreen ? 128 : 12, pointerEvents: 'box-none' }}
+          style={{ top: fullscreen ? 128 + 4 : 12, pointerEvents: 'box-none' }}
         >
           <TransportChips state={transport} places={tripId ? places : undefined} />
           <TripTransportStatus transport={transport} />

@@ -44,7 +44,7 @@ export function TripToolButton({
       disabled={disabled}
       expanded={expanded}
       variant={primary ? 'primary' : 'secondary'}
-      className="px-2!"
+      compact
       onPress={onPress}
     />
   );

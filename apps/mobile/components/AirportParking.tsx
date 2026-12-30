@@ -46,8 +46,10 @@ function Typical({ typical }: { typical: AirportParkingTypicalNow }) {
   return (
     <View className="gap-1.5">
       <Comparison comparison={typical.comparison} label={typical.label} />
-      {detail ? <Body>{detail}</Body> : null}
-      <Muted>최근 {typical.history_days}일 같은 요일·시간대 평균 점유율과 비교</Muted>
+      {detail ? <Body className="text-pv-on-selected!">{detail}</Body> : null}
+      <Muted className="text-pv-on-selected!">
+        최근 {typical.history_days}일 같은 요일·시간대 평균 점유율과 비교
+      </Muted>
     </View>
   );
 }
@@ -57,15 +59,19 @@ function Summary({ data, now }: { data: AirportParkingResponse; now: number }) {
   const { available_spaces: free, total_spaces: capacity, observed_at: time } = totals;
   if (free == null && typical.comparison === 'insufficient') return null;
   return (
-    <View className="gap-3 rounded-pv-group bg-primary-tint p-4">
+    <View className="gap-3 rounded-pv-option bg-pv-selected p-4">
       {free != null && capacity != null ? (
         <View className="gap-1">
-          <Muted>최근 30분 내 관측한 주차장 {totals.lot_count}곳</Muted>
+          <Muted className="text-pv-on-selected!">
+            최근 30분 내 관측한 주차장 {totals.lot_count}곳
+          </Muted>
           <View className="flex-row flex-wrap items-baseline gap-2">
-            <Heading>여유 {spaces.format(free)}면</Heading>
-            <Body>전체 {spaces.format(capacity)}면</Body>
+            <Heading className="text-pv-on-selected!">여유 {spaces.format(free)}면</Heading>
+            <Body className="text-pv-on-selected!">전체 {spaces.format(capacity)}면</Body>
           </View>
-          {time ? <Muted>{observationTime(time, now)}</Muted> : null}
+          {time ? (
+            <Muted className="text-pv-on-selected!">{observationTime(time, now)}</Muted>
+          ) : null}
         </View>
       ) : null}
       <Typical typical={typical} />
@@ -87,7 +93,7 @@ function Lot({ lot, now }: { lot: AirportParkingLot; now: number }) {
   const percent = occupancy(lot);
   const place = [lot.terminal, lot.category].filter(Boolean).join(' · ');
   return (
-    <View className="gap-2 rounded-md bg-surface-soft p-4">
+    <View className="gap-2 rounded-checkbox bg-surface-soft p-4">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Subheading>
           {lot.parking_lot_name} · 여유 {spaces.format(lot.available_spaces)} /{' '}
@@ -126,7 +132,7 @@ export function AirportParking({ data }: { data: AirportParkingResponse }) {
       {data.lots.length === 0 ? (
         <Muted>주차 정보가 없습니다.</Muted>
       ) : (
-        <View className="gap-0.5 overflow-hidden rounded-pv-lots">
+        <View className="gap-0.5 overflow-hidden rounded-pv-option">
           {withOccurrenceKeys(data.lots, (lot) =>
             [lot.terminal, lot.category, lot.parking_lot_name].join('|'),
           ).map(({ item, key }) => (

@@ -11,6 +11,8 @@ interface FrameProps {
   expanded: boolean;
   onExpand: (expanded: boolean) => void;
   onClose: () => void;
+  /** 휴대폰의 뒤로 가기. 정하지 않으면 닫는다. */
+  onBack?: () => void;
 }
 
 export function PlaceSheetFrame({
@@ -22,6 +24,7 @@ export function PlaceSheetFrame({
   expanded,
   onExpand,
   onClose,
+  onBack = onClose,
 }: FrameProps) {
   const { height: viewport } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -67,18 +70,18 @@ export function PlaceSheetFrame({
       visible
       transparent
       animationType={reducedMotion ? 'none' : 'slide'}
-      onRequestClose={onClose}
+      onRequestClose={onBack}
     >
-      <View className="flex-1 justify-end">
+      <View className="flex-1 items-center justify-end">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="장소 정보 닫기"
           onPress={onClose}
           className="absolute inset-0 bg-scrim-sheet"
         />
-        <Animated.View style={{ height }}>
+        <Animated.View style={{ height, width: '100%', maxWidth: 640 }}>
           <View
-            className="flex-1 overflow-hidden rounded-t-xl bg-canvas px-4"
+            className="flex-1 overflow-hidden rounded-t-pv-panel bg-canvas px-4"
             style={{ paddingBottom: insets.bottom + 12 }}
             accessibilityLabel={name + ' 장소 정보'}
             testID="place-sheet"
@@ -92,7 +95,7 @@ export function PlaceSheetFrame({
                 style={{ minHeight: 48 }}
                 className="items-center justify-center"
               >
-                <View className="h-[4px] w-[36px] rounded-full bg-muted" />
+                <View className="h-1 w-8 rounded-full bg-muted" />
               </Pressable>
               {header}
             </View>

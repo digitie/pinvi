@@ -1,0 +1,12 @@
+<resources>
+  <!-- @pinvi/design-tokens mobile.css와 같은 역할 색이다. -->
+  <color name="pinvi_range_primary">#E00B41</color>
+  <color name="pinvi_range_on_primary">#FFFFFF</color>
+  <color name="pinvi_range_canvas">#FFFFFF</color>
+  <color name="pinvi_range_ink">#222222</color>
+  <color name="pinvi_range_muted">#6A6A6A</color>
+  <color name="pinvi_range_outline">#C1C1C1</color>
+  <color name="pinvi_range_selected">#FFD9DF</color>
+  <color name="pinvi_range_on_selected">#5C0018</color>
+  <color name="pinvi_range_strong">#F2F2F2</color>
+</resources>

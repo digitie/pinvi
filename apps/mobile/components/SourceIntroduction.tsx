@@ -144,7 +144,7 @@ function OriginalImage({
             className="min-h-[48px] justify-center"
             testID="place-sheet-introduction-image-source-site"
           >
-            <Text className="text-xs text-ink underline">{credit.site.name}</Text>
+            <Text className="text-sm text-ink underline">{credit.site.name}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -156,7 +156,7 @@ function OriginalImage({
           className="min-h-[48px] justify-center"
           testID="place-sheet-introduction-license"
         >
-          <Text className="text-xs text-ink underline">{image.license_label}</Text>
+          <Text className="text-sm text-ink underline">{image.license_label}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -290,7 +290,7 @@ function Overview({ text }: { text: string }) {
           className="min-h-[48px] justify-center"
           testID="place-sheet-introduction-overview-toggle"
         >
-          <Text className="text-xs font-semibold text-ink underline">
+          <Text className="text-sm font-semibold text-ink underline">
             {expanded ? '소개 접기' : '소개 더 보기'}
           </Text>
         </Pressable>

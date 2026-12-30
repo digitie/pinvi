@@ -102,7 +102,14 @@ function SelectionCue({ side }: { side: 'left' | 'right' }) {
 }
 
 /** 터치는 기본 가로 스크롤, 웹 마우스는 움직인 거리만큼 스크롤한다. */
-export function ChipStrip({ children }: { children: ReactNode }) {
+export function ChipStrip({
+  children,
+  connected = false,
+}: {
+  children: ReactNode;
+  /** 이어진 단추처럼 틈을 좁히고, 짧으면 폭을 채운다. */
+  connected?: boolean;
+}) {
   const ref = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
@@ -152,7 +159,7 @@ export function ChipStrip({ children }: { children: ReactNode }) {
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-2"
+            contentContainerClassName={connected ? 'gap-pv-seam grow' : 'gap-2'}
             scrollEventThrottle={16}
             onLayout={(e) => {
               viewport.current = e.nativeEvent.layout.width;

@@ -289,6 +289,8 @@ const BRAND_ALIASES: Readonly<Record<string, string>> = {
   자영알뜰: 'RTE',
   고속도로알뜰: 'RTX',
   EXOIL: 'RTX',
+  // 한국도로공사 휴게소 유가의 상표 부호. 같은 주유소가 오피넷에서는 고속도로알뜰이다.
+  AD: 'RTX',
   자가상표: 'ETC',
 };
 

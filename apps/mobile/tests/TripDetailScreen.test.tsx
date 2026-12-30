@@ -519,7 +519,7 @@ it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보
   expect(sheet.queryByText('여행 복사')).toBeNull();
   expect(sheet.queryByText('장소 AI 일괄 보강')).toBeNull();
   expect(pushTripRoute).not.toHaveBeenCalled();
-  fireEvent.click(sheet.getByText('내보내기 닫기'));
+  fireEvent.click(sheet.getByRole('button', { name: '닫기' }));
   expect(screen.queryByTestId('trip-export-sheet')).toBeNull();
   fireEvent.click(tools.getByText('편집'));
   expect(pushTripRoute).toHaveBeenCalledExactlyOnceWith('/trips/trip-1/edit');
@@ -554,7 +554,7 @@ it('일정부터 열고 파일과 공유, 동행, 댓글을 별도 탭으로 제
     '댓글',
   ]);
   fireEvent.click(screen.getByRole('tab', { name: '파일' }));
-  expect(screen.getByRole('button', { name: '1일차 파일 · 펼치기' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^1일차 파일/ })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: '공유' }));
   expect(screen.getByText('공유 링크 만들기')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: '동행' }));
@@ -565,12 +565,11 @@ it('일정부터 열고 파일과 공유, 동행, 댓글을 별도 탭으로 제
 });
 
 describe('모바일 여행 상세 지도', () => {
-  it('여행 지도에서만 프로필 메뉴에 지도 종류가 표시된다', async () => {
+  it('목록에서는 여행 더보기를, 지도에서는 지도 종류가 있는 프로필 메뉴를 연다', async () => {
     renderScreen();
-    fireEvent.click(await screen.findByLabelText('프로필 메뉴'));
-    await screen.findByLabelText('메뉴 닫기');
-    expect(screen.queryByText('지도 종류')).toBeNull();
-    fireEvent.click(screen.getByLabelText('메뉴 닫기'));
+    fireEvent.click(await screen.findByLabelText('여행 더보기'));
+    expect(screen.getByText('내 정보')).toBeTruthy();
+    expect(screen.queryByLabelText('프로필 메뉴')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '지도 보기' }));
     fireEvent.click(screen.getByLabelText('프로필 메뉴'));
     fireEvent.click(await screen.findByText('지도 종류'));
@@ -811,6 +810,7 @@ describe('모바일 여행 상세 지도', () => {
   it('전체 보기는 모든 장소를 여백을 두고 fitBounds로 다시 담는다', async () => {
     await renderMap();
     await screen.findByTestId('vworld-map');
+    act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom: 12 }));
     fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
     expect(map.flyTo).not.toHaveBeenCalled();
     expect(map.fitBounds).toHaveBeenCalledTimes(1);
@@ -1381,7 +1381,9 @@ describe('일정에서 장소 삭제', () => {
     renderScreen();
     await screen.findByTestId('trip-poi-row-poi-a');
     expect(screen.queryByRole('button', { name: label })).toBeNull();
-    expect(screen.getByTestId('trip-poi-grip-poi-a').textContent).toBe('⋯');
+    expect(
+      screen.getByTestId('trip-poi-grip-poi-a').querySelector('[data-lucide="EllipsisVertical"]'),
+    ).toBeTruthy();
     expect(screen.getByTestId('trip-poi-info-poi-a').textContent).toBe('정보');
     await openMenu();
     expect(screen.getByRole('button', { name: '아래로 이동' })).toBeTruthy();

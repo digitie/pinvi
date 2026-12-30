@@ -60,10 +60,8 @@ it('DSR 기간을 검증하고 빈 필드를 빼고 접수한 뒤 다시 조회�
   mount(<Dsr />);
   press('열람');
   press('정정');
-  press('선택 완료');
   press('프로필 정보');
   press('여행 기록');
-  press('선택 완료');
   input('요약', ' 정정 요청 ');
   fireEvent.click(screen.getByLabelText('요청 목록'));
   await screen.findByText('접수한 요청이 없습니다.');
@@ -111,10 +109,8 @@ it('신고 대상 변경 시 이전 증빙 필드를 제거하고 UUID와 링크
   press('새 신고');
   press('선택 안 함');
   press('제목');
-  press('선택 완료');
   press('여행');
   press('댓글');
-  press('선택 완료');
   input('대상 ID', 'bad');
   input('신고 내용', ' 내용 ');
   press('신고 접수');

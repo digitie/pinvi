@@ -1,14 +1,20 @@
 import { tripReadBlocked, useTripPoiRemoval } from '../../../../lib/useTripPoiRemoval';
 import { TripPush } from '../../../../components/TripPush';
-import { Link } from 'expo-router';
 import {
   Download,
   PencilLine,
   Map as MapIcon,
   ArrowLeft,
+  BriefcaseBusiness,
+  CalendarDays,
+  MapPin,
   Ellipsis,
+  EllipsisVertical,
   List,
   Paperclip,
+  Plus,
+  Search,
+  Settings2,
 } from 'lucide-react-native';
 import { TripToolButton, TripToolCell } from '../../../../components/TripToolButton';
 import { TripAttachments } from '../../../../components/TripAttachments';
@@ -19,7 +25,9 @@ import { TripOutput } from '../../../../components/TripOutput';
 import { DayOptimize } from '../../../../components/DayOptimize';
 import type { TripView } from '@pinvi/schemas';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChipButton, ChipStrip } from '../../../../components/ChipStrip';
+import { DayStrip } from '../../../../components/DayStrip';
+import { ExtendedFab, FAB_SPACE } from '../../../../components/ExtendedFab';
+import { RowGroup } from '../../../../components/DisclosureRow';
 import {
   BackHandler,
   Platform,
@@ -37,7 +45,6 @@ import {
   companionDisplayName,
   formatTripDateWithWeekday,
   tripDayTone,
-  tripWeekday,
   friendlyErrorText,
   plannedFeatureIds,
   placeWeatherCards,
@@ -48,7 +55,16 @@ import { useAuth } from '../../../../lib/auth';
 import { useTripMapLinking } from '../../../../lib/useTripMapLinking';
 import { useTripTransport } from '../../../../lib/useTripTransport';
 import { useVWorldToken } from '../../../../lib/vworldToken';
-import { Badge, Body, ErrorView, Heading, Loading, Muted, Screen } from '../../../../components/ui';
+import {
+  Badge,
+  Body,
+  ErrorView,
+  Heading,
+  Loading,
+  Muted,
+  Screen,
+  Subheading,
+} from '../../../../components/ui';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
 import { TripMapPanel } from '../../../../components/TripMap';
 import { usePoiDrag, type PoiDrag } from '../../../../lib/usePoiDrag';
@@ -58,6 +74,7 @@ import { TripComments } from '../../../../components/TripComments';
 import { TripLive } from '../../../../components/TripLive';
 import { invitePath, validSegment, roleLabels, tripAccess } from '../../../../lib/invites';
 import { LeaveTrip } from '../../../../components/LeaveTrip';
+import { useReducedMotion } from 'react-native-reanimated';
 import { usePalette } from '../../../../lib/theme';
 import { TelegramTripTargets } from '../../../../components/TelegramTripTargets';
 import { PlaceSheet } from '../../../../components/PlaceSheet';
@@ -225,18 +242,14 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
           view={view}
           mapOpen={mapOpen}
           onToggle={() => (mapOpen ? setMapOpen(false) : openMap())}
+          tools={tools}
+          onToggleTools={() => {
+            setTools(!tools);
+            linking.scrollRef.current?.scrollTo({ y: 0 });
+          }}
         />
         <View style={{ display: mapOpen ? 'none' : 'flex', flex: 1 }} className="bg-canvas">
-          <TripTabBar
-            tabs={tabs}
-            active={active}
-            selectTab={selectTab}
-            tools={tools}
-            onToggleTools={() => {
-              setTools(!tools);
-              linking.scrollRef.current?.scrollTo({ y: 0 });
-            }}
-          />
+          <TripTabBar tabs={tabs} active={active} selectTab={selectTab} />
           <ScrollView
             ref={linking.scrollRef}
             {...drag.scrollProps}
@@ -244,7 +257,11 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
             contentContainerClassName="flex-grow"
             keyboardShouldPersistTaps="handled"
           >
-            <View ref={linking.contentRef} className="gap-3 p-3">
+            <View
+              ref={linking.contentRef}
+              className="gap-3 px-4 pt-3"
+              style={{ paddingBottom: FAB_SPACE }}
+            >
               <TripToolsPanel
                 tools={tools}
                 view={view}
@@ -284,16 +301,11 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
             </View>
           </ScrollView>
           {active === '일정' && days.length > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint="지도에서 장소·주소 검색"
+            <ExtendedFab
+              icon={editable ? Plus : Search}
+              label={editable ? '장소 추가' : '장소·주소 검색'}
               onPress={() => openMap(true)}
-              className="mx-4 my-2 min-h-14 items-center justify-center rounded-full bg-cta active:opacity-70"
-            >
-              <Text className="font-bold text-on-primary">
-                {editable ? '＋ 장소 추가' : '장소·주소 검색'}
-              </Text>
-            </Pressable>
+            />
           )}
         </View>
       </View>
@@ -359,50 +371,41 @@ function TripTabBar({
   tabs,
   active,
   selectTab,
-  tools,
-  onToggleTools,
-}: Pick<ReturnType<typeof useTripTabs>, 'tabs' | 'active' | 'selectTab'> & {
-  tools: boolean;
-  onToggleTools: () => void;
-}) {
-  const colors = usePalette();
+}: Pick<ReturnType<typeof useTripTabs>, 'tabs' | 'active' | 'selectTab'>) {
   const windowSize = useWindowDimensions();
   const wideTabs = windowSize.width / windowSize.fontScale < 320;
   return (
-    <View className="flex-row items-center px-2 py-1">
+    <View className="border-b border-hairline">
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1 }}
         scrollEnabled={wideTabs}
       >
-        <View accessibilityRole="tablist" className="flex-row gap-1" style={{ flexGrow: 1 }}>
-          {tabs.map((label) => (
-            <Pressable
-              key={label}
-              style={{ minWidth: wideTabs ? Math.max(64, 56 * windowSize.fontScale) : 48 }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active === label }}
-              onPress={() => selectTab(label)}
-              className={`min-h-12 flex-1 items-center justify-center active:opacity-60 ${active === label ? 'rounded-pv-control bg-primary-tint' : 'rounded-full bg-surface-soft'}`}
-            >
-              <Text className={active === label ? 'font-bold text-ink' : 'text-muted'}>
-                {label}
-              </Text>
-            </Pressable>
-          ))}
+        <View accessibilityRole="tablist" className="flex-row" style={{ flexGrow: 1 }}>
+          {tabs.map((label) => {
+            const selected = active === label;
+            return (
+              <Pressable
+                key={label}
+                style={{ minWidth: wideTabs ? Math.max(64, 56 * windowSize.fontScale) : 48 }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                android_ripple={{ foreground: true }}
+                onPress={() => selectTab(label)}
+                className="min-h-12 flex-1 items-center justify-center active:opacity-60"
+              >
+                <Text className={selected ? 'font-bold text-pv-accent-text' : 'text-muted'}>
+                  {label}
+                </Text>
+                {selected && (
+                  <View className="absolute bottom-0 h-0.75 w-1/2 rounded-t-full bg-pv-accent" />
+                )}
+              </Pressable>
+            );
+          })}
         </View>
       </ScrollView>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="여행 더보기"
-        accessibilityState={{ expanded: tools }}
-        onPress={onToggleTools}
-        className="size-12 items-center justify-center active:opacity-50"
-      >
-        <Ellipsis color={colors.ink} size={19} />
-      </Pressable>
     </View>
   );
 }
@@ -446,10 +449,14 @@ function TripHeader({
   view,
   mapOpen,
   onToggle,
+  tools,
+  onToggleTools,
 }: {
   view: TripView;
   mapOpen: boolean;
   onToggle: () => void;
+  tools: boolean;
+  onToggleTools: () => void;
 }) {
   const router = useRouter();
   const colors = usePalette();
@@ -468,13 +475,13 @@ function TripHeader({
           className="size-12 items-center justify-center active:opacity-50"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/trips'))}
         >
-          <ArrowLeft size={20} color={colors.ink} />
+          <ArrowLeft size={24} color={colors.ink} />
         </Pressable>
         <View className="flex-1">
-          <Text numberOfLines={2} className="text-base font-bold text-ink">
+          <Text numberOfLines={2} className="text-lg leading-6 font-bold text-ink">
             {trip.title}
           </Text>
-          <Text numberOfLines={1} className="text-xs text-muted">
+          <Text numberOfLines={1} className="text-sm text-muted">
             {dates || '날짜 미정'} · {days.reduce((n, d) => n + d.pois.length, 0)}곳
           </Text>
         </View>
@@ -482,16 +489,31 @@ function TripHeader({
           accessibilityRole="button"
           accessibilityLabel={mapOpen ? '일정 목록 보기' : '지도 보기'}
           onPress={onToggle}
-          className="min-h-12 flex-row items-center gap-1 rounded-full bg-primary-tint px-3 active:opacity-70"
+          className="min-h-12 flex-row items-center gap-1 rounded-full bg-pv-selected px-4 active:opacity-70"
         >
           {mapOpen ? (
-            <List size={16} color={colors.ink} />
+            <List size={18} color={colors.onSelected} />
           ) : (
-            <MapIcon color={colors.ink} size={16} />
+            <MapIcon color={colors.onSelected} size={18} />
           )}
-          <Text className="text-sm font-semibold text-ink">{mapOpen ? '목록' : '지도'}</Text>
+          <Text className="text-sm font-semibold text-pv-on-selected">
+            {mapOpen ? '목록' : '지도'}
+          </Text>
         </Pressable>
-        <ProfileMenu showMapStyle={mapOpen} />
+        {mapOpen ? (
+          <ProfileMenu showMapStyle />
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="여행 더보기"
+            accessibilityState={{ expanded: tools }}
+            aria-expanded={tools}
+            onPress={onToggleTools}
+            className={`size-12 items-center justify-center rounded-full active:opacity-50 ${tools ? 'bg-pv-selected' : ''}`}
+          >
+            <EllipsisVertical color={tools ? colors.onSelected : colors.ink} size={24} />
+          </Pressable>
+        )}
       </View>
     </>
   );
@@ -524,21 +546,33 @@ function Itinerary({
   openMap: (search?: boolean) => void;
   setSheetPoiId: (id: string) => void;
 }) {
+  const router = useRouter();
   const colors = usePalette();
+  const reducedMotion = useReducedMotion();
   const offsets = useRef(new Map<number, number>());
   return (
     <>
-      <DaySelector
-        days={visibleDays}
-        selected={activeDay}
-        onSelect={(next) => {
-          onChooseDay(next);
-          linking.scrollRef.current?.scrollTo({
-            y: next === null ? 0 : (offsets.current.get(next) ?? 0),
-            animated: true,
-          });
-        }}
-      />
+      {visibleDays.length > 0 && (
+        <View className="py-1">
+          <DayStrip
+            days={[
+              { index: null },
+              ...visibleDays.map((day) => ({
+                index: day.day_index,
+                date: day.effective_date ?? day.date,
+              })),
+            ]}
+            selected={activeDay ?? null}
+            onSelect={(next) => {
+              onChooseDay(next);
+              linking.scrollRef.current?.scrollTo({
+                y: next === null ? 0 : (offsets.current.get(next) ?? 0),
+                animated: !reducedMotion,
+              });
+            }}
+          />
+        </View>
+      )}
       {visibleDays.length === 0 ? (
         <Muted>아직 일정이 없습니다.</Muted>
       ) : (
@@ -557,7 +591,7 @@ function Itinerary({
               className="gap-0.5 pb-2"
             >
               <View
-                className={`flex-row items-center ${selected ? 'rounded-pv-control bg-primary-tint pl-3' : ''}`}
+                className={`flex-row items-center ${selected ? 'rounded-pv-control bg-pv-selected pl-3' : ''}`}
               >
                 <Pressable
                   accessibilityRole="button"
@@ -573,11 +607,11 @@ function Itinerary({
                   className="min-h-12 flex-1 flex-row flex-wrap items-center gap-2 active:opacity-60"
                 >
                   <Text
-                    className={`text-lg font-bold ${tone === 'holiday' ? 'text-error-text' : tone === 'saturday' ? 'text-primary' : 'text-ink'}`}
+                    className={`text-lg font-bold ${selected ? 'text-pv-on-selected' : tone === 'holiday' ? 'text-error-text' : tone === 'saturday' ? 'text-pv-accent-text' : 'text-ink'}`}
                   >
                     {formatTripDateWithWeekday(date).replace(/^\d+년 /, '')}
                   </Text>
-                  <Text className="text-sm text-muted">
+                  <Text className={`text-sm ${selected ? 'text-pv-on-selected' : 'text-muted'}`}>
                     {day.day_index}일차 {day.title}
                   </Text>
                 </Pressable>
@@ -608,14 +642,15 @@ function Itinerary({
                 </View>
               )}
               {date && (
-                <View className="mb-2 overflow-hidden rounded-pv-card bg-success-bg">
-                  <TripDayWeatherSummary tripId={tripId} day={day} canEdit={editable} />
-                  <Link
-                    className="min-h-12 px-4 py-4 font-semibold text-ink"
-                    href={`/trips/${tripId}/weather/${day.day_index}?date=${date}`}
-                  >
-                    장소별 날씨 보기 · {day.pois.length}곳
-                  </Link>
+                <View className="mb-2">
+                  <TripDayWeatherSummary
+                    tripId={tripId}
+                    day={day}
+                    canEdit={editable}
+                    onOpen={() =>
+                      router.push(`/trips/${tripId}/weather/${day.day_index}?date=${date}`)
+                    }
+                  />
                 </View>
               )}
               {!day.pois.length && <Muted>이 날의 장소가 없습니다.</Muted>}
@@ -660,37 +695,55 @@ function TripFiles({
   editable: boolean;
   fileDay: number | null;
 }) {
+  const ordered =
+    fileDay === null
+      ? days
+      : [
+          ...days.filter((d) => d.day_index === fileDay),
+          ...days.filter((d) => d.day_index !== fileDay),
+        ];
   return (
     <>
-      {(fileDay === null
-        ? days
-        : [
-            ...days.filter((d) => d.day_index === fileDay),
-            ...days.filter((d) => d.day_index !== fileDay),
-          ]
-      ).map((day) => (
+      <RowGroup>
         <TripAttachments
-          key={day.day_index}
           tripId={tripId}
-          dayIndex={day.day_index}
-          title={day.day_index + '일차 파일'}
+          icon={BriefcaseBusiness}
+          title="여행 파일"
           readOnly={!editable}
-          initiallyExpanded={fileDay === day.day_index}
         />
+      </RowGroup>
+      {ordered.map((day) => (
+        <View key={day.day_index} className="gap-2">
+          <Subheading>
+            {day.day_index}일차
+            {day.effective_date || day.date
+              ? ' · ' +
+                formatTripDateWithWeekday(day.effective_date ?? day.date).replace(/^\d+년 /, '')
+              : ''}
+          </Subheading>
+          <RowGroup>
+            <TripAttachments
+              tripId={tripId}
+              dayIndex={day.day_index}
+              icon={CalendarDays}
+              title={day.day_index + '일차 파일'}
+              readOnly={!editable}
+              initiallyExpanded={fileDay === day.day_index}
+            />
+            {day.pois.map((poi) => (
+              <TripAttachments
+                key={poi.poi_id}
+                tripId={tripId}
+                poiId={poi.poi_id}
+                knownCount={poi.attachment_count}
+                icon={MapPin}
+                title={(poi.title || '장소') + ' 파일'}
+                readOnly={!editable}
+              />
+            ))}
+          </RowGroup>
+        </View>
       ))}
-      <TripAttachments tripId={tripId} title="여행 파일" readOnly={!editable} />
-      {days.flatMap((day) =>
-        day.pois.map((poi) => (
-          <TripAttachments
-            key={poi.poi_id}
-            tripId={tripId}
-            poiId={poi.poi_id}
-            knownCount={poi.attachment_count}
-            title={(poi.title || '장소') + ' 파일'}
-            readOnly={!editable}
-          />
-        )),
-      )}
     </>
   );
 }
@@ -829,57 +882,13 @@ function TripTools({ view, editable }: { view: TripView; editable: boolean }) {
           </TripToolCell>
         )}
       />
+      <TripToolCell>
+        <TripToolButton icon={Settings2} label="내 정보" onPress={() => router.push('/settings')} />
+      </TripToolCell>
     </View>
   );
 }
 
-function DaySelector({
-  days,
-  selected,
-  onSelect,
-}: {
-  days: TripView['days'];
-  selected?: number;
-  onSelect: (index: number | null) => void;
-}) {
-  return days.length > 0 ? (
-    <View className="py-1">
-      <ChipStrip>
-        {[null, ...days].map((day) => {
-          const active = selected === day?.day_index;
-          const date = day?.effective_date ?? day?.date;
-          const label = date ? formatTripDateWithWeekday(date).replace(/^\d+년 /, '') : null;
-          return (
-            <ChipButton
-              key={day?.day_index ?? 'all'}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              aria-selected={active}
-              accessibilityLabel={
-                day ? [day.day_index + '일차', label].filter(Boolean).join(' · ') : '전체'
-              }
-              onPress={() => onSelect(day?.day_index ?? null)}
-              className={`min-h-16 min-w-12 items-center justify-center px-3 ${active ? 'rounded-pv-control bg-cta' : 'rounded-full bg-surface-soft'}`}
-            >
-              {label && (
-                <Text className={active ? 'text-xs text-on-primary' : 'text-xs text-muted'}>
-                  {tripWeekday(date)?.label}
-                </Text>
-              )}
-              <Text className={active ? 'font-bold text-on-primary' : 'font-semibold text-ink'}>
-                {date
-                  ? Number(date.slice(5, 7)) + '/' + Number(date.slice(8))
-                  : day
-                    ? day.day_index + '일차'
-                    : '전체'}
-              </Text>
-            </ChipButton>
-          );
-        })}
-      </ChipStrip>
-    </View>
-  ) : null;
-}
 function useTripTabs(
   view: TripView,
   scrollRef: ReturnType<typeof useTripMapLinking>['scrollRef'],

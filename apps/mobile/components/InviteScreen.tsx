@@ -43,12 +43,7 @@ export function MissingInvite() {
         <Muted>동행 초대</Muted>
         <Heading>여행 초대 확인</Heading>
         <Body>초대를 연 탭으로 돌아가거나 받은 초대 링크를 다시 열어 주세요.</Body>
-        <Button
-          label="홈으로"
-          className="self-start"
-          variant="ghost"
-          onPress={() => router.replace('/')}
-        />
+        <Button label="홈으로" className="self-start" onPress={() => router.replace('/')} />
       </View>
     </PublicScreen>
   );

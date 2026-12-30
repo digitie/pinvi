@@ -248,7 +248,7 @@ function ResetRequest({
       <Button
         label={sent ? '재설정 메일 다시 보내기' : '비밀번호 재설정 메일 받기'}
         onPress={() => submit(true)}
-        variant="secondary"
+        variant={sent || user ? 'secondary' : 'primary'}
         disabled={busy}
       />
     </>

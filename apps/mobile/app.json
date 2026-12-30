@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "org.digitie.pinvi",
-      "versionCode": 24,
+      "versionCode": 25,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -69,6 +69,7 @@
         }
       ],
       "@maplibre/maplibre-react-native",
+      "./plugins/withAndroidAccent",
       "expo-status-bar",
       "expo-web-browser"
     ],

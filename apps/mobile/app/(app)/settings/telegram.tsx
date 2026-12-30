@@ -2,7 +2,8 @@ import { address, chatName, chatIdLabel } from '../../../components/TelegramTarg
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Alert } from '../../../lib/alert';
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
@@ -18,7 +19,6 @@ import {
   ErrorBanner,
   ErrorView,
   Field,
-  Heading,
   Loading,
   Muted,
   Screen,
@@ -48,7 +48,6 @@ function TelegramSettings({ userId }: { userId: string }) {
     <Screen hasHeader>
       <View className="gap-5 py-2">
         <View className="gap-3">
-          <Heading>Telegram 알림</Heading>
           <SegmentedChoice
             tabs
             value={section}
