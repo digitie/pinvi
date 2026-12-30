@@ -666,7 +666,7 @@ describe('모바일 여행 상세 지도', () => {
     expect(screen.getByText('좌표가 없어 지도에 표시하지 않습니다.')).toBeTruthy();
   });
 
-  it('여행 지도는 조회 대기 중에도 최신 줌을 따르고 고른 여행 장소를 유지한다', async () => {
+  it('여행 지도는 휴게소 좌표가 없으면 화면을 유지하고 고른 여행 장소도 유지한다', async () => {
     renderScreen();
     const row = await screen.findByTestId('trip-poi-row-poi-b');
     fireEvent.click(row);
@@ -674,10 +674,11 @@ describe('모바일 여행 상세 지도', () => {
       act(() => map.props?.onCameraChanged?.({ center: [128.95, 37.77], zoom }));
     move(7);
     fireEvent.click(screen.getByText('휴게소'));
-    expect(map.zoomTo).toHaveBeenCalledExactlyOnceWith(13, 200);
+    expect(map.zoomTo).not.toHaveBeenCalled();
+    expect(map.flyTo).not.toHaveBeenCalled();
     move(16.5);
     fireEvent.click(screen.getByText('카페'));
-    expect(map.zoomTo).toHaveBeenCalledOnce();
+    expect(map.zoomTo).not.toHaveBeenCalled();
     expect(map.props?.initialCenter).toEqual([128.95, 37.77]);
     expect(row.getAttribute('aria-selected')).toBe('true');
   });
