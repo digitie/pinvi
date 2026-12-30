@@ -115,27 +115,56 @@ def test_weather_push_highlights_late_rain_and_counts_places_once() -> None:
     places[0].times = ["09:00"]
     places[2].afternoon = places[3].afternoon = rain
     brief = PlaceWeatherBrief(date=date(2027, 1, 5), places=places)
-    title, body, expanded = render_push_weather(brief, "내일 출발 · 01.05 날씨")
-    assert title == "내일 출발 · 오후 비 예보"
-    assert body == "공원 외 1곳에 비 예보"
+    title, body, expanded = render_push_weather(
+        brief, "내일 출발 · 01.05 날씨", trip_title="겨울 여행"
+    )
+    assert title == "내일 오후 비 · 공원"
+    assert body == "🌧️ 강수 확률 80% · 15:00 5°"
     assert expanded and expanded.splitlines() == [
-        "1월 5일 화요일 · 4곳",
+        "1월 5일 (화) · 겨울 여행",
+        "",
         "강구항 · 09:00",
-        "오전 ☀️ 맑음 0% 2°C · 오후 미제공",
-        "공원 · 시간 미정",
-        "오전 ☀️ 맑음 0% 2°C · 오후 🌧️ 15:00 비 80% 5°C",
-        "시장 · 시간 미정",
-        "오전 ☀️ 맑음 0% 2°C · 오후 🌧️ 15:00 비 80% 5°C",
-        "외 1곳",
+        "오전 ☀️ 2° 0%  ·  오후 예보 대기",
+        "공원",
+        "오전 ☀️ 2° 0%  ·  오후 15:00 🌧️ 5° 80%",
+        "시장",
+        "오전 ☀️ 2° 0%  ·  오후 15:00 🌧️ 5° 80%",
+        "외 1곳은 앱에서 확인하세요.",
     ]
-    places = brief.places
     places[2].morning = Period(
         label="눈", icon="snow", precipitation_probability=None, temperature_c=0
     )
     assert render_push_weather(brief, "오늘 · 여행")[:2] == (
-        "오늘 · 비·눈 예보",
-        "공원 외 1곳에 비·눈 예보",
+        "오늘 오후 비 · 공원",
+        "🌧️ 강수 확률 80% · 15:00 5°",
     )
+    # 장소와 시각이 다른 비·눈을 한 위치의 현상으로 합치지 않는다.
+    places[2].afternoon = None
+    assert render_push_weather(brief, "오늘 · 여행")[:2] == (
+        "오늘 오후 비 · 시장",
+        "🌧️ 강수 확률 80% · 15:00 5°",
+    )
+
+
+@pytest.mark.parametrize("lead", ["출발 7일 전", "출발 2일 전", "내일", "오늘"])
+def test_push_precipitation_and_temperature_are_local_to_one_period(lead: str) -> None:
+    from datetime import date
+
+    from app.schemas.place_weather_brief import Period, PlaceWeather, PlaceWeatherBrief
+    from app.services.place_weather_brief import render_push_weather
+
+    snow = Period(label="눈", icon="snow", precipitation_probability=60, temperature_c=-1)
+    sun = Period(label="맑음", icon="sun", precipitation_probability=0, temperature_c=-5)
+    place = PlaceWeather(name="청송 얼음골", times=[], morning=sun, afternoon=snow)
+    brief = PlaceWeatherBrief(date=date(2027, 1, 1), places=[place])
+    assert render_push_weather(brief, lead, trip_title="새해여행") == (
+        f"{lead} 오후 눈 · 청송 얼음골",
+        "🌨️ 강수 확률 60% · 오후 -1°",
+        "1월 1일 (금) · 새해여행\n\n청송 얼음골\n오전 ☀️ -5° 0%  ·  오후 🌨️ -1° 60%",
+    )
+    snow.temperature_c = 0
+    snow.precipitation_probability = None
+    assert render_push_weather(brief, lead)[1] == "🌨️ · 오후 0°"
 
 
 def test_weather_push_daily_and_unavailable() -> None:
@@ -147,18 +176,21 @@ def test_weather_push_daily_and_unavailable() -> None:
     brief = PlaceWeatherBrief(date=date(2027, 1, 5), places=[])
     assert render_push_weather(brief, "오늘")[2] is None
     brief.places.append(PlaceWeather(name="항구", times=[]))
-    assert render_push_weather(brief, "오늘")[1] == "항구 · 오전 미제공 · 오후 미제공"
+    assert render_push_weather(brief, "오늘")[:2] == (
+        "오늘 예보 대기 · 항구",
+        "아직 확인된 날씨가 없어요.",
+    )
     brief.places[0].daily = Period(
         label="흐림", icon="cloud", precipitation_probability=None, temperature_c=None
     )
-    assert render_push_weather(brief, "오늘")[1] == "항구 · 하루 ☁️ 흐림"
+    assert render_push_weather(brief, "오늘")[1] == "하루 ☁️"
     chance = Period(
         label="16:00 흐림", icon="cloud", precipitation_probability=70, temperature_c=None
     )
     brief.places.append(PlaceWeather(name="시장", times=[], afternoon=chance))
     assert render_push_weather(brief, "오늘")[:2] == (
-        "오늘",
-        "시장 · 오전 미제공 · 오후 ☁️ 16:00 흐림 70%",
+        "오늘 날씨 · 시장",
+        "오전 예보 대기  ·  오후 16:00 ☁️ 70%",
     )
 
 
@@ -197,7 +229,10 @@ def test_weather_expansion_is_device_private_and_optional(
     assert message["android"]["notification"]["visibility"] == "PRIVATE"
     device.preview = False
     hidden = push_outbox.message_for(event, device, now)
-    assert hidden["notification"] == {"title": "Pinvi 여행 알림", "body": "앱을 열어 확인하세요."}
+    assert hidden["notification"] == {
+        "title": "Pinvi 여행 알림",
+        "body": "새로운 소식이 있어요. 앱에서 확인하세요.",
+    }
     assert set(hidden["data"]) == {"v", "kind", "trip_id", "event_id", "date", "day_index"}
     assert "강구항" not in json.dumps(hidden, ensure_ascii=False)
     device.preview = True

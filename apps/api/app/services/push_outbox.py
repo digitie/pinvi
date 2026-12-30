@@ -165,7 +165,11 @@ def message_for(event: Event, device: Device, now: datetime) -> dict[str, Any]:
     title, body = event.payload["title"], event.payload["body"]
     if not device.preview and event.kind != "test":
         title = "Pinvi 기상특보" if alert else "Pinvi 여행 알림"
-        body = "앱을 열어 확인하세요."
+        body = (
+            "새로운 소식이 있어요. 앱에서 확인하세요."
+            if event.kind in {"daily", "departure_brief"}
+            else "앱을 열어 확인하세요."
+        )
     message: dict[str, Any] = {
         "token": decrypt_token(device.token_ciphertext or ""),
         "data": data,

@@ -131,7 +131,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                         day_index=item.day_index,
                         client=getattr(app.state, "kor_travel_weather_detail_client", None),
                     )
-                    title, body, expanded = render_push_weather(brief, title)
+                    title, body, expanded = render_push_weather(brief, title, trip_title=trip.title)
                 pending.append((trip.trip_id, trip.version, item, title, body, expanded))
         weekly = (
             pref.weekly
