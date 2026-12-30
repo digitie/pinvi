@@ -1,16 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  AppState,
-  Image,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { ScreenArea } from './ScreenArea';
 import { colors } from '@pinvi/design-tokens';
 import { BookOpen, Flag, Sparkles } from 'lucide-react-native';
@@ -357,7 +347,7 @@ function InfoButton({
         ) : busy ? (
           <>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text className="text-xs font-semibold text-primary">AI 보강 중</Text>
+            <Text className="text-xs font-semibold text-pv-accent">AI 보강 중</Text>
           </>
         ) : (
           <Sparkles color={colors.muted} size={20} />

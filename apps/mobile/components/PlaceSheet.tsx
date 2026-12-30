@@ -566,7 +566,7 @@ function SheetHeader({
             {name}
           </Text>
           {station && (
-            <Text className="text-xs font-semibold text-primary">
+            <Text className="text-xs font-semibold text-pv-accent">
               {station.lines
                 .map((l) => l.line_name)
                 .filter(Boolean)

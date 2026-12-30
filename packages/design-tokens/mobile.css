@@ -6,7 +6,20 @@
   --color-pv-map-selected: #aa1046;
   --color-pv-map-weather: #d5f4eb;
 
+  /* Material 3 색 역할. 글자·아이콘 강조, 고른 항목, 떠 있는 표면, 되돌릴 수 없는 동작에 쓴다. */
+  --color-pv-accent: #e00b41;
+  --color-pv-on-accent: #ffffff;
+  --color-pv-selected: #ffd9df;
+  --color-pv-on-selected: #5c0018;
+  --color-pv-raised: #f1f1f2;
+  --color-pv-danger: #b3261e;
+  --color-pv-on-danger: #ffffff;
+  --color-pv-inverse: #313033;
+  --color-pv-on-inverse: #f4eff4;
+  --color-pv-inverse-accent: #ffb2be;
+
   --text-pv-title: 28px;
+  --text-pv-headline: 24px;
   --spacing-pv-seam: 2px;
 
   /* 컨트롤과 카드는 글꼴 비례, 나머지는 고정 크기다. */

@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react-native';
+import { Check, CircleAlert, type LucideIcon } from 'lucide-react-native';
 import {
   forwardRef,
   useState,
@@ -19,8 +19,10 @@ import {
 } from 'react-native';
 import { ScreenArea } from './ScreenArea';
 import { Choice } from './Choice.android';
+import { LoadingIndicator } from './LoadingIndicator';
+import { MorphPressable } from './MorphPressable';
 import { usePalette } from '../lib/theme';
-import { colors, spacing } from '@pinvi/design-tokens';
+import { spacing } from '@pinvi/design-tokens';
 
 /**
  * 모바일 RN UI 키트(NativeWind). 웹 shadcn/ui 대응 — 각자 구현(frontend.md §2.1).
@@ -89,18 +91,23 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <View className={`rounded-xl bg-surface-soft p-4 ${className ?? ''}`}>{children}</View>;
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/** 강조 순서: primary(화면에 하나) → tonal → secondary → outlined → ghost. */
+type ButtonVariant = 'primary' | 'tonal' | 'secondary' | 'outlined' | 'ghost' | 'danger';
 
 const BUTTON_BG: Record<ButtonVariant, string> = {
-  primary: 'bg-cta dark:bg-primary-disabled',
-  secondary: 'bg-surface-soft',
+  primary: 'bg-pv-accent',
+  tonal: 'bg-pv-selected',
+  secondary: 'bg-surface-strong',
+  outlined: 'border border-border-strong bg-transparent',
   ghost: 'bg-transparent',
   danger: 'bg-error-bg',
 };
 const BUTTON_TEXT: Record<ButtonVariant, string> = {
-  primary: 'text-on-primary dark:text-plus',
+  primary: 'text-pv-on-accent',
+  tonal: 'text-pv-on-selected',
   secondary: 'text-ink',
-  ghost: 'text-cta dark:text-primary-disabled',
+  outlined: 'text-ink',
+  ghost: 'text-pv-accent',
   danger: 'text-error-text',
 };
 
@@ -113,9 +120,12 @@ export function Button({
   disabled = false,
   loading = false,
   selected,
+  accessibilityLabel = label,
   className,
 }: {
   label: string;
+  /** 같은 단추가 여러 줄에 있을 때 대상을 함께 적은 이름. */
+  accessibilityLabel?: string;
   onPress: () => void;
   variant?: ButtonVariant;
   icon?: LucideIcon;
@@ -129,32 +139,42 @@ export function Button({
   const isOff = disabled || loading;
   const inactive = disabled && !loading;
   const primary = variant === 'primary';
-  const foreground = primary ? (palette.dark ? colors.plus : colors['on-primary']) : palette.ink;
+  const foreground = {
+    primary: palette.onAccent,
+    tonal: palette.onSelected,
+    secondary: palette.ink,
+    outlined: palette.ink,
+    ghost: palette.accent,
+    danger: palette.ink,
+  }[variant];
   const background = inactive ? 'bg-surface-strong' : BUTTON_BG[variant];
   const text = inactive ? 'text-muted' : BUTTON_TEXT[variant];
+  const minHeight = primary ? spacing[12] + spacing[1] : spacing[12];
   return (
-    <Pressable
+    <MorphPressable
+      radius={minHeight / 2}
+      pressedRadius={spacing[3]}
+      containerClassName={className}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       aria-busy={loading}
       aria-expanded={expanded}
-      style={{ minHeight: primary ? spacing[12] + spacing[1] : spacing[12], minWidth: spacing[12] }}
+      style={{ minHeight, minWidth: spacing[12] }}
       aria-pressed={Platform.OS === 'web' ? selected : undefined}
       accessibilityState={{ disabled: isOff, busy: loading, selected, expanded }}
       disabled={isOff}
-      android_ripple={{ foreground: true }}
       onPress={onPress}
-      className={`overflow-hidden flex-row items-center justify-center gap-2 rounded-full py-2.5 ${background} ${isOff ? '' : 'active:opacity-80 active:rounded-pv-control'} ${className ?? ''}`}
+      className={`flex-row items-center justify-center gap-2 py-2.5 ${background} ${isOff ? '' : 'active:opacity-80'}`}
     >
       <ButtonContent
         label={label}
         icon={Icon}
-        foreground={inactive ? colors.muted : foreground}
+        foreground={inactive ? palette.muted : foreground}
         loading={loading}
         primary={primary}
         text={text}
       />
-    </Pressable>
+    </MorphPressable>
   );
 }
 
@@ -199,17 +219,9 @@ function ButtonContent({
   );
 }
 
-function fieldColors(dark: boolean, active: boolean, error?: string) {
-  return {
-    accent: dark ? colors['primary-disabled'] : colors.cta,
-    muted: dark ? colors['border-strong'] : colors.muted,
-    labelTone: error
-      ? 'text-error-text'
-      : active
-        ? 'text-cta dark:text-primary-disabled'
-        : 'text-muted',
-    underline: error ? 'bg-error-text' : 'bg-cta dark:bg-primary-disabled',
-  };
+function fieldTones(active: boolean, error?: string) {
+  if (error) return { labelTone: 'text-error-text', underline: 'bg-error-text' };
+  return { labelTone: active ? 'text-pv-accent' : 'text-muted', underline: 'bg-pv-accent' };
 }
 /** 라벨 + TextInput + 오류 메시지(공용 validateForm 결과 결선용). */
 export type FieldHandle = ComponentRef<typeof TextInput>;
@@ -218,12 +230,12 @@ export const Field = forwardRef<
   TextInputProps & { label: string; error?: string; icon?: LucideIcon }
 >(function Field({ label, error, icon: Icon, className, onFocus, onBlur, ...props }, ref) {
   const [focused, setFocused] = useState(false);
-  const { dark, ink } = usePalette();
+  const { ink, accent, muted, danger } = usePalette();
   const input = useRef<FieldHandle>(null);
   useImperativeHandle(ref, () => input.current!, []);
   const disabled = props.editable === false || props.readOnly === true;
   const active = focused && !disabled;
-  const { accent, muted, labelTone, underline } = fieldColors(dark, active, error);
+  const { labelTone, underline } = fieldTones(active, error);
   const highlighted = active || !!error;
   return (
     <View className="gap-1.5">
@@ -259,6 +271,7 @@ export const Field = forwardRef<
             }}
           />
         </View>
+        {error ? <CircleAlert size={20} color={danger} accessible={false} /> : null}
         {highlighted && (
           <View
             pointerEvents="none"
@@ -289,16 +302,24 @@ export function ErrorBanner({ message }: { message: string | null }) {
 
 /** 목록 빈 상태. */
 export function EmptyState({
+  icon: Icon,
   title,
   description,
   action,
 }: {
+  icon?: LucideIcon;
   title: string;
   description?: string;
   action?: ReactNode;
 }) {
+  const { onSelected } = usePalette();
   return (
     <View className="items-center gap-2 py-16">
+      {Icon ? (
+        <View className="mb-2 size-24 items-center justify-center rounded-pv-panel bg-pv-selected">
+          <Icon size={40} color={onSelected} strokeWidth={1.75} accessible={false} />
+        </View>
+      ) : null}
       <Text className="text-base font-semibold font-pinvi-semibold text-ink">{title}</Text>
       {description ? <Text className="text-center text-sm text-muted">{description}</Text> : null}
       {action ? <View className="mt-2">{action}</View> : null}
@@ -320,7 +341,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 export function Loading() {
   return (
     <View className="flex-1 items-center justify-center py-16">
-      <ActivityIndicator color={colors.primary} />
+      <LoadingIndicator />
     </View>
   );
 }
@@ -337,6 +358,7 @@ export function Checkbox({
   label: string;
   summary?: string;
 }) {
+  const { onAccent } = usePalette();
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -347,9 +369,9 @@ export function Checkbox({
       className="flex-row items-center gap-3 rounded-md py-2 active:bg-surface-soft"
     >
       <View
-        className={`h-6 w-6 items-center justify-center rounded-sm border ${checked ? 'border-cta bg-cta' : 'border-border-strong bg-canvas'}`}
+        className={`h-6 w-6 items-center justify-center rounded-sm border ${checked ? 'border-pv-accent bg-pv-accent' : 'border-muted bg-canvas'}`}
       >
-        {checked ? <Text className="text-sm font-bold text-on-primary">✓</Text> : null}
+        {checked ? <Check size={18} strokeWidth={3} color={onAccent} /> : null}
       </View>
       <View className="flex-1">
         <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
@@ -371,19 +393,20 @@ export function ChipGroup<T extends string>({
   options: { value: T; label: string }[];
   onChange: (next: T) => void;
 }) {
+  const { onSelected } = usePalette();
   if (Platform.OS === 'android' && options.length >= 5 && options.some((o) => o.value === value)) {
     return <Choice label={label} value={value} options={options} onChange={onChange} />;
   }
   const web = Platform.OS === 'web';
   return (
-    <View className="gap-1.5">
+    <View className="gap-0.5">
       {label ? (
         <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
       ) : null}
       <View
         accessibilityRole={web ? 'none' : 'radiogroup'}
         accessibilityLabel={label}
-        className="flex-row flex-wrap gap-1.5"
+        className="flex-row flex-wrap gap-x-2"
       >
         {options.map((opt) => {
           const active = value === opt.value;
@@ -395,18 +418,21 @@ export function ChipGroup<T extends string>({
               accessibilityState={web ? { selected: active } : { checked: active }}
               aria-pressed={web ? active : undefined}
               style={{ minHeight: spacing[12], minWidth: spacing[12] }}
-              android_ripple={{ foreground: true }}
               onPress={() => {
                 if (!active) onChange(opt.value);
               }}
-              className={`max-w-full overflow-hidden flex-row items-center justify-center gap-2 px-3 py-2 active:opacity-75 ${active ? 'rounded-md bg-primary-tint' : 'rounded-full bg-surface-soft'}`}
+              className="max-w-full justify-center active:opacity-75"
             >
               <View
-                className={`size-4 items-center justify-center rounded-full border-2 ${active ? 'border-ink' : 'border-muted'}`}
+                className={`min-h-8 max-w-full flex-row items-center justify-center gap-2 rounded-sm border px-3 py-1 ${active ? 'border-pv-selected bg-pv-selected' : 'border-border-strong bg-canvas'}`}
               >
-                {active && <View className="size-2 rounded-full bg-ink" />}
+                {active && <Check size={18} color={onSelected} accessible={false} />}
+                <Text
+                  className={`shrink text-sm font-pinvi-semibold ${active ? 'text-pv-on-selected' : 'text-ink'}`}
+                >
+                  {opt.label}
+                </Text>
               </View>
-              <Text className="shrink text-sm font-pinvi-semibold text-ink">{opt.label}</Text>
             </Pressable>
           );
         })}

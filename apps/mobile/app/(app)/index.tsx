@@ -25,7 +25,7 @@ export default function HomeScreen() {
               onPress={() => router.push('/trips')}
               className="min-h-[48px] flex-row items-center gap-1"
             >
-              <Text className="text-cta">모든 여행</Text>
+              <Text className="text-pv-accent">모든 여행</Text>
               <ChevronRight size={16} color={palette.ink} />
             </Pressable>
           </>

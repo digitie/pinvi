@@ -8,7 +8,8 @@ import {
 import { hasLocationConsent } from '@pinvi/domain';
 import { LocateFixed } from 'lucide-react-native';
 import { type RefObject, useState } from 'react';
-import { Alert, Pressable, ActivityIndicator } from 'react-native';
+import { Pressable, ActivityIndicator } from 'react-native';
+import { Alert } from '../lib/alert';
 import type { MapCamera } from '../lib/cameraBbox';
 import { usePalette } from '../lib/theme';
 import type { VWorldMapHandle } from './VWorldMap';

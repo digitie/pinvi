@@ -146,7 +146,7 @@ function ExploreOverlay({
     />
   ) : panel?.type === 'pick' ? (
     <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-      <Text className="rounded-full bg-canvas text-3xl font-bold text-primary">＋</Text>
+      <Text className="rounded-full bg-canvas text-3xl font-bold text-pv-accent">＋</Text>
     </View>
   ) : null;
 }

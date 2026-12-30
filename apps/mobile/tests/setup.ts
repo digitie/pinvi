@@ -82,6 +82,9 @@ vi.mock('lucide-react-native', async () => {
     'LogOut',
     'Minus',
     'Plus',
+    'CircleAlert',
+    'Files',
+    'SlidersHorizontal',
     'LocateFixed',
     'MapPin',
     'Navigation',
@@ -113,5 +116,3 @@ vi.mock('react-native-svg', async () => {
 });
 
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
-
-vi.mock('@react-native-picker/picker', () => ({ Picker: 'select' }));

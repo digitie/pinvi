@@ -1,8 +1,17 @@
 <resources>
-  <color name="pinvi_range_primary">#E00B41</color>
   <!-- 호스트는 AppCompat을 사용하므로 전체 화면 대화상자에만 Material 3을 적용한다. -->
   <style name="PinviRangeTheme" parent="Theme.Material3.DayNight.NoActionBar">
     <item name="colorPrimary">@color/pinvi_range_primary</item>
+    <item name="colorOnPrimary">@color/pinvi_range_on_primary</item>
+    <item name="colorSurface">@color/pinvi_range_canvas</item>
+    <item name="colorSurfaceContainerHigh">@color/pinvi_range_canvas</item>
+    <item name="colorOnSurface">@color/pinvi_range_ink</item>
+    <item name="colorOnSurfaceVariant">@color/pinvi_range_muted</item>
+    <item name="colorOutline">@color/pinvi_range_outline</item>
+    <item name="colorOutlineVariant">@color/pinvi_range_outline</item>
+    <item name="colorSurfaceVariant">@color/pinvi_range_selected</item>
+    <item name="colorSecondaryContainer">@color/pinvi_range_selected</item>
+    <item name="colorOnSecondaryContainer">@color/pinvi_range_on_selected</item>
     <item name="android:windowIsFloating">false</item>
     <item name="materialCalendarStyle">@style/Widget.Material3.MaterialCalendar.Fullscreen</item>
     <item name="materialCalendarHeaderLayout">@style/Widget.Material3.MaterialCalendar.HeaderLayout.Fullscreen</item>

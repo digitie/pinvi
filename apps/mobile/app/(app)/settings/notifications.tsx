@@ -7,7 +7,8 @@ import { SettingsRow } from '../../../components/SettingsRow';
 import type { ReactNode } from 'react';
 import { TelegramTimeField } from '../../../components/TelegramTimeField';
 import { useState, useEffect } from 'react';
-import { Platform, Linking, View, Switch, Pressable, Text } from 'react-native';
+import { Platform, Linking, View, Pressable, Text } from 'react-native';
+import { Toggle as SwitchMark } from '../../../components/Toggle';
 import {
   skipToken,
   useInfiniteQuery,
@@ -269,7 +270,7 @@ function Toggle({
     >
       <Text className="flex-1 text-base text-ink">{label}</Text>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <Switch accessible={false} value={checked} disabled={disabled} />
+        <SwitchMark value={checked} disabled={disabled} />
       </View>
     </Pressable>
   );

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Modal, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Plus } from 'lucide-react-native';
+import { Files, Plus, Search, X } from 'lucide-react-native';
+import { AppBar, BarIcon } from '../../components/AppBar';
+import { ExtendedFab, FAB_SPACE } from '../../components/ExtendedFab';
+import { SegmentedChoice } from '../../components/SegmentedChoice';
 import { TripAttachments } from '../../components/TripAttachments';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { safeExternalUrl } from '@pinvi/domain';
@@ -45,7 +48,7 @@ function downloadLink(response: DownloadUrlResponse) {
 export default function FilesScreen() {
   const { user } = useAuth();
   return (
-    <Screen hasHeader scroll={false} contentClassName="px-4! pt-6!">
+    <Screen scroll={false} contentClassName="px-0! py-0!">
       {user ? <FileLibrary key={user.user_id} userId={user.user_id} /> : <Loading />}
     </Screen>
   );
@@ -131,18 +134,19 @@ function FileFilters({
   const [searching, setSearching] = useState(false);
   return (
     <>
-      <View className="flex-row items-center justify-between">
-        <Heading>파일</Heading>
-        <Button
-          variant="ghost"
+      <AppBar title="파일">
+        <BarIcon
+          icon={searching ? X : Search}
           label={searching ? '검색 닫기' : '파일 검색'}
+          expanded={searching}
           disabled={locked}
           onPress={() => {
             setSearching(!searching);
             onQuery('');
           }}
         />
-      </View>
+      </AppBar>
+      <View className="gap-1 px-4">
       <LibraryHeading total={total} page={page} />
       {searching && (
         <Field
@@ -164,6 +168,7 @@ function FileFilters({
           if (!locked) onKind(value);
         }}
       />
+      </View>
     </>
   );
 }
@@ -216,7 +221,8 @@ function FileLibrary({ userId }: { userId: string }) {
         total={files.data?.total}
         page={page}
       />
-      <ChipGroup
+      <View className="flex-1 gap-1 px-4">
+      <SegmentedChoice
         label="파일 묶음"
         value={grouping}
         options={[
@@ -248,7 +254,13 @@ function FileLibrary({ userId }: { userId: string }) {
           }}
         />
       )}
-      <Button icon={Plus} label="파일 추가" disabled={!!pending} onPress={() => setAdding(true)} />
+      </View>
+      <ExtendedFab
+        icon={Plus}
+        label="파일 추가"
+        disabled={!!pending}
+        onPress={() => setAdding(true)}
+      />
       {adding && <TripFilePicker userId={userId} close={() => setAdding(false)} />}
     </>
   );
@@ -314,7 +326,7 @@ function FileResults({
       keyExtractor={(item) => item.attachment_id}
       refreshing={refreshing}
       onRefresh={pending ? undefined : reload}
-      contentContainerStyle={{ paddingTop: 16 }}
+      contentContainerStyle={{ paddingTop: 8, paddingBottom: FAB_SPACE }}
       ListEmptyComponent={
         data.items.length ? (
           <EmptyState title="이 페이지에 일치하는 파일이 없습니다" />
@@ -375,12 +387,12 @@ function LibraryHeading({ total, page }: { total: number | undefined; page: numb
       {total !== undefined && total > limit && (
         <Muted>검색과 필터, 여행별 묶음은 현재 페이지에 적용됩니다.</Muted>
       )}
-      {total !== undefined && (
-        <Muted className="mt-2">
-          {total.toLocaleString('ko-KR')}개{page > 1 ? ' · ' + page + '페이지' : ''}
-        </Muted>
-      )}
-      <Muted className="mb-3">삭제한 여행·장소·첨부도 보존 중에는 저장 용량에 포함됩니다.</Muted>
+      <Muted className="mb-2">
+        {total !== undefined
+          ? `${total.toLocaleString('ko-KR')}개${page > 1 ? ' · ' + page + '페이지' : ''} · `
+          : ''}
+        삭제한 여행·장소·첨부도 보존 중에는 저장 용량에 포함됩니다.
+      </Muted>
     </>
   );
 }
@@ -389,6 +401,7 @@ function EmptyFiles() {
   const router = useRouter();
   return (
     <EmptyState
+      icon={Files}
       title="업로드한 파일이 없습니다"
       description="여행 상세에서 올린 사진과 영수증이 여기에 모입니다."
       action={

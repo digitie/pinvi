@@ -26,7 +26,7 @@ import { Body, Button, ChipGroup, Muted, Subheading } from './ui';
 function Island({ island, now }: { island: FerryIsland; now: number }) {
   const [next, ...later] = island.left;
   return (
-    <View className="gap-1 rounded-md bg-surface-soft p-3">
+    <View className="gap-1 rounded-pv-label bg-surface-soft p-4">
       <Subheading>{island.name}</Subheading>
       {next ? (
         <>
@@ -87,7 +87,7 @@ function Sailing({ boat, now }: { boat: FerryDeparture; now: number }) {
   const [all, setAll] = useState(false);
   const ports = boat.destinations;
   return (
-    <View className="gap-1 rounded-md bg-surface-soft p-3">
+    <View className="gap-1 rounded-pv-label bg-surface-soft p-4">
       <Subheading>
         {kstClock(boat.departure_time)} {boat.vessel_name}
         {Date.parse(boat.departure_time) <= now ? ' · 지난 배' : ''}

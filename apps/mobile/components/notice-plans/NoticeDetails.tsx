@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { Alert } from '../../lib/alert';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import {

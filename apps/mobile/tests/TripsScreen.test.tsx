@@ -18,6 +18,11 @@ vi.mock('lucide-react-native', () =>
       'CalendarDays',
       'ChevronRight',
       'MapPin',
+      'LayoutDashboard',
+      'LogOut',
+      'Paperclip',
+      'Send',
+      'UserRound',
     ].map((name) => [name, () => <span data-icon={name} />]),
   ),
 );

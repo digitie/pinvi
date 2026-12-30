@@ -1,7 +1,9 @@
+import { spacing } from '@pinvi/design-tokens';
+import { ChevronDown } from 'lucide-react-native';
 import { useState } from 'react';
-import { Picker } from '@react-native-picker/picker';
-import { Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { usePalette } from '../lib/theme';
+import { OptionSheet } from './OptionSheet';
 
 export function Choice<T extends string>({
   label,
@@ -17,43 +19,51 @@ export function Choice<T extends string>({
   onChange: (value: T) => void;
 }) {
   const palette = usePalette();
-  const [focused, setFocused] = useState(false);
+  const [open, setOpen] = useState(false);
+  const current = options.find((option) => option.value === value)?.label ?? '';
   return (
-    <View
-      className={`overflow-hidden bg-surface-strong ${focused ? 'rounded-t-pv-option rounded-b-checkbox' : 'rounded-pv-option'} ${disabled ? 'opacity-60' : ''}`}
-    >
-      {label ? (
-        <Text
-          className={`px-4 pt-2 text-xs font-pinvi-medium ${focused ? 'text-cta dark:text-primary-disabled' : 'text-muted'}`}
-        >
-          {label}
-        </Text>
-      ) : null}
-
-      <Picker<T>
-        enabled={!disabled}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        accessibilityLabel={label}
-        prompt={label}
-        mode="dialog"
-        style={{ color: palette.ink, minHeight: 56 }}
-        dropdownIconColor={palette.ink}
-        selectedValue={value}
-        onValueChange={(next) => {
-          if (!disabled && next !== value && options.some((o) => o.value === next)) onChange(next);
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[label, current].filter(Boolean).join(', ')}
+        accessibilityState={{ disabled, expanded: open }}
+        aria-expanded={open}
+        disabled={disabled}
+        android_ripple={{ foreground: true }}
+        onPress={() => {
+          Keyboard.dismiss();
+          setOpen(true);
         }}
+        style={{ minHeight: spacing[12] + spacing[2] }}
+        className={`flex-row items-center gap-3 overflow-hidden bg-surface-strong px-4 py-2 ${open ? 'rounded-t-pv-option rounded-b-checkbox' : 'rounded-pv-option'} ${disabled ? 'opacity-60' : ''}`}
       >
-        {options.map((o) => (
-          <Picker.Item key={o.value} label={o.label} value={o.value} />
-        ))}
-      </Picker>
-      {focused && (
-        <View
-          pointerEvents="none"
-          className="absolute bottom-0 left-0 right-0 h-0.75 bg-cta dark:bg-primary-disabled"
+        <View className="flex-1">
+          {label ? (
+            <Text
+              className={`text-xs font-pinvi-medium ${open ? 'text-pv-accent' : 'text-muted'}`}
+            >
+              {label}
+            </Text>
+          ) : null}
+          <Text className="text-base text-ink">{current}</Text>
+        </View>
+        <ChevronDown size={20} color={palette.ink} />
+        {open && (
+          <View
+            pointerEvents="none"
+            className="absolute bottom-0 left-0 right-0 h-0.75 bg-pv-accent"
+          />
+        )}
+      </Pressable>
+      {open && (
+        <OptionSheet
+          title={label}
+          value={value}
+          options={options}
+          onSelect={onChange}
+          onClose={() => setOpen(false)}
         />
       )}
-    </View>
+    </>
   );
 }

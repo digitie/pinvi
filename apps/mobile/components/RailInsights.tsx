@@ -27,33 +27,31 @@ import type {
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
+import { DisclosureRow, RowGroup, StaticRow } from './DisclosureRow';
 import { TransportResult } from './TransportResult';
 import { Body, Button, ChipGroup, Muted, Subheading } from './ui';
 
 function Facility({ item }: { item: RailStationAmenity }) {
   const [open, setOpen] = useState(false);
-  const label = item.name + ' · ' + amenitySummary(item);
-  if (!item.items.length) return <Muted>{label}</Muted>;
+  const summary = amenitySummary(item);
+  if (!item.items.length) return <StaticRow label={item.name} value={summary} />;
   return (
-    <>
-      <Button
-        label={label}
-        variant={open ? 'primary' : 'secondary'}
-        expanded={open}
-        onPress={() => setOpen(!open)}
-      />
-      {open
-        ? amenityPlaces(item).map((place) => (
-            <View key={place.key}>
-              <Body>
-                {place.title}
-                {place.stopped ? ' · ' + STOPPED_LABEL : ''}
-              </Body>
-              {place.detail ? <Muted>{place.detail}</Muted> : null}
-            </View>
-          ))
-        : null}
-    </>
+    <DisclosureRow
+      label={item.name}
+      value={summary}
+      expanded={open}
+      onPress={() => setOpen(!open)}
+    >
+      {amenityPlaces(item).map((place) => (
+        <View key={place.key}>
+          <Body>
+            {place.title}
+            {place.stopped ? ' · ' + STOPPED_LABEL : ''}
+          </Body>
+          {place.detail ? <Muted>{place.detail}</Muted> : null}
+        </View>
+      ))}
+    </DisclosureRow>
   );
 }
 
@@ -65,9 +63,11 @@ function Facilities({ items }: { items: RailStationAmenity[] }) {
   return (
     <>
       <Subheading>역 편의시설</Subheading>
-      {rows.map((item) => (
-        <Facility key={item.code} item={item} />
-      ))}
+      <RowGroup>
+        {rows.map((item) => (
+          <Facility key={item.code} item={item} />
+        ))}
+      </RowGroup>
       {shown.rest.length ? (
         <Button
           expanded={all}
@@ -115,7 +115,7 @@ function TrainTimes({
           .map((time) => [time, waitLabel(minutesUntil(time, now))].filter(Boolean).join(' '))
           .join(' · ');
         return (
-          <View key={key} className="gap-1">
+          <View key={key} className="gap-1 rounded-pv-label bg-surface-soft p-4">
             <Subheading>{groupTitle(group)}</Subheading>
             {!group.arrival_only ? (
               <Body>

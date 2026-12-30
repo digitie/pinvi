@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, type ComponentProps } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { CoordSchema, type Coord, type TripViewDay } from '@pinvi/schemas';
 import { MapSurface } from './MapSurface';
 

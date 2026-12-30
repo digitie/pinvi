@@ -58,6 +58,9 @@ vi.mock('expo-router', () => ({
   Link: () => null,
   Redirect: () => null,
 }));
+const checkedBoxes = () =>
+  screen.getAllByRole('checkbox').filter((box) => box.getAttribute('aria-checked') === 'true');
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.user.status = 'active';
@@ -271,11 +274,11 @@ it('활성 계정의 프로필에는 동의를 다시 기록하는 수정 폼을
 it('필수 항목 전체 동의는 마케팅을 제외하고 개별 철회에 따라 갱신된다', () => {
   render(<Signup />);
   click('필수 항목 전체 동의');
-  expect(screen.getAllByText('✓')).toHaveLength(5);
-  expect(screen.getByRole('checkbox', { name: /마케팅/ }).textContent).not.toContain('✓');
+  expect(checkedBoxes()).toHaveLength(5);
+  expect(checkedBoxes()).not.toContain(screen.getByRole('checkbox', { name: /마케팅/ }));
   expect(screen.getAllByText('전문 보기')).toHaveLength(4);
   fireEvent.click(screen.getAllByText(/^\(필수\)/)[0]!);
-  expect(screen.getAllByText('✓')).toHaveLength(3);
+  expect(checkedBoxes()).toHaveLength(3);
   expect(screen.getByRole('checkbox', { name: '필수 항목 전체 동의' })).toBeTruthy();
 });
 it('프로필 완성은 대기 계정에서만 제공한다', () => {
@@ -297,7 +300,7 @@ it('가입 비밀번호가 다르면 입력과 필수 동의를 유지한다', (
   click('인증 메일 받기');
   expect(screen.getByText('두 비밀번호가 일치하지 않아요.')).toBeTruthy();
   expect(screen.getByDisplayValue('별')).toBeTruthy();
-  expect(screen.getAllByText('✓')).toHaveLength(5);
+  expect(checkedBoxes()).toHaveLength(5);
 });
 it('로그인 전 재설정은 세션 없이 올바른 출처의 링크만 사용한다', async () => {
   state.current = '';

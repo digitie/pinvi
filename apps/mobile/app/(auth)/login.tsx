@@ -204,7 +204,7 @@ export default function LoginScreen() {
         </View>
 
         <View className="flex-row flex-wrap items-center justify-between gap-1">
-          <Link href="/signup" className="min-h-12 py-4 px-2 text-sm font-semibold text-cta">
+          <Link href="/signup" className="min-h-12 py-4 px-2 text-sm font-semibold text-pv-accent">
             회원가입
           </Link>
           <Pressable

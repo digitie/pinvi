@@ -2,7 +2,8 @@ import { PeriodField } from '../../../../components/PeriodField';
 import { ManualPoi } from '../../../../components/ManualPoi';
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
+import { Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
+import { Alert } from '../../../../lib/alert';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
@@ -39,7 +40,6 @@ import {
   ErrorBanner,
   ErrorView,
   Field,
-  Heading,
   Loading,
   Muted,
   Screen,
@@ -319,7 +319,6 @@ export default function TripEditScreen() {
   return (
     <Screen>
       <View className="gap-5 py-2">
-        <Heading>여행 편집</Heading>
 
         <TripBasicsCard
           form={info.form}

@@ -3,7 +3,8 @@ import { TripPeriodSummary } from './TripPeriodSummary';
 import { requireNativeModule } from 'expo';
 import { CalendarDays, ChevronRight, X } from 'lucide-react-native';
 import { useRef } from 'react';
-import { Alert, Keyboard, Pressable, Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { usePalette } from '../lib/theme';
 import type { TripPeriodProps } from './TripPeriod';
 

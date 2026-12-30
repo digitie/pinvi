@@ -17,7 +17,7 @@ import type { AirportFlightsResponse } from '@pinvi/schemas';
 import type { FeatureSourceInfo } from '../lib/featureIntroduction';
 import { TransportMenus } from './RecommendedMenus';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import { apiClient } from '../lib/api';
@@ -44,21 +44,34 @@ export function AirportInsights({ iata }: { iata: string }) {
   const active = open === 'parking' ? parking : flights;
   return (
     <View className="gap-2">
-      <View className="flex-row flex-wrap gap-2">
-        <Button
-          label="공항 주차장"
-          selected={open === 'parking'}
-          expanded={open === 'parking'}
-          variant={open === 'parking' ? 'primary' : 'secondary'}
-          onPress={() => setOpen(open === 'parking' ? null : 'parking')}
-        />
-        <Button
-          label="오늘 운항"
-          selected={open === 'flights'}
-          expanded={open === 'flights'}
-          variant={open === 'flights' ? 'primary' : 'secondary'}
-          onPress={() => setOpen(open === 'flights' ? null : 'flights')}
-        />
+      <View className="flex-row gap-pv-seam">
+        {(
+          [
+            ['parking', '공항 주차장', 'rounded-l-full rounded-r-sm'],
+            ['flights', '오늘 운항', 'rounded-l-sm rounded-r-full'],
+          ] as const
+        ).map(([key, label, shape]) => {
+          const on = open === key;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: on, expanded: on }}
+              aria-expanded={on}
+              aria-pressed={Platform.OS === 'web' ? on : undefined}
+              android_ripple={{ foreground: true }}
+              onPress={() => setOpen(on ? null : key)}
+              className={`min-h-12 flex-1 items-center justify-center overflow-hidden px-3 active:opacity-75 ${on ? 'rounded-full bg-pv-selected' : `bg-surface-strong ${shape}`}`}
+            >
+              <Text
+                className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-selected' : 'text-ink'}`}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       {open && active.isPending ? <Muted>불러오는 중</Muted> : null}
       {open && active.isError ? (
@@ -137,7 +150,7 @@ function FlightRows({ items, date }: { items: AirportFlightsResponse['items']; d
     <>
       {items.slice(0, limit).map((f) => (
         <View
-          className="gap-1 rounded-md bg-surface-soft p-3"
+          className="gap-1 rounded-pv-label bg-surface-soft p-4"
           key={[
             f.flight_number,
             f.direction,

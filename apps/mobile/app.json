@@ -69,6 +69,7 @@
         }
       ],
       "@maplibre/maplibre-react-native",
+      "./plugins/withAndroidAccent",
       "expo-status-bar",
       "expo-web-browser"
     ],

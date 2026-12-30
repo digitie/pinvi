@@ -10,7 +10,8 @@ import { AirportInsights } from './TransportInsights';
 import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Alert, Linking, Pressable } from 'react-native';
+import { View, Text, Linking, Pressable } from 'react-native';
+import { Alert } from '../lib/alert';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer } from '@pinvi/schemas';
@@ -289,7 +290,7 @@ function TransportDetails({
       item.layer !== 'fuel_station' &&
       subtitle &&
       subtitle !== transportItemTitle(item) ? (
-        <View className="flex-row items-center gap-3 rounded-lg bg-surface-soft p-4">
+        <View className="flex-row items-center gap-3 rounded-pv-option bg-surface-soft p-4">
           {item.layer === 'highway_incident' ? <IncidentIcon /> : null}
           <View className="flex-1">
             <Body>{subtitle}</Body>
@@ -412,7 +413,9 @@ function StationContact({ address, phone }: { address: string | null; phone?: st
   if (!address && !href) return null;
   return (
     <>
-      <Text className="font-pinvi-semibold text-ink">주유소 정보</Text>
+      <Text accessibilityRole="header" className="text-base font-pinvi-semibold text-ink">
+        주소와 전화
+      </Text>
       {address ? <Body>{address}</Body> : null}
       {href ? (
         <Pressable

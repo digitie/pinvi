@@ -16,15 +16,20 @@ import {
   type TrendPoint,
 } from '@pinvi/domain';
 import type { FuelStationPriceTrendResponse } from '@pinvi/schemas';
+import { usePalette } from '../lib/theme';
+import { DisclosureRow } from './DisclosureRow';
 import { Body, Button, Muted } from './ui';
 
-const strokes = [
-  colors.cta,
-  colors['success-text'],
-  colors['warning-text'],
-  colors['error-text'],
-  colors.muted,
-];
+const strokes = {
+  light: [
+    colors.cta,
+    colors['success-text'],
+    colors['warning-text'],
+    colors['error-text'],
+    colors.muted,
+  ],
+  dark: ['#ffb2be', '#8fe9b4', '#ffd18c', '#ffaaa3', '#bcbcc6'],
+};
 
 function Line({
   points,
@@ -59,6 +64,8 @@ function Line({
 }
 
 export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse; code: string }) {
+  const palette = usePalette();
+  const tones = palette.dark ? strokes.dark : strokes.light;
   const [receivedAt] = useState(() => Date.now());
   const [count, setCount] = useState(0);
   const chartWidth = useRef(0);
@@ -66,7 +73,7 @@ export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse;
   const series = FUEL_PRODUCT_ORDER.map((product, i) => ({
     product,
     label: fuelProductLabel(product, null, product),
-    color: strokes[i] ?? colors.ink,
+    color: tones[i] ?? palette.ink,
     points: trendPoints(data.items, product),
   })).filter((row) => row.points.length);
   const focus = series.find((row) => row.product === code) ?? series[0];
@@ -86,7 +93,7 @@ export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse;
   return (
     <>
       <Body>{trendSummary(focus.points, focus.label)}</Body>
-      <View className="gap-2 rounded-md bg-surface-soft p-3">
+      <View className="gap-2 rounded-pv-option bg-surface-soft p-4">
         <View className="flex-row flex-wrap gap-3">
           {series.map((row) => (
             <View key={row.product} className="flex-row items-center gap-1">
@@ -119,7 +126,7 @@ export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse;
             {index >= 0 ? (
               <Path
                 d={'M' + x(times[index]!) + ' 0v100'}
-                stroke={colors.muted}
+                stroke={palette.muted}
                 strokeDasharray="3 3"
               />
             ) : null}
@@ -160,25 +167,27 @@ export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse;
         {data.truncated ? ' · 최근 기록만' : ''}
       </Muted>
       <Muted>관측이 없는 날은 선을 잇지 않습니다. 최근 관측 가격과 현재가는 다를 수 있어요.</Muted>
-      <Button
-        variant="secondary"
-        label={count ? '관측값 접기' : '관측값 표 · ' + points.length + '건'}
+      <DisclosureRow
+        label="관측값 표"
+        value={points.length + '건'}
+        expanded={count > 0}
         onPress={() => setCount(count ? 0 : 10)}
-      />
-      {withOccurrenceKeys(points.slice(0, count), (p) => p.label + p.at).map(({ item, key }) => (
-        <View
-          key={key}
-          className="flex-row flex-wrap justify-between gap-1 border-b border-hairline py-2"
-        >
-          <Text className="text-sm text-muted">{kstDateTime(item.at)}</Text>
-          <Text className="text-sm tabular-nums text-ink">
-            {item.label} · {formatFuelPrice(item.price)}
-          </Text>
-        </View>
-      ))}
-      {count > 0 && count < points.length ? (
-        <Button variant="secondary" label="관측값 더 보기" onPress={() => setCount(count + 10)} />
-      ) : null}
+      >
+        {withOccurrenceKeys(points.slice(0, count), (p) => p.label + p.at).map(({ item, key }) => (
+          <View
+            key={key}
+            className="flex-row flex-wrap justify-between gap-1 border-b border-hairline py-2"
+          >
+            <Text className="text-sm text-muted">{kstDateTime(item.at)}</Text>
+            <Text className="text-sm tabular-nums text-ink">
+              {item.label} · {formatFuelPrice(item.price)}
+            </Text>
+          </View>
+        ))}
+        {count < points.length ? (
+          <Button variant="ghost" label="관측값 더 보기" onPress={() => setCount(count + 10)} />
+        ) : null}
+      </DisclosureRow>
     </>
   );
 }

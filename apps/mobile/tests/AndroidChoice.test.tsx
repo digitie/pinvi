@@ -1,35 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { it, vi, expect } from 'vitest';
-import type { ReactNode } from 'react';
 import { Select } from '../components/settings/Select.android';
-vi.mock('@react-native-picker/picker', () => ({
-  Picker: Object.assign(
-    ({
-      children,
-      prompt,
-      selectedValue,
-      onValueChange,
-      mode,
-    }: {
-      children: ReactNode;
-      prompt: string;
-      selectedValue: string;
-      onValueChange: (s: string) => void;
-      mode: string;
-    }) => (
-      <select
-        aria-label={prompt}
-        value={selectedValue}
-        data-mode={mode}
-        onChange={(e) => onValueChange(e.target.value)}
-      >
-        {children}
-      </select>
-    ),
-    { Item: 'option' },
-  ),
-}));
-it('Android 선택창에서 기존 값은 유지하고 다른 항목을 선택할 때만 변경한다', () => {
+
+it('Android 고르기 시트는 지금 값을 표시하고 다른 항목을 누를 때만 바꾼 뒤 닫힌다', () => {
   const onChange = vi.fn();
   render(
     <Select
@@ -42,11 +15,14 @@ it('Android 선택창에서 기존 값은 유지하고 다른 항목을 선택�
       onChange={onChange}
     />,
   );
-  const picker = screen.getByLabelText('만료') as HTMLSelectElement;
-  expect(picker.dataset.mode).toBe('dialog');
-  expect(picker.value).toBe('week');
-  fireEvent.change(picker, { target: { value: 'week' } });
+  const open = () => fireEvent.click(screen.getByRole('button', { name: '만료, 일주일' }));
+  open();
+  expect(screen.getByRole('radio', { name: '일주일' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(screen.getByRole('radio', { name: '일주일' }));
   expect(onChange).not.toHaveBeenCalled();
-  fireEvent.change(picker, { target: { value: 'month' } });
+  expect(screen.queryByRole('radio')).toBeNull();
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: '한 달' }));
   expect(onChange).toHaveBeenCalledExactlyOnceWith('month');
+  expect(screen.queryByRole('radio')).toBeNull();
 });

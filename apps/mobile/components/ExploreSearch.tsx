@@ -1,5 +1,6 @@
 import { type ComponentRef, useRef, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { useQuery } from '@tanstack/react-query';
 import { geoApi } from '@pinvi/api-client';
 import { useDebounce, useMapSearchHistory } from '@pinvi/hooks';

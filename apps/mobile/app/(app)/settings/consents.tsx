@@ -3,7 +3,8 @@ import { FileLock2 } from 'lucide-react-native';
 import { SettingsRow } from '../../../components/SettingsRow';
 import { PolicyLink } from '../../../components/PolicyLink';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
+import { Alert } from '../../../lib/alert';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConsentType, UserConsent } from '@pinvi/schemas';
 import { profileRequiredConsents, friendlyErrorText } from '@pinvi/domain';
@@ -15,7 +16,6 @@ import {
   Body,
   Button,
   ErrorView,
-  Heading,
   Loading,
   Muted,
   Screen,
@@ -82,7 +82,6 @@ export default function ConsentsSettingsScreen() {
     <Screen hasHeader>
       <View className="gap-5 py-2">
         <View className="gap-1">
-          <Heading className="text-pv-title">약관과 동의</Heading>
           <Body>동의 현황을 확인하고 선택 항목을 철회할 수 있습니다.</Body>
         </View>
 

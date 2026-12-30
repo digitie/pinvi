@@ -1,6 +1,7 @@
 import { useReducedMotion } from 'react-native-reanimated';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { featureApi } from '@pinvi/api-client';
 import { buildNewPlaceRequest, friendlyErrorText, type NewPlaceForm } from '@pinvi/domain';
 import type { Coord } from '@pinvi/schemas';

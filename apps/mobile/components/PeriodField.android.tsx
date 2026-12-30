@@ -67,7 +67,7 @@ export function PeriodField({
         {(open || message) && (
           <View
             pointerEvents="none"
-            className={`absolute inset-x-0 bottom-0 h-0.75 ${message ? 'bg-error-text' : 'bg-cta dark:bg-primary-disabled'}`}
+            className={`absolute inset-x-0 bottom-0 h-0.75 ${message ? 'bg-error-text' : 'bg-pv-accent'}`}
           />
         )}
       </Pressable>

@@ -1,3 +1,4 @@
+import { AlertHost } from '../components/AlertHost';
 import { PushLifecycle } from '../components/PushLifecycle';
 import { loadDisplayPreferences } from '../lib/useMapStyle';
 import { usePalette } from '../lib/theme';
@@ -71,6 +72,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <PushLifecycle />
+          <AlertHost />
           <StatusBar style={palette.dark ? 'light' : 'dark'} />
           <Stack
             screenOptions={{

@@ -27,6 +27,7 @@ import type {
 } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { Body, Button, ChipGroup, Muted, Subheading } from './ui';
+import { DisclosureRow } from './DisclosureRow';
 import { TransportResult } from './TransportResult';
 
 const productName = (code: string) => fuelProductLabel(code, null, code);
@@ -54,14 +55,11 @@ function Histogram({
       </Muted>
     );
   return (
-    <>
-      <Button
-        variant="secondary"
-        label={expanded ? '가격 분포 접기' : area.label + ' 가격 분포'}
-        onPress={() => setExpanded(!expanded)}
-      />
-      {expanded ? (
-        <>
+    <DisclosureRow
+      label={area.label + ' 가격 분포'}
+      expanded={expanded}
+      onPress={() => setExpanded(!expanded)}
+    >
           <Body>{distributionSummary(area, label, price)}</Body>
           {area.histogram.map((bin, index) => (
             <View key={bin.start} className="gap-1">
@@ -77,16 +75,14 @@ function Histogram({
               <View className="h-2 rounded-sm bg-surface-strong">
                 <View
                   className={
-                    selected === index ? 'h-2 rounded-sm bg-primary' : 'h-2 rounded-sm bg-muted'
+                    selected === index ? 'h-2 rounded-sm bg-pv-accent' : 'h-2 rounded-sm bg-muted'
                   }
                   style={{ width: `${(bin.count / peak) * 100}%` }}
                 />
               </View>
             </View>
           ))}
-        </>
-      ) : null}
-    </>
+    </DisclosureRow>
   );
 }
 
@@ -255,7 +251,7 @@ function ProductSummary({
       {row ? (
         <Text
           testID="fuel-selected-price"
-          className="text-xl font-pinvi-bold tabular-nums text-primary"
+          className="text-xl font-pinvi-bold tabular-nums text-pv-accent"
         >
           {row.label} {formatFuelPrice(row.price)}
           {grade ? ' (' + grade + ')' : ''}

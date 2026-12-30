@@ -5,6 +5,16 @@
     --color-pv-map-tonal: #592338;
     --color-pv-map-selected: #ffb1c5;
     --color-pv-map-weather: #143e39;
+    --color-pv-accent: #ffb2be;
+    --color-pv-on-accent: #66001e;
+    --color-pv-selected: #7a1532;
+    --color-pv-on-selected: #ffd9df;
+    --color-pv-raised: #2a2a2f;
+    --color-pv-danger: #ffb4ab;
+    --color-pv-on-danger: #690005;
+    --color-pv-inverse: #e6e1e5;
+    --color-pv-on-inverse: #313033;
+    --color-pv-inverse-accent: #b0083a;
     --color-canvas: #19191c;
     --color-surface-soft: #232327;
     --color-surface-strong: #34343a;

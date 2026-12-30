@@ -1,16 +1,6 @@
-import { mapSelected } from './mapControl';
 import { useState, type ReactNode, type Ref } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Pressable,
-  ScrollView,
-  Share,
-  Text,
-  View,
-  type ScrollViewInstance,
-} from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, Share, Text, View, type ScrollViewInstance } from 'react-native';
+import { Alert } from '../lib/alert';
 import { Copy, MapPin, Navigation, Phone, Share2, X } from 'lucide-react-native';
 import { buildMapLinks, telHref } from '@pinvi/domain';
 import { PlaceSheetFrame } from './PlaceSheetFrame';
@@ -116,7 +106,7 @@ export function MapActions({
 }) {
   const [directions, setDirections] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { ink, canvas } = usePalette();
+  const { ink, onAccent } = usePalette();
   const href = phone ? telHref(phone) : null;
   const action = (label: string, Icon: typeof Phone, press: () => void, primary = false) => (
     <Pressable
@@ -126,13 +116,13 @@ export function MapActions({
       className={
         'flex-row items-center justify-center gap-1 ' +
         (primary
-          ? 'rounded-full px-4 active:opacity-80 ' + mapSelected
-          : 'rounded-full bg-surface-soft active:bg-surface-strong px-3')
+          ? 'rounded-full bg-pv-accent px-4 active:opacity-80'
+          : 'rounded-full bg-surface-strong px-4 active:opacity-80')
       }
     >
-      <Icon size={18} color={primary ? canvas : ink} />
+      <Icon size={18} color={primary ? onAccent : ink} />
       <Text
-        className={primary ? 'font-pinvi-semibold text-canvas' : 'font-pinvi-semibold text-ink'}
+        className={primary ? 'font-pinvi-semibold text-pv-on-accent' : 'font-pinvi-semibold text-ink'}
       >
         {label}
       </Text>
@@ -177,7 +167,7 @@ export function MapActions({
             })}
           </>
         ) : null}
-        {coord ? action('길찾기', Navigation, () => setDirections(!directions), !fuel) : null}
+        {coord ? action('길찾기', Navigation, () => setDirections(!directions), !fuel && !children) : null}
         {!fuel && href ? action('전화', Phone, call) : null}
       </View>
       {coord && directions ? (

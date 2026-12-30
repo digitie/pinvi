@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { queryKeys } from '@pinvi/api-client';
+import { SnackbarHost } from '../components/SnackbarHost';
 import TripTrashScreen from '../app/(app)/trips/trash';
 
 const { trips, auth } = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const { trips, auth } = vi.hoisted(() => ({
 }));
 vi.mock('../lib/api', () => ({ api: { trips } }));
 vi.mock('../lib/auth', () => ({ useAuth: auth }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const first = {
   trip_id: 'one',
   title: '봄 여행',
@@ -27,6 +29,7 @@ function mount(client = new QueryClient()) {
   const view = () => (
     <QueryClientProvider client={client}>
       <TripTrashScreen />
+      <SnackbarHost />
     </QueryClientProvider>
   );
   const result = render(view());

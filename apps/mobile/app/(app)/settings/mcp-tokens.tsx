@@ -2,7 +2,8 @@ import { KeyRound } from 'lucide-react-native';
 import { Select } from '../../../components/settings/Select';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Alert } from '../../../lib/alert';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { McpToken } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
@@ -15,7 +16,6 @@ import {
   Card,
   ErrorView,
   Field,
-  Heading,
   Loading,
   Muted,
   Screen,
@@ -87,7 +87,6 @@ export default function McpTokensSettingsScreen() {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-        <Heading className="text-pv-title">MCP 토큰</Heading>
 
         <View className="gap-4">
           <Field label="토큰 이름" value={name} onChangeText={setName} maxLength={120} />

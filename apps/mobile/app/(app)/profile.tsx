@@ -13,7 +13,6 @@ import {
   Button,
   Muted,
   ErrorBanner,
-  Heading,
   Screen,
   Subheading,
 } from '../../components/ui';
@@ -48,7 +47,6 @@ function Profile({ user }: { user: AuthUser }) {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-        <Heading className="text-pv-title">프로필 편집</Heading>
         <ErrorBanner message={error} />
 
         {section === 'password' && <AccountPassword user={user} />}
