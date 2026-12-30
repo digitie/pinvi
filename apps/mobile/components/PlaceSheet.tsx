@@ -471,7 +471,11 @@ function HoursContent({
               className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-pv-selected' : ''}`}
             >
               <View className="shrink-0 flex-row items-center gap-1.5">
-                <Text className={today ? 'text-sm font-semibold text-ink' : 'text-sm text-body'}>
+                <Text
+                  className={
+                    today ? 'text-sm font-semibold text-pv-on-selected' : 'text-sm text-body'
+                  }
+                >
                   {day}
                 </Text>
                 {today && (
@@ -483,8 +487,8 @@ function HoursContent({
               <Text
                 className={
                   timed
-                    ? 'flex-1 text-right text-sm font-semibold text-ink tabular-nums'
-                    : 'flex-1 text-right text-sm text-muted'
+                    ? `flex-1 text-right text-sm font-semibold tabular-nums ${today ? 'text-pv-on-selected' : 'text-ink'}`
+                    : `flex-1 text-right text-sm ${today ? 'text-pv-on-selected' : 'text-muted'}`
                 }
               >
                 {text}

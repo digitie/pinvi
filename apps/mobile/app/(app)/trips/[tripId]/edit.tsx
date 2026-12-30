@@ -1,4 +1,4 @@
-import { PeriodField } from '../../../../components/PeriodField';
+import { TripPeriod } from '../../../../components/TripPeriod';
 import { ManualPoi } from '../../../../components/ManualPoi';
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
@@ -237,7 +237,7 @@ export default function TripEditScreen() {
   // 오류를 로딩보다 먼저 판정 — 캐시 없이 GET이 실패하면 form도 null이라 로딩만 도는 것을 막는다.
   if (tripReadBlocked(tripQuery.error) || (tripQuery.isError && !tripQuery.data)) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <ErrorView
           message={friendlyErrorText(tripQuery.error)}
           onRetry={() => tripQuery.refetch()}
@@ -247,7 +247,7 @@ export default function TripEditScreen() {
   }
   if (!tripQuery.data || !info.form || (tripQuery.isFetching && !tripQuery.isFetchedAfterMount)) {
     return (
-      <Screen scroll={false}>
+      <Screen hasHeader scroll={false}>
         <Loading />
       </Screen>
     );
@@ -256,7 +256,7 @@ export default function TripEditScreen() {
   const { owner, editable } = tripAccess(tripQuery.data, user?.user_id);
   if (!editable) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <Muted>여행을 편집할 권한이 없습니다.</Muted>
       </Screen>
     );
@@ -326,7 +326,7 @@ export default function TripEditScreen() {
   };
 
   return (
-    <Screen>
+    <Screen hasHeader>
       <View className="gap-5 py-2">
         <TripBasicsCard
           form={info.form}
@@ -573,24 +573,15 @@ function TripBasicsCard({
         maxLength={120}
         placeholder="예: 제주"
       />
-      <PeriodField
-        label="시작일"
-        value={form.startDate}
-        onChangeText={(startDate) => {
-          setForm({ ...form, startDate });
+      <TripPeriod
+        start={form.startDate}
+        end={form.endDate}
+        onChange={(startDate, endDate) => {
+          setForm({ ...form, startDate, endDate });
           setDateError(null);
         }}
-        error={dateError?.field === 'startDate' ? dateError.message : undefined}
       />
-      <PeriodField
-        label="종료일"
-        value={form.endDate}
-        onChangeText={(endDate) => {
-          setForm({ ...form, endDate });
-          setDateError(null);
-        }}
-        error={dateError?.field === 'endDate' ? dateError.message : undefined}
-      />
+      {dateError ? <ErrorBanner message={dateError.message} /> : null}
       <ChipGroup
         label="공개 범위"
         value={form.visibility}

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi, transportApi } from '@pinvi/api-client';
 import {
+  formatTripDateWithWeekday,
   amenityPlaces,
   amenitySummary,
   shownAmenities,
@@ -96,7 +97,8 @@ function TrainTimes({
   return (
     <>
       <Muted>
-        {data.service_date} · 예정 시각 · 실시간 아님{data.stale ? ' · 오래된 정보' : ''}
+        {formatTripDateWithWeekday(data.service_date)} · 예정 시각 · 실시간 아님
+        {data.stale ? ' · 오래된 정보' : ''}
       </Muted>
       {withOccurrenceKeys(data.groups, groupTitle).map(({ item: group, key }) => {
         const next = group.next_departures

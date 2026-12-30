@@ -99,6 +99,7 @@ export function TripPoiRow({
           ordinal={ordinal}
           poi={poi}
           title={title}
+          selected={selected}
           point={point}
           weatherTripId={weatherTripId}
           showNote={showNote}
@@ -121,6 +122,7 @@ export function TripPoiRow({
 }
 
 function PoiRowContent({
+  selected,
   visit,
   ordinal,
   poi,
@@ -128,7 +130,10 @@ function PoiRowContent({
   point,
   weatherTripId,
   showNote,
-}: Pick<PoiRowProps, 'visit' | 'ordinal' | 'poi' | 'point' | 'weatherTripId' | 'showNote'> & {
+}: Pick<
+  PoiRowProps,
+  'selected' | 'visit' | 'ordinal' | 'poi' | 'point' | 'weatherTripId' | 'showNote'
+> & {
   title: string;
 }) {
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
@@ -148,6 +153,7 @@ function PoiRowContent({
           {resolutionNotice ? ` · (${resolutionNotice})` : ''}
         </Body>
         <PoiDetails
+          selected={selected}
           visit={visit}
           poi={poi}
           point={point}
@@ -236,17 +242,18 @@ function PoiMarker({
 }
 
 function PoiDetails({
+  selected,
   visit,
   poi,
   point,
   weatherTripId,
   showNote,
-}: Pick<PoiRowProps, 'visit' | 'poi' | 'point' | 'weatherTripId' | 'showNote'>) {
+}: Pick<PoiRowProps, 'selected' | 'visit' | 'poi' | 'point' | 'weatherTripId' | 'showNote'>) {
   const time = formatKstTime(poi.planned_arrival_at ?? poi.planned_departure_at);
   return (
     <>
       {visit && (
-        <Text className="text-sm text-muted">
+        <Text className={`text-sm ${selected ? 'text-pv-on-selected' : 'text-muted'}`}>
           {time
             ? (poi.planned_arrival_at ? '' : '출발 ') +
               time +

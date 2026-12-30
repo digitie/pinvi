@@ -24,6 +24,11 @@
   --text-pv-title: 28px;
   --text-pv-headline: 24px;
   --spacing-pv-seam: 2px;
+  /* 네이티브의 1rem은 14px이라 기본값은 28·42·49·56이 된다. 칩과 누르는 크기는 32·48·56·64로 고정한다. */
+  --spacing-8: 32px;
+  --spacing-12: 48px;
+  --spacing-14: 56px;
+  --spacing-16: 64px;
 
   /* 컨트롤과 카드는 글꼴 비례, 나머지는 고정 크기다. */
   --radius-pv-control: 1rem;

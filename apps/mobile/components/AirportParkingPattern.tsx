@@ -105,8 +105,8 @@ function HourGrid({ cells, current }: { cells: Hour[]; current: number | null })
               accessibilityLabel={hour + '시' + (active ? ' 지금' : '') + ', ' + display}
               className={
                 active
-                  ? 'flex-1 gap-1 rounded-xl border border-ink bg-canvas p-2'
-                  : 'flex-1 gap-1 rounded-xl bg-canvas p-2'
+                  ? 'flex-1 gap-1 rounded-pv-label border border-ink bg-canvas p-2'
+                  : 'flex-1 gap-1 rounded-pv-label bg-canvas p-2'
               }
             >
               <Muted>
@@ -193,7 +193,7 @@ function WeekComparison({
             key={row.weekday}
             accessible
             accessibilityLabel={row.weekday_name + '요일 ' + hour + '시, ' + display}
-            className="gap-2 rounded-xl bg-canvas p-3"
+            className="gap-2 rounded-pv-label bg-canvas p-3"
           >
             <View className="flex-row flex-wrap justify-between gap-2">
               <Text className="font-pinvi-semibold text-ink">{row.weekday_name}요일</Text>

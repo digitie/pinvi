@@ -17,7 +17,7 @@ import {
 } from '@pinvi/domain';
 import type { FuelStationPriceTrendResponse } from '@pinvi/schemas';
 import { usePalette } from '../lib/theme';
-import { DisclosureRow } from './DisclosureRow';
+import { DisclosureRow, RowGroup } from './DisclosureRow';
 import { Body, Button, Muted } from './ui';
 
 const strokes = {
@@ -167,27 +167,31 @@ export function FuelTrend({ data, code }: { data: FuelStationPriceTrendResponse;
         {data.truncated ? ' · 최근 기록만' : ''}
       </Muted>
       <Muted>관측이 없는 날은 선을 잇지 않습니다. 최근 관측 가격과 현재가는 다를 수 있어요.</Muted>
-      <DisclosureRow
-        label="관측값 표"
-        value={points.length + '건'}
-        expanded={count > 0}
-        onPress={() => setCount(count ? 0 : 10)}
-      >
-        {withOccurrenceKeys(points.slice(0, count), (p) => p.label + p.at).map(({ item, key }) => (
-          <View
-            key={key}
-            className="flex-row flex-wrap justify-between gap-1 border-b border-hairline py-2"
-          >
-            <Text className="text-sm text-muted">{kstDateTime(item.at)}</Text>
-            <Text className="text-sm tabular-nums text-ink">
-              {item.label} · {formatFuelPrice(item.price)}
-            </Text>
-          </View>
-        ))}
-        {count < points.length ? (
-          <Button variant="ghost" label="관측값 더 보기" onPress={() => setCount(count + 10)} />
-        ) : null}
-      </DisclosureRow>
+      <RowGroup>
+        <DisclosureRow
+          label="관측값 표"
+          value={points.length + '건'}
+          expanded={count > 0}
+          onPress={() => setCount(count ? 0 : 10)}
+        >
+          {withOccurrenceKeys(points.slice(0, count), (p) => p.label + p.at).map(
+            ({ item, key }) => (
+              <View
+                key={key}
+                className="flex-row flex-wrap justify-between gap-1 border-b border-hairline py-2"
+              >
+                <Text className="text-sm text-muted">{kstDateTime(item.at)}</Text>
+                <Text className="text-sm tabular-nums text-ink">
+                  {item.label} · {formatFuelPrice(item.price)}
+                </Text>
+              </View>
+            ),
+          )}
+          {count < points.length ? (
+            <Button variant="ghost" label="관측값 더 보기" onPress={() => setCount(count + 10)} />
+          ) : null}
+        </DisclosureRow>
+      </RowGroup>
     </>
   );
 }

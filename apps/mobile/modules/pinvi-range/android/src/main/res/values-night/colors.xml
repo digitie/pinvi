@@ -7,4 +7,5 @@
   <color name="pinvi_range_outline">#81818C</color>
   <color name="pinvi_range_selected">#7A1532</color>
   <color name="pinvi_range_on_selected">#FFD9DF</color>
+  <color name="pinvi_range_strong">#34343A</color>
 </resources>

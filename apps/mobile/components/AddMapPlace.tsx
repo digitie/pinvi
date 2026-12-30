@@ -2,7 +2,7 @@ import { DisclosureRow } from './DisclosureRow';
 import { BottomSheet } from './BottomSheet';
 import { CalendarPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from 'react';
-import { FlatList, ScrollView } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import {
   useInfiniteQuery,
   useIsMutating,
@@ -92,8 +92,14 @@ export function TripPicker({ userId, choose }: { userId: string; choose: (id: st
   });
   const items = useMemo(() => trips.data?.pages.flatMap((page) => page.items) ?? [], [trips.data]);
   const renderTrip = useCallback(
-    ({ item }: { item: TripResponse }) => <TripOption trip={item} choose={choose} />,
-    [choose],
+    ({ item, index }: { item: TripResponse; index: number }) => (
+      <View
+        className={`overflow-hidden ${index === 0 ? 'rounded-t-pv-option' : ''} ${index === items.length - 1 ? 'rounded-b-pv-option' : ''}`}
+      >
+        <TripOption trip={item} choose={choose} />
+      </View>
+    ),
+    [choose, items.length],
   );
   if (trips.isPending) return <Loading />;
   if (trips.isError)

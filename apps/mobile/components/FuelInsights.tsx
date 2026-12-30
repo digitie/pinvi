@@ -27,7 +27,7 @@ import type {
 } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { Body, ChipGroup, Muted, Subheading } from './ui';
-import { DisclosureRow } from './DisclosureRow';
+import { DisclosureRow, RowGroup } from './DisclosureRow';
 import { TransportResult } from './TransportResult';
 
 const productName = (code: string) => fuelProductLabel(code, null, code);
@@ -55,29 +55,31 @@ function Histogram({
       </Muted>
     );
   return (
-    <DisclosureRow
-      label={area.label + ' 가격 분포'}
-      expanded={expanded}
-      onPress={() => setExpanded(!expanded)}
-    >
-      <Body>{distributionSummary(area, label, price)}</Body>
-      {area.histogram.map((bin, index) => (
-        <View key={bin.start} className="gap-1">
-          <Body>
-            {binText(bin.start, bin.end, index === area.histogram.length - 1, area.maximum_price)} ·{' '}
-            {bin.count}곳{selected === index ? ' · 이 주유소' : ''}
-          </Body>
-          <View className="h-2 rounded-sm bg-surface-strong">
-            <View
-              className={
-                selected === index ? 'h-2 rounded-sm bg-pv-accent' : 'h-2 rounded-sm bg-muted'
-              }
-              style={{ width: `${(bin.count / peak) * 100}%` }}
-            />
+    <RowGroup>
+      <DisclosureRow
+        label={area.label + ' 가격 분포'}
+        expanded={expanded}
+        onPress={() => setExpanded(!expanded)}
+      >
+        <Body>{distributionSummary(area, label, price)}</Body>
+        {area.histogram.map((bin, index) => (
+          <View key={bin.start} className="gap-1">
+            <Body>
+              {binText(bin.start, bin.end, index === area.histogram.length - 1, area.maximum_price)}{' '}
+              · {bin.count}곳{selected === index ? ' · 이 주유소' : ''}
+            </Body>
+            <View className="h-2 rounded-sm bg-surface-strong">
+              <View
+                className={
+                  selected === index ? 'h-2 rounded-sm bg-pv-accent' : 'h-2 rounded-sm bg-muted'
+                }
+                style={{ width: `${(bin.count / peak) * 100}%` }}
+              />
+            </View>
           </View>
-        </View>
-      ))}
-    </DisclosureRow>
+        ))}
+      </DisclosureRow>
+    </RowGroup>
   );
 }
 

@@ -23,6 +23,7 @@ type Props = {
   category?: string | null;
   busyLabel?: string;
   onClose: () => void;
+  onBack?: () => void;
   children: ReactNode;
   accessory?: ReactNode;
   scrollRef?: Ref<ScrollViewInstance>;
@@ -34,6 +35,7 @@ export function MapDetailSheet({
   category,
   busyLabel,
   onClose,
+  onBack,
   children,
   accessory,
   scrollRef,
@@ -50,6 +52,7 @@ export function MapDetailSheet({
       expanded={expanded}
       onExpand={setExpanded}
       onClose={onClose}
+      onBack={onBack}
       header={
         <View className="flex-row items-center gap-2 pb-3">
           <View className="flex-1">
@@ -160,6 +163,9 @@ export function MapActions({
                 }).catch(() => Alert.alert('주소를 공유하지 못했습니다.')),
             )
           : null}
+        {fuel && coord
+          ? action('길찾기', Navigation, () => setDirections(!directions), true)
+          : null}
         {fuel && address ? (
           <>
             {action(
@@ -169,7 +175,7 @@ export function MapActions({
                 void Share.share({ message: address }).catch(() =>
                   Alert.alert('주소를 공유하지 못했습니다.'),
                 ),
-              true,
+              !coord,
             )}
             {action(copied ? '복사됨' : '주소 복사', Copy, async () => {
               try {
@@ -182,7 +188,6 @@ export function MapActions({
             })}
           </>
         ) : null}
-        {fuel && coord ? action('길찾기', Navigation, () => setDirections(!directions)) : null}
       </View>
       {coord && directions ? (
         <View className="flex-row gap-2">

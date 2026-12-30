@@ -8,4 +8,5 @@
   <color name="pinvi_range_outline">#C1C1C1</color>
   <color name="pinvi_range_selected">#FFD9DF</color>
   <color name="pinvi_range_on_selected">#5C0018</color>
+  <color name="pinvi_range_strong">#F2F2F2</color>
 </resources>

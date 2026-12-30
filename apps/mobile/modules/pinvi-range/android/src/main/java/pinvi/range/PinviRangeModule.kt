@@ -9,8 +9,11 @@ import androidx.core.util.Pair
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.datepicker.MaterialDatePicker
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
 import com.google.android.material.R as MaterialR
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
@@ -22,17 +25,7 @@ class PinviRangeModule : Module() {
     Name("PinviRange")
 
     AsyncFunction("pick") { start: Double?, end: Double?, promise: Promise ->
-      val activity = appContext.currentActivity as? FragmentActivity
-      val manager = activity?.supportFragmentManager
-      if (manager == null || manager.isDestroyed || manager.isStateSaved) {
-        promise.reject("ERR_RANGE_ACTIVITY", "No active screen", null)
-        return@AsyncFunction
-      }
-      if (manager.findFragmentByTag(TAG) != null) {
-        promise.resolve(null)
-        return@AsyncFunction
-      }
-
+      val manager = freeManager(promise) ?: return@AsyncFunction
       val builder = MaterialDatePicker.Builder.dateRangePicker()
         .setTheme(R.style.PinviRangeTheme)
         .setTitleText("여행 기간")
@@ -52,6 +45,52 @@ class PinviRangeModule : Module() {
       picker.showNow(manager, TAG)
       addConfirmBar(picker)
     }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("pickDay") { title: String, day: Double?, promise: Promise ->
+      val manager = freeManager(promise) ?: return@AsyncFunction
+      val picker = MaterialDatePicker.Builder.datePicker()
+        .setTheme(R.style.PinviDayTheme)
+        .setTitleText(title)
+        .setPositiveButtonText("확인")
+        .setNegativeButtonText("취소")
+        .setSelection((day ?: MaterialDatePicker.todayInUtcMilliseconds().toDouble()).toLong())
+        .build()
+      var result: Double? = null
+      picker.addOnPositiveButtonClickListener { result = it.toDouble() }
+      picker.addOnDismissListener { promise.resolve(result) }
+      picker.showNow(manager, TAG)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("pickTime") { title: String, hour: Int, minute: Int, promise: Promise ->
+      val manager = freeManager(promise) ?: return@AsyncFunction
+      val picker = MaterialTimePicker.Builder()
+        .setTheme(R.style.PinviTimeTheme)
+        .setTimeFormat(TimeFormat.CLOCK_24H)
+        .setTitleText(title)
+        .setPositiveButtonText("확인")
+        .setNegativeButtonText("취소")
+        .setHour(hour)
+        .setMinute(minute)
+        .build()
+      var result: List<Int>? = null
+      picker.addOnPositiveButtonClickListener { result = listOf(picker.hour, picker.minute) }
+      picker.addOnDismissListener { promise.resolve(result) }
+      picker.showNow(manager, TAG)
+    }.runOnQueue(Queues.MAIN)
+  }
+
+  /** 창을 띄울 수 없거나 이미 떠 있으면 약속을 끝내고 null을 돌려준다. */
+  private fun freeManager(promise: Promise): FragmentManager? {
+    val manager = (appContext.currentActivity as? FragmentActivity)?.supportFragmentManager
+    if (manager == null || manager.isDestroyed || manager.isStateSaved) {
+      promise.reject("ERR_RANGE_ACTIVITY", "No active screen", null)
+      return null
+    }
+    if (manager.findFragmentByTag(TAG) != null) {
+      promise.resolve(null)
+      return null
+    }
+    return manager
   }
 
   /**
@@ -94,7 +133,8 @@ class PinviRangeModule : Module() {
     calendar.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     ViewCompat.requestApplyInsets(bar)
-    confirm.visibility = View.INVISIBLE
+    // 자리만 남기면 눌림 배경의 점이 보이므로 아예 뺀다.
+    confirm.visibility = View.GONE
     // 원래 단추는 머리글보다 늦게 켜지고 꺼지므로 그리기 직전에 맞춘다.
     val sync = ViewTreeObserver.OnPreDrawListener {
       update()

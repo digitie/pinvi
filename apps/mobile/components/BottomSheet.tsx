@@ -42,7 +42,7 @@ export function BottomSheet({
           <View className="flex-row items-center gap-2">
             <Text
               accessibilityRole="header"
-              className="flex-1 px-1 text-lg font-pinvi-semibold text-ink"
+              className="flex-1 text-lg font-pinvi-semibold text-ink"
             >
               {title}
             </Text>

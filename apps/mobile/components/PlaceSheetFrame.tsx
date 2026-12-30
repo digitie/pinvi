@@ -11,6 +11,8 @@ interface FrameProps {
   expanded: boolean;
   onExpand: (expanded: boolean) => void;
   onClose: () => void;
+  /** 휴대폰의 뒤로 가기. 정하지 않으면 닫는다. */
+  onBack?: () => void;
 }
 
 export function PlaceSheetFrame({
@@ -22,6 +24,7 @@ export function PlaceSheetFrame({
   expanded,
   onExpand,
   onClose,
+  onBack = onClose,
 }: FrameProps) {
   const { height: viewport } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -67,7 +70,7 @@ export function PlaceSheetFrame({
       visible
       transparent
       animationType={reducedMotion ? 'none' : 'slide'}
-      onRequestClose={onClose}
+      onRequestClose={onBack}
     >
       <View className="flex-1 items-center justify-end">
         <Pressable

@@ -207,7 +207,7 @@ function ButtonContent({
       className={
         Icon
           ? `shrink flex-row items-center justify-center gap-2 ${compact ? 'px-3' : 'px-4'}`
-          : `shrink items-center justify-center ${compact ? 'px-3' : 'px-7'}`
+          : `shrink grow items-stretch justify-center ${compact ? 'px-3' : 'px-7'}`
       }
     >
       {loading ? (
@@ -220,7 +220,9 @@ function ButtonContent({
         <Icon size={20} strokeWidth={2} color={foreground} />
       ) : null}
       <Text
-        className={`shrink text-center font-semibold font-pinvi-semibold ${primary ? 'text-base' : 'text-sm'} ${text}`}
+        // 안드로이드가 폭을 재는 규칙과 그리는 규칙이 달라 끝 글자가 잘리는 것을 막는다.
+        textBreakStrategy="simple"
+        className={`${Icon ? 'shrink ' : ''}text-center font-semibold font-pinvi-semibold ${primary ? 'text-base' : 'text-sm'} ${text}`}
       >
         {label}
       </Text>

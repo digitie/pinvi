@@ -1,22 +1,46 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { TelegramTimeField } from '../components/TelegramTimeField.android';
 import { VisitTimeField } from '../components/VisitTimeField.android';
 
-const open = vi.hoisted(() => vi.fn());
-vi.mock('@react-native-community/datetimepicker', () => ({ DateTimePickerAndroid: { open } }));
+const native = vi.hoisted(() => ({ pickDay: vi.fn(), pickTime: vi.fn() }));
+vi.mock('expo', () => ({ requireNativeModule: () => native }));
+beforeEach(() => {
+  native.pickDay.mockReset();
+  native.pickTime.mockReset();
+});
 
-it('방문일을 시작값으로 쓰고 시간 확정 전까지 저장하지 않는다', () => {
+it('방문일을 시작값으로 쓰고 시간 확정 전까지 저장하지 않는다', async () => {
   const onChange = vi.fn();
+  let confirm!: (time: [number, number]) => void;
+  native.pickDay.mockResolvedValue(Date.UTC(2027, 0, 6));
+  native.pickTime.mockReturnValue(new Promise((resolve) => (confirm = resolve)));
   render(<VisitTimeField label="도착 예정" value="" date="2027-01-05" onChange={onChange} />);
   fireEvent.click(screen.getByText('시간 미정'));
-  const date = open.mock.calls[0]![0];
-  expect(date.value).toEqual(new Date(2027, 0, 5, 9));
-  date.onValueChange({}, new Date(2027, 0, 6));
+  expect(native.pickDay).toHaveBeenCalledWith('도착 예정', Date.UTC(2027, 0, 5));
+  await waitFor(() => expect(native.pickTime).toHaveBeenCalledWith('도착 예정', 9, 0));
   expect(onChange).not.toHaveBeenCalled();
-  const time = open.mock.calls[1]![0];
-  expect(time.mode).toBe('time');
-  time.onValueChange({}, new Date(2027, 0, 5, 12, 5));
-  expect(onChange).toHaveBeenCalledWith('2027-01-06T12:05');
-  date.onNeutralButtonPress();
-  expect(onChange).toHaveBeenLastCalledWith('');
+  confirm([12, 5]);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('2027-01-06T12:05'));
+});
+
+it('날짜를 취소하면 시각을 묻지 않고, 정한 시간은 지울 수 있다', async () => {
+  const onChange = vi.fn();
+  native.pickDay.mockResolvedValue(null);
+  render(<VisitTimeField label="도착 예정" value="2027-01-05T18:30" onChange={onChange} />);
+  fireEvent.click(screen.getByText('2027-01-05 18:30'));
+  await native.pickDay.mock.results[0]!.value;
+  expect(native.pickTime).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '도착 예정 지우기' }));
+  expect(onChange).toHaveBeenCalledWith('');
+});
+
+it('텔레그램 발송 시각은 시와 분만 주고받는다', async () => {
+  const onChange = vi.fn();
+  native.pickTime.mockResolvedValue([7, 5]);
+  render(<TelegramTimeField value="18:30" disabled={false} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: /발송 시각/ }));
+  expect(native.pickTime).toHaveBeenCalledWith('발송 시각 (KST)', 18, 30);
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('07:05'));
 });

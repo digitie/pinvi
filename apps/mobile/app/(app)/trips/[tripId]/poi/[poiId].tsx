@@ -105,27 +105,27 @@ export default function PoiEditScreen() {
 
   if (poiQuery.isLoading || (poiQuery.isFetching && !poiQuery.isFetchedAfterMount)) {
     return (
-      <Screen scroll={false}>
+      <Screen hasHeader scroll={false}>
         <Loading />
       </Screen>
     );
   }
   if (poiQuery.isError) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <ErrorView message={friendlyErrorText(poiQuery.error)} onRetry={() => poiQuery.refetch()} />
       </Screen>
     );
   }
   if (!poiQuery.data?.editable)
     return (
-      <Screen>
+      <Screen hasHeader>
         <Muted>장소를 편집할 권한이 없습니다.</Muted>
       </Screen>
     );
   if (!poi || !serverForm || !form) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <Muted>장소를 찾을 수 없습니다.</Muted>
       </Screen>
     );

@@ -13,7 +13,17 @@ import {
 import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
-import { Button, ChipGroup, Field, type FieldHandle, Body, Muted, Subheading } from './ui';
+import { RowGroup } from './DisclosureRow';
+import {
+  Button,
+  ChipGroup,
+  ErrorView,
+  Field,
+  type FieldHandle,
+  Body,
+  Muted,
+  Subheading,
+} from './ui';
 
 function useMapBack(back: () => void) {
   const focused = useIsFocused();
@@ -50,14 +60,17 @@ export function MobilityCard({
       coord={item.coord}
       address={item.address}
       onClose={onClose}
+      onBack={onBack}
     >
       {onBack ? <Button label="목록으로" variant="secondary" onPress={onBack} /> : null}
       <Muted>수집 {item.collected} · 수집 당시 기준</Muted>
-      {detailLines(item.facts).map(({ text: line, key }) => (
-        <View key={key} className="rounded-md bg-surface-soft px-4 py-3">
-          <Body>{line}</Body>
-        </View>
-      ))}
+      <RowGroup>
+        {detailLines(item.facts).map(({ text: line, key }) => (
+          <View key={key} className="rounded-checkbox bg-surface-soft px-4 py-3">
+            <Body>{line}</Body>
+          </View>
+        ))}
+      </RowGroup>
     </TransportCard>
   );
 }
@@ -163,7 +176,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
       {page === undefined ? (
         <Muted>불러오는 중…</Muted>
       ) : page === null ? (
-        <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />
+        <ErrorView message="정보를 불러오지 못했습니다." onRetry={reload} />
       ) : (
         <>
           <Muted>
