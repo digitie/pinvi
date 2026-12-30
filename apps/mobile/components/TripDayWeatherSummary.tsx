@@ -193,11 +193,13 @@ function WeatherValues({
       ) : null}
       {summary.slots.length ? (
         <View className="flex-row flex-wrap gap-2">
-          {summary.slots.map(({ label, temp, rain }) => (
+          {summary.slots.map(({ label, temp, rain, parts }) => (
             <View key={label} className="min-w-16 flex-1 items-center">
               <Text className="text-xs text-body">{label}</Text>
               {temp ? <Text className="text-xl font-pinvi-semibold text-ink">{temp}</Text> : null}
-              {rain ? <Text className="text-xs text-body">{rain}</Text> : null}
+              {rain || !temp ? (
+                <Text className="text-xs text-body">{rain ?? parts.join(' · ')}</Text>
+              ) : null}
             </View>
           ))}
         </View>

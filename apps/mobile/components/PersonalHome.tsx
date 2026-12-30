@@ -77,8 +77,8 @@ function TripLink({ trip, featured = false }: { trip: HomeTripCard; featured?: b
       className="min-h-[68px] flex-row items-center gap-3 rounded-md bg-surface-soft px-3 py-2 active:opacity-60"
       onPress={open}
     >
-      <View className="size-10 items-center justify-center rounded-full bg-primary-tint">
-        <MapPin size={19} color={palette.ink} />
+      <View className="size-10 items-center justify-center rounded-full bg-pv-selected">
+        <MapPin size={19} color={palette.onSelected} />
       </View>
       <View className="flex-1">
         <View className="flex-row items-center gap-2">

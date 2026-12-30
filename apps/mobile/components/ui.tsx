@@ -20,6 +20,7 @@ import {
 import { ScreenArea } from './ScreenArea';
 import { Choice } from './Choice.android';
 import { LoadingIndicator } from './LoadingIndicator';
+import { FieldUnderline } from './FieldUnderline';
 import { MorphPressable } from './MorphPressable';
 import { usePalette } from '../lib/theme';
 import { spacing } from '@pinvi/design-tokens';
@@ -234,11 +235,6 @@ function ButtonContent({
   );
 }
 
-function fieldTones(active: boolean, error?: string) {
-  if (error) return { labelTone: 'text-error-text', underline: 'h-0.75 bg-error-text' };
-  if (active) return { labelTone: 'text-pv-accent-text', underline: 'h-0.75 bg-pv-accent' };
-  return { labelTone: 'text-muted', underline: 'h-px bg-muted' };
-}
 /** 라벨 + TextInput + 오류 메시지(공용 validateForm 결과 결선용). */
 export type FieldHandle = ComponentRef<typeof TextInput>;
 export const Field = forwardRef<
@@ -254,7 +250,7 @@ export const Field = forwardRef<
   useImperativeHandle(ref, () => input.current!, []);
   const disabled = props.editable === false || props.readOnly === true;
   const active = focused && !disabled;
-  const { labelTone, underline } = fieldTones(active, error);
+  const labelTone = error ? 'text-error-text' : active ? 'text-pv-accent-text' : 'text-muted';
   return (
     <View className="gap-1.5">
       <Pressable
@@ -291,7 +287,7 @@ export const Field = forwardRef<
         </View>
         {error ? <CircleAlert size={20} color={danger} accessible={false} /> : null}
         {trailing}
-        <View pointerEvents="none" className={`absolute bottom-0 left-0 right-0 ${underline}`} />
+        <FieldUnderline active={active} error={!!error} />
       </Pressable>
       {error ? (
         <Text className="px-3 text-sm text-error-text" accessibilityLiveRegion="polite">

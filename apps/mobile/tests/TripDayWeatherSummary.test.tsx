@@ -162,3 +162,19 @@ it('요청 중 중복 실행을 막고 대기 안내와 오류에서 목록 재�
   expect(invalidate).not.toHaveBeenCalled();
   expect(refreshPoiWeather).not.toHaveBeenCalled();
 });
+
+it('기온이 없는 시간대는 받은 값을 대신 적는다', () => {
+  const input = day({ state: 'found', card_key: 'rain' });
+  input.effective_date = null;
+  input.weather_cards.rain!.metrics = [
+    {
+      metric_key: 'SLOT_HUMIDITY_AVG',
+      forecast_style: 'daily_summary',
+      effective_at: '2026-12-26T22:00:00Z',
+      timeline_bucket: 'morning',
+      value_number: 86,
+    },
+  ];
+  mount(input);
+  expect(screen.getByText('습도 86%')).toBeTruthy();
+});

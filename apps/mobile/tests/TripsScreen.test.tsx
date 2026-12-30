@@ -111,7 +111,7 @@ it('현재 탭이 비어도 다음 페이지 재시도가 가능하고 중복을
   await screen.findByText('바다');
   expect(screen.getByText('과거 1')).toBeTruthy();
   expect(screen.getByText('동행')).toBeTruthy();
-  expect(screen.getByText('부산')).toBeTruthy();
+  expect(screen.getByText(/^부산 · /)).toBeTruthy();
   expect(screen.getByText('해변 산책')).toBeTruthy();
   expect(listPage).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next' }));
 });
@@ -199,7 +199,7 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
   const refresh = mount();
   await screen.findByText('과거 1');
   fireEvent.click(screen.getByText(/^과거/));
-  await screen.findByText('지도 장소 1개');
+  await screen.findByText(/장소 1곳$/);
   expect(screen.queryByTestId('native-map')).toBeNull();
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('지도에서 여행 보기'));
@@ -219,7 +219,7 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
   get.mockResolvedValue({ trip: item, days: [] });
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('새로고침'));
-  await screen.findByText('지도 장소 0개');
+  await screen.findByText(/장소 0곳$/);
 });
 it('여행 카드에 날짜 범위와 동행 여부를 표시하고 빈 설명은 생략한다', async () => {
   listPage.mockResolvedValue({
@@ -234,7 +234,7 @@ it('여행 카드에 날짜 범위와 동행 여부를 표시하고 빈 설명�
     ],
   });
   mount();
-  await screen.findByText('2099년 2월 1일 - 2099년 2월 3일');
+  await screen.findByText(/2099년 2월 1일 - 2099년 2월 3일/);
   expect(
     screen.getByRole('button', { name: /겨울 바다, 동행, 예정, 강릉, .*해변 산책, 여행 열기/ }),
   ).toBeTruthy();
@@ -248,8 +248,8 @@ it('연도를 넘긴 일정은 양쪽 연도를 표시하고 미정 날짜와 �
     ],
   });
   mount();
-  await screen.findByText('2099년 12월 31일 - 2100년 1월 2일');
-  expect(screen.getByText('미정 - 미정')).toBeTruthy();
+  await screen.findByText(/2099년 12월 31일 - 2100년 1월 2일/);
+  expect(screen.getByText(/날짜 미정/)).toBeTruthy();
   expect(
     screen.getByRole('button', {
       name: /미정 여행, 초안, 지역 미정, 미정 - 미정, 지도 장소 .*, 여행 열기/,

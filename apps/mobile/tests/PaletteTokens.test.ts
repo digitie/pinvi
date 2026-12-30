@@ -64,6 +64,19 @@ it.each([
       key,
       tokens[token]!.toLowerCase(),
     ]);
+  const strokes = read('components/FuelTrend.tsx').match(/dark: \[(.*?)\]/s)![1]!;
+  if (scheme === 'dark')
+    expect([...strokes.matchAll(/#\w{6}/g)].map(([value]) => value)).toEqual(
+      ['pv-accent', 'success-text', 'warning-text', 'error-text', 'muted'].map(
+        (token) => tokens[token],
+      ),
+    );
+  const system = read('plugins/withAndroidAccent.js').match(
+    scheme === 'dark'
+      ? /ColorsNight\(config, color\('(#\w{6})'/
+      : /Colors\(config, color\('(#\w{6})'/,
+  );
+  expect(system?.[1]?.toLowerCase()).toBe(tokens['pv-accent']!.toLowerCase());
   const native = xml(`modules/pinvi-range/android/src/main/res/${folder}/colors.xml`);
   expect(native).toEqual(
     Object.fromEntries(

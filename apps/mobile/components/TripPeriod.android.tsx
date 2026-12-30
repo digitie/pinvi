@@ -1,4 +1,5 @@
 import { spacing } from '@pinvi/design-tokens';
+import { FieldUnderline } from './FieldUnderline';
 import { TripPeriodSummary } from './TripPeriodSummary';
 import { CalendarDays, ChevronRight, X } from 'lucide-react-native';
 import { useRef } from 'react';
@@ -30,7 +31,7 @@ export function TripPeriod({ start, end, clearable = true, onChange }: TripPerio
 
   return (
     <View className="gap-1">
-      <View className="flex-row items-center overflow-hidden rounded-pv-option bg-surface-strong">
+      <View className="flex-row items-center overflow-hidden rounded-t-checkbox bg-surface-strong">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={value ? label + ', ' + value : label}
@@ -56,6 +57,7 @@ export function TripPeriod({ start, end, clearable = true, onChange }: TripPerio
             <X size={18} color={ink} />
           </Pressable>
         ) : null}
+        <FieldUnderline />
       </View>
       <TripPeriodSummary start={start} end={end} />
     </View>

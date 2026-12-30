@@ -205,7 +205,11 @@ export function TransportChips({
           ))}
       </ChipStrip>
       {places?.failed ? (
-        <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
+        <Button
+          variant="secondary"
+          label="장소 다시 불러오기"
+          onPress={() => void places.retry()}
+        />
       ) : null}
     </>
   );

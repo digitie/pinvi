@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react-native';
 import { useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
 import { usePalette } from '../lib/theme';
+import { FieldUnderline } from './FieldUnderline';
 import { OptionSheet } from './OptionSheet';
 
 export function Choice<T extends string>({
@@ -48,10 +49,7 @@ export function Choice<T extends string>({
           <Text className={`text-base ${disabled ? 'text-muted' : 'text-ink'}`}>{current}</Text>
         </View>
         <ChevronDown size={20} color={disabled ? palette.muted : palette.ink} />
-        <View
-          pointerEvents="none"
-          className={`absolute bottom-0 left-0 right-0 ${open ? 'h-0.75 bg-pv-accent' : 'h-px bg-muted'}`}
-        />
+        <FieldUnderline active={open} />
       </Pressable>
       {open && (
         <OptionSheet

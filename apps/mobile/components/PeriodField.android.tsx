@@ -2,6 +2,7 @@ import { spacing } from '@pinvi/design-tokens';
 import { useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
 import { CalendarDays, ChevronRight, X } from 'lucide-react-native';
+import { FieldUnderline } from './FieldUnderline';
 import { usePalette } from '../lib/theme';
 import { pickDay } from '../lib/pickers.android';
 
@@ -37,7 +38,7 @@ export function PeriodField({
   const text = label + ' · ' + (value || '날짜 선택');
   return (
     <View className="gap-1.5">
-      <View className="flex-row items-center overflow-hidden rounded-pv-option bg-surface-strong">
+      <View className="flex-row items-center overflow-hidden rounded-t-checkbox bg-surface-strong">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={text}
@@ -62,12 +63,7 @@ export function PeriodField({
             <X size={18} color={ink} />
           </Pressable>
         ) : null}
-        {(open || message) && (
-          <View
-            pointerEvents="none"
-            className={`absolute inset-x-0 bottom-0 h-0.75 ${message ? 'bg-error-text' : 'bg-pv-accent'}`}
-          />
-        )}
+        <FieldUnderline active={open} error={!!message} />
       </View>
       {message ? (
         <Text className="px-3 text-sm text-error-text" accessibilityLiveRegion="polite">

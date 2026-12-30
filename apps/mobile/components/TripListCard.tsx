@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { CalendarDays, ChevronRight, MapPin, Map as MapIcon } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
 import { tripRegion, formatTripDateRange } from '@pinvi/domain';
 import type { TripResponse, TripStatus } from '@pinvi/schemas';
@@ -26,6 +26,9 @@ export function TripListCard({
   onPress: () => void;
 }) {
   const palette = usePalette();
+  const tone = featured
+    ? { main: 'text-pv-on-selected', sub: 'text-pv-on-selected', icon: palette.onSelected }
+    : { main: 'text-ink', sub: 'text-muted', icon: palette.ink };
   const dates = formatTripDateRange(trip.start_date, trip.end_date);
   const places = '지도 장소 ' + (pointCount == null ? '–' : pointCount + '개');
   const region = tripRegion(trip);
@@ -47,35 +50,30 @@ export function TripListCard({
         .filter(Boolean)
         .join(', ')}
       onPress={onPress}
-      className={`min-h-[48px] flex-row items-center gap-2 rounded-pv-highlight p-4 active:opacity-70 ${featured ? 'bg-primary-tint' : 'bg-surface-soft'}`}
+      className={`min-h-[48px] flex-row items-center gap-2 rounded-pv-highlight p-4 active:opacity-70 ${featured ? 'bg-pv-selected' : 'bg-surface-soft'}`}
     >
       <View className="flex-1 gap-2">
         <View className="flex-row items-center gap-2">
-          {joined && <Text className="font-semibold text-sm text-ink">동행</Text>}
-          <Text className="text-sm font-semibold text-ink">{status}</Text>
+          {joined && <Text className={`font-semibold text-sm ${tone.main}`}>동행</Text>}
+          <Text className={`text-sm font-semibold ${tone.main}`}>{status}</Text>
         </View>
-        <Text numberOfLines={2} className="font-pinvi-bold text-xl font-bold text-ink">
+        <Text numberOfLines={2} className={`font-pinvi-bold text-xl font-bold ${tone.main}`}>
           {trip.title}
         </Text>
-        <View className="flex-row items-center gap-1">
-          <MapPin size={14} color={palette.ink} opacity={0.65} />
-          <Text numberOfLines={1} className="flex-1 text-sm leading-5 text-muted">
-            {region}
-          </Text>
-          <MapIcon size={14} color={palette.ink} opacity={0.65} />
-          <Text className="text-sm leading-5 text-muted">{places}</Text>
-        </View>
-        <View className="flex-row items-center gap-1">
-          <CalendarDays size={14} color={palette.ink} opacity={0.65} />
-          <Text className="flex-1 text-sm leading-5 text-body">{dates}</Text>
-        </View>
+        <Text className={`text-sm leading-5 ${tone.sub}`}>
+          {[
+            region,
+            trip.start_date || trip.end_date ? dates : '날짜 미정',
+            '장소 ' + (pointCount == null ? '–' : pointCount + '곳'),
+          ].join(' · ')}
+        </Text>
         {!!description && (
-          <Text numberOfLines={2} className="text-sm leading-5 text-muted">
+          <Text numberOfLines={2} className={`text-sm leading-5 ${tone.sub}`}>
             {description}
           </Text>
         )}
       </View>
-      <ChevronRight size={16} color={palette.ink} opacity={0.65} />
+      <ChevronRight size={20} color={tone.icon} />
     </Pressable>
   );
 }
