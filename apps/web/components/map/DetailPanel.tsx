@@ -31,6 +31,7 @@ export function DetailPanel({
   steps,
   trail,
   onClose,
+  finalFocus,
   label,
   testId,
   children,
@@ -39,6 +40,7 @@ export function DetailPanel({
   /** 옆 역으로 옮겨 간 길. 뒤로 가기가 앞에 보던 역으로 돌아간다. */
   trail?: StationTrail;
   onClose: () => void;
+  finalFocus?: () => HTMLElement | null;
   /** 제목과 다른 낭독 이름. */
   label?: string;
   testId: string;
@@ -58,6 +60,7 @@ export function DetailPanel({
   return (
     <DetailSheet
       {...swipe}
+      finalFocus={finalFocus}
       open
       dockedQuery={DESKTOP_LAYOUT_QUERY}
       aria-label={label}

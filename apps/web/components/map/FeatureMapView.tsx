@@ -1261,6 +1261,17 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
         weatherForAnyKind
         labeledClose
         trail={stationTrail}
+        finalFocus={() => {
+          // 모바일에서는 상세를 연 팝업도 사라진다. 남은 원래 표식에 초점을 잇는다.
+          if (!viewModel.mobileLayout || !detailPlace?.point) return null;
+          const map = viewModel.mapRef.current;
+          if (!map) return null;
+          const id = CSS.escape('feature:' + detailPlace.featureId);
+          return (
+            map.getContainer().querySelector<HTMLElement>(`[data-interaction-id="${id}"]`) ??
+            map.getCanvas()
+          );
+        }}
         onClose={() => {
           viewModel.setDetailPlace(null);
           // 모바일은 상세를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.

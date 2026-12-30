@@ -69,15 +69,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 27b878aba72911037e67d093e4f17a7f1b2ff7be
+          ref: 7835473e45c9df50eedd7a1fabc6caa1a7c7735d
           path: common-python-policy
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
-          cache-dependency-path: apps/etl/uv.lock
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: pip_archive
+        with:
+          path: ~/.cache/pip
+          key: ci-pip-py314-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/etl/uv.lock') }}
 
       - name: Check exact used Python application versions
         run: >-
@@ -103,3 +106,8 @@ jobs:
 
       - name: Dagster definitions load test
         run: pytest tests -q -rs
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pip_archive.outputs.cache-hit != 'true' && steps.pip_archive.outputs.cache-primary-key != ''
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.pip_archive.outputs.cache-primary-key }}

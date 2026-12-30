@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import JoinPage from '../app/join/[tripId]/[token]/page';
@@ -256,6 +257,27 @@ it('다른 탭에서 승인된 요청은 초대를 다시 볼 때 바로 열 수
   state.preview.status = 'joined';
   fireEvent.focus(window);
   await screen.findByRole('link', { name: '여행 열기' });
+  expect(state.writes).toEqual([]);
+});
+
+it('승인 대기가 표시되는 즉시 탭으로 돌아와도 승인 상태를 다시 읽는다', async () => {
+  const state = serve({ mode: 'group', status: 'pending' });
+  // 대기 화면을 DOM에 반영한 직후, 일반 효과가 실행되기 전에 한 번만 복귀한다.
+  const returnToTab = () => {
+    if (state.preview.status !== 'pending' || !screen.queryByText('승인 대기')) return;
+    state.preview.status = 'joined';
+    window.dispatchEvent(new Event('focus'));
+  };
+  render(
+    <Profiler id="invite" onRender={returnToTab}>
+      <JoinPage />
+    </Profiler>,
+  );
+  expect(await screen.findByRole('link', { name: '여행 열기' })).toHaveAttribute(
+    'href',
+    '/trips/' + tripId,
+  );
+  expect(state.paths.filter((path) => path.endsWith('/join-preview'))).toHaveLength(2);
   expect(state.writes).toEqual([]);
 });
 

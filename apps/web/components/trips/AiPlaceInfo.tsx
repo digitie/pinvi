@@ -1,4 +1,5 @@
 'use client';
+import { pendingProps } from '@kor-travel/ui/pending';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { BackPopover } from '@/components/ui/BackPopover';
 import { BookOpen, Flag, LoaderCircle, Sparkles } from 'lucide-react';
@@ -316,7 +317,8 @@ export function usePlaceEnrichment({
         <button
           type="button"
           className="min-h-11 text-muted underline underline-offset-2"
-          disabled={state === 'pending' || state === 'done'}
+          disabled={state === 'done'}
+          {...pendingProps(state === 'pending')}
           onClick={() => void report(key)}
         >
           {labels[key]}{' '}

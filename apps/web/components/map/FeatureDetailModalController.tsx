@@ -30,6 +30,7 @@ export interface FeatureDetailModalControllerProps {
   labeledClose?: boolean;
   /** 옆 역으로 옮겨 간 길(`useStationTrail(featureId)`). */
   trail: StationTrail;
+  finalFocus?: () => HTMLElement | null;
   onClose: () => void;
 }
 
@@ -41,13 +42,20 @@ export function FeatureDetailModalController({
   weatherForAnyKind = false,
   labeledClose,
   trail,
+  finalFocus,
   onClose,
 }: FeatureDetailModalControllerProps) {
   const featureId = trail.current?.featureId ?? rootId;
   const steps = useDetailSteps(featureId);
   if (featureId == null) return null;
   return (
-    <DetailPanel steps={steps} trail={trail} onClose={onClose} testId="feature-detail-modal">
+    <DetailPanel
+      steps={steps}
+      trail={trail}
+      onClose={onClose}
+      finalFocus={finalFocus}
+      testId="feature-detail-modal"
+    >
       <FeatureDetailContent
         key={featureId}
         featureId={featureId}

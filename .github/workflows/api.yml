@@ -117,7 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 27b878aba72911037e67d093e4f17a7f1b2ff7be
+          ref: 7835473e45c9df50eedd7a1fabc6caa1a7c7735d
           path: common-python-policy
           persist-credentials: false
 
@@ -141,6 +141,7 @@ jobs:
           version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Install dependencies (uv sync --locked)
         env:
@@ -279,6 +280,7 @@ jobs:
           version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Install dependencies (uv sync --locked)
         env:

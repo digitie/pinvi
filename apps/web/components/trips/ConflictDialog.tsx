@@ -38,6 +38,9 @@ export function ConflictDialog({
   const allMineKeys = useMemo(() => fields.map((field) => field.key), [fields]);
   const [selectedMineKeys, setSelectedMineKeys] = useState<Set<string>>(() => new Set(allMineKeys));
 
+  const [applyAll, setApplyAll] = useState(false);
+  const savingAll = saving && applyAll;
+  const savingSelection = saving && !applyAll;
   const selectedKeys = Array.from(selectedMineKeys);
   const canApply = selectedKeys.length > 0;
 
@@ -84,17 +87,24 @@ export function ConflictDialog({
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => onApply(allMineKeys)}
-            disabled={saving || fields.length === 0}
+            onClick={() => {
+              setApplyAll(true);
+              onApply(allMineKeys);
+            }}
+            loading={savingAll}
+            disabled={!savingAll && (saving || fields.length === 0)}
             data-testid="conflict-use-mine"
           >
             내 값 전체
           </Button>
           <Button
             size="sm"
-            onClick={() => onApply(selectedKeys)}
-            disabled={!canApply}
-            loading={saving}
+            onClick={() => {
+              setApplyAll(false);
+              onApply(selectedKeys);
+            }}
+            disabled={!savingSelection && (saving || !canApply)}
+            loading={savingSelection}
             data-testid="conflict-apply-selected"
           >
             선택값 저장
