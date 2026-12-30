@@ -917,6 +917,7 @@ async def test_public_api_key_header_added_when_service_token_absent() -> None:
     seen: dict[str, str | None] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        assert "X-KTM-API-Key" not in request.headers
         seen["query_key"] = request.url.params.get("key")
         seen["api_key"] = request.headers.get("X-Kor-Travel-Map-Api-Key")
         seen["token"] = request.headers.get("X-Kor-Travel-Map-Service-Token")
@@ -932,6 +933,7 @@ async def test_service_token_suppresses_public_api_key_header() -> None:
     seen: dict[str, str | None] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        assert "X-KTM-API-Key" not in request.headers
         seen["query_key"] = request.url.params.get("key")
         seen["api_key"] = request.headers.get("X-Kor-Travel-Map-Api-Key")
         seen["token"] = request.headers.get("X-Kor-Travel-Map-Service-Token")
@@ -960,6 +962,7 @@ async def test_batch_is_service_token_only(
     seen: dict[str, str | None] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
+        assert "X-KTM-API-Key" not in request.headers
         seen["query_key"] = request.url.params.get("key")
         seen["api_key"] = request.headers.get("X-Kor-Travel-Map-Api-Key")
         seen["token"] = request.headers.get("X-Kor-Travel-Map-Service-Token")

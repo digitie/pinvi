@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "aa5a8bf955db726e7aab82a155ec163bc6099464"
-_SNAPSHOT_SHA256 = "473bfef1becf4fdbf43ff05e07561237510c8f41bb23fdec02c02581e2e86f04"
+_UPSTREAM_COMMIT = "dc10bd2ae371e7acfac81abb1717acc280153e6e"
+_SNAPSHOT_SHA256 = "bfef9d1d4a23c1fb18d717db92f61be2e17283e362f9f236ef52687b7cec2568"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -218,12 +218,14 @@ _CLIENT_QUERY_PARAMETERS: dict[str, set[str]] = {
     },
 }
 
-_PUBLIC_API_KEY_SCHEME = {
-    "type": "apiKey",
-    "in": "header",
-    "name": "X-Kor-Travel-Map-Api-Key",
+# Map은 브라우저용 URL 키도 명세하지만 PinVi는 서버 간 헤더만 사용한다.
+_PUBLIC_SECURITY_SCHEMES = {
+    "PublicApiKey": ("header", "X-KTM-API-Key"),
+    "LegacyPublicApiKey": ("header", "X-Kor-Travel-Map-Api-Key"),
+    "PublicBrowserKey": ("query", "key"),
+    "ServiceToken": ("header", "X-Kor-Travel-Map-Service-Token"),
 }
-_PUBLIC_API_KEY_SECURITY = [{"PublicApiKey": []}, {"ServiceToken": []}]
+_PUBLIC_API_KEY_SECURITY = [{name: []} for name in _PUBLIC_SECURITY_SCHEMES]
 
 # --- kor_travel_map user 표면에서 Pinvi가 실제로 소비하는 필드의 typed contract (T-VN-H07B) ---
 #
@@ -1328,13 +1330,12 @@ async def test_client_never_sends_a_query_the_snapshot_does_not_declare() -> Non
         )
 
 
-def test_public_api_key_contract_is_header_only() -> None:
+def test_public_auth_schemes_and_service_only_batch() -> None:
     user_spec, service_spec = _spec(), _service_spec()
-    actual_scheme = user_spec["components"]["securitySchemes"].get("PublicApiKey")
-    assert isinstance(actual_scheme, dict)
-    assert {key: actual_scheme.get(key) for key in _PUBLIC_API_KEY_SCHEME} == (
-        _PUBLIC_API_KEY_SCHEME
-    )
+    schemes = user_spec["components"]["securitySchemes"]
+    for name, (location, field) in _PUBLIC_SECURITY_SCHEMES.items():
+        scheme = schemes[name]
+        assert (scheme["type"], scheme["in"], scheme["name"]) == ("apiKey", location, field)
 
     query_leaks = {
         path: sorted(
@@ -1362,15 +1363,13 @@ def test_public_api_key_contract_is_header_only() -> None:
         if method in {"get", "post"}
         if operation.get("security") != _PUBLIC_API_KEY_SECURITY
     }
-    assert not security_problems, (
-        f"public client 경로의 header security 계약이 다름: {security_problems}"
-    )
+    assert not security_problems, f"공개 경로의 인증 방식이 명세와 다름: {security_problems}"
 
-    # batch 2경로는 service profile 소속 — ServiceToken 전용 계약을 service 스냅샷에서
-    # 고정하고, service profile에 PublicApiKey scheme 자체가 없음을 함께 고정한다.
+    # 일괄 조회는 서비스 토큰만 허용한다. 공개 키 세 방식은 서비스 명세에 없어야 한다.
     for path in sorted(_SERVICE_PROFILE_PATHS):
         assert service_spec["paths"][path]["post"].get("security") == [{"ServiceToken": []}]
-    assert "PublicApiKey" not in service_spec["components"]["securitySchemes"]
+    public_keys = _PUBLIC_SECURITY_SCHEMES.keys() - {"ServiceToken"}
+    assert public_keys.isdisjoint(service_spec["components"]["securitySchemes"])
 
 
 def test_mapped_response_fields_exist_in_snapshot() -> None:
