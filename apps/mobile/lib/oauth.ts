@@ -1,3 +1,4 @@
+import { rememberPayload } from '@kor-travel/ui/login-client';
 import * as WebBrowser from 'expo-web-browser';
 import type { MobileAuthResult } from '@pinvi/api-client';
 import { ApiError } from '@pinvi/api-client';
@@ -34,9 +35,9 @@ export class OAuthProviderError extends Error {
 export async function loginWithGoogle(
   options: { rememberMe?: boolean } = {},
 ): Promise<MobileAuthResult> {
-  const { authorize_url } = await api.mobileAuth.oauthGoogleStart({
-    remember_me: options.rememberMe === true,
-  });
+  const { authorize_url } = await api.mobileAuth.oauthGoogleStart(
+    rememberPayload(options.rememberMe === true),
+  );
 
   const result = await WebBrowser.openAuthSessionAsync(authorize_url, REDIRECT_URL);
   if (result.type !== 'success' || !result.url) {

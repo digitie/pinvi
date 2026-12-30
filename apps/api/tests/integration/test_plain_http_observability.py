@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 from contextlib import asynccontextmanager
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -43,7 +42,7 @@ async def fixture_server(tmp_path, case, is_timeout):
                     if "/token?" in first
                     else {
                         "sub": "fixture-user",
-                        "email": "fixture@example.test",
+                        "email": "fixture@example.com",
                         "email_verified": True,
                     }
                 )
@@ -111,18 +110,15 @@ async def test_owned_http_factory_observations_persist_in_pg(
         ):
             monkeypatch.setattr(settings, name, 0.3)
         monkeypatch.setattr(ops_system, "SYSTEM_PROBE_TIMEOUT_SECONDS", 0.3)
-        config = oauth_google.get_provider_config("google")
-        monkeypatch.setattr(
-            oauth_google,
-            "get_provider_config",
-            lambda _provider: SimpleNamespace(
-                **{
-                    **config.__dict__,
-                    "token_url": f"{base_url}/token?key=fixture-private",
-                    "userinfo_url": f"{base_url}/userinfo?key=fixture-private",
-                }
-            ),
-        )
+        if case == "oauth":
+            # 공용 Google 클라이언트의 실제 외부 전송만 로컬 시험 서버로 돌린다.
+            send = httpx.AsyncHTTPTransport.handle_async_request
+
+            async def local_send(self, request):
+                request.url = httpx.URL(f"{base_url}{request.url.path}?key=fixture-private")
+                return await send(self, request)
+
+            monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", local_send)
         started = asyncio.get_running_loop().time()
         try:
             try:
@@ -136,6 +132,7 @@ async def test_owned_http_factory_observations_persist_in_pg(
                 assert isinstance(exc.__cause__.__cause__, asyncio.CancelledError)
                 assert 0.04 <= asyncio.get_running_loop().time() - started < 1
             except (
+                oauth_google.OAuthProviderError,
                 httpx.HTTPError,
                 CacheTargetNetworkError,
                 FeatureReferenceReconciliationUnavailable,

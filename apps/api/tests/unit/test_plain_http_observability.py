@@ -13,6 +13,7 @@ from app.clients.kor_travel_map_feature_reference_reconciliation import (
 )
 from app.clients.telegram import TelegramError
 from app.middleware.api_call_logging import close_api_call_logs
+from app.services.oauth_google import OAuthProviderError
 from tests.ops_console_fixtures import RecordingCallWriter, short_error
 from tests.plain_http_fixtures import (
     CASES,
@@ -35,6 +36,7 @@ async def test_factory_failure_is_observed_and_redacted(monkeypatch, tmp_path, c
         try:
             await exercise(monkeypatch, tmp_path, case)
         except (
+            OAuthProviderError,
             httpx.HTTPError,
             TelegramError,
             CacheTargetNetworkError,

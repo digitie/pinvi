@@ -260,9 +260,7 @@ class SecretRedactingFilter(logging.Filter):
                 and len(record.args) >= 3
             ):
                 path = str(record.args[2]).split("?", 1)[0].rstrip("/")
-                if path.startswith("/map-auth/") or (
-                    path.startswith("/auth/oauth/") and path.endswith("/callback")
-                ):
+                if path.startswith("/auth/oauth/") and path.endswith("/callback"):
                     return False
             self._redact_message(record)
         except Exception:

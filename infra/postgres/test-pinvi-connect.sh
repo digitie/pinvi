@@ -55,8 +55,6 @@ INSERT INTO app.synthetic VALUES (1);
 SQL
 deny 'wrong maintenance context' sql -U pinvi_application_runtime -d pinvi -f pinvi-connect.sql
 check baseline "SELECT has_database_privilege('other_tenant','pinvi','CONNECT')"
-deny 'review PinVi database CONNECT' sql -f provision.sql
-check no_new_roles "SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname IN ('fuel_ev_auth','forest_auth'))"
 snapshot
 deny 'review scheduled jobs' sql -v pinvi_action=apply -v pinvi_review="$review" -f pinvi-connect.sql
 deny 'review changed' sql -v pinvi_action=apply -v pinvi_paths=owner_and_cluster_admin_only -f pinvi-connect.sql
@@ -124,13 +122,9 @@ connect rollback
 check restored "SELECT has_database_privilege('other_tenant','pinvi','CONNECT')"
 snapshot
 connect apply
-sql -c 'CREATE ROLE forest_auth LOGIN NOINHERIT; GRANT CONNECT ON DATABASE pinvi TO forest_auth'
-deny 'map role has access' sql -f provision.sql
-sql -c 'REVOKE CONNECT ON DATABASE pinvi FROM forest_auth; DROP ROLE forest_auth'
-sql -f provision.sql
+sql -c 'CREATE ROLE forest_auth NOLOGIN'
 connect verify
 deny 'review changed' connect rollback
-check map_roles_denied "SELECT NOT has_database_privilege('forest_auth','pinvi','CONNECT') AND NOT has_database_privilege('fuel_ev_auth','pinvi','CONNECT')"
-check owner_not_expanded "SELECT NOT has_database_privilege('pinvi_application_runtime','fuel_ev_auth','CONNECT') AND NOT has_database_privilege('pinvi_application_runtime','forest_auth','CONNECT')"
+check other_role_denied "SELECT NOT has_database_privilege('forest_auth','pinvi','CONNECT')"
 ok completed
 INNER

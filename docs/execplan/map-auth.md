@@ -1,17 +1,17 @@
-# 지도 전용 Google 로그인 API
+# PinVi와 지도 로그인 분리
 
-- 기존 Google 설정과 등록된 콜백만 사용한다. 지도에서는 PinVi 가입, 계정 연결, 사용자·관리자 세션, 위치 동의, 토큰 발급 경로를 호출하지 않는다.
-- API가 만든 state, Google S256, 클라이언트 S256을 각각 검증한다. PostgreSQL의 원자적 일회 소비와 클라이언트별 브라우저·Android 인증을 실제 통합 시험으로 검증한다.
-- PinVi의 배포 전 지도용 리비전을 제거해 기존 Alembic head `20261229_0125`를 유지한다. 사용자·state·교환권·세션과 PostgreSQL 요청 한도는 각 지도 전용 DB에 둔다.
-- 실제 Google·운영·프록시 변경은 제외한다. 공개 설정은 기존 콜백의 HTTPS 주소를 기준으로 한다.
+Transport는 Fuel·EV의 계정 DB를 공유하고 Forest는 별도 DB를 쓴다.
+두 서비스가 Common의 지도 인증 경로와 스키마를 사용한다.
+PinVi는 지도 로그인 요청을 중계하지 않으며 지도용 DB 권한이나 설정이 필요 없다.
+기존 PinVi 계정·세션과 지도 데이터 조회용 Map M05 계약을 유지한다.
+이 변경에 DB 마이그레이션이나 기존 역할·데이터 삭제는 포함하지 않는다.
 
 ## 기존 회원 DB의 CONNECT 점검과 회수
 
 공유 PostgreSQL 18의 **단일 역할 배포**에 한정한다. Manager의
 `docs/shared-postgres-onboarding.md` §5.3에 기록된 PinVi 예외를 먼저 닫는다.
-일반 지도 설치나 회원 DB 마이그레이션에 권한 변경을 넣지 않는다.
-`roles.sql`은 기존 `pinvi`에 PUBLIC CONNECT가 남거나 전용 역할이 해당 DB에
-접속 권한을 가지면 중단한다. 전용 역할이 없을 때도 PUBLIC 여부를 확인한다.
+회원 DB 마이그레이션에 권한 변경을 넣지 않는다.
+기존 지도 역할이나 DB가 있으면 권한 변경을 거부하는 보호 조건은 유지한다.
 
 ### 변경 전 근거와 대상
 
@@ -44,7 +44,7 @@ DB별 역할 설정, 준비된 트랜잭션은 미검출이었다. 기존 NOLOGI
    `inspect`는 기본 읽기 전용이며 PUBLIC이 열려 있을 때만 검토용 지문을 반환한다.
 
    ```sh
-   cd infra/postgres/map-auth
+   cd infra/postgres
    psql -Xw -d postgres -f pinvi-connect.sql
    ```
 
@@ -63,12 +63,11 @@ DB별 역할 설정, 준비된 트랜잭션은 미검출이었다. 기존 NOLOGI
 
 4. `owner_connect=yes admin_connect=yes public_connect=f`와 종료 코드 0을
    확인한다. `owner_session`과 `admin_session`은 관찰 시점의 연결 유무다.
-   ACL 확인만으로 암호·HBA·네트워크를 검증할 수 없다. 지도 DB를 만들기 전
+   ACL 확인만으로 암호·HBA·네트워크를 검증할 수 없다. 변경 후
    기존 앱 및 백업 관리자의 승인된 연결 경로에서 각각 새 연결로
    `SELECT current_database()='pinvi' AND has_database_privilege(current_user,current_database(),'CONNECT');`
    결과가 참인지 확인한다. 기존 세션만 확인하고 넘어가지 않는다.
-   이후 전용 DB 설치, 같은 `verify` 재실행, 각 전용 역할의 회원 DB 접근
-   거절을 확인한다.
+   다른 서비스 역할의 회원 DB 접근 거절을 확인한다.
 
 ### 복귀와 격리 시험
 
@@ -85,25 +84,7 @@ psql -Xw -d postgres -f pinvi-connect.sql
 ```
 
 복귀 후 PUBLIC CONNECT와 소유자·관리자의 접속이 원래대로인지 확인한다.
-로컬 재현은 저장소 루트에서 `bash infra/postgres/map-auth/test-pinvi-connect.sh`로
+로컬 재현은 저장소 루트에서 `bash infra/postgres/test-pinvi-connect.sh`로
 수행한다. WSL ext4의 캐시된 PG18 컨테이너에서 네트워크 없이 기본 ACL을
 재현하고, 미확인 세션·역할·ACL·DB 설정 거절, 기존 세션 유지, 신규 접속,
-반복 적용·복귀, 권한 확대 방지와 전용 DB 설치 후 차단을 검증한다.
-
-2026-12-31 격리 PG18 재현에서 종료 표시를 제외한 판정 29개가 통과했다.
-합성 소유자 세션을 유지한 채 두 차례 적용했고 소유자·관리자가 새로 접속해
-합성 행을 읽었다. 다른 테넌트의 연결은 거절됐고, 복귀를 두 번 실행한 뒤
-다시 회수했다. 전용 DB 설치 뒤에는 전체 복귀가 거절됐다.
-
-## 전용 DB 설치와 연결 조건
-
-1. PostgreSQL 18의 유지관리 DB에서 설치 권한으로 `psql -X -d postgres -f infra/postgres/map-auth/provision.sql`을 실행한다. 이 SQL은 전용 로그인 역할과 DB 두 곳을 만들고 전용 스키마와 권한을 설정한다. 기존 암호와 사용자·세션을 보존한다. 기존 역할이 과도한 권한을 가지거나 다른 서비스의 스키마가 있으면 중단한다.
-2. 역할별 접속 자격은 별도의 보안 절차로 관리한다. SQL에는 암호가 없다. API에는 아래 연결 문자열만 환경변수로 주입한다. 각 URL은 `postgresql+asyncpg` 형식으로 사용자, 암호, 호스트, DB를 명시한다. 호스트 대신 절대 경로 Unix 소켓을 쓸 수 있다. 다른 계정으로 바꾸는 쿼리 인자는 허용하지 않는다.
-
-| 환경변수                          | DB와 로그인 역할 | 대상                   |
-| --------------------------------- | ---------------- | ---------------------- |
-| `PINVI_FUEL_EV_AUTH_DATABASE_URL` | `fuel_ev_auth`   | fuel, ev, fuel-android |
-| `PINVI_FOREST_AUTH_DATABASE_URL`  | `forest_auth`    | forest                 |
-
-3. 인증 요청이 들어오면 해당 DB를 연다. 전용 DB 이름·로그인 역할·실제 연결 사용자·저장소 표식·로그 매개변수 가림을 확인한다. 누락·불일치 시 해당 저장소의 인증을 차단한다. 연결 설정을 바꾼 뒤에는 API를 다시 기동한다.
-4. 설치 SQL 재실행과 교차 접속 거절, 계정 공유와 분리, PinVi 기존 사용자 보존은 격리 PostgreSQL의 `tests/integration/test_map_auth.py`로 확인한다. 복귀 시 전용 DB를 삭제하지 않는다. PinVi에 지도 자격을 쓰는 중간 개발본은 복귀 대상으로 쓰지 않는다.
+반복 적용·복귀, 권한 확대 방지와 기존 지도 역할이 있을 때 복귀 차단을 검증한다.

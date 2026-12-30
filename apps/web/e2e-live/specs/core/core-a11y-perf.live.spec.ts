@@ -47,7 +47,7 @@ test.describe('CORE a11y', () => {
     await page.getByTestId('login-password').focus();
     // 탭 순서: 비밀번호 → "로그인 유지"(#807) → 로그인 버튼
     await page.keyboard.press('Tab');
-    await expect(page.getByTestId('login-remember-me')).toBeFocused();
+    await expect(page.getByRole('checkbox', { name: '로그인 유지', exact: true })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('login-submit')).toBeFocused();
     const submit = await focusVisibleOutline(page, '[data-testid="login-submit"]');

@@ -19,7 +19,6 @@ import json
 import logging
 import os
 import re
-import secrets
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
@@ -38,11 +37,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.errors import build_error
-from app.core.map_credentials import Client, Denied, credential, request_client
 from app.core.security import InvalidTokenError, decode_access_token
 from app.db import session as db_session
-from app.db.map_auth import engine_for
-from app.middleware.map_auth import map_request
 
 logger = logging.getLogger(__name__)
 
@@ -368,20 +364,7 @@ class RateLimitMiddleware:
         # 이 경계에는 저장소 I/O만 둔다. 응답 전송이나 핸들러 오류를 한도 오류로
         # 재분류하면 fail-open에서 이미 실행한 사용자 mutation을 다시 실행할 수 있다.
         try:
-            if self._uses_postgres_store() and map_request(request.scope):
-                # 지도 요청의 세션별 카운터도 PinVi DB에 남기지 않는다.
-                backend = _common.PostgresRateLimitBackend(
-                    engine_for(request_client(request)), table="map_auth.rate_limit_buckets"
-                )
-                count = await backend.hit(
-                    bucket_hash=bucket_hash,
-                    limit_name=policy.name,
-                    window_start=window_start,
-                    expires_at=expires_at,
-                )
-                if secrets.randbelow(64) == 0:
-                    await backend.cleanup_expired(now=now, batch_size=256)
-            elif self._uses_postgres_store():
+            if self._uses_postgres_store():
                 result = await _POSTGRES_BACKEND.check(
                     bucket_hash=bucket_hash,
                     limit_name=policy.name,
@@ -405,9 +388,7 @@ class RateLimitMiddleware:
                 extra={"error_type": type(exc).__name__, "limit_name": policy.name},
             )
 
-        if store_unavailable and (
-            map_request(request.scope) or not settings.pinvi_rate_limit_fail_open
-        ):
+        if store_unavailable and not settings.pinvi_rate_limit_fail_open:
             return JSONResponse(
                 status_code=503,
                 content=build_error(
@@ -557,9 +538,7 @@ def _policy_for_request(path: str) -> RateLimitPolicy:
         return rate_limit_policy_for_name("public")
     if normalized_path in AUTH_LOW_PATHS:
         return rate_limit_policy_for_name("auth_low")
-    if OAUTH_LIMIT_PATH_RE.match(normalized_path) or re.fullmatch(
-        r"/map-auth/[^/]+/(start|exchange)", normalized_path
-    ):
+    if OAUTH_LIMIT_PATH_RE.match(normalized_path):
         return rate_limit_policy_for_name("oauth")
     if normalized_path in {"/storage/upload-urls", "/admin/storage/upload-urls"}:
         return rate_limit_policy_for_name("storage_upload_urls")
@@ -658,23 +637,6 @@ def _identity_key(
     policy: RateLimitPolicy,
     email: str | None,
 ) -> str:
-    if map_request(request.scope):
-        # Gateway checks share an upstream IP. Apply the normal limit per opaque
-        # session, never by PinVi JWT subject or a client-supplied account ID.
-        match = re.fullmatch(
-            r"/map-auth/(fuel|ev|forest|fuel-android)/(session|check|logout)", path
-        )
-        if match:
-            try:
-                client, value = credential(
-                    request, cast(Client, match[1]), check=match[2] == "check"
-                )
-            except Denied:
-                pass
-            else:
-                # As with Bearer, only _bucket_hash output goes to storage.
-                return f"map:{client}:{value}"
-        return f"map:ip:{_client_ip(request)}"
     if policy.identity_kind == "ip":
         return f"ip:{_client_ip(request)}"
     if policy.identity_kind == "ip_email":
