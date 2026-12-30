@@ -20,7 +20,7 @@ import {
 import type { AuthUser } from '@pinvi/schemas';
 import { CalendarDays, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // 세션 갱신은 공용 클라이언트의 me에서 처리한다. 동의 후 쓰기는 새 계정 쿠키로 자동 재시도하지 않는다.
 const writes = new ApiClient({ baseUrl: API_BASE_URL, cookieSessionRefresh: false });
@@ -236,7 +236,8 @@ function useInvite({ tripId, source }: Props) {
     }
   });
 
-  useEffect(() => {
+  // 승인 대기 화면이 보인 직후의 탭 복귀도 놓치지 않도록 그리기 전에 연결한다.
+  useLayoutEffect(() => {
     if (busy || typeof data !== 'object') return;
     const onFocus = () => refresh();
     window.addEventListener('focus', onFocus);

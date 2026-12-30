@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TripSharing } from '@/components/trips/TripSharing';
@@ -211,4 +212,94 @@ it('지정한 이메일로 재발급이 실패해도 누구나 쓸 수 있는 �
   await screen.findByRole('alert');
   expect(api.createJoinInvite).toHaveBeenCalledTimes(1);
   expect(screen.queryByLabelText('새 동행 초대 주소')).toBeNull();
+});
+
+it.each(['승인', '거절'])(
+  '%s을 시작한 단추만 초점을 유지하고 다른 선택은 잠근다',
+  async (label) => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    api.decideJoinRequest.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    api.listJoinInvites.mockResolvedValueOnce({ invites: [invite], requests: [request] });
+    open();
+    const button = await screen.findByRole('button', { name: label });
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: label === '승인' ? '거절' : '승인' })).toBeDisabled();
+    await user.keyboard(' {Enter}');
+    fireEvent.click(button);
+    expect(api.decideJoinRequest).toHaveBeenCalledTimes(1);
+    finish();
+    await screen.findByText('대기 중인 요청이 없습니다.');
+  },
+);
+
+it.each(['초대 링크 만들기', '7일간 재발급'])(
+  '%s 진행 중에 키와 폼 재제출을 모두 막는다',
+  async (label) => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    api.createJoinInvite.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve({ ...invite, url });
+      }),
+    );
+    api.listJoinInvites.mockResolvedValueOnce({
+      invites: [{ ...invite, revoked_at: '2026-01-01' }],
+      requests: [],
+    });
+    open();
+    await screen.findByText('7일간 재발급');
+    const button = screen.getByRole('button', { name: label });
+    await user.click(button);
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByRole('button', {
+        name: label === '7일간 재발급' ? '초대 링크 만들기' : '7일간 재발급',
+      }),
+    ).toBeDisabled();
+    await user.keyboard('{Enter} ');
+    fireEvent.submit(button.closest('form')!);
+    expect(api.createJoinInvite).toHaveBeenCalledTimes(1);
+    finish();
+    await screen.findByDisplayValue(url);
+  },
+);
+
+it('목록 새로고침 중 다시 누를 수 없고 실패하면 같은 단추에서 재시도한다', async () => {
+  const user = userEvent.setup();
+  open();
+  await screen.findByText('대기 중인 요청이 없습니다.');
+  let fail!: () => void;
+  api.listJoinInvites.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = () => reject(new Error('mock'));
+    }),
+  );
+  const button = screen.getByRole('button', { name: '목록 새로고침' });
+  await user.click(button);
+  expect(button).toHaveFocus();
+  expect(button).toBeEnabled();
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  await user.keyboard('{Enter} ');
+  await user.click(button);
+  expect(api.listJoinInvites).toHaveBeenCalledTimes(2);
+  fail();
+  await screen.findByRole('alert');
+  await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+  await user.keyboard('{Enter}');
+  await screen.findByText('대기 중인 요청이 없습니다.');
+  expect(api.listJoinInvites).toHaveBeenCalledTimes(3);
 });

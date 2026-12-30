@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { notifyPlaceAiChanged } from '@pinvi/hooks';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -491,4 +492,33 @@ it('동의 중 핀이 바뀌면 이전 정보와 동의 버튼을 제거하고 �
   await screen.findByText(/AI 정보를 불러오지 못했습니다/);
   expect(screen.queryByText('동의하고 보강')).toBeNull();
   expect(onStaleConsent).toHaveBeenCalledOnce();
+});
+
+it('신고가 끝나기 전에는 포커스를 보존하고 같은 항목의 중복 제출을 차단한다', async () => {
+  let finish!: () => void;
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(response({ ...cafe, category: 'museum' }))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(Response.json({ data: { reported: true } }));
+        }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  render(<AiPlaceInfo {...props} />);
+  openInfo();
+  fireEvent.click(await screen.findByRole('button', { name: '정보 오류 신고' }));
+  const button = await screen.findByRole('button', { name: '전시·행사 오류 신고' });
+  const user = userEvent.setup();
+  await user.click(button);
+  expect(button).toHaveFocus();
+  expect(button).toBeEnabled();
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  await user.keyboard('{Enter} ');
+  fireEvent.click(button);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  finish();
+  expect(await screen.findByRole('button', { name: '전시·행사 신고 완료' })).toBeDisabled();
 });

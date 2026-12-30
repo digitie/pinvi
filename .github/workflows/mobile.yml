@@ -43,7 +43,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
-          cache: npm
+          package-manager-cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: npm_archive
+        with:
+          path: ~/.npm
+          key: ci-npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
       - name: Check lockfile integrity coverage
         run: node scripts/check-lockfile-integrity.mjs
@@ -77,6 +82,11 @@ jobs:
       # 별도 job 대신 여기서 막는다 — mobile-export도 이 job을 기다린다.
       - name: Unit/component tests (@pinvi/mobile)
         run: npm --workspace @pinvi/mobile run test
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.npm_archive.outputs.cache-hit != 'true' && steps.npm_archive.outputs.cache-primary-key != ''
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_archive.outputs.cache-primary-key }}
 
   mobile-export:
     needs: [mobile-typecheck, mobile-lint, mobile-doctor]
@@ -88,7 +98,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
-          cache: npm
+          package-manager-cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: npm_archive
+        with:
+          path: ~/.npm
+          key: ci-npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - name: Pin npm 12.2.3
         run: npm install -g npm@12.2.3
       - name: Install dependencies
@@ -111,6 +126,11 @@ jobs:
             sleep 1
           done
           npm --workspace @pinvi/mobile run test:e2e:web
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.npm_archive.outputs.cache-hit != 'true' && steps.npm_archive.outputs.cache-primary-key != ''
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_archive.outputs.cache-primary-key }}
 
   # ESLint10 호환 typescript-eslint/react-hooks 구성. Aggregate gate의 필수 check.
   # `expo lint` 대신 eslint 바이너리를 직접 호출한다(설정 부재 시 expo CLI가 CI에서 자동 설치·
@@ -126,7 +146,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
-          cache: npm
+          package-manager-cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: npm_archive
+        with:
+          path: ~/.npm
+          key: ci-npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
       # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
@@ -138,6 +163,11 @@ jobs:
 
       - name: Lint (@pinvi/mobile)
         run: npm --workspace @pinvi/mobile run lint
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.npm_archive.outputs.cache-hit != 'true' && steps.npm_archive.outputs.cache-primary-key != ''
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_archive.outputs.cache-primary-key }}
 
   # SDK patch 정합성을 실제20/20으로 확인했다. 권장 버전 drift는 필수 실패로 잡는다.
   # 네트워크 장애도 원문으로 구분하며 검사 우회·exclude 추가로 숨기지 않는다.
@@ -152,7 +182,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
-          cache: npm
+          package-manager-cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: npm_archive
+        with:
+          path: ~/.npm
+          key: ci-npm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
       # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
@@ -168,3 +203,8 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
           CI: '1'
         run: npx --yes expo-doctor@1.20.2 "$PWD"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.npm_archive.outputs.cache-hit != 'true' && steps.npm_archive.outputs.cache-primary-key != ''
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_archive.outputs.cache-primary-key }}

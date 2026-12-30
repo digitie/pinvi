@@ -14,7 +14,7 @@ import {
   mockRoutes,
 } from './placeFixtures';
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Locator, type Page } from './fixtures';
 import {
   closeMobileTripPanel,
   openDayMenu,
@@ -2023,3 +2023,74 @@ for (const viewport of [
     }
   });
 }
+
+async function swipeDetail(page: Page, panel: Locator, delta: number) {
+  const xy = await panel.boundingBox();
+  if (!xy) throw new Error('상세 패널이 보이지 않습니다');
+  const x = Math.round(xy.x + xy.width / 2),
+    y = Math.round(xy.y + 25);
+  const s = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at: number) =>
+    s.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }],
+    });
+  try {
+    await send('touchStart', y);
+    for (let j = 1; j <= 12; j++) {
+      await send('touchMove', Math.round(y + (delta * j) / 12));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    }
+    await send('touchEnd', 0);
+  } finally {
+    await s.detach();
+  }
+}
+
+test.describe('컴팩트 팝업·날씨 — 비회원 모바일 탐색 지도', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  test('상세를 밀거나 Escape로 닫으면 팝업을 다시 열지 않고 표식에 초점을 돌린다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await mockRoutes(page);
+    await page.route(/\/auth\/(refresh|me)(\?.*)?$/, (route) =>
+      route.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED', message: '비회원' } } }),
+    );
+    await page.goto('/map');
+    const marker = page.locator(
+      `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+    );
+    await expect(marker).toBeVisible({ timeout: 20000 });
+    await marker.tap();
+    const opener = page.getByTestId('feature-map-detail-open');
+    await expect(opener).toBeInViewport();
+    await opener.tap();
+    const panel = page.getByTestId('feature-detail-modal');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('heading').first()).toBeVisible();
+    const h = await panel.evaluate((e) => e.getBoundingClientRect().height);
+    await swipeDetail(page, panel, -220);
+    await expect
+      .poll(() => panel.evaluate((e) => e.getBoundingClientRect().height))
+      .toBeGreaterThan(h + 75);
+    await expect(panel).toHaveAttribute('data-expanded', 'true');
+    await panel.evaluate(async (e) => {
+      await Promise.allSettled(e.getAnimations().map((a) => a.finished));
+    });
+    await swipeDetail(page, panel, 330);
+    await expect(panel).toHaveCount(0);
+    await expect(opener).toHaveCount(0);
+    await expect(marker).toBeVisible();
+    await expect(marker).toBeFocused();
+    await marker.tap();
+    await expect(opener).toBeVisible();
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(opener).toHaveCount(0);
+    await expect(marker).toBeFocused();
+  });
+});

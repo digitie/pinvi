@@ -1,5 +1,6 @@
 'use client';
 
+import { pendingFormProps, useSingleRun } from '@kor-travel/ui/pending';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { copyText } from '@kor-travel/ui/share-text';
 import {
@@ -31,7 +32,15 @@ function inviteStatus(invite: JoinInvite, now: number) {
   return null;
 }
 
-function InviteForm({ busy, create }: { busy: boolean; create: (input: JoinInviteInput) => void }) {
+function InviteForm({
+  busy,
+  creating,
+  create,
+}: {
+  busy: boolean;
+  creating: boolean;
+  create: (input: JoinInviteInput) => void;
+}) {
   const [group, setGroup] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,7 +56,7 @@ function InviteForm({ busy, create }: { busy: boolean; create: (input: JoinInvit
     });
   }
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} {...pendingFormProps(busy)} className="space-y-3">
       <fieldset disabled={busy} className="min-w-0 space-y-3 text-xs font-semibold text-ink">
         <div className="grid grid-cols-2 gap-2">
           <label>
@@ -111,10 +120,10 @@ function InviteForm({ busy, create }: { busy: boolean; create: (input: JoinInvit
             ? '2~50명을 초대할 수 있습니다. 소유자가 요청을 승인해야 참여합니다.'
             : '한 명만 참여할 수 있습니다. 이메일을 비워 두면 링크를 먼저 수락한 사람이 참여합니다.'}
         </p>
-        <Button type="submit" fullWidth>
-          초대 링크 만들기
-        </Button>
       </fieldset>
+      <Button type="submit" fullWidth loading={creating} disabled={!creating && busy}>
+        초대 링크 만들기
+      </Button>
     </form>
   );
 }
@@ -146,10 +155,12 @@ function NewInviteUrl({ url }: { url: string }) {
 function ReissueForm({
   invite,
   busy,
+  reissuing,
   create,
 }: {
   invite: JoinInvite;
   busy: boolean;
+  reissuing: boolean;
   create: (input: JoinInviteInput) => void;
 }) {
   const bound = invite.email_bound || !!invite.email;
@@ -166,7 +177,7 @@ function ReissueForm({
     });
   }
   return (
-    <form className="space-y-2" onSubmit={submit}>
+    <form className="space-y-2" onSubmit={submit} {...pendingFormProps(busy)}>
       {bound && (
         <label className="block text-xs font-semibold">
           초대할 인증 이메일 다시 입력
@@ -180,7 +191,7 @@ function ReissueForm({
           />
         </label>
       )}
-      <Button type="submit" variant="secondary" size="sm" disabled={busy}>
+      <Button type="submit" variant="secondary" size="sm" loading={reissuing} disabled={!reissuing && busy}>
         7일간 재발급
       </Button>
     </form>
@@ -200,7 +211,10 @@ export function TripJoinInvites({
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const busy = pending !== null;
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingList = refreshing && !busy;
   const [created, setCreated] = useState<{ invite_id: string; url: string } | null>(null);
   const [closing, setClosing] = useState<JoinInvite | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -220,6 +234,9 @@ export function TripJoinInvites({
       })
       .catch((err) => {
         if (live) setLoadError(publicErrorText(err, '초대 목록을 불러오지 못했습니다.'));
+      })
+      .finally(() => {
+        if (live) setRefreshing(false);
       });
     return () => {
       live = false;
@@ -232,9 +249,8 @@ export function TripJoinInvites({
     setRevision((value) => value + 1);
   }
 
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
+  const [run] = useSingleRun(async (key: string, action: () => Promise<void>) => {
+    setPending(key);
     setError(null);
     try {
       await action();
@@ -242,22 +258,22 @@ export function TripJoinInvites({
       setError(publicErrorText(err, '동행 초대를 처리하지 못했습니다.'));
     } finally {
       setClosing(null);
-      setBusy(false);
+      setPending(null);
       refresh();
     }
-  }
+  });
 
   const api = tripApi(apiClient);
-  function create(input: JoinInviteInput) {
-    setCreated(null);
-    void run(async () => {
+  function create(input: JoinInviteInput, key = 'create') {
+    void run(key, async () => {
+      setCreated(null);
       const { invite_id, url } = await api.createJoinInvite(tripId, input);
       setCreated({ invite_id, url });
     });
   }
 
   function decide(request: JoinRequest, decision: 'approve' | 'decline') {
-    void run(async () => {
+    void run(decision + ':' + request.request_id, async () => {
       await api.decideJoinRequest(tripId, request.request_id, decision);
       if (decision === 'approve') await onChanged();
     });
@@ -271,7 +287,7 @@ export function TripJoinInvites({
       <h2 className="font-bold" ref={heading} tabIndex={-1}>
         동행 초대 링크
       </h2>
-      <InviteForm busy={busy} create={create} />
+      <InviteForm busy={busy} creating={pending === 'create'} create={create} />
       {created && <NewInviteUrl key={created.invite_id} url={created.url} />}
       {error && (
         <p role="alert" className="text-error-text">
@@ -280,7 +296,16 @@ export function TripJoinInvites({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
         <h3 className="font-bold">참여 요청</h3>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={refresh}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!refreshingList && busy}
+          loading={refreshingList}
+          onClick={() => {
+            setRefreshing(true);
+            refresh();
+          }}
+        >
           목록 새로고침
         </Button>
       </div>
@@ -306,6 +331,7 @@ export function TripJoinInvites({
                 <div className="flex gap-2">
                   <Button
                     size="sm"
+                    loading={pending === 'approve:' + request.request_id}
                     disabled={busy || !invite || !!inviteStatus(invite, list.now)}
                     onClick={() => decide(request, 'approve')}
                   >
@@ -314,6 +340,7 @@ export function TripJoinInvites({
                   <Button
                     size="sm"
                     variant="secondary"
+                    loading={pending === 'decline:' + request.request_id}
                     disabled={busy}
                     onClick={() => decide(request, 'decline')}
                   >
@@ -341,7 +368,12 @@ export function TripJoinInvites({
                   {date.format(new Date(invite.expires_at))} 만료
                 </p>
                 {status ? (
-                  <ReissueForm invite={invite} busy={busy} create={create} />
+                  <ReissueForm
+                    invite={invite}
+                    busy={busy}
+                    reissuing={pending === 'reissue:' + invite.invite_id}
+                    create={(input) => create(input, 'reissue:' + invite.invite_id)}
+                  />
                 ) : (
                   <Button
                     variant="secondary"
@@ -368,7 +400,7 @@ export function TripJoinInvites({
         returnFocusRef={heading}
         onConfirm={() =>
           closing &&
-          void run(async () => {
+          void run('revoke', async () => {
             await api.revokeJoinInvite(tripId, closing.invite_id);
             if (created?.invite_id === closing.invite_id) setCreated(null);
           })

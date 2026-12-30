@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TripTrash } from '@/components/trips/TripTrash';
@@ -64,3 +65,38 @@ it('보관 기한이 지난 여행의 복원 버튼을 비활성화하고 이유
   expect(screen.getByText(/복원 불가/)).toBeInTheDocument();
   expect(api.restore).not.toHaveBeenCalled();
 });
+
+it.each(['이전', '다음'])(
+  '휴지통 %s 조회 중에는 출발 단추만 바쁘고 재진입하지 않는다',
+  async (label) => {
+    const user = userEvent.setup();
+    const first = { ...page, has_more: true, cursor: 'p2' };
+    api.listPage.mockResolvedValueOnce(first);
+    if (label === '이전') api.listPage.mockResolvedValueOnce(page);
+    let finish!: () => void;
+    api.listPage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(label === '이전' ? first : page);
+        }),
+    );
+    render(<TripTrash />);
+    await screen.findByText('복원할 여행');
+    if (label === '이전') {
+      await user.click(screen.getByRole('button', { name: '다음' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: '이전' })).toBeEnabled());
+    }
+    const button = screen.getByRole('button', { name: label });
+    await user.click(button);
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: label === '이전' ? '다음' : '이전' })).toBeDisabled();
+    await user.keyboard('{Enter} ');
+    expect(api.listPage).toHaveBeenCalledTimes(label === '이전' ? 3 : 2);
+    finish();
+    await screen.findByText('복원할 여행');
+    expect(button).not.toHaveAttribute('aria-busy');
+  },
+);

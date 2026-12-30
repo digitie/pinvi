@@ -1,5 +1,6 @@
 'use client';
 
+import { pendingProps } from '@kor-travel/ui/pending';
 import { FormField } from '@/components/forms/FormField';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import type { DayUpdateResult } from '@/components/trips/TripDetail';
@@ -211,13 +212,22 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
     showAdd,
     title,
   } = viewModel;
+  // 메뉴는 먼저 닫힌다. 화면에 남는 인라인 단추만 요청을 시작한 자리를 기억한다.
+  const [inlineAction, setInlineAction] = useState<'add' | 'delete' | null>(null);
+  if (!busy && inlineAction !== null) setInlineAction(null);
+  const adding = busy && inlineAction === 'add';
+  const deleting = busy && inlineAction === 'delete';
   return (
     <div className="flex flex-wrap items-center gap-1" data-testid="trip-day-controls">
       {showAdd && (
         <button
           type="button"
-          onClick={onAdd}
-          disabled={addDisabled}
+          onClick={() => {
+            setInlineAction('add');
+            onAdd();
+          }}
+          disabled={!adding && addDisabled}
+          {...pendingProps(adding)}
           title={addDisabledReason ?? undefined}
           aria-describedby={addDisabledReason ? 'trip-day-add-disabled-reason' : undefined}
           className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
@@ -293,8 +303,12 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
               </button>
               <button
                 type="button"
-                onClick={() => onDelete(selectedDay.day_index)}
-                disabled={busy}
+                onClick={() => {
+                  setInlineAction('delete');
+                  onDelete(selectedDay.day_index);
+                }}
+                disabled={!deleting && busy}
+                {...pendingProps(deleting)}
                 aria-label={`${selectedDay.day_index}일차 삭제`}
                 title="삭제"
                 className={DAY_ICON_BUTTON + ' text-muted hover:bg-error-bg hover:text-error-text'}

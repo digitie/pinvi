@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 
 export function TripTrash() {
   const [cursor, setCursor] = useState<string | null>(null);
+  const [navigation, setNavigation] = useState<'previous' | 'next' | null>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; page?: TripListPage; error?: string } | null>(
@@ -46,6 +47,8 @@ export function TripTrash() {
   }, [cursor, key]);
 
   const loading = result?.key !== key;
+  const goingBack = loading && navigation === 'previous';
+  const goingForward = loading && navigation === 'next';
   const page = !loading ? result?.page : undefined;
   return (
     <section className="space-y-5">
@@ -81,7 +84,10 @@ export function TripTrash() {
           </p>
           <button
             type="button"
-            onClick={() => setRevision((v) => v + 1)}
+            onClick={() => {
+              setNavigation(null);
+              setRevision((v) => v + 1);
+            }}
             className="focus-ring min-h-11 underline"
           >
             다시 시도
@@ -128,6 +134,7 @@ export function TripTrash() {
                   try {
                     await tripApi(apiClient).restore(trip.trip_id);
                     setFeedback(`"${trip.title}" 여행을 초안으로 복원했습니다.`);
+                    setNavigation(null);
                     setCursor(null);
                     setPrevious([]);
                     setRevision((v) => v + 1);
@@ -147,9 +154,11 @@ export function TripTrash() {
       <nav aria-label="휴지통 페이지" className="flex gap-3">
         <button
           type="button"
-          disabled={!previous.length || loading || busyId != null}
+          disabled={!goingBack && (!previous.length || loading || busyId != null)}
+          {...pendingProps(goingBack)}
           className="focus-ring min-h-11 px-3 disabled:opacity-50"
           onClick={() => {
+            setNavigation('previous');
             const pages = [...previous];
             setCursor(pages.pop() ?? null);
             setPrevious(pages);
@@ -159,10 +168,12 @@ export function TripTrash() {
         </button>
         <button
           type="button"
-          disabled={!page?.has_more || !page.cursor || loading || busyId != null}
+          disabled={!goingForward && (!page?.has_more || !page.cursor || loading || busyId != null)}
+          {...pendingProps(goingForward)}
           className="focus-ring min-h-11 px-3 disabled:opacity-50"
           onClick={() => {
             if (page?.cursor) {
+              setNavigation('next');
               setPrevious((v) => [...v, cursor]);
               setCursor(page.cursor);
             }
