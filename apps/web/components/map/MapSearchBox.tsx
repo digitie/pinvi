@@ -8,6 +8,7 @@ import { useMapSearchHistory } from '@pinvi/hooks';
 import { apiClient, sharedApiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
 import { useImeSearch } from '@kor-travel/ui/use-ime-search';
+import { useTypedBeforeReady } from '@kor-travel/ui/typed-before-ready';
 import { authApi, geoApi } from '@pinvi/api-client';
 import {
   MAP_SEARCH_MIN_CHARS as MIN_CHARS,
@@ -212,6 +213,7 @@ export function MapSearchBox({
     },
     onCommit: search,
   });
+  useTypedBeforeReady(inputRef, inputProps.value, inputProps.onChange);
 
   useEffect(() => () => searchAbort.current?.abort(), []);
   useLayoutEffect(() => {

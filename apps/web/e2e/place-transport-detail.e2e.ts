@@ -745,6 +745,75 @@ function movingRoutes(page: Page, features = [STATION_A, STATION_B]) {
   });
 }
 
+test.describe('교통 장소 상세 시트 — 터치 도중 역 전환', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('서울역을 밀던 손을 떼도 새로 연 시청역은 닫히지 않고 새 밀기는 한 번만 동작한다', async ({
+    page,
+  }) => {
+    const calls = await movingRoutes(page);
+    const sheet = await openExploreDetailSheet(page, STATION_A);
+    const title = sheet.getByRole('heading', { level: 2 });
+    const next = sheet.getByRole('button', { name: '시청 상세 보기' });
+    await expect(next).toBeVisible();
+    const session = await page.context().newCDPSession(page);
+    const drag = async (distance: number) => {
+      const box = (await sheet.boundingBox())!;
+      const point = (dy: number) => ({ x: box.x + 150, y: box.y + 24 + dy });
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [point(0)],
+      });
+      for (let i = 1; i <= 6; i += 1) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [point((distance * i) / 6)],
+        });
+      }
+    };
+    const release = () =>
+      session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    try {
+      await drag(110);
+      await expect.poll(() => sheet.evaluate((el) => el.style.transform)).toMatch(/^translateY/);
+      // 터치가 끝나기 전에 별도 입력으로 같은 시트의 장소만 바꾼다.
+      await next.press('Enter');
+      await expect(title).toHaveText('시청역');
+      await expect.poll(() => sheet.evaluate((el) => el.style.transform)).toBe('');
+      await release();
+      await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toBeVisible();
+      await expect(sheet).toHaveAttribute('data-expanded', 'false');
+      await expect(sheet).toHaveAttribute('data-map-fit-bottom', '');
+      // 이전 손가락에 이어진 움직임을 버린 뒤 새 손가락으로는 정상적으로 펼쳐져야 한다.
+      await drag(-180);
+      await release();
+      await expect(sheet).toHaveAttribute('data-expanded', 'true');
+      await expect(sheet).not.toHaveAttribute('data-map-fit-bottom', '');
+      // 첫 뒤로 가기는 전체 높이만 접는다. 두 번째에 앞서 보던 역으로 돌아간다.
+      await page.goBack();
+      await expect(sheet).toHaveAttribute('data-expanded', 'false');
+      await expect(sheet).toHaveAttribute('data-map-fit-bottom', '');
+      await expect(title).toHaveText('시청역');
+      expect(calls.detailKeys).toEqual([LINE_A.identity_key, LINE_A_CITY_HALL.identity_key]);
+      await page.goBack();
+      await expect(title).toHaveText('서울역');
+      await expect(sheet).toBeFocused();
+      await expect
+        .poll(() => calls.detailKeys)
+        .toEqual([
+          LINE_A.identity_key,
+          LINE_A_CITY_HALL.identity_key,
+          LINE_A.identity_key,
+        ]);
+      await page.goBack();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(/\/map(?:\?|$)/);
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },

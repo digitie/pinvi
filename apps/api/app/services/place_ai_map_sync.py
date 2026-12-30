@@ -10,6 +10,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+from kortravelcommon.public_enrichment import PinviPublicData, index_sources
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -85,7 +86,7 @@ def _public_data(data: Doc) -> Doc:
     # 중첩 필드도 공개 스키마에 선언된 값만 내보낸다. 분류는 별도 확정값만 사용한다.
     result = Result.model_validate({**selected, "category": data["category"]}, extra="ignore")
     clean = result.model_dump(mode="json", include=_PUBLIC, exclude_unset=True)
-    sources = {s["id"]: s for s in clean["sources"]}
+    sources = index_sources((s["id"], s) for s in clean["sources"])
     metadata: Doc = {k: clean[k] for k in ("confidence", "checked_at") if k in clean}
     payload: Doc = {**metadata, "sources": []}
     for key in _FACTS:
@@ -127,9 +128,10 @@ def _public_data(data: Doc) -> Doc:
             else:
                 payload[key] = item
     if not used:
-        return {**metadata, "sources": []}
-    payload["sources"] = [source for sid, source in sources.items() if sid in used]
-    return payload
+        payload = {**metadata, "sources": []}
+    else:
+        payload["sources"] = [source for sid, source in sources.items() if sid in used]
+    return PinviPublicData.model_validate(payload).model_dump(mode="json", exclude_unset=True)
 
 
 async def run_once(factory: async_sessionmaker[AsyncSession], client: MapEnrichmentClient) -> bool:

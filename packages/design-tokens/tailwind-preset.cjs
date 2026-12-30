@@ -3,6 +3,8 @@
  * 모바일 NativeWind5는 이 preset에서 생성한 theme.css를 사용한다.
  */
 
+const markerPalette = require('./src/marker-palette.json');
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   theme: {
@@ -61,25 +63,9 @@ module.exports = {
         'map-sea': '#d9f0fb',
         'map-far': '#e7f3f9',
         'map-water': '#8ed2f3',
-        // 16색 마커
-        marker: {
-          'p-01': '#E53935',
-          'p-02': '#FB8C00',
-          'p-03': '#FDD835',
-          'p-04': '#7CB342',
-          'p-05': '#43A047',
-          'p-06': '#00897B',
-          'p-07': '#00ACC1',
-          'p-08': '#1E88E5',
-          'p-09': '#3949AB',
-          'p-10': '#8E24AA',
-          'p-11': '#D81B60',
-          'p-12': '#6D4C41',
-          'p-13': '#757575',
-          'p-14': '#212121',
-          'p-15': '#F4511E',
-          'p-16': '#039BE5',
-        },
+        marker: Object.fromEntries(
+          Object.entries(markerPalette).map(([code, { hex }]) => [code.toLowerCase(), hex]),
+        ),
       },
       fontFamily: {
         sans: [

@@ -19,10 +19,12 @@
 @source '../node_modules/@kor-travel/ui/dist';
 @source '../../../node_modules/@kor-travel/ui/dist';
 
-/* Tailwind v4에서도 토큰 정본은 `@pinvi/design-tokens`의 v3 preset 하나다(ADR: 웹만 v4, 모바일은
-   NativeWind5 + Tailwind4 CSS 생성). `@config`로 그 preset을 그대로 읽어 토큰 정의가 웹/모바일로
-   갈라지지 않게 한다 — `@theme`로 옮겨 적으면 두 곳이 조용히 드리프트한다. */
-@config '../tailwind.config.ts';
+/* 웹과 NativeWind가 같은 생성 테마를 읽는다. duration-*에는 Tailwind의 전환 시간 이름을 연결한다. */
+@theme inline {
+  --transition-duration-fast: --theme(--duration-fast inline);
+  --transition-duration-normal: --theme(--duration-normal inline);
+  --transition-duration-moderate: --theme(--duration-moderate inline);
+}
 
 /* ─────────────────────────────────────────────────────────────────────────────
  * Admin 전용 토큰 (T-356) — kor-travel-map admin 규약 정렬
@@ -30,9 +32,6 @@
  * DESIGN.md는 `(admin)`·`components/admin`을 사용자 표면 Hallmark 잠금에서 제외한다(밀도 규칙이
  * 다르다). 그 예외 위에 kor-travel-map admin의 **구조** 규약만 들여온다. 색은 pinvi 팔레트를
  * 그대로 쓰고 KTM의 oklch 팔레트는 이식하지 않는다 — 사용자 요구가 "색상톤 제외"다.
- *
- * 여기 이름은 전부 신규라 기존 유틸과 충돌하지 않는다(rounded-sm/md/lg/xl, duration-fast/normal,
- * ease-pinvi 등은 preset이 계속 소유한다). `@theme`는 `@config`의 preset과 병합된다.
  * ───────────────────────────────────────────────────────────────────────────── */
 @theme {
   /* 구조: radius 2종 · control 높이 2종 · inspector rail 1종 (KTM 값 그대로, 테마 불변) */
@@ -499,13 +498,20 @@ body {
   --color-border: var(--color-admin-line);
   --color-input: var(--color-admin-control-line);
   --color-ring: var(--color-focus);
-  --color-destructive: var(--color-error-text);
+  --color-destructive: var(--kt-destructive);
   --color-surface-subtle: var(--color-admin-subtle);
 }
+
 [data-pv-surface='admin'] .bg-muted,
 [data-slot='admin-shell-drawer'] .bg-muted,
 :is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
   background-color: var(--color-admin-subtle);
+}
+/* 복원 창은 body 아래 포털에 열린다. 회색 하단에서 실행 단추의 글자 대비를 확보한다. */
+[data-slot='restore-swap-dialog'][data-step='confirm']
+  [data-slot='dialog-footer']
+  > button[data-variant='destructive'] {
+  --kt-destructive: var(--color-error-text-hover);
 }
 /* 공통 버튼의 hover·펼침 바탕도 위와 같은 색이다. PinVi의 `muted`는 글자색이라 그대로 두면 글자가 묻힌다. */
 :is(

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBytes } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { BasemapPicker, useMapBasemap, type BasemapLayer } from '@kor-travel/ui/map-engine';
@@ -93,12 +94,6 @@ const formatTime = (value: string | null) =>
 
 const formatAmount = (value: string | null, currency: string) =>
   value === null ? '—' : `${value} ${currency}`;
-
-const formatBytes = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-};
 
 const attachmentScopeLabel: Record<AttachmentLibraryItem['target_scope'], string> = {
   trip: '여행',

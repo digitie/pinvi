@@ -21,6 +21,7 @@ jobs:
       mobile: ${{ steps.scope.outputs.mobile }}
       etl: ${{ steps.scope.outputs.etl }}
       prometheus-rules: ${{ steps.scope.outputs.prometheus-rules }}
+      common-frontend-policy: ${{ steps.scope.outputs.common-frontend-policy }}
       base-branch: ${{ steps.scope.outputs.base-branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +30,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - id: scope
-        run: python3 scripts/ci_scope.py api web mobile etl prometheus-rules
+        run: python3 scripts/ci_scope.py api web mobile etl prometheus-rules common-frontend-policy
 
   base-branch:
     # main이 아닌 branch에 쌓은 PR에서만 돌고 늘 실패한다. 시험은 그대로 다 돈다.
@@ -67,6 +68,11 @@ jobs:
     if: needs.changes.outputs.prometheus-rules == 'true'
     uses: ./.github/workflows/prometheus-rules.yml
 
+  common-frontend-policy:
+    needs: changes
+    if: needs.changes.outputs.common-frontend-policy == 'true'
+    uses: ./.github/workflows/common-frontend-policy.yml
+
   # 아래 둘은 문서만 바꾼 PR도 막아야 하므로 조건 없이 돈다.
   common-adoption:
     uses: ./.github/workflows/common-adoption.yml
@@ -77,12 +83,12 @@ jobs:
   gate:
     # 유일한 필수 검사다. 앞의 job이 실패하거나 하나만 취소돼도 판정한다. 새 push로 실행 전체가 취소되면 돌지 않고
     # cancelled로 남는다. 건너뜀은 changes가 필요 없다고 했을 때만 통과시킨다.
-    needs: [changes, base-branch, api, web, mobile, etl, prometheus-rules, common-adoption, doc-fragments]
+    needs: [changes, base-branch, api, web, mobile, etl, prometheus-rules, common-frontend-policy, common-adoption, doc-fragments]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: digitie/kor-travel-common/.github/actions/gate@265d47d2120295f576ae13cfbdffefcd3d78fd9a
+      - uses: digitie/kor-travel-common/.github/actions/gate@27b878aba72911037e67d093e4f17a7f1b2ff7be
         with:
           needs: ${{ toJSON(needs) }}
           skippable: |
@@ -92,3 +98,4 @@ jobs:
             mobile: mobile
             etl: etl
             prometheus-rules: prometheus-rules
+            common-frontend-policy: common-frontend-policy

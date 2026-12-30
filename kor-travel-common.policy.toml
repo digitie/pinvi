@@ -1,4 +1,4 @@
-# common의 정책 검사 설정. 지금은 배포한 migration이 바뀌지 않았는지만 본다.
+# common-adoption의 policy가 모든 PR과 main push에서 실행한다.
 # 의존성, 화면, 문서 검사는 .github/workflows/의 common-adoption, common-frontend-policy, doc-fragments가 맡는다.
 schema = "kor-travel-common.policy.v1"
 repo = "pinvi"
@@ -6,3 +6,20 @@ repo = "pinvi"
 [[deployed]]
 versions = "apps/api/alembic/versions"
 list = "apps/api/alembic/deployed.sha256"
+
+[vendored]
+manifest = "kor-travel-common.vendored.json"
+
+[gate]
+workflow = ".github/workflows/aggregate-ci.yml"
+# api.yml은 PR과 예약 실행을 겸한다. 아래 if의 실제 조건식은 자체 시험에서 고정한다.
+exceptions = [
+  ["api.yml", "lint-typecheck-test", "if", "예약 실행에서만 제외한다. API 대상 PR의 정적 검사와 단위 시험은 필수다."],
+  ["api.yml", "integration-test", "if", "예약 실행에서만 제외한다. API 대상 PR의 통합 시험은 모든 조각을 실행한다."],
+  ["api.yml", "docker-provenance-image", "if", "예약 실행에서만 제외한다. API 대상 PR의 이미지 출처 검사는 필수다."],
+  ["api.yml", "contract-staleness", "if", "Map main과의 차이는 예약·수동 실행에서만 확인한다. PR은 contract-pin-consistency로 고정 계약을 확인한다."],
+]
+
+[[own]]
+name = "API gate 예외 조건"
+run = ["python3", "-IB", "scripts/tests/test_ci_gate.py"]

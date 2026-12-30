@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { mockRoutes, tripId, json, TRIP_VIEW } from './placeFixtures';
+import { detailCard, featureIdOf, mockRoutes, tripId, json, TRIP_VIEW } from './placeFixtures';
 import { installControllableWebSocket, waitForSocketCount, sendServerEvent } from './tripSocket';
 
 const ref = { source_ids: ['s'] };
@@ -23,8 +23,14 @@ const socketUpdate = (page: Page, id = tripId) =>
   sendServerEvent(page, { type: 'place_ai.changed', trip_id: id, payload: {} });
 const accessible = 'AI 보강 정보';
 
-async function show(page: Page, response: object) {
+async function show(page: Page, response: object, { withoutCardHours = false } = {}) {
   await mockRoutes(page);
+  if (withoutCardHours) {
+    await json(page, /\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => ({
+      ...detailCard(featureIdOf(url)),
+      business_hours: null,
+    }));
+  }
   await installControllableWebSocket(page);
   let current = response;
   await json(page, /.*\/ai-info$/, () => current);
@@ -59,9 +65,16 @@ test.use({ viewport: { width: 390, height: 844 } });
 test('대기 중인 보강 결과가 도착하면 아이콘을 열지 않아도 같은 상세에 표시한다', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const { body, busy, button, update } = await show(page, pending);
   await expect(busy).toBeVisible();
   await expect(button).toHaveAttribute('aria-busy', 'true');
+  // 동작 줄이기에서도 진행 중인 작업은 느리게 계속 회전하고 완료와 함께 사라진다.
+  const spinner = busy.locator('svg');
+  await expect(spinner).toBeVisible();
+  await expect(spinner).not.toHaveCSS('animation-name', 'none');
+  await expect(spinner).toHaveCSS('animation-duration', '1.6s');
+  await expect(spinner).toHaveCSS('animation-iteration-count', 'infinite');
   await update(ready());
   await expect(body.getByText(visit.parking)).toBeVisible({ timeout: 3500 });
   await expect(busy).toHaveCount(0);
@@ -170,6 +183,46 @@ test('같은 출처가 여러 항목에 쓰여도 한 번만 노출하고 미사
   );
   await expect(popup.getByText('쓰지 않은 근거')).toHaveCount(0);
 });
+test('공개 운영시간과 근거가 바뀌면 같은 상세에서 이전 시간과 링크를 함께 걷어낸다', async ({
+  page,
+}) => {
+  const weekly = [...'월화수목금토일']
+    .map((day, index) => `${day}요일: ${index < 5 ? '10:00~18:00' : '휴무'}`)
+    .join(' · ');
+  const { body, info, update } = await show(
+    page,
+    ready({ visit: { ...ref, hours: weekly } }),
+    { withoutCardHours: true },
+  );
+  const guide = body.getByRole('region', { name: '이용 안내' });
+  await expect(guide).toContainText('월~금 10:00~18:00 · 토~일 휴무');
+  const original = await info();
+  await original.getByRole('button', { name: '출처 보기' }).click();
+  await expect(original.getByRole('link', { name: /시설 운영 안내/ })).toHaveAttribute(
+    'href',
+    'https://example.org/visit',
+  );
+  await page.keyboard.press('Escape');
+  await expect(original).toBeHidden();
+
+  const updatedUrl = 'https://example.org/new-hours';
+  await update(
+    ready({
+      visit: { source_ids: ['new'], hours: '매일 11:00~19:00' },
+      sources: [...base.sources, { id: 'new', title: '변경 시간 안내', url: updatedUrl }],
+    }),
+  );
+  await expect(guide).toContainText('매일 11:00~19:00');
+  await expect(guide).not.toContainText('토~일 휴무');
+  const updated = await info();
+  await updated.getByRole('button', { name: '출처 보기' }).click();
+  await expect(updated.getByRole('link', { name: /변경 시간 안내/ })).toHaveAttribute(
+    'href',
+    updatedUrl,
+  );
+  await expect(updated.getByRole('link', { name: /시설 운영 안내/ })).toHaveCount(0);
+});
+
 test('장소의 주차와 입장 마감은 한 개의 이용 안내 안에 표시한다', async ({ page }) => {
   const { body } = await show(page, ready());
   const guide = body.getByRole('region', { name: '이용 안내' });

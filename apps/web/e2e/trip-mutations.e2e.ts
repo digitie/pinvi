@@ -371,8 +371,22 @@ test('일자 설정에서 색을 고르면 marker_color가 PATCH된다 (F6)', as
 
   await page.goto(`/trips/${tripId}`);
   await clickDayRename(page); // ⋯ day menu → 일자 편집
-  await expect(page.getByTestId('trip-day-color-picker')).toBeVisible();
-  await page.getByTestId('trip-day-color-P-05').click();
+  const picker = page.getByTestId('trip-day-color-picker');
+  const colors = picker.locator('[data-testid^="trip-day-color-P-"]');
+  await expect(colors).toHaveCount(16);
+  // 생성한 색표의 순서·이름·실제 배경을 살피고, 여러 번 바꿔도 마지막 선택만 저장한다.
+  await expect(colors.first()).toHaveAccessibleName('빨강 색');
+  await expect(colors.last()).toHaveAccessibleName('청색 색');
+  await expect(colors.last()).toHaveCSS('background-color', 'rgb(3, 155, 229)');
+  await colors.last().click();
+  await expect(colors.last()).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: '기본 색' }).click();
+  await expect(colors.last()).toHaveAttribute('aria-pressed', 'false');
+  const green = picker.getByRole('button', { name: '초록 색' });
+  await green.click();
+  await expect(green).toHaveCSS('background-color', 'rgb(67, 160, 71)');
+  await expect(picker.getByRole('button', { pressed: true })).toHaveAccessibleName('초록 색');
+  expect(patchedColor).toBeUndefined();
   await page.getByTestId('trip-day-title-dialog').getByRole('button', { name: '저장' }).click();
 
   await expect.poll(() => patchedColor).toBe('P-05');

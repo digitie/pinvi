@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { formatAvatarSize } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { ProfilePassword } from '@/components/app/ProfilePassword';
@@ -86,16 +87,6 @@ function readProfileOAuthErrorFromLocation(): string | null {
     return null;
   }
   return getProfileOAuthErrorMessage(code, parseOAuthProvider(params.get('provider')));
-}
-
-function formatBytes(value: number | null | undefined) {
-  if (!value) {
-    return '크기 기록 없음';
-  }
-  if (value < 1024 * 1024) {
-    return `${Math.round(value / 1024)} KB`;
-  }
-  return `${(value / 1024 / 1024).toFixed(1)} MB`;
 }
 
 export default function ProfilePage(...args: Parameters<typeof useProfilePageModel>) {
@@ -549,7 +540,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
             <h2 className="text-sm font-semibold text-ink">아바타</h2>
             <p className="mt-1 text-xs text-muted" data-testid="profile-avatar-meta">
               {me?.has_avatar
-                ? `${me.avatar_content_type ?? 'image'} · ${formatBytes(me.avatar_byte_size)}`
+                ? `${me.avatar_content_type ?? 'image'} · ${formatAvatarSize(me.avatar_byte_size)}`
                 : '등록된 이미지 없음'}
             </p>
           </div>

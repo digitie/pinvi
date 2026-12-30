@@ -7,16 +7,27 @@ import re
 from copy import deepcopy
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
-from urllib.parse import parse_qsl, urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from kortravelcommon import ai_search
+from kortravelcommon.ai_search.providers import search_with_tool_sources
 from kortravelcommon.feature.category import PlaceCategoryCode, category_path
-from kortravelcommon.opening_hours import OpeningHours
+from kortravelcommon.opening_hours import (
+    RESEARCH_HOUR_KEYS,
+    InvalidResearchHours,
+    OpeningHours,
+    validate_research_hours,
+)
+from kortravelcommon.public_enrichment import (
+    MissingCitation,
+    UncitedLink,
+    index_sources,
+    validate_fact_sources,
+)
+from kortravelcommon.public_links import NonPublicLink, UnsafeQuery, normalize_public_link
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.core.config import settings
-from app.services.place_ai_evidence import EvidenceTransport
 from app.services.place_ai_fields import matches_field
 from app.services.source_introduction import source_image_url
 
@@ -33,42 +44,14 @@ KST = ZoneInfo("Asia/Seoul")
 
 
 def _link(url: str) -> str:
-    if len(url) > 2048 or re.search(
-        r'[\s\x00-\x1f\x7f-\x9f\\<>"\u200b-\u200f\u202a-\u202e\u2066-\u2069]|%(?![0-9a-fA-F]{2})',
-        url,
-    ):
-        raise ValueError("Invalid URL")
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    if (
-        parts.scheme != "https"
-        or parts.netloc.lower() not in (host, host + ":443")
-        or len(host) > 253
-        or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
-        or host.split(".")[-1]
-        in "alt arpa corp example home internal invalid intranet lan local localdomain localhost onion test".split()
-        or host in {"bit.ly", "t.co", "tinyurl.com", "naver.me", "goo.gl"}
-    ):
-        raise ValueError("Expected public HTTPS citation")
-    query = []
-    for key, value in parse_qsl(parts.query, keep_blank_values=True):
-        if key.lower() in {
-            "token",
-            "access_token",
-            "api_key",
-            "apikey",
-            "password",
-            "secret",
-            "signature",
-            "redirect",
-            "redirect_uri",
-            "next",
-            "url",
-        }:
-            raise ValueError("Unsafe query")
-        if not key.lower().startswith("utm_") and key.lower() not in {"fbclid", "gclid"}:
-            query.append((key, value))
-    return parts._replace(netloc=host, query=urlencode(query), fragment="").geturl()
+    try:
+        return normalize_public_link(url)
+    except NonPublicLink as exc:
+        raise ValueError("Expected public HTTPS citation") from exc
+    except UnsafeQuery as exc:
+        raise ValueError("Unsafe query") from exc
+    except ValueError as exc:
+        raise ValueError("Invalid URL") from exc
 
 
 Link = Annotated[str, AfterValidator(_link)]
@@ -131,19 +114,11 @@ class Reservation(Fact):
     notes: OptionalText = None
 
 
-_HOUR_KEYS = {"timezone", "periods", "special_days", "partial"}
-
-
 def _schedule(value: dict[str, Any]) -> dict[str, Any]:
-    """관리자 정정도 Common 검색 응답에 허용된 운영시간만 받는다."""
-    if (
-        value.keys() - _HOUR_KEYS
-        or "partial" not in value
-        or not value.get("timezone")
-        or not (value.get("periods") or value.get("special_days"))
-    ):
-        raise ValueError("Invalid opening hours")
-    return OpeningHours.model_validate(value).model_dump(mode="json", exclude_unset=True)
+    try:
+        return validate_research_hours(value, require_partial=True)
+    except InvalidResearchHours as exc:
+        raise ValueError("Invalid opening hours") from exc
 
 
 Schedule = Annotated[dict[str, Any], AfterValidator(_schedule)]
@@ -304,10 +279,13 @@ def public_fields(data: dict[str, Any]) -> dict[str, Any]:
 
 def validate_result(data: dict[str, Any]) -> dict[str, Any]:
     result = Result.model_validate(data)
-    for group in (result.photos, result.sources, result.menus, result.exhibitions):
+    for group in (result.photos, result.menus, result.exhibitions):
         if len({item.id for item in group}) != len(group):
             raise ValueError("Duplicate ID")
-    sources = {s.id: s.url for s in result.sources}
+    try:
+        sources = index_sources((s.id, s.url) for s in result.sources)
+    except ValueError as exc:
+        raise ValueError("Duplicate ID") from exc
     photos = {p.id for p in result.photos}
     if any(p.source_id not in sources for p in result.photos):
         raise ValueError("Unknown photo source")
@@ -334,13 +312,12 @@ def validate_result(data: dict[str, Any]) -> dict[str, Any]:
     for fact in facts:
         if isinstance(fact, (Visit, Exhibition)) and fact.opening_hours and fact.hours:
             raise ValueError("Conflicting hour formats")
-        if not fact.source_ids or not sources.keys() >= set(fact.source_ids):
-            raise ValueError("Missing citation")
-        urls = {sources[i] for i in fact.source_ids}
-        for key in ("url", "booking_url"):
-            link = getattr(fact, key, None)
-            if link and link not in urls:
-                raise ValueError("Uncited link")
+        try:
+            validate_fact_sources(sources, fact)
+        except MissingCitation as exc:
+            raise ValueError("Missing citation") from exc
+        except UncitedLink as exc:
+            raise ValueError("Uncited link") from exc
         if (
             isinstance(fact, Dated)
             and fact.start_date
@@ -454,7 +431,9 @@ def _hours_prompt(fields: list[str]) -> str:
     if not {"visit", "exhibitions"}.intersection(fields):
         return ""
     schema = OpeningHours.model_json_schema()
-    schema["properties"] = {k: v for k, v in schema["properties"].items() if k in _HOUR_KEYS}
+    schema["properties"] = {
+        k: v for k, v in schema["properties"].items() if k in RESEARCH_HOUR_KEYS
+    }
     schema["required"] = ["timezone", "partial"]
     schema["$defs"].pop("_DayGroups", None)
     instructions = []
@@ -574,14 +553,19 @@ async def research_place(
     model = settings.place_ai_model
     if not key or not model:
         raise ai_search.SearchError("장소 검색 모델과 인증 설정이 필요합니다.")
-    evidence = EvidenceTransport() if model == "gpt-6-luna" else None
-    response = await ai_search.search(
-        **({"transport": evidence} if evidence else {}),
-        model=model,
-        api_key=key.get_secret_value(),
-        prompt=prompt,
-        max_sources=20,
-    )
+    if model == "gpt-6-luna":
+        response, urls = await search_with_tool_sources(
+            model=model,
+            api_key=key.get_secret_value(),
+            prompt=prompt,
+            max_sources=20,
+            reasoning_effort="low",
+        )
+    else:
+        response = await ai_search.search(
+            model=model, api_key=key.get_secret_value(), prompt=prompt, max_sources=20
+        )
+        urls = response.source_notes
     data = json.loads(response.detailed_research_content, object_pairs_hook=_unique)
     if key.get_secret_value() in json.dumps(data, ensure_ascii=False):
         raise ValueError("Invalid research content")
@@ -591,7 +575,7 @@ async def research_place(
     if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
         raise ValueError("Incomplete research")
     verified = set()
-    for raw in evidence.urls if evidence else response.source_notes:
+    for raw in urls:
         if key.get_secret_value() in raw:
             continue
         try:

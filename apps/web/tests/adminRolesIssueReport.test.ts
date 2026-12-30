@@ -47,6 +47,29 @@ describe('reportAdminRolesIssue', () => {
     expect(sendBeacon).toHaveBeenCalledTimes(2);
   });
 
+  it('허용된 종류만 보내고 새로 읽은 모듈도 보낸 묶음을 다시 보내지 않는다', async () => {
+    const event = {
+      status: 'malformed',
+      issues: ['not-array', 'missing', 'not-array'],
+      dropped: 1,
+    } as const;
+    // 정적 타입 밖의 응답이 들어와도 사용자 값은 전송하지 않는다.
+    const untrusted = { ...event, issues: ['private-value'], account: 'private-id' };
+    type Event = Parameters<typeof reportAdminRolesIssue>[0];
+    reportAdminRolesIssue(untrusted as Event);
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    reportAdminRolesIssue({ ...untrusted, issues: [...event.issues, 'private-value'] } as Event);
+    vi.resetModules();
+    const reloaded = await import('@/lib/admin-roles-issue-report');
+    reloaded.reportAdminRolesIssue(event);
+    expect(sendBeacon).toHaveBeenCalledOnce();
+    const [url, body] = sendBeacon.mock.calls[0]!;
+    expect(url).toBe(ENDPOINT);
+    expect(JSON.parse(await blobText(body))).toEqual({ issues: ['missing', 'not-array'] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('빈 목록은 보내지 않는다', () => {
     reportAdminRolesIssue({ status: 'partial', issues: [], dropped: 0 });
     expect(sendBeacon).not.toHaveBeenCalled();

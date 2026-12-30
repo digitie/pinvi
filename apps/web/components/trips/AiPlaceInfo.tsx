@@ -220,7 +220,7 @@ function InfoButton({ children, state }: { children: ReactNode; state: string | 
               className="inline-flex items-center gap-1 px-1 text-xs font-medium text-primary"
             >
               {state === 'AI 보강 중' && (
-                <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+                <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
               )}
               {state}
             </span>

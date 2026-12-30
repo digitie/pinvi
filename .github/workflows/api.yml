@@ -60,6 +60,7 @@ on:
       # unit 시험이 workflow의 배선·경로·uv 버전을 읽는다.
       - '.github/workflows/**'
       - 'scripts/ci_scope.py'
+      - 'scripts/_common/ci_changed_paths.py'
       # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
       - 'infra/prometheus/alerts.yml'
   # T-VN-H07D: vendored 스냅샷이 kor-travel-map main보다 뒤처졌는지 매일 비차단으로 확인한다.
@@ -116,7 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 265d47d2120295f576ae13cfbdffefcd3d78fd9a
+          ref: 27b878aba72911037e67d093e4f17a7f1b2ff7be
           path: common-python-policy
           persist-credentials: false
 
