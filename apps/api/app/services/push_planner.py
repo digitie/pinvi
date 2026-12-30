@@ -18,7 +18,11 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.services import telegram_weather as alerts
-from app.services.place_weather_brief import build_place_weather_brief, render_push_weather
+from app.services.place_weather_brief import (
+    build_place_weather_brief,
+    push_label,
+    render_push_weather,
+)
 from app.services.push_outbox import enqueue_push
 from app.services.telegram_itinerary import KST, effective_date
 
@@ -107,7 +111,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
         for trip in trips:
             if trip.start_date and today <= trip.start_date < today + timedelta(days=7):
                 week_versions[str(trip.trip_id)] = trip.version
-                week.append(f"{trip.start_date:%m.%d} {trip.title}")
+                week.append(f"{trip.start_date:%m.%d} {push_label(trip.title, '여행', 60)}")
             if not pref.daily and (
                 not trip.start_date or (trip.start_date - today).days not in pref.departure_days
             ):
@@ -122,6 +126,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
             for item in scheduled(trip, days, pref, today):
                 if item.key in done:
                     continue
+                visit_versions: dict[str, int] = {}
                 title, expanded = item.title, None
                 body = "여행에서 첫날 방문지를 확인하세요."
                 if item.day_index is not None:
@@ -129,10 +134,13 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                         db,
                         trip=trip,
                         day_index=item.day_index,
+                        visit_versions=visit_versions,
                         client=getattr(app.state, "kor_travel_weather_detail_client", None),
                     )
                     title, body, expanded = render_push_weather(brief, title, trip_title=trip.title)
-                pending.append((trip.trip_id, trip.version, item, title, body, expanded))
+                pending.append(
+                    (trip.trip_id, trip.version, item, title, body, expanded, visit_versions)
+                )
         weekly = (
             pref.weekly
             and pref.weekday == today.weekday()
@@ -145,7 +153,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
         current = await db.get(Preference, (uid, "push"), with_for_update=True)
         if not current or current.version != version:
             return
-        for tid, revision, item, title, body, expanded in pending:
+        for tid, revision, item, title, body, expanded, expected_visits in pending:
             live = await db.get(Trip, tid)
             if not live or live.deleted_at or live.version != revision or live.owner_user_id != uid:
                 continue
@@ -156,6 +164,7 @@ async def _plan_briefs(app: FastAPI, uid: UUID, now: datetime) -> None:
                 kind=item.kind,
                 title=title,
                 weather_expanded=expanded,
+                visit_versions=expected_visits,
                 body=body,
                 trip=live,
                 version=version,

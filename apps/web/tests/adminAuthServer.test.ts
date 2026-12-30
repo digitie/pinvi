@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -319,4 +320,154 @@ it('역할 오류 보고는 관리 화면의 같은 출처와 세션만 통과�
   expect(sent[0]!.headers.get('x-pinvi-admin-id')).toBe(session.user_id);
   expect(sent[0]!.headers.get('cookie')).toBeNull();
   expect(sent[0]!.headers.get('authorization')).toBeNull();
+});
+
+function withStore<T>(work: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(join(directory, 'password.sqlite'));
+  try {
+    return work(db);
+  } finally {
+    db.close();
+  }
+}
+
+async function rotate(auth: Server, cookie: string, current: string, next: string) {
+  const version = await auth.handlePassword(request('/api/auth/password', { cookie }));
+  expect(version.status).toBe(200);
+  const { version: expected_version } = await version.json();
+  return auth.handlePassword(
+    request('/api/auth/password', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ current_password: current, new_password: next, expected_version }),
+    }),
+  );
+}
+
+it('감사 갱신 실패 시 자격도 롤백하고 재시도 후 새 자격과 감사만 확정한다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  const next = randomBytes(24).toString('hex');
+  const audit = () =>
+    withStore((db) => db.prepare('SELECT actor, outcome FROM audit ORDER BY id').all());
+  withStore((db) =>
+    db.exec(`CREATE TRIGGER fail_audit BEFORE UPDATE ON audit WHEN NEW.outcome='changed'
+      BEGIN SELECT RAISE(ABORT, 'test-only failure'); END`),
+  );
+  expect((await rotate(auth, cookie, PASSWORD, next)).status).toBe(503);
+  expect((await login(auth, next)).status).toBe(401);
+  expect((await login(auth)).status).toBe(200);
+  expect(audit()).toEqual([{ actor: 'root', outcome: 'pending' }]);
+  withStore((db) => db.exec('DROP TRIGGER fail_audit'));
+  expect((await rotate(auth, cookie, PASSWORD, next)).status).toBe(200);
+  expect((await login(auth)).status).toBe(401);
+  expect((await login(auth, next)).status).toBe(200);
+  expect(audit()).toEqual([
+    { actor: 'root', outcome: 'pending' },
+    { actor: 'root', outcome: 'changed' },
+  ]);
+  const records = JSON.stringify([withStore((db) => db.prepare('SELECT * FROM audit').all()), api]);
+  expect([PASSWORD, next].some((secret) => records.includes(secret))).toBe(false);
+});
+
+it('운영자와 개인정보 보호책임자는 본인 임시 자격만 교체하고 계정을 관리할 수 없다', async () => {
+  const auth = await server();
+  const admin = await signIn(auth);
+  for (const role of ['operator', 'cpo']) {
+    const username = 'example-' + role;
+    const create = await auth.handleAccounts(
+      request('/api/auth/accounts', {
+        method: 'POST',
+        cookie: admin,
+        body: JSON.stringify({
+          action: 'create',
+          username,
+          roles: [role],
+          current_password: PASSWORD,
+        }),
+      }),
+    );
+    expect(create.status).toBe(200);
+    const { temporary } = await create.json();
+    const enter = (password: string) =>
+      auth.handleLogin(
+        request('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username, password, next: '/admin' }),
+        }),
+      );
+    const temp = await enter(temporary);
+    expect(temp.status).toBe(200);
+    const next = randomBytes(24).toString('hex');
+    const cookieOf = (response: Response) => response.headers.get('set-cookie')!.split(';')[0]!;
+    expect(
+      (await auth.handleSession(request('/api/auth/session', { cookie: cookieOf(temp) }))).status,
+    ).toBe(403);
+    expect((await rotate(auth, cookieOf(temp), temporary, next)).status).toBe(200);
+    expect((await enter(temporary)).status).toBe(401);
+    const active = await enter(next);
+    expect(active.status).toBe(200);
+    const cookie = cookieOf(active);
+    const session = await auth.handleSession(request('/api/auth/session', { cookie }));
+    expect((await session.json()).roles).toEqual([role]);
+    expect((await auth.handleAccounts(request('/api/auth/accounts', { cookie }))).status).toBe(403);
+    const elevate = await auth.handleAccounts(
+      request('/api/auth/accounts', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({
+          action: 'set_roles',
+          username,
+          roles: ['admin'],
+          current_password: next,
+        }),
+      }),
+    );
+    expect(elevate.status).toBe(403);
+    const snapshot = withStore((db) => ({
+      events: db
+        .prepare('SELECT target, actor, action FROM account_event WHERE target=?')
+        .all(username),
+      audit: db.prepare('SELECT actor, outcome FROM audit WHERE actor=?').all(username),
+    }));
+    expect(snapshot.events).toEqual([{ target: username, actor: 'root', action: 'create' }]);
+    expect(snapshot.audit).toEqual([{ actor: username, outcome: 'changed' }]);
+  }
+});
+
+it('계정 버전이 바뀌면 이전 세션과 오래된 교체 요청이 새 자격을 덮지 않는다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  const previous = await auth.handlePassword(request('/api/auth/password', { cookie }));
+  const { version } = await previous.json();
+  const next = randomBytes(24).toString('hex');
+  expect((await rotate(auth, cookie, PASSWORD, next)).status).toBe(200);
+  expect((await auth.handleSession(request('/api/auth/session', { cookie }))).status).toBe(401);
+  const active = await login(auth, next);
+  const stale = await auth.handlePassword(
+    request('/api/auth/password', {
+      method: 'POST',
+      cookie: active.headers.get('set-cookie')!.split(';')[0]!,
+      body: JSON.stringify({
+        current_password: next,
+        new_password: randomBytes(24).toString('hex'),
+        expected_version: version,
+      }),
+    }),
+  );
+  expect(stale.status).toBe(409);
+  expect((await login(auth, next)).status).toBe(200);
+  const events = withStore((db) => db.prepare('SELECT outcome FROM audit ORDER BY id').all());
+  expect(events).toEqual([{ outcome: 'changed' }, { outcome: 'conflict' }]);
+});
+
+it('프로세스의 서명 설정을 바꾸면 이전 쿠키를 거절하고 새 로그인으로 복구한다', async () => {
+  const auth = await server();
+  const check = async (cookie: string) =>
+    (await auth.handleSession(request('/api/auth/session', { cookie }))).status;
+  const first = await signIn(auth);
+  expect(await check(first)).toBe(200);
+  vi.stubEnv('PINVI_ADMIN_UI_SESSION_SECRET', randomBytes(32).toString('hex'));
+  expect(await check(first)).toBe(401);
+  expect(await check(await signIn(auth))).toBe(200);
 });

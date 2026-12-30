@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.fcm import MAX_MESSAGE_BYTES, DeliveryResult, FCMClient, encode_message
 from app.core.config import settings
 from app.db.session import async_session_factory
+from app.models.poi import TripDayPoi
 from app.models.travel_notification import PushDelivery as Delivery
 from app.models.travel_notification import PushInstallation as Device
 from app.models.travel_notification import TravelNotificationOccurrence as Event
@@ -67,6 +68,7 @@ async def enqueue_push(
     fingerprint: str | None = None,
     trip_versions: dict[str, int] | None = None,
     weather_expanded: str | None = None,
+    visit_versions: dict[str, int] | None = None,
 ) -> bool:
     selected = await devices(db, user_id) if targets is None else targets
     if not selected:
@@ -84,6 +86,7 @@ async def enqueue_push(
                 "title": title[:90],
                 "body": body[:540],
                 **({"weather_expanded": weather_expanded} if weather_expanded else {}),
+                **({"visit_versions": visit_versions} if visit_versions is not None else {}),
                 "version": trip.version if trip else None,
                 "fingerprint": fingerprint,
                 "trip_versions": trip_versions,
@@ -246,6 +249,17 @@ async def allowed(db: AsyncSession, row: Delivery, event: Event, device: Device)
             day = await db.get(TripDay, (event.trip_id, event.day_index))
             if not day or effective_date(trip, day) != event.target_date:
                 return False
+            if event.kind in {"daily", "departure_brief"}:
+                # 여행 버전과 별개인 방문 삭제·날짜 이동·변경을 확인한다.
+                visits = await db.execute(
+                    select(TripDayPoi.attachment_id, TripDayPoi.version).where(
+                        TripDayPoi.trip_id == event.trip_id,
+                        TripDayPoi.day_index == event.day_index,
+                        TripDayPoi.deleted_at.is_(None),
+                    )
+                )
+                if {str(vid): rev for vid, rev in visits} != event.payload.get("visit_versions"):
+                    return False
     return True
 
 

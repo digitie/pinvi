@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import {
@@ -10,8 +11,10 @@ import {
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import type { PoiDrag } from '../lib/usePoiDrag';
 import {
+  AccessibilityInfo,
   Animated,
   Modal,
+  Platform,
   ScrollView,
   Pressable,
   Text,
@@ -272,13 +275,23 @@ function PoiDetails({
 }
 
 function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
+  const trigger = useRef<HostInstance>(null);
   if (!drag || poi.version == null) return null;
+  function returnFocus() {
+    requestAnimationFrame(() => {
+      const node = trigger.current;
+      if (!node) return;
+      node.focus();
+      if (Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+    });
+  }
   return (
     <View
+      ref={trigger}
       accessible
       testID={'trip-poi-grip-' + poi.poi_id}
       className="h-12 w-12 items-center justify-center self-start"
-      {...drag.handle({ poi_id: poi.poi_id, title: poi.title, version: poi.version })}
+      {...drag.handle({ poi_id: poi.poi_id, title: poi.title, version: poi.version }, returnFocus)}
     >
       <Text pointerEvents="none" className="text-lg text-muted">
         ⋯
@@ -345,9 +358,7 @@ function MovementSheet({ menu }: { menu: NonNullable<PoiDrag['menu']> }) {
               <Body>옮길 수 있는 다른 장소나 날짜가 없어요.</Body>
             )}
           </ScrollView>
-          {menu.remove && (
-            <Button label="일정에서 지우기" variant="danger" onPress={menu.remove} />
-          )}
+          {menu.remove && <Button label="일정에서 지우기" variant="danger" onPress={menu.remove} />}
           <Button label="닫기" onPress={menu.close} />
         </View>
       </View>

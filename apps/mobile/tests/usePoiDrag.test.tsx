@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   Alert,
+  Platform,
+  type AccessibilityActionEvent,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   type ScrollViewInstance,
@@ -174,4 +176,64 @@ it('열린 위치 선택은 취소하거나 편집 권한이 사라지면 저장
   rerender(false);
   expect(result.current.menu).toBeNull();
   expect(move).not.toHaveBeenCalled();
+});
+
+function action(actionName: string) {
+  return { nativeEvent: { actionName } } as AccessibilityActionEvent;
+}
+
+it('Android 손잡이에서 키보드 클릭과 접근성 활성화가 겹쳐도 메뉴는 한 번만 닫힌다', () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android');
+  const { result } = setup();
+  const restore = vi.fn();
+  const grip = result.current.handle(a, restore);
+  expect(grip.focusable).toBe(true);
+  expect(grip.accessibilityRole).toBe('button');
+  // Android ViewGroupClickEvent는 터치 좌표나 pointerType이 없는 이벤트다.
+  act(() => grip.onClick?.({ nativeEvent: {} } as GestureResponderEvent));
+  expect(result.current.menu?.title).toBe(a.title);
+  act(() => grip.onAccessibilityAction?.(action('activate')));
+  act(() => result.current.menu?.close());
+  expect(restore).toHaveBeenCalledOnce();
+  expect(result.current.menu).toBeNull();
+  act(() => grip.onAccessibilityAction?.(action('activate')));
+  expect(result.current.menu?.title).toBe(a.title);
+  expect(move).not.toHaveBeenCalled();
+});
+
+it('Android 끌기 도중 접근성 활성화·증감이 끼어도 드롭만 한 번 저장한다', async () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android');
+  const { grip, result, drop } = setup();
+  act(() => expect(grip.onResponderGrant?.(finger(170))).toBe(true));
+  act(() => {
+    grip.onResponderMove?.(finger(350));
+    grip.onAccessibilityAction?.(action('activate'));
+    grip.onAccessibilityAction?.(action('increment'));
+  });
+  expect(result.current.menu).toBeNull();
+  expect(result.current.scrollProps.scrollEnabled).toBe(false);
+  drop(350);
+  await waitFor(() =>
+    expect(move).toHaveBeenCalledExactlyOnceWith('t', 'a', 7, {
+      day_index: 2,
+      before_poi_id: 'c',
+    }),
+  );
+  expect(result.current.menu).toBeNull();
+  expect(result.current.scrollProps.scrollEnabled).toBe(true);
+});
+
+it.each([
+  ['increment', a, null],
+  ['decrement', b, 'a'],
+] as const)('접근성 %s 명령은 메뉴를 열지 않고 한 칸 옮긴다', async (name, place, before) => {
+  const { result } = setup();
+  act(() => result.current.handle(place).onAccessibilityAction?.(action(name)));
+  await waitFor(() =>
+    expect(move).toHaveBeenCalledExactlyOnceWith('t', place.poi_id, place.version, {
+      day_index: 1,
+      before_poi_id: before,
+    }),
+  );
+  expect(result.current.menu).toBeNull();
 });

@@ -124,7 +124,7 @@ def test_weather_push_highlights_late_rain_and_counts_places_once() -> None:
         "1월 5일 (화) · 겨울 여행",
         "",
         "강구항 · 09:00",
-        "오전 ☀️ 2° 0%  ·  오후 예보 대기",
+        "오전 ☀️ 2° 0%  ·  오후 미제공",
         "공원",
         "오전 ☀️ 2° 0%  ·  오후 15:00 🌧️ 5° 80%",
         "시장",
@@ -157,14 +157,15 @@ def test_push_precipitation_and_temperature_are_local_to_one_period(lead: str) -
     sun = Period(label="맑음", icon="sun", precipitation_probability=0, temperature_c=-5)
     place = PlaceWeather(name="청송 얼음골", times=[], morning=sun, afternoon=snow)
     brief = PlaceWeatherBrief(date=date(2027, 1, 1), places=[place])
+    expected = "1/1 출발일" if lead.startswith("출발 ") else lead
     assert render_push_weather(brief, lead, trip_title="새해여행") == (
-        f"{lead} 오후 눈 · 청송 얼음골",
+        f"{expected} 오후 눈 · 청송 얼음골",
         "🌨️ 강수 확률 60% · 오후 -1°",
         "1월 1일 (금) · 새해여행\n\n청송 얼음골\n오전 ☀️ -5° 0%  ·  오후 🌨️ -1° 60%",
     )
     snow.temperature_c = 0
     snow.precipitation_probability = None
-    assert render_push_weather(brief, lead)[1] == "🌨️ · 오후 0°"
+    assert render_push_weather(brief, lead)[1] == "🌨️ 오후 0°"
 
 
 def test_weather_push_daily_and_unavailable() -> None:
@@ -177,7 +178,7 @@ def test_weather_push_daily_and_unavailable() -> None:
     assert render_push_weather(brief, "오늘")[2] is None
     brief.places.append(PlaceWeather(name="항구", times=[]))
     assert render_push_weather(brief, "오늘")[:2] == (
-        "오늘 예보 대기 · 항구",
+        "오늘 예보 미제공 · 항구",
         "아직 확인된 날씨가 없어요.",
     )
     brief.places[0].daily = Period(
@@ -190,7 +191,7 @@ def test_weather_push_daily_and_unavailable() -> None:
     brief.places.append(PlaceWeather(name="시장", times=[], afternoon=chance))
     assert render_push_weather(brief, "오늘")[:2] == (
         "오늘 날씨 · 시장",
-        "오전 예보 대기  ·  오후 16:00 ☁️ 70%",
+        "오전 미제공  ·  오후 16:00 ☁️ 70%",
     )
 
 
@@ -241,3 +242,50 @@ def test_weather_expansion_is_device_private_and_optional(
     assert "weather_expanded" not in fallback["data"]
     del event.payload["weather_expanded"]
     assert fallback == push_outbox.message_for(event, device, now)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "010-1234-5678",
+        "me@example.org",
+        "http://example.org",
+        "www.example.org",
+        "\uff10\uff11\uff10 \uff11\uff12\uff13\uff14 \uff15\uff16\uff17\uff18",
+    ],
+)
+def test_weather_preview_does_not_forward_contacts_or_links(name: str) -> None:
+    from datetime import date
+
+    from app.schemas.place_weather_brief import PlaceWeather, PlaceWeatherBrief
+    from app.services.place_weather_brief import render_push_weather
+
+    brief = PlaceWeatherBrief(date=date(2027, 1, 1), places=[PlaceWeather(name=name, times=[])])
+    title, _, details = render_push_weather(brief, "내일 · " + name, trip_title=name)
+    assert title == "내일 예보 미제공 · 방문지"
+    assert details and "1월 1일 (금) · 1곳" in details and name not in details
+    brief.places.clear()
+    assert render_push_weather(brief, "내일 · " + name)[0] == "내일 날씨"
+
+
+def test_different_precipitation_types_keep_distinct_labels_in_expanded_text() -> None:
+    from datetime import date
+
+    from app.schemas.place_weather_brief import Period, PlaceWeather, PlaceWeatherBrief
+    from app.services.place_weather_brief import render_push_weather
+
+    snow = Period(label="15:00 눈", icon="snow", precipitation_probability=60, temperature_c=0)
+    mixed = snow.model_copy(update={"label": "15:00 비/눈", "icon": "sleet"})
+    shower = snow.model_copy(update={"label": "15:00 소나기", "icon": "rain"})
+    brief = PlaceWeatherBrief(
+        date=date(2027, 1, 5),
+        places=[
+            PlaceWeather(name=name, times=[], afternoon=period)
+            for name, period in (("산", snow), ("광장", mixed), ("공원", shower))
+        ],
+    )
+    title, _, expanded = render_push_weather(brief, "출발 7일 전 · 01.05 날씨")
+    assert title == "1/5 출발일 오후 눈 · 산"
+    assert expanded and "🌨️ 0° 60%" in expanded
+    assert "🌨️ 비/눈 0° 60%" in expanded
+    assert "🌧️ 소나기 0° 60%" in expanded

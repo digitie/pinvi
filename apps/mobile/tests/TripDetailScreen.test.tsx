@@ -1331,6 +1331,51 @@ describe('일정에서 장소 삭제', () => {
     fireEvent.click(await openMenu());
     expect(screen.queryByRole('button', { name: '일정에서 지우기' })).toBeNull();
   }
+  it.each(['Enter', ' ', '보조기술 클릭'])(
+    '%s 입력으로 일정 메뉴 하나만 열고 닫으면 같은 손잡이로 초점이 돌아온다',
+    async (input) => {
+      const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+      try {
+        renderScreen();
+        const grip = await screen.findByTestId('trip-poi-grip-poi-b');
+        expect(grip.tabIndex).toBe(0);
+        expect(screen.getByRole('button', { name: '안목해변 일정 메뉴' })).toBe(grip);
+        if (input === '보조기술 클릭') {
+          fireEvent.click(grip);
+        } else {
+          grip.focus();
+          expect(document.activeElement).toBe(grip);
+          fireEvent.keyDown(grip, { key: input });
+          fireEvent.keyDown(grip, { key: input, repeat: true });
+          fireEvent.keyUp(grip, { key: input });
+        }
+        expect(await screen.findAllByRole('button', { name: '일정에서 지우기' })).toHaveLength(1);
+        expect(screen.getByRole('button', { name: '위로 이동' })).toBeTruthy();
+        const close = screen.getByRole('button', { name: '닫기' });
+        close.focus();
+        fireEvent.click(close);
+        await waitFor(() => expect(document.activeElement).toBe(grip));
+        expect(screen.queryByText('일정에서 지우기')).toBeNull();
+        expect(alert).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
+        expect(server.move).not.toHaveBeenCalled();
+      } finally {
+        alert.mockRestore();
+      }
+    },
+  );
+  it('끌어서 놓은 뒤 따라오는 포인터 클릭은 메뉴를 열지 않는다', async () => {
+    renderScreen();
+    const grip = await screen.findByTestId('trip-poi-grip-poi-a');
+    fireEvent.mouseDown(grip, { clientY: 140 });
+    fireEvent.mouseMove(grip, { clientY: 160 });
+    fireEvent.mouseUp(grip, { clientY: 160 });
+    fireEvent.click(grip, { detail: 1 });
+    expect(screen.queryByText('일정에서 지우기')).toBeNull();
+    fireEvent.click(grip, { detail: 0 });
+    expect(await screen.findByText('일정에서 지우기')).toBeTruthy();
+    expect(server.remove).not.toHaveBeenCalled();
+  });
   it('목록에는 휴지통 없이 이동과 지우기를 같은 메뉴에 표시하고 닫으면 유지한다', async () => {
     renderScreen();
     await screen.findByTestId('trip-poi-row-poi-a');
@@ -1388,6 +1433,10 @@ describe('일정에서 장소 삭제', () => {
       fireEvent.click(screen.getByRole('button', { name: '아래로 이동' }));
       await waitFor(() => expect(server.move).toHaveBeenCalledTimes(1));
       const grip = screen.getByTestId('trip-poi-grip-poi-a');
+      expect(grip.tabIndex).toBe(-1);
+      fireEvent.keyDown(grip, { key: 'Enter' });
+      fireEvent.keyUp(grip, { key: 'Enter' });
+      fireEvent.click(grip);
       fireEvent.mouseDown(grip, { clientY: 140 });
       fireEvent.mouseUp(grip, { clientY: 140 });
       expect(screen.queryByText('일정에서 지우기')).toBeNull();
