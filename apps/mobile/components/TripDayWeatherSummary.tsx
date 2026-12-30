@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { useMinuteNow } from '@pinvi/hooks';
@@ -23,7 +24,8 @@ import type {
 import { api } from '../lib/api';
 import { refreshPoiWeather } from '../lib/poiWeather';
 import { WeatherIcon } from './WeatherIcon';
-import { Body, Button, Muted } from './ui';
+import { Button, Muted } from './ui';
+import { usePalette } from '../lib/theme';
 
 type Day = Pick<
   TripViewDay,
@@ -31,7 +33,7 @@ type Day = Pick<
 > & {
   pois: readonly Pick<TripViewDay['pois'][number], 'poi_id' | 'feature_id' | 'title'>[];
 };
-type Props = { tripId: string; day: Day; canEdit: boolean };
+type Props = { tripId: string; day: Day; canEdit: boolean; onOpen: () => void };
 
 const messages: Record<TripWeatherResolution['state'], string> = {
   found: '이 날짜의 날씨 정보가 없습니다.',
@@ -75,19 +77,14 @@ function RefreshWeather({
     }
   }
   return (
-    <>
-      <Button
-        label="날씨 새로고침"
-        variant="secondary"
-        loading={busy}
-        onPress={() => void refresh()}
-      />
+    <View className="items-end">
+      <Button label="날씨 새로고침" variant="ghost" loading={busy} onPress={() => void refresh()} />
       {message ? (
         <Text accessibilityLiveRegion="polite" className="text-xs text-muted">
           {message}
         </Text>
       ) : null}
-    </>
+    </View>
   );
 }
 
@@ -105,12 +102,22 @@ function periodSummary(metrics: WeatherMetric[]) {
     const temps = [value('SLOT_TEMP_MIN'), value('SLOT_TEMP_MAX')].filter((v) => v != null);
     const humidity = value('SLOT_HUMIDITY_AVG');
     const rain = value('SLOT_PRECIP_SUM');
-    const parts = [
+    const parts: string[] = [
       temps.length ? temps.join('~') + '°C' : null,
       humidity != null ? `습도 ${humidity}%` : null,
       rain != null ? `강수 ${rain}mm` : null,
-    ].filter(Boolean);
-    return parts.length ? [`${label} ${parts.join(' · ')}`] : [];
+    ].filter((part) => part !== null);
+    const [low, high = low] = temps.map(Math.round);
+    return parts.length
+      ? [
+          {
+            label,
+            parts,
+            temp: low == null ? null : low === high ? `${low}°` : `${low}~${high}°`,
+            rain: rain ? `강수 ${rain}mm` : null,
+          },
+        ]
+      : [];
   });
 }
 
@@ -166,37 +173,48 @@ function summarize(card: TripWeatherCard | undefined, date: string, now: number)
 }
 
 function WeatherValues({
+  title,
   summary,
   stale,
 }: {
+  title: string;
   summary: NonNullable<ReturnType<typeof summarize>>;
   stale?: boolean;
 }) {
   return (
-    <>
+    <View className="flex-1 gap-1">
       {summary.parts ? (
         <View className="flex-row items-center gap-2">
           {summary.condition && summary.condition !== 'unknown' ? (
             <WeatherIcon condition={summary.condition} night={summary.night} size={26} />
           ) : null}
-          <Body className="flex-1 font-semibold text-ink">{summary.parts}</Body>
+          <Text className="flex-1 text-base font-pinvi-semibold text-ink">{summary.parts}</Text>
         </View>
       ) : null}
-      {summary.slots.map((line) => (
-        <View key={line} className="rounded-pv-label bg-surface-soft px-3 py-2">
-          <Body>{line}</Body>
+      {summary.slots.length ? (
+        <View className="flex-row flex-wrap gap-2">
+          {summary.slots.map(({ label, temp, rain, parts }) => (
+            <View key={label} className="min-w-16 flex-1 items-center">
+              <Text className="text-xs text-body">{label}</Text>
+              {temp ? <Text className="text-xl font-pinvi-semibold text-ink">{temp}</Text> : null}
+              {rain || !temp ? (
+                <Text className="text-xs text-body">{rain ?? parts.join(' · ')}</Text>
+              ) : null}
+            </View>
+          ))}
         </View>
-      ))}
-      <View className="flex-row flex-wrap items-center gap-2">
-        {summary.source ? <Muted>{summary.source}</Muted> : null}
-        {summary.asOf ? <Muted>{summary.asOf} 기준 (KST)</Muted> : null}
-        {stale && (
-          <Muted className="rounded-full bg-warning-bg px-3 py-1 text-warning-text">
-            오래된 정보
-          </Muted>
-        )}
-      </View>
-    </>
+      ) : null}
+      <Text className="text-xs text-body">
+        {[
+          title,
+          summary.source,
+          summary.asOf ? summary.asOf + ' 기준 (KST)' : null,
+          stale ? '오래된 정보' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </Text>
+    </View>
   );
 }
 
@@ -224,27 +242,50 @@ function dayWeatherModel(day: Day, now: number) {
   };
 }
 
-export function TripDayWeatherSummary({ tripId, day, canEdit }: Props) {
+/** 하루 날씨 한 칸. 누르면 장소별 날씨를 연다. */
+export function TripDayWeatherSummary({ tripId, day, canEdit, onOpen }: Props) {
   const now = useMinuteNow();
+  const { ink } = usePalette();
   const model = dayWeatherModel(day, now);
-  if (!model) return null;
-  const { poi, date, summary, stale, refreshable, message } = model;
+  const title = `${model?.poi.title?.trim() || '첫 장소'} 기준`;
+  const summary = model?.summary;
+  const open = `장소별 날씨 보기 · ${day.pois.length}곳`;
+  const spoken = summary
+    ? [
+        '날씨',
+        summary.parts,
+        ...summary.slots.map(({ label, parts }) => label + ' ' + parts.join(' · ')),
+        title,
+        summary.source,
+        summary.asOf ? summary.asOf + ' 기준' : null,
+        model.stale ? '오래된 정보' : null,
+      ]
+    : [model?.message];
   return (
-    <View
-      className={
-        summary && !stale
-          ? 'gap-2 rounded-pv-card bg-success-bg p-4'
-          : 'gap-2 rounded-pv-card bg-surface-soft p-4'
-      }
-    >
-      <Muted>날씨 · {poi.title?.trim() || '첫 장소'} 기준</Muted>
-      {summary ? <WeatherValues summary={summary} stale={stale} /> : <Body>{message}</Body>}
-      {canEdit && refreshable ? (
+    <View className="gap-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[...spoken, open].filter(Boolean).join(', ')}
+        onPress={onOpen}
+        android_ripple={{ foreground: true }}
+        className={`min-h-12 flex-row items-center gap-2 overflow-hidden rounded-pv-group px-4 py-3 active:opacity-75 ${summary ? 'bg-pv-trip-stats' : 'bg-surface-soft'}`}
+      >
+        {model && summary ? (
+          <WeatherValues title={title} summary={summary} stale={model.stale} />
+        ) : (
+          <View className="flex-1 gap-0.5">
+            <Text className="text-sm font-pinvi-semibold text-ink">{open}</Text>
+            {model ? <Muted>{model.message}</Muted> : null}
+          </View>
+        )}
+        <ChevronRight size={20} color={ink} />
+      </Pressable>
+      {model && canEdit && model.refreshable ? (
         <RefreshWeather
-          key={[tripId, day.day_index, date, poi.poi_id].join('/')}
+          key={[tripId, day.day_index, model.date, model.poi.poi_id].join('/')}
           tripId={tripId}
           dayIndex={day.day_index}
-          poiId={poi.poi_id}
+          poiId={model.poi.poi_id}
         />
       ) : null}
     </View>

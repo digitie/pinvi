@@ -9,6 +9,7 @@ export function TransportCard({
   address,
   fuel,
   onClose,
+  onBack,
   scrollRef,
   onScrollY,
   children,
@@ -19,6 +20,7 @@ export function TransportCard({
   address?: string | null;
   fuel?: boolean;
   onClose: () => void;
+  onBack?: () => void;
   onScrollY?: (offset: number) => void;
   scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
@@ -28,6 +30,7 @@ export function TransportCard({
       title={title}
       category={fuel ? null : category}
       onClose={onClose}
+      onBack={onBack}
       scrollRef={scrollRef}
       onScrollY={onScrollY}
     >

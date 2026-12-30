@@ -257,9 +257,8 @@ it('같은 하단 카드에서 상세와 검색 조건을 오가며 뒤로 가�
   fireEvent.click(screen.getByText('길찾기'));
   expect(screen.getAllByRole('link')).toHaveLength(3);
   expect(screen.getAllByRole('button', { name: '닫기' })).toHaveLength(1);
-  act(() => {
-    expect(sub.mock.calls.at(-1)![1](event)).toBe(true);
-  });
+  // 상세 카드는 Modal이라 뒤로 가기가 onRequestClose로 온다(웹에서는 Escape).
+  fireEvent.keyUp(document, { key: 'Escape' });
   expect(screen.getByDisplayValue('솔')).toBeTruthy();
   expect(close).not.toHaveBeenCalled();
   act(() => {

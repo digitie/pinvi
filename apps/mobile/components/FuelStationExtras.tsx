@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, Linking, Text, View } from 'react-native';
+import { Image, Linking, Text, View } from 'react-native';
+import { Alert } from '../lib/alert';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import {

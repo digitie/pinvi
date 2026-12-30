@@ -1,3 +1,11 @@
 <resources>
-  <color name="pinvi_range_primary">#FFB2BF</color>
+  <color name="pinvi_range_primary">#FFB2BE</color>
+  <color name="pinvi_range_on_primary">#66001E</color>
+  <color name="pinvi_range_canvas">#19191C</color>
+  <color name="pinvi_range_ink">#F5F5F7</color>
+  <color name="pinvi_range_muted">#BCBCC6</color>
+  <color name="pinvi_range_outline">#81818C</color>
+  <color name="pinvi_range_selected">#7A1532</color>
+  <color name="pinvi_range_on_selected">#FFD9DF</color>
+  <color name="pinvi_range_strong">#34343A</color>
 </resources>

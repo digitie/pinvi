@@ -4,6 +4,8 @@ import { PeriodField } from './PeriodField';
 export type TripPeriodProps = {
   start: string;
   end: string;
+  /** 저장된 기간은 서버가 비우지 않으므로 지우기를 숨긴다. */
+  clearable?: boolean;
   onChange: (start: string, end: string) => void;
 };
 

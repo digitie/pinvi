@@ -1,25 +1,64 @@
-import { mapControl, mapStylePosition } from './mapControl';
+import {
+  mapControl,
+  mapControlClass,
+  mapIconSize,
+  mapLocationPosition,
+  mapStylePosition,
+} from './mapControl';
 import { MapStyleButton } from './MapStyleMenu';
-import { Info } from 'lucide-react-native';
+import { Info, Maximize } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Text, View, Pressable, useWindowDimensions } from 'react-native';
 import { usePalette } from '../lib/theme';
 import type { MapCamera } from '../lib/cameraBbox';
-export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?: () => void }) {
+export function MapUtilities({
+  camera,
+  suggest,
+  onFit,
+}: {
+  camera: MapCamera;
+  suggest?: () => void;
+  /** 있으면 모든 장소가 보이게 맞추는 단추를 더한다. */
+  onFit?: () => void;
+}) {
+  const slots = onFit ? 3 : 2;
+  const fitLeft = mapStylePosition.left + mapControl.width + 8;
   const { ink } = usePalette();
   const [open, setOpen] = useState(false);
   return (
     <>
+      {/* 내 위치, 지도 종류, 전체 보기를 묶는 떠 있는 막대의 바탕. */}
+      <View
+        pointerEvents="none"
+        style={{
+          left: mapLocationPosition.left - 4,
+          bottom: mapLocationPosition.bottom - 4,
+          height: mapControl.height + 8,
+          width: slots * (mapControl.width + 8),
+        }}
+        className="absolute rounded-full bg-pv-raised shadow-md"
+      />
       <View style={mapStylePosition} className="absolute">
         <MapStyleButton />
       </View>
+      {onFit && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="전체 보기"
+          onPress={onFit}
+          style={{ bottom: mapLocationPosition.bottom, left: fitLeft, ...mapControl }}
+          className={'absolute ' + mapControlClass}
+        >
+          <Maximize size={mapIconSize} color={ink} />
+        </Pressable>
+      )}
       <View
         pointerEvents="box-none"
         style={{
           bottom: 0,
           right: 0,
-          left: mapStylePosition.left + mapControl.width + 8,
+          left: mapLocationPosition.left + slots * (mapControl.width + 8),
         }}
         className="absolute flex-row justify-end items-end gap-1"
       >
@@ -40,8 +79,11 @@ export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?:
             )}
           </View>
         ) : (
-          <View pointerEvents="none" className="mb-2">
-            <MapScale camera={camera} />
+          <View pointerEvents="none" className="mb-2 items-end gap-1">
+            <MapScale camera={camera} slots={slots} />
+            <Text className="rounded-sm bg-canvas px-1 text-right text-xs text-ink opacity-80">
+              브이월드 | MapLibre
+            </Text>
           </View>
         )}
         <Pressable
@@ -62,11 +104,11 @@ export function MapUtilities({ camera, suggest }: { camera: MapCamera; suggest?:
   );
 }
 
-function MapScale({ camera }: { camera: MapCamera }) {
+function MapScale({ camera, slots }: { camera: MapCamera; slots: number }) {
   const { width } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  // 좌우 여백, 현위치·레이어·정보 버튼과 각 간격을 먼저 확보한다.
-  const available = width - left - right - 2 * 12 - 3 * 48 - 3 * 8;
+  // 좌우 여백, 떠 있는 막대·정보 버튼과 각 간격을 먼저 확보한다.
+  const available = width - left - right - 2 * 12 - (slots + 1) * (48 + 8);
   if (available < 48) return null;
   // MapLibre uses 512 logical pixels per tile at integer zoom.
   const resolution =

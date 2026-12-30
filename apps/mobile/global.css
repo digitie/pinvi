@@ -9,6 +9,7 @@
 /* 공통 패키지의 className을 포함한다. utilities는 RN Web 기본값보다 우선한다. */
 @source "./app";
 @source "./components";
+@source "./lib";
 @source "../../packages";
 
 /* native는 브라우저 fallback 목록 대신 등록한 정적 font family를 사용한다. */

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi, transportApi } from '@pinvi/api-client';
 import {
+  formatTripDateWithWeekday,
   amenityPlaces,
   amenitySummary,
   shownAmenities,
@@ -27,33 +28,26 @@ import type {
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
+import { DisclosureRow, RowGroup, StaticRow } from './DisclosureRow';
 import { TransportResult } from './TransportResult';
 import { Body, Button, ChipGroup, Muted, Subheading } from './ui';
 
 function Facility({ item }: { item: RailStationAmenity }) {
   const [open, setOpen] = useState(false);
-  const label = item.name + ' · ' + amenitySummary(item);
-  if (!item.items.length) return <Muted>{label}</Muted>;
+  const summary = amenitySummary(item);
+  if (!item.items.length) return <StaticRow label={item.name} value={summary} />;
   return (
-    <>
-      <Button
-        label={label}
-        variant={open ? 'primary' : 'secondary'}
-        expanded={open}
-        onPress={() => setOpen(!open)}
-      />
-      {open
-        ? amenityPlaces(item).map((place) => (
-            <View key={place.key}>
-              <Body>
-                {place.title}
-                {place.stopped ? ' · ' + STOPPED_LABEL : ''}
-              </Body>
-              {place.detail ? <Muted>{place.detail}</Muted> : null}
-            </View>
-          ))
-        : null}
-    </>
+    <DisclosureRow label={item.name} value={summary} expanded={open} onPress={() => setOpen(!open)}>
+      {amenityPlaces(item).map((place) => (
+        <View key={place.key}>
+          <Body>
+            {place.title}
+            {place.stopped ? ' · ' + STOPPED_LABEL : ''}
+          </Body>
+          {place.detail ? <Muted>{place.detail}</Muted> : null}
+        </View>
+      ))}
+    </DisclosureRow>
   );
 }
 
@@ -65,9 +59,11 @@ function Facilities({ items }: { items: RailStationAmenity[] }) {
   return (
     <>
       <Subheading>역 편의시설</Subheading>
-      {rows.map((item) => (
-        <Facility key={item.code} item={item} />
-      ))}
+      <RowGroup>
+        {rows.map((item) => (
+          <Facility key={item.code} item={item} />
+        ))}
+      </RowGroup>
       {shown.rest.length ? (
         <Button
           expanded={all}
@@ -101,7 +97,8 @@ function TrainTimes({
   return (
     <>
       <Muted>
-        {data.service_date} · 예정 시각 · 실시간 아님{data.stale ? ' · 오래된 정보' : ''}
+        {formatTripDateWithWeekday(data.service_date)} · 예정 시각 · 실시간 아님
+        {data.stale ? ' · 오래된 정보' : ''}
       </Muted>
       {withOccurrenceKeys(data.groups, groupTitle).map(({ item: group, key }) => {
         const next = group.next_departures
@@ -115,7 +112,7 @@ function TrainTimes({
           .map((time) => [time, waitLabel(minutesUntil(time, now))].filter(Boolean).join(' '))
           .join(' · ');
         return (
-          <View key={key} className="gap-1">
+          <View key={key} className="gap-1 rounded-pv-label bg-surface-soft p-4">
             <Subheading>{groupTitle(group)}</Subheading>
             {!group.arrival_only ? (
               <Body>
@@ -193,9 +190,9 @@ function StationData({ identity, visit }: { identity: string; visit: Visit }) {
                   {row.routeName ? row.routeName + ' · ' : ''}인접역 · 노선 순서 기준
                   {data.stale ? ' · 오래된 정보' : ''}
                 </Muted>
-                <View className="flex-row items-center gap-2">
+                <Subheading>{data.station_name}</Subheading>
+                <View className="flex-row gap-2">
                   <Stops stops={row.previous} visit={visit} />
-                  <Subheading className="shrink">{data.station_name}</Subheading>
                   <Stops stops={row.next} visit={visit} />
                 </View>
               </View>
@@ -272,7 +269,11 @@ export function RailInsights({
       ) : other.isPending ? (
         <Muted>역 정보 불러오는 중…</Muted>
       ) : other.isError ? (
-        <Button label="역 정보 다시 시도" onPress={() => void other.refetch()} />
+        <Button
+          variant="secondary"
+          label="역 정보 다시 시도"
+          onPress={() => void other.refetch()}
+        />
       ) : (
         <Muted>이 역의 시간표를 확인할 수 없습니다.</Muted>
       )}

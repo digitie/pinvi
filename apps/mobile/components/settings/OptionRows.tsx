@@ -13,7 +13,7 @@ export function OptionRows<T extends string>({
   options: readonly { label: string; value: T }[];
   onChange: (value: T) => void;
 }) {
-  const { ink } = usePalette();
+  const { onSelected } = usePalette();
   return (
     <View
       accessibilityRole="radiogroup"
@@ -30,10 +30,12 @@ export function OptionRows<T extends string>({
             aria-checked={checked}
             onPress={() => onChange(option.value)}
             style={{ minHeight: 48 }}
-            className={`flex-row items-center gap-2 px-4 py-3 active:opacity-70 ${checked ? 'bg-primary-tint' : 'bg-surface-soft'}`}
+            className={`flex-row items-center gap-2 px-4 py-3 active:opacity-70 ${checked ? 'bg-pv-selected' : 'bg-surface-soft'}`}
           >
-            <Text className="flex-1 text-base text-ink">{option.label}</Text>
-            {checked && <Check size={20} color={ink} />}
+            <Text className={`flex-1 text-base ${checked ? 'text-pv-on-selected' : 'text-ink'}`}>
+              {option.label}
+            </Text>
+            {checked && <Check size={20} color={onSelected} />}
           </Pressable>
         );
       })}

@@ -55,7 +55,7 @@ try {
       inputBorder: '0px',
       surfaceBorder: '0px',
       background: 'rgb(242, 242, 242)',
-      radius: '16px',
+      radius: '4px 4px 0px 0px',
       minHeight: '56px',
     });
     await email.fill('not-an-email');

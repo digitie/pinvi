@@ -251,7 +251,7 @@ it('원천이 늦게 도착하면 중복된 본문과 보강 항목·출처·신
   expect(screen.getByText('표시 중인 보강 항목이 없습니다.')).toBeTruthy();
   expect(screen.queryByLabelText('출처 보기')).toBeNull();
   expect(screen.queryByLabelText('정보 오류 신고')).toBeNull();
-  fireEvent.click(screen.getByText('닫기'));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(screen.queryByText(/AI 신뢰도/)).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -498,7 +498,7 @@ it('POST 중 받은 변경 알림은 전송이 끝나면 한 번만 조회하고
   await screen.findByText('기존 주차장');
   openInfo();
   fireEvent.click(screen.getByText('장소 정보 업데이트'));
-  fireEvent.click(screen.getByText('닫기'));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(screen.getByText('AI 보강 중')).toBeTruthy();
   act(() => {
     notifyPlaceAiChanged('t');
@@ -576,7 +576,7 @@ it('전송 중 여행이 바뀌면 POST와 예약된 재조회를 취소하고 �
   view.rerender(<AiPlaceInfo {...props} tripId="next" />);
   expect(request.mock.calls[1]?.[1].signal.aborted).toBe(true);
   expect(screen.queryByText('AI 보강 중')).toBeNull();
-  expect(screen.queryByText('닫기')).toBeNull();
+  expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
   await act(async () => post.resolve({ status: 'pending', data: null, refreshing: true }));
   act(() => notifyPlaceAiChanged('t'));
   expect(screen.getByText('새 여행')).toBeTruthy();

@@ -163,6 +163,7 @@ describe('fuel station brand & facilities', () => {
     expect(fuelBrand('XYZ', '새상표')).toEqual({ code: 'XYZ', name: '새상표', logo: null });
     expect(fuelBrand('ETC', null)?.logo).toBeNull();
     expect(fuelBrand(null, 'GS칼텍스')?.code).toBe('GSC');
+    expect(fuelBrand(null, 'AD')?.code).toBe('RTX');
     expect(fuelBrand(null, '동네주유소')).toEqual({ code: '', name: '동네주유소', logo: null });
     expect(fuelBrand(null, null)).toBeNull();
   });

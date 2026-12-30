@@ -77,8 +77,8 @@ function TripLink({ trip, featured = false }: { trip: HomeTripCard; featured?: b
       className="min-h-[68px] flex-row items-center gap-3 rounded-md bg-surface-soft px-3 py-2 active:opacity-60"
       onPress={open}
     >
-      <View className="size-10 items-center justify-center rounded-full bg-primary-tint">
-        <MapPin size={19} color={palette.ink} />
+      <View className="size-10 items-center justify-center rounded-full bg-pv-selected">
+        <MapPin size={19} color={palette.onSelected} />
       </View>
       <View className="flex-1">
         <View className="flex-row items-center gap-2">
@@ -116,17 +116,17 @@ export function HomeSummary({ home }: { home: UserHome }) {
       {next?.start_date ? (
         <TripLink featured trip={next} />
       ) : (
-        <View className="rounded-xl bg-primary-tint p-5">
-          <Text className="text-sm font-semibold leading-5 text-ink">
-            {stats.trip_count ? '예정된 여행이 없습니다.' : '아직 여행이 없습니다.'}
+        <View className="items-start rounded-pv-group bg-pv-selected p-5">
+          <Text className="text-xl font-pinvi-semibold text-pv-on-selected">
+            {stats.trip_count ? '다음 여행을 계획해 볼까요?' : '첫 여행을 계획해 볼까요?'}
           </Text>
-          <Text className="mt-1 text-sm leading-5 text-muted">
-            지도에서 장소를 고르고 일자에 담아 다음 여행을 계획해 보세요.
+          <Text className="mt-1 text-sm leading-5 text-pv-on-selected">
+            지도에서 장소를 고르고 일자에 담아 보세요.
           </Text>
           <Button
             icon={Plus}
             label="새 여행 만들기"
-            className="mt-4 rounded-full"
+            className="mt-4"
             onPress={() => router.push('/trips/new')}
           />
         </View>
@@ -140,7 +140,7 @@ export function HomeSummary({ home }: { home: UserHome }) {
             onPress={() => router.push('/trips')}
             className="min-h-[48px] flex-row items-center gap-1 active:opacity-60"
           >
-            <Text className="text-sm font-semibold text-cta">모두 보기</Text>
+            <Text className="text-sm font-semibold text-pv-accent-text">모두 보기</Text>
             <ChevronRight size={16} color={palette.ink} />
           </Pressable>
         </View>
@@ -171,7 +171,7 @@ export function HomeSummary({ home }: { home: UserHome }) {
             {home.regions.map((region) => (
               <View
                 key={region.code}
-                className="min-h-9 flex-row items-center gap-2 rounded-full border border-hairline px-3"
+                className="min-h-8 flex-row items-center gap-2 rounded-sm border border-border-strong px-3"
               >
                 <Text className="text-sm font-semibold text-ink">{region.name}</Text>
                 <Text className="text-sm text-muted">

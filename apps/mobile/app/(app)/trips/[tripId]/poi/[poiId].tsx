@@ -17,15 +17,16 @@ import { api } from '../../../../../lib/api';
 import { confirmReload } from '../../../../../lib/confirm';
 import {
   Button,
-  ChipGroup,
   ErrorBanner,
   ErrorView,
   Heading,
   Loading,
   Muted,
   Screen,
+  Subheading,
 } from '../../../../../components/ui';
 
+import { DayStrip } from '../../../../../components/DayStrip';
 import { PoiDetailFields } from '../../../../../components/PoiDetailFields';
 
 type PoiForm = PoiDetailForm & { dayIndex: number };
@@ -59,13 +60,9 @@ export default function PoiEditScreen() {
     select: (view) => ({
       selected: selectPoi(view, poiId),
       days: view.days.map((day) => ({
-        value: String(day.day_index),
+        index: day.day_index,
         date: day.effective_date ?? day.date,
-        label:
-          day.day_index +
-          '일차' +
-          ((day.effective_date ?? day.date) ? ' · ' + (day.effective_date ?? day.date) : '') +
-          (day.title ? ' · ' + day.title : ''),
+        title: day.title,
       })),
       editable: tripAccess(view, user?.user_id).editable,
     }),
@@ -108,33 +105,33 @@ export default function PoiEditScreen() {
 
   if (poiQuery.isLoading || (poiQuery.isFetching && !poiQuery.isFetchedAfterMount)) {
     return (
-      <Screen scroll={false}>
+      <Screen hasHeader scroll={false}>
         <Loading />
       </Screen>
     );
   }
   if (poiQuery.isError) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <ErrorView message={friendlyErrorText(poiQuery.error)} onRetry={() => poiQuery.refetch()} />
       </Screen>
     );
   }
   if (!poiQuery.data?.editable)
     return (
-      <Screen>
+      <Screen hasHeader>
         <Muted>장소를 편집할 권한이 없습니다.</Muted>
       </Screen>
     );
   if (!poi || !serverForm || !form) {
     return (
-      <Screen>
+      <Screen hasHeader>
         <Muted>장소를 찾을 수 없습니다.</Muted>
       </Screen>
     );
   }
 
-  const visitDay = poiQuery.data.days.find((day) => day.value === String(form.dayIndex));
+  const visitDay = poiQuery.data.days.find((day) => day.index === form.dayIndex);
   const onSave = () => {
     const message = validatePoiDetails(form);
     if (message) return setError(message);
@@ -153,8 +150,16 @@ export default function PoiEditScreen() {
   };
 
   return (
-    <Screen hasHeader>
-      <View className="gap-4 py-2">
+    <Screen
+      hasHeader
+      footer={
+        <>
+          <ErrorBanner message={error} />
+          <Button large label="저장" onPress={onSave} loading={saveMutation.isPending} />
+        </>
+      }
+    >
+      <View className="gap-6 py-2">
         <View className="gap-1 rounded-pv-control bg-surface-soft p-4">
           <Muted>장소 이름</Muted>
           <Heading>{poi.title ?? '제목 없는 장소'}</Heading>
@@ -163,25 +168,21 @@ export default function PoiEditScreen() {
           </Muted>
         </View>
         {poiQuery.data.days.length > 1 && (
-          <ChipGroup
-            label="방문일 · 일자 이동"
-            value={String(form.dayIndex)}
-            options={poiQuery.data.days}
-            onChange={(day) => change({ dayIndex: Number(day) })}
-          />
+          <View className="gap-2">
+            <Subheading>방문일</Subheading>
+            <DayStrip
+              days={poiQuery.data.days}
+              selected={form.dayIndex}
+              onSelect={(day) => day !== null && change({ dayIndex: day })}
+            />
+            <Muted>{[form.dayIndex + '일차', visitDay?.title].filter(Boolean).join(' · ')}</Muted>
+          </View>
         )}
         <PoiDetailFields
           date={visitDay?.date}
           form={form}
           currency={poi.currency}
           change={change}
-        />
-        <ErrorBanner message={error} />
-        <Button
-          className="min-h-14"
-          label="저장"
-          onPress={onSave}
-          loading={saveMutation.isPending}
         />
       </View>
     </Screen>

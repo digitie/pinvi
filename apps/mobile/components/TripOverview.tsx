@@ -58,7 +58,9 @@ function OverviewMap({ points }: { points: TripDashboardMapPoint[] }) {
   );
   if (token.isPending) return <Loading />;
   if (token.isError || !token.data?.api_key || !target)
-    return <Button label="지도 다시 시도" onPress={() => void token.refetch()} />;
+    return (
+      <Button variant="secondary" label="지도 다시 시도" onPress={() => void token.refetch()} />
+    );
   return (
     <>
       <View className="h-72 overflow-hidden rounded-md">

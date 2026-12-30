@@ -23,6 +23,8 @@ import type {
   TransportItem,
 } from '@pinvi/schemas';
 import { Button, Muted } from './ui';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { useState, type ReactNode } from 'react';
 import { Text, View, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -267,7 +269,7 @@ function StationDetails({
 
 function SectionTitle({ text }: { text: string }) {
   return (
-    <Text accessibilityRole="header" className="text-sm font-pinvi-semibold text-ink">
+    <Text accessibilityRole="header" className="text-base font-pinvi-semibold text-ink">
       {text}
     </Text>
   );
@@ -292,7 +294,7 @@ export function RecommendedMenus({
         <Text className="text-xs font-pinvi-regular text-muted">{food.rest_area_name}</Text>
       ) : null}
       {names.length > 0 ? (
-        <View className="gap-1 rounded-sm bg-surface-soft px-3 py-2.5">
+        <View className="gap-1 rounded-pv-option bg-surface-soft px-4 py-3">
           <Text accessibilityRole="header" className="text-sm font-pinvi-semibold text-ink">
             AI 추천 메뉴
           </Text>
@@ -305,7 +307,7 @@ export function RecommendedMenus({
         </View>
       ) : null}
       {unmatched.length > 0 ? (
-        <View className="gap-1 rounded-sm bg-warning-bg px-3 py-2.5">
+        <View className="gap-1 rounded-pv-option bg-warning-bg px-4 py-3">
           <Text
             accessibilityRole="header"
             className="text-sm font-pinvi-semibold text-warning-text"
@@ -333,7 +335,7 @@ function MenuRows({ names, numbered = false }: { names: string[]; numbered?: boo
           className="flex-row items-start gap-2"
         >
           {numbered ? (
-            <Text className="min-w-4 text-sm font-pinvi-bold leading-6 text-cta-hover">
+            <Text className="min-w-4 text-sm font-pinvi-bold leading-6 text-pv-accent-text">
               {index + 1}.
             </Text>
           ) : (
@@ -407,7 +409,7 @@ function FoodSection({ food, paired }: { food: RestAreaFood; paired: boolean }) 
     : date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
   const full = !!food.menus?.length;
   return (
-    <View className="gap-2 rounded-sm border border-hairline p-2">
+    <View className="gap-2">
       <View>
         <SectionTitle text={paired ? food.rest_area_name + ' 먹거리' : '먹거리'} />
         {paired ? (
@@ -443,15 +445,16 @@ function FoodSection({ food, paired }: { food: RestAreaFood; paired: boolean }) 
 }
 
 function Disclosure({ open, toggle, label }: { open: boolean; toggle: () => void; label: string }) {
+  const { ink } = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={toggle}
-      className="min-h-[48px] flex-row items-center gap-1"
+      className="min-h-12 flex-row items-center gap-1 active:opacity-60"
     >
-      <Text className="text-body">{open ? '⌄' : '›'}</Text>
-      <Text className="text-xs font-pinvi-semibold text-body">{label}</Text>
+      {open ? <ChevronDown size={18} color={ink} /> : <ChevronRight size={18} color={ink} />}
+      <Text className="text-sm font-pinvi-semibold text-body">{label}</Text>
     </Pressable>
   );
 }
@@ -500,17 +503,14 @@ function Prices({
 }) {
   if (!rows.length) return <Muted>등록된 유효 유가가 없습니다.</Muted>;
   return (
-    <View className="rounded-sm border border-hairline px-3">
-      {rows.map((row, index) => {
+    <View className="gap-pv-seam overflow-hidden rounded-pv-option">
+      {rows.map((row) => {
         const grade = grades?.find((g) => g.product_code === row.key && g.price === row.price);
         const verdict = grade ? fuelGradeVerdict(grade.grade, grade.grade_label) : null;
         return (
           <View
             key={row.key}
-            className={
-              'flex-row items-baseline justify-between gap-3 py-2 ' +
-              (index ? 'border-t border-hairline' : '')
-            }
+            className="min-h-12 flex-row items-center justify-between gap-3 rounded-checkbox bg-surface-soft px-4 py-2"
             testID={'transport-fuel-price-' + row.key}
             accessible
             accessibilityLabel={[
@@ -529,7 +529,7 @@ function Prices({
               .filter(Boolean)
               .join(', ')}
           >
-            <Text className="text-sm text-body">{row.label}</Text>
+            <Text className="text-base text-ink">{row.label}</Text>
             <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-end gap-2">
               {row.old ? (
                 <View className="rounded-full bg-warning-bg px-2 py-0.5">

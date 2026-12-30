@@ -122,7 +122,10 @@ it.each(cases)(
     const other = ['my-files', 'other', 1];
     for (const key of [detail, library, other]) client.setQueryData(key, 'cached');
     expect(list).not.toHaveBeenCalled();
-    press(/0개 · 펼치기/);
+    const files = screen.getByRole('button', { name: /0개$/ });
+    expect(files.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(files);
+    expect(files.getAttribute('aria-expanded')).toBe('true');
     await screen.findByText('첨부 파일이 없습니다.');
     expect(list).toHaveBeenCalledWith(...args);
     press('파일 추가');
@@ -183,7 +186,7 @@ it('읽기 전용은 목록과 열기만 제공하고 임시 주소의 출처와
     })
     .mockResolvedValueOnce({ ...download, expires_at: '2000-01-01T00:00:00Z' });
   const { client } = mount({ readOnly: true });
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText(file.name);
   expect(screen.queryByText('파일 추가')).toBeNull();
   expect(screen.queryByText('삭제')).toBeNull();
@@ -201,7 +204,7 @@ it('취소와 빈 파일, 허용하지 않는 형식은 업로드 URL을 요청�
     .mockResolvedValueOnce({ result: { ...file, size: 0 } })
     .mockResolvedValueOnce({ result: { ...file, type: 'text/plain' } });
   mount();
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText('첨부 파일이 없습니다.');
   press('파일 추가');
   await waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
@@ -216,7 +219,7 @@ it('목록 조회를 재시도하고 전송 실패 시 첨부 메타데이터를
   t.listAttachments.mockRejectedValueOnce(new Error('load')).mockResolvedValue([]);
   put.mockResolvedValue({ status: 500 });
   mount();
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText('다시 시도');
   press('다시 시도');
   await screen.findByText('첨부 파일이 없습니다.');
@@ -233,7 +236,7 @@ it('파일 선택 중 계정이 바뀌면 기존 목록과 선택 결과를 버�
     }),
   );
   const { client, rerender } = mount();
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText(file.name);
   press('파일 추가');
   await waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
@@ -243,7 +246,7 @@ it('파일 선택 중 계정이 바뀌면 기존 목록과 선택 결과를 버�
   finish({ result: file });
   await waitFor(() => expect(client.isMutating()).toBe(0));
   expect(request).not.toHaveBeenCalled();
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText('첨부 파일이 없습니다.');
 });
 
@@ -256,7 +259,7 @@ it('업로드 중 화면을 떠나면 PUT을 중단하고 메타데이터를 등
     }),
   );
   const { client, rerender } = mount();
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText('첨부 파일이 없습니다.');
   press('파일 추가');
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
@@ -276,7 +279,7 @@ it('전송 중 취소하면 첨부를 등록하지 않고 새 업로드를 허�
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('취소')))),
   );
   const { client } = mount();
-  press(/펼치기/);
+  press(/파일/);
   await screen.findByText('첨부 파일이 없습니다.');
   press('파일 추가');
   await waitFor(() => expect(put).toHaveBeenCalledOnce());

@@ -30,6 +30,11 @@ vi.mock('lucide-react-native', async () => {
   const names = new Set<string>([
     ...Object.values(MARKER_ICON_GLYPHS),
     ...WEATHER_GLYPH_NAMES,
+    'ArrowDown',
+    'GripVertical',
+    'Moon',
+    'CircleParking',
+    'ArrowUp',
     'CalendarDays',
     'CalendarPlus',
     'MapPinned',
@@ -39,6 +44,7 @@ vi.mock('lucide-react-native', async () => {
     'Sunset',
     'Ellipsis',
     'List',
+    'BriefcaseBusiness',
     'ChevronRight',
     'ChevronDown',
     'Award',
@@ -82,6 +88,14 @@ vi.mock('lucide-react-native', async () => {
     'LogOut',
     'Minus',
     'Plus',
+    'CircleAlert',
+    'Files',
+    'SlidersHorizontal',
+    'EllipsisVertical',
+    'Maximize',
+    'Fuel',
+    'Plane',
+    'Hamburger',
     'LocateFixed',
     'MapPin',
     'Navigation',
@@ -113,5 +127,3 @@ vi.mock('react-native-svg', async () => {
 });
 
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
-
-vi.mock('@react-native-picker/picker', () => ({ Picker: 'select' }));

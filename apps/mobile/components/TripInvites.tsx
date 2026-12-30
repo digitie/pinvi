@@ -1,5 +1,6 @@
+import { DialogAction, DialogFrame } from './DialogFrame';
 import { useState } from 'react';
-import { Modal, Share, Text, View } from 'react-native';
+import { Share, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   queryKeys,
@@ -311,28 +312,30 @@ function IssuedLink({ state }: { state: InviteManagement }) {
   const { issued, create, shareFailed, setShareFailed } = state;
   if (!issued) return null;
   return (
-    <Modal transparent onRequestClose={() => create.reset()}>
-      <View className="flex-1 justify-center bg-scrim-sheet px-6">
-        <Card className="gap-2">
-          <Subheading>새 동행 초대 링크</Subheading>
-          <Body>
-            {roleLabels[issued.role]} · {issued.email || issued.max_uses + '명'}
-          </Body>
-          <Text selectable className="text-sm text-ink">
-            {issued.url}
-          </Text>
-          <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
-          <Button
+    <DialogFrame
+      title="새 동행 초대 링크"
+      onDismiss={() => create.reset()}
+      actions={
+        <>
+          <DialogAction label="숨기기" onPress={() => create.reset()} />
+          <DialogAction
             label="초대 링크 공유"
             onPress={() => {
               void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
             }}
           />
-          {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
-          <Button label="숨기기" variant="ghost" onPress={() => create.reset()} />
-        </Card>
-      </View>
-    </Modal>
+        </>
+      }
+    >
+      <Body>
+        {roleLabels[issued.role]} · {issued.email || issued.max_uses + '명'}
+      </Body>
+      <Text selectable className="text-sm text-ink">
+        {issued.url}
+      </Text>
+      <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
+      {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
+    </DialogFrame>
   );
 }
 
@@ -489,25 +492,20 @@ export function TripInvites({ tripId, companions }: Props) {
         <Members companions={companions} tripId={tripId} confirm={setChange} busy={busy} />
       )}
       {change ? (
-        <Modal
-          transparent
-          onRequestClose={() => {
+        <DialogFrame
+          title="변경 확인"
+          onDismiss={() => {
             if (!busy) setChange(null);
           }}
+          actions={
+            <>
+              <DialogAction label="취소" disabled={busy} onPress={() => setChange(null)} />
+              <DialogAction label="확인" disabled={busy} onPress={() => update.mutate(change)} />
+            </>
+          }
         >
-          <View className="flex-1 justify-center bg-scrim-sheet px-6">
-            <Card className="gap-2">
-              <Body>{change.prompt}</Body>
-              <Button label="확인" disabled={busy} onPress={() => update.mutate(change)} />
-              <Button
-                label="취소"
-                variant="secondary"
-                disabled={busy}
-                onPress={() => setChange(null)}
-              />
-            </Card>
-          </View>
-        </Modal>
+          <Body>{change.prompt}</Body>
+        </DialogFrame>
       ) : null}
     </Card>
   );

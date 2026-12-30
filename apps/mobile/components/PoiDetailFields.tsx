@@ -6,6 +6,7 @@ import {
   type MarkerColorKey,
   type PoiDetailForm,
 } from '@pinvi/domain';
+import { RowGroup } from './DisclosureRow';
 import { VisitTimeField } from './VisitTimeField';
 import { MarkerIcon } from './MarkerIcon';
 import { Button, Field, Muted, Subheading } from './ui';
@@ -18,25 +19,28 @@ export function PoiDetailFields({
   currency,
   date,
 }: Fields & { currency: string; date?: string | null }) {
+  const unit = currency === 'KRW' ? '원' : currency;
   return (
     <>
       <View className="gap-2">
         <Subheading>방문 시간</Subheading>
         <Muted>기기 현지 시각으로 입력하세요. 미정이면 비워 두세요.</Muted>
-        <VisitTimeField
-          label="도착 예정"
-          date={date}
-          value={form.arrival}
-          onChange={(arrival) => change({ arrival })}
-        />
-        <VisitTimeField
-          label="출발 예정"
-          date={form.arrival.slice(0, 10) || date}
-          value={form.departure}
-          onChange={(departure) => change({ departure })}
-        />
+        <RowGroup>
+          <VisitTimeField
+            label="도착 예정"
+            date={date}
+            value={form.arrival}
+            onChange={(arrival) => change({ arrival })}
+          />
+          <VisitTimeField
+            label="출발 예정"
+            date={form.arrival.slice(0, 10) || date}
+            value={form.departure}
+            onChange={(departure) => change({ departure })}
+          />
+        </RowGroup>
       </View>
-      <View className="gap-3 rounded-pv-card bg-surface-soft p-4">
+      <View className="gap-3">
         <Field
           label="메모"
           value={form.note}
@@ -55,18 +59,24 @@ export function PoiDetailFields({
           maxLength={2000}
           placeholder="https://"
         />
-        <Field
-          label={'예산 (' + currency + ')'}
-          value={form.budget}
-          onChangeText={(budget) => change({ budget })}
-          keyboardType="decimal-pad"
-        />
-        <Field
-          label={'실제 비용 (' + currency + ')'}
-          value={form.actual}
-          onChangeText={(actual) => change({ actual })}
-          keyboardType="decimal-pad"
-        />
+        <View className="flex-row flex-wrap gap-3">
+          <View className="min-w-36 flex-1">
+            <Field
+              label={'예산 (' + unit + ')'}
+              value={form.budget}
+              onChangeText={(budget) => change({ budget })}
+              keyboardType="decimal-pad"
+            />
+          </View>
+          <View className="min-w-36 flex-1">
+            <Field
+              label={'실제 비용 (' + unit + ')'}
+              value={form.actual}
+              onChangeText={(actual) => change({ actual })}
+              keyboardType="decimal-pad"
+            />
+          </View>
+        </View>
       </View>
       <MarkerFields form={form} change={change} />
     </>

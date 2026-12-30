@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { queryKeys } from '@pinvi/api-client';
+import { SnackbarHost } from '../components/SnackbarHost';
 import TripTrashScreen from '../app/(app)/trips/trash';
 
 const { trips, auth } = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const { trips, auth } = vi.hoisted(() => ({
 }));
 vi.mock('../lib/api', () => ({ api: { trips } }));
 vi.mock('../lib/auth', () => ({ useAuth: auth }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const first = {
   trip_id: 'one',
   title: '봄 여행',
@@ -27,6 +29,7 @@ function mount(client = new QueryClient()) {
   const view = () => (
     <QueryClientProvider client={client}>
       <TripTrashScreen />
+      <SnackbarHost />
     </QueryClientProvider>
   );
   const result = render(view());
@@ -127,7 +130,7 @@ it('복원 실패 후 항목을 유지하고 재시도에 성공하면 첫 페�
   await screen.findByText('봄 여행');
   press('봄 여행 복원');
   await waitFor(() => expect(trips.restore).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(screen.getByText('여행 복원')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('복원')).toBeTruthy());
   expect(trips.listPage).toHaveBeenCalledTimes(1);
   trips.listPage.mockResolvedValue(empty);
   press('봄 여행 복원');
@@ -196,5 +199,7 @@ it('긴 제목 바로 다음에 복원 동작을 둔다', async () => {
   trips.listPage.mockResolvedValue({ ...last, items: [{ ...first, title }] });
   mount();
   const name = await screen.findByText(title);
-  expect(name.parentElement?.nextElementSibling).toBe(screen.getByLabelText(title + ' 복원'));
+  expect(
+    name.parentElement?.nextElementSibling?.contains(screen.getByLabelText(title + ' 복원')),
+  ).toBe(true);
 });

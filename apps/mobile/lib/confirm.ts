@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert } from './alert';
 
 /**
  * 파괴적 액션 확인 — 웹 `ConfirmDialog(tone='danger')` 대응(issue #215/#203).

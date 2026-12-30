@@ -13,7 +13,17 @@ import {
 import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
-import { Button, Field, type FieldHandle, Body, Muted, Subheading } from './ui';
+import { RowGroup } from './DisclosureRow';
+import {
+  Button,
+  ChipGroup,
+  ErrorView,
+  Field,
+  type FieldHandle,
+  Body,
+  Muted,
+  Subheading,
+} from './ui';
 
 function useMapBack(back: () => void) {
   const focused = useIsFocused();
@@ -50,14 +60,17 @@ export function MobilityCard({
       coord={item.coord}
       address={item.address}
       onClose={onClose}
+      onBack={onBack}
     >
       {onBack ? <Button label="목록으로" variant="secondary" onPress={onBack} /> : null}
       <Muted>수집 {item.collected} · 수집 당시 기준</Muted>
-      {detailLines(item.facts).map(({ text: line, key }) => (
-        <View key={key} className="rounded-md bg-surface-soft px-4 py-3">
-          <Body>{line}</Body>
-        </View>
-      ))}
+      <RowGroup>
+        {detailLines(item.facts).map(({ text: line, key }) => (
+          <View key={key} className="rounded-checkbox bg-surface-soft px-4 py-3">
+            <Body>{line}</Body>
+          </View>
+        ))}
+      </RowGroup>
     </TransportCard>
   );
 }
@@ -104,25 +117,6 @@ function useListReturn(selected: MobilityDetail | undefined) {
   };
 }
 
-function SearchCategories({
-  dataset,
-  change,
-}: Pick<ReturnType<typeof useSearch>, 'dataset' | 'change'>) {
-  return (
-    <View className="my-2 flex-row flex-wrap gap-1">
-      {(Object.keys(searches) as Search[]).map((id) => (
-        <Button
-          key={id}
-          label={searches[id]}
-          selected={dataset === id}
-          variant={dataset === id ? 'primary' : 'secondary'}
-          onPress={() => change(id)}
-        />
-      ))}
-    </View>
-  );
-}
-
 function SearchRows({
   results,
   selectResult,
@@ -132,7 +126,6 @@ function SearchRows({
 }) {
   return (
     <>
-      {' '}
       {results.map((row) => (
         <Pressable
           key={row.id}
@@ -170,11 +163,9 @@ function SearchPage({
         <Button label="일반 주차장 검색" onPress={() => change('parking')} />
       </View>
     );
-  if (page === null)
-    return <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />;
+  if (page === null) return <ErrorView message="정보를 불러오지 못했습니다." onRetry={reload} />;
   return (
     <>
-      {' '}
       <Muted>
         수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
       </Muted>
@@ -203,7 +194,15 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
       title="전국 주차·충전 검색"
       onClose={onClose}
     >
-      <SearchCategories dataset={dataset} change={change} />
+      <ChipGroup
+        label="검색할 시설"
+        value={dataset}
+        options={(Object.keys(searches) as Search[]).map((id) => ({
+          value: id,
+          label: searches[id],
+        }))}
+        onChange={change}
+      />
       <View className="mb-3 flex-row items-center gap-2">
         <View className="flex-1">
           <Field

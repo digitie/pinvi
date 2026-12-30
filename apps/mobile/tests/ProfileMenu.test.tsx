@@ -12,7 +12,7 @@ vi.mock('../lib/auth', () => ({
 it('사용자 메뉴에서 텔레그램 설정으로 이동한다', async () => {
   render(<ProfileMenu />);
   fireEvent.click(screen.getByLabelText('프로필 메뉴'));
-  fireEvent.click(await screen.findByText('텔레그램 알림'));
+  fireEvent.click(await screen.findByText('Telegram 알림'));
   expect(navigate).toHaveBeenCalledWith('/settings/telegram');
   expect(logout).not.toHaveBeenCalled();
 });

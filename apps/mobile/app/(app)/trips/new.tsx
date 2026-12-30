@@ -91,24 +91,22 @@ export default function NewTripScreen() {
               제목만 입력해도 여행을 만들 수 있어요.
             </Text>
             <Field maxLength={200} label="여행 제목 · 필수" value={title} onChangeText={setTitle} />
-            <View className="gap-pv-seam overflow-hidden rounded-pv-group bg-surface-soft">
-              <Field
-                icon={MapPin}
-                maxLength={120}
-                label="지역 · 선택"
-                value={regionHint}
-                onChangeText={setRegionHint}
-              />
-              <TripPeriod
-                start={startDate}
-                end={endDate}
-                onChange={(start, end) => {
-                  setStartDate(start);
-                  setEndDate(end);
-                  setDateError(null);
-                }}
-              />
-            </View>
+            <Field
+              icon={MapPin}
+              maxLength={120}
+              label="지역 · 선택"
+              value={regionHint}
+              onChangeText={setRegionHint}
+            />
+            <TripPeriod
+              start={startDate}
+              end={endDate}
+              onChange={(start, end) => {
+                setStartDate(start);
+                setEndDate(end);
+                setDateError(null);
+              }}
+            />
             <View className="mt-2 gap-3">
               <Text className="text-base font-semibold text-ink">공개 범위</Text>
               <SegmentedChoice
@@ -130,7 +128,7 @@ export default function NewTripScreen() {
           <View className="gap-2 px-5 py-3">
             <ErrorBanner message={dateError?.message ?? error} />
             <Button
-              className="min-h-[56px] rounded-full"
+              large
               label="여행 만들기"
               icon={Check}
               disabled={!title.trim()}

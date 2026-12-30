@@ -3,7 +3,7 @@ import { friendlyErrorText } from '@pinvi/domain';
 import type { TripView } from '@pinvi/schemas';
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert } from './alert';
 import { api } from './api';
 import { useAuth } from './auth';
 import { confirmDestructive } from './confirm';

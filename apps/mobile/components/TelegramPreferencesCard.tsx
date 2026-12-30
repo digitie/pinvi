@@ -1,6 +1,7 @@
 import { chatIdLabel, chatName } from './TelegramTargetLabel';
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Toggle } from './Toggle';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
@@ -41,7 +42,7 @@ function NotificationSwitch({
         {summary && <Muted>{summary}</Muted>}
       </View>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <Switch accessible={false} value={checked} disabled={disabled} />
+        <Toggle value={checked} disabled={disabled} />
       </View>
     </Pressable>
   );

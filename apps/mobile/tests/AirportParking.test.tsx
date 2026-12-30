@@ -104,7 +104,6 @@ it('요일별 비교는 시각을 맞추고 빈 관측과 여유 0면을 구별�
   expect(screen.getByLabelText('일요일 0시, 6면')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /비교 시각/ }));
   fireEvent.click(screen.getByText('2시'));
-  fireEvent.click(screen.getByRole('button', { name: '선택 완료' }));
   expect(screen.getByLabelText('일요일 2시, 관측 없음')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '시간대별' }));
   expect(screen.getByText('월요일 시간대별 평균 여유')).toBeTruthy();

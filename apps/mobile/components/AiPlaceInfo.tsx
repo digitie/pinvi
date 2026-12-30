@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Image,
   Linking,
@@ -11,8 +10,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Alert } from '../lib/alert';
 import { ScreenArea } from './ScreenArea';
-import { colors } from '@pinvi/design-tokens';
+import { BottomSheet } from './BottomSheet';
+import { usePalette } from '../lib/theme';
+import { useReducedMotion } from 'react-native-reanimated';
 import { BookOpen, Flag, Sparkles } from 'lucide-react-native';
 import { GuideRows } from './VisitGuide';
 import {
@@ -279,6 +281,7 @@ function ResearchHeading({
   visitLabels: string[];
   action: (field: ReportField) => ReactNode;
 }) {
+  const palette = usePalette();
   const [panel, setPanel] = useState<'sources' | 'report' | null>(null);
   const fields: ReportField[] = [...references.fields];
   if (data.tips.length) fields.push('tips');
@@ -302,10 +305,10 @@ function ResearchHeading({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityState={{ expanded: panel === id }}
-                className="h-11 w-11 items-center justify-center"
+                className="h-12 w-12 items-center justify-center"
                 onPress={() => setPanel(panel === id ? null : id)}
               >
-                <Icon color={panel === id ? colors.primary : colors.muted} size={18} />
+                <Icon color={panel === id ? palette.accent : palette.muted} size={18} />
               </Pressable>
             ),
         )}
@@ -340,6 +343,7 @@ function InfoButton({
   deferred: boolean;
   children: ReactNode;
 }) {
+  const palette = usePalette();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -353,26 +357,22 @@ function InfoButton({
         onPress={() => setOpen(true)}
       >
         {deferred ? (
-          <Text className="text-xs font-semibold text-muted">AI 보강 대기</Text>
+          <Text maxFontSizeMultiplier={1.3} className="text-xs font-semibold text-muted">
+            AI 보강 대기
+          </Text>
         ) : busy ? (
           <>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text className="text-xs font-semibold text-primary">AI 보강 중</Text>
+            <ActivityIndicator size="small" color={palette.accent} />
+            <Text className="text-xs font-semibold text-pv-accent-text">AI 보강 중</Text>
           </>
         ) : (
-          <Sparkles color={colors.muted} size={20} />
+          <Sparkles color={palette.muted} size={20} />
         )}
       </Pressable>
       {open && (
-        <Modal onRequestClose={close} animationType="slide">
-          <ScreenArea style={{ padding: 16 }}>
-            <View className="flex-row items-center justify-between">
-              <Heading>AI 보강 정보</Heading>
-              <Button label="닫기" onPress={close} variant="secondary" />
-            </View>
-            <ScrollView>{children}</ScrollView>
-          </ScreenArea>
-        </Modal>
+        <BottomSheet title="AI 보강 정보" onClose={close}>
+          <ScrollView className="shrink grow-0">{children}</ScrollView>
+        </BottomSheet>
       )}
     </>
   );
@@ -585,7 +585,7 @@ function VisitInfo({ data }: SectionProps) {
           <Muted>{join(n.start_date, n.end_date ? '~ ' + n.end_date : '공식 안내 확인')}</Muted>
         </View>
       ))}
-      {!!data.reservations.length && <Text className="text-xs font-semibold text-muted">예약</Text>}
+      {!!data.reservations.length && <Text className="text-sm font-semibold text-muted">예약</Text>}
       {data.reservations.map((r) => (
         <View key={r.target}>
           <Body>
@@ -621,7 +621,7 @@ function FoodInfo({
           .filter((p) => ['menu', 'menu_board', 'menu_photo'].includes(p.kind) && !linked.has(p.id))
           .map((p) => p.id),
       )}
-      {!!menus.length && <Text className="text-xs font-semibold text-muted">메뉴</Text>}
+      {!!menus.length && <Text className="text-sm font-semibold text-muted">메뉴</Text>}
       {menus.map((m, index) => (
         <View key={m.id}>
           <Body>
@@ -669,9 +669,10 @@ function PlacePreview({
   close: () => void;
   images: (ids: string[]) => ReactNode;
 }) {
+  const reduced = useReducedMotion();
   if (!preview && !detail) return null;
   return (
-    <Modal onRequestClose={close} animationType="slide">
+    <Modal onRequestClose={close} animationType={reduced ? 'none' : 'slide'}>
       <ScreenArea style={{ padding: 16 }}>
         <Button label={preview ? '사진 닫기' : '목록으로'} onPress={close} variant="secondary" />
         {preview ? (
@@ -844,7 +845,7 @@ function PinConsent({ label, submit }: { label: string; submit: () => void }) {
         개인 메모는 항상 제외합니다.
       </Muted>
       <Button label="동의하고 보강" onPress={submit} />
-      <Button label="취소" onPress={() => setOpen(false)} />
+      <Button label="취소" variant="ghost" onPress={() => setOpen(false)} />
     </View>
   );
 }

@@ -1,8 +1,8 @@
-import { CalendarPlus, MapPinned } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useReducedMotion } from 'react-native-reanimated';
+import { DisclosureRow } from './DisclosureRow';
+import { BottomSheet } from './BottomSheet';
+import { CalendarPlus } from 'lucide-react-native';
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from 'react';
-import { FlatList, Modal, ScrollView, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import {
   useInfiniteQuery,
   useIsMutating,
@@ -45,8 +45,6 @@ export function AddToItinerary({ item, tripId }: { item: Addable; tripId?: strin
 }
 
 function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: string }) {
-  const reduced = useReducedMotion();
-  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [tripId, setTripId] = useState(initialTrip);
   const saving = useIsMutating({ mutationKey: ['add-map-place', userId, item.feature_id] }) > 0;
@@ -64,34 +62,19 @@ function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: stri
         }}
       />
       {open && (
-        <Modal transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={close}>
-          <View className="flex-1 justify-end bg-scrim-sheet">
-            <View
-              style={{
-                paddingBottom: insets.bottom + 16,
-                borderTopLeftRadius: 28,
-                borderTopRightRadius: 28,
-              }}
-              className="max-h-[85%] gap-3 bg-canvas px-5 pt-4"
-            >
-              <View className="flex-row items-center gap-2">
-                <Subheading className="flex-1">{item.name}</Subheading>
-                <Button label="닫기" disabled={saving} variant="ghost" onPress={close} />
-              </View>
-              {tripId ? (
-                <DayPicker
-                  item={item}
-                  userId={userId}
-                  tripId={tripId}
-                  changeTrip={() => setTripId(undefined)}
-                  close={close}
-                />
-              ) : (
-                <TripPicker userId={userId} choose={setTripId} />
-              )}
-            </View>
-          </View>
-        </Modal>
+        <BottomSheet title={item.name} onClose={close} closeDisabled={saving}>
+          {tripId ? (
+            <DayPicker
+              item={item}
+              userId={userId}
+              tripId={tripId}
+              changeTrip={() => setTripId(undefined)}
+              close={close}
+            />
+          ) : (
+            <TripPicker userId={userId} choose={setTripId} />
+          )}
+        </BottomSheet>
       )}
     </>
   );
@@ -109,8 +92,14 @@ export function TripPicker({ userId, choose }: { userId: string; choose: (id: st
   });
   const items = useMemo(() => trips.data?.pages.flatMap((page) => page.items) ?? [], [trips.data]);
   const renderTrip = useCallback(
-    ({ item }: { item: TripResponse }) => <TripOption trip={item} choose={choose} />,
-    [choose],
+    ({ item, index }: { item: TripResponse; index: number }) => (
+      <View
+        className={`overflow-hidden ${index === 0 ? 'rounded-t-pv-option' : ''} ${index === items.length - 1 ? 'rounded-b-pv-option' : ''}`}
+      >
+        <TripOption trip={item} choose={choose} />
+      </View>
+    ),
+    [choose, items.length],
   );
   if (trips.isPending) return <Loading />;
   if (trips.isError)
@@ -119,14 +108,15 @@ export function TripPicker({ userId, choose }: { userId: string; choose: (id: st
     <FlatList
       data={items}
       keyExtractor={(trip) => trip.trip_id}
-      contentContainerStyle={{ gap: 8 }}
-      ListHeaderComponent={<Muted>추가할 여행을 선택하세요.</Muted>}
+      contentContainerStyle={{ gap: 2 }}
+      ListHeaderComponent={<Muted className="pb-2">추가할 여행을 선택하세요.</Muted>}
       ListEmptyComponent={<Muted>선택할 여행이 없습니다.</Muted>}
       renderItem={renderTrip}
       ListFooterComponent={
         trips.hasNextPage ? (
           <Button
             label="여행 더 보기"
+            variant="secondary"
             loading={trips.isFetchingNextPage}
             onPress={() => trips.fetchNextPage()}
           />
@@ -138,11 +128,9 @@ export function TripPicker({ userId, choose }: { userId: string; choose: (id: st
 
 function TripOption({ trip, choose }: { trip: TripResponse; choose: (id: string) => void }) {
   return (
-    <Button
-      variant="secondary"
-      icon={MapPinned}
-      className="justify-start"
-      label={[trip.title, trip.start_date].filter(Boolean).join(' · ')}
+    <DisclosureRow
+      label={trip.title}
+      value={trip.start_date ?? undefined}
       onPress={() => choose(trip.trip_id)}
     />
   );
