@@ -32,8 +32,7 @@ function AlertDialog({
   const danger = buttons.find((button) => button.style === 'destructive');
   const cancel = buttons.find((button) => button.style === 'cancel');
   // 고를 것이 둘 이상인데 취소가 없으면 바깥을 눌러 닫지 않는다.
-  const dismissible =
-    options?.cancelable ?? (cancel !== undefined || buttons.length === 1);
+  const dismissible = options?.cancelable ?? (cancel !== undefined || buttons.length === 1);
   const dismiss = () => {
     if (dismissible) close(cancel ?? (buttons.length === 1 ? buttons[0] : undefined));
   };

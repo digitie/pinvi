@@ -20,11 +20,13 @@ export function TripMapButtons({
   hidden,
   camera,
   mapRef,
+  onFit,
 }: {
   enabled: boolean;
   hidden: boolean;
   camera: MapCamera | null;
   mapRef: RefObject<VWorldMapHandle | null>;
+  onFit?: () => void;
 }) {
   const { ink } = usePalette();
   const [busy, setBusy] = useState(false);
@@ -64,7 +66,7 @@ export function TripMapButtons({
   }
   return (
     <>
-      <MapUtilities camera={camera} />
+      <MapUtilities camera={camera} onFit={onFit} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="현재 위치로"

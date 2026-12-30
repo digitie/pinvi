@@ -105,12 +105,12 @@ function periodSummary(metrics: WeatherMetric[]) {
     const temps = [value('SLOT_TEMP_MIN'), value('SLOT_TEMP_MAX')].filter((v) => v != null);
     const humidity = value('SLOT_HUMIDITY_AVG');
     const rain = value('SLOT_PRECIP_SUM');
-    const parts = [
+    const parts: string[] = [
       temps.length ? temps.join('~') + '°C' : null,
       humidity != null ? `습도 ${humidity}%` : null,
       rain != null ? `강수 ${rain}mm` : null,
-    ].filter(Boolean);
-    return parts.length ? [`${label} ${parts.join(' · ')}`] : [];
+    ].filter((part) => part !== null);
+    return parts.length ? [{ label, parts }] : [];
   });
 }
 
@@ -182,11 +182,25 @@ function WeatherValues({
           <Body className="flex-1 font-semibold text-ink">{summary.parts}</Body>
         </View>
       ) : null}
-      {summary.slots.map((line) => (
-        <View key={line} className="rounded-pv-label bg-surface-soft px-3 py-2">
-          <Body>{line}</Body>
+      {summary.slots.length ? (
+        <View className="flex-row flex-wrap gap-pv-seam overflow-hidden rounded-pv-label">
+          {summary.slots.map(({ label, parts }) => (
+            <View
+              key={label}
+              accessible
+              accessibilityLabel={label + ' ' + parts.join(' · ')}
+              className="min-w-24 flex-1 gap-0.5 bg-canvas px-3 py-2"
+            >
+              <Muted>{label}</Muted>
+              {parts.map((part, index) => (
+                <Text key={part} className={index ? 'text-xs text-body' : 'text-sm text-ink'}>
+                  {part}
+                </Text>
+              ))}
+            </View>
+          ))}
         </View>
-      ))}
+      ) : null}
       <View className="flex-row flex-wrap items-center gap-2">
         {summary.source ? <Muted>{summary.source}</Muted> : null}
         {summary.asOf ? <Muted>{summary.asOf} 기준 (KST)</Muted> : null}
@@ -233,8 +247,8 @@ export function TripDayWeatherSummary({ tripId, day, canEdit }: Props) {
     <View
       className={
         summary && !stale
-          ? 'gap-2 rounded-pv-card bg-success-bg p-4'
-          : 'gap-2 rounded-pv-card bg-surface-soft p-4'
+          ? 'gap-2 rounded-checkbox bg-success-bg p-4'
+          : 'gap-2 rounded-checkbox bg-surface-soft p-4'
       }
     >
       <Muted>날씨 · {poi.title?.trim() || '첫 장소'} 기준</Muted>

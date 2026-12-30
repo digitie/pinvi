@@ -1,8 +1,18 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
 import { Alert } from '../lib/alert';
 import { ScreenArea } from './ScreenArea';
-import { colors } from '@pinvi/design-tokens';
+import { usePalette } from '../lib/theme';
 import { BookOpen, Flag, Sparkles } from 'lucide-react-native';
 import { GuideRows } from './VisitGuide';
 import {
@@ -269,6 +279,7 @@ function ResearchHeading({
   visitLabels: string[];
   action: (field: ReportField) => ReactNode;
 }) {
+  const palette = usePalette();
   const [panel, setPanel] = useState<'sources' | 'report' | null>(null);
   const fields: ReportField[] = [...references.fields];
   if (data.tips.length) fields.push('tips');
@@ -292,10 +303,10 @@ function ResearchHeading({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityState={{ expanded: panel === id }}
-                className="h-11 w-11 items-center justify-center"
+                className="h-12 w-12 items-center justify-center"
                 onPress={() => setPanel(panel === id ? null : id)}
               >
-                <Icon color={panel === id ? colors.primary : colors.muted} size={18} />
+                <Icon color={panel === id ? palette.accent : palette.muted} size={18} />
               </Pressable>
             ),
         )}
@@ -330,6 +341,7 @@ function InfoButton({
   deferred: boolean;
   children: ReactNode;
 }) {
+  const palette = usePalette();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -346,11 +358,11 @@ function InfoButton({
           <Text className="text-xs font-semibold text-muted">AI 보강 대기</Text>
         ) : busy ? (
           <>
-            <ActivityIndicator size="small" color={colors.primary} />
+            <ActivityIndicator size="small" color={palette.accent} />
             <Text className="text-xs font-semibold text-pv-accent">AI 보강 중</Text>
           </>
         ) : (
-          <Sparkles color={colors.muted} size={20} />
+          <Sparkles color={palette.muted} size={20} />
         )}
       </Pressable>
       {open && (
@@ -575,7 +587,7 @@ function VisitInfo({ data }: SectionProps) {
           <Muted>{join(n.start_date, n.end_date ? '~ ' + n.end_date : '공식 안내 확인')}</Muted>
         </View>
       ))}
-      {!!data.reservations.length && <Text className="text-xs font-semibold text-muted">예약</Text>}
+      {!!data.reservations.length && <Text className="text-sm font-semibold text-muted">예약</Text>}
       {data.reservations.map((r) => (
         <View key={r.target}>
           <Body>
@@ -611,7 +623,7 @@ function FoodInfo({
           .filter((p) => ['menu', 'menu_board', 'menu_photo'].includes(p.kind) && !linked.has(p.id))
           .map((p) => p.id),
       )}
-      {!!menus.length && <Text className="text-xs font-semibold text-muted">메뉴</Text>}
+      {!!menus.length && <Text className="text-sm font-semibold text-muted">메뉴</Text>}
       {menus.map((m, index) => (
         <View key={m.id}>
           <Body>

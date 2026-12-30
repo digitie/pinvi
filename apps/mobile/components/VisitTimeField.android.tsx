@@ -7,7 +7,7 @@ import type { VisitTimeProps } from './VisitTimeField';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export function VisitTimeField({ label, date, value, onChange }: VisitTimeProps) {
-  const { ink } = usePalette();
+  const { ink, onSelected } = usePalette();
   function open() {
     Keyboard.dismiss();
     const initial = value ? new Date(value) : date ? new Date(date + 'T09:00') : new Date();
@@ -35,10 +35,10 @@ export function VisitTimeField({ label, date, value, onChange }: VisitTimeProps)
     <Pressable
       accessibilityRole="button"
       onPress={open}
-      className="min-h-16 flex-row items-center gap-3 rounded-pv-control bg-surface-soft px-4 py-2 active:bg-surface-strong"
+      className="min-h-16 flex-row items-center gap-3 rounded-checkbox bg-surface-soft px-4 py-2 active:bg-surface-strong"
     >
-      <View className="size-10 items-center justify-center rounded-full bg-primary-tint">
-        <Clock size={20} color={ink} />
+      <View className="size-10 items-center justify-center rounded-full bg-pv-selected">
+        <Clock size={20} color={onSelected} />
       </View>
       <View className="flex-1">
         <Body>{label}</Body>

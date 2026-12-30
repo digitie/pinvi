@@ -1,5 +1,5 @@
 import { History, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -44,6 +44,14 @@ export default function TripTrashScreen() {
 function TrashPages({ userId }: { userId: string }) {
   const client = useQueryClient();
   const router = useRouter();
+  // 계정을 바꾸거나 화면을 떠난 뒤 끝난 복원은 다음 화면에 알리지 않는다.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const page = useQuery({
@@ -59,10 +67,11 @@ function TrashPages({ userId }: { userId: string }) {
     retry: false,
     onSuccess: async (_, trip) => {
       setCursors([]);
-      showSnackbar({
-        text: `‘${trip.title}’을 초안으로 복원했습니다`,
-        action: { label: '열기', onPress: () => router.push(`/trips/${trip.trip_id}`) },
-      });
+      if (shown.current)
+        showSnackbar({
+          text: `‘${trip.title}’을 초안으로 복원했습니다`,
+          action: { label: '열기', onPress: () => router.push(`/trips/${trip.trip_id}`) },
+        });
       // 복원 후 이전 커서는 무효다. 첫 페이지와 이 사용자의 여행 관련 조회만 갱신한다.
       await Promise.all([
         client.invalidateQueries({ queryKey: trashKey(userId) }),
@@ -141,7 +150,10 @@ function TrashItems({
         const pending = restoring === trip.trip_id;
         const disabled = busy || trip.can_restore === false;
         return (
-          <View key={trip.trip_id} className="flex-row flex-wrap items-center gap-3 rounded-sm bg-surface-soft p-4">
+          <View
+            key={trip.trip_id}
+            className="flex-row flex-wrap items-center gap-3 rounded-sm bg-surface-soft p-4"
+          >
             <View className="min-w-40 flex-1 gap-0.5">
               <Text className="font-semibold text-base leading-6 text-ink">{trip.title}</Text>
               {trip.can_restore === false ? (

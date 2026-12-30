@@ -196,10 +196,10 @@ export function useExploreTools({
     <>
       <Pressable
         accessibilityRole="button"
-        className="min-h-[48px] flex-row items-center gap-2 rounded-full border border-hairline bg-canvas px-4 shadow-md active:bg-surface-strong"
+        className="min-h-14 flex-row items-center gap-3 rounded-full bg-canvas pl-4 pr-16 shadow-md active:bg-surface-strong"
         onPress={() => open({ type: 'search', bbox: camera ? exploreBbox(camera) : null })}
       >
-        <Search size={20} color={ink} />
+        <Search size={24} color={ink} />
         <Text className="flex-1 text-base text-muted">장소·주소 검색</Text>
       </Pressable>
       {retryWeather ? (

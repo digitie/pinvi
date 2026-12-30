@@ -36,12 +36,7 @@ function Facility({ item }: { item: RailStationAmenity }) {
   const summary = amenitySummary(item);
   if (!item.items.length) return <StaticRow label={item.name} value={summary} />;
   return (
-    <DisclosureRow
-      label={item.name}
-      value={summary}
-      expanded={open}
-      onPress={() => setOpen(!open)}
-    >
+    <DisclosureRow label={item.name} value={summary} expanded={open} onPress={() => setOpen(!open)}>
       {amenityPlaces(item).map((place) => (
         <View key={place.key}>
           <Body>

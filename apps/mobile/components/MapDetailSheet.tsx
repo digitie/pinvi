@@ -1,5 +1,14 @@
 import { useState, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Share, Text, View, type ScrollViewInstance } from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  Share,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { Alert } from '../lib/alert';
 import { Copy, MapPin, Navigation, Phone, Share2, X } from 'lucide-react-native';
 import { buildMapLinks, telHref } from '@pinvi/domain';
@@ -122,7 +131,9 @@ export function MapActions({
     >
       <Icon size={18} color={primary ? onAccent : ink} />
       <Text
-        className={primary ? 'font-pinvi-semibold text-pv-on-accent' : 'font-pinvi-semibold text-ink'}
+        className={
+          primary ? 'font-pinvi-semibold text-pv-on-accent' : 'font-pinvi-semibold text-ink'
+        }
       >
         {label}
       </Text>
@@ -135,6 +146,10 @@ export function MapActions({
     <>
       <View className="flex-row flex-wrap items-center gap-2">
         {children}
+        {!fuel && coord
+          ? action('길찾기', Navigation, () => setDirections(!directions), !children)
+          : null}
+        {!fuel && href ? action('전화', Phone, call) : null}
         {!fuel && address && sharePlace
           ? action(
               '공유',
@@ -167,8 +182,7 @@ export function MapActions({
             })}
           </>
         ) : null}
-        {coord ? action('길찾기', Navigation, () => setDirections(!directions), !fuel && !children) : null}
-        {!fuel && href ? action('전화', Phone, call) : null}
+        {fuel && coord ? action('길찾기', Navigation, () => setDirections(!directions)) : null}
       </View>
       {coord && directions ? (
         <View className="flex-row gap-2">

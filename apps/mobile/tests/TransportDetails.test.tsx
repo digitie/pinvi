@@ -102,7 +102,7 @@ it('상태 ID로 상세를 조회하고 오피넷 키로 비교하며 유종이 
   fireEvent.click(await screen.findByText('중구 가격 분포'));
   expect(screen.getByText(/이하 · 3곳 · 이 주유소/)).toBeTruthy();
   expect(screen.getByLabelText(/A 저렴 · 평균 -10원/)).toBeTruthy();
-  fireEvent.click(await screen.findByText('관측값 표 · 2건'));
+  fireEvent.click(await screen.findByRole('button', { name: '관측값 표 · 2건' }));
   expect(screen.getByText('2026-12-28 01:00')).toBeTruthy();
   expect(screen.getByText('경유 · 1,600원/L')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '경유' }));
@@ -189,9 +189,9 @@ it(
         : detail;
     });
     mount(place(rail('one')));
-    fireEvent.click(await screen.findByText(/승강기 · 지하 2층/, {}, waitForStation));
+    fireEvent.click(await screen.findByLabelText(/승강기 · 지하 2층/, {}, waitForStation));
     expect(screen.getByText('3번 출구')).toBeTruthy();
-    expect(screen.getByText(/화장실 · 자료 없음/)).toBeTruthy();
+    expect(screen.getByLabelText(/화장실 · 자료 없음/)).toBeTruthy();
     expect(screen.getByText(/기준일 2025년 12월 31일/)).toBeTruthy();
     fireEvent.click(screen.getByText('시청'));
     // 장소 카드와 노선 상세가 차례로 도착한 뒤에만 나타나는 시설을 기다린다.
@@ -200,7 +200,7 @@ it(
       '/transport/rail-stations/detail?identity_key=two',
     );
     fireEvent.click(screen.getByText('이전 역으로 · 중앙역'));
-    await screen.findByText(/승강기 · 지하 2층/, {}, waitForStation);
+    await screen.findByLabelText(/승강기 · 지하 2층/, {}, waitForStation);
     expect(screen.queryByText(/시청역 고객센터/)).toBeNull();
     expect(request.mock.calls.every(([path]) => !path.includes('blocked'))).toBe(true);
   },

@@ -112,7 +112,7 @@ it('여행 장소가 없어도 안내를 덮지 않고 지도 로딩과 실패 �
     />
   );
   const { rerender } = render(panel({ isPending: true }));
-  expect(screen.getByText(/지도 키 발급 중/)).toBeTruthy();
+  expect(screen.getByLabelText('불러오는 중')).toBeTruthy();
   rerender(
     panel({
       isSuccess: true,

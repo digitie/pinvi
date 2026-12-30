@@ -319,7 +319,6 @@ export default function TripEditScreen() {
   return (
     <Screen>
       <View className="gap-5 py-2">
-
         <TripBasicsCard
           form={info.form}
           formError={info.formError}

@@ -13,6 +13,7 @@ export function DisclosureRow({
   label,
   value,
   expanded,
+  disabled = false,
   onPress,
   children,
 }: {
@@ -20,6 +21,7 @@ export function DisclosureRow({
   value?: string;
   /** 정하지 않으면 다른 화면을 여는 줄이다. */
   expanded?: boolean;
+  disabled?: boolean;
   onPress: () => void;
   children?: ReactNode;
 }) {
@@ -29,7 +31,8 @@ export function DisclosureRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[label, value].filter(Boolean).join(' · ')}
-        accessibilityState={{ expanded }}
+        accessibilityState={{ expanded, disabled }}
+        disabled={disabled}
         aria-expanded={expanded}
         android_ripple={{ foreground: true }}
         onPress={onPress}
@@ -51,6 +54,8 @@ export function DisclosureRow({
 export function StaticRow({ label, value }: { label: string; value: string }) {
   return (
     <View
+      accessible
+      accessibilityLabel={label + ' · ' + value}
       style={{ minHeight: 56 }}
       className="justify-center gap-0.5 rounded-checkbox bg-surface-soft px-4 py-2"
     >

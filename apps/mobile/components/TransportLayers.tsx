@@ -178,7 +178,7 @@ export function TransportChips({
           <Text
             className={
               all
-                ? 'text-sm font-pinvi-semibold text-canvas'
+                ? 'text-sm font-pinvi-semibold text-pv-on-selected'
                 : 'text-sm font-pinvi-semibold text-ink'
             }
           >
@@ -352,7 +352,7 @@ function TransportChip({
       <MapChipIcon>
         <Icon size={16} color={paletteHex(meta.layer === 'fuel_station' ? 'P-02' : 'P-14')} />
       </MapChipIcon>
-      <Text className={`text-sm font-pinvi-semibold ${on ? 'text-canvas' : 'text-ink'}`}>
+      <Text className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-selected' : 'text-ink'}`}>
         {meta.label}
         {hint}
       </Text>
@@ -375,9 +375,11 @@ function ShelterChip({
         places?.setSelected([]);
         shelters.toggle();
       }}
-      className={`min-h-[48px] justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+      className={`min-h-[48px] justify-center rounded-full border px-4 ${shelters.active ? 'border-pv-selected bg-pv-selected' : 'border-hairline bg-canvas'}`}
     >
-      <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>졸음쉼터</Text>
+      <Text className={shelters.active ? 'text-sm text-pv-on-selected' : 'text-sm text-body'}>
+        졸음쉼터
+      </Text>
     </ChipButton>
   );
 }

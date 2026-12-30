@@ -1,5 +1,8 @@
+import { ArrowDown, ArrowUp, CalendarDays, EllipsisVertical, Trash2 } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
+import { BottomSheet } from './BottomSheet';
+import { MenuRow } from './MenuList';
 import { useRef } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import {
   cardTemporarilyClosed,
@@ -13,7 +16,6 @@ import type { PoiDrag } from '../lib/usePoiDrag';
 import {
   AccessibilityInfo,
   Animated,
-  Modal,
   Platform,
   ScrollView,
   Pressable,
@@ -25,7 +27,7 @@ import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
 import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
 import { PoiWeatherBadge } from './PoiWeatherBadge';
-import { Body, Button, Subheading, Muted } from './ui';
+import { Body, Muted } from './ui';
 
 type PoiRowProps = {
   drag?: PoiDrag;
@@ -82,7 +84,7 @@ export function TripPoiRow({
       collapsable={false}
       onLayout={drag?.onRowLayout(poi.poi_id)}
       style={drag?.source?.poi_id === poi.poi_id ? { opacity: 0.4 } : undefined}
-      className={`flex-row ${ordinal === 1 ? 'rounded-t-pv-card' : 'rounded-t-md'} ${visit?.count && ordinal === visit.count ? 'rounded-b-pv-card' : 'rounded-b-md'} ${selected ? 'bg-primary-tint' : 'bg-surface-soft'}`}
+      className={`flex-row ${ordinal === 1 ? 'rounded-t-pv-card' : 'rounded-t-md'} ${visit?.count && ordinal === visit.count ? 'rounded-b-pv-card' : 'rounded-b-md'} ${selected ? 'bg-pv-selected' : 'bg-surface-soft'}`}
     >
       <Pressable
         accessibilityRole="button"
@@ -110,11 +112,7 @@ export function TripPoiRow({
           testID={`trip-poi-info-${poi.poi_id}`}
           className="min-h-12 min-w-12 items-center self-start justify-center rounded-sm px-2"
         >
-          {visit && !drag ? (
-            <Text className="text-lg text-muted">⋯</Text>
-          ) : (
-            <Text className="text-xs font-semibold text-primary">정보</Text>
-          )}
+          <Text className="text-sm font-semibold text-pv-accent">정보</Text>
         </Pressable>
       ) : null}
       <PoiGrip drag={drag} poi={poi} />
@@ -275,6 +273,7 @@ function PoiDetails({
 }
 
 function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
+  const { muted } = usePalette();
   const trigger = useRef<HostInstance>(null);
   if (!drag || poi.version == null) return null;
   function returnFocus() {
@@ -293,9 +292,9 @@ function PoiGrip({ drag, poi }: Pick<PoiRowProps, 'drag' | 'poi'>) {
       className="h-12 w-12 items-center justify-center self-start"
       {...drag.handle({ poi_id: poi.poi_id, title: poi.title, version: poi.version }, returnFocus)}
     >
-      <Text pointerEvents="none" className="text-lg text-muted">
-        ⋯
-      </Text>
+      <View pointerEvents="none">
+        <EllipsisVertical size={20} color={muted} />
+      </View>
     </View>
   );
 }
@@ -308,7 +307,7 @@ export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
     <>
       <View
         pointerEvents="none"
-        className="absolute left-3 right-3 h-1 rounded-full bg-primary"
+        className="absolute left-3 right-3 h-1 rounded-full bg-pv-accent"
         style={{ top: aim.line - 2 }}
       />
       <Animated.View
@@ -321,8 +320,8 @@ export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
           transform: [{ translateY: previewY }],
         }}
       >
-        <View className="h-11 flex-row items-center gap-2 rounded-lg border border-primary bg-canvas px-3 shadow-md">
-          <Text className="font-bold text-primary">{aim.dayIndex}일차</Text>
+        <View className="h-11 flex-row items-center gap-2 rounded-lg border border-pv-accent bg-canvas px-3 shadow-md">
+          <Text className="font-bold text-pv-accent">{aim.dayIndex}일차</Text>
           <Text numberOfLines={1} className="flex-1 font-semibold text-ink">
             {source.title || '장소'}
           </Text>
@@ -332,38 +331,33 @@ export function PoiDragPreview({ drag }: { drag: PoiDrag }) {
   );
 }
 
+function targetIcon(label: string) {
+  if (label === '위로 이동') return ArrowUp;
+  return label === '아래로 이동' ? ArrowDown : CalendarDays;
+}
+
 function MovementSheet({ menu }: { menu: NonNullable<PoiDrag['menu']> }) {
-  const { bottom } = useSafeAreaInsets();
   return (
-    <Modal transparent onRequestClose={menu.close} visible>
-      <View className="flex-1 justify-end bg-scrim-modal">
-        <Pressable accessible={false} onPress={menu.close} className="flex-1" />
-        <View
-          accessibilityViewIsModal
-          className="max-h-4/5 rounded-t-pv-panel bg-canvas px-5 pt-4 gap-3"
-          style={{ paddingBottom: bottom + 16 }}
-        >
-          <Subheading>{menu.title}</Subheading>
-          <ScrollView contentContainerClassName="gap-2">
-            {menu.targets.length ? (
-              menu.targets.map(({ label, target }) => (
-                <Button
-                  key={label}
-                  label={label}
-                  variant="secondary"
-                  onPress={() => menu.select(target)}
-                />
-              ))
-            ) : (
-              <Body>옮길 수 있는 다른 장소나 날짜가 없어요.</Body>
-            )}
-          </ScrollView>
-          {menu.remove && (
-            <Button label="일정에서 지우기" variant="danger" onPress={menu.remove} />
-          )}
-          <Button label="닫기" onPress={menu.close} />
+    <BottomSheet title={menu.title} onClose={menu.close}>
+      <ScrollView className="shrink rounded-pv-option bg-surface-soft p-1">
+        {menu.targets.length ? (
+          menu.targets.map(({ label, target }) => (
+            <MenuRow
+              key={label}
+              icon={targetIcon(label)}
+              label={label}
+              onPress={() => menu.select(target)}
+            />
+          ))
+        ) : (
+          <Body className="p-3">옮길 수 있는 다른 장소나 날짜가 없어요.</Body>
+        )}
+      </ScrollView>
+      {menu.remove && (
+        <View className="rounded-pv-option bg-surface-soft p-1">
+          <MenuRow danger icon={Trash2} label="일정에서 지우기" onPress={menu.remove} />
         </View>
-      </View>
-    </Modal>
+      )}
+    </BottomSheet>
   );
 }

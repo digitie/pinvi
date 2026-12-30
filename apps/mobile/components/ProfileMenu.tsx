@@ -1,5 +1,12 @@
 import { MapStyleSetting } from './MapStyleMenu';
-import { CalendarDays, LayoutDashboard, LogOut, Paperclip, Send, UserRound } from 'lucide-react-native';
+import {
+  CalendarDays,
+  LayoutDashboard,
+  LogOut,
+  Paperclip,
+  Send,
+  UserRound,
+} from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { MenuRow } from './MenuList';
 import { Modal, Pressable, FlatList, Text, View } from 'react-native';
@@ -25,9 +32,7 @@ function MenuLink({
   item: MenuItem;
   onChoose: (href: MenuItem[0]) => void;
 }) {
-  return (
-    <MenuRow label={title} icon={icon} onPress={() => onChoose(href)} />
-  );
+  return <MenuRow label={title} icon={icon} onPress={() => onChoose(href)} />;
 }
 
 export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }) {

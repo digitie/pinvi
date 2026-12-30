@@ -1,3 +1,5 @@
+import { ChevronDown, ChevronUp } from 'lucide-react-native';
+import { usePalette } from '../lib/theme';
 import { useState, type ComponentProps } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import {
@@ -77,12 +79,12 @@ function BeachValue({ row }: { row: BeachGuideRow }) {
 function BeachSection({ view }: { view: BeachGuideView }) {
   return (
     <View className="gap-1.5" testID="place-sheet-visit-guide-beach">
-      <Text accessibilityRole="header" className="text-xs font-semibold text-ink">
+      <Text accessibilityRole="header" className="text-sm font-semibold text-ink">
         {BEACH_GUIDE_TITLE}
       </Text>
       {view.rows.map((row) => (
         <View key={row.key} className="gap-0.5" testID={`place-sheet-visit-guide-beach-${row.key}`}>
-          <Text className="text-xs font-semibold text-muted">{row.label}</Text>
+          <Text className="text-sm font-semibold text-muted">{row.label}</Text>
           <BeachValue row={row} />
         </View>
       ))}
@@ -90,7 +92,7 @@ function BeachSection({ view }: { view: BeachGuideView }) {
   );
 }
 
-/** 배지 겸 펼침 버튼 — 색만으로 뜻을 전하지 않도록 글자와 펼침 표시(▾/▴)를 함께 둔다. */
+/** 배지 겸 펼침 버튼 — 색만으로 뜻을 전하지 않도록 글자와 펼침 표시(화살표)를 함께 둔다. */
 function BadgeToggle({
   label,
   expanded,
@@ -102,23 +104,25 @@ function BadgeToggle({
   onToggle: () => void;
   testID: string;
 }) {
+  const { ink, onSelected } = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ expanded }}
       onPress={onToggle}
-      className={`min-h-[48px] justify-center rounded-sm border px-3 ${
-        expanded ? 'border-ink bg-ink' : 'border-hairline bg-canvas'
-      }`}
+      android_ripple={{ foreground: true }}
+      className={`min-h-12 flex-row items-center gap-2 self-start overflow-hidden px-4 active:opacity-75 ${expanded ? 'rounded-pv-option bg-pv-selected' : 'rounded-full bg-surface-strong'}`}
       testID={testID}
     >
-      <Text className={`text-xs font-semibold ${expanded ? 'text-canvas' : 'text-ink'}`}>
+      <Text className={`text-sm font-semibold ${expanded ? 'text-pv-on-selected' : 'text-ink'}`}>
         {label}
-        <Text accessible={false} importantForAccessibility="no">
-          {expanded ? ' ▴' : ' ▾'}
-        </Text>
       </Text>
+      {expanded ? (
+        <ChevronUp size={18} color={onSelected} />
+      ) : (
+        <ChevronDown size={18} color={ink} />
+      )}
     </Pressable>
   );
 }
@@ -128,7 +132,7 @@ export function GuideRows({ rows }: { rows: VisitGuideRow[] }) {
     <>
       {rows.map((row) => (
         <View key={row.key} className="gap-0.5" testID={`place-sheet-visit-guide-${row.key}`}>
-          <Text className="text-xs font-semibold text-muted">{row.label}</Text>
+          <Text className="text-sm font-semibold text-muted">{row.label}</Text>
           {withDisplayKeys(row.lines, (line) => line).map(({ item: line, key }) => (
             <Text key={key} className="text-sm text-body">
               {line}

@@ -11,15 +11,7 @@ import { profileRequiredConsents, friendlyErrorText } from '@pinvi/domain';
 import { api } from '../../../lib/api';
 import { confirmDestructive } from '../../../lib/confirm';
 import { CONSENTS_QUERY_KEY } from '../../../lib/consents';
-import {
-  Badge,
-  Body,
-  Button,
-  ErrorView,
-  Loading,
-  Muted,
-  Screen,
-} from '../../../components/ui';
+import { Badge, Body, Button, ErrorView, Loading, Muted, Screen } from '../../../components/ui';
 
 const CONSENTS: { type: ConsentType; label: string; required: boolean; note?: string }[] = [
   { type: 'tos', label: '이용약관', required: true },

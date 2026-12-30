@@ -162,7 +162,7 @@ function SearchSuggestions({
                   onPress={() => submit(item)}
                   className="min-h-[60px] flex-1 flex-row gap-3 items-center"
                 >
-                  <View className="size-9 rounded-full bg-primary-tint items-center justify-center">
+                  <View className="size-9 rounded-full bg-pv-selected items-center justify-center">
                     <History color={ink} size={20} />
                   </View>
                   <View className="flex-1">
@@ -239,11 +239,11 @@ function SearchField({
   submit: () => void;
 }) {
   const field = useRef<ComponentRef<typeof TextInput>>(null);
-  const { ink, dark } = usePalette();
+  const { accent, ink, muted } = usePalette();
   return (
     <View
       style={{ minHeight: 56 }}
-      className="flex-row items-center rounded-full bg-surface-soft px-1"
+      className="flex-row items-center rounded-full bg-surface-strong px-1"
     >
       <Pressable
         accessibilityRole="button"
@@ -260,9 +260,10 @@ function SearchField({
         maxLength={MAP_SEARCH_MAX_CHARS}
         autoFocus
         underlineColorAndroid="transparent"
+        cursorColor={accent}
         value={input}
         placeholder="장소명 또는 주소 검색"
-        placeholderTextColor={dark ? '#babac4' : '#61616a'}
+        placeholderTextColor={muted}
         style={{ flex: 1, minHeight: 48, fontSize: 17, color: ink, paddingHorizontal: 4 }}
         autoCapitalize="none"
         returnKeyType="search"

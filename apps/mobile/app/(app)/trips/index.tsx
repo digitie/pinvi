@@ -27,14 +27,7 @@ import { usePalette } from '../../../lib/theme';
 import { useAuth } from '../../../lib/auth';
 import { tripScopes, type TripScope } from '../../../lib/tripScope';
 import { api } from '../../../lib/api';
-import {
-  Button,
-  EmptyState,
-  ErrorView,
-  Loading,
-  Muted,
-  Screen,
-} from '../../../components/ui';
+import { Button, EmptyState, ErrorView, Loading, Muted, Screen } from '../../../components/ui';
 
 type Tab = 'future' | 'past' | 'draft';
 const tabs: { value: Tab; label: string }[] = [

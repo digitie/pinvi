@@ -1,4 +1,3 @@
-import { RemoveTripPoiButton } from './RemoveTripPoiButton';
 import { mapWeather } from './mapControl';
 import { usePalette } from '../lib/theme';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -18,6 +17,7 @@ import {
   CloudSun,
   Sunrise,
   Sunset,
+  Trash2,
 } from 'lucide-react-native';
 import { useAiPlaceInfo } from './AiPlaceInfo';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
@@ -126,6 +126,7 @@ function useSheetDetails({ tripId, poi, visitDate, canEdit }: PlaceSheetProps) {
   return { query, refresh, info, details, ai };
 }
 
+/** 이 방문에 하는 일. 이동·연락 단추와 줄을 나누고, 지우기는 맨 끝에 붉은 글자로 둔다. */
 function VisitActions({
   name,
   canEdit,
@@ -137,31 +138,47 @@ function VisitActions({
   name: string;
   openEditor: () => void;
 }) {
-  const { ink } = usePalette();
+  const { ink, danger } = usePalette();
+  const actions = [
+    { label: '일정에서 보기', icon: Bookmark, onPress: onShowInPlan },
+    ...(canEdit
+      ? [{ label: '편집', name: '장소 편집', icon: PencilLine, onPress: openEditor }]
+      : []),
+    ...(canEdit && onRemove
+      ? [
+          {
+            label: '삭제',
+            name: name + ' 일정에서 삭제',
+            icon: Trash2,
+            onPress: onRemove,
+            disabled: removalDisabled,
+            danger: true,
+          },
+        ]
+      : []),
+  ];
   return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onShowInPlan}
-        className="min-h-[48px] flex-row items-center gap-1 rounded-full bg-surface-soft active:bg-surface-strong px-3"
-      >
-        <Bookmark size={17} color={ink} fill={ink} />
-        <Text className="font-pinvi-semibold text-ink">일정에서 보기</Text>
-      </Pressable>
-      {canEdit && (
+    <View className="flex-row flex-wrap gap-pv-seam">
+      {actions.map((action, index) => (
         <Pressable
+          key={action.label}
           accessibilityRole="button"
-          accessibilityLabel="장소 편집"
-          onPress={openEditor}
-          className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-surface-soft active:bg-surface-strong"
+          accessibilityLabel={'name' in action ? action.name : action.label}
+          accessibilityState={{ disabled: 'disabled' in action && !!action.disabled }}
+          disabled={'disabled' in action && action.disabled}
+          android_ripple={{ foreground: true }}
+          onPress={action.onPress}
+          className={`min-h-12 grow flex-row items-center justify-center gap-1.5 overflow-hidden bg-surface-strong px-4 active:opacity-75 disabled:opacity-40 ${index === 0 ? 'rounded-l-full' : 'rounded-l-sm'} ${index === actions.length - 1 ? 'rounded-r-full' : 'rounded-r-sm'}`}
         >
-          <PencilLine size={16} color={ink} />
+          <action.icon size={18} color={'danger' in action ? danger : ink} />
+          <Text
+            className={`font-pinvi-semibold ${'danger' in action ? 'text-pv-danger' : 'text-ink'}`}
+          >
+            {action.label}
+          </Text>
         </Pressable>
-      )}
-      {canEdit && onRemove && (
-        <RemoveTripPoiButton title={name} onRemove={onRemove} disabled={removalDisabled} />
-      )}
-    </>
+      ))}
+    </View>
   );
 }
 
@@ -245,16 +262,15 @@ export function PlaceSheet(props: PlaceSheetProps) {
           phone={station ? null : details?.phone}
           hideContact
           sharePlace
-        >
-          <VisitActions
-            name={name}
-            canEdit={canEdit}
-            onShowInPlan={onShowInPlan}
-            openEditor={openEditor}
-            onRemove={props.onRemove}
-            removalDisabled={props.removalDisabled}
-          />
-        </MapActions>
+        />
+        <VisitActions
+          name={name}
+          canEdit={canEdit}
+          onShowInPlan={onShowInPlan}
+          openEditor={openEditor}
+          onRemove={props.onRemove}
+          removalDisabled={props.removalDisabled}
+        />
         {transport ? <PlaceTransport info={info} name={name} /> : null}
         {info.detail ? <MapEvidence card={info.detail} /> : null}
         <SheetFacts
@@ -343,7 +359,7 @@ function AboutContent({
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View className="gap-0.5">
-      <Text className="text-xs font-semibold text-muted">{label}</Text>
+      <Text className="text-sm font-semibold text-muted">{label}</Text>
       {children}
     </View>
   );
@@ -406,7 +422,7 @@ function KakaoPhone({ tripId, poiId }: { tripId: string; poiId: string }) {
   if (!match?.phone) return null;
   return (
     <View className="mt-2 gap-0.5" testID="place-sheet-kakao-phone">
-      <Text className="text-xs font-semibold text-muted">전화 (카카오)</Text>
+      <Text className="text-sm font-semibold text-muted">전화 (카카오)</Text>
       <View className="flex-row flex-wrap items-center gap-x-2">
         <LinkText url={telHref(match.phone)} label={match.phone} />
         {match.provider_url ? <LinkText url={match.provider_url} label="출처: 카카오맵" /> : null}
@@ -452,14 +468,14 @@ function HoursContent({
             <View
               key={day || text}
               testID={`place-sheet-hours-${day}`}
-              className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary-tint-soft' : ''}`}
+              className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-pv-selected' : ''}`}
             >
               <View className="shrink-0 flex-row items-center gap-1.5">
                 <Text className={today ? 'text-sm font-semibold text-ink' : 'text-sm text-body'}>
                   {day}
                 </Text>
                 {today && (
-                  <Text className="rounded-full bg-primary-tint px-1.5 py-0.5 text-xs font-semibold text-ink">
+                  <Text className="rounded-full bg-pv-accent px-2 py-0.5 text-xs font-semibold text-pv-on-accent">
                     오늘
                   </Text>
                 )}
@@ -500,9 +516,9 @@ function HoursContent({
           onPress={onRefresh}
         />
       </View>
-      {refreshError ? <Text className="text-xs text-error-text">{refreshError}</Text> : null}
+      {refreshError ? <Text className="text-sm text-error-text">{refreshError}</Text> : null}
       {refreshed ? (
-        <Text className="text-xs text-success-text">장소 정보를 다시 읽어왔습니다.</Text>
+        <Text className="text-sm text-success-text">장소 정보를 다시 읽어왔습니다.</Text>
       ) : null}
     </View>
   );
@@ -624,9 +640,9 @@ function SheetSummary({
           phone={phone ?? info.place?.phone}
         />
       )}
-      {notice && <Text className="text-xs text-error-text">{notice}</Text>}
+      {notice && <Text className="text-sm text-error-text">{notice}</Text>}
       {alerts.length > 0 && (
-        <Text className="text-xs font-semibold text-error-text" testID="place-sheet-alert">
+        <Text className="text-sm font-semibold text-error-text" testID="place-sheet-alert">
           {alerts.map((a) => a.title).join(', ')}
         </Text>
       )}
@@ -770,7 +786,7 @@ function Introductions({
       )}
       {(guide || extraGuide) && (
         <View testID="place-sheet-guide" className="gap-1.5 border-t border-hairline pt-3">
-          <Text accessibilityRole="header" className="text-sm font-semibold text-ink">
+          <Text accessibilityRole="header" className="text-base font-semibold text-ink">
             이용 안내
           </Text>
           {guide}
@@ -822,7 +838,7 @@ function HoursDisclosure({
         <Clock size={20} color={ink} />
         <View className="flex-1">
           <View className="flex-row items-center gap-1.5">
-            {hours?.active && <View className="h-2 w-2 rounded-full bg-primary" />}
+            {hours?.active && <View className="h-2 w-2 rounded-full bg-pv-accent" />}
             <Text
               testID={today ? 'place-sheet-today-hours' : undefined}
               className="shrink text-sm font-semibold text-ink"

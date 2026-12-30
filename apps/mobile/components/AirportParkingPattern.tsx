@@ -74,7 +74,7 @@ function Chart({ cells, current, max }: { cells: Hour[]; current: number | null;
           >
             {value !== null ? (
               <View
-                className={value === 0 ? 'rounded-full bg-muted' : 'rounded-full bg-cta'}
+                className={value === 0 ? 'rounded-full bg-muted' : 'rounded-full bg-pv-accent'}
                 style={{ height: value === 0 ? 2 : Math.max(4, Math.round((value / max) * 88)) }}
               />
             ) : null}
@@ -202,7 +202,7 @@ function WeekComparison({
             {value != null && (
               <View className="rounded-full bg-surface-strong h-2">
                 <View
-                  className="rounded-full bg-cta h-2"
+                  className="rounded-full bg-pv-accent h-2"
                   style={{ width: `${(100 * value) / max}%` }}
                 />
               </View>

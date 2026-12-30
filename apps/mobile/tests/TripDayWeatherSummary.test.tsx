@@ -92,7 +92,7 @@ it('지난 일자 시간대별 요약은 0도와 강수량 0을 보존한다', (
     }),
   );
   mount(input);
-  expect(screen.getByText('아침 0~3°C · 강수 0mm')).toBeTruthy();
+  expect(screen.getByLabelText('아침 0~3°C · 강수 0mm')).toBeTruthy();
 });
 
 it.each(['retired', 'suppressed', 'missing'] as const)(

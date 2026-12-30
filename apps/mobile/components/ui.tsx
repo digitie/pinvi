@@ -35,8 +35,11 @@ export function Screen({
   scroll = true,
   hasHeader = false,
   contentClassName,
+  footer,
 }: {
   children: ReactNode;
+  /** 스크롤과 관계없이 아래에 붙는 저장 단추 자리. */
+  footer?: ReactNode;
   scroll?: boolean;
   hasHeader?: boolean;
   contentClassName?: string;
@@ -55,6 +58,9 @@ export function Screen({
       ) : (
         inner
       )}
+      {footer ? (
+        <View className="gap-2 border-t border-hairline bg-canvas px-6 py-3">{footer}</View>
+      ) : null}
     </ScreenArea>
   );
 }
@@ -83,7 +89,7 @@ export function Body({ children, className }: { children: ReactNode; className?:
 
 export function Muted({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <Text className={`text-xs font-pinvi-regular text-muted ${className ?? ''}`}>{children}</Text>
+    <Text className={`text-sm font-pinvi-regular text-muted ${className ?? ''}`}>{children}</Text>
   );
 }
 

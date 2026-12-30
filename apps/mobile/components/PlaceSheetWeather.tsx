@@ -55,7 +55,7 @@ export function PlaceSheetWeather({
   const footer = weatherSource(card, forecast);
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="text-sm font-semibold text-ink">
+      <Text accessibilityRole="header" className="text-base font-semibold text-ink">
         날씨·예보
       </Text>
       <WeatherReadings
@@ -79,7 +79,7 @@ export function PlaceSheetWeather({
           }}
         >
           <RefreshCw size={16} color={ink} />
-          <Text className="text-xs font-semibold text-ink">
+          <Text className="text-sm font-semibold text-ink">
             {loading ? '불러오는 중' : '새로고침'}
           </Text>
         </Pressable>

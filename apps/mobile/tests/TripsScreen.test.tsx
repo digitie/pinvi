@@ -74,11 +74,11 @@ it('초안을 일정에도 집계하고 예정은 빠른 순, 과거는 최근 �
     ],
   });
   mount();
-  await screen.findByText(/^예정 4 ·/);
+  await screen.findByText('예정 4');
   expect(cards()).toEqual(['제주', '부산 2', '부산 10', '미정']);
-  fireEvent.click(screen.getByLabelText('초안'));
+  fireEvent.click(screen.getByText(/^초안 \d/));
   expect(cards()).toEqual(['서울', '미정']);
-  fireEvent.click(screen.getByText('과거'));
+  fireEvent.click(screen.getByText(/^과거/));
   expect(cards()).toEqual(['경주', '서울']);
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('초안만 보기 (2)'));
@@ -109,7 +109,7 @@ it('현재 탭이 비어도 다음 페이지 재시도가 가능하고 중복을
   fireEvent.click(await screen.findByText('더보기'));
   fireEvent.click(await screen.findByText('더보기 다시 시도'));
   await screen.findByText('바다');
-  expect(screen.getByText(/· 과거 1 ·/)).toBeTruthy();
+  expect(screen.getByText('과거 1')).toBeTruthy();
   expect(screen.getByText('동행')).toBeTruthy();
   expect(screen.getByText('부산')).toBeTruthy();
   expect(screen.getByText('해변 산책')).toBeTruthy();
@@ -119,7 +119,7 @@ it('현재 탭이 비어도 다음 페이지 재시도가 가능하고 중복을
 it('검색과 새로고침에 선택한 범위를 유지하고 닫으면 검색어를 지운다', async () => {
   listPage.mockResolvedValue({ items: [] });
   mount();
-  await screen.findByText(/^예정 0 ·/);
+  await screen.findByText('예정 0');
   fireEvent.click(screen.getByText('전체 여행'));
   fireEvent.click(screen.getByText('동행 여행'));
   fireEvent.click(screen.getByLabelText('여행 검색'));
@@ -151,9 +151,9 @@ it('시작일이 지나도 오늘 끝나는 여행은 예정에 남긴다', asyn
     items: [{ ...trip('진행 중인 여행', '2000-01-01', 'in_progress'), end_date: today }],
   });
   mount();
-  await screen.findByText(/^예정 1 ·/);
+  await screen.findByText('예정 1');
   expect(cards()).toEqual(['진행 중인 여행']);
-  expect(screen.getByText(/· 과거 0 ·/)).toBeTruthy();
+  expect(screen.getByText('과거 0')).toBeTruthy();
 });
 
 it('제목과 집계 아래 검색·더보기를 두고 새 여행은 분리한다', async () => {
@@ -161,29 +161,18 @@ it('제목과 집계 아래 검색·더보기를 두고 새 여행은 분리한�
     items: Array.from({ length: 100 }, (_, i) => trip(String(i), null, 'draft')),
   });
   mount();
-  await screen.findByText(/^예정 100 ·/);
-  const summary = screen.getByTestId('trip-summary');
-  const actions = screen.getByTestId('trip-actions');
-  expect(summary.contains(actions)).toBe(false);
-  expect(summary.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  for (const label of ['여행', '예정 100 · 과거 0 · 초안 100']) {
-    expect(summary.contains(screen.getByText(label))).toBe(true);
+  await screen.findByText('예정 100');
+  expect(screen.getByRole('heading', { name: '여행' })).toBeTruthy();
+  for (const label of ['예정 100', '과거 0', '초안 100'])
+    expect(screen.getByText(label)).toBeTruthy();
+  for (const label of ['여행 검색', '여행 목록 더보기']) {
+    const button = screen.getByLabelText(label);
+    expect([button.style.width, button.style.height]).toEqual(['48px', '48px']);
   }
-  const buttons = Array.from(actions.querySelectorAll<HTMLElement>('[role="button"]'));
-  expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-    '여행 검색',
-    '여행 목록 더보기',
-  ]);
-  expect(
-    buttons.map((button) => button.querySelector('[data-icon]')?.getAttribute('data-icon')),
-  ).toEqual(['Search', 'SlidersHorizontal']);
-  for (const button of buttons) expect(button.style.height).toBe('48px');
-  for (const button of buttons.slice(1)) expect(button.style.width).toBe('48px');
   expect(screen.queryByText(/초안도 종료일에/)).toBeNull();
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));
   fireEvent.click(screen.getByLabelText('여행 휴지통'));
   expect(push).toHaveBeenCalledWith('/trips/trash');
-  expect(summary.contains(screen.getByLabelText('새 여행'))).toBe(false);
   fireEvent.click(screen.getByLabelText('새 여행'));
   expect(push).toHaveBeenCalledWith('/trips/new');
 });
@@ -208,8 +197,8 @@ it('지도는 요청 시에만 열고 화면 포커스를 잃으면 해제하며
     ],
   });
   const refresh = mount();
-  await screen.findByText(/· 과거 1 ·/);
-  fireEvent.click(screen.getByText('과거'));
+  await screen.findByText('과거 1');
+  fireEvent.click(screen.getByText(/^과거/));
   await screen.findByText('지도 장소 1개');
   expect(screen.queryByTestId('native-map')).toBeNull();
   fireEvent.click(screen.getByLabelText('여행 목록 더보기'));

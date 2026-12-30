@@ -7,15 +7,7 @@ import { AccountCompletion } from '../../components/AccountCompletion';
 import { AccountConnections } from '../../components/AccountConnections';
 import { AccountPassword } from '../../components/AccountPassword';
 import { AccountPhoto } from '../../components/AccountPhoto';
-import {
-  Badge,
-  Body,
-  Button,
-  Muted,
-  ErrorBanner,
-  Screen,
-  Subheading,
-} from '../../components/ui';
+import { Badge, Body, Button, Muted, ErrorBanner, Screen, Subheading } from '../../components/ui';
 
 const STATUS_LABELS: Record<string, string> = {
   pending_verification: '이메일 인증 대기',

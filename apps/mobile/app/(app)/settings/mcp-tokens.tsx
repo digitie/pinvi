@@ -87,7 +87,6 @@ export default function McpTokensSettingsScreen() {
   return (
     <Screen hasHeader>
       <View className="gap-5 py-2">
-
         <View className="gap-4">
           <Field label="토큰 이름" value={name} onChangeText={setName} maxLength={120} />
           <Select label="만료" options={EXPIRY_OPTIONS} value={expiry} onChange={setExpiry} />

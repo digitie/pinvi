@@ -49,44 +49,44 @@ export default function AppLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: palette.canvas }}>
       <View style={{ flex: 1 }}>
-      <Stack
-        screenOptions={{
-          headerShown: true,
-          headerRight: () => <ProfileMenu />,
-          statusBarStyle: palette.dark ? 'light' : 'dark',
-          headerShadowVisible: false,
-          headerTintColor: palette.ink,
-          headerStyle: { backgroundColor: palette.canvas },
-          headerTitleStyle: { color: palette.ink },
-          contentStyle: { backgroundColor: palette.canvas },
-        }}
-      >
-        <Stack.Screen name="index" options={branded} />
-        <Stack.Screen name="files" options={{ headerShown: false }} />
-        <Stack.Screen name="trips/trash" options={{ title: '여행 휴지통' }} />
-        <Stack.Screen name="map" options={{ headerShown: false }} />
-        <Stack.Screen name="trips/index" options={{ headerShown: false }} />
-        <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
-        <Stack.Screen name="trips/[tripId]/index" options={{ headerShown: false }} />
-        <Stack.Screen name="trips/[tripId]/edit" options={{ title: '여행 편집' }} />
-        <Stack.Screen name="trips/[tripId]/poi/[poiId]" options={{ title: '장소 편집' }} />
-        <Stack.Screen name="notice-plans/index" options={{ headerShown: false }} />
-        <Stack.Screen name="settings/index" options={{ title: '설정' }} />
-        <Stack.Screen name="settings/notifications" options={{ title: '여행 알림' }} />
-        <Stack.Screen
-          name="trips/[tripId]/weather/[day_index]"
-          options={{ title: '장소별 날씨' }}
-        />
-        <Stack.Screen name="settings/telegram" options={{ title: 'Telegram 알림' }} />
-        <Stack.Screen name="settings/consents" options={{ title: '약관과 동의' }} />
-        <Stack.Screen name="settings/mcp-tokens" options={{ title: 'MCP 토큰' }} />
-        <Stack.Screen name="settings/dsr" options={{ title: '개인정보 요청' }} />
-        <Stack.Screen name="settings/moderation" options={{ title: '신고 관리' }} />
-        <Stack.Screen name="settings/legal" options={{ title: '약관 및 정책' }} />
-        <Stack.Screen name="settings/withdrawal" options={{ title: '회원 탈퇴' }} />
-        <Stack.Screen name="profile" options={{ title: '프로필 편집' }} />
-      </Stack>
-      <SnackbarHost />
+        <Stack
+          screenOptions={{
+            headerShown: true,
+            headerRight: () => <ProfileMenu />,
+            statusBarStyle: palette.dark ? 'light' : 'dark',
+            headerShadowVisible: false,
+            headerTintColor: palette.ink,
+            headerStyle: { backgroundColor: palette.canvas },
+            headerTitleStyle: { color: palette.ink },
+            contentStyle: { backgroundColor: palette.canvas },
+          }}
+        >
+          <Stack.Screen name="index" options={branded} />
+          <Stack.Screen name="files" options={{ headerShown: false }} />
+          <Stack.Screen name="trips/trash" options={{ title: '여행 휴지통' }} />
+          <Stack.Screen name="map" options={{ headerShown: false }} />
+          <Stack.Screen name="trips/index" options={{ headerShown: false }} />
+          <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
+          <Stack.Screen name="trips/[tripId]/index" options={{ headerShown: false }} />
+          <Stack.Screen name="trips/[tripId]/edit" options={{ title: '여행 편집' }} />
+          <Stack.Screen name="trips/[tripId]/poi/[poiId]" options={{ title: '장소 편집' }} />
+          <Stack.Screen name="notice-plans/index" options={{ headerShown: false }} />
+          <Stack.Screen name="settings/index" options={{ title: '설정' }} />
+          <Stack.Screen name="settings/notifications" options={{ title: '여행 알림' }} />
+          <Stack.Screen
+            name="trips/[tripId]/weather/[day_index]"
+            options={{ title: '장소별 날씨' }}
+          />
+          <Stack.Screen name="settings/telegram" options={{ title: 'Telegram 알림' }} />
+          <Stack.Screen name="settings/consents" options={{ title: '약관과 동의' }} />
+          <Stack.Screen name="settings/mcp-tokens" options={{ title: 'MCP 토큰' }} />
+          <Stack.Screen name="settings/dsr" options={{ title: '개인정보 요청' }} />
+          <Stack.Screen name="settings/moderation" options={{ title: '신고 관리' }} />
+          <Stack.Screen name="settings/legal" options={{ title: '약관 및 정책' }} />
+          <Stack.Screen name="settings/withdrawal" options={{ title: '회원 탈퇴' }} />
+          <Stack.Screen name="profile" options={{ title: '프로필 편집' }} />
+        </Stack>
+        <SnackbarHost />
       </View>
       <BottomNavigation path={path} />
     </View>

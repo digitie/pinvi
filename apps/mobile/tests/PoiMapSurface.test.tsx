@@ -88,7 +88,7 @@ it('uses the trip map day and native longitude/latitude, then confirms before ad
   expect(mock.listPage).not.toHaveBeenCalled();
   expect(mock.create).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /^카테고리/ }));
-  fireEvent.click(await screen.findByRole('radio', { name: CATEGORY_LABEL }));
+  fireEvent.click(await screen.findByRole('radio', { name: '카페' }));
   await click('개인 장소');
   await click('장소 추가');
   await waitFor(() =>

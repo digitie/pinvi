@@ -26,7 +26,7 @@ import type {
   FuelStationPriceDistributionResponse,
 } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
-import { Body, Button, ChipGroup, Muted, Subheading } from './ui';
+import { Body, ChipGroup, Muted, Subheading } from './ui';
 import { DisclosureRow } from './DisclosureRow';
 import { TransportResult } from './TransportResult';
 
@@ -60,28 +60,23 @@ function Histogram({
       expanded={expanded}
       onPress={() => setExpanded(!expanded)}
     >
-          <Body>{distributionSummary(area, label, price)}</Body>
-          {area.histogram.map((bin, index) => (
-            <View key={bin.start} className="gap-1">
-              <Body>
-                {binText(
-                  bin.start,
-                  bin.end,
-                  index === area.histogram.length - 1,
-                  area.maximum_price,
-                )}{' '}
-                · {bin.count}곳{selected === index ? ' · 이 주유소' : ''}
-              </Body>
-              <View className="h-2 rounded-sm bg-surface-strong">
-                <View
-                  className={
-                    selected === index ? 'h-2 rounded-sm bg-pv-accent' : 'h-2 rounded-sm bg-muted'
-                  }
-                  style={{ width: `${(bin.count / peak) * 100}%` }}
-                />
-              </View>
-            </View>
-          ))}
+      <Body>{distributionSummary(area, label, price)}</Body>
+      {area.histogram.map((bin, index) => (
+        <View key={bin.start} className="gap-1">
+          <Body>
+            {binText(bin.start, bin.end, index === area.histogram.length - 1, area.maximum_price)} ·{' '}
+            {bin.count}곳{selected === index ? ' · 이 주유소' : ''}
+          </Body>
+          <View className="h-2 rounded-sm bg-surface-strong">
+            <View
+              className={
+                selected === index ? 'h-2 rounded-sm bg-pv-accent' : 'h-2 rounded-sm bg-muted'
+              }
+              style={{ width: `${(bin.count / peak) * 100}%` }}
+            />
+          </View>
+        </View>
+      ))}
     </DisclosureRow>
   );
 }

@@ -147,27 +147,27 @@ function FileFilters({
         />
       </AppBar>
       <View className="gap-1 px-4">
-      <LibraryHeading total={total} page={page} />
-      {searching && (
-        <Field
-          autoFocus
-          editable={!locked}
-          label="파일명, 여행 또는 장소 검색"
-          value={query}
-          onChangeText={onQuery}
+        <LibraryHeading total={total} page={page} />
+        {searching && (
+          <Field
+            autoFocus
+            editable={!locked}
+            label="파일명, 여행 또는 장소 검색"
+            value={query}
+            onChangeText={onQuery}
+          />
+        )}
+        <ChipGroup
+          value={kind}
+          options={[
+            { value: 'all', label: '전체' },
+            { value: 'document', label: '문서' },
+            { value: 'photo', label: '사진' },
+          ]}
+          onChange={(value) => {
+            if (!locked) onKind(value);
+          }}
         />
-      )}
-      <ChipGroup
-        value={kind}
-        options={[
-          { value: 'all', label: '전체' },
-          { value: 'document', label: '문서' },
-          { value: 'photo', label: '사진' },
-        ]}
-        onChange={(value) => {
-          if (!locked) onKind(value);
-        }}
-      />
       </View>
     </>
   );
@@ -222,38 +222,38 @@ function FileLibrary({ userId }: { userId: string }) {
         page={page}
       />
       <View className="flex-1 gap-1 px-4">
-      <SegmentedChoice
-        label="파일 묶음"
-        value={grouping}
-        options={[
-          { value: 'date', label: '날짜별' },
-          { value: 'trip', label: '여행별' },
-        ]}
-        onChange={(next) => {
-          if (!pending) setGrouping(next);
-        }}
-      />
-      <ErrorBanner message={error} />
-      {files.isPending ? (
-        <Loading />
-      ) : files.isError ? (
-        <ErrorView message="파일 목록을 불러오지 못했습니다." onRetry={reload} />
-      ) : (
-        <FileResults
-          grouping={grouping}
-          data={files.data}
-          page={page}
-          actions={actions}
-          kind={kind}
-          query={query}
-          refreshing={files.isRefetching}
-          reload={reload}
-          change={(next) => {
-            clearError();
-            setPage(next);
+        <SegmentedChoice
+          label="파일 묶음"
+          value={grouping}
+          options={[
+            { value: 'date', label: '날짜별' },
+            { value: 'trip', label: '여행별' },
+          ]}
+          onChange={(next) => {
+            if (!pending) setGrouping(next);
           }}
         />
-      )}
+        <ErrorBanner message={error} />
+        {files.isPending ? (
+          <Loading />
+        ) : files.isError ? (
+          <ErrorView message="파일 목록을 불러오지 못했습니다." onRetry={reload} />
+        ) : (
+          <FileResults
+            grouping={grouping}
+            data={files.data}
+            page={page}
+            actions={actions}
+            kind={kind}
+            query={query}
+            refreshing={files.isRefetching}
+            reload={reload}
+            change={(next) => {
+              clearError();
+              setPage(next);
+            }}
+          />
+        )}
       </View>
       <ExtendedFab
         icon={Plus}
