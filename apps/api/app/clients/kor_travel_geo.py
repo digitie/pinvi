@@ -205,7 +205,7 @@ class KorTravelGeoClient:
         for attempt in range(attempts):
             try:
                 resp = await self._http.post(
-                    path, params=self._auth_params(), json=body, timeout=request_timeout
+                    path, headers=self._auth_headers(), json=body, timeout=request_timeout
                 )
             except httpx.PoolTimeout as exc:
                 raise KorTravelGeoUnavailable(
@@ -245,12 +245,12 @@ class KorTravelGeoClient:
             raise KorTravelGeoError(f"예상치 못한 응답 셰입({resp.request.url.path})")
         return body
 
-    def _auth_params(self) -> dict[str, str]:
+    def _auth_headers(self) -> dict[str, str]:
         if not self._api_key:
             raise KorTravelGeoUnavailable(
                 "kor-travel-geo v2 공개 API key가 설정되지 않았습니다.", code="AUTH_NOT_CONFIGURED"
             )
-        return {"key": self._api_key}
+        return {"X-KTG-API-Key": self._api_key}
 
     # ── v2 endpoint (docs/integrations/kor-travel-geo.md §3) ───────────────────
 

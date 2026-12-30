@@ -82,7 +82,8 @@ ktdctl logs storage --follow
 | `NEXT_PUBLIC_PINVI_API_URL`  | `http://127.0.0.1:12801`                                                                                                  |
 | `PINVI_GRAFANA_HEALTH_URL`   | `http://grafana:3000` (app compose 내부 probe용. iframe public origin은 `NEXT_PUBLIC_GRAFANA_URL`)                        |
 | `NEXT_PUBLIC_VWORLD_API_KEY` | `vworld-map-web` 지도 SDK용 (ADR-046). VWorld 개발자 센터에서 발급 + 도메인 화이트리스트 등록                             |
-| `PINVI_VWORLD_API_KEY`       | 서버 전용 VWorld key. 모바일 `/mobile/vworld/token` 발급과 `kor-travel-geo` v2 REST `key` query에 같은 값을 사용(ADR-048) |
+| `PINVI_VWORLD_API_KEY`       | 모바일 `/mobile/vworld/token` 발급용. Geo 키와 분리한다(ADR-075). |
+| `PINVI_KOR_TRAVEL_GEO_API_KEY` | [Geo v2 서버 호출](../integrations/kor-travel-geo.md)에 쓰는 전용 키. 기존 설정을 유지한다. |
 | `PINVI_DB_OWNER_USER` / `PINVI_POSTGRES_PASSWORD` | root-only PostgreSQL bootstrap·extension owner. API/Dagster·일반 migrator에 전달 금지                                               |
 | `PINVI_APP_DB_USER` / `PINVI_APP_DB_PASSWORD`     | API/Dagster runtime 전용 non-owner/non-superuser login                                                                              |
 | `PINVI_APP_SCHEMA_OWNER`                           | `app` object의 non-login schema owner. fresh `0100`/일반 `0101` app DDL의 effective role                                           |
