@@ -1,3 +1,4 @@
+import GeneralSettings from '@/app/(admin)/admin/general-settings/page';
 import AdminLayout from '@/app/(admin)/admin/layout';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { useQueryClient } from '@tanstack/react-query';
@@ -57,7 +58,7 @@ describe('PinVi 공통 관리자 셸', () => {
   it('기존 메뉴와 공통 운영 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
     const nav = await open();
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(34);
+    expect(links).toHaveLength(35);
     expect(links[0]).toHaveAttribute('href', '/admin');
     expect(links.at(-1)).toHaveAttribute('href', '/admin/mcp-tokens');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
@@ -235,11 +236,12 @@ describe('PinVi 공통 관리자 셸', () => {
       .getAllByRole('link')
       .map((link) => link.getAttribute('aria-label') ?? link.textContent);
     expect(labels.slice(0, 3)).toEqual(['홈', '사용자', '역할']);
-    expect(labels.slice(-7)).toEqual([
+    expect(labels.slice(-8)).toEqual([
       '시스템 상태',
       '파일 관리',
       '백업',
       '보존 정책',
+      '설정',
       '로그인·관리자 감사',
       '비밀번호·키',
       'MCP 토큰',
@@ -255,7 +257,6 @@ describe('PinVi 공통 관리자 셸', () => {
       'Retention',
       '대시보드',
       'ETL',
-      '설정',
       '시드 (개발용)',
     ])
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument();
@@ -496,6 +497,7 @@ const COMMON_MENU = [
   '/admin/files',
   '/admin/backup',
   '/admin/retention',
+  '/admin/general-settings',
   '/admin/audit',
   '/admin/settings',
   '/admin/mcp-tokens',
@@ -563,4 +565,102 @@ it('옛 ETL 주소는 운영 개요로 보내고 실행 상세 주소는 건드�
   expect(await config.redirects()).toEqual([
     { source: '/admin/etl', destination: '/admin/ops', permanent: false },
   ]);
+});
+
+describe('시스템의 일반 설정', () => {
+  async function openSettings() {
+    mocks.pathname = '/admin/general-settings';
+    const result = render(
+      <AdminLayout>
+        <GeneralSettings />
+      </AdminLayout>,
+    );
+    await screen.findByRole('table', { name: '표 보기 예시' });
+    return result;
+  }
+
+  it('일반 설정만 선택하며 자격 관리·감사와 경로가 겹치지 않는다', async () => {
+    await openSettings();
+    const nav = within(screen.getByRole('navigation', { name: '관리자 주요 메뉴' }));
+    const general = nav.getByRole('link', { name: '설정' });
+    expect(general).toHaveAttribute('aria-current', 'page');
+    expect(general).toHaveAttribute('href', '/admin/general-settings');
+    expect(nav.getByRole('link', { name: '비밀번호·키' })).toHaveAttribute(
+      'href',
+      '/admin/settings',
+    );
+    expect(nav.getByRole('link', { name: '로그인·관리자 감사' })).toHaveAttribute(
+      'href',
+      '/admin/audit',
+    );
+    expect(screen.getByRole('region', { name: '일반 설정' })).toContainElement(
+      screen.getByRole('table'),
+    );
+    expect(screen.queryByRole('region', { name: '관리자 계정' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('시스템 - 설정');
+  });
+
+  it('두 옵션을 독립적으로 저장하고 화면을 다시 열거나 다른 탭에서 지우면 실제 표시와 동기화한다', async () => {
+    const user = userEvent.setup();
+    const key = 'pinvi.admin.tableView';
+    localStorage.setItem(key, 'invalid');
+    const page = await openSettings();
+    const large = () => screen.getByRole('checkbox', { name: '표 기본 글자 크게 보기' });
+    const lines = () => screen.getByRole('checkbox', { name: '열 구분선 표시' });
+    expect(large()).not.toBeChecked();
+    expect(lines()).not.toBeChecked();
+    large().focus();
+    await user.keyboard(' ');
+    expect(large()).toHaveFocus();
+    expect(large()).toBeChecked();
+    expect(screen.getByRole('cell', { name: '크게' })).toBeInTheDocument();
+    await user.click(lines());
+    page.unmount();
+    await openSettings();
+    expect(large()).toBeChecked();
+    expect(lines()).toBeChecked();
+    await user.click(large());
+    expect(lines()).toBeChecked();
+    expect(large()).not.toBeChecked();
+    act(() => {
+      localStorage.removeItem(key);
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    });
+    expect(lines()).not.toBeChecked();
+    await user.click(lines());
+    await user.click(lines());
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it('저장 실패 때 기존 표시를 유지하고 다시 저장할 수 있다', async () => {
+    await openSettings();
+    const user = userEvent.setup();
+    const large = screen.getByRole('checkbox', { name: '표 기본 글자 크게 보기' });
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('storage denied');
+    });
+    try {
+      await user.click(large);
+      expect(screen.getByRole('alert')).toHaveTextContent('저장하지 못했습니다');
+      expect(large).not.toBeChecked();
+      await user.click(large);
+      expect(large).toBeChecked();
+      expect(screen.queryByText(/저장하지 못했습니다/)).not.toBeInTheDocument();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('권한 형식이 잘못되면 직접 접근해도 설정과 메뉴를 노출하지 않는다', async () => {
+    mocks.pathname = '/admin/general-settings';
+    mocks.me.mockResolvedValue({ username: 'test', roles: 'admin' });
+    render(
+      <AdminLayout>
+        <GeneralSettings />
+      </AdminLayout>,
+    );
+    await screen.findByTestId('admin-roles-notice');
+    expect(screen.queryByRole('link', { name: '설정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
 });
