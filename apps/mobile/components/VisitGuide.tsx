@@ -1,7 +1,8 @@
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
+import { Alert } from '../lib/alert';
 import { usePalette } from '../lib/theme';
 import { useState, type ComponentProps } from 'react';
-import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import {
   BEACH_GUIDE_TITLE,
   beachGuideView,
@@ -20,8 +21,18 @@ import {
 } from '@pinvi/domain';
 import type { VisitGuide as VisitGuideData } from '@pinvi/schemas';
 
-/** 연락처 원문은 그대로 두고 그 안의 전화번호만 누르면 전화 앱이 열린다. */
+/** 연락처 원문은 그대로 두고 그 안의 전화번호만 누르면 전화 앱이 열린다. 원문의 줄마다 줄을 나눈다. */
 function ContactText({ text, testID }: { text: string; testID: string }) {
+  return (
+    <View>
+      {withDisplayKeys(text.trim().split(/\r?\n/), (line) => line).map(({ item: line, key }) => (
+        <ContactLine key={key} text={line} testID={testID} />
+      ))}
+    </View>
+  );
+}
+
+function ContactLine({ text, testID }: { text: string; testID: string }) {
   return (
     <View className="flex-row flex-wrap items-center">
       {withDisplayKeys(contactSegments(text), (segment) => `${segment.kind}|${segment.text}`).map(

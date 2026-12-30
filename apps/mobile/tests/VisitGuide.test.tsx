@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { Alert } from '../lib/alert';
 import { GuideRows } from '../components/VisitGuide';
 
 const open = vi.spyOn(Linking, 'openURL');
@@ -37,4 +38,10 @@ it('전화 앱을 열 수 없으면 알린다', async () => {
   render(<GuideRows rows={inquiry('063-123-4567')} />);
   fireEvent.click(screen.getByRole('link'));
   await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('전화 앱을 열 수 없습니다.'));
+});
+
+it('원문의 줄마다 번호를 따로 놓는다', () => {
+  render(<GuideRows rows={inquiry('안내소 063-123-4567\r\n매표소 063-123-4568')} />);
+  const lines = screen.getAllByRole('link').map((link) => link.parentElement!.textContent);
+  expect(lines).toEqual(['안내소 063-123-4567', '매표소 063-123-4568']);
 });
