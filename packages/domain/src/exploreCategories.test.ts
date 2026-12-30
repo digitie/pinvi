@@ -7,6 +7,7 @@ import {
   exploreSelectionAtZoom,
   exploreZoomInText,
   isRestAreaCategory,
+  visibleRestAreaTarget,
   isStationCategory,
   isUnclusteredCategory,
   isZoomGatedCategory,
@@ -112,4 +113,26 @@ it('분류 코드로 역·공항과 휴게소를 가려낸다', () => {
   // 버스 정류장은 역이 아니다.
   expect(['06030100', '06040101', null].map(isUnclusteredCategory)).toEqual([false, false, false]);
   expect(['06040101', '06040200', undefined].map(isRestAreaCategory)).toEqual([true, false, false]);
+});
+
+it('휴게소 확대는 범위 안의 가까운 실제 좌표, 확인된 휴게소 묶음 순으로 고른다', () => {
+  const bounds = { sw: [126, 36], ne: [128, 38] } as const;
+  const points = [
+    { lngLat: [127, 37] },
+    { lngLat: [127, 37], category: '06020000' },
+    { lngLat: [129, 37], category: '06040101' },
+  ] as const;
+  const cluster = { lngLat: [127, 37], restArea: true } as const;
+  expect(visibleRestAreaTarget(points, bounds)).toBeNull();
+  expect(visibleRestAreaTarget([...points, cluster], bounds)).toEqual([127, 37]);
+  expect(
+    visibleRestAreaTarget(
+      [
+        cluster,
+        { lngLat: [126.1, 37.5], category: '06040101' },
+        { lngLat: [127.1, 37], category: '06040101' },
+      ],
+      bounds,
+    ),
+  ).toEqual([127.1, 37]);
 });

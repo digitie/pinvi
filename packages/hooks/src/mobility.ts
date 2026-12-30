@@ -1,4 +1,4 @@
-import { type ApiClient, transportApi } from '@pinvi/api-client';
+import { ApiError, type ApiClient, transportApi } from '@pinvi/api-client';
 import {
   matchParkingLot,
   type FeatureDetailCard,
@@ -66,11 +66,16 @@ export function useMobility(
 ) {
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify([dataset, q, offset, retry, limit]);
-  const [result, setResult] = useState<{ key: string; page: MobilityPage | null }>();
+  const [result, setResult] = useState<{
+    key: string;
+    page: MobilityPage | null;
+    unpublished?: boolean;
+  }>();
   useEffect(() => {
     if (!dataset) return;
     const controller = new AbortController();
     let pending = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const load = () => {
       if (pending) return;
       pending = true;
@@ -83,8 +88,16 @@ export function useMobility(
         .then((page) => {
           if (!controller.signal.aborted) setResult({ key, page: freshParking(page, Date.now()) });
         })
-        .catch(() => {
-          if (!controller.signal.aborted) setResult({ key, page: null });
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          const unpublished =
+            dataset === 'parking-live' &&
+            error instanceof ApiError &&
+            error.status === 503 &&
+            error.code === 'TRANSPORT_EXPORT_UNAVAILABLE' &&
+            error.details?.reason === 'no_history';
+          if (unpublished) clearInterval(timer);
+          setResult({ key, page: null, unpublished });
         })
         .finally(() => {
           pending = false;
@@ -92,7 +105,7 @@ export function useMobility(
     };
     load();
     if (dataset === 'shelters' || dataset === 'parking') return () => controller.abort();
-    const timer = setInterval(load, 60000);
+    timer = setInterval(load, 60000);
     return () => {
       controller.abort();
       clearInterval(timer);
@@ -114,6 +127,7 @@ export function useMobility(
   }, [key, page, subscribeResume]);
   return {
     page,
+    unpublished: result?.key === key && result.unpublished === true,
     reload: () => setRetry((n) => n + 1),
   };
 }
@@ -145,7 +159,14 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
     snapshot?: string | undefined;
     notice?: string;
   }>({ offset: 0 });
-  const { page, reload } = useMobility(apiClient, dataset, q, offset, 20, subscribeResume);
+  const { page, reload, unpublished } = useMobility(
+    apiClient,
+    dataset,
+    q,
+    offset,
+    20,
+    subscribeResume,
+  );
   // Compare before rendering a later page, including poll and retry responses.
   if (offset > 0 && page && snapshot !== page.collected_at) {
     navigate({ offset: 0, notice: '정보가 갱신되어 첫 쪽으로 돌아왔습니다.' });
@@ -176,6 +197,7 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
     move,
     page,
     reload,
+    unpublished,
     search,
     change: (d: Search) => {
       select(d);

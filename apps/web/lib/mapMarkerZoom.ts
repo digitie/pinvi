@@ -1,5 +1,5 @@
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
-import { INDIVIDUAL_MARKER_ZOOM } from '@pinvi/domain';
+import { INDIVIDUAL_MARKER_ZOOM, visibleRestAreaTarget } from '@pinvi/domain';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 import { fitBottomRect, insetOffset } from '@/lib/mapFitPadding';
 
@@ -24,11 +24,31 @@ export function markerZoomOffset(container: Element): { offset?: [number, number
   return { offset: [x, -covered / 2] };
 }
 
-/** 칩 조회가 새 범위를 바로 읽도록 보이는 지도 가운데를 고정한 채 한 번에 확대한다. */
-export function revealIndividualMarkers(map: MapLibreMap | null, beforeZoom: () => void) {
+/** 휴게소는 확인된 표식만 따라간다. 그 밖의 분류는 보이는 지도 가운데를 유지한다. */
+export function revealIndividualMarkers(
+  map: MapLibreMap | null,
+  beforeZoom: () => void,
+  restAreaPoints?: Parameters<typeof visibleRestAreaTarget>[0],
+) {
   if (!map || map.getZoom() >= INDIVIDUAL_MARKER_ZOOM) return;
-  beforeZoom();
   const container = map.getContainer();
+  if (restAreaPoints) {
+    const bounds = map.getBounds();
+    const center = visibleRestAreaTarget(restAreaPoints, {
+      sw: [bounds.getWest(), bounds.getSouth()],
+      ne: [bounds.getEast(), bounds.getNorth()],
+    });
+    if (!center) return;
+    beforeZoom();
+    map.easeTo({
+      center,
+      zoom: INDIVIDUAL_MARKER_ZOOM,
+      duration: 0,
+      ...markerZoomOffset(container),
+    });
+    return;
+  }
+  beforeZoom();
   const { offset } = markerZoomOffset(container);
   const { width, height } = container.getBoundingClientRect();
   const around = offset

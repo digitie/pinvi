@@ -102,6 +102,7 @@ import {
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
   exploreSelectionAtZoom,
+  isRestAreaCategory,
   isStationCategory,
   resolveMapCenter,
   shouldAutoLocate,
@@ -629,13 +630,18 @@ function useFeatureMapViewModel({
     notifyUserMove();
     userInteractedRef.current = true;
   }, [notifyUserMove]);
-  const revealMarkers = useCallback(
-    () => revealIndividualMarkers(mapRef.current, beginMarkerMove),
-    [beginMarkerMove],
-  );
   const toggleGroupFilter = useCallback(
-    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group, revealMarkers)),
-    [handleFilterQueryChange, toggleGroup, revealMarkers],
+    (group: ExploreCategoryGroup) =>
+      handleFilterQueryChange(
+        toggleGroup(group, () =>
+          revealIndividualMarkers(
+            mapRef.current,
+            beginMarkerMove,
+            isRestAreaCategory(group) ? points : undefined,
+          ),
+        ),
+      ),
+    [handleFilterQueryChange, toggleGroup, beginMarkerMove, points],
   );
 
   /**

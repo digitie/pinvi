@@ -2267,7 +2267,7 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
   await expect(legend).toHaveAttribute('data-marker-selected', 'true');
 });
 
-test('여행 지도 분류 칩은 전국 화면에서 휴게소를 켜면 개별 장소까지 바로 확대한다', async ({
+test('여행 지도 분류 칩은 전국 화면에서 휴게소 묶음을 먼저 보이고 누른 뒤 개별 장소까지 확대한다', async ({
   page,
 }) => {
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
@@ -2283,31 +2283,47 @@ test('여행 지도 분류 칩은 전국 화면에서 휴게소를 켜면 개별
   );
   await stubTilesInCanvasMode(page);
   const zooms: number[] = [];
+  let restCenter: { lon: number; lat: number } | undefined;
   await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
     const params = new URL(request.url()).searchParams;
     if (params.get('category_groups') !== '06040100') return route.fallback();
     const zoom = Number(params.get('zoom'));
     zooms.push(zoom);
-    // 여행 패널 폭과 관계없이 조회 범위 가운데에 가까운 두 휴게소를 둔다.
     const [west, south, east, north] = params.get('bbox')!.split(',').map(Number);
-    const items = ['trip-rest-up', 'trip-rest-down'].map((id, index) => ({
-      feature_id: id,
-      kind: 'place',
-      name: restName(id),
-      coord: { lon: (west! + east!) / 2 + (index ? 1 : -1) * 0.002, lat: (south! + north!) / 2 },
-      category: '06040101',
-      marker_color: 'P-15',
-      marker_icon: 'restaurant',
-    }));
-    await route.fulfill({ json: { data: { ...emptyFeaturesInBounds(), items, zoom } } });
+    // 최초 조회의 중심에서 벗어난 고정 좌표다. 빈 곳으로 확대하면 두 곳 모두 사라진다.
+    restCenter ??= { lon: west! + (east! - west!) * 0.65, lat: (south! + north!) / 2 };
+    const { lon, lat } = restCenter;
+    const visible = west! <= lon && lon <= east! && south! <= lat && lat <= north!;
+    const clusters =
+      zoom < 12 && visible ? [{ cluster_key: 'r', feature_count: 2, coord: restCenter }] : [];
+    const items = ['trip-rest-up', 'trip-rest-down']
+      .map((id, index) => ({
+        feature_id: id,
+        kind: 'place',
+        name: restName(id),
+        coord: { lon: lon + (index ? 1 : -1) * 0.002, lat },
+        category: '06040101',
+        marker_color: 'P-15',
+        marker_icon: 'restaurant',
+      }))
+      .filter(
+        ({ coord }) =>
+          zoom >= 12 && coord.lon >= west! && coord.lon <= east! && lat >= south! && lat <= north!,
+      );
+    await route.fulfill({ json: { data: { ...emptyFeaturesInBounds(), items, clusters, zoom } } });
   });
   const initial = page.waitForResponse((r) => r.url().includes('/features/in-bounds?'));
   await page.goto(`/trips/${tripId}`);
-  expect(Number(new URL((await initial).url()).searchParams.get('zoom'))).toBeLessThan(12);
+  const originalZoom = Number(new URL((await initial).url()).searchParams.get('zoom'));
+  expect(originalZoom).toBeLessThan(12);
   await page.getByTestId('map-group-chip-06040100').click();
+  const cluster = page.getByRole('button', { name: '휴게소 2곳 — 눌러 확대' });
+  await expect(cluster).toBeVisible();
+  expect(zooms[0]).toBe(originalZoom);
+  await cluster.click();
   const markers = page.locator('.maplibregl-marker.trip-map-feature-marker');
   await expect(markers).toHaveCount(2);
-  expect(zooms[0]).toBe(13);
+  expect(zooms.at(-1)).toBeGreaterThanOrEqual(13);
   await page.getByRole('button', { name: '상행 휴게소' }).click();
   await expect(page.getByTestId('trip-map-popup-card')).toContainText('상행 휴게소');
 });

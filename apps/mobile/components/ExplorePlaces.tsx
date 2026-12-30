@@ -35,6 +35,8 @@ import {
   EXPLORE_CATEGORIES,
   INDIVIDUAL_MARKER_ZOOM,
   exploreCategoryCodes,
+  isRestAreaCategory,
+  visibleRestAreaTarget,
   paletteHex,
 } from '@pinvi/domain';
 import type { FeatureSummary } from '@pinvi/schemas';
@@ -134,12 +136,13 @@ function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOpti
   const bbox = viewport ? cameraBbox(viewport) : null;
   const zoom = viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null;
   const liveZoom = current?.zoom ?? initialZoom;
-  function zoomForCategory() {
+  function zoomForCategory(target?: [number, number]) {
     const map = mapRef.current;
-    if (map && liveZoom < INDIVIDUAL_MARKER_ZOOM && beginZoom())
-      map.zoomTo(INDIVIDUAL_MARKER_ZOOM, MAP_ANIMATION_MS);
+    if (!map || liveZoom >= INDIVIDUAL_MARKER_ZOOM) return;
+    if (target) zoomToPoint(target);
+    else if (beginZoom()) map.zoomTo(INDIVIDUAL_MARKER_ZOOM, MAP_ANIMATION_MS);
   }
-  function zoomToCluster(center: [number, number]) {
+  function zoomToPoint(center: [number, number]) {
     const map = mapRef.current;
     if (map && beginZoom())
       map.flyTo({
@@ -148,12 +151,12 @@ function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOpti
         zoom: Math.max(INDIVIDUAL_MARKER_ZOOM, liveZoom),
       });
   }
-  return { bbox, zoom, zoomForCategory, zoomToCluster };
+  return { bbox, zoom, zoomForCategory, zoomToPoint };
 }
 
 /** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
 export function useExplorePlaces(options: ExploreOptions) {
-  const { bbox, zoom, zoomForCategory, zoomToCluster } = useExploreCamera(options);
+  const { bbox, zoom, zoomForCategory, zoomToPoint } = useExploreCamera(options);
   const [featureId, setFeatureId] = useState<string | null>(null);
   const [all, setAll] = useState(options.startWithAll);
   const [selected, setLabels] = useState<string[]>([]);
@@ -227,12 +230,24 @@ export function useExplorePlaces(options: ExploreOptions) {
   return {
     feature: items.find((item) => item.feature_id === featureId),
     closeFeature: () => setFeatureId(null),
-    zoomForCategory,
+    zoomForCategory: (code: string) => {
+      if (!isRestAreaCategory(code)) return zoomForCategory();
+      const bounds = options.current?.bounds;
+      // 이동 중이거나 현재 범위에 확실한 휴게소가 없으면 먼저 같은 범위를 조회한다.
+      if (!bounds || !show || query.isError) return;
+      const target = visibleRestAreaTarget(
+        items.flatMap(({ coord, category }) =>
+          coord ? [{ lngLat: [coord.lon, coord.lat] as const, category }] : [],
+        ),
+        bounds,
+      );
+      if (target) zoomForCategory(target);
+    },
     press: (id: string) => {
       if (id.startsWith('cluster:') && activeClusters.current !== clusters) return;
       setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
       const cluster = clusters.find((c) => 'cluster:' + c.cluster_key === id);
-      if (cluster) zoomToCluster([cluster.coord.lon, cluster.coord.lat]);
+      if (cluster) zoomToPoint([cluster.coord.lon, cluster.coord.lat]);
     },
     markers,
     items,
@@ -368,7 +383,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
             selected={on}
             disabled={disabled}
             onPress={() => {
-              if (!on && 'codes' in c) state.zoomForCategory();
+              if (!on && 'codes' in c) state.zoomForCategory(c.codes[0]);
               state.setSelected((prev) =>
                 on ? prev.filter((x) => x !== c.label) : [...prev, c.label],
               );
