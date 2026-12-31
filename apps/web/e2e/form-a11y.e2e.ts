@@ -13,6 +13,7 @@ test('여행 생성 폼: 제목 없이 제출하면 제목 필드 오류 + aria-
   await page.goto('/trips');
   await expect(page.getByRole('heading', { name: '여행' })).toBeVisible();
 
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   // 제목 비운 채 제출.
   await page.getByTestId('trip-create-submit').click();
 
@@ -31,6 +32,7 @@ test('여행 생성 폼: label↔input 연결(제목 클릭 시 포커스)', asy
 
   await mockTripUser(page);
   await page.goto('/trips');
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   await page.getByText('제목', { exact: true }).click();
   await expect(page.getByTestId('trip-create-title')).toBeFocused();
 });

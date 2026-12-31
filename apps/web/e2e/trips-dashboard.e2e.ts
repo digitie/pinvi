@@ -176,7 +176,7 @@ test('/trips는 예정 여행을 날짜 오름차순으로 보여주고 지난 �
   await page.goto('/trips');
 
   // 필터는 탭이 아니라 토글 그룹(aria-pressed) — T-314.
-  await expect(page.getByRole('button', { name: '예정', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /^예정 \d+$/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -187,7 +187,7 @@ test('/trips는 예정 여행을 날짜 오름차순으로 보여주고 지난 �
   ]);
   await expect(page.getByTestId('trip-list')).not.toContainText('속초 겨울 여행');
 
-  await page.getByRole('button', { name: '과거', exact: true }).click();
+  await page.getByRole('button', { name: /^과거 \d+$/ }).click();
   await expect(page.getByTestId('trip-list').locator('h2')).toHaveText(['속초 겨울 여행']);
 });
 
@@ -313,7 +313,7 @@ for (const viewport of NOTICE_VIEWPORTS.filter(({ width }) => width >= 1024)) {
     await mockTripDetail(page);
     await page.goto('/trips');
     const scope = 'section[aria-label="전체 여행 지도"]';
-    await expect(page.locator(scope)).toContainText('1개 장소');
+    await expect(page.locator(scope)).toContainText('장소 1곳');
     await expectNoticeClear(page, scope, '여행목록');
     // 장소를 고르면 왼쪽 아래에 카드가 뜬다.
     await page.locator('.maplibregl-marker[role="button"]').first().click();
@@ -372,7 +372,7 @@ test('과거 날짜로 저장한 초안은 모바일 과거 목록에서 바로 
   await page.getByTestId('trip-create-end').fill('2020-01-03');
   await page.getByTestId('trip-create-submit').click();
   await expect(page.getByTestId('trip-list')).toContainText(past.title);
-  await expect(page.getByRole('button', { name: '과거', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /^과거 \d+$/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );

@@ -594,13 +594,13 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByTestId('trip-add-day-drawer')).toHaveCount(0);
     await expect(page.getByTestId('trip-add-layer')).toHaveCount(0);
     await expect(page.getByTestId('trip-layer-list')).not.toContainText('이름 변경');
-    // the sheet header is one row: tabs + ⓘ + ⋯ + expand + close
+    // 시트 머리는 한 줄이다: 탭과 접기 단추. 여행 정보와 메뉴는 화면 맨 위 줄에 있다.
     const sheetHeader = page.getByTestId('trip-panel-sheet-header');
     await expect(sheetHeader.getByRole('tablist', { name: '여행 작업 탭' })).toBeVisible();
-    await expect(sheetHeader.getByTestId('trip-info')).toBeVisible();
-    await expect(sheetHeader.getByTestId('trip-actions-menu')).toBeVisible();
+    await expect(page.getByTestId('trip-info')).toBeVisible();
+    await expect(page.getByTestId('trip-actions-menu')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-panel-expand')).toBeVisible();
-    await expect(sheetHeader.getByRole('button', { name: '목록 닫기' })).toBeVisible();
+    await expect(page.getByTestId('trip-view-switch')).toHaveAccessibleName('지도 보기');
     const addDayBox = await page.getByTestId('trip-add-day').boundingBox();
     const tabsBox = await page.getByRole('tablist', { name: '여행 작업 탭' }).boundingBox();
     expect(addDayBox).not.toBeNull();
@@ -3183,7 +3183,7 @@ for (const viewport of [
       await expect(detail).toBeVisible();
       await settled();
       const info = await boxOf(detail);
-      expect(info.width).toBe(360);
+      expect(info.width).toBe(390);
       expect(info.x).toBeGreaterThan(panelBox.x + panelBox.width);
       const selected = page.locator('.maplibregl-marker', { hasText: '긴 목록 장소 2' });
       const dot = await boxOf(selected.getByTestId('circle-place-marker-dot'));
@@ -3194,7 +3194,8 @@ for (const viewport of [
       const free = {
         search: page.getByTestId('trip-map-place-search').locator('form'),
         chips: page.getByTestId('map-filter-chips'),
-        zoom: page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group'),
+        zoomIn: page.getByTestId('map-zoom-in'),
+        zoomOut: page.getByTestId('map-zoom-out'),
         location: page.getByTestId('map-my-location'),
         attribution: page.locator('.maplibregl-ctrl-attrib'),
       };

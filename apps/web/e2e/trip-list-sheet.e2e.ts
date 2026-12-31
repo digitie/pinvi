@@ -580,7 +580,7 @@ test.describe('여행 목록 — 시트 높이와 밀기', () => {
     await page.getByRole('tab', { name: /2일차$/ }).tap();
     expect(await height(page)).toBe(half);
     // 닫았다 다시 열어도 같은 높이다.
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await expect(list(page)).toBeHidden();
     await page.getByTestId('trip-view-switch').tap();
     expect(await height(page)).toBe(half);
@@ -666,10 +666,12 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await expectLeft(page);
   });
 
-  test('처음 연 목록을 X로 닫으면 뒤로 한 번, 목록 단추로 열면 지도를 거친다', async ({ page }) => {
+  test('처음 연 목록을 지도 단추로 닫으면 뒤로 한 번, 목록 단추로 열면 지도를 거친다', async ({
+    page,
+  }) => {
     await mockApi(page);
     await enter(page);
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await expectMapOnly(page);
     await page.getByRole('button', { name: '일정 목록 보기' }).tap();
     await expectList(page);
@@ -682,7 +684,7 @@ test.describe('여행 목록 — 뒤로 가기', () => {
   test('뒤로 가기로 닫은 목록도 다시 열면 보던 자리다', async ({ page }) => {
     await mockApi(page);
     await enter(page);
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await page.getByTestId('trip-view-switch').tap();
     await expectList(page);
     await scroller(page).evaluate((el) => (el.scrollTop = 130));
@@ -904,9 +906,9 @@ test.describe('여행 목록 — 장소 줄', () => {
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
       };
-      for (const id of ['trip-panel-expand', 'trip-panel-close', 'trip-view-switch'])
+      for (const id of ['trip-panel-expand', 'trip-view-switch'])
         inside((await page.getByTestId(id).boundingBox())!);
-      await page.getByTestId('trip-panel-close').tap();
+      await page.getByTestId('trip-view-switch').tap();
       const summary = page.getByTestId('trip-header-summary');
       await expect(summary).toContainText('10곳');
       const cut = await summary.evaluate(
@@ -1330,7 +1332,8 @@ test.describe('데스크톱 일정에서 삭제', () => {
       release = resolve;
     });
     await page.route(
-      (url) => url.hostname === 'pinvi-api.e2e.invalid' && url.pathname.endsWith(`/trips/${tripId}`),
+      (url) =>
+        url.hostname === 'pinvi-api.e2e.invalid' && url.pathname.endsWith(`/trips/${tripId}`),
       async (route) => {
         await held;
         await route.fallback();
@@ -1414,10 +1417,14 @@ test.describe('여행 목록 시트와 지도', () => {
 
   /** 목록을 닫고 지도에서 핀을 눌러 상세까지 연다. */
   async function openFromMap(page: Page, name: string) {
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await expect(list(page)).toBeHidden();
     const map = page.getByTestId('trip-detail-map');
-    await expect(map.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(0);
+    await expect(
+      map.locator(
+        '.maplibregl-ctrl-zoom-in, [data-testid=map-zoom-in], [data-testid=map-zoom-out]',
+      ),
+    ).toHaveCount(0);
     await expect(map.getByRole('button', { name: '지도 종류' })).toBeInViewport();
     await page
       .getByTestId('trip-detail-map')
@@ -1546,7 +1553,7 @@ test.describe('여행 목록 시트와 지도', () => {
     await mockApi(page);
     await enter(page);
     await page.getByRole('tab', { name: /2일차$/ }).tap();
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await page
       .getByTestId('trip-detail-map')
       .getByRole('button', { name: /물안개 전망 데크/ })

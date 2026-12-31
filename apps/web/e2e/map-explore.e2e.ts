@@ -610,7 +610,9 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 현재 위치 오�
 
   const style = page.getByRole('button', { name: '지도 종류', exact: true });
   await expect(style).toBeVisible();
-  await expect(page.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(0);
+  await expect(
+    page.locator('.maplibregl-ctrl-zoom-in, [data-testid=map-zoom-in], [data-testid=map-zoom-out]'),
+  ).toHaveCount(0);
   await expect(page.locator('.pinvi-map-style')).toHaveAttribute('data-map-overlay', '');
   const styleBox = (await style.boundingBox())!;
   const info = page.locator('.maplibregl-ctrl-attrib-button');
@@ -712,10 +714,10 @@ test('탐색 지도 390px 칩 줄과 함께 쓰는 지도 종류는 프로필과
 });
 
 async function desktopZoom(page: import('@playwright/test').Page, direction: 'in' | 'out') {
-  const controls = page.locator('.maplibregl-ctrl-top-right');
+  const controls = page.getByTestId('map-my-location-control');
   await expect(controls).toHaveAttribute('data-map-overlay', '');
   await expect(page.locator('.pinvi-map-style')).toBeVisible();
-  await controls.locator('.maplibregl-ctrl-zoom-' + direction).click();
+  await controls.getByTestId('map-zoom-' + direction).click();
 }
 
 /* ───────────── 장소 세부 분류 칩(2차, OR — 2026-12-01) ─────────────

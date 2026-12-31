@@ -78,6 +78,7 @@ import {
   fitPanelRect,
   pinBoxIntersects,
   fitBoundsClear,
+  revealFocusedMarker,
   fitLeftInset,
   withLeftInset,
 } from '@/lib/mapFitPadding';
@@ -187,7 +188,7 @@ export interface TripMapViewProps {
    * 지도 왼쪽 위에 얹는 호출부 오버레이(예: `TripDetail`의 둥근 장소 검색창). 분류·교통 칩 줄과 교통 상태 카드를
    * **같은 세로 스택의 아래**에 둔다 — 따로 `absolute left/top`에 두면 서로 덮는다(2026-11-02 prod e2e: 교통 정보
    * 패널이 검색창을 가려 입력란 왼쪽을 누를 수 없었다). 검색 결과 목록이 펼쳐지면 칩 줄이 그만큼 아래로 밀린다.
-   * 데스크톱에서는 탐색 지도처럼 33rem 폭으로 둔다.
+   * 640~1023px에서는 최대 640px로 가운데에 둔다.
    */
   overlayTopLeft?: ReactNode;
   /**
@@ -1304,6 +1305,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         className={surfaceClassName}
         data-testid="trip-map-surface"
         onMouseDownCapture={handleMouseDown}
+        onFocus={(event) => revealFocusedMarker(viewModel.getMap(), event)}
         onContextMenuCapture={(event) => {
           if (onCreatePoiAtCoordinate && !ignoreLongPressTarget(event.target)) {
             event.preventDefault();
@@ -1552,7 +1554,7 @@ function TripMapViewView0Part0({
           className={
             overlaySide
               ? `pointer-events-none flex min-h-0 shrink-0 flex-col ${OVERLAY_SIDE_WIDTH[overlaySide]}`
-              : 'pointer-events-none flex min-h-0 shrink flex-col sm:w-[33rem] sm:max-w-full'
+              : 'pointer-events-none flex min-h-0 shrink flex-col sm:mx-auto sm:w-full sm:max-w-[640px]'
           }
         >
           <div className="pointer-events-auto flex min-h-0 flex-col" data-map-overlay="">

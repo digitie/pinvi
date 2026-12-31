@@ -140,6 +140,7 @@ test('여행 저장 실패는 목록을 지우지 않고 배너로만 알린다'
   await page.goto('/trips');
   await expect(page.getByTestId('trip-list')).toContainText('여행 1');
 
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   await page.getByTestId('trip-create-title').fill('저장 실패 확인');
   await page.getByTestId('trip-create-submit').click();
 

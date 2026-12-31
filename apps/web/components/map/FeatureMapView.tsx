@@ -91,6 +91,7 @@ import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { revealFocusedMarker } from '@/lib/mapFitPadding';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
 import { stationFeature } from '@/lib/stationFeature';
 import { useStationTrail } from '@/lib/useStationTrail';
@@ -1043,6 +1044,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           ref={setFrameEl}
           className="relative min-h-0 flex-1 [--map-inset:12px] has-data-[docked=true]:[--map-inset:430px]"
           data-map-fit-boundary=""
+          onFocus={(event) => revealFocusedMarker(viewModel.mapRef.current, event)}
         >
           <FeatureMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
 
@@ -1349,7 +1351,7 @@ function FeatureMapViewView0Part0({
         <div
           className={
             viewModel.mobileLayout
-              ? 'pointer-events-auto mr-14 sm:w-[33rem] sm:max-w-[calc(100%-3.5rem)]'
+              ? 'pointer-events-auto mr-14 sm:mx-auto sm:w-full sm:max-w-[min(640px,calc(100%-7rem))]'
               : 'pointer-events-auto w-[390px] shrink-0 self-start'
           }
           data-map-overlay=""

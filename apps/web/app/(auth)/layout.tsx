@@ -1,5 +1,6 @@
 'use client';
 
+import { useMediaQuery } from '@kor-travel/ui/use-media-query';
 import { usePathname } from 'next/navigation';
 import { LoginDiscovery } from '@/components/app/LoginDiscovery';
 import type { ReactNode } from 'react';
@@ -26,6 +27,10 @@ const FACTS = [
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const login = usePathname() === '/login';
+  // 좁은 화면에서는 로그인 칸이 먼저 보인다. DOM 순서도 같이 바꿔 초점과 낭독 순서를 보이는 순서에 맞춘다.
+  // 소식의 `order-last`는 첫 화면(서버 HTML)에서 자리가 바뀌어 보이지 않게 남긴다.
+  const formFirst = useMediaQuery('(max-width: 767.98px)');
+  const discovery = login && <LoginDiscovery key="discovery" />;
   return (
     <div className="flex min-h-dvh flex-col bg-map-sea text-ink">
       <PublicMasthead />
@@ -55,10 +60,11 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             </ul>
           </aside>
         )}
-        <main id="main" tabIndex={-1} className="md:col-span-6 md:col-start-7">
+        {!formFirst && discovery}
+        <main key="main" id="main" tabIndex={-1} className="md:col-span-6 md:col-start-7">
           <div className="mx-auto w-full max-w-sm">{children}</div>
         </main>
-        {login && <LoginDiscovery />}
+        {formFirst && discovery}
       </div>
       <PublicColophon />
     </div>

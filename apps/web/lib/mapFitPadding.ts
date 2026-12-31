@@ -263,6 +263,43 @@ export function revealFromDetail(
   map.easeTo({ center: lngLat, offset: [left / 2, -covered / 2] });
 }
 
+/** 왼쪽 패널과 상세를 뺀 지도의 가운데. 단추로 확대·축소할 때 기준으로 삼아 고른 곳이 화면 밖으로 밀리지 않게 한다. */
+export function uncoveredCenter(map: {
+  getContainer(): HTMLElement;
+  unproject(point: [number, number]): { lng: number; lat: number };
+}): { around?: { lng: number; lat: number } } {
+  const container = map.getContainer();
+  const inset = fitLeftInset(container);
+  if (inset <= 0) return {};
+  return {
+    around: map.unproject([(inset + container.clientWidth) / 2, container.clientHeight / 2]),
+  };
+}
+
+/** 키보드 초점이 간 표식이 왼쪽 상세나 아래 상세에 가렸으면 드러날 만큼만 지도를 민다. 마우스와 터치는 그대로 둔다. */
+export function revealFocusedMarker(
+  map: {
+    getContainer(): HTMLElement;
+    panBy(offset: [number, number], options: object, data: object): unknown;
+  } | null,
+  event: { target: EventTarget; nativeEvent: Event },
+) {
+  const { target } = event;
+  if (!map || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
+  const marker = target.closest('.maplibregl-marker');
+  if (!marker) return;
+  const container = map.getContainer();
+  const surface = container.getBoundingClientRect();
+  const rect = marker.getBoundingClientRect();
+  const left = fitLeftInset(container);
+  const bottom = left > 0 ? null : fitBottomRect(container);
+  const limit = bottom ? bottom.top : surface.bottom;
+  const dx = left > 0 ? Math.min(0, rect.left - (surface.left + left + MARKER_EDGE)) : 0;
+  const dy = Math.max(0, rect.bottom + MARKER_EDGE - limit);
+  // 사용자가 옮긴 것으로 알려 자동 맞춤과 따라가기가 되돌리지 않게 한다.
+  if (dx || dy) map.panBy([dx, dy], { duration: 0 }, { originalEvent: event.nativeEvent });
+}
+
 /** 가려지지 않은 영역의 가운데로 옮길 카메라 `offset`. 가려진 곳이 없으면 넣지 않는다. */
 export function insetOffset(container: Element): { offset?: [number, number] } {
   const inset = fitLeftInset(container);

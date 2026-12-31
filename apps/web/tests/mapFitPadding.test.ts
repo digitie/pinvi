@@ -11,7 +11,9 @@ import {
   fitBoundsClear,
   fitLeftInset,
   insetOffset,
+  revealFocusedMarker,
   revealFromDetail,
+  uncoveredCenter,
   withLeftInset,
 } from '@/lib/mapFitPadding';
 
@@ -341,5 +343,43 @@ describe('revealFromDetail', () => {
     const map = mapWith({ x: 600, y: 300 }, 'left');
     revealFromDetail(map, [127, 37]);
     expect(map.easeTo).not.toHaveBeenCalled();
+  });
+
+  it('단추 확대는 상세를 뺀 지도의 가운데를 기준으로 하고, 가린 곳이 없으면 지도 가운데를 쓴다', () => {
+    const unproject = vi.fn(() => ({ lng: 127, lat: 37 }));
+    const open = { ...mapWith({ x: 0, y: 0 }, 'left'), unproject };
+    Object.defineProperties(open.getContainer(), {
+      clientWidth: { value: 1000 },
+      clientHeight: { value: 800 },
+    });
+    expect(uncoveredCenter(open)).toEqual({ around: { lng: 127, lat: 37 } });
+    expect(unproject).toHaveBeenCalledWith([686, 400]);
+    expect(uncoveredCenter({ ...mapWith({ x: 0, y: 0 }, 'bottom'), unproject })).toEqual({});
+  });
+
+  describe('표식에 키보드 초점이 가면', () => {
+    function focus(detail: 'left' | 'bottom', rect: Partial<DOMRect>, keyboard = true) {
+      const map = { ...mapWith({ x: 0, y: 0 }, detail), panBy: vi.fn() };
+      const marker = document.createElement('button');
+      marker.className = 'maplibregl-marker';
+      vi.spyOn(marker, 'matches').mockReturnValue(keyboard);
+      marker.getBoundingClientRect = box(rect);
+      map.getContainer().append(marker);
+      const nativeEvent = new Event('focusin');
+      revealFocusedMarker(map, { target: marker, nativeEvent });
+      return { panBy: map.panBy, moved: { originalEvent: nativeEvent } };
+    }
+
+    it('상세에 가린 만큼만 지도를 민다', () => {
+      const side = focus('left', { left: 100, bottom: 300 });
+      expect(side.panBy).toHaveBeenCalledWith([-296, 0], { duration: 0 }, side.moved);
+      const sheet = focus('bottom', { left: 100, bottom: 600 });
+      expect(sheet.panBy).toHaveBeenCalledWith([0, 204], { duration: 0 }, sheet.moved);
+    });
+
+    it('이미 보이거나 마우스로 누른 표식은 그대로 둔다', () => {
+      expect(focus('left', { left: 600, bottom: 300 }).panBy).not.toHaveBeenCalled();
+      expect(focus('left', { left: 100, bottom: 300 }, false).panBy).not.toHaveBeenCalled();
+    });
   });
 });

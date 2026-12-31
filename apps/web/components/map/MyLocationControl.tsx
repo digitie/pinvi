@@ -6,6 +6,7 @@ import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 import { apiClient } from '@/lib/api';
 import { getLocationConsentState, setLocationConsentGranted } from '@/lib/locationConsent';
+import { uncoveredCenter } from '@/lib/mapFitPadding';
 import { useLiftAboveObstacle } from '@/lib/useLiftAboveObstacle';
 import { useLocationFollow, type LocationFollowMode } from '@/lib/useLocationFollow';
 import { userApi } from '@pinvi/api-client';
@@ -155,6 +156,11 @@ export function MyLocationControl({
   );
 }
 
+/** 상세가 덮지 않은 부분의 가운데를 기준으로 확대·축소한다. */
+function zoomBy(map: MapLibreMap, step: 1 | -1, data: { originalEvent: Event }) {
+  map.easeTo({ zoom: map.getZoom() + step, ...uncoveredCenter(map) }, data);
+}
+
 /** 북쪽 맞춤, 확대, 축소. 사용자가 움직인 것으로 알려 자동 맞춤과 따라가기가 다시 당기지 않게 한다. */
 function ZoomControls({ getMap }: { getMap: () => MapLibreMap | null }) {
   const press =
@@ -181,7 +187,7 @@ function ZoomControls({ getMap }: { getMap: () => MapLibreMap | null }) {
         title="지도 확대"
         data-testid="map-zoom-in"
         className={`${MAP_BUTTON_CLASS} text-ink`}
-        onClick={press((map, data) => map.zoomIn({}, data))}
+        onClick={press((map, data) => zoomBy(map, 1, data))}
       >
         <Plus className="size-5" aria-hidden="true" />
       </button>
@@ -191,7 +197,7 @@ function ZoomControls({ getMap }: { getMap: () => MapLibreMap | null }) {
         title="지도 축소"
         data-testid="map-zoom-out"
         className={`${MAP_BUTTON_CLASS} text-ink`}
-        onClick={press((map, data) => map.zoomOut({}, data))}
+        onClick={press((map, data) => zoomBy(map, -1, data))}
       >
         <Minus className="size-5" aria-hidden="true" />
       </button>
