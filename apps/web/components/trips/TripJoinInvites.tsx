@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { UnsavedInput } from '@/components/ui/useDiscardGuard';
 import { apiClient } from '@/lib/api';
 import { publicErrorText } from '@/lib/errorText';
 
@@ -35,13 +36,22 @@ function inviteStatus(invite: JoinInvite, now: number) {
 function InviteForm({
   busy,
   creating,
+  created,
   create,
 }: {
+  /** 방금 만든 초대. 바뀌면 쓰던 입력은 보낸 것이다. */
+  created: string | undefined;
   busy: boolean;
   creating: boolean;
   create: (input: JoinInviteInput) => void;
 }) {
   const [group, setGroup] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [sent, setSent] = useState(created);
+  if (sent !== created) {
+    setSent(created);
+    if (created) setTyped(false);
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -56,7 +66,15 @@ function InviteForm({
     });
   }
   return (
-    <form onSubmit={submit} {...pendingFormProps(busy)} className="space-y-3">
+    <form
+      onSubmit={submit}
+      onInput={(event) => {
+        if (event.target instanceof HTMLInputElement) setTyped(event.target.value !== '');
+      }}
+      {...pendingFormProps(busy)}
+      className="space-y-3"
+    >
+      <UnsavedInput unsaved={typed} busy={creating} />
       <fieldset disabled={busy} className="min-w-0 space-y-3 text-xs font-semibold text-ink">
         <div className="grid grid-cols-2 gap-2">
           <label>
@@ -164,6 +182,7 @@ function ReissueForm({
   create: (input: JoinInviteInput) => void;
 }) {
   const bound = invite.email_bound || !!invite.email;
+  const [typed, setTyped] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
@@ -178,6 +197,7 @@ function ReissueForm({
   }
   return (
     <form className="space-y-2" onSubmit={submit} {...pendingFormProps(busy)}>
+      <UnsavedInput unsaved={typed} busy={reissuing} />
       {bound && (
         <label className="block text-xs font-semibold">
           초대할 인증 이메일 다시 입력
@@ -185,6 +205,7 @@ function ReissueForm({
             name="email"
             type="email"
             required
+            onChange={(event) => setTyped(event.target.value !== '')}
             autoComplete="off"
             maxLength={320}
             className={field}
@@ -293,7 +314,9 @@ export function TripJoinInvites({
       <h2 className="font-bold" ref={heading} tabIndex={-1}>
         동행 초대 링크
       </h2>
-      <InviteForm busy={busy} creating={pending === 'create'} create={create} />
+      <InviteForm busy={busy} creating={pending === 'create'}
+        created={created?.invite_id}
+        create={create} />
       {created && <NewInviteUrl key={created.invite_id} url={created.url} />}
       {error && (
         <p role="alert" className="text-error-text">

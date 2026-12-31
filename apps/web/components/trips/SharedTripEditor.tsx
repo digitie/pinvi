@@ -2,6 +2,7 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
+import { UnsavedInput } from '@/components/ui/useDiscardGuard';
 import { sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -34,6 +35,10 @@ export function SharedTripEditor({
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
   if (!active) return null;
+  const changed =
+    title !== trip.title ||
+    description !== (trip.description ?? '') ||
+    region !== (trip.region_hint ?? '');
   return (
     <form
       aria-label="공유 여행 정보 편집"
@@ -78,6 +83,15 @@ export function SharedTripEditor({
         }
       }}
     >
+      <UnsavedInput
+        unsaved={changed}
+        busy={saving}
+        onDiscard={() => {
+          setTitle(trip.title);
+          setDescription(trip.description ?? '');
+          setRegion(trip.region_hint ?? '');
+        }}
+      />
       <h2 className="font-semibold">여행 정보 편집</h2>
       <p className="text-sm text-muted">여행 제목·설명·지역을 편집할 수 있습니다.</p>
       {loginRequiredAt === authRevision && (

@@ -9,6 +9,7 @@ import { authApi, tripApi, type InviteRole } from '@pinvi/api-client';
 import type { TripCompanionResponse, TripCompanionRole } from '@pinvi/schemas';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { UnsavedInput } from '@/components/ui/useDiscardGuard';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { ROLE_LABEL, companionDisplayName, companionJoined } from '@pinvi/domain';
@@ -247,6 +248,7 @@ function EmailInviteForm({
 
   return (
     <div className="flex flex-wrap items-end gap-2">
+      <UnsavedInput unsaved={!!email.trim()} busy={inviting} onDiscard={() => setEmail('')} />
       <label className="min-w-40 flex-1 text-xs font-semibold text-ink">
         이메일
         <input

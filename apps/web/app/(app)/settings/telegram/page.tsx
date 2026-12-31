@@ -8,6 +8,7 @@ import { FormField } from '@/components/forms/FormField';
 import { TelegramNotificationPreferences } from '@/components/trips/TelegramNotificationPreferences';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { buttonClassName } from '@/components/ui/button-styles';
+import { UnsavedInput } from '@/components/ui/useDiscardGuard';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { telegramApi } from '@pinvi/api-client';
@@ -203,6 +204,7 @@ export default function TelegramTargetsSettingsPage() {
                 title="새 대화방 연결"
                 description="Pinvi 봇을 초대한 뒤 Chat ID를 입력하세요. 그룹과 채널에서는 참여자 모두가 알림을 볼 수 있습니다."
               >
+                <UnsavedInput unsaved={!!(chatId || label)} busy={saving} />
                 <form onSubmit={onCreate} className="grid gap-2" noValidate>
                   <FormField
                     ref={chatIdRef}
