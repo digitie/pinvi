@@ -620,6 +620,9 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
   [data-trip-panel='open']:has([data-docked='true']) > #trip-detail-panel > * {
     visibility: hidden;
   }
+  [data-trip-panel='open']:has([data-docked='true']) .trip-covered-notices {
+    display: block;
+  }
   [data-trip-panel='open'] [data-docked='true'] {
     inset: 0 auto 0 0;
     z-index: 35;

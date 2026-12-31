@@ -925,20 +925,32 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [listScroll, setListScroll] = useState(0);
   // 방금 본 장소. 목록에서 테두리로, 지도에서 고른 핀으로 보인다.
   const [recentPoiId, setRecentPoiId] = useState<string | null>(null);
-  const [reveal, setReveal] = useState<{ poiId: string | null; scroll: number | null } | null>(
-    null,
-  );
+  const [reveal, setReveal] = useState<{
+    poiId: string | null;
+    scroll: number | null;
+    focus?: boolean;
+  } | null>(null);
   useEffect(() => {
     if (!reveal) return;
+    let timer = 0;
     const frame = requestAnimationFrame(() => {
       const scroller = document.querySelector('[data-testid="trip-detail-panel-scroll"]');
       if (scroller && reveal.scroll != null) scroller.scrollTop = reveal.scroll;
-      if (reveal.poiId)
-        document
-          .querySelector(`#trip-panel-plan [data-poi-row="${CSS.escape(reveal.poiId)}"]`)
-          ?.scrollIntoView({ block: reveal.scroll == null ? 'center' : 'nearest' });
+      if (!reveal.poiId) return;
+      const row = document.querySelector(
+        `#trip-panel-plan [data-poi-row="${CSS.escape(reveal.poiId)}"]`,
+      );
+      row?.scrollIntoView({ block: reveal.scroll == null ? 'center' : 'nearest' });
+      // 닫힌 상세가 초점을 연 곳으로 돌린 다음에 옮긴다.
+      if (reveal.focus)
+        timer = window.setTimeout(() =>
+          row?.querySelector<HTMLElement>('[data-poi-press]')?.focus({ preventScroll: true }),
+        );
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
   }, [reveal]);
   /** 보이는 목록을 가리기 전에 부른다. 이미 가려진 목록은 그대로 둔다. */
   const keepListScroll = () => {
@@ -959,6 +971,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   });
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useTripPanelCollapsed();
+  const detailTakesPlan = useMediaQuery(DETAIL_OVER_PLAN_QUERY) && !mobileWebLayout;
+  const [mapDetailCloseRequest, setMapDetailCloseRequest] = useState(0);
 
   // 외부(kakao/naver) pick 추가 후 best-effort auto-request 안내(F4). 다음 변경 시 자동 소거.
 
@@ -1249,17 +1263,25 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setListOrigin(null);
   };
 
-  /** 일정 목록에서 그 장소 줄을 보인다. 상세는 끝난 것으로 보고 닫는다(모바일). */
+  /** 데스크톱의 일정을 펼친다. 상세가 일정 자리에 열리는 폭에서는 상세를 닫아야 일정이 보인다. */
+  const showDesktopPlan = () => {
+    setDesktopPanelCollapsed(false);
+    if (!detailTakesPlan) return;
+    selectPoi(null);
+    setMapDetailCloseRequest((request) => request + 1);
+  };
+
+  /** 일정 목록에서 그 장소 줄을 보인다. 상세가 목록을 덮는 화면에서는 상세를 닫는다. */
   const showInPlan = (poiId: string, dayIndex: number) => {
     if (mobileWebLayout) {
       selectPoi(null);
       if (!listOrigin) setMobilePanelByUser(true);
       setListOrigin(null);
       setMobilePanelOpen(true);
-    } else setDesktopPanelCollapsed(false);
+    } else showDesktopPlan();
     showDay(dayIndex);
     setRecentPoiId(poiId);
-    setReveal({ poiId, scroll: null });
+    setReveal({ poiId, scroll: null, focus: detailTakesPlan });
   };
 
   /** 모바일 일정 패널 뒤로 숨거나 다른 일자로 옮기면 열린 편집기가 사라진다. */
@@ -1343,7 +1365,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const handleMarkerContextMenu = (poiId: string) => {
     leaveDay(editingPoiId === poiId, () => {
       const dayIndex = poiDay.get(poiId);
-      if (mobileWebLayout && dayIndex != null) showInPlan(poiId, dayIndex);
+      if ((mobileWebLayout || detailTakesPlan) && dayIndex != null) showInPlan(poiId, dayIndex);
       else {
         selectPoi(poiId);
         setDesktopPanelCollapsed(false);
@@ -1888,7 +1910,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     const current = conflict;
     clearConflict();
     if (current?.target === 'trip') setTripEditOpen(true);
-    if (current?.target === 'poi') setEditingPoiId(current.poiId);
+    if (current?.target === 'poi') {
+      if (detailTakesPlan) showDesktopPlan();
+      setEditingPoiId(current.poiId);
+    }
   };
 
   const handleApplyConflict = (selectedKeys: string[]) => {
@@ -2099,7 +2124,9 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedPoiId,
     setDayDeleteConfirm,
     setDesktopPanelCollapsed: (collapsed: boolean) =>
-      leaveDay(!collapsed, () => setDesktopPanelCollapsed(collapsed)),
+      leaveDay(!collapsed, () => (collapsed ? setDesktopPanelCollapsed(true) : showDesktopPlan())),
+    detailTakesPlan,
+    mapDetailCloseRequest,
     toggleEditor: (poiId: string | null) => leaveEditor(() => setEditingPoiId(poiId)),
     setManualPoiCoord,
     setManualPoiError,
@@ -2328,9 +2355,18 @@ function TripMapOverlay({ viewModel }: { viewModel: TripDetailView2Model }) {
       </div>
       {/* 접힌 동안의 오류와 결과 안내는 지도 위에 보인다 — 펼치면 패널 안 제자리로 돌아간다. */}
       {panelHidden && <CollapsedPanelNotices viewModel={viewModel} />}
+      {/* 상세가 일정 자리를 덮는 동안에도 지도 위에 보인다(globals.css). */}
+      {viewModel.detailTakesPlan && !panelHidden && (
+        <div className="trip-covered-notices hidden">
+          <CollapsedPanelNotices viewModel={viewModel} />
+        </div>
+      )}
     </>
   );
 }
+
+/** 장소 상세가 일정 자리에 열리는 폭. globals.css의 같은 조건과 맞춘다. */
+const DETAIL_OVER_PLAN_QUERY = '(min-width: 1024px) and (max-width: 1199.98px)';
 
 function showsTripMapOverlay(viewModel: TripDetailView2Model) {
   return viewModel.canEdit || viewModel.desktopPanelCollapsed || viewModel.mobileWebLayout;
@@ -2413,6 +2449,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         showNavigationControls={!mobileWebLayout}
         onPreviewPoi={(id) => handleSelectPoi(id, true)}
         mobilePanelOpen={mobileWebLayout && mobilePanelOpen}
+        detailCloseRequest={viewModel.mapDetailCloseRequest}
         onPreviewFeature={mobileWebLayout ? closeMobilePanel : undefined}
         poiPreview={preview}
         showSelectedPoiPopup={false}
@@ -2473,6 +2510,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     showRealtimeBackoffNotice,
     addDayDisabledReason,
   } = viewModel;
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   return (
     <header
       className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2 before:fixed before:inset-0 before:-z-10 has-[[data-state=open]]:before:bg-scrim-sheet"
@@ -2544,8 +2582,10 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
               : undefined
           }
           profile={{ user: viewModel.user }}
+          noticeSlot={noticeSlot}
         />
       </div>
+      <div ref={setNoticeSlot} className="pointer-events-auto empty:hidden" />
 
       {realtimeStatus === 'permission-denied' && (
         <p
@@ -2679,6 +2719,7 @@ function CollapsedPanelNotices({ viewModel }: { viewModel: TripDetailView2Model 
 function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
   const { trip, view, totalPoiCount, openTripEdit, renderPanelTabs, tripId, realtimeStatus } =
     viewModel;
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   return (
     <header
       className="shrink-0 border-b border-hairline"
@@ -2716,9 +2757,11 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
             canEdit={viewModel.canEdit}
             isOwner={viewModel.isOwner}
             canLeave={!!viewModel.membership}
+            noticeSlot={noticeSlot}
           />
         </div>
       </div>
+      <div ref={setNoticeSlot} className="px-3 pt-1 empty:hidden" />
       <div className="mt-1 flex overflow-x-auto px-2" role="tablist" aria-label="여행 작업 탭">
         {renderPanelTabs()}
       </div>

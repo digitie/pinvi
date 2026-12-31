@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { aiBackfillNotice } from '@pinvi/domain';
 import {
   CircleUserRound,
@@ -43,6 +44,8 @@ export interface TripActionsProps {
   exportView?: Pick<TripView, 'trip' | 'days'>;
   /** 있으면 메뉴에 "프로필"을 넣는다(휴대전화 — 앱 상단이 없는 화면). */
   profile?: { user: TripProfile | null };
+  /** 메뉴가 닫혀 있을 때 오류를 보일 자리. 머리글 줄에 끼면 제목과 단추가 밀린다. */
+  noticeSlot?: HTMLElement | null;
 }
 
 export function TripActions({
@@ -54,12 +57,13 @@ export function TripActions({
   canLeave,
   exportView,
   profile,
+  noticeSlot,
 }: TripActionsProps) {
   const router = useRouter();
   const [busy, setBusy] = useState<'copy' | 'delete' | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
   const [exporting, setExporting] = useState<TripExportModel | null>(null);
-  const [showProfile, setShowProfile] = useState(false);
+  const [view, setView] = useState<'closed' | 'menu' | 'profile' | 'back'>('closed');
   const leaving = confirming === 'leave';
   const [error, setError] = useState<string | null>(null);
 
@@ -127,16 +131,16 @@ export function TripActions({
         testId="trip-actions-menu"
         // 메뉴를 닫으면 지난 오류를 지운다.
         onOpenChange={(open) => {
-          if (open) setShowProfile(false);
-          else if (busy === null) setError(null);
+          setView(open ? 'menu' : 'closed');
+          if (!open && busy === null) setError(null);
         }}
       >
         {({ close, closeThen }) =>
-          showProfile && profile ? (
+          view === 'profile' && profile ? (
             <TripProfileContent
               user={profile.user}
               onNavigate={close}
-              onBack={() => setShowProfile(false)}
+              onBack={() => setView('back')}
             />
           ) : (
             <TripActionsList
@@ -151,10 +155,11 @@ export function TripActions({
                 exportView && (() => closeThen(() => setExporting(buildTripExport(exportView))))
               }
               onCopy={() => leaveUnsaved(() => void copy())}
-              onProfile={profile && (() => setShowProfile(true))}
+              onProfile={profile && (() => setView('profile'))}
+              focusProfile={view === 'back'}
               onRemove={() => closeThen(() => setConfirming(isOwner ? 'delete' : 'leave'))}
             >
-              {!isOwner && !confirming && errorNotice}
+              {!confirming && errorNotice}
             </TripActionsList>
           )
         }
@@ -166,8 +171,11 @@ export function TripActions({
           checking={checking}
           close={() => setBatch(null)}
           enrich={enrich}
-          error={confirming ? null : error}
         />
+      )}
+      {/* 메뉴가 열려 있으면 메뉴 안에, 확인 창이 열려 있으면 그 안에 보인다. */}
+      {view === 'closed' && !confirming && (
+        <ActionNotice slot={noticeSlot}>{errorNotice}</ActionNotice>
       )}
       <RemoveTripDialog
         open={leaving ? canLeave : confirming === 'delete' && isOwner}
@@ -184,6 +192,18 @@ export function TripActions({
       </RemoveTripDialog>
     </>
   );
+}
+
+/** 자리가 정해져 있으면 그리로 옮겨 그린다. 자리가 아직 없으면(null) 그리지 않는다. */
+function ActionNotice({
+  slot,
+  children,
+}: {
+  slot: HTMLElement | null | undefined;
+  children: ReactNode;
+}) {
+  if (slot === undefined) return children;
+  return slot && createPortal(children, slot);
 }
 
 function RemoveTripDialog({
@@ -235,6 +255,7 @@ function TripActionsList({
   onExport,
   onCopy,
   onProfile,
+  focusProfile,
   onRemove,
   children,
 }: {
@@ -248,6 +269,8 @@ function TripActionsList({
   onExport?: () => void;
   onCopy: () => void;
   onProfile?: () => void;
+  /** 프로필에서 돌아왔다 — 들어갔던 항목에 초점을 돌린다. */
+  focusProfile: boolean;
   onRemove: () => void;
   children: ReactNode;
 }) {
@@ -305,6 +328,7 @@ function TripActionsList({
       {onProfile && (
         <button
           type="button"
+          autoFocus={focusProfile}
           onClick={onProfile}
           className={overflowMenuItemClass()}
           data-testid="trip-actions-profile"
@@ -338,20 +362,13 @@ function BatchNotice({
   checking,
   close,
   enrich,
-  error,
 }: {
   batch: ReturnType<typeof aiBackfillNotice> | null;
   checking: boolean;
   close: () => void;
   enrich: (n: number) => Promise<void>;
-  error: string | null;
 }) {
-  if (!batch)
-    return error ? (
-      <p role="alert" className="text-xs text-error-text">
-        <ErrorText>{error}</ErrorText>
-      </p>
-    ) : null;
+  if (!batch) return null;
   const { message, maximum } = batch;
   return (
     <ConfirmDialog

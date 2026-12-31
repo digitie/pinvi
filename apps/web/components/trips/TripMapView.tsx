@@ -162,6 +162,8 @@ export interface TripMapViewProps {
   onSelectPoi?: (poiId: string | null) => void;
   onPreviewPoi?: (poiId: string) => void;
   mobilePanelOpen?: boolean;
+  /** 값이 바뀌면 지도에서 고른 장소와 교통의 상세를 닫는다. */
+  detailCloseRequest?: number;
   onPreviewFeature?: () => void;
   poiPreview?: {
     user_note?: string | null;
@@ -366,6 +368,7 @@ function useTripMapViewModel({
   onSelectPoi,
   onPreviewPoi,
   mobilePanelOpen,
+  detailCloseRequest = 0,
   onPreviewFeature,
   poiPreview,
   onMarkerContextMenu,
@@ -430,11 +433,14 @@ function useTripMapViewModel({
     nearPoints: transportNearPoints,
   });
   const transportVisible = transport.visible;
+  const [closeRequest, setCloseRequest] = useState(detailCloseRequest);
+  const closing = closeRequest !== detailCloseRequest;
+  if (closing) setCloseRequest(detailCloseRequest);
   const { detailFeature, setDetailFeature, stationTrail, station } = useTripMapDetail({
     mapRef,
     transport,
     selectedPoiId,
-    mobilePanelOpen,
+    mobilePanelOpen: mobilePanelOpen || closing,
     visitedStation,
   });
   // fitToPoints가 읽는 값들 — 맞춤 함수가 바뀌어(=다시 맞춤) 사용자의 시점을 빼앗지 않게 ref로 둔다.
