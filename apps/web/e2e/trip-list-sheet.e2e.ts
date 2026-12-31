@@ -1656,13 +1656,16 @@ for (const [width, height] of [
       const places = async () => [await title.boundingBox(), await menu.boundingBox()];
       const before = await places();
       expect(before[0]!.width).toBeGreaterThan(60);
-      const alert = header.getByRole('alert');
+      // 휴대전화에서 목록이 열려 있으면 목록의 탭 아래에 보인다.
+      const alert = (phone ? page.getByTestId('trip-detail-panel') : header).getByRole('alert');
       const expectBelow = async () => {
         await expect(alert).toBeVisible();
         expect(await places()).toEqual(before);
         const box = (await alert.boundingBox())!;
         expect(box.y).toBeGreaterThanOrEqual(before[1]!.y + before[1]!.height);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
+        const tab = (await page.getByRole('tab', { name: '일정', exact: true }).boundingBox())!;
+        expect(box.y >= tab.y + tab.height - 1 || box.y + box.height <= tab.y + 1).toBe(true);
       };
 
       await (await openTripMenu(page)).getByRole('button', { name: '장소 AI 일괄 보강' }).click();
@@ -1684,6 +1687,12 @@ for (const [width, height] of [
       await expect(page.getByTestId('trip-actions')).toBeHidden();
       release();
       await expectBelow();
+      if (phone) {
+        // 지도로 바꾸면 같은 안내가 머리글 아래로 옮겨 간다.
+        await header.getByRole('button', { name: '지도 보기' }).tap();
+        await expect(header.getByRole('alert')).toBeVisible();
+        expect(await places()).toEqual(before);
+      }
     });
   });
 }

@@ -2191,6 +2191,8 @@ type TripDetailView2Model = Extract<
 function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
   const { desktopPanelCollapsed, detailGridClassName, mobileWebLayout, setDesktopPanelCollapsed } =
     viewModel;
+  // 휴대전화에서 목록이 열려 있으면 안내가 탭을 덮지 않게 목록 안의 탭 아래에 넣는다.
+  const [sheetNoticeSlot, setSheetNoticeSlot] = useState<HTMLElement | null>(null);
   return (
     <div
       className={
@@ -2203,14 +2205,16 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
       data-map-popup-boundary=""
       data-testid="trip-detail-shell"
     >
-      {mobileWebLayout && <TripDetailView2Part0 viewModel={viewModel} />}
+      {mobileWebLayout && (
+        <TripDetailView2Part0 viewModel={viewModel} sheetNoticeSlot={sheetNoticeSlot} />
+      )}
 
       <div
         className={detailGridClassName}
         data-map-fit-boundary=""
         data-trip-panel={mobileWebLayout || desktopPanelCollapsed ? undefined : 'open'}
       >
-        <TripSidePanel viewModel={viewModel} />
+        <TripSidePanel viewModel={viewModel} noticeSlotRef={setSheetNoticeSlot} />
         {!mobileWebLayout && (
           <TripPanelHandle
             collapsed={desktopPanelCollapsed}
@@ -2498,7 +2502,13 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
   );
 }
 
-function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }) {
+function TripDetailView2Part0({
+  viewModel,
+  sheetNoticeSlot,
+}: {
+  viewModel: TripDetailView2Model;
+  sheetNoticeSlot: HTMLElement | null;
+}) {
   const {
     trip,
     view,
@@ -2582,7 +2592,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
               : undefined
           }
           profile={{ user: viewModel.user }}
-          noticeSlot={noticeSlot}
+          noticeSlot={mobilePanelOpen ? sheetNoticeSlot : noticeSlot}
         />
       </div>
       <div ref={setNoticeSlot} className="pointer-events-auto empty:hidden" />
@@ -2771,7 +2781,13 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
   );
 }
 
-function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }) {
+interface SheetNoticeProps {
+  viewModel: TripDetailView2Model;
+  /** 여행 메뉴의 안내가 들어갈 자리. */
+  noticeSlotRef: (element: HTMLElement | null) => void;
+}
+
+function TripDetailView2Part3({ viewModel, noticeSlotRef }: SheetNoticeProps) {
   const { mobilePanelExpanded, setMobilePanelExpanded, trip, renderPanelTabs, view } = viewModel;
   return (
     <div
@@ -2807,6 +2823,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           )}
         </button>
       </div>
+      <div ref={noticeSlotRef} className="empty:hidden" />
       <BrokenFeatureNotice count={view.broken_feature_count} className="mb-2" />
     </div>
   );
@@ -3738,7 +3755,7 @@ function TripPanelContent({ viewModel }: { viewModel: TripDetailView2Model }) {
   );
 }
 
-function TripSidePanel({ viewModel }: { viewModel: TripDetailView2Model }) {
+function TripSidePanel({ viewModel, noticeSlotRef }: SheetNoticeProps) {
   const {
     detailPanelClassName,
     mobileWebLayout,
@@ -3764,7 +3781,7 @@ function TripSidePanel({ viewModel }: { viewModel: TripDetailView2Model }) {
         data-testid="trip-detail-panel"
       >
         {mobileWebLayout ? (
-          <TripDetailView2Part3 viewModel={viewModel} />
+          <TripDetailView2Part3 viewModel={viewModel} noticeSlotRef={noticeSlotRef} />
         ) : (
           <TripDesktopHeader viewModel={viewModel} />
         )}
