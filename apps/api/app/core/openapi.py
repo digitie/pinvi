@@ -16,10 +16,6 @@ SECURITY_SCHEMES: dict[str, dict[str, str]] = {
     "UserSession": {"type": "apiKey", "in": "cookie", "name": "pinvi_access"},
     "UserRefresh": {"type": "apiKey", "in": "cookie", "name": "pinvi_refresh"},
     "UserBearer": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"},
-    "MapFuel": {"type": "apiKey", "in": "cookie", "name": "__Host-kt-fuel"},
-    "MapEv": {"type": "apiKey", "in": "cookie", "name": "__Host-kt-ev"},
-    "MapForest": {"type": "apiKey", "in": "cookie", "name": "__Host-kt-forest"},
-    "MapAndroid": {"type": "http", "scheme": "bearer", "bearerFormat": "opaque"},
     "McpToken": {"type": "http", "scheme": "bearer"},
     "AdminProxySecret": {"type": "apiKey", "in": "header", "name": "X-Pinvi-Admin-Proxy-Secret"},
     "AdminAccount": {"type": "apiKey", "in": "header", "name": "X-Pinvi-Admin-Id"},
@@ -30,7 +26,6 @@ USER: Security = [{"UserSession": []}, {"UserBearer": []}]
 USER_REFRESH: Security = [{"UserRefresh": []}]
 USER_LOGOUT: Security = [{"UserRefresh": []}, {"UserSession": []}, {}]
 MOBILE_LOGOUT: Security = [{"UserBearer": []}, {}]
-MAP_SESSION: Security = [{"MapFuel": []}, {"MapEv": []}, {"MapForest": []}, {"MapAndroid": []}]
 MCP: Security = [{"McpToken": []}]
 ADMIN: Security = [{"AdminProxySecret": [], "AdminAccount": []}]
 ADMIN_WEB: Security = [{"AdminProxySecret": []}]

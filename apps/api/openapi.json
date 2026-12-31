@@ -12139,30 +12139,6 @@
         "title": "AirportTransportRef",
         "type": "object"
       },
-      "AndroidSession": {
-        "properties": {
-          "authenticated": {
-            "const": true,
-            "title": "Authenticated",
-            "type": "boolean"
-          },
-          "remember_me": {
-            "title": "Remember Me",
-            "type": "boolean"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "authenticated",
-          "remember_me",
-          "token"
-        ],
-        "title": "AndroidSession",
-        "type": "object"
-      },
       "AttachmentCreate": {
         "properties": {
           "bucket": {
@@ -16176,6 +16152,18 @@
           "data"
         ],
         "title": "Envelope[MobileVWorldTokenResponse]",
+        "type": "object"
+      },
+      "Envelope_NativeGoogleStartResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/NativeGoogleStartResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[NativeGoogleStartResponse]",
         "type": "object"
       },
       "Envelope_NoticePlanCopyResponse_": {
@@ -21255,42 +21243,6 @@
         "title": "ManualPushSend",
         "type": "object"
       },
-      "MapAuthorization": {
-        "properties": {
-          "authorize_url": {
-            "title": "Authorize Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "authorize_url"
-        ],
-        "title": "MapAuthorization",
-        "type": "object"
-      },
-      "MapExchange": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/Proof"
-          },
-          "code_verifier": {
-            "$ref": "#/components/schemas/Proof"
-          }
-        },
-        "required": [
-          "code",
-          "code_verifier"
-        ],
-        "title": "MapExchange",
-        "type": "object"
-      },
-      "MapLogout": {
-        "additionalProperties": false,
-        "properties": {},
-        "title": "MapLogout",
-        "type": "object"
-      },
       "MapRecommendations": {
         "additionalProperties": false,
         "properties": {
@@ -21328,43 +21280,6 @@
           "account_id"
         ],
         "title": "MapRecommendations",
-        "type": "object"
-      },
-      "MapStart": {
-        "additionalProperties": false,
-        "properties": {
-          "code_challenge": {
-            "$ref": "#/components/schemas/Proof"
-          },
-          "remember_me": {
-            "title": "Remember Me",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "code_challenge",
-          "remember_me"
-        ],
-        "title": "MapStart",
-        "type": "object"
-      },
-      "MapStatus": {
-        "properties": {
-          "authenticated": {
-            "const": true,
-            "title": "Authenticated",
-            "type": "boolean"
-          },
-          "remember_me": {
-            "title": "Remember Me",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "authenticated",
-          "remember_me"
-        ],
-        "title": "MapStatus",
         "type": "object"
       },
       "McpTokenIssueRequest": {
@@ -21766,6 +21681,46 @@
           "ttl_seconds"
         ],
         "title": "MobileVWorldTokenResponse",
+        "type": "object"
+      },
+      "NativeGoogleExchangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id_token": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Id Token",
+            "type": "string"
+          },
+          "nonce": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "id_token"
+        ],
+        "title": "NativeGoogleExchangeRequest",
+        "type": "object"
+      },
+      "NativeGoogleStartResponse": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "nonce"
+        ],
+        "title": "NativeGoogleStartResponse",
         "type": "object"
       },
       "NoticeDetailCard": {
@@ -33440,12 +33395,6 @@
         "title": "ProfilePasswordResetConfirmRequest",
         "type": "object"
       },
-      "Proof": {
-        "maxLength": 43,
-        "minLength": 43,
-        "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
-        "type": "string"
-      },
       "PublicBeachList": {
         "description": "해수욕장 공개 목록 payload.",
         "properties": {
@@ -40958,26 +40907,6 @@
       "AdminProxySecret": {
         "in": "header",
         "name": "X-Pinvi-Admin-Proxy-Secret",
-        "type": "apiKey"
-      },
-      "MapAndroid": {
-        "bearerFormat": "opaque",
-        "scheme": "bearer",
-        "type": "http"
-      },
-      "MapEv": {
-        "in": "cookie",
-        "name": "__Host-kt-ev",
-        "type": "apiKey"
-      },
-      "MapForest": {
-        "in": "cookie",
-        "name": "__Host-kt-forest",
-        "type": "apiKey"
-      },
-      "MapFuel": {
-        "in": "cookie",
-        "name": "__Host-kt-fuel",
         "type": "apiKey"
       },
       "McpToken": {
@@ -57613,308 +57542,6 @@
         ]
       }
     },
-    "/map-auth/{client}/check": {
-      "get": {
-        "description": "클라이언트 전용 자격만 허용한다. fuel의 check에 한해 Android Bearer도 허용한다.",
-        "operationId": "check_map_auth__client__check_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "client",
-            "required": true,
-            "schema": {
-              "enum": [
-                "fuel",
-                "ev",
-                "forest",
-                "fuel-android"
-              ],
-              "title": "Client",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "description": "Denied"
-          },
-          "422": {
-            "description": "Invalid request"
-          },
-          "503": {
-            "description": "Unavailable"
-          }
-        },
-        "security": [
-          {
-            "MapFuel": []
-          },
-          {
-            "MapEv": []
-          },
-          {
-            "MapForest": []
-          },
-          {
-            "MapAndroid": []
-          }
-        ],
-        "summary": "Check",
-        "tags": [
-          "map-auth"
-        ]
-      }
-    },
-    "/map-auth/{client}/exchange": {
-      "post": {
-        "operationId": "exchange_map_auth__client__exchange_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "client",
-            "required": true,
-            "schema": {
-              "enum": [
-                "fuel",
-                "ev",
-                "forest",
-                "fuel-android"
-              ],
-              "title": "Client",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MapExchange"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AndroidSession"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MapStatus"
-                    }
-                  ],
-                  "title": "Response Exchange Map Auth  Client  Exchange Post"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "description": "Denied"
-          },
-          "422": {
-            "description": "Invalid request"
-          },
-          "503": {
-            "description": "Unavailable"
-          }
-        },
-        "summary": "Exchange",
-        "tags": [
-          "map-auth"
-        ]
-      }
-    },
-    "/map-auth/{client}/logout": {
-      "post": {
-        "operationId": "logout_map_auth__client__logout_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "client",
-            "required": true,
-            "schema": {
-              "enum": [
-                "fuel",
-                "ev",
-                "forest",
-                "fuel-android"
-              ],
-              "title": "Client",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MapLogout"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "401": {
-            "description": "Denied"
-          },
-          "422": {
-            "description": "Invalid request"
-          },
-          "503": {
-            "description": "Unavailable"
-          }
-        },
-        "security": [
-          {
-            "MapFuel": []
-          },
-          {
-            "MapEv": []
-          },
-          {
-            "MapForest": []
-          },
-          {
-            "MapAndroid": []
-          }
-        ],
-        "summary": "Logout",
-        "tags": [
-          "map-auth"
-        ]
-      }
-    },
-    "/map-auth/{client}/session": {
-      "get": {
-        "operationId": "session_map_auth__client__session_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "client",
-            "required": true,
-            "schema": {
-              "enum": [
-                "fuel",
-                "ev",
-                "forest",
-                "fuel-android"
-              ],
-              "title": "Client",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MapStatus"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "description": "Denied"
-          },
-          "422": {
-            "description": "Invalid request"
-          },
-          "503": {
-            "description": "Unavailable"
-          }
-        },
-        "security": [
-          {
-            "MapFuel": []
-          },
-          {
-            "MapEv": []
-          },
-          {
-            "MapForest": []
-          },
-          {
-            "MapAndroid": []
-          }
-        ],
-        "summary": "Session",
-        "tags": [
-          "map-auth"
-        ]
-      }
-    },
-    "/map-auth/{client}/start": {
-      "post": {
-        "operationId": "start_map_auth__client__start_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "client",
-            "required": true,
-            "schema": {
-              "enum": [
-                "fuel",
-                "ev",
-                "forest",
-                "fuel-android"
-              ],
-              "title": "Client",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MapStart"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MapAuthorization"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "description": "Denied"
-          },
-          "422": {
-            "description": "Invalid request"
-          },
-          "503": {
-            "description": "Unavailable"
-          }
-        },
-        "summary": "Start",
-        "tags": [
-          "map-auth"
-        ]
-      }
-    },
     "/mcp/sse": {
       "get": {
         "operationId": "mcp_sse_mcp_sse_get",
@@ -58162,6 +57789,90 @@
           }
         },
         "summary": "Mobile Oauth Exchange",
+        "tags": [
+          "mobile"
+        ]
+      }
+    },
+    "/mobile/auth/oauth/google/native/exchange": {
+      "post": {
+        "description": "Google ID 토큰을 검증하고 기존 PinVi 모바일 세션을 발급한다.",
+        "operationId": "mobile_native_google_exchange_mobile_auth_oauth_google_native_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeGoogleExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MobileAuthResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mobile Native Google Exchange",
+        "tags": [
+          "mobile"
+        ]
+      }
+    },
+    "/mobile/auth/oauth/google/native/start": {
+      "post": {
+        "description": "Android Google 로그인에 사용할 1회용 nonce를 발급한다.",
+        "operationId": "mobile_native_google_start_mobile_auth_oauth_google_native_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileOAuthStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NativeGoogleStartResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mobile Native Google Start",
         "tags": [
           "mobile"
         ]

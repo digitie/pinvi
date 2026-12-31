@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from sqlalchemy import select
 
 from app.api.login_attempts import authenticate_login
@@ -29,6 +29,8 @@ from app.schemas.mobile import (
     MobileOAuthStartRequest,
     MobileRefreshRequest,
     MobileVWorldTokenResponse,
+    NativeGoogleExchangeRequest,
+    NativeGoogleStartResponse,
 )
 from app.schemas.oauth import OAuthStartResponse
 from app.services.auth_session import (
@@ -39,9 +41,13 @@ from app.services.auth_session import (
     revoke_user_session,
 )
 from app.services.oauth_google import (
+    OAuthError,
+    OAuthProviderError,
     OAuthStateInvalidError,
     build_authorize_url,
     consume_mobile_exchange,
+    exchange_android_google,
+    issue_android_nonce,
     issue_login_state,
 )
 from app.services.trip import TripNotFoundError, get_trip_for_share_token
@@ -304,12 +310,60 @@ async def mobile_oauth_exchange(
             detail={"code": "TOKEN_INVALID", "message": "사용자를 찾을 수 없습니다."},
         )
 
+    return await _issue_oauth_session(db, request, user, exchange.remember_me)
+
+
+async def _issue_oauth_session(
+    db: DbSession, request: Request, user: User, remember_me: bool
+) -> Envelope[MobileAuthResponse]:
     user_agent, ip_address = _client_meta(request)
-    issue = await issue_user_session(
-        db,
-        user_id=user.user_id,
-        user_agent=user_agent,
-        ip_address=ip_address,
-        remember_me=exchange.remember_me,
-    )
+    try:
+        issue = await issue_user_session(
+            db,
+            user_id=user.user_id,
+            user_agent=user_agent,
+            ip_address=ip_address,
+            remember_me=remember_me,
+        )
+    except RefreshTokenInvalidError as exc:
+        raise HTTPException(403, detail={"code": exc.code, "message": str(exc)}) from exc
     return _mobile_auth_response(user, issue)
+
+
+def _native_google_client_id() -> str:
+    client_id = settings.pinvi_google_oauth_client_id.strip()
+    if not client_id:
+        raise HTTPException(
+            503, detail={"code": "OAUTH_NOT_CONFIGURED", "message": "Google OAuth 미설정."}
+        )
+    return client_id
+
+
+@router.post("/auth/oauth/google/native/start")
+async def mobile_native_google_start(
+    body: MobileOAuthStartRequest, db: DbSession, response: Response
+) -> Envelope[NativeGoogleStartResponse]:
+    """Android Google 로그인에 사용할 1회용 nonce를 발급한다."""
+    client_id = _native_google_client_id()
+    nonce = await issue_android_nonce(db, client_id=client_id, remember_me=body.remember_me)
+    response.headers["Cache-Control"] = "no-store"
+    return Envelope.of(NativeGoogleStartResponse(client_id=client_id, nonce=nonce))
+
+
+@router.post("/auth/oauth/google/native/exchange")
+async def mobile_native_google_exchange(
+    body: NativeGoogleExchangeRequest, request: Request, db: DbSession, response: Response
+) -> Envelope[MobileAuthResponse]:
+    """Google ID 토큰을 검증하고 기존 PinVi 모바일 세션을 발급한다."""
+    try:
+        user, remember = await exchange_android_google(
+            db, client_id=_native_google_client_id(), nonce=body.nonce, id_token=body.id_token
+        )
+    except OAuthError as exc:
+        # 로그인 자격 오류로 기존 앱 세션의 401 갱신·재전송을 유발하지 않는다.
+        raise HTTPException(
+            503 if isinstance(exc, OAuthProviderError) else 400,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    response.headers["Cache-Control"] = "no-store"
+    return await _issue_oauth_session(db, request, user, remember)

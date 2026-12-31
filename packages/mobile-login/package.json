@@ -1,0 +1,13 @@
+{
+  "name": "@pinvi/mobile-login",
+  "version": "1.19.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./login-client.js",
+  "types": "./login-client.d.ts",
+  "upstream": {
+    "package": "@kor-travel/ui",
+    "integrity": "sha512-7BL3GBvwr2BdvdXwLPQPm+VzPJPm2bgmrT5fErjzpfcvqi2bNSdGKtYogyprOzHTLdGHxvESZwGtuFVtQgQ+dQ=="
+  }
+}

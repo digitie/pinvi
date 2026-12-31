@@ -10,6 +10,7 @@ import {
   MobileAuthResponseSchema,
   type MobileAuthResult,
 } from '@pinvi/api-client';
+import { clearAndroidGoogle } from './androidGoogle';
 import { mobileConfig } from './config';
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from './tokens';
 
@@ -206,6 +207,7 @@ export async function endSession(): Promise<number | null> {
   if (revision !== sessionRevision) return null;
   const cleared = advanceSession();
   await writeSession(clearTokens);
+  await clearAndroidGoogle();
   return cleared;
 }
 

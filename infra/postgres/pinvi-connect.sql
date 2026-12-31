@@ -1,4 +1,4 @@
--- Manager 공유 PG18 단일 역할 배포 전용. 기본은 읽기 전용이며 provision.sql에서 호출하지 않는다.
+-- Manager 공유 PG18 단일 역할 배포 전용. 기본은 읽기 전용이다.
 -- 승인 대상과 복귀 제한은 docs/execplan/map-auth.md 참조. psql -X -d postgres -f ... 로 단독 실행한다.
 \set ON_ERROR_STOP on
 \if :{?pinvi_action}

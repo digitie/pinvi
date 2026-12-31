@@ -20,6 +20,7 @@ on:
       - '.npmrc'
       - '.nvmrc'
       - 'scripts/check-mobile-styling.mjs'
+      - 'scripts/mobile-login.py'
       - 'scripts/check-lockfile-integrity.mjs'
       - 'scripts/mobile-web-smoke.mjs'
       - 'scripts/serve-mobile-export.py'
@@ -58,6 +59,9 @@ jobs:
         run: bash -n scripts/mobile-eas-pre-install.sh
 
       # 스타일 계약은 소스와 잠금 파일만 읽으므로 설치 전에 검사한다.
+      - name: Verify mobile login against the pinned UI archive
+        run: python3 -B scripts/mobile-login.py
+
       - name: Check mobile styling contract
         run: node scripts/check-mobile-styling.mjs
 
@@ -68,6 +72,20 @@ jobs:
 
       - name: Install dependencies
         run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
+
+      - name: Verify one Android Google module from the mobile workspace
+        working-directory: apps/mobile
+        run: |
+          ../../node_modules/.bin/expo-modules-autolinking resolve --platform android --json |
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import assert from "node:assert/strict";
+              const { modules } = JSON.parse(readFileSync(0, "utf8"));
+              const owners = modules.flatMap(m => m.projects.flatMap(p =>
+                p.modules.filter(c => c.classifier === "org.kortravel.google.KTGoogleSignInModule")
+                  .map(() => m.packageName)));
+              assert.deepEqual(owners, ["@pinvi/mobile-login"]);
+            '
 
       - name: Check mobile common dependencies
         run: npm --workspace @pinvi/mobile run check:dependencies

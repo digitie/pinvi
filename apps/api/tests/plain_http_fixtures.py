@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from types import SimpleNamespace
 
 import httpx
 from fastapi import FastAPI
@@ -83,7 +82,7 @@ class Scenario:
                 if request.url.path == "/token"
                 else {
                     "sub": "fixture-user",
-                    "email": "fixture@example.test",
+                    "email": "fixture@example.com",
                     "email_verified": True,
                 }
             )
@@ -123,18 +122,6 @@ def install_transport(monkeypatch, scenario, writer):
     monkeypatch.setattr(settings, "pinvi_telegram_api_base", "http://fixture.invalid")
     monkeypatch.setattr(settings, "pinvi_kor_travel_map_api_base_url", "http://fixture.invalid")
     monkeypatch.setattr(settings, "pinvi_dagster_base_url", "http://fixture.invalid")
-    config = oauth_google.get_provider_config("google")
-    monkeypatch.setattr(
-        oauth_google,
-        "get_provider_config",
-        lambda _provider: SimpleNamespace(
-            **{
-                **config.__dict__,
-                "token_url": "http://fixture.invalid/token?key=fixture-private",
-                "userinfo_url": "http://fixture.invalid/userinfo?key=fixture-private",
-            }
-        ),
-    )
 
 
 @asynccontextmanager

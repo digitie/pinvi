@@ -23,8 +23,6 @@ PUBLIC = {
     "GET /health/feature-reference-reconciliation",
     "GET /readyz",
     "GET /version",
-    "POST /map-auth/{client}/start",
-    "POST /map-auth/{client}/exchange",
     "POST /auth/login",
     "GET /auth/oauth/providers",
     "GET /auth/oauth/{provider}/callback",
@@ -37,6 +35,8 @@ PUBLIC = {
     "POST /mobile/auth/login",
     "POST /mobile/auth/oauth/exchange",
     "POST /mobile/auth/oauth/google/start",
+    "POST /mobile/auth/oauth/google/native/start",
+    "POST /mobile/auth/oauth/google/native/exchange",
     "POST /mobile/auth/refresh",
     "POST /mobile/auth/verify-email",
     "GET /mobile/shared/{trip_id}/{token}/vworld/token",
@@ -160,17 +160,11 @@ async def test_readyz_follows_the_database(failure: Exception | None, state: str
     assert "private-marker" not in response.text
 
 
-def test_map_credentials_never_advertise_pinvi_access() -> None:
-    for op in [
-        "GET /map-auth/{client}/session",
-        "GET /map-auth/{client}/check",
-        "POST /map-auth/{client}/logout",
-    ]:
-        item = _operations()[op]
-        assert item["security"] == [
-            {"MapFuel": []},
-            {"MapEv": []},
-            {"MapForest": []},
-            {"MapAndroid": []},
-        ]
-        assert "content" not in item["responses"]["422"]
+def test_pinvi_excludes_map_login() -> None:
+    schema = app.openapi()
+    assert not any(path.startswith("/map-auth/") for path in schema["paths"])
+    assert not {"MapFuel", "MapEv", "MapForest", "MapAndroid"}.intersection(
+        schema["components"]["securitySchemes"]
+    )
+    assert "/auth/oauth/{provider}/callback" in schema["paths"]
+    assert "/mobile/auth/oauth/exchange" in schema["paths"]

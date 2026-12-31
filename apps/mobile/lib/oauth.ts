@@ -1,10 +1,13 @@
+import { rememberPayload, signInAndroidGoogle } from '@pinvi/mobile-login';
 import * as WebBrowser from 'expo-web-browser';
 import type { MobileAuthResult } from '@pinvi/api-client';
 import { ApiError } from '@pinvi/api-client';
+import { Platform } from 'react-native';
+import { androidGoogleBridge } from './androidGoogle';
 import { api } from './api';
 
 /**
- * 모바일 Google OAuth — 딥링크 1회용 code 흐름(백엔드 ADR-032/OAuth).
+ * 모바일 Google OAuth — 브라우저로 진행하는 경우의 딥링크 1회용 code 흐름(백엔드 ADR-032/OAuth).
  *
  * 1) `/mobile/auth/oauth/google/start`로 authorize URL을 받고
  * 2) `WebBrowser.openAuthSessionAsync(url, 'pinvi://oauth')`로 인증 →
@@ -34,9 +37,40 @@ export class OAuthProviderError extends Error {
 export async function loginWithGoogle(
   options: { rememberMe?: boolean } = {},
 ): Promise<MobileAuthResult> {
-  const { authorize_url } = await api.mobileAuth.oauthGoogleStart({
-    remember_me: options.rememberMe === true,
-  });
+  const payload = rememberPayload(options.rememberMe === true);
+  try {
+    if (Platform.OS === 'android') {
+      const session = await nativeGoogleLogin(payload);
+      if (session) return session;
+    }
+    return await browserGoogleLogin(payload);
+  } catch (err) {
+    if (err instanceof ApiError) throw new OAuthProviderError(err.code);
+    throw err;
+  }
+}
+
+async function nativeGoogleLogin(payload: {
+  remember_me: boolean;
+}): Promise<MobileAuthResult | null> {
+  const [bridge, { client_id, nonce }] = await Promise.all([
+    androidGoogleBridge(),
+    api.mobileAuth.nativeGoogleStart(payload),
+  ]);
+  let idToken: string;
+  try {
+    idToken = await signInAndroidGoogle({ clientId: client_id, nonce, bridge });
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? err.code : undefined;
+    if (code === 'UNAVAILABLE') return null;
+    if (code === 'CANCELLED') throw new OAuthCancelledError();
+    throw new OAuthProviderError('FAILED');
+  }
+  return api.mobileAuth.nativeGoogleExchange(nonce, idToken);
+}
+
+async function browserGoogleLogin(payload: { remember_me: boolean }): Promise<MobileAuthResult> {
+  const { authorize_url } = await api.mobileAuth.oauthGoogleStart(payload);
 
   const result = await WebBrowser.openAuthSessionAsync(authorize_url, REDIRECT_URL);
   if (result.type !== 'success' || !result.url) {
@@ -54,12 +88,5 @@ export async function loginWithGoogle(
     throw new OAuthProviderError('OAUTH_CALLBACK_INVALID');
   }
 
-  try {
-    return await api.mobileAuth.oauthExchange(code);
-  } catch (err) {
-    if (err instanceof ApiError) {
-      throw new OAuthProviderError(err.code);
-    }
-    throw err;
-  }
+  return api.mobileAuth.oauthExchange(code);
 }

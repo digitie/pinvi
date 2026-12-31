@@ -340,6 +340,16 @@ Content-Type: application/json
 
 ## 6. Google OAuth
 
+PinVi는 자체 사용자·연결·세션을 관리한다. Common의
+`kortravelcommon.service_login.google`에서 Google 코드 교환과 검증된 이메일·주체 확인,
+PKCE 계산을 사용한다. 기존 로그인 요청과 호환되도록 `pinvi-oauth-pkce`를 유지한다.
+지도용 `/map-auth/{client}`는 Transport와 Forest에서만 제공한다.
+
+웹은 공용 RememberMe로 Google과 그 외 로그인 선택을 구분한다. Google만 기본 선택한다.
+모바일은 이메일과 Google에 하나의 선택을 적용하며 기본값은 꺼짐이다.
+두 화면 모두 공용 login-client에서 유지 여부를 요청 본문으로 변환한다.
+앱은 기존 `pinvi://oauth`와 일회용 교환 코드를 계속 사용한다.
+
 자세한 흐름은 [`docs/integrations/social-login.md`](../integrations/social-login.md).
 
 ### 6.1 `GET /auth/oauth/providers`
@@ -438,25 +448,6 @@ Cookie: pinvi_access=...
 - 비밀번호 설정돼 있어야 (`password_hash IS NOT NULL`) — 소셜-only는 거부
 - `app.user_oauth_identities` row 삭제 + `admin_audit_log`/`app` audit 기록
 - 응답 204
-
-### 6.6 지도용 Google 로그인
-
-기존 Google 클라이언트와 등록된 `/auth/oauth/google/callback`을 사용한다. 지도는 `openid email`을 요청한다. Google의 [UserInfo](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo)에서 유효한 `sub`와 이메일, 불리언 `email_verified=true`를 모두 확인한다. 사용자 식별에는 저장소 안의 Google `sub`만 쓴다. 같은 이메일의 다른 계정을 연결하지 않는다. 이름·사진·공급자 토큰은 저장하지 않는다. PinVi 계정과 로그인·관리 권한은 독립적이다.
-
-Fuel 웹·Android와 EV는 `fuel_ev_auth`에서 한 사용자를 공유한다. Forest는 `forest_auth`에서 별도로 식별한다. 각 DB의 `map_auth.users`에 내부 UUID, Google 주체, 검증된 이메일과 생성 시각을 저장한다. 동일 주체가 다시 인증하면 검증된 이메일을 갱신하고, 교환권을 세션으로 바꿀 때 마지막 로그인 시각을 기록한다. 계정 정보는 지도 API 응답에 포함하지 않는다. [전용 DB 설치와 연결 조건](../execplan/map-auth.md)을 따른다.
-
-경로는 `/map-auth/{client}` 아래에 있다. 서버에 설정된 HTTPS 콜백 기준 주소가 `https://pinvi-api.example.com`이면 fuel, ev, forest의 고정 출처는 각각 `https://fuel.example.com`, `https://ev.example.com`, `https://fr.example.com`이다. 요청의 Host, 전달 헤더, 임의 복귀 URL을 참조하지 않는다. 웹은 같은 출처 프록시에서 브라우저의 Origin을 그대로 전달한다. 모든 웹 POST는 해당 Origin이 정확히 한 번 필요하다. GET은 이 값 또는 생략만 허용한다. fuel-android는 Origin을 보내지 않는다. CORS를 열지 않으며 응답은 캐시하지 않는다.
-
-| 호출 | 요청과 결과 |
-|---|---|
-| POST start | JSON `code_challenge`, `remember_me` → `authorize_url`. 클라이언트는 32바이트 난수의 base64url 무패딩 verifier를 보관하고 S256 challenge만 전송한다. |
-| GET Google callback | 서버가 발급한 10분 state를 먼저 소비하고 별도 Google S256으로 검증한다. 웹 `/#map_code=…`, 앱 `digitie-fuel://oauth?map_code=…`로 303 이동한다. 거절은 같은 목적지에 `map_error=denied`를 쓴다. 식별 불가·위조된 요청은 실패할 수 있다. |
-| POST exchange | JSON `code`, `code_verifier`. 90초 교환권과 앱별 증명을 함께 확인해 한 번만 소비한다. 웹은 `__Host-kt-{client}` 쿠키(Secure, HttpOnly, SameSite=Lax, Path=/), 앱은 JSON의 `token`을 받는다. |
-| GET session | 해당 앱의 쿠키 또는 Android Bearer로 `authenticated`, `remember_me`를 조회한다. 실패 시 401. |
-| GET check | 게이트웨이용 204 또는 401. fuel의 check에만 fuel-android Bearer를 추가 허용한다. 사용자 자격을 데이터 서버로 넘기지 않는다. |
-| POST logout | JSON `{}`와 해당 자격으로 즉시 폐기하고 204를 반환한다. 웹 쿠키도 삭제한다. |
-
-응답은 최상위 JSON이다. 로그인 유지 시 30일, 그 외 서버에서 12시간이 지나면 만료된다. 웹은 유지 시에만 Max-Age를 설정한다. 앱은 유지 시에만 안전한 기기 저장소에 보관한다. 전용 DB의 `map_auth.grants`에는 목적·소비자·만료·유지 여부, 다이제스트와 임시 challenge를 둔다. 교환권과 세션은 내부 UUID를 참조한다. 같은 DB를 쓰더라도 자격은 소비자별로 분리한다. 시작과 교환 요청은 주소별 OAuth 한도를, 게이트웨이 요청은 지도 세션별 한도를 적용한다. 프록시에서도 질의 문자열, Location, 인증 헤더, 쿠키, 요청·응답 본문을 로그에 남기지 않는다. 클라이언트는 복귀 즉시 fragment를 지우고 자신이 시작한 흐름의 verifier만 사용한다.
 
 ## 7. 탈퇴
 
