@@ -1,5 +1,6 @@
 'use client';
 
+import { scrollBehavior } from '@/lib/detailSection';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
   RECOMMENDATIONS,
@@ -134,6 +135,21 @@ function edgeMask(start: boolean, end: boolean, arrows: boolean): CSSProperties 
   return { maskImage: image, WebkitMaskImage: image };
 }
 
+/**
+ * 키보드 초점이 간 칩을 흐려지는 끝과 넘기는 단추 밖으로 옮긴다. 브라우저는 칩이 상자 안에 보이기만 하면
+ * `scroll-padding` 밑에 있어도 옮기지 않는다. 마우스로 누른 칩은 누르는 동안 움직이지 않게 둔다.
+ */
+function clearFocusedChip({ currentTarget: line, target }: React.FocusEvent<HTMLDivElement>) {
+  if (!target.matches(':focus-visible')) return;
+  const pad = parseFloat(getComputedStyle(line).scrollPaddingLeft) || 0;
+  const chip = target.getBoundingClientRect();
+  const box = line.getBoundingClientRect();
+  const before = chip.left - (box.left + pad);
+  const after = chip.right - (box.right - pad);
+  if (before < 0) line.scrollLeft += before;
+  else if (after > 0) line.scrollLeft += Math.min(after, before);
+}
+
 export interface MapFilterChipsProps {
   onMobilitySearch?: () => void;
   shelters?: import('@/lib/mobility').Shelters;
@@ -211,7 +227,10 @@ export function MapFilterChips({
   const cue = useScrollCue(scrollerRef);
   const page = (direction: 1 | -1) => {
     const scroller = scrollerRef.current;
-    scroller?.scrollBy({ left: direction * scroller.clientWidth * 0.7, behavior: 'smooth' });
+    scroller?.scrollBy({
+      left: direction * scroller.clientWidth * 0.7,
+      behavior: scrollBehavior(),
+    });
   };
   const includedDescriptionId = useId();
   const included = isCategoryGroupIncluded(filters);
@@ -234,8 +253,9 @@ export function MapFilterChips({
       <div
         ref={scrollerRef}
         {...dragHandlers}
+        onFocus={clearFocusedChip}
         className={`pointer-events-auto flex touch-pan-x select-none gap-2 overflow-x-auto overscroll-x-contain px-2 [scrollbar-width:none] sm:px-1 ${
-          arrows ? 'scroll-px-16' : 'scroll-px-2 sm:scroll-px-1'
+          arrows ? 'scroll-px-18' : 'scroll-px-2 sm:scroll-px-1'
         }`}
         style={edgeMask(cue.start, cue.end, arrows)}
         data-map-overlay=""

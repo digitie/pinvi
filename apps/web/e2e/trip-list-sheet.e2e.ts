@@ -1783,3 +1783,89 @@ test.describe('상세가 일정 자리에 열리는 폭', () => {
     await expectEditor();
   });
 });
+
+// 일정이 열린 좁은 데스크톱에서도 검색어와 분류 이름을 읽을 수 있다.
+for (const [width, large] of [
+  [1024, false],
+  [1024, true],
+  [1200, false],
+  [1440, false],
+] as const) {
+  test.describe(`여행 지도의 검색칸과 분류 ${width}px${large ? ' 글자 200%' : ''}`, () => {
+    test.use({ viewport: { width, height: 768 }, isMobile: false, hasTouch: false });
+    test('키보드로 간 분류는 이름과 테두리가 다 보이고 검색어는 잘리지 않는다', async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockApi(page);
+      await enter(page);
+      if (large) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const input = page.getByTestId('trip-map-place-search').getByRole('textbox');
+      const room = await input.evaluate((el: HTMLInputElement) => {
+        const style = getComputedStyle(el);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        return {
+          has: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          needs: context.measureText('성수동 카페').width,
+        };
+      });
+      expect(room.has).toBeGreaterThan(room.needs);
+
+      const row = page.getByTestId('map-filter-chips');
+      const chips = row.getByRole('button');
+      const count = await chips.count();
+      expect(count).toBeGreaterThan(5);
+      for (const back of [false, true]) {
+        await chips.nth(back ? count - 1 : 0).focus();
+        for (let step = 0; step < count; step += 1) {
+          // 끝까지 넘기면 그쪽 단추가 다음 그리기에서 사라지므로 잠깐 기다린다.
+          const covered = () =>
+            page.evaluate(() => {
+              const chip = document.activeElement!;
+              const line = chip.closest('[data-testid="map-filter-chips"]')!;
+              const box = chip.getBoundingClientRect();
+              const y = box.y + box.height / 2;
+              const lineBox = line.getBoundingClientRect();
+              // 흐려지는 끝(4.5rem)과 넘기는 단추 밑이 아니어야 한다.
+              const fade = 4.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+              const from = lineBox.left + (line.scrollLeft > 1 ? fade : 0);
+              const to =
+                lineBox.right -
+                (line.scrollLeft + line.clientWidth < line.scrollWidth - 1 ? fade : 0);
+              const hit = [box.left + 2, box.x + box.width / 2, box.right - 2].every((x) =>
+                chip.contains(document.elementFromPoint(x, y)),
+              );
+              return hit && box.left >= from - 2 && box.right <= to + 2
+                ? null
+                : `${chip.textContent} ${box.left}~${box.right} / ${from}~${to}`;
+            });
+          await expect.poll(covered).toBeNull();
+          await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
+        }
+      }
+    });
+  });
+}
+
+test.describe('지도 장소 오류', () => {
+  test.use({ viewport: { width: 1100, height: 800 }, isMobile: false, hasTouch: false });
+  test('지도 장소를 받지 못하면 "다시 불러오기"를 48px 단추로 보인다', async ({ page }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await mockApi(page);
+    await page.route(/\/features\/in-bounds(\?.*)?$/, (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { code: 'INTERNAL', message: '받지 못했습니다.' } },
+      }),
+    );
+    await enter(page);
+    await page.getByTestId('map-kind-chip-place').click();
+    const retry = page.getByTestId('trip-map-features-error').getByRole('button');
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  });
+});

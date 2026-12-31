@@ -1519,9 +1519,16 @@ function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model 
  *   피한다. 칩 상태 줄·조회 상태 줄·검색 결과는 잠깐 뜨는 것이라 맞춤이 피하지 않고, 맞춤 패널보다 아래에 있어 그 위치도
  *   바꾸지 않는다. 장소 조회 상태 줄은 칩으로 거를 때만 보인다('전체'의 지도 장소는 보조 정보라 조용히 둔다).
  */
+const OVERLAY_DIRECTION = {
+  wide: 'gap-2',
+  // 일정이 열린 좁은 데스크톱은 한 줄에 칩 두 개도 다 들어가지 않는다. 칩을 검색칸 아래로 내린다.
+  responsive: 'flex-col gap-1 min-[75rem]:flex-row min-[75rem]:gap-2',
+  auto: 'gap-2',
+  stacked: 'flex-col low-wide:flex-row low-wide:gap-2',
+} as const;
 const OVERLAY_SIDE_WIDTH = {
   wide: 'w-[390px]',
-  responsive: 'w-[300px] min-[1200px]:w-[390px]',
+  responsive: 'w-[390px] max-w-full',
   auto: 'empty:hidden',
 } as const;
 
@@ -1624,7 +1631,7 @@ function TripMapViewView0Part0({
     // 잘리지 않는다. 스택 자체에는 overflow를 두지 않는다 — 모바일 칩 줄이 스택 여백 밖 화면 끝까지 나가야 한다.
     <div
       ref={overlayStackRef}
-      className={`flex ${overlaySide ? 'gap-2' : 'flex-col low-wide:flex-row low-wide:gap-2'} ${overlayTopLeftClassName}`}
+      className={`flex ${OVERLAY_DIRECTION[overlaySide ?? 'stacked']} ${overlayTopLeftClassName}`}
       data-testid="trip-map-overlay-stack"
     >
       {overlayTopLeft != null && (

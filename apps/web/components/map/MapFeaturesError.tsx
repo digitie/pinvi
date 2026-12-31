@@ -26,7 +26,7 @@ export function MapFeaturesError({
       <button
         type="button"
         onClick={onRetry}
-        className="focus-ring shrink-0 rounded-sm border border-error-text px-2 py-0.5 font-semibold"
+        className="focus-ring shrink-0 inline-flex min-h-12 items-center rounded-full border border-error-text px-4 font-semibold"
       >
         {message === PARTIAL_FEATURES_MESSAGE ? '다시 시도' : '다시 불러오기'}
       </button>

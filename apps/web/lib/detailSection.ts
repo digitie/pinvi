@@ -25,7 +25,8 @@ function scrollerOf(section: HTMLElement): HTMLElement | null {
   return scroller;
 }
 
-function scrollBehavior(): ScrollBehavior {
+/** 동작 줄이기를 켜면 미끄러지지 않고 바로 옮긴다. */
+export function scrollBehavior(): ScrollBehavior {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 

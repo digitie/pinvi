@@ -653,3 +653,54 @@ describe('MapChipStatusLine', () => {
     expect(screen.getByRole('status')).toHaveTextContent('알림');
   });
 });
+
+describe('칩 줄 넘기기', () => {
+  it.each([
+    [true, 'auto'],
+    [false, 'smooth'],
+  ])('동작 줄이기 %s이면 %s로 옮긴다', async (reduce, behavior) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: reduce && query.includes('reduced-motion'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly run: () => void) {}
+        observe() {
+          this.run();
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const scrollBy = vi.fn();
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollBy');
+    Object.defineProperty(Element.prototype, 'scrollBy', { configurable: true, value: scrollBy });
+    const widths = [
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900),
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300),
+    ];
+    try {
+      render(
+        <MapFilterChips
+          filters={filters()}
+          onToggleKind={vi.fn()}
+          onToggleGroup={vi.fn()}
+          onSelectAll={vi.fn()}
+          onSelectNone={vi.fn()}
+          transport={transport()}
+          arrows
+        />,
+      );
+      await userEvent.click(screen.getByRole('button', { name: '다음 분류 보기' }));
+      expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ behavior }));
+    } finally {
+      widths.forEach((spy) => spy.mockRestore());
+      if (own) Object.defineProperty(Element.prototype, 'scrollBy', own);
+      else delete (Element.prototype as { scrollBy?: unknown }).scrollBy;
+      vi.unstubAllGlobals();
+    }
+  });
+});
