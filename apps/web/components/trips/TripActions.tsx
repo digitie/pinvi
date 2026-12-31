@@ -22,6 +22,7 @@ import { TripExportDialog } from '@/components/trips/TripExportButton';
 import { TripProfileContent, type TripProfile } from '@/components/trips/TripProfileMenu';
 import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { goBackTo } from '@/components/ui/UpLink';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { apiClient } from '@/lib/api';
 import { buildTripExport, type TripExportModel } from '@/lib/tripExport';
@@ -103,11 +104,11 @@ export function TripActions({
     try {
       if (leaving) {
         await tripApi(apiClient).leaveTrip(tripId);
-        router.replace('/trips');
       } else {
         await tripApi(apiClient).delete(tripId);
-        router.push('/trips');
       }
+      // 없어진 여행이 기록에 남지 않게 목록에서 왔으면 그 자리로 돌아간다.
+      if (!goBackTo('/trips')) router.replace('/trips');
     } catch (err) {
       setError(
         publicErrorText(err, leaving ? '여행에서 나가지 못했습니다.' : '삭제에 실패했습니다.'),
@@ -130,6 +131,7 @@ export function TripActions({
       <OverflowMenu
         label="여행 메뉴"
         testId="trip-actions-menu"
+        onStepBack={view === 'profile' ? () => setView('back') : null}
         // 메뉴를 닫으면 지난 오류를 지운다.
         onOpenChange={(open) => {
           setMenuOpen(open);

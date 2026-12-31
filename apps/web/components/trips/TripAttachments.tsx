@@ -8,7 +8,6 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadFailure } from '@/components/app/LoadFailure';
 import { apiClient } from '@/lib/api';
 import { ListShownContext } from '@/lib/listShown';
-import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { storageApi, tripApi } from '@pinvi/api-client';
 import {
@@ -70,11 +69,10 @@ export interface TripAttachmentsDisclosureProps extends Omit<TripAttachmentsProp
 /** 버튼(파일 수 + `>`)과 펼침 영역을 나눠 배치하는 첨부. 목록·업로드 상태는 하나다. */
 export function TripAttachmentsDisclosure({ children, ...props }: TripAttachmentsDisclosureProps) {
   const viewModel = useTripAttachmentsModel({ ...props, compact: true });
-  const mobile = useMobileWebLayout();
   const listShown = use(ListShownContext);
   // 펼친 파일 목록도 뒤로 가기로 먼저 접는다.
   useBackDismiss({
-    open: mobile && listShown && viewModel.listOpen,
+    open: listShown && viewModel.listOpen,
     onDismiss: () => viewModel.setListOpen(false),
   });
   return (

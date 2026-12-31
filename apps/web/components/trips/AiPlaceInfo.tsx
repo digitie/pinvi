@@ -3,7 +3,7 @@ import { pendingProps } from '@kor-travel/ui/pending';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { BackPopover } from '@/components/ui/BackPopover';
 import { BookOpen, Flag, LoaderCircle, Sparkles } from 'lucide-react';
-import { useState, useRef, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { PoiPlaceDetails, VisitGuide } from '@pinvi/schemas';
 import { API_BASE_URL } from '@/lib/api';
 import { aiReferences, compactAiHours, safeExternalUrl, visitCoverage } from '@pinvi/domain';
@@ -13,6 +13,7 @@ import {
   type PlaceInfo,
   type ReportField,
 } from '@/lib/useAiPlaceInfo';
+import { Dialog } from '@/components/ui/Dialog';
 import { ExternalLink } from '@/components/map/DetailLinks';
 
 type Props = {
@@ -67,35 +68,31 @@ function Popup({
   children: ReactNode;
   back?: string;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   return (
     <>
-      <button
-        type="button"
-        className={button}
-        aria-haspopup="dialog"
-        onClick={() => ref.current?.showModal()}
-      >
+      <button type="button" className={button} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {trigger}
       </button>
-      <dialog
-        ref={ref}
-        aria-label={title}
-        onKeyDown={(event) => event.stopPropagation()}
-        className="m-auto max-h-[85dvh] w-[min(92vw,36rem)] space-y-3 overflow-auto rounded-md bg-canvas px-4 pb-4 text-ink shadow-overlay backdrop:bg-scrim"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-canvas py-2">
-          <h4 className="font-bold">{title}</h4>
+      <Dialog
+        open={open}
+        onClose={close}
+        title={title}
+        size="md"
+        showClose={false}
+        headerAction={
           <button
             type="button"
-            className="min-h-12 shrink-0 px-2 font-semibold text-primary"
-            onClick={() => ref.current?.close()}
+            className="focus-ring min-h-12 shrink-0 px-2 font-semibold text-primary"
+            onClick={close}
           >
             {back}
           </button>
-        </div>
-        {children}
-      </dialog>
+        }
+      >
+        <div className="space-y-3 text-sm text-ink">{children}</div>
+      </Dialog>
     </>
   );
 }

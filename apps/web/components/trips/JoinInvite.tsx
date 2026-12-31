@@ -2,6 +2,7 @@
 
 import { useSingleRun } from '@kor-travel/ui/pending';
 import { ROLE_LABEL } from '@pinvi/domain';
+import { useEscapeBack } from '@/lib/useEscapeBack';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { formatExportTime } from '@/lib/tripExport';
@@ -505,6 +506,8 @@ function InviteActions({ state, loaded }: { state: InviteState; loaded: Loaded }
 
 function ConfirmParticipation({ state }: { state: InviteState }) {
   const { confirm, setConfirm, submit, busy } = state;
+  // 처리하는 동안에는 닫지 않는다.
+  useEscapeBack({ open: true, onDismiss: () => !busy && setConfirm(null) });
   const preview = state.loaded?.preview;
   const pending = preview?.status === 'pending';
   const group = preview?.mode === 'group';

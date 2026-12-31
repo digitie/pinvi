@@ -41,6 +41,7 @@ export function PoiRowMenu({
       }
       testId="trip-poi-menu"
       onOpenChange={() => setPickDay(false)}
+      onStepBack={pickDay ? () => setPickDay(false) : null}
       triggerClassName="relative -mr-2 inline-flex size-12 shrink-0 flex-col items-center justify-center rounded-full text-muted hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-ink"
     >
       {({ closeThen }) => (

@@ -117,7 +117,8 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
     <FeatureDetailModal
       open
       title={selected?.name ?? '전국 주차·충전 검색'}
-      onClose={onClose}
+      // 상세를 보는 동안에는 닫기도 뒤로 가기처럼 목록으로 돌아간다.
+      onClose={selected ? () => selectResult(null) : onClose}
       testId="mobility-detail"
     >
       {selected ? (

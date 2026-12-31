@@ -1,5 +1,6 @@
 'use client';
 
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { BackPopover } from '@/components/ui/BackPopover';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { MoreHorizontal } from 'lucide-react';
@@ -21,6 +22,8 @@ export interface OverflowMenuProps {
   children: (controls: OverflowMenuControls) => ReactNode;
   /** 열림/닫힘을 알린다 — 메뉴 안 임시 상태(삭제 확인 등)를 닫을 때 지우는 데 쓴다. */
   onOpenChange?: (open: boolean) => void;
+  /** 메뉴 안의 다음 단계를 보는 중이면 앞 단계로 돌아가는 동작. 뒤로 가기·Escape·바깥 누르기가 이것부터 한다. */
+  onStepBack?: (() => void) | null;
   triggerClassName?: string;
   /** "⋯" 아래에 붙는 작은 표시(파일 수). */
   mark?: ReactNode;
@@ -35,11 +38,14 @@ export function OverflowMenu({
   label,
   children,
   onOpenChange,
+  onStepBack,
   triggerClassName,
   mark,
   testId,
 }: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
+  const stepBack = open ? onStepBack : null;
+  useBackDismiss({ open: stepBack != null, onDismiss: () => stepBack?.() });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   // 닫은 뒤 부를 동작 — Radix가 포커스를 "⋯"로 돌린(setTimeout 0) 다음 차례에 부른다.
   const [pending, setPending] = useState<{ run: () => void } | null>(null);
@@ -90,6 +96,17 @@ export function OverflowMenu({
         sideOffset={4}
         collisionPadding={12}
         aria-label={label}
+        onEscapeKeyDown={(event) => {
+          if (!stepBack) return;
+          event.preventDefault();
+          stepBack();
+        }}
+        onInteractOutside={(event) => {
+          if (!stepBack) return;
+          event.preventDefault();
+          // 누를 때 한 번만 돌아간다. 이어지는 초점 이동은 메뉴를 닫지 않게만 한다.
+          if (event.detail.originalEvent.type.startsWith('pointer')) stepBack();
+        }}
         className="z-overlay flex max-h-(--radix-popover-content-available-height) w-56 flex-col gap-0 overflow-y-auto overscroll-contain rounded-md border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
       >
         {children({ close, closeThen })}
