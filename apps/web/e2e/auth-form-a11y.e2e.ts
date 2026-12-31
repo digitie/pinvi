@@ -95,3 +95,24 @@ for (const viewport of [
     expect(over).toEqual([]);
   });
 }
+
+for (const path of ['/login', '/signup']) {
+  test(`글자를 200%로 키운 768px 화면에서 입력칸과 단추가 화면 안에 있다 ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await mockProviders(page);
+    await page.goto(path);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const cut = await page.locator('#main').evaluate((main) =>
+      [...main.querySelectorAll<HTMLElement>('*')]
+        .filter((el) => el.checkVisibility() && !el.closest('.sr-only, svg'))
+        .filter((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width > 1 && (box.right > innerWidth - 8 || box.left < 0);
+        })
+        .map((el) => el.outerHTML.slice(0, 100)),
+    );
+    expect(cut).toEqual([]);
+  });
+}

@@ -37,8 +37,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div
         className={
           ON_MAP_SEA +
-          ' mx-auto grid w-full max-w-6xl flex-1 px-6 md:grid-cols-12 md:py-16 ' +
-          (login ? 'items-center gap-6 py-6 md:gap-12' : 'gap-12 py-10')
+          ' mx-auto grid w-full max-w-6xl flex-1 px-6 md:grid-cols-12 md:gap-x-[min(3rem,6.25vw)] md:py-16 ' +
+          (login ? 'items-center gap-6 py-6 md:gap-y-12' : 'gap-12 py-10')
         }
       >
         {/* 좌: flat 문장 패널(카드·회색 ground 없음). 폼 h1이 페이지 제목이므로 여기는 p. */}
