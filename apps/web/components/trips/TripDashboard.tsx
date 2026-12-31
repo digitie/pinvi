@@ -487,7 +487,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
       </div>
 
       {(mapError || selectedMapPoint) && (
-        <div className="pointer-events-auto absolute bottom-9 left-4 right-20 z-1 max-w-[390px] rounded-2xl bg-canvas p-4 shadow-card">
+        <div className="pointer-events-auto absolute bottom-9 left-4 right-20 z-1 max-w-[390px] rounded-md bg-canvas p-4 shadow-card">
           {mapError && <p className="text-xs text-error-text">{mapError}</p>}
           {selectedMapPoint && (
             <div className={mapError ? 'mt-2 border-t border-hairline pt-2' : ''}>
@@ -535,7 +535,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
       id="trip-dashboard-create"
       className={`${
         mobileToolsOpen ? 'block' : 'hidden'
-      } rounded-2xl border border-hairline bg-canvas p-4`}
+      } rounded-md border border-hairline bg-canvas p-4`}
     >
       <form noValidate onSubmit={onCreate} className="space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-ink">
@@ -801,7 +801,7 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
           <Link
             key={trip.trip_id}
             href={`/trips/${trip.trip_id}`}
-            className={`focus-ring flex items-center gap-2 rounded-2xl border bg-canvas px-4 py-3 transition-[border-color,background-color] ${
+            className={`focus-ring flex items-center gap-2 rounded-md border bg-canvas px-4 py-3 transition-[border-color,background-color] ${
               selected
                 ? 'border-ink shadow-card'
                 : 'border-hairline hover:border-ink hover:bg-surface-soft'

@@ -286,7 +286,7 @@ There are no progressive elevation tiers — the system either has the one shado
 ### Spacing / Shape / Elevation
 
 - 4pt 스케일(Tailwind 기본) + `spacing.section` 64px. 표면 `p-6`/`px-6` 기준(모바일 동일 24px).
-- radius(2026-12-31 개정): 버튼·필터 칩·검색칸 `rounded-full`, 입력 `rounded-md`(14px), 지도 위 상세 카드 `rounded-2xl`(16px), 휴대폰 아래 시트 `rounded-t-3xl`(24px), 그 밖의 카드 `rounded-md`(14px), 작은 표식·표 안 상자 `rounded-sm`(8px).
+- radius(2026-12-31 개정): 버튼·필터 칩·검색칸 `rounded-full`, 입력 `rounded-md`(14px), 휴대폰 아래 시트 `rounded-t-lg`(20px), 지도 위 상세 카드와 그 밖의 카드 `rounded-md`(14px), 작은 표식·표 안 상자 `rounded-sm`(8px).
 - 그림자 **2 티어만**: `shadow-card`(hover 카드·드롭다운) / `shadow-overlay`(모달·시트), 둘 다 ≤8% opacity. `shadow-sm/md/lg/xl` 금지. scrim `bg-scrim-modal`(50%) 단일. 비치는 색은 `bg-x/50`으로 쓰지 않고 `packages/design-tokens`의 이름(`canvas-veil`, `primary-tint` 등)을 쓴다.
 - z-index 이름 5단: `z-nav < z-panel < z-overlay < z-modal < z-toast`.
 

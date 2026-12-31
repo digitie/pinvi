@@ -1216,7 +1216,6 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     viewedStation,
     featurePoints,
     featureClusterPoints,
-    shownFeatureClusters,
     zoomIntoCluster,
     zoomAnnouncement,
     handleLoad,
@@ -1324,9 +1323,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         {/* 지도 위 오버레이는 DOM에서 지도보다 **먼저** 둔다 — 키보드 Tab이 캔버스와 마커들을 다 지나야
             검색창에 닿지 않게(위치는 absolute·z-10이라 보이는 모습은 같다). `data-map-overlay`는 길게
             누르기/우클릭 "여기에 장소 추가" 제스처가 오버레이 위에서 시작되지 않게 한다. */}
-        {(overlayTopLeft != null || showFeatures || transport.visible || basemap.notice) && (
-          <TripMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
-        )}
+        <TripMapOverlayStack viewModel={viewModel} basemapNotice={basemap.notice} />
         {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
         <MapMarkerSkipLink targetId={markerSkipTargetId} />
         <VWorldMap
@@ -1446,36 +1443,43 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           hidden={!showMyLocation}
         />
         <TripMapViewView0Part3 viewModel={viewModel} />
-        <div className="sr-only" aria-hidden="true" data-testid="trip-map-feature-legend">
-          {featurePoints.map((point) => (
-            <span
-              key={point.feature.feature_id}
-              data-testid="trip-map-feature-style"
-              data-feature-id={point.feature.feature_id}
-              data-marker-color={point.feature.marker_color}
-              data-marker-icon={point.icon}
-              data-marker-size={FEATURE_MARKER_SIZE}
-              data-marker-category={point.category ?? ''}
-              data-feature-kind={point.feature.kind}
-            >
-              {point.feature.name}
-            </span>
-          ))}
-          {shownFeatureClusters.map((cluster) => (
-            <span
-              key={cluster.cluster_key}
-              data-testid="trip-map-feature-cluster"
-              data-cluster-key={cluster.cluster_key}
-              data-feature-count={cluster.feature_count}
-            >
-              {cluster.feature_count}
-            </span>
-          ))}
-        </div>
+        <TripMapFeatureLegend viewModel={viewModel} />
       </div>
       {picker.dialog}
       <TripMapFeatureDetail viewModel={viewModel} />
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
+    </div>
+  );
+}
+
+function TripMapFeatureLegend({ viewModel }: { viewModel: TripMapViewView0Model }) {
+  const { featurePoints, shownFeatureClusters } = viewModel;
+  return (
+    <div className="sr-only" aria-hidden="true" data-testid="trip-map-feature-legend">
+      {featurePoints.map((point) => (
+        <span
+          key={point.feature.feature_id}
+          data-testid="trip-map-feature-style"
+          data-feature-id={point.feature.feature_id}
+          data-marker-color={point.feature.marker_color}
+          data-marker-icon={point.icon}
+          data-marker-size={FEATURE_MARKER_SIZE}
+          data-marker-category={point.category ?? ''}
+          data-feature-kind={point.feature.kind}
+        >
+          {point.feature.name}
+        </span>
+      ))}
+      {shownFeatureClusters.map((cluster) => (
+        <span
+          key={cluster.cluster_key}
+          data-testid="trip-map-feature-cluster"
+          data-cluster-key={cluster.cluster_key}
+          data-feature-count={cluster.feature_count}
+        >
+          {cluster.feature_count}
+        </span>
+      ))}
     </div>
   );
 }
@@ -1515,6 +1519,76 @@ const OVERLAY_SIDE_WIDTH = {
   auto: 'empty:hidden',
 } as const;
 
+function TripMapOverlayStack(props: {
+  viewModel: TripMapViewView0Model;
+  basemapNotice: ReactNode;
+}) {
+  const { overlayTopLeft, showFeatures, transport } = props.viewModel;
+  if (overlayTopLeft == null && !showFeatures && !transport.visible && !props.basemapNotice)
+    return null;
+  return <TripMapViewView0Part0 {...props} />;
+}
+
+function TripMapStatusStack({
+  viewModel,
+  basemapNotice,
+}: {
+  viewModel: TripMapViewView0Model;
+  basemapNotice: ReactNode;
+}) {
+  const {
+    showFeatures,
+    transport,
+    openTransportDetail,
+    filters,
+    chipStatus,
+    featuresLoading,
+    featuresError,
+    retryFeatures,
+  } = viewModel;
+  const filtered = showFeatures && !filters.all && !isExploreFilterEmpty(filters);
+  const lineClass =
+    'pointer-events-auto mt-2 shrink-0 self-start rounded-full border border-hairline px-3 py-1 text-xs shadow-card';
+  return (
+    <div className="ml-(--map-status-shift,0px) flex min-h-0 flex-col">
+      <MapLayerStatusCard
+        transport={transport}
+        onOpenTransportDetail={openTransportDetail}
+        fitPanel
+        className="min-h-0 w-80 max-w-full shrink self-start"
+      />
+      <MapChipStatusLine status={chipStatus} />
+      {filtered && featuresError ? (
+        <MapFeaturesError
+          message={featuresError}
+          onRetry={retryFeatures}
+          className={lineClass}
+          testId="trip-map-features-error"
+        />
+      ) : filtered && featuresLoading ? (
+        <p
+          className={`${lineClass} bg-surface-soft text-body`}
+          role="status"
+          aria-busy="true"
+          data-map-overlay=""
+          data-testid="trip-map-features-loading"
+        >
+          장소를 불러오는 중…
+        </p>
+      ) : null}
+      {/* 공용 자리(지도 왼쪽 아래)는 여행 패널과 목록 시트가 덮는다. 이 스택은 늘 그 밖에 있다. */}
+      {basemapNotice && (
+        <div
+          className="map-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
+          data-map-overlay=""
+        >
+          {basemapNotice}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TripMapViewView0Part0({
   viewModel,
   basemapNotice,
@@ -1529,7 +1603,6 @@ function TripMapViewView0Part0({
     overlaySide,
     showFeatures,
     transport,
-    openTransportDetail,
     filters,
     toggleKindFilter,
     toggleGroupFilter,
@@ -1538,15 +1611,8 @@ function TripMapViewView0Part0({
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    chipStatus,
-    featuresLoading,
-    featuresError,
-    retryFeatures,
   } = viewModel;
   const showChips = showFeatures || transport.visible;
-  const filtered = showFeatures && !filters.all && !isExploreFilterEmpty(filters);
-  const lineClass =
-    'pointer-events-auto mt-2 shrink-0 self-start rounded-full border border-hairline px-3 py-1 text-xs shadow-card';
   return (
     // 스택은 지도 높이 안에 묶인다(호출부 max-h + flex-col). 검색 결과 목록과 상태 카드가 줄어들어(min-h-0) 지도 아래로
     // 잘리지 않는다. 스택 자체에는 overflow를 두지 않는다 — 모바일 칩 줄이 스택 여백 밖 화면 끝까지 나가야 한다.
@@ -1599,42 +1665,7 @@ function TripMapViewView0Part0({
           패널이라 칩 줄 **바로 아래**에 둔다 — 잠깐 뜨는 줄(칩 안내·조회 상태)을 이 위에 두면 그 줄이 뜰 때마다 카드가
           밀려 다시 맞추고, 그 이동이 줄을 지우고 카드가 돌아와 또 맞추는 고리가 생긴다. 짧은 지도에서는 줄어들어 안에서
           스크롤한다(min-h-0 shrink). */}
-        <div className="ml-(--map-status-shift,0px) flex min-h-0 flex-col">
-          <MapLayerStatusCard
-            transport={transport}
-            onOpenTransportDetail={openTransportDetail}
-            fitPanel
-            className="min-h-0 w-80 max-w-full shrink self-start"
-          />
-          <MapChipStatusLine status={chipStatus} />
-          {filtered && featuresError ? (
-            <MapFeaturesError
-              message={featuresError}
-              onRetry={retryFeatures}
-              className={lineClass}
-              testId="trip-map-features-error"
-            />
-          ) : filtered && featuresLoading ? (
-            <p
-              className={`${lineClass} bg-surface-soft text-body`}
-              role="status"
-              aria-busy="true"
-              data-map-overlay=""
-              data-testid="trip-map-features-loading"
-            >
-              장소를 불러오는 중…
-            </p>
-          ) : null}
-          {/* 공용 자리(지도 왼쪽 아래)는 여행 패널과 목록 시트가 덮는다. 이 스택은 늘 그 밖에 있다. */}
-          {basemapNotice && (
-            <div
-              className="map-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
-              data-map-overlay=""
-            >
-              {basemapNotice}
-            </div>
-          )}
-        </div>
+        <TripMapStatusStack viewModel={viewModel} basemapNotice={basemapNotice} />
       </div>
     </div>
   );

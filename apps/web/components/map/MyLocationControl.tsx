@@ -74,6 +74,42 @@ export function useMyLocationControl(getMap: () => MapLibreMap | null) {
 
 export type MyLocationControlState = ReturnType<typeof useMyLocationControl>;
 
+/** 왼쪽 아래의 축척과 출처도 아래 상세 위로 함께 올린다(globals.css `--map-lift`). */
+function useMapLift(root: HTMLElement | null, lift: number | null) {
+  useEffect(() => {
+    const boundary = root?.closest<HTMLElement>('[data-map-fit-boundary]');
+    if (!boundary || lift == null) return undefined;
+    boundary.style.setProperty('--map-lift', `${lift}px`);
+    return () => void boundary.style.removeProperty('--map-lift');
+  }, [root, lift]);
+}
+
+function LocationButton({ state }: { state: MyLocationControlState }) {
+  const { mode } = state;
+  const icon = mode === 'follow' ? Navigation : mode === 'tracking' ? Locate : LocateFixed;
+  return (
+    <button
+      type="button"
+      onClick={() => void state.activate()}
+      aria-label={MODE_LABEL[mode]}
+      title={MODE_LABEL[mode]}
+      aria-pressed={mode === 'follow'}
+      aria-busy={mode === 'locating'}
+      data-map-location-control=""
+      data-testid="map-my-location"
+      data-follow-mode={mode}
+      data-follow-ready={state.ready ? 'true' : 'false'}
+      className={`${MAP_BUTTON_CLASS} ${mode === 'follow' ? 'text-primary' : 'text-ink'}`}
+    >
+      {createElement(icon, {
+        className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
+        'aria-hidden': true,
+        ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
+      })}
+    </button>
+  );
+}
+
 /**
  * 지도 오른쪽 아래 단추 묶음 — 지도 종류, 나침반, 확대, 축소, 내 위치를 세로로 쌓는다. 맨 아래가 구글·네이버 지도식 "내 위치" 버튼이다. 누르면 현재 위치로 옮기고 따라가기를 켠다. 지도를 손으로 끌면
  * 따라가기만 꺼지고(아이콘이 빈 과녁으로 바뀐다) 다시 누르면 돌아온다.
@@ -91,19 +127,11 @@ export function MyLocationControl({
   /** 내 위치와 지도 종류를 두지 않는 화면(비로그인 공유 등). 상태 훅은 호출부가 늘 부른다. */
   hidden?: boolean;
 }) {
-  const { mode } = state;
   // 아래에서 올라온 장소 패널(`data-map-location-avoid`)이 있으면 그 위로 올린다 — 패널에 가려지지 않게.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const lift = useLiftAboveObstacle(root);
-  // 왼쪽 아래의 축척과 출처도 아래 상세 위로 함께 올린다(globals.css `--map-lift`).
-  useEffect(() => {
-    const boundary = root?.closest<HTMLElement>('[data-map-fit-boundary]');
-    if (!boundary || lift == null) return undefined;
-    boundary.style.setProperty('--map-lift', `${lift}px`);
-    return () => void boundary.style.removeProperty('--map-lift');
-  }, [root, lift]);
+  useMapLift(root, lift);
   if (hidden && !zoom) return null;
-  const icon = mode === 'follow' ? Navigation : mode === 'tracking' ? Locate : LocateFixed;
   return (
     <>
       <div
@@ -129,27 +157,7 @@ export function MyLocationControl({
         <div className="flex flex-col items-center gap-2 [@media(max-height:26rem)]:flex-row">
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
-          {!hidden && (
-            <button
-              type="button"
-              onClick={() => void state.activate()}
-              aria-label={MODE_LABEL[mode]}
-              title={MODE_LABEL[mode]}
-              aria-pressed={mode === 'follow'}
-              aria-busy={mode === 'locating'}
-              data-map-location-control=""
-              data-testid="map-my-location"
-              data-follow-mode={mode}
-              data-follow-ready={state.ready ? 'true' : 'false'}
-              className={`${MAP_BUTTON_CLASS} ${mode === 'follow' ? 'text-primary' : 'text-ink'}`}
-            >
-              {createElement(icon, {
-                className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
-                'aria-hidden': true,
-                ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
-              })}
-            </button>
-          )}
+          {!hidden && <LocationButton state={state} />}
         </div>
       </div>
       <LocationConsentDialog

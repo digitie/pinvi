@@ -115,7 +115,7 @@ function HomeSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-live="polite" data-testid="home-loading">
       <span className="sr-only">홈을 불러오는 중…</span>
-      <div className="h-28 animate-pulse rounded-2xl border border-hairline bg-surface-soft" />
+      <div className="h-28 animate-pulse rounded-md border border-hairline bg-surface-soft" />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[0, 1, 2, 3].map((cell) => (
           <div key={cell} className="h-14 animate-pulse rounded-sm bg-surface-soft" />
@@ -126,7 +126,7 @@ function HomeSkeleton() {
 }
 
 /** 홈의 칸 하나. */
-const CARD = 'rounded-2xl border border-hairline bg-canvas p-5';
+const CARD = 'rounded-md border border-hairline bg-canvas p-5';
 
 function HomeBody({ home }: { home: UserHome }) {
   const { stats } = home;
@@ -244,7 +244,7 @@ function NextTrip({ trip }: { trip: HomeTripCard }) {
       </h2>
       <Link
         href={`/trips/${trip.trip_id}`}
-        className="focus-ring block rounded-2xl border border-hairline bg-canvas p-5 hover:shadow-card"
+        className="focus-ring block rounded-md border border-hairline bg-canvas p-5 hover:shadow-card"
       >
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-muted">
           <CalendarDays className="size-4 shrink-0" aria-hidden="true" />

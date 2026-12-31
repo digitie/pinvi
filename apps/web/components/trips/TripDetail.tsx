@@ -528,7 +528,7 @@ function mobileSheetClassName(open: boolean, expanded: boolean): string {
   const visibility = open ? 'flex' : 'hidden';
   const height = expanded ? 'top-18' : 'h-[44svh]';
   // overflow로 자르면 Chromium이 반 높이 시트 위의 지도에 흰 띠를 남긴다. contain은 둥근 모서리까지 함께 자른다.
-  return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col contain-paint mx-auto max-w-[640px] rounded-t-3xl bg-canvas shadow-overlay`;
+  return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col contain-paint mx-auto max-w-[640px] rounded-t-lg bg-canvas shadow-overlay`;
 }
 
 /**
@@ -2332,6 +2332,29 @@ function TripMapOverlay({ viewModel }: { viewModel: TripDetailView2Model }) {
   );
 }
 
+function showsTripMapOverlay(viewModel: TripDetailView2Model) {
+  return viewModel.canEdit || viewModel.desktopPanelCollapsed || viewModel.mobileWebLayout;
+}
+
+/** 일정 목록이 덮지 않은 지도 부분. 지도 맞춤이 이 자리를 잰다. */
+function TripMapFitArea({ hidden }: { hidden: boolean }) {
+  if (hidden) return null;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 left-(--trip-map-inset) right-0"
+      data-map-fit-area=""
+    />
+  );
+}
+
+/** 데스크톱에서 검색칸이 칩 줄 왼쪽에 차지하는 폭. 휴대전화는 위아래로 쌓는다. */
+function tripOverlaySide(viewModel: TripDetailView2Model) {
+  if (viewModel.mobileWebLayout) return undefined;
+  if (!viewModel.canEdit) return 'auto';
+  return viewModel.desktopPanelCollapsed ? 'wide' : 'responsive';
+}
+
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     busy,
@@ -2365,19 +2388,9 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         // 장소 검색과 분류·교통 칩 줄을 한 세로 스택에 둔다 — 탐색 지도와 같은 둥근 검색창 + 칩 줄(소유자 요청
         // 2026-12-01). 따로 띄우면 교통 패널이 검색창을 덮는다(2026-11-02 prod e2e).
         overlayTopLeft={
-          viewModel.canEdit || viewModel.desktopPanelCollapsed || mobileWebLayout ? (
-            <TripMapOverlay viewModel={viewModel} />
-          ) : null
+          showsTripMapOverlay(viewModel) ? <TripMapOverlay viewModel={viewModel} /> : null
         }
-        overlaySide={
-          mobileWebLayout
-            ? undefined
-            : !viewModel.canEdit
-              ? 'auto'
-              : viewModel.desktopPanelCollapsed
-                ? 'wide'
-                : 'responsive'
-        }
+        overlaySide={tripOverlaySide(viewModel)}
         overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout)}
         apiKey={VWORLD_API_KEY}
         points={mapPoints}
@@ -2407,13 +2420,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         chrome="flush"
       />
       {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
-      {!mobileWebLayout && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-(--trip-map-inset) right-0"
-          data-map-fit-area=""
-        />
-      )}
+      <TripMapFitArea hidden={mobileWebLayout} />
     </section>
   );
 }

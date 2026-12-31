@@ -3,7 +3,7 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { aiBackfillNotice } from '@pinvi/domain';
 import {
   CircleUserRound,
@@ -139,84 +139,23 @@ export function TripActions({
               onBack={() => setShowProfile(false)}
             />
           ) : (
-            <div className="flex flex-col" data-testid="trip-actions">
-              {isOwner && (
-                <button
-                  type="button"
-                  className={overflowMenuItemClass()}
-                  disabled={checking}
-                  onClick={() => closeThen(() => void enrich())}
-                >
-                  <Sparkles className="size-4" aria-hidden="true" />
-                  장소 AI 일괄 보강
-                </button>
-              )}
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => closeThen(menuOnEdit)}
-                  className={overflowMenuItemClass()}
-                  data-testid="trip-edit"
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  여행 편집
-                </button>
-              )}
-              {exportView && (
-                <button
-                  type="button"
-                  onClick={() => closeThen(() => setExporting(buildTripExport(exportView)))}
-                  className={overflowMenuItemClass()}
-                  data-testid="trip-export-open"
-                >
-                  <Download className="size-4" aria-hidden="true" />
-                  내보내기
-                </button>
-              )}
-              {member && (
-                <button
-                  type="button"
-                  onClick={() => leaveUnsaved(() => void copy())}
-                  disabled={!(busy === 'copy') && busy !== null}
-                  {...pendingProps(busy === 'copy')}
-                  className={overflowMenuItemClass()}
-                >
-                  {busy === 'copy' ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  여행 복사
-                </button>
-              )}
-              {profile && (
-                <button
-                  type="button"
-                  onClick={() => setShowProfile(true)}
-                  className={overflowMenuItemClass()}
-                  data-testid="trip-actions-profile"
-                >
-                  <CircleUserRound className="size-4" aria-hidden="true" />
-                  프로필
-                </button>
-              )}
-              {member && (
-                <button
-                  type="button"
-                  onClick={() => closeThen(() => setConfirming(isOwner ? 'delete' : 'leave'))}
-                  disabled={busy !== null}
-                  className={overflowMenuItemClass(true)}
-                >
-                  {isOwner ? (
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  {isOwner ? '여행 삭제' : '여행 나가기'}
-                </button>
-              )}
+            <TripActionsList
+              canEdit={canEdit}
+              isOwner={isOwner}
+              member={member}
+              busy={busy}
+              checking={checking}
+              onEnrich={() => closeThen(() => void enrich())}
+              onEdit={() => closeThen(menuOnEdit)}
+              onExport={
+                exportView && (() => closeThen(() => setExporting(buildTripExport(exportView))))
+              }
+              onCopy={() => leaveUnsaved(() => void copy())}
+              onProfile={profile && (() => setShowProfile(true))}
+              onRemove={() => closeThen(() => setConfirming(isOwner ? 'delete' : 'leave'))}
+            >
               {!isOwner && !confirming && errorNotice}
-            </div>
+            </TripActionsList>
           )
         }
       </OverflowMenu>
@@ -230,27 +169,167 @@ export function TripActions({
           error={confirming ? null : error}
         />
       )}
-      <ConfirmDialog
+      <RemoveTripDialog
         open={leaving ? canLeave : confirming === 'delete' && isOwner}
-        tone="danger"
-        title={leaving ? '이 여행에서 나갈까요?' : '이 여행을 삭제할까요?'}
-        description={
-          leaving
-            ? '동행 목록에서 빠지고 여행에 접근할 수 없게 됩니다. 다시 참여하려면 새 초대가 필요합니다.'
-            : `${title ? `${title} · ` : ''}30일 동안 휴지통에 남고, 그 안에 되살릴 수 있습니다.`
-        }
-        confirmLabel={leaving ? '여행 나가기' : '여행 삭제'}
+        leaving={leaving}
+        title={title}
         busy={busy === 'delete'}
         onConfirm={() => void remove()}
         onCancel={() => {
           setConfirming(null);
           setError(null);
         }}
-        testId={leaving ? 'trip-leave' : 'trip-delete'}
       >
         {errorNotice || undefined}
-      </ConfirmDialog>
+      </RemoveTripDialog>
     </>
+  );
+}
+
+function RemoveTripDialog({
+  open,
+  leaving,
+  title,
+  busy,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  open: boolean;
+  leaving: boolean;
+  title: TripActionsProps['title'];
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      tone="danger"
+      title={leaving ? '이 여행에서 나갈까요?' : '이 여행을 삭제할까요?'}
+      description={
+        leaving
+          ? '동행 목록에서 빠지고 여행에 접근할 수 없게 됩니다. 다시 참여하려면 새 초대가 필요합니다.'
+          : `${title ? `${title} · ` : ''}30일 동안 휴지통에 남고, 그 안에 되살릴 수 있습니다.`
+      }
+      confirmLabel={leaving ? '여행 나가기' : '여행 삭제'}
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+      testId={leaving ? 'trip-leave' : 'trip-delete'}
+    >
+      {children}
+    </ConfirmDialog>
+  );
+}
+
+function TripActionsList({
+  canEdit,
+  isOwner,
+  member,
+  busy,
+  checking,
+  onEnrich,
+  onEdit,
+  onExport,
+  onCopy,
+  onProfile,
+  onRemove,
+  children,
+}: {
+  canEdit: boolean;
+  isOwner: boolean;
+  member: boolean;
+  busy: 'copy' | 'delete' | null;
+  checking: boolean;
+  onEnrich: () => void;
+  onEdit: () => void;
+  onExport?: () => void;
+  onCopy: () => void;
+  onProfile?: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col" data-testid="trip-actions">
+      {isOwner && (
+        <button
+          type="button"
+          className={overflowMenuItemClass()}
+          disabled={checking}
+          onClick={onEnrich}
+        >
+          <Sparkles className="size-4" aria-hidden="true" />
+          장소 AI 일괄 보강
+        </button>
+      )}
+      {canEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          className={overflowMenuItemClass()}
+          data-testid="trip-edit"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+          여행 편집
+        </button>
+      )}
+      {onExport && (
+        <button
+          type="button"
+          onClick={onExport}
+          className={overflowMenuItemClass()}
+          data-testid="trip-export-open"
+        >
+          <Download className="size-4" aria-hidden="true" />
+          내보내기
+        </button>
+      )}
+      {member && (
+        <button
+          type="button"
+          onClick={busy === null ? onCopy : undefined}
+          {...pendingProps(busy === 'copy')}
+          aria-disabled={busy !== null || undefined}
+          className={overflowMenuItemClass()}
+        >
+          {busy === 'copy' ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Copy className="h-4 w-4" aria-hidden="true" />
+          )}
+          여행 복사
+        </button>
+      )}
+      {onProfile && (
+        <button
+          type="button"
+          onClick={onProfile}
+          className={overflowMenuItemClass()}
+          data-testid="trip-actions-profile"
+        >
+          <CircleUserRound className="size-4" aria-hidden="true" />
+          프로필
+        </button>
+      )}
+      {member && (
+        <button
+          type="button"
+          onClick={busy === null ? onRemove : undefined}
+          aria-disabled={busy !== null || undefined}
+          className={overflowMenuItemClass(true)}
+        >
+          {isOwner ? (
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          )}
+          {isOwner ? '여행 삭제' : '여행 나가기'}
+        </button>
+      )}
+      {children}
+    </div>
   );
 }
 

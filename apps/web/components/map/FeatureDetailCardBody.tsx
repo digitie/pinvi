@@ -202,6 +202,49 @@ function FeatureDetailCardBodyView0({ viewModel }: { viewModel: FeatureDetailCar
   return <FeatureDetailCardBodyView0Part0 viewModel={viewModel} />;
 }
 
+function LoadEnrichmentButton({ viewModel }: { viewModel: FeatureDetailCardBodyView0Model }) {
+  const { testId, card } = viewModel;
+  if (card.kind !== 'place' || viewModel.enrichmentRequested) return null;
+  return (
+    <button
+      type="button"
+      onClick={viewModel.onLoadEnrichment}
+      disabled={viewModel.enriching}
+      aria-label="카카오·네이버에서 더 보기"
+      data-testid={`${testId}-load-enrichment`}
+      className={`${DETAIL_ACTION_CLASS} disabled:opacity-50`}
+    >
+      카카오·네이버
+    </button>
+  );
+}
+
+function VisitGuideSection({
+  card,
+  testId,
+}: Pick<FeatureDetailCardBodyView0Model, 'card' | 'testId'>) {
+  const visitGuides = cardVisitGuides(card).filter((guide) => visitGuideHasContent(guide));
+  if (visitGuides.length === 0) return null;
+  return (
+    <section
+      aria-label="이용 안내"
+      className="border-t border-hairline pt-3"
+      data-testid={`${testId}-visit-guide-section`}
+    >
+      <h3 className="mb-1.5 text-xs font-semibold text-ink">이용 안내</h3>
+      <div className="space-y-3">
+        {visitGuides.map((guide, index) => (
+          <VisitGuide
+            key={guide.provider}
+            guide={guide}
+            testId={`${testId}-visit-guide${index ? `-${index + 1}` : ''}`}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function FeatureDetailCardBodyView0Part0({
   viewModel,
 }: {
@@ -209,7 +252,6 @@ function FeatureDetailCardBodyView0Part0({
 }) {
   const { testId, card } = viewModel;
   const introduction = cardIntroduction(card);
-  const visitGuides = cardVisitGuides(card).filter((guide) => visitGuideHasContent(guide));
   const closed = closedPlaceNotice(card.closed_on);
   return (
     <div
@@ -243,20 +285,7 @@ function FeatureDetailCardBodyView0Part0({
         card={card}
         testId={testId}
         trail={viewModel.trail}
-        more={
-          card.kind === 'place' && !viewModel.enrichmentRequested ? (
-            <button
-              type="button"
-              onClick={viewModel.onLoadEnrichment}
-              disabled={viewModel.enriching}
-              aria-label="카카오·네이버에서 더 보기"
-              data-testid={`${testId}-load-enrichment`}
-              className={`${DETAIL_ACTION_CLASS} disabled:opacity-50`}
-            >
-              카카오·네이버
-            </button>
-          ) : null
-        }
+        more={<LoadEnrichmentButton viewModel={viewModel} />}
       />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
@@ -288,24 +317,7 @@ function FeatureDetailCardBodyView0Part0({
       {card.kind === 'notice' && <NoticeFacts card={card} testId={testId} />}
 
       {/* 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물) — 출처 문장 그대로, 값이 없으면 블록이 없다. */}
-      {visitGuides.length > 0 && (
-        <section
-          aria-label="이용 안내"
-          className="border-t border-hairline pt-3"
-          data-testid={`${testId}-visit-guide-section`}
-        >
-          <h3 className="mb-1.5 text-xs font-semibold text-ink">이용 안내</h3>
-          <div className="space-y-3">
-            {visitGuides.map((guide, index) => (
-              <VisitGuide
-                key={guide.provider}
-                guide={guide}
-                testId={`${testId}-visit-guide${index ? `-${index + 1}` : ''}`}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      <VisitGuideSection card={card} testId={testId} />
 
       {/* 원천 소개문이 있을 때의 위키백과 — 원천 소개와 섞지 않는 별도 칸(출처·CC BY-SA 링크 포함). */}
       <CardWikipedia card={card} slot="separate" testId={testId} />

@@ -341,6 +341,22 @@ export function MapFilterChips({
           </div>
         )}
       </div>
+      <ChipRowCues cue={cue} arrows={arrows} page={page} />
+    </div>
+  );
+}
+
+function ChipRowCues({
+  cue,
+  arrows,
+  page,
+}: {
+  cue: ReturnType<typeof useScrollCue>;
+  arrows: boolean;
+  page: (direction: 1 | -1) => void;
+}) {
+  return (
+    <>
       {arrows && cue.start && <ChipArrow side="start" onClick={() => page(-1)} />}
       {arrows && cue.end && <ChipArrow side="end" onClick={() => page(1)} />}
       {/* 화면 밖에 눌린 칩이 있다는 단서(그쪽 끝의 점). 칩 자체는 Tab·스크롤로 닿는다. */}
@@ -358,7 +374,7 @@ export function MapFilterChips({
           data-testid="map-filter-chips-hidden-pressed-end"
         />
       )}
-    </div>
+    </>
   );
 }
 

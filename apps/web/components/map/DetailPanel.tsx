@@ -74,7 +74,7 @@ export function DetailPanel({
       data-map-location-avoid={avoid}
       style={PLACEMENT}
       // 올라오는 움직임은 뺀다. 지도가 상세 위로 보이는 자리를 여는 순간에 재기 때문이다.
-      className="z-panel rounded-t-3xl border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=false]:mx-auto data-[docked=false]:max-w-[640px] data-[docked=true]:top-19 data-[docked=true]:bottom-auto data-[docked=true]:z-1 data-[docked=true]:max-h-[calc(100%-5.75rem)] data-[docked=true]:rounded-2xl data-[docked=true]:border-0"
+      className="z-panel rounded-t-lg border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=false]:mx-auto data-[docked=false]:max-w-[640px] data-[docked=true]:top-19 data-[docked=true]:bottom-auto data-[docked=true]:z-1 data-[docked=true]:max-h-[calc(100%-5.75rem)] data-[docked=true]:rounded-md data-[docked=true]:border-0"
     >
       {trail?.stations.map((station, index) => (
         // 같은 역을 두 번 지날 수 있어 자리로 구분한다.
