@@ -65,6 +65,7 @@ const highlights = {
 };
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/notice-plans');
   vi.clearAllMocks();
 });
 

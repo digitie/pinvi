@@ -9,6 +9,7 @@ import {
 import { NoticePlanCopyDialog } from '@/components/notice-plans/NoticePlanCopyDialog';
 import { NoticePlanHighlights } from '@/components/notice-plans/NoticePlanHighlights';
 import { buttonClassName } from '@/components/ui/button-styles';
+import { knownChoice, useQueryChoice } from '@/lib/useQueryChoice';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { noticePlanApi } from '@pinvi/api-client';
@@ -45,7 +46,8 @@ export function NoticePlanShelf(...args: Parameters<typeof useNoticePlanShelfMod
 
 function useNoticePlanShelfModel() {
   const [plans, setPlans] = useState<NoticePlan[]>([]);
-  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [categoryQuery, setCategory] = useQueryChoice('category', 'all');
+  const category: CategoryFilter = knownChoice(categoryQuery, CATEGORY_FILTERS, 'all');
   const [loading, setLoading] = useState(true);
   const [copyPlan, setCopyPlan] = useState<NoticePlan | null>(null);
   // 카드별 '축제·큐레이션' 펼침 — 펼칠 때만 Map을 조회한다(목록은 가볍게 유지).
@@ -72,7 +74,7 @@ function useNoticePlanShelfModel() {
   }
 
   const activeCategory = category === 'all' ? undefined : category;
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useQueryChoice('q', '');
   const visiblePlans = filterNoticePlans(plans, search);
 
   const requestSequence = useRef(0);
