@@ -11,6 +11,7 @@ import { type RefObject, useState } from 'react';
 import { Pressable, ActivityIndicator } from 'react-native';
 import { Alert } from '../lib/alert';
 import type { MapCamera } from '../lib/cameraBbox';
+import type { MapView } from '../lib/useMapTrail';
 import { usePalette } from '../lib/theme';
 import type { VWorldMapHandle } from './VWorldMap';
 import { MapUtilities } from './MapUtilities';
@@ -20,12 +21,15 @@ export function TripMapButtons({
   hidden,
   camera,
   mapRef,
+  onMove,
   onFit,
 }: {
   enabled: boolean;
   hidden: boolean;
   camera: MapCamera | null;
   mapRef: RefObject<VWorldMapHandle | null>;
+  /** 지도를 옮기기 직전에 부른다. */
+  onMove: (to: MapView) => void;
   onFit?: () => void;
 }) {
   const { ink } = usePalette();
@@ -52,8 +56,10 @@ export function TripMapButtons({
         high_accuracy: true,
         max_age_ms: 30000,
       });
-      if (mapRef.current === map)
-        map.flyTo({ center: [coord.lon, coord.lat], zoom: 15, durationMs: MAP_ANIMATION_MS });
+      if (mapRef.current !== map) return;
+      const to = { center: [coord.lon, coord.lat] as [number, number], zoom: 15 };
+      onMove(to);
+      map.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
     } catch {
       if (mapRef.current === map)
         Alert.alert(

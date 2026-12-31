@@ -5,6 +5,7 @@ import { MapDetailSheet } from './MapDetailSheet';
 import { DETAIL_ZOOM, groupMapPins, overlappingPins } from './mapPinGroups';
 import { MAP_ANIMATION_MS } from './mapControl';
 import { samePoint } from '../lib/cameraBbox';
+import type { MapView } from '../lib/useMapTrail';
 import { VWorldMapView } from './VWorldMap';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from './VWorldMap.types';
 
@@ -74,10 +75,25 @@ export function MapSurface({
   onCameraChanged,
   onFeaturePress,
   hasPlacePicker,
+  onMove,
+  detailOpen = false,
   ...props
-}: Props & { hasPlacePicker?: boolean }) {
+}: Props & {
+  hasPlacePicker?: boolean;
+  /** 묶음을 눌러 지도를 옮기기 직전에 부른다. */
+  onMove?: (to: MapView) => void;
+  /** 고른 표시의 상세가 열려 있는가. 닫히면 겹친 장소 목록으로 돌아간다. */
+  detailOpen?: boolean;
+}) {
   const [zoom, setZoom] = useState(props.initialZoom ?? DETAIL_ZOOM);
   const [choiceIds, setChoiceIds] = useState<Set<string> | null>(null);
+  // 목록에서 고른 장소의 상세를 보는 동안 목록은 감춰 둔다.
+  const [picked, setPicked] = useState(false);
+  const [wasOpen, setWasOpen] = useState(detailOpen);
+  if (wasOpen !== detailOpen) {
+    setWasOpen(detailOpen);
+    if (!detailOpen && picked) setPicked(false);
+  }
   const { markers, groups } = useMemo(
     () => groupMapPins(props.markers, zoom),
     [props.markers, zoom],
@@ -95,11 +111,12 @@ export function MapSurface({
       return;
     }
     const sameLocation = group.every((m) => samePoint(m.coordinate, pin.coordinate));
-    map.flyTo({
+    const to = {
       center: pin.coordinate,
-      durationMs: MAP_ANIMATION_MS,
       zoom: sameLocation ? DETAIL_ZOOM : Math.min(DETAIL_ZOOM, zoom + 1.5),
-    });
+    };
+    onMove?.(to);
+    map.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
   }
 
   function tap(value: unknown) {
@@ -108,6 +125,8 @@ export function MapSurface({
     const pin = markers.find((m) => m.id === id);
     // 필터 변경 또는 확대 전에 네이티브에서 들어온 탭은 무시한다.
     if (!pin) return;
+    setPicked(false);
+    setChoiceIds(null);
     if (pin.groupCount !== undefined || pin.id === 'me' || pin.id === 'search-result') {
       select(pin);
       return;
@@ -148,7 +167,7 @@ export function MapSurface({
   return (
     <>
       <StableMap {...props} markers={markers} onCameraChanged={camera} onFeaturePress={press} />
-      {choices.length > 0 && (
+      {choices.length > 0 && !picked && (
         <MapDetailSheet title="장소 선택" onClose={() => setChoiceIds(null)}>
           <RowGroup>
             {choices.map((pin, index) => (
@@ -156,7 +175,9 @@ export function MapSurface({
                 key={pin.id}
                 label={pin.ariaLabel ?? pin.label ?? pin.title ?? '장소 ' + (index + 1)}
                 onPress={() => {
-                  setChoiceIds(null);
+                  // 묶음은 지도를 확대하고, 장소는 상세를 연다. 상세를 닫으면 이 목록으로 돌아온다.
+                  if (groups.has(pin.id)) setChoiceIds(null);
+                  else setPicked(true);
                   select(pin);
                 }}
               />

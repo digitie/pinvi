@@ -6,12 +6,20 @@ import {
   mapLocationPosition,
 } from '../../components/mapControl';
 import { MapUtilities } from '../../components/MapUtilities';
-import { useExploreTools } from '../../components/ExploreTools';
-import { useMapSelection } from '../../components/useMapSelection';
+import { useExploreTools, type Panel, type SearchPanel } from '../../components/ExploreTools';
+import { useMapSelection, type MapSelectionSaved } from '../../components/useMapSelection';
+import { MapTrailChip } from '../../components/MapTrailChip';
+import { useKeep } from '../../lib/useKeep';
+import { useMapTrail } from '../../lib/useMapTrail';
+import type { SearchSaved, SheltersSaved } from '@pinvi/hooks/mobility';
 import { useShelters } from '../../lib/mobility';
 import { SearchResults, ShelterDetail } from '../../components/MobilitySearch';
 import { paletteHex as shelterColor } from '@pinvi/domain';
-import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlaces';
+import {
+  ExploreSelection,
+  useExplorePlaces,
+  type ExploreSaved,
+} from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
 import { nextViewport, type MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,7 +33,7 @@ import { useIsFocused } from 'expo-router';
 import { PoiMapSurface } from '../../components/PoiMapSurface';
 import { useAuth } from '../../lib/auth';
 import type { VWorldMapHandle } from '../../components/VWorldMap';
-import { useUserLocation } from '@pinvi/hooks';
+import { useUserLocation, type UserLocation } from '@pinvi/hooks';
 import {
   AUTO_CENTER_ZOOM,
   DEFAULT_MAP_CENTER,
@@ -55,7 +63,7 @@ import {
   TransportItemCard,
   useMobileTransport,
 } from '../../components/TransportLayers';
-import type { TransportItem } from '@pinvi/schemas';
+import type { TransportItem, TransportLayer } from '@pinvi/schemas';
 
 /**
  * 지도 화면 — VWorld + MapLibre의 플랫폼별 공개 어댑터. VWorld 키는 앱에 번들하지 않고
@@ -79,17 +87,69 @@ let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null 
 
 export default function MapScreen() {
   // 탭이 스택에 남아도 지도와 위치·교통 조회 구독은 함께 해제한다.
+  // 보던 위치·분류·카드는 메모리에만 두었다가 돌아오면 그대로 되살린다.
   const focused = useIsFocused();
-  return focused ? <ActiveMapScreen /> : null;
+  const mapRef = useRef<VWorldMapHandle>(null);
+  const [saved, setSaved] = useState<MapSaved | null>(null);
+  const [searchAgain, setSearchAgain] = useState<SearchPanel | null>(null);
+  const trail = useMapTrail<SearchPanel>(mapRef, setSearchAgain);
+  return focused ? (
+    <ActiveMapScreen
+      mapRef={mapRef}
+      trail={trail}
+      saved={saved}
+      onKeep={setSaved}
+      searchAgain={searchAgain}
+      onSearchAgain={setSearchAgain}
+    />
+  ) : null;
 }
 
-function ActiveMapScreen() {
+type MapSaved = {
+  camera: MapCamera | null;
+  location: UserLocation | null;
+  layers: ReadonlySet<TransportLayer>;
+  shelters: SheltersSaved;
+  places: ExploreSaved;
+  selection: MapSelectionSaved;
+  search?: SearchSaved;
+  panel: Panel | null;
+};
+
+function ActiveMapScreen({
+  mapRef,
+  trail,
+  saved,
+  onKeep,
+  searchAgain,
+  onSearchAgain,
+}: {
+  mapRef: RefObject<VWorldMapHandle | null>;
+  trail: ReturnType<typeof useMapTrail<SearchPanel>>;
+  saved: MapSaved | null;
+  onKeep: (saved: MapSaved) => void;
+  searchAgain: SearchPanel | null;
+  onSearchAgain: (panel: SearchPanel | null) => void;
+}) {
   const { user } = useAuth();
-  const mapRef = useRef<VWorldMapHandle>(null);
-  const { location, error, loading, refresh } = useUserLocation(expoLocationAdapter, {
+  // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다.
+  function showLocation({ coord }: UserLocation) {
+    const to = { center: [coord.lon, coord.lat] as [number, number], zoom: MY_LOCATION_ZOOM };
+    if (!mapRef.current) return;
+    trail.leave({ to });
+    mapRef.current.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
+  }
+  const {
+    location: found,
+    error,
+    loading,
+    refresh,
+  } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
     max_age_ms: 30_000,
+    on_success: showLocation,
   });
+  const location = found ?? saved?.location ?? null;
 
   /**
    * 진입 시 자동 센터링(T-325). `vworld-map-rn`은 `initialCenter`를 mount 시 1회만 읽고
@@ -97,9 +157,9 @@ function ActiveMapScreen() {
    * 그래서 **결정이 끝날 때까지 지도 mount 자체를 미룬다** — 확정된 중심점으로 한 번에 마운트한다.
    */
   const [autoCenter, setAutoCenter] = useState<AutoCenterState>({
-    resolved: false,
-    center: [...DEFAULT_MAP_CENTER] as [number, number],
-    zoom: DEFAULT_MAP_ZOOM,
+    resolved: !!saved?.camera,
+    center: saved?.camera?.center ?? ([...DEFAULT_MAP_CENTER] as [number, number]),
+    zoom: saved?.camera?.zoom ?? DEFAULT_MAP_ZOOM,
     outOfServiceArea: false,
   });
   // 위치 동의 gate(웹 handleMyLocation 대응) — 동의가 없거나 조회 실패면 OS 권한 요청 전에
@@ -107,38 +167,61 @@ function ActiveMapScreen() {
   const consent = useLocationConsent();
   const [granting, setGranting] = useState(false);
   // ADR-076 — 교통 정보 레이어. 기능이 꺼져 있으면 칩도 마커도 없다(지금 화면과 같다).
-  const [camera, setCamera] = useState<MapCamera | null>(null);
-  const transport = useMobileTransport(camera);
-  const shelters = useShelters(transport.visible, transport.bbox);
+  const [camera, setCamera] = useState<MapCamera | null>(saved?.camera ?? null);
+  const transport = useMobileTransport(camera, saved?.layers);
+  const shelters = useShelters(transport.visible, transport.bbox, saved?.shelters);
   const places = useExplorePlaces({
     mapRef,
     initialZoom: autoCenter.zoom,
     current: camera,
     settled: transport.settled,
     startWithAll: true,
+    saved: saved?.places,
+    onMove: (to) => trail.leave({ to }),
   });
-  const selection = useMapSelection(transport, shelters, places);
+  const selection = useMapSelection(transport, shelters, places, saved?.selection);
+  const mobilitySearch = useRef<SearchSaved | undefined>(undefined);
+  // 돌아왔을 때 열려 있던 주차·충전 검색만 이어서 보인다. 새로 열면 처음부터 시작한다.
+  const [savedSearch, setSavedSearch] = useState(
+    saved?.selection.searching ? saved.search : undefined,
+  );
   const { selectedTransport } = selection;
   const interacted = useRef(false);
   const tools = useExploreTools({
-    mapRef,
+    visit: (target, state) => {
+      trail.leave({ state });
+      if (target)
+        mapRef.current?.flyTo({
+          center: [target.lon, target.lat],
+          zoom: 15,
+          durationMs: MAP_ANIMATION_MS,
+        });
+    },
+    undo: trail.back,
+    saved: saved?.panel,
     camera,
     settled: transport.settled,
     places,
     selection,
     interacted,
   });
-
-  // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다. 훅 콜백이 아니라 effect에서
-  // 부르는 이유는 카메라 API 예외가 측위 실패로 오분류되지 않게 하기 위해서다.
-  useEffect(() => {
-    if (!location || !autoCenter.resolved) return;
-    mapRef.current?.flyTo({
-      center: [location.coord.lon, location.coord.lat],
-      zoom: MY_LOCATION_ZOOM,
-      durationMs: MAP_ANIMATION_MS,
-    });
-  }, [location, autoCenter.resolved]);
+  // 검색에서 고른 곳에서 돌아오면 보던 검색 결과를 다시 연다.
+  if (searchAgain) {
+    onSearchAgain(null);
+    tools.openSearch(searchAgain);
+  }
+  useKeep<MapSaved>(
+    {
+      camera,
+      location,
+      layers: transport.enabled,
+      shelters: shelters.saved,
+      places: places.saved,
+      selection: selection.saved,
+      panel: tools.panel,
+    },
+    (state) => onKeep({ ...state, search: mobilitySearch.current }),
+  );
 
   // 화면이 사라졌는지만 추적한다. effect 재실행으로 취소하면 진행 중이던 측위 결과가 버려진다.
   const unmountedRef = useRef(false);
@@ -148,8 +231,8 @@ function ActiveMapScreen() {
       unmountedRef.current = true;
     };
   }, []);
-  // 자동 센터링은 화면당 1회만 시작한다.
-  const autoCenterStartedRef = useRef(false);
+  // 자동 센터링은 화면당 1회만 시작한다. 보던 지도로 돌아왔으면 하지 않는다.
+  const autoCenterStartedRef = useRef(!!saved?.camera);
 
   /**
    * 자동 센터링 게이트 — 웹과 같은 순수 로직(`shouldAutoLocate`)을 쓴다.
@@ -169,7 +252,7 @@ function ActiveMapScreen() {
         mapRef,
         setAutoCenter,
       }),
-    [consent.status],
+    [consent.status, mapRef],
   );
 
   const onMyLocation = useCallback(() => {
@@ -252,7 +335,12 @@ function ActiveMapScreen() {
                 selected: shelters.selected === site,
               })),
             ]}
-            onCameraChanged={(next) => setCamera((previous) => nextViewport(previous, next))}
+            onCameraChanged={(next) => {
+              trail.track(next);
+              setCamera((previous) => nextViewport(previous, next));
+            }}
+            onMove={(to) => trail.leave({ to })}
+            detailOpen={!!tools.card || !selection.showLocation}
             onFeaturePress={(marker) => tools.press((marker as { id?: unknown }).id)}
           />
         ) : (
@@ -269,6 +357,11 @@ function ActiveMapScreen() {
           places={places}
           shelters={shelters}
           selection={selection}
+          onMobilitySearch={() => {
+            setSavedSearch(undefined);
+            tools.reset();
+            selection.openSearch();
+          }}
           camera={camera}
         />
         <View
@@ -282,8 +375,15 @@ function ActiveMapScreen() {
               shelters={shelters}
               places={places}
               transport={transport}
+              savedSearch={savedSearch}
+              onKeepSearch={(state) => {
+                mobilitySearch.current = state;
+              }}
             />
           )}
+          {trail.active && selection.showLocation && !tools.card ? (
+            <MapTrailChip onBack={trail.back} />
+          ) : null}
           {selection.showLocation && !tools.card ? (
             <MapLocationControls
               error={error}
@@ -308,6 +408,7 @@ function MapControls({
   places,
   shelters,
   selection,
+  onMobilitySearch,
   camera,
 }: {
   ready: boolean;
@@ -316,6 +417,7 @@ function MapControls({
   places: ReturnType<typeof useExplorePlaces>;
   shelters: ReturnType<typeof useShelters>;
   selection: ReturnType<typeof useMapSelection>;
+  onMobilitySearch: () => void;
   camera: MapCamera | null;
 }) {
   return (
@@ -332,10 +434,7 @@ function MapControls({
             state={transport}
             shelters={shelters}
             onReset={tools.reset}
-            onMobilitySearch={() => {
-              tools.reset();
-              selection.openSearch();
-            }}
+            onMobilitySearch={onMobilitySearch}
             places={{
               ...places,
               setSelected: (values) => {
@@ -549,14 +648,21 @@ function MapSelection({
   shelters,
   places,
   transport,
+  savedSearch,
+  onKeepSearch,
 }: {
   selection: ReturnType<typeof useMapSelection>;
   shelters: ReturnType<typeof useShelters>;
   places: ReturnType<typeof useExplorePlaces>;
   transport: ReturnType<typeof useMobileTransport>;
+  savedSearch?: SearchSaved;
+  onKeepSearch: (saved: SearchSaved) => void;
 }) {
   const { selectedTransport } = selection;
-  if (selection.searching) return <SearchResults onClose={selection.closeSearch} />;
+  if (selection.searching)
+    return (
+      <SearchResults onClose={selection.closeSearch} saved={savedSearch} onKeep={onKeepSearch} />
+    );
   if (shelters.detail)
     return (
       <ShelterDetail

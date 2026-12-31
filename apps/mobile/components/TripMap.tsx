@@ -1,14 +1,23 @@
 import { colors, spacing } from '@pinvi/design-tokens';
-import { MAP_ANIMATION_MS, MAP_SETTLE_MS } from './mapControl';
+import { MAP_ANIMATION_MS, MAP_SETTLE_MS, mapControl, mapLocationPosition } from './mapControl';
+import { MapTrailChip } from './MapTrailChip';
+import { useBack } from '../lib/useBack';
+import { useKeep } from '../lib/useKeep';
+import { useMapTrail, type MapView } from '../lib/useMapTrail';
 import { TripMapButtons } from './TripMapButtons';
 import { ExploreSearch } from './ExploreSearch';
 import { exploreBbox } from '../lib/cameraBbox';
 import type { FeatureSummary, PlaceSearchResult } from '@pinvi/schemas';
 import { searchMarkerStyle } from '@pinvi/domain';
 import { fuelPinProps } from './mapPinLayout';
-import { ExploreCard, ExploreSelection, useExplorePlaces } from './ExplorePlaces';
+import {
+  ExploreCard,
+  ExploreSelection,
+  useExplorePlaces,
+  type ExploreSaved,
+} from './ExplorePlaces';
 import { nextViewport, type MapCamera } from '../lib/cameraBbox';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
 import { useDebounce, useMinuteNow } from '@pinvi/hooks';
@@ -87,11 +96,31 @@ export interface TripMapFocus {
   seq: number;
 }
 
+export interface TripSearch {
+  /** 결과를 보고 돌아왔을 때 다시 보여 줄 검색어. */
+  term?: string;
+  /** 일정 목록에서 바로 열었으면 닫을 때 지도도 닫는다. */
+  fromList?: boolean;
+}
+
+/** 다른 페이지에 다녀와도 이어서 보여 줄 지도 상태. */
+type CanvasSaved = {
+  camera: MapView | null;
+  viewport: MapCamera | null;
+  places: ExploreSaved;
+  result: PlaceSearchResult | null;
+  transportId: string | null;
+};
+
 export interface TripMapPanelProps {
   poiTarget?: TripPoiTarget;
   fullscreen?: boolean;
-  search?: boolean;
-  onSearch?: (open: boolean) => void;
+  /** 열린 장소 검색. 없으면 닫혀 있다. */
+  search?: TripSearch | null;
+  /** `chosen`은 결과를 골라 닫는 경우다. */
+  onSearch?: (next: TripSearch | null, chosen?: boolean) => void;
+  /** 지도 밖(장소 시트)에서 마커의 상세를 보고 있는가. */
+  detailOpen?: boolean;
   points: TripMapPoint[];
   selectedPoiId: string | null;
   focus: TripMapFocus | null;
@@ -128,6 +157,13 @@ export function TripMapPanel(props: TripMapPanelProps) {
   const { collapsed, onToggleCollapsed, transport = null, points, width, height } = props;
   const transportVisible = Boolean(transport && (transport.visible || props.tripId));
   const mapRef = useRef<VWorldMapHandle>(null);
+  const [saved, setSaved] = useState<CanvasSaved | null>(null);
+  if (collapsed && saved) setSaved(null);
+  const [result, setResult] = useState<PlaceSearchResult | null>(null);
+  const trail = useMapTrail<TripSearch>(mapRef, (search) => {
+    setResult(null);
+    props.onSearch?.(search);
+  });
   // 로그인 화면은 마커를 누르면 장소 시트를 연다. 공유 화면만 별도 요약을 둔다.
   const [picked, setPicked] = useState<{ poiId: string; focusSeq?: number } | null>(null);
   const preview =
@@ -138,15 +174,15 @@ export function TripMapPanel(props: TripMapPanelProps) {
     picked.focusSeq === props.focus?.seq
       ? points.find((point) => point.poiId === picked.poiId)
       : undefined;
+  useBack(!!preview, () => setPicked(null));
   // 모든 장소를 다시 담는다(지도 아래 막대 — 지도 위에 두면 출처 표기와 겹친다).
   const fitAll = () => {
     setPicked(null);
-    fitMapToPoints(
-      mapRef.current,
-      points,
-      { width, height },
-      fitPadding(transportVisible, props.fullscreen),
-    );
+    const padding = fitPadding(transportVisible, props.fullscreen);
+    trail.leave({
+      to: fitCameraToPoints(points, { width, height }, padding, { maxZoom: FIT_MAX_ZOOM }),
+    });
+    fitMapToPoints(mapRef.current, points, { width, height }, padding);
   };
   return (
     <View className="border-b border-hairline bg-canvas" testID="trip-map-panel">
@@ -154,6 +190,11 @@ export function TripMapPanel(props: TripMapPanelProps) {
         <TripMapCanvas
           {...props}
           mapRef={mapRef}
+          trail={trail}
+          saved={saved}
+          onKeep={setSaved}
+          result={result}
+          setResult={setResult}
           onFitAll={points.length > 1 ? fitAll : undefined}
           onSelectPoi={(poiId) => {
             if (!props.tripId) setPicked({ poiId, focusSeq: props.focus?.seq });
@@ -168,6 +209,8 @@ export function TripMapPanel(props: TripMapPanelProps) {
           onFitAll={!collapsed && points.length > 1 ? fitAll : undefined}
           onToggle={() => {
             setPicked(null);
+            setResult(null);
+            trail.clear();
             onToggleCollapsed();
           }}
         />
@@ -261,22 +304,36 @@ function TripMapCanvas({
   savedFeatures,
   ordinals,
   dayWeatherCards,
+  detailOpen = false,
+  trail,
+  saved,
+  onKeep,
+  result,
+  setResult,
   onFitAll,
 }: TripMapPanelProps & {
   mapRef: RefObject<VWorldMapHandle | null>;
+  trail: ReturnType<typeof useMapTrail<TripSearch>>;
+  saved: CanvasSaved | null;
+  onKeep: (saved: CanvasSaved) => void;
+  result: PlaceSearchResult | null;
+  setResult: (result: PlaceSearchResult | null) => void;
   onFitAll?: () => void;
 }) {
   const transportVisible = Boolean(transport && (transport.visible || tripId));
-  const lastZoomRef = useRef<number | null>(null);
+  const { track } = trail;
   const padding = fitPadding(transportVisible, fullscreen);
   const size = { width, height };
 
   // 첫 시점 — `initialCenter`/`initialZoom`은 mount 때 한 번만 읽힌다. 펼치며 장소를 골랐으면 그 장소,
-  // 아니면 모든 장소를 담는다.
-  const [initial] = useState<CameraTarget>(() => firstCamera(points, selectedPoiId, size, padding));
-  const [result, setResult] = useState<PlaceSearchResult | null>(null);
+  // 아니면 모든 장소를 담는다. 다른 페이지에 다녀왔으면 보던 자리다.
+  const [initial] = useState<CameraTarget>(
+    () => saved?.camera ?? firstCamera(points, selectedPoiId, size, padding),
+  );
+  const cameraRef = useRef<MapView>(initial);
+  useEffect(() => track(initial), [initial, track]);
   const item = result ? searchFeature(result) : null;
-  const [viewport, setViewport] = useState<MapCamera | null>(null);
+  const [viewport, setViewport] = useState<MapCamera | null>(saved?.viewport ?? null);
   const settled = useDebounce(viewport, MAP_SETTLE_MS);
   // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
   const places = useExplorePlaces({
@@ -285,9 +342,12 @@ function TripMapCanvas({
     current: viewport,
     settled,
     startWithAll: false,
+    saved: saved?.places,
+    onMove: (to) => trail.leave({ to }),
   });
   // 목록에서 장소를 고르면 그 장소를 가운데로. mount 때의 요청은 첫 시점이 이미 반영했다.
   const handledFocusRef = useRef(focus?.seq ?? 0);
+  const leaveForFocus = useEffectEvent((to: MapView) => trail.leave({ to }));
   useEffect(() => {
     if (!focus) {
       handledFocusRef.current = 0;
@@ -297,11 +357,12 @@ function TripMapCanvas({
     handledFocusRef.current = focus.seq;
     const point = points.find((p) => p.poiId === focus.poiId);
     if (!point) return;
-    mapRef.current?.flyTo({
-      center: [point.lon, point.lat],
-      durationMs: MAP_ANIMATION_MS,
-      zoom: Math.max(lastZoomRef.current ?? 0, FOCUS_ZOOM),
-    });
+    const to = {
+      center: [point.lon, point.lat] as [number, number],
+      zoom: Math.max(cameraRef.current.zoom, FOCUS_ZOOM),
+    };
+    leaveForFocus(to);
+    mapRef.current?.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
   }, [focus, points, mapRef]);
 
   // 장소가 바뀌면(편집 뒤 돌아옴 등) 다시 모두 담는다. 같은 값이면 지도를 건드리지 않는다.
@@ -322,9 +383,17 @@ function TripMapCanvas({
   }, [pointsKey, points, width, height, fullscreen, transportVisible, mapRef]);
 
   // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
-  const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
+  const [selectedTransportId, setSelectedTransportId] = useState<string | null>(
+    saved?.transportId ?? null,
+  );
   const selectedTransport: TransportItem | null =
     selectedTransportId != null && transport ? transport.itemForMarker(selectedTransportId) : null;
+
+  useKeep<Omit<CanvasSaved, 'camera'>>(
+    { viewport, places: places.saved, result, transportId: selectedTransportId },
+    (state) => onKeep({ ...state, camera: cameraRef.current }),
+  );
+  const showDetail = [item, selectedTransport, places.feature].some(Boolean);
 
   const markers = useTripMarkers({
     points,
@@ -370,9 +439,12 @@ function TripMapCanvas({
               : markers
           }
           onCameraChanged={(camera) => {
-            lastZoomRef.current = camera.zoom;
+            cameraRef.current = { center: camera.center, zoom: camera.zoom };
+            track(camera);
             if (tripId) setViewport((previous) => nextViewport(previous, camera));
           }}
+          onMove={(to) => trail.leave({ to })}
+          detailOpen={detailOpen || showDetail}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
@@ -395,9 +467,10 @@ function TripMapCanvas({
 
       <TripMapButtons
         enabled={!!fullscreen && !!tripId}
-        hidden={[search, item, selectedTransport, places.feature].some(Boolean)}
+        hidden={!!search || showDetail}
         camera={viewport}
         mapRef={mapRef}
+        onMove={(to) => trail.leave({ to })}
         onFit={onFitAll}
       />
       <TripMapSearch
@@ -407,9 +480,10 @@ function TripMapCanvas({
         viewport={viewport}
         item={item}
         tripId={tripId}
-        onClose={() => setResult(null)}
-        choose={(row) => {
-          onSearch?.(false);
+        onClose={trail.back}
+        choose={(row, term) => {
+          trail.leave({ state: { ...search, term } });
+          onSearch?.(null, true);
           setSelectedTransportId(null);
           places.closeFeature();
           setResult(row);
@@ -421,6 +495,22 @@ function TripMapCanvas({
             });
         }}
       />
+      {trail.active && !search && !showDetail && !detailOpen ? (
+        <View
+          pointerEvents="box-none"
+          className="absolute"
+          style={
+            fullscreen
+              ? {
+                  left: mapLocationPosition.left,
+                  bottom: mapLocationPosition.bottom + mapControl.height + 16,
+                }
+              : { left: 12, top: transportVisible ? fitPadding(true).top : 12 }
+          }
+        >
+          <MapTrailChip onBack={trail.back} />
+        </View>
+      ) : null}
       <TripOverlays
         fullscreen={fullscreen}
         transport={transport}
@@ -546,7 +636,7 @@ function TripMapSearch({
   onClose,
 }: Pick<TripMapPanelProps, 'fullscreen' | 'search' | 'onSearch' | 'tripId'> & {
   viewport: MapCamera | null;
-  choose: (row: PlaceSearchResult) => void;
+  choose: (row: PlaceSearchResult, term: string) => void;
   item: FeatureSummary | null;
   onClose: () => void;
 }) {
@@ -556,7 +646,7 @@ function TripMapSearch({
       {fullscreen && (
         <Pressable
           accessibilityRole="button"
-          onPress={() => onSearch?.(true)}
+          onPress={() => onSearch?.({})}
           style={{ top: spacing[16] + spacing[2], minHeight: 56 }}
           className="absolute left-2 right-2 flex-row items-center gap-3 rounded-full bg-canvas px-4 shadow-md active:bg-surface-strong"
         >
@@ -567,7 +657,8 @@ function TripMapSearch({
       {search && (
         <ExploreSearch
           bbox={viewport ? exploreBbox(viewport) : null}
-          close={() => onSearch?.(false)}
+          initialTerm={search.term}
+          close={() => onSearch?.(null)}
           choose={choose}
         />
       )}

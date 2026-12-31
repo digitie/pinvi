@@ -12,6 +12,7 @@ const mock = vi.hoisted(() => ({
   os: 'android',
   point: [128.9, 37.8],
 }));
+vi.mock('expo-router', async () => (await import('./backHarness')).routerStubs);
 vi.mock('../components/MapSurface', () => ({ MapSurface: () => <div>map</div> }));
 vi.mock('../lib/api', () => ({
   apiClient: { request: mock.request },

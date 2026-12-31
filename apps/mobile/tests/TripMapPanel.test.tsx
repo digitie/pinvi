@@ -7,7 +7,10 @@ import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TripMapPanel } from '../components/TripMap';
 
 const route = vi.hoisted(() => ({ focused: true }));
-vi.mock('expo-router', () => ({ useIsFocused: () => route.focused }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useIsFocused: () => route.focused,
+}));
 
 const places = vi.hoisted(() => ({
   items: [] as { feature_id: string; same_feature_ids?: string[] }[],
@@ -71,7 +74,7 @@ it('전체 지도 검색 결과를 지도에 표시하고 검색을 닫는다', 
   render(
     <TripMapPanel
       fullscreen
-      search
+      search={{}}
       onSearch={onSearch}
       points={[]}
       selectedPoiId={null}
@@ -90,10 +93,10 @@ it('전체 지도 검색 결과를 지도에 표시하고 검색을 닫는다', 
     />,
   );
   fireEvent.click(screen.getByText('결과 선택'));
-  expect(onSearch).toHaveBeenCalledWith(false);
+  expect(onSearch).toHaveBeenCalledWith(null, true);
   expect(within(screen.getByTestId('canvas')).getByText('검색 위치')).toBeTruthy();
   fireEvent.click(screen.getByText('장소·주소 검색'));
-  expect(onSearch).toHaveBeenLastCalledWith(true);
+  expect(onSearch).toHaveBeenLastCalledWith({});
 });
 
 it('여행 장소가 없어도 안내를 덮지 않고 지도 로딩과 실패 시 재시도는 유지한다', () => {

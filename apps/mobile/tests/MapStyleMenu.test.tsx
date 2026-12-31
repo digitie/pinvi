@@ -16,7 +16,10 @@ const save = vi.hoisted(() => vi.fn());
 vi.mock('../lib/storage', () => ({ asyncStorageAdapter: { setItem: save } }));
 vi.mock('../lib/api', () => ({ api: {} }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: null }) }));
-vi.mock('expo-router', () => ({ useRouter: () => ({}) }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useRouter: () => ({}),
+}));
 vi.mock('../components/VWorldMap', () => ({
   VWorldMapView: ({ mapType, initialCenter, markers }: PlatformVWorldMapProps) => (
     <div

@@ -1,16 +1,15 @@
 import { Search as SearchIcon } from 'lucide-react-native';
-import { useCallback, useRef, useLayoutEffect, type ComponentRef } from 'react';
-import { useFocusEffect, useIsFocused, usePreventRemove } from 'expo-router';
+import { useRef, useLayoutEffect, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
-  BackHandler,
   Keyboard,
   Platform,
   Pressable,
   type ScrollViewInstance,
   View,
 } from 'react-native';
-import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
+import { detailLines, type MobilityDetail, type SearchSaved } from '@pinvi/hooks/mobility';
+import { useBack } from '../lib/useBack';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
 import { RowGroup } from './DisclosureRow';
@@ -25,24 +24,7 @@ import {
   Subheading,
 } from './ui';
 
-function useMapBack(back: () => void) {
-  const focused = useIsFocused();
-  usePreventRemove(focused && Platform.OS !== 'web', ({ data, repeat }) => {
-    // 헤더와 가장자리 뒤로 가기만 소비한다. 로그아웃 등의 경로 교체는 통과시킨다.
-    if (data.action.type === 'POP' || data.action.type === 'GO_BACK') back();
-    else repeat();
-  });
-  useFocusEffect(
-    useCallback(() => {
-      if (Platform.OS !== 'android') return;
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        back();
-        return true;
-      });
-      return () => subscription.remove();
-    }, [back]),
-  );
-}
+const noop = () => undefined;
 
 export function MobilityCard({
   item,
@@ -76,7 +58,7 @@ export function MobilityCard({
 }
 
 export function ShelterDetail({ item, onClose }: { item: MobilityDetail; onClose: () => void }) {
-  useMapBack(onClose);
+  useBack(true, onClose);
   return <MobilityCard item={item} onClose={onClose} />;
 }
 
@@ -179,13 +161,23 @@ function SearchPage({
   );
 }
 
-export function SearchResults({ onClose }: { onClose: () => void }) {
-  const state = useSearch();
+export function SearchResults({
+  onClose,
+  saved,
+  onKeep = noop,
+}: {
+  onClose: () => void;
+  /** 다른 페이지에 다녀오기 전의 검색. 바뀔 때마다 `onKeep`으로 넘긴다. */
+  saved?: SearchSaved;
+  onKeep?: (saved: SearchSaved) => void;
+}) {
+  const state = useSearch(saved);
+  useLayoutEffect(() => onKeep(state.saved));
   const { draft, edit, dataset, change, search, notice, offset, selected, selectResult } = state;
   const restore = useListReturn(selected);
   const back = () => selectResult(null);
-  useMapBack(selected ? back : onClose);
-  if (selected) return <MobilityCard item={selected} onClose={onClose} onBack={back} />;
+  useBack(true, selected ? back : onClose);
+  if (selected) return <MobilityCard item={selected} onClose={back} onBack={back} />;
   return (
     <TransportCard
       scrollRef={restore.list}
