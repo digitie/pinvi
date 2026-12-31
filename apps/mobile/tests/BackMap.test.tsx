@@ -1,0 +1,301 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { Keyboard } from 'react-native';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import MapScreen from '../app/(app)/map';
+import {
+  closeApp,
+  DISCARD,
+  expectAsks,
+  go,
+  history,
+  openApp,
+  pressBack,
+  shown,
+  tap,
+  type,
+} from './backHarness';
+import { dragMap, mapView, pressMarker, settleMap } from './fakeMap';
+
+const server = vi.hoisted(() => ({ suggest: vi.fn(), location: vi.fn(), zoomed: false }));
+vi.mock('expo-router', async () => (await import('./backHarness')).expoRouter);
+vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
+vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
+vi.mock('../components/ProfileMenu', () => ({ ProfileMenu: () => null }));
+vi.mock('../components/TransportInsights', () => ({ PlaceTransport: () => null }));
+vi.mock('../lib/auth', () => ({
+  useAuth: () => ({ status: 'authenticated', user: { user_id: 'me' } }),
+}));
+vi.mock('../lib/consents', () => ({
+  useLocationConsent: () => ({ status: 'granted', grant: vi.fn() }),
+}));
+vi.mock('../lib/location', () => ({
+  expoLocationAdapter: {
+    getPermissionState: async () => 'denied',
+    getCurrentPosition: server.location,
+  },
+}));
+vi.mock('react-native', async (original) => {
+  const rn = await original<typeof import('react-native')>();
+  return {
+    ...rn,
+    AccessibilityInfo: { ...rn.AccessibilityInfo, sendAccessibilityEvent: vi.fn() },
+    // 지도 라이브러리가 길게 누르기를 올려 보내는 것을 단추로 대신한다.
+    View: ({
+      onLongPress,
+      ...props
+    }: React.ComponentProps<typeof rn.View> & { onLongPress?: (event: object) => void }) => (
+      <>
+        {onLongPress && (
+          <button onClick={() => onLongPress({ nativeEvent: { lngLat: [127.2, 37.2] } })}>
+            지도 길게 누르기
+          </button>
+        )}
+        <rn.View {...props} />
+      </>
+    ),
+  };
+});
+const places = ['솔숲', '호수', '공원'].map((name, index) => ({
+  feature_id: String(index),
+  name,
+  kind: 'place',
+  marker_color: 'P-01',
+  marker_icon: 'park',
+  coord: { lon: 127, lat: index === 2 ? 37.1 : 37 },
+}));
+const lot = {
+  provider_id: '1',
+  name: '공영 주차장',
+  address: '서울',
+  longitude: 127,
+  latitude: 37,
+  capacity: 10,
+};
+const day = (index: number) => ({ day_index: index, pois: [] });
+vi.mock('../lib/api', () => ({
+  api: {
+    trips: {
+      get: async (id: string) => ({
+        trip: { trip_id: id, owner_user_id: 'me', title: '가을 여행' },
+        companions: [],
+        days: [day(1)],
+      }),
+      listPage: async () => ({
+        items: [
+          { trip_id: 't', title: '가을 여행', owner_user_id: 'me' },
+          { trip_id: 's', title: '봄 여행', owner_user_id: 'me' },
+        ],
+        has_more: false,
+      }),
+    },
+    pois: { create: vi.fn() },
+  },
+  apiClient: {
+    request: async (path: string) => {
+      if (path === '/mobile/vworld/token')
+        return { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 };
+      if (path === '/transport/status') return { enabled: true, layers: [] };
+      if (path === '/features/requests') return server.suggest();
+      if (path.startsWith('/weather/')) return { items: [] };
+      if (path.startsWith('/features/in-bounds'))
+        return server.zoomed
+          ? { items: places, clusters: [] }
+          : {
+              items: [],
+              clusters: [{ cluster_key: 'c', feature_count: 5, coord: { lon: 127.3, lat: 37.3 } }],
+            };
+      if (path.startsWith('/search?'))
+        return {
+          results: [
+            { ...places[0], feature_id: 'x', name: '서울숲', source: 'feature' },
+            { name: '도로명 주소', source: 'address', coord: { lon: 128, lat: 38 } },
+          ],
+          degraded_sources: [],
+        };
+      if (path.startsWith('/transport/mobility') || path.includes('parking'))
+        return { dataset: 'parking', items: [lot], collected_at: '2026-01-02T01:00:00Z' };
+      if (path.startsWith('/geo')) return { candidates: [] };
+      return null;
+    },
+  },
+}));
+
+const start = { center: [126.7, 37.4] as [number, number], zoom: 11 };
+const pages = {
+  index: () => <p>홈</p>,
+  map: MapScreen,
+  settings: () => <p>설정</p>,
+};
+async function open(path = '/map') {
+  openApp(pages, ['/', path]);
+  await screen.findByTestId('map');
+  await dragMap(start.center, start.zoom);
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  server.zoomed = true;
+  vi.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
+});
+afterEach(closeApp);
+
+it('다른 화면에 다녀와도 보던 자리와 고른 장소가 그대로 보인다', async () => {
+  await open();
+  await settleMap();
+  await pressMarker('공원');
+  await waitFor(() => expect(shown('일정에 추가')).toBe(true));
+  await go((router) => router.push('/settings'));
+  expect(screen.queryByTestId('map')).toBeNull();
+  await pressBack();
+  expect(mapView()).toEqual(start);
+  await waitFor(() => expect(shown('일정에 추가')).toBe(true));
+  await pressBack();
+  expect(shown('일정에 추가')).toBe(false);
+  expect(history()).toEqual(['/', '/map']);
+});
+
+it('현재 위치와 묶음 확대를 한 단계씩 되돌리고, 손으로 옮긴 것은 남기지 않는다', async () => {
+  server.zoomed = false;
+  server.location.mockResolvedValue({
+    coord: { lon: 127.5, lat: 37.5 },
+    accuracy_m: 5,
+    acquired_at: Date.now(),
+  });
+  await open();
+  await settleMap();
+  expect(shown('이전 위치로')).toBe(false);
+  await tap('현재 위치로');
+  await waitFor(() => expect(mapView().center).toEqual([127.5, 37.5]));
+  await settleMap();
+  const located = mapView();
+  await pressMarker(/^표시 .*5/);
+  expect(mapView().center).toEqual([127.3, 37.3]);
+  await pressBack();
+  expect(mapView()).toEqual(located);
+  await tap('이전 위치로');
+  expect(mapView()).toEqual(start);
+  expect(shown('이전 위치로')).toBe(false);
+  await pressBack();
+  expect(history()).toEqual(['/']);
+});
+
+it('검색 결과의 장소와 주소에서 뒤로 가면 검색 결과와 전 위치로 돌아간다', async () => {
+  await open();
+  await settleMap();
+  for (const name of ['서울숲', '도로명 주소']) {
+    await tap('장소·주소 검색');
+    await type('장소·주소 검색', '서울');
+    await tap(name);
+    expect(mapView().zoom).toBe(15);
+    await pressBack();
+    expect(mapView()).toEqual(start);
+    await waitFor(() => expect(shown('도로명 주소')).toBe(true));
+    await pressBack();
+    expect(shown('도로명 주소')).toBe(false);
+    expect(history()).toEqual(['/', '/map']);
+    await settleMap();
+  }
+});
+
+it('같은 자리의 장소를 고른 뒤 뒤로 가면 목록으로 돌아간다', async () => {
+  await open();
+  // 가까이 보면 묶지 않고 자리가 같은 표시를 따로 그린다.
+  await dragMap([127, 37], 18);
+  await settleMap();
+  await pressMarker('솔숲');
+  expect(shown('같은 위치의 장소 2곳')).toBe(true);
+  await tap('호수');
+  await waitFor(() => expect(shown('일정에 추가')).toBe(true));
+  await pressBack();
+  expect(shown('같은 위치의 장소 2곳')).toBe(true);
+  await pressBack();
+  expect(shown('같은 위치의 장소 2곳')).toBe(false);
+  expect(history()).toEqual(['/', '/map']);
+});
+
+it('지도 정보와 장소 제안을 한 단계씩 닫고, 적은 것은 묻고, 보내는 중에는 닫지 않는다', async () => {
+  let finish!: (value: unknown) => void;
+  server.suggest.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  await open();
+  await tap('지도 정보');
+  expect(shown('장소 제안')).toBe(true);
+  await pressBack();
+  expect(shown('장소 제안')).toBe(false);
+  await tap('지도 정보');
+  await tap('장소 제안');
+  await dragMap([127, 37], 12);
+  await tap('이 위치 장소 제안');
+  await type('이름', '전망대');
+  await pressBack();
+  await expectAsks('이름', '전망대');
+  expect(shown('이 위치 장소 제안')).toBe(true);
+  await tap('이 위치 장소 제안');
+  await type('이름', '전망대');
+  await tap('제안 등록');
+  await pressBack();
+  expect(shown(DISCARD)).toBe(false);
+  expect(shown('이름')).toBe(true);
+  await act(async () => finish(null));
+  await waitFor(() => expect(shown('장소 제안이 접수됐습니다.')).toBe(true));
+});
+
+it('제안 링크로 연 창은 닫은 뒤 화면에 다시 와도 열리지 않는다', async () => {
+  openApp(pages, ['/', '/map?suggest=127,37']);
+  await waitFor(() => expect(shown('이름')).toBe(true));
+  await pressBack();
+  expect(shown('이름')).toBe(false);
+  await go((router) => router.push('/settings'));
+  await pressBack();
+  await screen.findByTestId('map');
+  expect(shown('이름')).toBe(false);
+});
+
+it('주차 상세는 뒤로와 X 모두 검색 목록으로 돌아간다', async () => {
+  await open();
+  for (const back of [pressBack, () => tap('닫기')]) {
+    await tap('주차·충전 검색');
+    await tap('공영 주차장');
+    expect(shown('목록으로')).toBe(true);
+    await back();
+    expect(shown('목록으로')).toBe(false);
+    expect(shown('전국 주차·충전 검색')).toBe(true);
+    await pressBack();
+    expect(shown('전국 주차·충전 검색')).toBe(false);
+  }
+});
+
+it('일정에 추가에서 날짜 다음 뒤로는 여행 고르기로 돌아간다', async () => {
+  await open();
+  await settleMap();
+  await pressMarker('공원');
+  await tap('일정에 추가');
+  await tap('가을 여행');
+  await waitFor(() => expect(shown('선택한 일차에 추가')).toBe(true));
+  await pressBack();
+  expect(shown('선택한 일차에 추가')).toBe(false);
+  expect(shown('봄 여행')).toBe(true);
+  await pressBack();
+  expect(shown('봄 여행')).toBe(false);
+  expect(shown('일정에 추가')).toBe(true);
+});
+
+it('지도에서 직접 추가할 때 여행 고르기로 돌아가도 입력을 지키고, 버리기 전에 묻는다', async () => {
+  await open();
+  await act(async () => {
+    fireEvent.click(screen.getByText('지도 길게 누르기'));
+  });
+  await tap('가을 여행');
+  await type('장소 이름', '전망대');
+  await pressBack();
+  expect(shown('장소 이름')).toBe(false);
+  await tap('봄 여행');
+  await waitFor(() => expect(shown('장소 이름')).toBe(true));
+  expect((screen.getByLabelText('장소 이름') as HTMLInputElement).value).toBe('전망대');
+  await tap('취소');
+  await expectAsksOnce();
+  expect(shown('장소 이름')).toBe(false);
+  expect(screen.getByTestId('map')).toBeTruthy();
+});
+async function expectAsksOnce() {
+  expect(shown(DISCARD)).toBe(true);
+  await tap('버리기');
+}

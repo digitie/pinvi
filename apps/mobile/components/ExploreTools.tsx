@@ -241,7 +241,7 @@ export function useExploreTools({
     reset,
     controls,
     panel,
-    openSearch: (next: SearchPanel) => show(next),
+    openSearch: (next: SearchPanel) => setPanel(next),
     suggest: () => open({ type: 'pick' }),
     overlay,
     card,

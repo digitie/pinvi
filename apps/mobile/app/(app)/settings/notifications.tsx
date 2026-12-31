@@ -292,12 +292,14 @@ const groups = [
 ] as const;
 const weekdays = Array.from('월화수목금토일');
 /** 켰다가 다시 끈 것처럼 처음과 같아졌으면 묻지 않는다. */
+const plain = (value: unknown) =>
+  JSON.stringify(Array.isArray(value) ? [...value].sort() : (value ?? false));
 function changed(saved: object, draft: object): boolean {
   return Object.entries(draft).some(([key, value]) => {
     const before: unknown = Object.entries(saved).find(([name]) => name === key)?.[1];
     return value && before && typeof value === 'object' && !Array.isArray(value)
       ? changed(before, value)
-      : JSON.stringify(value) !== JSON.stringify(before);
+      : plain(value) !== plain(before);
   });
 }
 function Preferences({

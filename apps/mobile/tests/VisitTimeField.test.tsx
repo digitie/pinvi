@@ -24,6 +24,19 @@ it('방문일을 시작값으로 쓰고 시간 확정 전까지 저장하지 않
   await waitFor(() => expect(onChange).toHaveBeenCalledWith('2027-01-06T12:05'));
 });
 
+it('시간 창에서 돌아가면 고른 날짜가 보이는 날짜 창으로 간다', async () => {
+  const onChange = vi.fn();
+  native.pickDay
+    .mockResolvedValueOnce(Date.UTC(2027, 0, 6))
+    .mockResolvedValueOnce(Date.UTC(2027, 0, 7));
+  native.pickTime.mockResolvedValueOnce(null).mockResolvedValueOnce([12, 5]);
+  render(<VisitTimeField label="도착 예정" value="" date="2027-01-05" onChange={onChange} />);
+  fireEvent.click(screen.getByText('시간 미정'));
+  await waitFor(() => expect(onChange).toHaveBeenCalledWith('2027-01-07T12:05'));
+  expect(native.pickDay).toHaveBeenLastCalledWith('도착 예정', Date.UTC(2027, 0, 6));
+  expect(onChange).toHaveBeenCalledOnce();
+});
+
 it('날짜를 취소하면 시각을 묻지 않고, 정한 시간은 지울 수 있다', async () => {
   const onChange = vi.fn();
   native.pickDay.mockResolvedValue(null);

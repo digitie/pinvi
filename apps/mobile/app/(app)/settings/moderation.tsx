@@ -207,7 +207,8 @@ function NewReport({ userId }: { userId: string }) {
   });
   useDiscardPage({
     dirty:
-      target !== 'trip' || reason !== 'privacy' || JSON.stringify(form) !== JSON.stringify(blank),
+      JSON.stringify(form) !== JSON.stringify(blank) ||
+      ((target !== 'trip' || reason !== 'privacy') && !create.isSuccess),
     busy: create.isPending,
   });
   function edit(patch: Partial<typeof blank>) {

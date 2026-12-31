@@ -7,6 +7,7 @@ import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
 import { TelegramTimeField } from './TelegramTimeField';
 import { api } from '../lib/api';
+import { useDiscardPage } from '../lib/useBack';
 import { Button, Body, ChipGroup, ErrorBanner, ErrorView, Loading, Muted, Subheading } from './ui';
 
 const weekdays = ['월', '화', '수', '목', '금', '토', '일'].map((label, index) => ({
@@ -64,23 +65,24 @@ export function TelegramPreferencesCard({
     // 로그아웃으로 비운 캐시를 늦게 도착한 응답으로 다시 만들지 않는다.
     onSuccess: () => client.invalidateQueries({ queryKey: preferencesKey, exact: true }),
   });
-  if (query.isPending) return <Loading />;
-  if (query.isError)
-    return <ErrorView message={friendlyErrorText(query.error)} onRetry={() => query.refetch()} />;
-  const original = {
+  const original = query.data && {
     ...query.data,
     trip_created_enabled: query.data.trip_created_enabled ?? true,
     companion_invited_enabled: query.data.companion_invited_enabled ?? true,
   };
+  const changes = Object.fromEntries(
+    Object.entries(draft).filter(([key, v]) => v !== original?.[key as keyof TelegramPreferences]),
+  );
+  useDiscardPage({ dirty: Object.keys(changes).length > 0, busy: save.isPending });
+  if (query.isPending) return <Loading />;
+  if (query.isError || !original)
+    return <ErrorView message={friendlyErrorText(query.error)} onRetry={() => query.refetch()} />;
   const value = { ...original, ...draft };
   const edit = (change: Partial<TelegramPreferences>) => {
     if (save.isPending) return;
     save.reset();
     setDraft((prev) => ({ ...prev, ...change }));
   };
-  const changes = Object.fromEntries(
-    Object.entries(draft).filter(([key, v]) => v !== original[key as keyof TelegramPreferences]),
-  );
   const weekly = weeklyTargetState(original, value, targets);
   const invalidTime = !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.send_time);
   return (

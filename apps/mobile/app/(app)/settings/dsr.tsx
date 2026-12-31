@@ -169,7 +169,8 @@ function NewRequest({ userId }: { userId: string }) {
     },
   });
   useDiscardPage({
-    dirty: type !== 'access' || JSON.stringify(form) !== JSON.stringify(blank),
+    dirty:
+      JSON.stringify(form) !== JSON.stringify(blank) || (type !== 'access' && !create.isSuccess),
     busy: create.isPending,
   });
   function edit(patch: Partial<typeof blank>) {

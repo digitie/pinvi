@@ -100,7 +100,6 @@ export default function MapScreen() {
       saved={saved}
       onKeep={setSaved}
       searchAgain={searchAgain}
-      onSearchAgain={setSearchAgain}
     />
   ) : null;
 }
@@ -122,14 +121,12 @@ function ActiveMapScreen({
   saved,
   onKeep,
   searchAgain,
-  onSearchAgain,
 }: {
   mapRef: RefObject<VWorldMapHandle | null>;
   trail: ReturnType<typeof useMapTrail<SearchPanel>>;
   saved: MapSaved | null;
   onKeep: (saved: MapSaved) => void;
   searchAgain: SearchPanel | null;
-  onSearchAgain: (panel: SearchPanel | null) => void;
 }) {
   const { user } = useAuth();
   // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다.
@@ -206,9 +203,10 @@ function ActiveMapScreen({
     interacted,
   });
   // 검색에서 고른 곳에서 돌아오면 보던 검색 결과를 다시 연다.
-  if (searchAgain) {
-    onSearchAgain(null);
-    tools.openSearch(searchAgain);
+  const [handledSearch, setHandledSearch] = useState(searchAgain);
+  if (searchAgain !== handledSearch) {
+    setHandledSearch(searchAgain);
+    if (searchAgain) tools.openSearch(searchAgain);
   }
   useKeep<MapSaved>(
     {

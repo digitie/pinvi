@@ -61,10 +61,12 @@ function InviteForm({
   previous,
   onIssue,
   busy,
+  failed,
 }: {
   previous?: JoinInvite;
   onIssue: (input: JoinInviteInput) => void;
   busy: boolean;
+  failed: boolean;
 }) {
   const [role, setRole] = useState<InviteRole>(previous?.role ?? 'viewer');
   const [mode, setMode] = useState<JoinInviteInput['mode']>(previous?.mode ?? 'single');
@@ -73,7 +75,9 @@ function InviteForm({
   const [email, setEmail] = useState('');
   const required = previous?.email_bound === true;
   const group = mode === 'group';
-  useDiscardPage({ dirty: !!email.trim(), busy });
+  // 이미 링크로 만든 주소는 버릴 것이 아니다.
+  const [issued, setIssued] = useState('');
+  useDiscardPage({ dirty: !!email.trim() && (failed || email !== issued), busy });
   const { address, invalidDays, invalidLimit, invalidEmail, valid } = validateInvite({
     email,
     days,
@@ -135,15 +139,16 @@ function InviteForm({
       <Button
         label={previous ? '새 링크 발급' : '동행 초대 링크 만들기'}
         disabled={busy || !valid}
-        onPress={() =>
+        onPress={() => {
+          setIssued(email);
           onIssue({
             role,
             mode,
             max_uses: group ? +limit : 1,
             expires_in_days: +days,
             ...(address ? { email: address } : {}),
-          })
-        }
+          });
+        }}
       />
     </View>
   );
@@ -418,7 +423,12 @@ function InviteLists({
                         새 링크를 발급해도 이전 링크는 다시 열리지 않아요. 이미 참여한 동행은
                         유지됩니다.
                       </Muted>
-                      <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
+                      <InviteForm
+                        previous={i}
+                        onIssue={create.mutate}
+                        busy={busy}
+                        failed={create.isError}
+                      />
                       <Button
                         label="재발급 취소"
                         variant="ghost"
@@ -478,7 +488,7 @@ export function TripInvites({ tripId, companions }: Props) {
       />
       {!list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
         <TabPanel visible={tab === 'links'}>
-          <InviteForm onIssue={create.mutate} busy={busy} />
+          <InviteForm onIssue={create.mutate} busy={busy} failed={create.isError} />
         </TabPanel>
       )}
       <IssuedLink state={state} />

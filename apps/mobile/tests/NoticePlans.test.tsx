@@ -165,9 +165,11 @@ it('복사하는 중에는 닫기와 뒤로 가기로 닫거나 취소하지 않
   mount();
   await click('내 여행으로 복사');
   await click('복사하기');
-  await waitFor(() => expect(mock.copy).toHaveBeenCalledOnce());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '닫기' }).getAttribute('aria-disabled')).toBe('true'),
+  );
   await click('닫기');
-  fireEvent.keyDown(document, { key: 'Escape' });
+  fireEvent.keyUp(document, { key: 'Escape' });
   expect(mock.copy.mock.calls[0]?.[2].signal.aborted).toBe(false);
   expect(screen.getByText('복사하기')).toBeTruthy();
   finish({ trip_id: 't', created_trip: true, copied_poi_ids: ['a'] });

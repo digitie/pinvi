@@ -43,7 +43,6 @@ export function OwnerSharing({
   const [visibility, setVisibility] = useState<TripShareLinkVisibility>('view_only');
   const [date, setDate] = useState('');
   const expiry = tripShareExpiry(date);
-  useDiscardPage({ dirty: !!date });
   const [issuedShareUrl, setIssuedShareUrl] = useState<string | null>(null);
   const createShareMutation = useMutation({
     gcTime: 0,
@@ -59,6 +58,7 @@ export function OwnerSharing({
     },
     onError: (err) => Alert.alert('생성 실패', friendlyErrorText(err)),
   });
+  useDiscardPage({ dirty: !!date, busy: createShareMutation.isPending });
 
   const revokeShareMutation = useMutation({
     mutationFn: (shareId: string) => api.trips.revokeShareToken(tripId, shareId),

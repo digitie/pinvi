@@ -119,7 +119,7 @@ function SharedEditor({ trip, token, reload, loading = false }: Props) {
     }
   }
   const busy = save.isPending || loading;
-  useDiscardPage({ dirty: Object.keys(patch).length > 0, busy: save.isPending });
+  useDiscardPage({ dirty: Object.keys(patch).length > 0 && !save.isSuccess, busy: save.isPending });
   return (
     <Card className="gap-3">
       <Subheading>여행 정보 편집</Subheading>

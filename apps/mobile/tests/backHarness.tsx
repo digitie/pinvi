@@ -16,10 +16,10 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BackHandler, Platform } from 'react-native';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { AlertHost } from '../components/AlertHost';
 
 type Params = Record<string, string | undefined>;
@@ -232,17 +232,27 @@ export function closeApp() {
   vi.restoreAllMocks();
 }
 
+/** 사람이 다음 동작을 하기 전의 짧은 틈. 저장 시작 같은 상태가 화면에 닿는다. */
+async function breath() {
+  await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
+  // jsdom에는 애니메이션이 없다. 열린 창이 다 떠야 react-native-web이 그 창에 뒤로 가기를 준다.
+  await act(async () => {
+    for (const frame of document.querySelectorAll('[aria-modal]'))
+      if (frame.parentElement) fireEvent.animationEnd(frame.parentElement);
+  });
+}
 /** 휴대폰의 뒤로 가기 단추나 밀기. */
 export async function pressBack() {
   await act(async () => {
-    if (document.querySelector('[role="dialog"]')) {
-      fireEvent.keyDown(document, { key: 'Escape' });
+    if (document.querySelector('[aria-modal]')) {
+      fireEvent.keyUp(document, { key: 'Escape' });
       return;
     }
     for (const press of [...presses].reverse()) if (press(pressed)) return;
     if (router.canGoBack()) router.back();
     else exited = true;
   });
+  await breath();
 }
 
 /** 지금 쌓인 화면의 주소. 앱을 나갔으면 비어 있다. */
@@ -252,3 +262,50 @@ export const history = () =>
     : routes.map(({ path, params }) => (params.section ? path + '#' + params.section : path));
 /** 화면 밖의 이동(알림을 누름 등). */
 export const go = (run: (to: typeof router) => void) => act(async () => run(router));
+
+const visible = (node: HTMLElement) => {
+  for (let el: HTMLElement | null = node; el; el = el.parentElement)
+    if (el.hidden || el.style.display === 'none') return false;
+  return true;
+};
+/** 창이 열려 있으면 맨 위 창만 만질 수 있다. */
+const front = () =>
+  within([...document.querySelectorAll<HTMLElement>('[aria-modal]')].at(-1) ?? document.body);
+/** 보이는 것 가운데 이름이나 글자가 맞는 마지막 것. */
+const find = (name: string | RegExp) =>
+  [...front().queryAllByText(name), ...front().queryAllByLabelText(name)].filter(visible).at(-1);
+
+/** 이름이나 글자로 찾아 누른다. */
+export async function tap(name: string | RegExp) {
+  const target = await waitFor(() => {
+    const node = find(name);
+    if (!node) throw new Error('누를 것이 없습니다: ' + name);
+    return node;
+  });
+  await act(async () => {
+    fireEvent.click(target);
+  });
+  await breath();
+}
+export async function type(label: string, value: string) {
+  const field = await waitFor(() => {
+    const node = front().queryAllByLabelText(label).filter(visible).at(-1);
+    if (!node) throw new Error('입력칸이 없습니다: ' + label);
+    return node;
+  });
+  await act(async () => {
+    fireEvent.change(field, { target: { value } });
+  });
+}
+/** 지금 화면(감추지 않은 것)에 보이는가. */
+export const shown = (text: string | RegExp) => !!find(text);
+export const DISCARD = '작성한 내용을 버릴까요?';
+/** 묻는지, 계속 쓰면 남는지, 버리면 떠나는지 함께 본다. */
+export async function expectAsks(label: string, value: string) {
+  expect(shown(DISCARD)).toBe(true);
+  await tap('계속 쓰기');
+  expect(shown(DISCARD)).toBe(false);
+  expect((front().getAllByLabelText(label).at(-1) as HTMLInputElement).value).toBe(value);
+  await pressBack();
+  await tap('버리기');
+}
