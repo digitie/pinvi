@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { UpLink } from '@/components/ui/UpLink';
 import { AccountMenu } from '@/components/app/AccountMenu';
 import { ArrowLeft } from 'lucide-react';
 import { LEGAL_DOC_LINKS, legalDocHref } from '@/lib/legalDocLinks';
@@ -16,12 +17,12 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
         <AccountMenu path={pathname} />
       </aside>
       <div className="min-w-0 space-y-5">
-        <Link
+        <UpLink
           href="/settings"
           className="focus-ring inline-flex min-h-12 items-center gap-2 text-sm font-semibold lg:hidden"
         >
           <ArrowLeft className="size-5" aria-hidden />내 정보
-        </Link>
+        </UpLink>
         {children}
         <SettingsLegalLinks />
       </div>

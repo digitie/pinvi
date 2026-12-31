@@ -6,7 +6,7 @@ import { formatAvatarSize } from '@/lib/fileSize';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { ProfilePassword } from '@/components/app/ProfilePassword';
-import Link from 'next/link';
+import { UpLink } from '@/components/ui/UpLink';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -377,12 +377,12 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <header className="space-y-2">
-        <Link
+        <UpLink
           href="/settings"
           className="focus-ring inline-flex min-h-12 items-center gap-1 rounded-sm text-sm font-semibold text-ink"
         >
           <ChevronLeft className="size-4" aria-hidden="true" />내 정보
-        </Link>
+        </UpLink>
         <h1 className="text-2xl font-bold text-ink">프로필</h1>
         {me && (
           <p className="text-sm text-muted wrap-anywhere">
