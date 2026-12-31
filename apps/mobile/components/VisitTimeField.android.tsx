@@ -17,9 +17,16 @@ export function VisitTimeField({ label, date, value, onChange }: VisitTimeProps)
     opening.current = true;
     try {
       const [initialDay = '', initialTime = '09:00'] = (value || (date ?? '')).split('T');
-      const day = await pickDay(label, initialDay);
-      const time = day && (await pickTime(label, initialTime));
-      if (time) onChange(day + 'T' + time);
+      let day = await pickDay(label, initialDay);
+      while (day) {
+        const time = await pickTime(label, initialTime);
+        if (time) {
+          onChange(day + 'T' + time);
+          return;
+        }
+        // 시간 창에서 돌아가면 고른 날짜가 보이는 날짜 창으로 간다.
+        day = await pickDay(label, day);
+      }
     } catch {
       Alert.alert('시간을 선택할 수 없습니다', '잠시 후 다시 시도해 주세요.');
     } finally {

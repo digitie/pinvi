@@ -12,6 +12,7 @@ import {
 import { CoordSchema, type Coord, type TripViewDay } from '@pinvi/schemas';
 import { api, apiClient } from '../lib/api';
 import { tripAccess } from '../lib/invites';
+import { useDiscard } from '../lib/useBack';
 import { Button, Checkbox, ChipGroup, ErrorBanner, Field, Heading, Muted, Screen } from './ui';
 
 const categories = [
@@ -31,6 +32,15 @@ const categories = [
 ];
 
 type Props = { tripId: string; userId: string; days: TripViewDay[] };
+/** 여행을 바꿔 골라도 지키는 입력. */
+export type ManualDraft = {
+  title: string;
+  note: string;
+  category: string;
+  isPrivate: boolean;
+  latitude: string;
+  longitude: string;
+};
 export function ManualPoi(props: Props) {
   const [open, setOpen] = useState(false);
   if (!props.days.length) return null;
@@ -51,30 +61,43 @@ export function ManualForm({
   initialDay,
   tripTitle,
   changeTrip,
+  onBack,
+  draft,
 }: Props & {
   close: () => void;
   initialCoord?: Coord;
   initialDay?: number;
   tripTitle?: string;
-  changeTrip?: () => void;
+  changeTrip?: (draft: ManualDraft) => void;
+  /** 앞 단계(여행 고르기)로 돌아간다. 없으면 창을 닫는다. */
+  onBack?: (draft: ManualDraft) => void;
+  draft?: ManualDraft;
 }) {
   const [chosenDay, setDay] = useState<number | undefined>(initialDay);
   const day = chosenDay ?? days[0]!.day_index;
-  const [isPrivate, setPrivate] = useState(false);
-  const [note, setNote] = useState('');
-  const [category, setCategory] = useState('');
-  const [title, setTitle] = useState('');
+  const [isPrivate, setPrivate] = useState(draft?.isPrivate ?? false);
+  const [note, setNote] = useState(draft?.note ?? '');
+  const [category, setCategory] = useState(draft?.category ?? '');
+  const [title, setTitle] = useState(draft?.title ?? '');
   const reduced = useReducedMotion();
-  const location = useManualLocation(userId, initialCoord);
+  const location = useManualLocation(userId, initialCoord, draft);
   const { coord, label, candidate, address } = location;
   const name = title.trim() || label;
   const active = days.some((item) => item.day_index === day);
   const { save, submit } = useCreatePoi(tripId, userId, close);
-  const cancel = () => {
-    if (!save.isPending) close();
+  const { latitude, longitude } = location;
+  const current = { title, note, category, isPrivate, latitude, longitude };
+  const guard = useDiscard({
+    dirty: isManualDraft(current, initialCoord),
+    busy: save.isPending,
+  });
+  const cancel = () => guard(close);
+  const back = () => {
+    if (!onBack) cancel();
+    else if (!save.isPending) onBack(current);
   };
   return (
-    <Modal onRequestClose={cancel} animationType={reduced ? 'none' : 'slide'}>
+    <Modal onRequestClose={back} animationType={reduced ? 'none' : 'slide'}>
       <Screen>
         <View className="gap-4 py-3">
           <View className="gap-1 rounded-lg bg-surface-soft p-4">
@@ -86,7 +109,7 @@ export function ManualForm({
               label="다른 여행 선택"
               variant="secondary"
               disabled={save.isPending}
-              onPress={changeTrip}
+              onPress={() => changeTrip(current)}
             />
           )}
           <ChipGroup
@@ -155,9 +178,23 @@ export function ManualForm({
   );
 }
 
-function useManualLocation(userId: string, initial?: Coord) {
-  const [latitude, setLatitude] = useState(() => initial?.lat.toString() ?? '');
-  const [longitude, setLongitude] = useState(() => initial?.lon.toString() ?? '');
+/** 창을 연 뒤 적거나 고친 것이 있는가. */
+export function isManualDraft(draft: ManualDraft, initial?: Coord) {
+  return !!(
+    draft.title ||
+    draft.note ||
+    draft.category ||
+    draft.isPrivate ||
+    draft.latitude !== (initial?.lat.toString() ?? '') ||
+    draft.longitude !== (initial?.lon.toString() ?? '')
+  );
+}
+
+function useManualLocation(userId: string, initial?: Coord, draft?: ManualDraft) {
+  const [latitude, setLatitude] = useState(() => draft?.latitude ?? initial?.lat.toString() ?? '');
+  const [longitude, setLongitude] = useState(
+    () => draft?.longitude ?? initial?.lon.toString() ?? '',
+  );
   const valid = /^\d+(?:\.\d+)?$/;
   const coord = CoordSchema.safeParse({
     lon: valid.test(longitude.trim()) ? Number(longitude) : null,

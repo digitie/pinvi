@@ -7,6 +7,7 @@ import type { TripResponse, TripSharedView } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { confirmReload } from '../lib/confirm';
+import { useDiscardPage } from '../lib/useBack';
 import { TripComments } from './TripComments';
 import { ScreenArea } from './ScreenArea';
 import { Button, Card, ErrorBanner, Field, Loading, Muted, Subheading } from './ui';
@@ -24,6 +25,9 @@ type Props = {
 export default function SharedParticipation(props: Props) {
   const { user, status } = useAuth();
   const [login, setLogin] = useState(false);
+  // 비밀번호 재설정 단계가 열려 있으면 그 단계부터 닫는다.
+  const step = useRef<(() => void) | null>(null);
+  const closeLogin = () => (step.current ? step.current() : setLogin(false));
   const viewer = status === 'authenticated' ? (user?.user_id ?? null) : null;
   const { trip, token, editable } = props;
   return (
@@ -41,11 +45,11 @@ export default function SharedParticipation(props: Props) {
           </Muted>
           <Button label="로그인" onPress={() => setLogin(true)} />
           {login && (
-            <Modal visible onRequestClose={() => setLogin(false)}>
+            <Modal visible onRequestClose={closeLogin}>
               <ScreenArea>
-                <Button label="닫기" variant="ghost" onPress={() => setLogin(false)} />
+                <Button label="닫기" variant="ghost" onPress={closeLogin} />
                 <Suspense fallback={<Loading />}>
-                  <Login />
+                  <Login stepRef={step} />
                 </Suspense>
               </ScreenArea>
             </Modal>
@@ -115,6 +119,7 @@ function SharedEditor({ trip, token, reload, loading = false }: Props) {
     }
   }
   const busy = save.isPending || loading;
+  useDiscardPage({ dirty: Object.keys(patch).length > 0, busy: save.isPending });
   return (
     <Card className="gap-3">
       <Subheading>여행 정보 편집</Subheading>

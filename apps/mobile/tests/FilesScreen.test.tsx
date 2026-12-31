@@ -18,7 +18,10 @@ vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: state.userId 
 vi.mock('../lib/config', () => ({
   mobileConfig: { apiBaseUrl: 'https://api.example.test', buildProfile: 'production' },
 }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 const file = {
   attachment_id: 'att-1',

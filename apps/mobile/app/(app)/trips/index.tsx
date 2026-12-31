@@ -27,6 +27,7 @@ import { usePalette } from '../../../lib/theme';
 import { useAuth } from '../../../lib/auth';
 import { tripScopes, type TripScope } from '../../../lib/tripScope';
 import { api } from '../../../lib/api';
+import { useBack } from '../../../lib/useBack';
 import { Button, EmptyState, ErrorView, Loading, Muted, Screen } from '../../../components/ui';
 
 const LIST_CONTENT = { paddingHorizontal: 16, paddingTop: 8, paddingBottom: FAB_SPACE };
@@ -84,6 +85,15 @@ export default function TripsScreen() {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const closeSearch = () => {
+    setQuery('');
+    setSearchOpen(false);
+  };
+  // 펼친 순서대로 쌓여 마지막에 펼친 것부터 닫힌다.
+  useBack(searchOpen, closeSearch);
+  useBack(mapOpen, () => setMapOpen(false));
+  useBack(toolsOpen, () => setToolsOpen(false));
+  useBack(scopeOpen, () => setScopeOpen(false));
   const q = searchOpen && query.trim().length >= 2 ? debounced : '';
   const trips = useTripPages(scope, q, user?.user_id);
   const groups = groupTrips(trips.data?.pages.flatMap((page) => page.items) ?? []);

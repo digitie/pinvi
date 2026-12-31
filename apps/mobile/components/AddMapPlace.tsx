@@ -21,6 +21,7 @@ import {
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { tripAccess } from '../lib/invites';
+import { useSteps } from '../lib/useSteps';
 import { Button, ChipGroup, ErrorBanner, ErrorView, Loading, Muted, Subheading } from './ui';
 
 type Addable = Pick<
@@ -46,37 +47,52 @@ export function AddToItinerary({ item, tripId }: { item: Addable; tripId?: strin
 
 function PlaceAction({ item, userId, initialTrip }: Place & { initialTrip?: string }) {
   const [open, setOpen] = useState(false);
-  const [tripId, setTripId] = useState(initialTrip);
-  const saving = useIsMutating({ mutationKey: ['add-map-place', userId, item.feature_id] }) > 0;
-  const close = () => {
-    if (!saving) setOpen(false);
-  };
   return (
     <>
-      <Button
-        icon={CalendarPlus}
-        label="일정에 추가"
-        onPress={() => {
-          setTripId(initialTrip);
-          setOpen(true);
-        }}
-      />
+      <Button icon={CalendarPlus} label="일정에 추가" onPress={() => setOpen(true)} />
       {open && (
-        <BottomSheet title={item.name} onClose={close} closeDisabled={saving}>
-          {tripId ? (
-            <DayPicker
-              item={item}
-              userId={userId}
-              tripId={tripId}
-              changeTrip={() => setTripId(undefined)}
-              close={close}
-            />
-          ) : (
-            <TripPicker userId={userId} choose={setTripId} />
-          )}
-        </BottomSheet>
+        <AddSheet
+          item={item}
+          userId={userId}
+          initialTrip={initialTrip}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
+  );
+}
+
+function AddSheet({
+  item,
+  userId,
+  initialTrip,
+  onClose,
+}: Place & { initialTrip?: string; onClose: () => void }) {
+  const { step: tripId, go, back } = useSteps(initialTrip);
+  const [added, setAdded] = useState(false);
+  const saving = useIsMutating({ mutationKey: ['add-map-place', userId, item.feature_id] }) > 0;
+  const close = () => {
+    if (!saving) onClose();
+  };
+  return (
+    <BottomSheet
+      title={item.name}
+      onClose={() => (back && !added && !saving ? back() : close())}
+      closeDisabled={saving}
+    >
+      {tripId ? (
+        <DayPicker
+          item={item}
+          userId={userId}
+          tripId={tripId}
+          changeTrip={() => go(undefined)}
+          onAdded={() => setAdded(true)}
+          close={close}
+        />
+      ) : (
+        <TripPicker userId={userId} choose={go} />
+      )}
+    </BottomSheet>
   );
 }
 
@@ -136,7 +152,12 @@ function TripOption({ trip, choose }: { trip: TripResponse; choose: (id: string)
   );
 }
 
-type Destination = Place & { tripId: string; changeTrip: () => void; close: () => void };
+type Destination = Place & {
+  tripId: string;
+  changeTrip: () => void;
+  onAdded: () => void;
+  close: () => void;
+};
 
 function DayPicker(props: Destination) {
   const { tripId, userId } = props;
@@ -175,6 +196,7 @@ function SavePlace({
   tripId,
   days,
   changeTrip,
+  onAdded,
   close,
 }: Destination & { days: TripViewDay[] }) {
   const [index, setIndex] = useState(() =>
@@ -279,7 +301,7 @@ function SavePlace({
           if (!selected || duplicate || pending.current || client.isMutating({ mutationKey }))
             return;
           pending.current = true;
-          save.mutate(selected.day_index);
+          save.mutate(selected.day_index, { onSuccess: onAdded });
         }}
       />
     </>

@@ -13,6 +13,8 @@ import { friendlyErrorText } from '@pinvi/domain';
 import { z } from 'zod';
 import { api } from '../lib/api';
 import { roleLabels } from '../lib/invites';
+import { useDiscardPage } from '../lib/useBack';
+import { TabPanel } from './TabPanel';
 import {
   Body,
   Button,
@@ -71,6 +73,7 @@ function InviteForm({
   const [email, setEmail] = useState('');
   const required = previous?.email_bound === true;
   const group = mode === 'group';
+  useDiscardPage({ dirty: !!email.trim(), busy });
   const { address, invalidDays, invalidLimit, invalidEmail, valid } = validateInvite({
     email,
     days,
@@ -385,8 +388,8 @@ function InviteLists({
           ))}
         </>
       )}
-      {tab === 'links' && (
-        <>
+      {(tab === 'links' || previous) && (
+        <TabPanel visible={tab === 'links'} className="gap-4">
           <Subheading>발급한 초대 링크</Subheading>
           <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
           {list.data.invites.map((i) => {
@@ -449,7 +452,7 @@ function InviteLists({
               </View>
             );
           })}
-        </>
+        </TabPanel>
       )}
     </>
   );
@@ -473,8 +476,10 @@ export function TripInvites({ tripId, companions }: Props) {
           { value: 'links', label: '초대 링크' },
         ]}
       />
-      {tab === 'links' && !list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
-        <InviteForm onIssue={create.mutate} busy={busy} />
+      {!list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
+        <TabPanel visible={tab === 'links'}>
+          <InviteForm onIssue={create.mutate} busy={busy} />
+        </TabPanel>
       )}
       <IssuedLink state={state} />
       <ErrorBanner message={error ? friendlyErrorText(error) : null} />

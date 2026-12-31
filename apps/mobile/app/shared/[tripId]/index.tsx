@@ -12,7 +12,7 @@ export default function SharedResumeScreen() {
         <Body className="text-base">
           공유 링크를 연 원래 화면으로 돌아가거나, 받은 공유 링크를 다시 열어 주세요.
         </Body>
-        <Button className="self-start" label="내 여행" onPress={() => router.replace('/trips')} />
+        <Button className="self-start" label="내 여행" onPress={() => router.dismissTo('/trips')} />
       </View>
     </PublicScreen>
   );

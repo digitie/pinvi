@@ -31,7 +31,9 @@ vi.mock('../lib/vworldToken', () => ({ useVWorldToken: () => ({ data: { api_key:
 const { listPage, push } = vi.hoisted(() => ({ listPage: vi.fn(), push: vi.fn() }));
 vi.mock('../lib/api', () => ({ api: { trips: { listPage, get } } }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'me' } }) }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useIsFocused: () => focus.active,
   useRouter: () => ({ push }),
   useLocalSearchParams: () => ({}),

@@ -7,7 +7,9 @@ import type { Coord } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { tripAccess } from '../lib/invites';
 import { TripPicker } from './AddMapPlace';
-import { ManualForm } from './ManualPoi';
+import { isManualDraft, ManualForm, type ManualDraft } from './ManualPoi';
+import { useDiscard } from '../lib/useBack';
+import { useSteps } from '../lib/useSteps';
 import type { PoiTarget } from './PoiMapSurface';
 import { Button, ErrorView, Heading, Loading, Muted, Screen } from './ui';
 
@@ -20,7 +22,10 @@ export default function MapPoiDialog({ target, coord, close }: Props) {
 
 function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; close: () => void }) {
   const reduced = useReducedMotion();
-  const [tripId, choose] = useState<string>();
+  const { step: tripId, go: choose, back } = useSteps<string | undefined>(undefined);
+  const [draft, setDraft] = useState<ManualDraft>();
+  const guard = useDiscard({ dirty: !!draft && isManualDraft(draft, coord) });
+  const cancel = () => guard(close);
   const detail = useQuery({
     queryKey: ['map-place-trip', userId, tripId],
     enabled: !!tripId,
@@ -40,12 +45,20 @@ function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; cl
         days={view.days}
         initialCoord={coord}
         close={close}
-        changeTrip={changeTrip}
+        draft={draft}
+        changeTrip={(next) => {
+          setDraft(next);
+          changeTrip();
+        }}
+        onBack={(next) => {
+          setDraft(next);
+          back?.();
+        }}
       />
     );
   }
   return (
-    <Modal animationType={reduced ? 'none' : 'slide'} onRequestClose={close}>
+    <Modal animationType={reduced ? 'none' : 'slide'} onRequestClose={back ?? cancel}>
       <Screen scroll={false}>
         <View className="flex-1 gap-4 py-3">
           <View className="gap-1 rounded-lg bg-surface-soft p-4">
@@ -71,7 +84,7 @@ function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; cl
               <Button label="다른 여행 선택" variant="secondary" onPress={changeTrip} />
             </>
           )}
-          <Button label="취소" variant="secondary" onPress={close} />
+          <Button label="취소" variant="secondary" onPress={cancel} />
         </View>
       </Screen>
     </Modal>

@@ -16,7 +16,7 @@ export function LeaveTrip({ tripId }: { tripId: string }) {
     onSuccess: () => {
       client.removeQueries({ queryKey: queryKeys.trips.detail(tripId) });
       void client.invalidateQueries({ queryKey: queryKeys.trips.all() });
-      router.replace('/trips');
+      router.dismissTo('/trips');
     },
   });
   return confirm ? (

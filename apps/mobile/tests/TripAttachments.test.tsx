@@ -26,6 +26,7 @@ const { api, pick, put, auth, request } = vi.hoisted(() => ({
   auth: vi.fn(),
   request: vi.fn(),
 }));
+vi.mock('expo-router', async () => (await import('./backHarness')).routerStubs);
 vi.mock('expo-file-system', () => ({ File: { pickFileAsync: pick } }));
 vi.mock('../lib/api', () => ({ api, apiClient: { request } }));
 vi.mock('../lib/config', () => ({

@@ -15,6 +15,7 @@ import {
   type TripDateRangeError,
 } from '@pinvi/domain';
 import { api } from '../../../lib/api';
+import { useDiscardPage } from '../../../lib/useBack';
 import { Button, Heading, ErrorBanner, Screen, Field } from '../../../components/ui';
 
 const VISIBILITY_OPTIONS = (Object.keys(VISIBILITY_LABEL) as TripVisibility[]).map((v) => ({
@@ -48,9 +49,16 @@ export default function NewTripScreen() {
       }),
     onSuccess: (trip) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
-      router.replace(`/trips/${trip.trip_id}`);
+      leave(() => router.replace(`/trips/${trip.trip_id}`));
     },
     onError: (err) => setError(friendlyErrorText(err)),
+  });
+
+  const leave = useDiscardPage({
+    dirty:
+      !createMutation.isSuccess &&
+      (!!(title || regionHint || startDate || endDate) || visibility !== 'private'),
+    busy: createMutation.isPending,
   });
 
   const onSubmit = () => {

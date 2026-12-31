@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Modal, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Files, Plus, Search, X } from 'lucide-react-native';
 import { AppBar, BarIcon } from '../../components/AppBar';
 import { ExtendedFab, FAB_SPACE } from '../../components/ExtendedFab';
 import { SegmentedChoice } from '../../components/SegmentedChoice';
-import { TripAttachments } from '../../components/TripAttachments';
+import { TripAttachments, type UploadDraft } from '../../components/TripAttachments';
+import { askStopUpload, useBack, useDiscard } from '../../lib/useBack';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { safeExternalUrl } from '@pinvi/domain';
 import type {
@@ -134,6 +135,13 @@ function FileFilters({
   page: number;
 }) {
   const [searching, setSearching] = useState(false);
+  const close = () => {
+    setSearching(false);
+    onQuery('');
+  };
+  useBack(searching, () => {
+    if (!locked) close();
+  });
   return (
     <>
       <AppBar title="파일">
@@ -143,8 +151,8 @@ function FileFilters({
           expanded={searching}
           disabled={locked}
           onPress={() => {
-            setSearching(!searching);
-            onQuery('');
+            if (searching) close();
+            else setSearching(true);
           }}
         />
       </AppBar>
@@ -208,6 +216,7 @@ function FileLibrary({ userId }: { userId: string }) {
   const previousPage = () => setPage(page - 1);
   const actions = useFileActions(userId, page, previousPage);
   const { pending, error, clearError } = actions;
+  useBack(pending?.action === 'confirm', () => void actions.perform(pending?.id ?? '', null));
   const reload = () => {
     clearError();
     void files.refetch();
@@ -424,13 +433,25 @@ function TripFilePicker({ userId, close }: { userId: string; close: () => void }
     gcTime: 0,
   });
   const items = trips.data?.pages.flatMap((page) => page.items) ?? [];
+  const [uploads, setUploads] = useState<Record<string, UploadDraft>>({});
+  const onUpload = useCallback(
+    (tripId: string, draft: UploadDraft) => setUploads((prev) => ({ ...prev, [tripId]: draft })),
+    [],
+  );
+  const drafts = Object.values(uploads);
+  const guard = useDiscard({
+    dirty: drafts.some((draft) => draft.dirty),
+    busy: drafts.some((draft) => draft.busy),
+    ask: askStopUpload,
+  });
+  const dismiss = () => guard(close);
   return (
-    <Modal visible onRequestClose={close}>
+    <Modal visible onRequestClose={dismiss}>
       <Screen>
         <View className="gap-3">
           <View className="flex-row items-center justify-between">
             <Heading>내 여행 선택</Heading>
-            <Button label="닫기" variant="ghost" onPress={close} />
+            <Button label="닫기" variant="ghost" onPress={dismiss} />
           </View>
           <Muted>
             파일을 추가할 여행을 펼쳐 주세요. 동행 중인 여행은 여행 상세에서 추가할 수 있어요.
@@ -441,7 +462,12 @@ function TripFilePicker({ userId, close }: { userId: string; close: () => void }
           )}
           {trips.isSuccess && !items.length && <EmptyState title="내가 만든 여행이 없습니다" />}
           {items.map((trip) => (
-            <TripAttachments key={trip.trip_id} title={trip.title} tripId={trip.trip_id} />
+            <TripAttachments
+              key={trip.trip_id}
+              title={trip.title}
+              tripId={trip.trip_id}
+              onUpload={onUpload}
+            />
           ))}
           {trips.hasNextPage && (
             <Button

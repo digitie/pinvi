@@ -5,6 +5,7 @@ const api = vi.hoisted(() => ({ user: 'a', inviteMember: vi.fn() }));
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { TripView } from '@pinvi/schemas';
 import { OwnerSharing } from '../components/OwnerSharing';
+vi.mock('expo-router', async () => (await import('./backHarness')).routerStubs);
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: api.user } }) }));
 vi.mock('../lib/api', () => ({ api: { trips: api } }));
 vi.mock('../components/TripInvites', () => ({ TripInvites: () => null }));

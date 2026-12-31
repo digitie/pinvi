@@ -39,7 +39,10 @@ vi.mock('../lib/auth', () => ({
 }));
 vi.mock('../lib/config', () => ({ mobileConfig: { apiBaseUrl: 'https://pinvi.invalid' } }));
 vi.mock('../lib/tokens', () => ({ getAccessToken: mock.token }));
-vi.mock('expo-router', () => ({ useIsFocused: () => true }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useIsFocused: () => true,
+}));
 vi.mock('../components/TripInvites', () => ({ TripInvites: () => null }));
 vi.mock('../lib/confirm', () => ({
   confirmReload: (fn: () => void) => fn(),

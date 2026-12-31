@@ -15,6 +15,7 @@ import { tripAccess } from '../../../../../lib/invites';
 import { useAuth } from '../../../../../lib/auth';
 import { api } from '../../../../../lib/api';
 import { confirmReload } from '../../../../../lib/confirm';
+import { useDiscardPage } from '../../../../../lib/useBack';
 import {
   Button,
   ErrorBanner,
@@ -89,7 +90,7 @@ export default function PoiEditScreen() {
       api.pois.update(tripId, poiId, version, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
-      router.back();
+      leave(() => (router.canGoBack() ? router.back() : router.replace(`/trips/${tripId}`)));
     },
     onError: async (err) => {
       setError(friendlyErrorText(err));
@@ -102,6 +103,10 @@ export default function PoiEditScreen() {
       });
     },
   });
+
+  const dirty =
+    !!edit && !saveMutation.isSuccess && JSON.stringify(edit.form) !== JSON.stringify(edit.base);
+  const leave = useDiscardPage({ dirty, busy: saveMutation.isPending });
 
   if (poiQuery.isLoading || (poiQuery.isFetching && !poiQuery.isFetchedAfterMount)) {
     return (

@@ -1,3 +1,4 @@
+import { useBackTo } from '../../../../../lib/useBackTo';
 import { formatTripDateWithWeekday } from '@pinvi/domain';
 import { View } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
@@ -75,6 +76,7 @@ export default function WeatherBrief() {
   }>();
   const { user } = useAuth();
   const router = useRouter();
+  const backTo = useBackTo();
   const focused = useIsFocused();
   const valid =
     validTrip(tripId) &&
@@ -117,7 +119,18 @@ export default function WeatherBrief() {
         <Button
           label={valid && !query.isError ? '여행 일정 보기' : '여행 목록 보기'}
           variant="primary"
-          onPress={() => router.replace(valid && !query.isError ? `/trips/${tripId}` : '/trips')}
+          onPress={() => {
+            if (!valid || query.isError) router.dismissTo('/trips');
+            else
+              backTo(
+                ({ name, params }) =>
+                  name === 'trips/[tripId]/index' &&
+                  !!params &&
+                  'tripId' in params &&
+                  params.tripId === tripId,
+                () => router.replace(`/trips/${tripId}`),
+              );
+          }}
         />
       </View>
     </Screen>

@@ -212,7 +212,6 @@ export function PlaceSheet(props: PlaceSheetProps) {
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
   const { query, refresh, info, details, ai } = useSheetDetails(props);
   const openEditor = () => {
-    onClose();
     router.push(`/trips/${tripId}/poi/${poi.poi_id}`);
   };
 

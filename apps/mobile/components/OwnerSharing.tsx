@@ -18,6 +18,7 @@ import {
   tripInviteError,
 } from '@pinvi/domain';
 import { api } from '../lib/api';
+import { useDiscardPage } from '../lib/useBack';
 import { roleLabels } from '../lib/invites';
 import { TripInvites } from './TripInvites';
 import { Button, Card, ChipGroup, ErrorBanner, Field, Muted, Subheading } from './ui';
@@ -42,6 +43,7 @@ export function OwnerSharing({
   const [visibility, setVisibility] = useState<TripShareLinkVisibility>('view_only');
   const [date, setDate] = useState('');
   const expiry = tripShareExpiry(date);
+  useDiscardPage({ dirty: !!date });
   const [issuedShareUrl, setIssuedShareUrl] = useState<string | null>(null);
   const createShareMutation = useMutation({
     gcTime: 0,
@@ -215,6 +217,7 @@ function EmailInvite({
     },
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) }),
   });
+  useDiscardPage({ dirty: !!email.trim(), busy: send.isPending });
   return (
     <View className="gap-4 py-2">
       <Subheading className="text-2xl!">함께 갈 사람</Subheading>

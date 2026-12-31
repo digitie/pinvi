@@ -7,9 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** 여행 정보와 장소 편집은 고치기 시작할 때의 값과 version을 함께 붙잡아 저장한다. */
 
 const back = vi.hoisted(() => vi.fn());
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useLocalSearchParams: () => ({ tripId: 'trip-1', poiId: 'poi-1' }),
-  useRouter: () => ({ push: vi.fn(), back, replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), back, canGoBack: () => true, replace: vi.fn() }),
 }));
 
 const auth = vi.hoisted(() => ({ userId: 'owner' }));

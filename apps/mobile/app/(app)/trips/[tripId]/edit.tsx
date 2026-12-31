@@ -41,6 +41,7 @@ import { tripReadBlocked, useTripPoiRemoval } from '../../../../lib/useTripPoiRe
 import { tripAccess } from '../../../../lib/invites';
 import { useAuth } from '../../../../lib/auth';
 import { api } from '../../../../lib/api';
+import { useDiscardPage } from '../../../../lib/useBack';
 import { confirmDestructive, confirmReload } from '../../../../lib/confirm';
 import {
   Body,
@@ -72,7 +73,12 @@ const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TripStatus[]).map((s) => ({
 const webDragStyle: ViewStyle & { touchAction: 'none' } = { touchAction: 'none' };
 
 /** 기본 정보 폼의 값, 검증, 저장. */
-function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefined) {
+function useTripInfoEdit(
+  tripId: string,
+  serverTrip: TripView['trip'] | undefined,
+  /** 여행을 지우는 중. 끝날 때까지 나가지 않는다. */
+  deleting: boolean,
+) {
   const router = useRouter();
   const queryClient = useQueryClient();
   // 폼 = 사용자 편집본(있으면) ?? 서버 값에서 파생(렌더 중 파생 — effect로 seed하지 않는다).
@@ -112,7 +118,7 @@ function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefine
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
-      router.back();
+      leave(() => (router.canGoBack() ? router.back() : router.replace(`/trips/${tripId}`)));
     },
     onError: async (err) => {
       setFormError(friendlyErrorText(err));
@@ -126,6 +132,10 @@ function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefine
       });
     },
   });
+
+  const dirty =
+    !!edit && !saveMutation.isSuccess && JSON.stringify(edit.form) !== JSON.stringify(edit.base);
+  const leave = useDiscardPage({ dirty, busy: saveMutation.isPending || deleting });
 
   const onSave = () => {
     if (!serverTrip || !form || !base) return;
@@ -153,7 +163,7 @@ function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefine
   };
 
   const dated = !!(serverTrip?.start_date || serverTrip?.end_date);
-  return { form, setForm, formError, dated, dateError, setDateError, saveMutation, onSave };
+  return { form, setForm, formError, dated, dateError, setDateError, saveMutation, onSave, leave };
 }
 
 export default function TripEditScreen() {
@@ -169,7 +179,6 @@ export default function TripEditScreen() {
     enabled: Boolean(tripId),
   });
 
-  const info = useTripInfoEdit(tripId, tripQuery.data?.trip);
   // 일자별 POI 순서 **낙관 override**(issue #215/#204). 표시 순서 = override ?? 서버 순서.
   // mutation 성공 시 서버 재조회가 끝난 뒤 override를 걷어 서버 정본으로 돌아가고,
   // 실패 시 즉시 걷어 rollback한다(웹은 서버 재조회 기반이라 낙관 상태가 없음).
@@ -230,10 +239,12 @@ export default function TripEditScreen() {
     mutationFn: () => api.trips.delete(tripId, { mode: 'soft_delete' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
-      router.replace('/trips');
+      // 지운 여행의 화면이 기록에 남지 않게 앞에 있던 목록까지 돌아간다.
+      info.leave(() => router.dismissTo('/trips'));
     },
     onError: (err) => Alert.alert('여행 삭제 실패', friendlyErrorText(err)),
   });
+  const info = useTripInfoEdit(tripId, tripQuery.data?.trip, deleteTripMutation.isPending);
 
   // 오류를 로딩보다 먼저 판정 — 캐시 없이 GET이 실패하면 form도 null이라 로딩만 도는 것을 막는다.
   if (tripReadBlocked(tripQuery.error) || (tripQuery.isError && !tripQuery.data)) {
