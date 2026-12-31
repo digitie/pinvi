@@ -593,7 +593,7 @@ export function FeaturePopupCard({
           <VisitBasics card={card} now={at} />
           <LoadState card={card} loading={loading} error={error} />
         </div>
-        <div className="pinvi-preview-actions sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
+        <div className="pinvi-preview-actions sticky bottom-0 flex items-center justify-between bg-canvas">
           {weather && <WeatherLine weather={weather} now={at} />}
           <PopupActions
             onOpenDetail={onOpenDetail}

@@ -1436,7 +1436,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         <MyLocationControl
           state={myLocation}
           getMap={viewModel.getMap}
-          zoom={showNavigationControls}
+          // 휴대전화는 두 손가락으로 확대한다. 단추를 두면 바탕지도 안내와 겹친다.
+          zoom={showNavigationControls && !viewModel.mobileLayout}
           hidden={!showMyLocation}
         />
         <TripMapViewView0Part3 viewModel={viewModel} />

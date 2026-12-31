@@ -202,8 +202,8 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   await expect(page.getByRole('banner').getByRole('button', { name: '프로필 메뉴' })).toBeVisible();
   const header = (await page.getByRole('banner').boundingBox())!;
   const box = (await map.boundingBox())!;
-  // 좌우·아래 여백 없음, 위는 얇은 상단 바(≤ 56px) 바로 아래.
-  expect(header.height).toBeLessThanOrEqual(56);
+  // 좌우·아래 여백 없음, 위는 상단 바(64px과 아래 선) 바로 아래.
+  expect(header.height).toBeLessThanOrEqual(65);
   expect(box.x).toBe(0);
   expect(Math.round(box.width)).toBe(1440);
   expect(Math.abs(box.y - (header.y + header.height))).toBeLessThanOrEqual(1);
@@ -503,12 +503,13 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   const eventChip = page.getByTestId('map-kind-chip-event');
   await eventChip.click();
   await expect(eventChip).toHaveAttribute('aria-pressed', 'true');
-  // 눌린 칩은 ink 채움, 마커 색 아이콘은 흰 원 위에 그대로 남는다(대비 유지).
-  await expect(eventChip.getByTestId('map-chip-icon')).toHaveCSS(
+  // 눌린 칩은 ink 채움이고 아이콘은 글자와 같은 흰색, 누르지 않은 칩의 아이콘은 마커 색이다(대비 유지).
+  const icon = eventChip.getByTestId('map-chip-icon');
+  await expect(eventChip.getByTestId('map-chip-pill')).toHaveCSS(
     'background-color',
-    'rgb(255, 255, 255)',
+    'rgb(34, 34, 34)',
   );
-  await expect(eventChip.getByTestId('map-chip-icon')).toHaveCSS('color', 'rgb(216, 27, 96)');
+  await expect(icon).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect.poll(() => requested.at(-1)).toEqual(['event']);
   await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(0);
   await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
@@ -597,7 +598,7 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
 });
 
-test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 현재 위치 오른쪽에서 지도 종류를 고른다', async ({
+test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 현재 위치 위에서 지도 종류를 고른다', async ({
   page,
 }) => {
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
@@ -618,22 +619,22 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 현재 위치 오�
   const info = page.locator('.maplibregl-ctrl-attrib-button');
   await expect(info).toBeVisible();
   const infoBox = (await info.boundingBox())!;
-  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(infoBox.x);
-  expect(Math.abs(styleBox.y + styleBox.height / 2 - infoBox.y - infoBox.height / 2)).toBeLessThan(
-    2,
-  );
+  // 지도 단추는 오른쪽 아래에 세로로, 축척과 출처는 왼쪽 아래에 있다.
+  expect(infoBox.x + infoBox.width).toBeLessThanOrEqual(styleBox.x);
   const chipsBox = (await chipsRow.boundingBox())!;
   const searchBox = (await page.getByRole('search', { name: '지도 검색' }).boundingBox())!;
   const myLocation = (await page.getByTestId('map-my-location').boundingBox())!;
   expect(styleBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
   expect(intersects(styleBox, searchBox)).toBe(false);
-  expect(myLocation.x).toBeLessThan(24);
-  expect(myLocation.x + myLocation.width).toBeLessThanOrEqual(styleBox.x);
+  expect(myLocation.x + myLocation.width).toBeGreaterThan(390 - 24);
+  expect(myLocation.x).toBe(styleBox.x);
+  expect(myLocation.y - styleBox.y - styleBox.height).toBe(8);
   const scale = page.locator('.maplibregl-ctrl-scale');
   await expect(scale).toBeVisible();
   const scaleBox = (await scale.boundingBox())!;
   expect(scaleBox.x + scaleBox.width).toBeLessThanOrEqual(infoBox.x);
-  expect(scaleBox.x).toBeGreaterThanOrEqual(styleBox.x + styleBox.width);
+  expect(scaleBox.x).toBeGreaterThanOrEqual(0);
+  expect(scaleBox.x + scaleBox.width).toBeLessThanOrEqual(styleBox.x - 8);
   await info.click();
   await expect(scale).toBeHidden();
   await expect(page.locator('.maplibregl-ctrl-attrib-inner')).toBeVisible();
@@ -916,7 +917,10 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     const sights = chipOf(page, 'map-group-chip-01000000');
     await expect(sights).toHaveAttribute('aria-pressed', 'false');
     // 포함 채움(surface-strong #f2f2f2).
-    await expect(sights).toHaveCSS('background-color', 'rgb(242, 242, 242)');
+    await expect(sights.getByTestId('map-chip-pill')).toHaveCSS(
+      'background-color',
+      'rgb(242, 242, 242)',
+    );
 
     await chipOf(page, 'map-kind-chip-place').click();
     await expect.poll(shownNames).toEqual(names('e2e-cat-food', 'e2e-cat-cafe', 'e2e-cat-stay'));

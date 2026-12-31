@@ -252,7 +252,11 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
   }) => {
     const calls = await mockRoutes(page, ON);
     const sheet = await openRestAreaSheet(page);
-    await expect(sheet.getByText('경기 평택시 경부고속도로', { exact: true })).toHaveCount(1);
+    // 주소는 이름 아래와 정보 줄에 한 번씩 나온다.
+    await expect(sheet.getByTestId('feature-detail-modal-subtitle')).toHaveText(
+      '경기 평택시 경부고속도로',
+    );
+    await expect(sheet.getByText('경기 평택시 경부고속도로', { exact: true })).toHaveCount(2);
     const section = sheet.getByTestId(SECTION);
     await expect(section).toHaveAttribute('data-state', 'ok');
     await expect(sheet.getByRole('region', { name: '휴게소 주유·먹거리' })).toBeVisible();

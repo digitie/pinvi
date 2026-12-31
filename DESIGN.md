@@ -310,7 +310,7 @@ There are no progressive elevation tiers — the system either has the one shado
 
 - 성공은 조용히(인라인 텍스트/`role=status`), 축하 토스트 없음. 실패는 원인 + 회복 행동. 로딩은 형태가 정해진 목록/카드는 skeleton, 인라인 액션은 버튼 스피너(라벨 유지, `aria-busy`).
 - 파괴적·비가역 액션(토큰 회수·동의 철회·연결 해제·삭제) = 공용 확인 다이얼로그(`useModalDialog`, danger tone). 가역 액션 = 즉시 실행 + Undo/상태 문구. `window.confirm` 금지.
-- hover 툴팁 800ms / focus 0ms. 터치 타깃은 48px(`min-h-12`)이고 서로 8px 띄운다. 필터 칩은 보이는 높이 36px에 누르는 자리만 48px이다(`.tap-48`). 관리 화면은 이 규칙에서 빠진다.
+- hover 툴팁 800ms / focus 0ms. 터치 타깃은 48px(`min-h-12`)이고 서로 8px 띄운다. 필터 칩은 보이는 높이 36px에 누르는 자리만 48px이다(단추 안쪽에 36px 알약을 그린다). 관리 화면은 이 규칙에서 빠진다.
 
 ### CTA voice (`components/ui/Button.tsx`)
 

@@ -249,10 +249,11 @@ function FeatureDetailCardBodyView0Part0({
               type="button"
               onClick={viewModel.onLoadEnrichment}
               disabled={viewModel.enriching}
+              aria-label="카카오·네이버에서 더 보기"
               data-testid={`${testId}-load-enrichment`}
               className={`${DETAIL_ACTION_CLASS} disabled:opacity-50`}
             >
-              카카오·네이버<span className="sr-only">에서 더 보기</span>
+              카카오·네이버
             </button>
           ) : null
         }

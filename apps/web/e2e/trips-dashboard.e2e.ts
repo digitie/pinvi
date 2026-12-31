@@ -209,7 +209,9 @@ test('/trips는 320px에서도 제목 옆 도구와 두 필터 그룹을 각각 
   await expect(trash).toHaveAttribute('href', '/trips/trash');
   const title = await page.getByRole('heading', { name: '여행', exact: true }).boundingBox();
   const totals = page.getByTestId('trip-totals');
-  await expect(totals).toHaveText('예정 1 · 과거 0 · 초안 1');
+  await expect(totals).toHaveText('초안 1');
+  await expect(page.getByRole('button', { name: '예정 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '과거 0', exact: true })).toBeVisible();
   expect(await totals.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   for (const action of [trash, manage, refresh]) {
     const box = await action.boundingBox();
@@ -290,6 +292,7 @@ test('/trips에서 날짜가 없는 초안 여행을 저장할 수 있다', asyn
   });
 
   await page.goto('/trips');
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   await page.getByTestId('trip-create-title').fill('날짜 미정 초안');
   await page.getByTestId('trip-create-submit').click();
 
