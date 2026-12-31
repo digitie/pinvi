@@ -504,7 +504,7 @@ function DaySettingsDialog({
         />
         <span className="block text-sm font-semibold text-ink">일자 색</span>
         <div
-          className="flex flex-wrap gap-1.5"
+          className="flex flex-wrap gap-2"
           role="group"
           aria-label="일자 마커 색"
           data-testid="trip-day-color-picker"
@@ -517,10 +517,10 @@ function DaySettingsDialog({
             disabled={busy}
             aria-label="기본 색"
             title="기본 색(일자 순서 팔레트)"
-            className={`disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`before:absolute before:-inset-1 disabled:cursor-not-allowed disabled:opacity-60 ${
               color === null
-                ? 'flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted ring-2 ring-primary ring-offset-1'
-                : 'flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted'
+                ? 'relative flex size-10 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted ring-2 ring-primary ring-offset-1'
+                : 'relative flex size-10 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted'
             }`}
           >
             기본
@@ -536,10 +536,10 @@ function DaySettingsDialog({
               title={MARKER_PALETTE[key].name}
               data-testid={`trip-day-color-${key}`}
               style={{ backgroundColor: paletteHex(key) }}
-              className={`disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`before:absolute before:-inset-1 disabled:cursor-not-allowed disabled:opacity-60 ${
                 color === key
-                  ? 'flex h-7 w-7 items-center justify-center rounded-full ring-2 ring-primary ring-offset-1'
-                  : 'h-7 w-7 rounded-full'
+                  ? 'relative flex size-10 items-center justify-center rounded-full ring-2 ring-primary ring-offset-1'
+                  : 'relative size-10 rounded-full'
               }`}
             >
               {/* 마커 팔레트 인라인 배경색 위의 체크라 토큰이 아니라 순백이 맞다(T-313 확정 예외). */}

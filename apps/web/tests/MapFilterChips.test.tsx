@@ -176,6 +176,9 @@ describe('MapFilterChips', () => {
   });
 });
 
+/** 칩 버튼 안에 보이는 알약. */
+const pill = (chip: HTMLElement) => within(chip).getByTestId('map-chip-pill');
+
 describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 6개)', () => {
   it('모두 aria-disabled·설명·포함 표시를 달고, 고른 분류는 aria-pressed="true"와 눌린 모양을 유지한다', () => {
     renderChips({ filters: filters(['place'], ['02010000', '03000000']) });
@@ -185,15 +188,15 @@ describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 6개)
       expect(chip, group.label).toHaveAccessibleDescription(CATEGORY_GROUP_INCLUDED_DESCRIPTION);
       expect(within(chip).getByTestId('map-chip-included')).toBeInTheDocument();
     }
-    // 보존된 분류: 눌림·ink 채움·흰 원 위 아이콘 — 화면 밖 눌린 칩 단서(`[aria-pressed="true"]`)가 계속 동작한다.
+    // 보존된 분류: 눌림·ink 채움·흰 아이콘 — 화면 밖 눌린 칩 단서(`[aria-pressed="true"]`)가 계속 동작한다.
     const kept = screen.getByTestId('map-group-chip-02010000');
     expect(kept).toHaveAttribute('aria-pressed', 'true');
-    expect(kept).toHaveClass('bg-ink');
-    expect(within(kept).getByTestId('map-chip-icon')).toHaveClass('bg-canvas');
+    expect(pill(kept)).toHaveClass('bg-ink');
+    expect(within(kept).getByTestId('map-chip-icon')).toHaveClass('text-canvas');
     // 고르지 않은 분류: 안 눌림 + 포함 채움(surface-strong).
     const other = screen.getByTestId('map-group-chip-01000000');
     expect(other).toHaveAttribute('aria-pressed', 'false');
-    expect(other).toHaveClass('bg-surface-strong');
+    expect(pill(other)).toHaveClass('bg-surface-strong');
     expect(screen.getByTestId('map-kind-chip-place')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -317,15 +320,18 @@ describe('칩 아이콘 분류별 색', () => {
     }
   });
 
-  it('눌린 칩은 색이 아니라 채움·aria-pressed로 구분하고, 아이콘은 흰 원 위에 남는다', () => {
+  it('눌린 칩은 색이 아니라 채움·aria-pressed로 구분하고, 아이콘은 글자와 같은 흰색이 된다', () => {
     renderChips({ filters: filters(['place']) });
     const pressed = screen.getByTestId('map-kind-chip-place');
     expect(pressed).toHaveAttribute('aria-pressed', 'true');
-    expect(pressed).toHaveClass('bg-ink');
-    expect(within(pressed).getByTestId('map-chip-icon')).toHaveClass('bg-canvas');
+    expect(pill(pressed)).toHaveClass('bg-ink');
+    expect(within(pressed).getByTestId('map-chip-icon')).toHaveClass('text-canvas');
     const idle = screen.getByTestId('map-kind-chip-event');
-    expect(idle).toHaveClass('bg-canvas');
-    expect(within(idle).getByTestId('map-chip-icon')).not.toHaveClass('bg-canvas');
+    expect(pill(idle)).toHaveClass('bg-canvas');
+    expect(within(idle).getByTestId('map-chip-icon')).not.toHaveClass('text-canvas');
+    // 보이는 알약은 36px이고, 누르는 자리는 48px이다.
+    expect(idle).toHaveClass('min-h-12');
+    expect(pill(idle)).toHaveClass('min-h-9');
   });
 });
 

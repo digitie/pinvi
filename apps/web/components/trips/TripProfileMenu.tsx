@@ -61,7 +61,7 @@ export function TripProfileMenu({
           event.preventDefault();
           firstLink.current?.focus({ preventScroll: true });
         }}
-        className="z-panel block max-h-(--radix-popover-content-available-height) w-[240px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-canvas px-3 py-2 text-ink shadow-overlay ring-0"
+        className="z-panel block max-h-(--radix-popover-content-available-height) w-[240px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-md border border-hairline bg-canvas px-3 py-2 text-ink shadow-overlay ring-0"
       >
         <TripProfileContent
           user={user}
@@ -127,7 +127,7 @@ export function TripProfileContent({
       <div className="border-t border-hairline px-2 py-1">
         <MapStyleSelect />
       </div>
-      <div className="relative border-t border-hairline pt-1 [&_button]:min-h-[48px] [&_button]:w-full [&_button]:rounded-sm [&_button]:bg-canvas [&_button]:pl-9 [&_button]:text-left [&_button:hover]:bg-surface-soft">
+      <div className="relative border-t border-hairline pt-1 [&_button]:min-h-[48px] [&_button]:w-full [&_button]:border-0 [&_button]:pl-9 [&_button]:text-left [&_button:hover]:bg-surface-soft">
         <LogOut
           className="pointer-events-none absolute left-2 top-[20px] size-4"
           aria-hidden="true"

@@ -2860,7 +2860,7 @@ function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
         {...pendingProps(busy)}
         aria-describedby={hint ? 'trip-add-day-hint' : undefined}
         className={
-          'flex min-h-12 w-full items-center gap-2 rounded-xl px-4 text-left text-base font-medium aria-busy:cursor-wait ' +
+          'flex min-h-12 w-full items-center gap-2 rounded-md px-4 text-left text-base font-medium aria-busy:cursor-wait ' +
           (blocked ? 'cursor-not-allowed text-muted opacity-60' : 'text-ink hover:bg-surface-soft')
         }
         data-testid="trip-add-day"
@@ -3336,10 +3336,10 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                   // 선택한 날짜는 옅은 바탕, 놓을 날짜는 사방 테두리로 구별한다.
                   className={
                     outlineDay
-                      ? 'rounded-xl bg-surface-soft outline-2 -outline-offset-2 outline-primary'
+                      ? 'rounded-md bg-surface-soft outline-2 -outline-offset-2 outline-primary'
                       : active
-                        ? 'rounded-xl bg-primary-tint'
-                        : 'rounded-xl'
+                        ? 'rounded-md bg-primary-tint'
+                        : 'rounded-md'
                   }
                 >
                   <TripDayHeading

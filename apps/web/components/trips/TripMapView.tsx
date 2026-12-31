@@ -1328,6 +1328,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
           traveler
+          navigation={false}
           scale
           geolocate={false}
           animateCameraChanges

@@ -198,7 +198,7 @@ describe('PlaceInfoPanel', () => {
     features.detailCard.mockResolvedValue({ ...placeCard(null), category_label: '관광' });
     renderPanel(vi.fn(), { ...poi, feature: { category: '01040103', category_label: label } });
     await waitFor(() =>
-      expect(screen.getByTestId('place-info-subtitle').textContent).toBe(expected),
+      expect(screen.getByTestId('place-info-category-badge').textContent).toBe(expected),
     );
   });
 
@@ -757,11 +757,12 @@ describe('PlaceInfoPanel', () => {
     const panel = within(screen.getByTestId('place-info-panel'));
     expect(panel.getByTestId('place-info-title')).toHaveTextContent('하회마을');
     await waitFor(() =>
-      expect(panel.getByTestId('place-info-subtitle')).toHaveTextContent('관광 · 2일차 3번째'),
+      expect(panel.getByTestId('place-info-category-badge')).toHaveTextContent('관광'),
     );
+    expect(panel.getByTestId('place-info-subtitle')).toHaveTextContent('2일차 3번째');
     expect(
       await panel.findByRole('button', { name: /기상 특보 1건\s*— 날씨 예보 보기/ }),
-    ).toHaveClass('min-h-11', 'border');
+    ).toHaveClass('min-h-12', 'rounded-full');
     expect(panel.getByTestId('place-info-alert')).toHaveTextContent('건조주의보');
     // 저장은 누르는 버튼이 아니라 상태다 — 화면에는 "저장", 낭독기에는 "일정에 저장됨".
     const saved = panel.getByTestId('saved-mark');

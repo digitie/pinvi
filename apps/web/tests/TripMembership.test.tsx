@@ -215,7 +215,7 @@ it('첫 50건이 지난 여행이어도 더 보기로 다음 페이지의 예정
   });
   expect(screen.queryByText('여행 더 보기')).toBeNull();
   expect(api.get).toHaveBeenCalledTimes(51);
-  click('과거');
+  fireEvent.click(screen.getByRole('button', { name: /^과거/ }));
   expect(screen.getByText('지난 여행 49')).toBeVisible();
   expect(screen.getAllByRole('heading', { name: /지난 여행 / })).toHaveLength(50);
 });

@@ -57,19 +57,7 @@ import {
   type WeatherAlert,
 } from '@pinvi/domain';
 import type { FeatureDetailCard, PoiPlaceDetails, TripViewPoi } from '@pinvi/schemas';
-import {
-  AlertTriangle,
-  ChevronDown,
-  Clock,
-  Globe,
-  Link2,
-  Loader2,
-  MapPin,
-  NotebookPen,
-  Phone,
-  RefreshCw,
-  Trash2,
-} from 'lucide-react';
+import { AlertTriangle, ChevronDown, Globe, Loader2, Phone, RefreshCw, Trash2 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
 const LINK_CLASS = 'break-all text-primary underline-offset-2 hover:underline';
@@ -265,23 +253,21 @@ function HoursContent({
   );
 }
 
-/** 아이콘 + 값 한 줄. */
+/** 이름과 값 한 줄. 이름 자리의 폭이 같아 값이 한 줄로 맞는다. */
 function InfoRow({
-  icon,
+  label,
   testId,
   children,
 }: {
-  icon: ReactNode;
+  label: string;
   testId?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3 text-sm text-ink" data-testid={testId}>
-      <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1 break-words">{children}</div>
-    </div>
+    <dl className="m-0 flex items-start gap-3 text-sm text-ink" data-testid={testId}>
+      <dt className="w-16 shrink-0 text-muted">{label}</dt>
+      <dd className="m-0 min-w-0 flex-1 break-words">{children}</dd>
+    </dl>
   );
 }
 
@@ -308,7 +294,7 @@ function HoursDisclosure({
           className="focus-ring flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-sm text-left text-sm text-ink"
           data-testid="place-info-hours-toggle"
         >
-          <Clock className="size-5 shrink-0 text-muted" aria-hidden="true" />
+          <span className="w-16 shrink-0 text-muted">운영 시간</span>
           <span className="min-w-0 flex-1">
             <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
             {headline && <span data-testid="place-info-today-hours">{headline}</span>}
@@ -324,7 +310,7 @@ function HoursDisclosure({
         <section
           id={regionId}
           aria-label="영업 정보"
-          className="pb-2 pl-8"
+          className="pb-2 pl-19"
           data-testid="place-info-hours"
         >
           {children}
@@ -511,18 +497,17 @@ function PlaceFacts({
   return (
     <>
       {note && (
-        <InfoRow icon={<NotebookPen className="size-5" />} testId="place-info-memo">
-          <span className="sr-only">메모 </span>
+        <InfoRow label="메모" testId="place-info-memo">
           <span className="whitespace-pre-wrap text-body">{note}</span>
         </InfoRow>
       )}
       {address && (
-        <InfoRow icon={<MapPin className="size-5" />} testId="place-info-address">
+        <InfoRow label="주소" testId="place-info-address">
           {address}
         </InfoRow>
       )}
       {phone && (
-        <InfoRow icon={<Phone className="size-5" />}>
+        <InfoRow label="전화">
           <PhoneLink phone={phone} className={LINK_CLASS}>
             {phone}
           </PhoneLink>
@@ -535,7 +520,7 @@ function PlaceFacts({
 function PlaceLinks({ urls }: { urls: string[] }) {
   if (urls.length === 0) return null;
   return (
-    <InfoRow icon={<Link2 className="size-5" />} testId="place-info-links">
+    <InfoRow label="링크" testId="place-info-links">
       {urls.map((url) => (
         <ExternalLink key={url} url={url} className={`block py-0.5 ${LINK_CLASS}`}>
           {url}

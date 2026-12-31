@@ -213,7 +213,7 @@ describe('TransportLayerControls', () => {
     expect(line).toHaveAttribute('data-status', 'loading');
     // "다시 시도" 버튼 높이 고정 — 결과 문구 길이로 줄 수가 바뀌지 않게, 그러나 경고 문구는 자르지 않게.
     expect(line.firstElementChild).toHaveClass('line-clamp-2');
-    expect(line).toHaveClass('min-h-11');
+    expect(line).toHaveClass('min-h-12');
   });
 
   it('지도가 없으면(fallback) "불러오는 중"을 띄우지 않는다', () => {
@@ -275,7 +275,7 @@ describe('TransportLayerControls', () => {
     expect(fuel).toHaveTextContent('정보를 준비하고 있어요. 잠시 후 다시 시도해 주세요.');
     expect(fuel).toHaveAttribute('data-reason', 'NOT_LOADED');
     // 결과에 따라 높이가 바뀌지 않는다.
-    expect(fuel).toHaveClass('min-h-11');
+    expect(fuel).toHaveClass('min-h-12');
     const retry = screen.getByRole('button', { name: '주유소 다시 시도' });
     fireEvent.click(retry);
     expect(retryLayers).toHaveBeenCalledTimes(1);
@@ -373,7 +373,7 @@ describe('TransportLayerControls', () => {
       );
       const loading = screen.getByTestId('transport-layer-state-highway_incident');
       expect(loading).toHaveTextContent('불러오는 중');
-      expect(loading.className).toContain('min-h-11');
+      expect(loading.className).toContain('min-h-12');
       const loadingClass = loading.className;
       rerender(
         <TransportLayerControls
@@ -384,7 +384,7 @@ describe('TransportLayerControls', () => {
       );
       const done = screen.getByTestId('transport-layer-state-highway_incident');
       expect(done.className).toBe(loadingClass);
-      expect(screen.getByTestId('transport-incident-toggle').className).toContain('min-h-11');
+      expect(screen.getByTestId('transport-incident-toggle').className).toContain('min-h-12');
     });
 
     it('레이어를 껐다 켜면 다시 접힌 채로 시작한다', () => {

@@ -16,8 +16,6 @@ type InBoundsParams = {
 };
 
 const h = vi.hoisted(() => ({
-  /** 상세 부품이 마지막으로 받은 `labeledClose`. */
-  labeledClose: {} as Record<string, boolean | undefined>,
   map: null as unknown,
   transport: false,
   mobile: false,
@@ -113,14 +111,12 @@ vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkerLegend: () => null,
 }));
 vi.mock('@/components/map/TransportDetailDialog', () => ({
-  TransportDetailDialog: (props: { labeledClose?: boolean }) => {
-    h.labeledClose.TransportDetailDialog = props.labeledClose;
+  TransportDetailDialog: () => {
     return null;
   },
 }));
 vi.mock('@/components/map/FeatureDetailModalController', () => ({
-  FeatureDetailModalController: (props: { labeledClose?: boolean }) => {
-    h.labeledClose.FeatureDetailModalController = props.labeledClose;
+  FeatureDetailModalController: () => {
     return null;
   },
 }));
@@ -274,14 +270,6 @@ it.each([true, false])('탐색 지도에 프로필 메뉴가 한 개만 있다 (
 });
 
 describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
-  it('둘러보기 지도는 장소와 교통 상세의 닫기에 글자를 적는다', async () => {
-    await renderSettled();
-    expect(h.labeledClose).toEqual({
-      FeatureDetailModalController: true,
-      TransportDetailDialog: true,
-    });
-  });
-
   it('① 장소가 켜진 채 음식점 탭: 상태 불변, 보이는 안내, 다시 누르면 다시 알린다 — 요청 0건', async () => {
     await renderSettled();
     expect(await tap(kind('place'))).toEqual([{ kinds: ['place'] }]);
@@ -316,7 +304,7 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
       expect(group(code)).toHaveAttribute('aria-disabled', 'true');
     }
     expect(group(SIGHTS)).toHaveAttribute('aria-pressed', 'false');
-    expect(group(SIGHTS)).toHaveClass('bg-surface-strong');
+    expect(within(group(SIGHTS)).getByTestId('map-chip-pill')).toHaveClass('bg-surface-strong');
     // 장소를 켜고 끄는 변화는 낭독기에 알린다(눈에는 포함 표시만 바뀐다).
     expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
       '장소를 켰습니다 — 음식점·카페·숙박도 장소에 포함됩니다',

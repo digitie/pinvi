@@ -66,12 +66,12 @@ describe('앱 셸 — 로고·홈은 개인 홈으로', () => {
   );
 
   it.each([true, false])(
-    '여행 상세는 자체 프로필을 쓰고 휴지통은 셸 프로필을 쓴다 (모바일 %s)',
+    '휴대전화 여행 상세만 자체 프로필을 쓰고 나머지는 셸 프로필을 쓴다 (모바일 %s)',
     (mobile) => {
       state.mobile = mobile;
       state.path = '/trips/123';
       const { rerender } = render(<AppShell>여행 상세</AppShell>);
-      expect(screen.queryByRole('button', { name: '프로필 메뉴' })).not.toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { name: '프로필 메뉴' })).toHaveLength(mobile ? 0 : 1);
       state.path = '/trips/trash';
       rerender(<AppShell>휴지통</AppShell>);
       expect(screen.getByRole('button', { name: '프로필 메뉴' })).toBeInTheDocument();

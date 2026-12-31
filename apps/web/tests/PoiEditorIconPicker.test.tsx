@@ -97,13 +97,13 @@ describe('POI 마커 아이콘 고르기(텍스트 입력 대신 아이콘 칩)'
     );
   });
 
-  it('아이콘 칩은 44px 터치 타깃이고 미리보기 원은 고른 마커 색을 따른다', () => {
+  it('아이콘 칩은 48px 터치 타깃이고 미리보기 원은 고른 마커 색을 따른다', () => {
     const poi = TripViewPoiSchema.parse({ ...basePoi, marker_icon: 'marker' });
     render(<PoiEditor poi={poi} onSave={vi.fn()} onCancel={vi.fn()} />);
     openSection('아이콘');
     openSection('마커 색');
     const chip = screen.getByRole('button', { name: '숙소' });
-    expect(chip.className).toContain('size-11');
+    expect(chip.className).toContain('size-12');
     const preview = chip.querySelector('span') as HTMLElement;
     expect(preview.style.backgroundColor).toBe(hexToRgb(MARKER_PALETTE['P-03'].hex));
     fireEvent.click(screen.getByRole('button', { name: MARKER_PALETTE['P-07'].name }));

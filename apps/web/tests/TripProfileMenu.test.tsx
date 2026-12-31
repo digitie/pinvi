@@ -27,7 +27,7 @@ describe('여행 프로필 메뉴', () => {
   it('현재 계정과 목적지를 표시하고 키보드로 이동한 뒤 Escape로 초점을 돌린다', async () => {
     const user = userEvent.setup();
     render(<TripProfileMenu user={account} />);
-    expect(trigger()).toHaveClass('size-[44px]');
+    expect(trigger()).toHaveClass('size-[48px]');
     await user.tab();
     await user.keyboard('{Enter}');
     expect(trigger()).toHaveAttribute('aria-expanded', 'true');

@@ -1058,6 +1058,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               center={camera.center}
               zoom={camera.zoom}
               traveler
+              navigation={false}
               scale
               geolocate={false}
               animateCameraChanges
