@@ -178,10 +178,10 @@ export interface TripMapViewProps {
   chrome?: 'framed' | 'flush';
   showNavigationControls?: boolean;
   /**
-   * 데스크톱에서 `overlayTopLeft`(검색창)를 칩의 왼쪽 열에 둔다. `wide`는 390px, `responsive`는 1200px보다 좁으면 300px,
-   * `auto`는 내용 폭이다. 없으면 칩을 아래로 쌓는다(휴대전화).
+   * 데스크톱에서 `overlayTopLeft`(검색칸)를 칩의 왼쪽에 둔다. `responsive`는 폭이 390px이고 1200px보다 좁으면 칩을
+   * 아래 줄로 내린다. `auto`는 내용 폭이다. 없으면 칩을 아래로 쌓는다(휴대전화).
    */
-  overlaySide?: 'wide' | 'responsive' | 'auto';
+  overlaySide?: 'responsive' | 'auto';
   /**
    * 교통 정보 레이어(ADR-076). `/transport/*`는 로그인 필요라 **비로그인 공유 화면에서는 켜지 않는다**
    * (401이 로그인 화면 이동을 부른다). 기본 꺼짐.
@@ -1520,14 +1520,12 @@ function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model 
  *   바꾸지 않는다. 장소 조회 상태 줄은 칩으로 거를 때만 보인다('전체'의 지도 장소는 보조 정보라 조용히 둔다).
  */
 const OVERLAY_DIRECTION = {
-  wide: 'gap-2',
   // 일정이 열린 좁은 데스크톱은 한 줄에 칩 두 개도 다 들어가지 않는다. 칩을 검색칸 아래로 내린다.
   responsive: 'flex-col gap-1 min-[75rem]:flex-row min-[75rem]:gap-2',
   auto: 'gap-2',
   stacked: 'flex-col low-wide:flex-row low-wide:gap-2',
 } as const;
 const OVERLAY_SIDE_WIDTH = {
-  wide: 'w-[390px]',
   responsive: 'w-[390px] max-w-full',
   auto: 'empty:hidden',
 } as const;

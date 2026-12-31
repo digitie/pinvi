@@ -2384,11 +2384,11 @@ function TripMapFitArea({ hidden }: { hidden: boolean }) {
   );
 }
 
-/** 데스크톱에서 검색칸이 칩 줄 왼쪽에 차지하는 폭. 휴대전화는 위아래로 쌓는다. */
+/** 데스크톱에서 검색칸과 칩을 놓는 방식. 일정을 접어도 같아야 줄 높이가 그대로이고 지도가 다시 맞춰지지 않는다. */
 function tripOverlaySide(viewModel: TripDetailView2Model) {
   if (viewModel.mobileWebLayout) return undefined;
   if (!viewModel.canEdit) return 'auto';
-  return viewModel.desktopPanelCollapsed ? 'wide' : 'responsive';
+  return 'responsive';
 }
 
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {

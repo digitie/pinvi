@@ -1668,6 +1668,8 @@ for (const [width, height] of [
       await (await openTripMenu(page)).getByRole('button', { name: '장소 AI 일괄 보강' }).click();
       await expectBelow();
 
+      // 닫히는 중인 메뉴를 열린 것으로 보지 않게 기다린다.
+      await expect(page.getByTestId('trip-actions')).toHaveCount(0);
       // 다시 열면 지난 오류는 메뉴 안으로 옮겨 가고, 닫으면 지워진다.
       const actions = await openTripMenu(page);
       await expect(alert).toHaveCount(0);
