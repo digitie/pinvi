@@ -632,8 +632,7 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 현재 위치 위�
   const scale = page.locator('.maplibregl-ctrl-scale');
   await expect(scale).toBeVisible();
   const scaleBox = (await scale.boundingBox())!;
-  expect(scaleBox.x + scaleBox.width).toBeLessThanOrEqual(infoBox.x);
-  expect(scaleBox.x).toBeGreaterThanOrEqual(0);
+  expect(scaleBox.x).toBeGreaterThanOrEqual(infoBox.x + infoBox.width);
   expect(scaleBox.x + scaleBox.width).toBeLessThanOrEqual(styleBox.x - 8);
   await info.click();
   await expect(scale).toBeHidden();

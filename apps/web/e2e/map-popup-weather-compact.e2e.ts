@@ -1650,6 +1650,22 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     const box = (await sheet.boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(640);
     expect(Math.abs(box.x + box.width / 2 - 667 / 2)).toBeLessThan(2);
+    // 고른 표식과 지도 출처가 칩 줄과 상세 사이에 보인다.
+    const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    const dot = marker.getByTestId('circle-place-marker-dot');
+    await expect
+      .poll(async () => {
+        const at = (await dot.boundingBox())!;
+        return at.y >= chips.y + chips.height - 8 && at.y + at.height <= box.y;
+      })
+      .toBe(true);
+    const info = page.locator('.maplibregl-ctrl-attrib-button');
+    await expect
+      .poll(async () => {
+        const at = (await info.boundingBox())!;
+        return at.y + at.height <= box.y;
+      })
+      .toBe(true);
   });
 
   test('목록에서 같은 장소를 거듭 눌러도 뒤로 가기 한 번에 상세가 닫힌다', async ({ page }) => {

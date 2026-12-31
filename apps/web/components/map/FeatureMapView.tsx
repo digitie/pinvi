@@ -491,11 +491,6 @@ function useFeatureMapViewModel({
   const handleMapLoad = useCallback(
     (map: MapLibreMap) => {
       mapRef.current = map;
-      // 데스크톱 확대·축소 버튼도 선택 popup이 피할 오버레이다.
-      map
-        .getContainer()
-        .querySelector('.maplibregl-ctrl-top-right')
-        ?.setAttribute('data-map-overlay', '');
       // `VWorldMap`은 moveend/zoomend만 노출한다. 자동 센터링을 취소해야 하는 것은 "사용자가
       // 직접 만졌는가"이므로 시작 이벤트를 직접 바인딩하고, 핸들러가 `originalEvent` 유무로
       // 사용자 제스처와 프로그램 이동을 가른다(`dragstart`만 사용자 전용이다).

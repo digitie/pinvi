@@ -3238,7 +3238,7 @@ for (const viewport of [
       await page.waitForTimeout(500);
       const moved = await boxOf(detail);
       expect(moved.x).toBeLessThan(40);
-      expect(moved.width).toBe(beside ? 390 : panelBox.width);
+      expect(moved.width).toBe(390);
       await expectClear(0);
       expect(await lefts()).toEqual(at);
     });

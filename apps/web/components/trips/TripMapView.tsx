@@ -79,6 +79,7 @@ import {
   pinBoxIntersects,
   fitBoundsClear,
   revealFocusedMarker,
+  tightMiddleOffset,
   fitLeftInset,
   withLeftInset,
 } from '@/lib/mapFitPadding';
@@ -966,7 +967,11 @@ function useTripMapViewModel({
       );
       map.flyTo({
         center: [selected.lon, selected.lat],
-        offset: [inset / 2, (padding.top - padding.bottom) / 2],
+        offset: [
+          inset / 2,
+          (inset > 0 ? null : tightMiddleOffset(map.getContainer(), bottom)) ??
+            (padding.top - padding.bottom) / 2,
+        ],
       });
     }
   }, [selected, focusRequest, notifyUserMove, isFollowing, previewing]);
@@ -1547,7 +1552,7 @@ function TripMapViewView0Part0({
     // 잘리지 않는다. 스택 자체에는 overflow를 두지 않는다 — 모바일 칩 줄이 스택 여백 밖 화면 끝까지 나가야 한다.
     <div
       ref={overlayStackRef}
-      className={`flex ${overlaySide ? 'gap-2' : 'flex-col'} ${overlayTopLeftClassName}`}
+      className={`flex ${overlaySide ? 'gap-2' : 'flex-col low-wide:flex-row low-wide:gap-2'} ${overlayTopLeftClassName}`}
       data-testid="trip-map-overlay-stack"
     >
       {overlayTopLeft != null && (
@@ -1555,7 +1560,7 @@ function TripMapViewView0Part0({
           className={
             overlaySide
               ? `pointer-events-none flex min-h-0 shrink-0 flex-col ${OVERLAY_SIDE_WIDTH[overlaySide]}`
-              : 'pointer-events-none flex min-h-0 shrink flex-col sm:mx-auto sm:w-full sm:max-w-[640px]'
+              : 'pointer-events-none flex min-h-0 shrink flex-col sm:mx-auto sm:w-full sm:max-w-[640px] low-wide:mx-0 low-wide:w-[240px] low-wide:shrink-0'
           }
         >
           <div className="pointer-events-auto flex min-h-0 flex-col" data-map-overlay="">
@@ -1563,7 +1568,13 @@ function TripMapViewView0Part0({
           </div>
         </div>
       )}
-      <div className={overlaySide ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
+      <div
+        className={
+          overlaySide
+            ? 'flex min-h-0 min-w-0 flex-1 flex-col'
+            : 'contents low-wide:flex low-wide:min-w-0 low-wide:flex-1 low-wide:flex-col'
+        }
+      >
         {showChips && (
           // 칩 줄은 늘 지도 위에 있다 — 맞춤이 검색 줄과 함께 늘 피한다.
           <div

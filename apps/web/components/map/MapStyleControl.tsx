@@ -29,7 +29,7 @@ export function MapStyleSelect() {
 
 /** 지도 위 원형 단추 하나의 모양. 글자색은 쓰는 쪽이 정한다. */
 export const MAP_BUTTON_CLASS =
-  'focus-ring pointer-events-auto flex size-12 shrink-0 items-center justify-center rounded-full bg-canvas shadow-card hover:bg-surface-soft';
+  'focus-ring pointer-events-auto flex size-[48px] shrink-0 items-center justify-center rounded-full bg-canvas shadow-card hover:bg-surface-soft';
 
 export function MapStyleControl() {
   const [open, setOpen] = useState(false);

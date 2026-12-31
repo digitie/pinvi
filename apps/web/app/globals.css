@@ -20,6 +20,9 @@
 @source '../../../node_modules/@kor-travel/ui/dist';
 
 /* 웹과 NativeWind가 같은 생성 테마를 읽는다. duration-*에는 Tailwind의 전환 시간 이름을 연결한다. */
+/* 눕힌 휴대전화. 검색칸과 칩을 한 줄에 놓아 지도가 보일 자리를 남긴다. */
+@custom-variant low-wide (@media (min-width: 600px) and (max-height: 26rem));
+
 @theme inline {
   --transition-duration-fast: --theme(--duration-fast inline);
   --transition-duration-normal: --theme(--duration-normal inline);
@@ -99,7 +102,8 @@
 
 :root {
   /* 앱 셸 모바일 하단 탭바 높이 — main 하단 패딩 예산의 단일 출처. */
-  --app-tabbar-h: 64px;
+  /* 글자를 키우면 이름표만큼 높아진다. 글자 100%에서 64px이다. */
+  --app-tabbar-h: calc(44px + 1.25rem);
   /* 데스크톱 상단 메뉴 높이 — 모든 화면이 같다. */
   --app-nav-h: 64px;
   --tm-nav-h: 56px;
@@ -599,8 +603,15 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
 [data-mobile-layout='on'] .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
   right: auto;
   left: 0;
+  bottom: calc(var(--map-lift, 8px) - 8px);
   flex-direction: row-reverse;
   max-width: calc(100% - 76px);
+}
+/* 낮은 화면에서는 지도 단추 둘이 옆으로 놓인다. */
+@media (max-height: 26rem) {
+  [data-mobile-layout='on'] .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
+    max-width: calc(100% - 132px);
+  }
 }
 
 /* 1024~1199px은 장소 상세가 여행 일정 자리에 열린다. 덮인 일정은 초점과 낭독 순서에서도 뺀다.

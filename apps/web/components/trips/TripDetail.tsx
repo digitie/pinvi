@@ -2482,7 +2482,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </TripListLink>
-        <div className="min-w-0 flex-1 px-[2px]">
+        <div className="min-w-0 flex-1 @min-[16rem]:px-[2px]">
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
             <h1 className="truncate text-sm font-bold text-ink">{trip.title}</h1>
             <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted @min-[27rem]:inline">
@@ -2514,7 +2514,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
           aria-expanded={mobilePanelOpen}
           aria-label={mobilePanelOpen ? '지도 보기' : '일정 목록 보기'}
           data-testid="trip-view-switch"
-          className="focus-ring relative inline-flex h-[48px] min-w-[48px] shrink-0 items-center justify-center gap-1 rounded-full bg-ink px-[8px] text-sm font-bold text-on-primary @min-[21rem]:px-[14px]"
+          className="focus-ring relative inline-flex h-[48px] min-w-[48px] shrink-0 items-center justify-center gap-1 rounded-full bg-ink px-[4px] text-sm font-bold text-on-primary @min-[16rem]:px-[8px] @min-[21rem]:px-[14px]"
         >
           {mobilePanelOpen ? (
             <MapIcon className="hidden h-4 w-4 @min-[22rem]:block" aria-hidden="true" />

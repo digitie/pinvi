@@ -1603,7 +1603,7 @@ test('목록에서 프로필 메뉴를 열고 닫아도 현재 여행을 유지�
   await enter(page);
   await page.getByTestId('trip-actions-menu').tap();
   await page.getByTestId('trip-actions-profile').tap();
-  const menu = page.getByRole('dialog', { name: '프로필 메뉴' });
+  const menu = page.getByRole('group', { name: '프로필 메뉴' });
   await expect(menu.getByRole('link', { name: 'Telegram 알림' })).toHaveAttribute(
     'href',
     '/settings/telegram',

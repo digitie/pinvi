@@ -61,7 +61,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           </aside>
         )}
         {!formFirst && discovery}
-        <main key="main" id="main" tabIndex={-1} className="md:col-span-6 md:col-start-7">
+        <main key="main" id="main" tabIndex={-1} className="min-w-0 md:col-span-6 md:col-start-7">
           <div className="mx-auto w-full max-w-sm">{children}</div>
         </main>
         {formFirst && discovery}

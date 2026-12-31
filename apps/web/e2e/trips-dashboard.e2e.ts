@@ -222,7 +222,8 @@ test('/trips는 320px에서도 제목 옆 도구와 두 필터 그룹을 각각 
 
   const scope = page.getByRole('group', { name: '여행 소유 구분' });
   const bucket = page.getByRole('group', { name: '여행 필터' });
-  expect((await scope.boundingBox())!.y).toEqual((await bucket.boundingBox())!.y);
+  // 필터에 수를 함께 적어 두 묶음이 한 줄씩 쓴다. 묶음 안에서는 줄이 바뀌지 않는다.
+  for (const group of [scope, bucket]) expect((await group.boundingBox())!.height).toBeLessThan(50);
   await manage.click();
   await expect(page.getByTestId('trip-create-title')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

@@ -195,7 +195,7 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                     data-testid={`${navTestId(item.href)}-mobile`}
                   >
                     <span
-                      className={`flex h-8 w-14 items-center justify-center rounded-full ${
+                      className={`flex h-[32px] w-[56px] items-center justify-center rounded-full ${
                         active ? 'bg-surface-strong' : ''
                       }`}
                     >

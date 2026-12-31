@@ -87,7 +87,7 @@ export function TripProfileContent({
 }) {
   const name = user?.nickname?.trim() || user?.email.split('@')[0] || '내 계정';
   return (
-    <div data-testid="trip-profile-content">
+    <div role="group" aria-label="프로필 메뉴" data-testid="trip-profile-content">
       {onBack && (
         <button
           type="button"

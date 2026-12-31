@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  fitBottomRect,
   MAP_FIT_PADDING,
   MIN_EDGE_PADDING,
   MIN_FIT_SPAN,
@@ -13,6 +14,7 @@ import {
   insetOffset,
   revealFocusedMarker,
   revealFromDetail,
+  tightMiddleOffset,
   uncoveredCenter,
   withLeftInset,
 } from '@/lib/mapFitPadding';
@@ -322,7 +324,13 @@ describe('revealFromDetail', () => {
       detail === 'left' ? '<i data-map-fit-area></i>' : '<i data-map-fit-bottom></i>';
     const container = document.createElement('div');
     boundary.append(container);
-    container.getBoundingClientRect = box({ left: 0, bottom: 800, width: 1000, height: 800 });
+    container.getBoundingClientRect = box({
+      left: 0,
+      top: 0,
+      bottom: 800,
+      width: 1000,
+      height: 800,
+    });
     boundary.querySelector('i')!.getBoundingClientRect =
       detail === 'left'
         ? box({ left: 372 })
@@ -333,10 +341,48 @@ describe('revealFromDetail', () => {
   it('왼쪽이나 아래 상세에 가린 곳만 보이는 지도의 가운데로 옮긴다', () => {
     const left = mapWith({ x: 200, y: 300 }, 'left');
     revealFromDetail(left, [127, 37]);
-    expect(left.easeTo).toHaveBeenCalledWith({ center: [127, 37], offset: [186, -0] });
+    expect(left.easeTo).toHaveBeenCalledWith({ center: [127, 37], offset: [186, 0] });
     const bottom = mapWith({ x: 200, y: 600 }, 'bottom');
     revealFromDetail(bottom, [127, 37]);
     expect(bottom.easeTo).toHaveBeenCalledWith({ center: [127, 37], offset: [0, -190] });
+  });
+
+  it('위쪽 검색 줄에 가린 곳은 줄과 아래 상세 사이로 옮기고, 지도 단추 묶음은 세지 않는다', () => {
+    const map = mapWith({ x: 200, y: 90 }, 'bottom');
+    const boundary = map.getContainer().parentElement!;
+    boundary.insertAdjacentHTML(
+      'beforeend',
+      '<b data-map-overlay></b><b data-map-overlay data-lifted="true"></b>',
+    );
+    const [row, buttons] = boundary.querySelectorAll('b');
+    row!.getBoundingClientRect = box({ left: 0, right: 1000, top: 8, bottom: 120, height: 112 });
+    buttons!.getBoundingClientRect = box({
+      left: 0,
+      right: 1000,
+      top: 300,
+      bottom: 400,
+      height: 100,
+    });
+    revealFromDetail(map, [127, 37]);
+    expect(map.easeTo).toHaveBeenCalledWith({ center: [127, 37], offset: [0, -130] });
+  });
+
+  it('위쪽 줄과 아래 상세 사이가 좁을 때만 그 가운데를 준다', () => {
+    const at = (rowBottom: number) => {
+      const container = mapWith({ x: 0, y: 0 }, 'bottom').getContainer();
+      container.parentElement!.insertAdjacentHTML('beforeend', '<b data-map-overlay></b>');
+      container.parentElement!.querySelector('b')!.getBoundingClientRect = box({
+        left: 0,
+        right: 1000,
+        top: 8,
+        bottom: rowBottom,
+        height: rowBottom - 8,
+      });
+      return tightMiddleOffset(container, fitBottomRect(container));
+    };
+    expect(at(320)).toBe(-30);
+    expect(at(120)).toBeNull();
+    expect(at(400)).toBeNull();
   });
 
   it('이미 보이는 곳은 옮기지 않는다', () => {

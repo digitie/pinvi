@@ -351,7 +351,7 @@ export default function LoginPage() {
         계정이 없으신가요?{' '}
         <Link
           href={joinAuthHref('/signup', parseJoinReturn(locationSearch))}
-          className="focus-ring rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
+          className="focus-ring inline-flex min-h-12 items-center rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
         >
           회원가입
         </Link>

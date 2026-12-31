@@ -95,6 +95,13 @@ export function MyLocationControl({
   // 아래에서 올라온 장소 패널(`data-map-location-avoid`)이 있으면 그 위로 올린다 — 패널에 가려지지 않게.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const lift = useLiftAboveObstacle(root);
+  // 왼쪽 아래의 축척과 출처도 아래 상세 위로 함께 올린다(globals.css `--map-lift`).
+  useEffect(() => {
+    const boundary = root?.closest<HTMLElement>('[data-map-fit-boundary]');
+    if (!boundary || lift == null) return undefined;
+    boundary.style.setProperty('--map-lift', `${lift}px`);
+    return () => void boundary.style.removeProperty('--map-lift');
+  }, [root, lift]);
   if (hidden && !zoom) return null;
   const icon = mode === 'follow' ? Navigation : mode === 'tracking' ? Locate : LocateFixed;
   return (
