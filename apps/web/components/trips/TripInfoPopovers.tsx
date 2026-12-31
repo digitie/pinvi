@@ -47,11 +47,11 @@ export function InfoPopoverButton({
           className={`relative inline-flex size-[48px] shrink-0 items-center justify-center rounded-full hover:bg-surface-soft data-[state=open]:bg-surface-soft ${toneClassName}`}
           data-testid={testId}
         >
-          <Icon className="size-5" aria-hidden="true" />
+          <Icon className="size-[20px]" aria-hidden="true" />
           {dotClassName && (
             <span
               aria-hidden="true"
-              className={`absolute right-[calc(50%-14px)] top-2.5 size-2.5 rounded-full border-2 border-canvas ${dotClassName}`}
+              className={`absolute right-[calc(50%-14px)] top-[10px] size-[10px] rounded-full border-2 border-canvas ${dotClassName}`}
             />
           )}
         </button>
