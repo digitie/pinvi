@@ -128,7 +128,7 @@ function FilterChip({
 function edgeMask(start: boolean, end: boolean, arrows: boolean): CSSProperties | undefined {
   if (!start && !end) return undefined;
   // 넘기는 단추가 있으면 그 단추(48px) 밑에 칩이 비치지 않게 더 넓게 흐린다.
-  const fade = arrows ? '4.5rem' : '1.5rem';
+  const fade = arrows ? '72px' : '1.5rem';
   const image = `linear-gradient(to right, ${start ? `transparent, black ${fade}` : 'black'}, ${
     end ? `black calc(100% - ${fade}), transparent` : 'black'
   })`;
@@ -255,7 +255,7 @@ export function MapFilterChips({
         {...dragHandlers}
         onFocus={clearFocusedChip}
         className={`pointer-events-auto flex touch-pan-x select-none gap-2 overflow-x-auto overscroll-x-contain px-2 [scrollbar-width:none] sm:px-1 ${
-          arrows ? 'scroll-px-18' : 'scroll-px-2 sm:scroll-px-1'
+          arrows ? 'scroll-px-[72px]' : 'scroll-px-2 sm:scroll-px-1'
         }`}
         style={edgeMask(cue.start, cue.end, arrows)}
         data-map-overlay=""

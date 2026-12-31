@@ -1622,6 +1622,25 @@ test('프로필에서 여행 메뉴로 돌아오면 프로필 항목에 초점�
   await expect(page.getByTestId('trip-actions-profile')).toBeFocused();
 });
 
+test('프로필을 보다 닫으면 사라지는 동안에도 여행 메뉴로 바뀌지 않는다', async ({ page }) => {
+  await mockApi(page);
+  await enter(page);
+  await page.getByTestId('trip-actions-menu').tap();
+  await page.getByTestId('trip-actions-profile').tap();
+  const back = page.getByRole('button', { name: '여행 메뉴로' });
+  await expect(back).toBeVisible();
+  // 사라지는 움직임을 길게 늘려 그 사이의 내용을 본다.
+  await page.addStyleTag({
+    content:
+      '@keyframes slow-exit { to { opacity: 0.5 } } [data-state="closed"] { animation: slow-exit 5s !important }',
+  });
+  await page.keyboard.press('Escape');
+  const closing = page.locator('[role="dialog"][data-state="closed"]');
+  await expect(closing).toHaveCount(1);
+  await expect(closing.getByRole('button', { name: '여행 메뉴로' })).toHaveCount(1);
+  await expect(page.getByTestId('trip-actions-profile')).toHaveCount(0);
+});
+
 for (const [width, height] of [
   [360, 740],
   [390, 844],
@@ -1793,6 +1812,40 @@ test.describe('상세가 일정 자리에 열리는 폭', () => {
     await marker(/소담책방/).dispatchEvent('contextmenu');
     await expectEditor();
   });
+
+  test('늦게 온 장소 추가 응답이 쓰고 있는 편집 칸의 초점을 빼앗지 않는다', async ({ page }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await mockApi(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/trips\/[0-9a-f-]{36}\/pois$/, async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.fallback();
+    });
+    await enter(page);
+    const marker = (name: RegExp) =>
+      page.getByTestId('trip-detail-map').getByRole('button', { name }).first();
+    await marker(/물안개 전망 데크/).dispatchEvent('click');
+    await page.getByRole('button', { name: '일정에 추가' }).first().click();
+    await marker(/소담책방/).dispatchEvent('contextmenu');
+    const memo = poiRow(page, 4).getByTestId('poi-editor').getByRole('textbox').last();
+    await memo.fill('창가 ');
+    const added = page.waitForResponse(
+      (response) => /\/pois$/.test(response.url()) && response.request().method() === 'POST',
+    );
+    release();
+    await added;
+    await expect(list(page).getByText('물안개 전망 데크')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(memo).toBeFocused();
+    await page.keyboard.type('자리');
+    await expect(memo).toHaveValue('창가 자리');
+  });
 });
 
 // 일정이 열린 좁은 데스크톱에서도 검색어와 분류 이름을 읽을 수 있다.
@@ -1838,8 +1891,8 @@ for (const [width, large] of [
               const box = chip.getBoundingClientRect();
               const y = box.y + box.height / 2;
               const lineBox = line.getBoundingClientRect();
-              // 흐려지는 끝(4.5rem)과 넘기는 단추 밑이 아니어야 한다.
-              const fade = 4.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+              // 흐려지는 끝(72px)과 넘기는 단추 밑이 아니어야 한다.
+              const fade = 72;
               const from = lineBox.left + (line.scrollLeft > 1 ? fade : 0);
               const to =
                 lineBox.right -
@@ -1854,6 +1907,32 @@ for (const [width, large] of [
           await expect.poll(covered).toBeNull();
           await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
         }
+      }
+    });
+  });
+}
+
+for (const large of [false, true]) {
+  test.describe(`낮은 창의 지도 단추와 분류${large ? ' 글자 200%' : ''}`, () => {
+    test.use({ viewport: { width: 1024, height: 600 }, isMobile: false, hasTouch: false });
+    test('넘기는 단추와 지도 단추가 서로 가리지 않는다', async ({ page }) => {
+      await mockApi(page);
+      await enter(page);
+      if (large) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const next = page.getByRole('button', { name: '다음 분류 보기' });
+      await expect(next).toBeVisible();
+      const a = (await next.boundingBox())!;
+      for (const button of await page
+        .getByTestId('map-my-location-control')
+        .getByRole('button')
+        .all()) {
+        const b = (await button.boundingBox())!;
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart, (await button.getAttribute('aria-label')) ?? '').toBe(true);
       }
     });
   });

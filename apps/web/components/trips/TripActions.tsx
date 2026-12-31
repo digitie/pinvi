@@ -63,7 +63,8 @@ export function TripActions({
   const [busy, setBusy] = useState<'copy' | 'delete' | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
   const [exporting, setExporting] = useState<TripExportModel | null>(null);
-  const [view, setView] = useState<'closed' | 'menu' | 'profile' | 'back'>('closed');
+  const [view, setView] = useState<'menu' | 'profile' | 'back'>('menu');
+  const [menuOpen, setMenuOpen] = useState(false);
   const leaving = confirming === 'leave';
   const [error, setError] = useState<string | null>(null);
 
@@ -131,7 +132,9 @@ export function TripActions({
         testId="trip-actions-menu"
         // 메뉴를 닫으면 지난 오류를 지운다.
         onOpenChange={(open) => {
-          setView(open ? 'menu' : 'closed');
+          setMenuOpen(open);
+          // 닫는 동안에는 보던 화면을 그대로 둔다.
+          if (open) setView('menu');
           if (!open && busy === null) setError(null);
         }}
       >
@@ -174,9 +177,7 @@ export function TripActions({
         />
       )}
       {/* 메뉴가 열려 있으면 메뉴 안에, 확인 창이 열려 있으면 그 안에 보인다. */}
-      {view === 'closed' && !confirming && (
-        <ActionNotice slot={noticeSlot}>{errorNotice}</ActionNotice>
-      )}
+      {!menuOpen && !confirming && <ActionNotice slot={noticeSlot}>{errorNotice}</ActionNotice>}
       <RemoveTripDialog
         open={leaving ? canLeave : confirming === 'delete' && isOwner}
         leaving={leaving}

@@ -943,9 +943,11 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
       row?.scrollIntoView({ block: reveal.scroll == null ? 'center' : 'nearest' });
       // 닫힌 상세가 초점을 연 곳으로 돌린 다음에 옮긴다.
       if (reveal.focus)
-        timer = window.setTimeout(() =>
-          row?.querySelector<HTMLElement>('[data-poi-press]')?.focus({ preventScroll: true }),
-        );
+        timer = window.setTimeout(() => {
+          // 늦게 온 추가 응답이 쓰고 있는 칸의 초점을 빼앗지 않게 한다.
+          if (document.activeElement?.matches('input, textarea, select')) return;
+          row?.querySelector<HTMLElement>('[data-poi-press]')?.focus({ preventScroll: true });
+        });
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -2320,7 +2322,8 @@ function TripMapPlaceSearch({
 function tripMapOverlayStackClassName(mobile: boolean): string {
   if (mobile)
     return 'pointer-events-none absolute left-2 right-2 top-18 z-10 max-h-[calc(100%-5.5rem)]';
-  return 'pointer-events-none absolute left-(--map-detail-left) right-4 top-4 z-10 max-h-[calc(100%-2rem)]';
+  // 칩이 아래 줄로 내려오는 폭의 낮은 창에서는 오른쪽 지도 단추의 자리를 비운다.
+  return 'pointer-events-none absolute left-(--map-detail-left) right-4 top-4 z-10 max-h-[calc(100%-2rem)] max-[1199.98px]:[@media(max-height:680px)]:right-18';
 }
 
 function tripMapSectionClassName(mobile: boolean): string {
