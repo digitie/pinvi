@@ -38,11 +38,7 @@ export function MapStyleControl() {
     <div className="pinvi-map-style" data-map-overlay="">
       <BackPopover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label="지도 종류"
-            className={`${MAP_BUTTON_CLASS} text-ink`}
-          >
+          <button type="button" aria-label="지도 종류" className={`${MAP_BUTTON_CLASS} text-ink`}>
             <Layers size={20} aria-hidden />
           </button>
         </PopoverTrigger>

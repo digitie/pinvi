@@ -71,12 +71,12 @@ export function PersonalHome() {
   const error = settled && !result?.home;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-8 pb-6" data-testid="personal-home">
-      <header className="flex items-end justify-between gap-3">
+    <div className="mx-auto w-full max-w-[1120px] space-y-6 pb-6" data-testid="personal-home">
+      <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-ink">내 여행</h1>
         <Link
           href="/trips"
-          className="focus-ring inline-flex min-h-12 items-center gap-1 rounded-sm text-sm font-semibold text-muted hover:text-ink"
+          className="focus-ring inline-flex min-h-12 items-center gap-1 rounded-full bg-surface-strong px-5 text-sm font-semibold text-ink hover:bg-hairline"
           data-testid="home-all-trips"
         >
           모든 여행
@@ -115,7 +115,7 @@ function HomeSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-live="polite" data-testid="home-loading">
       <span className="sr-only">홈을 불러오는 중…</span>
-      <div className="h-28 animate-pulse rounded-sm border border-hairline bg-surface-soft" />
+      <div className="h-28 animate-pulse rounded-2xl border border-hairline bg-surface-soft" />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[0, 1, 2, 3].map((cell) => (
           <div key={cell} className="h-14 animate-pulse rounded-sm bg-surface-soft" />
@@ -125,103 +125,113 @@ function HomeSkeleton() {
   );
 }
 
+/** 홈의 칸 하나. */
+const CARD = 'rounded-2xl border border-hairline bg-canvas p-5';
+
 function HomeBody({ home }: { home: UserHome }) {
   const { stats } = home;
   const empty = stats.trip_count === 0;
   return (
-    <>
-      {home.next_trip ? (
-        <NextTrip trip={home.next_trip} />
-      ) : (
-        <section
-          className="rounded-sm border border-hairline bg-canvas p-5"
-          data-testid="home-next-trip-empty"
-        >
-          <p className="text-sm font-semibold text-ink">
-            {empty ? '아직 여행이 없습니다.' : '예정된 여행이 없습니다.'}
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            지도에서 장소를 고르고 일자에 담아 다음 여행을 계획해 보세요.
-          </p>
-          <Link
-            href="/trips"
-            className={buttonClassName({ variant: 'secondary', className: 'mt-4' })}
-          >
-            새 여행 만들기
-          </Link>
-        </section>
-      )}
+    <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
+      <div className="min-w-0 space-y-4">
+        {home.next_trip ? (
+          <NextTrip trip={home.next_trip} />
+        ) : (
+          <section className={CARD} data-testid="home-next-trip-empty">
+            <p className="text-sm font-semibold text-ink">
+              {empty ? '아직 여행이 없습니다.' : '예정된 여행이 없습니다.'}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              지도에서 장소를 고르고 일자에 담아 다음 여행을 계획해 보세요.
+            </p>
+            <Link
+              href="/trips"
+              className={buttonClassName({ variant: 'secondary', className: 'mt-4' })}
+            >
+              새 여행 만들기
+            </Link>
+          </section>
+        )}
 
-      <section aria-labelledby="home-stats-heading" data-testid="home-stats">
-        <h2 id="home-stats-heading" className="sr-only">
-          여행 통계
-        </h2>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-5 border-y border-hairline py-5 sm:grid-cols-4">
-          <Stat
-            testId="home-stat-trips"
-            label="다녀온 여행"
-            value={stats.completed_trip_count}
-            unit="번"
-          />
-          <Stat
-            testId="home-stat-days"
-            label="여행한 날"
-            value={stats.travel_day_count}
-            unit="일"
-          />
-          <Stat
-            testId="home-stat-places"
-            label="다녀온 장소"
-            value={stats.visited_place_count}
-            unit="곳"
-          />
-          <Stat
-            testId="home-stat-regions"
-            label="다녀온 지역"
-            value={stats.region_count}
-            unit={`/${SIDO_TOTAL}`}
-          />
-        </dl>
-        <p className="mt-2 text-sm text-muted" data-testid="home-stat-summary">
-          {`전체 여행 ${stats.trip_count}개 · 예정 ${stats.upcoming_trip_count + stats.ongoing_trip_count}개 · 날짜 미정 ${stats.undated_trip_count}개`}
-        </p>
-      </section>
-
-      {home.regions.length > 0 ? (
-        <section aria-labelledby="home-regions-heading" data-testid="home-regions">
-          <h2 id="home-regions-heading" className="text-base font-semibold text-ink">
-            다녀온 지역
+        <section aria-labelledby="home-stats-heading" className={CARD} data-testid="home-stats">
+          <h2 id="home-stats-heading" className="sr-only">
+            여행 통계
           </h2>
-          <ul className="m-0 mt-3 flex list-none flex-wrap gap-2 p-0">
-            {home.regions.map((region) => (
-              <li
-                key={region.code}
-                className="inline-flex min-h-9 items-center gap-2 rounded-full border border-hairline px-3 text-sm text-ink"
-              >
-                <span className="font-semibold">{region.name}</span>
-                <span className="text-muted tabular-nums">
-                  {region.place_count > 0 ? `${region.place_count}곳` : `여행 ${region.trip_count}`}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+            <Stat
+              testId="home-stat-trips"
+              label="다녀온 여행"
+              value={stats.completed_trip_count}
+              unit="번"
+            />
+            <Stat
+              testId="home-stat-days"
+              label="여행한 날"
+              value={stats.travel_day_count}
+              unit="일"
+            />
+            <Stat
+              testId="home-stat-places"
+              label="다녀온 장소"
+              value={stats.visited_place_count}
+              unit="곳"
+            />
+            <Stat
+              testId="home-stat-regions"
+              label="다녀온 지역"
+              value={stats.region_count}
+              unit={`/${SIDO_TOTAL}`}
+            />
+          </dl>
+          <p className="mt-4 text-sm text-muted" data-testid="home-stat-summary">
+            {`전체 여행 ${stats.trip_count}개 · 예정 ${stats.upcoming_trip_count + stats.ongoing_trip_count}개 · 날짜 미정 ${stats.undated_trip_count}개`}
+          </p>
         </section>
-      ) : null}
 
-      <TripList
-        id="home-upcoming"
-        title="계획 중인 여행"
-        trips={home.upcoming_trips}
-        emptyText={null}
-      />
-      <TripList
-        id="home-recent"
-        title="최근 다녀온 여행"
-        trips={home.recent_trips}
-        emptyText={empty ? null : '여행 날짜가 지나면 다녀온 여행으로 모입니다.'}
-      />
-      <PlaceList places={home.recent_places} />
-    </>
+        <TripList
+          id="home-upcoming"
+          title="계획 중인 여행"
+          trips={home.upcoming_trips}
+          emptyText={null}
+        />
+      </div>
+      <div className="min-w-0 space-y-4">
+        {home.regions.length > 0 ? (
+          <section
+            aria-labelledby="home-regions-heading"
+            className={CARD}
+            data-testid="home-regions"
+          >
+            <h2 id="home-regions-heading" className="text-base font-semibold text-ink">
+              다녀온 지역
+            </h2>
+            <ul className="m-0 mt-3 flex list-none flex-wrap gap-2 p-0">
+              {home.regions.map((region) => (
+                <li
+                  key={region.code}
+                  className="inline-flex min-h-9 items-center gap-2 rounded-full border border-hairline px-3 text-sm text-ink"
+                >
+                  <span className="font-semibold">{region.name}</span>
+                  <span className="text-muted tabular-nums">
+                    {region.place_count > 0
+                      ? `${region.place_count}곳`
+                      : `여행 ${region.trip_count}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <TripList
+          id="home-recent"
+          title="최근 다녀온 여행"
+          trips={home.recent_trips}
+          emptyText={empty ? null : '여행 날짜가 지나면 다녀온 여행으로 모입니다.'}
+        />
+        <PlaceList places={home.recent_places} />
+      </div>
+    </div>
   );
 }
 
@@ -234,14 +244,14 @@ function NextTrip({ trip }: { trip: HomeTripCard }) {
       </h2>
       <Link
         href={`/trips/${trip.trip_id}`}
-        className="focus-ring block rounded-sm border border-hairline bg-canvas p-5 hover:shadow-card"
+        className="focus-ring block rounded-2xl border border-hairline bg-canvas p-5 hover:shadow-card"
       >
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-muted">
           <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
           {trip.phase === 'ongoing' ? '지금 여행 중' : '다음 여행'}
           {badge ? (
             <span
-              className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-on-primary tabular-nums"
+              className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-cta px-3 py-1 text-sm font-semibold text-on-primary tabular-nums"
               data-testid="home-next-trip-badge"
             >
               {badge}
@@ -307,7 +317,7 @@ function TripList({
 }) {
   if (trips.length === 0 && emptyText == null) return null;
   return (
-    <section aria-labelledby={`${id}-heading`} data-testid={id}>
+    <section aria-labelledby={`${id}-heading`} className={CARD} data-testid={id}>
       <h2 id={`${id}-heading`} className="text-base font-semibold text-ink">
         {title}
       </h2>
@@ -348,7 +358,7 @@ function TripList({
 function PlaceList({ places }: { places: HomeVisitedPlace[] }) {
   if (places.length === 0) return null;
   return (
-    <section aria-labelledby="home-places-heading" data-testid="home-places">
+    <section aria-labelledby="home-places-heading" className={CARD} data-testid="home-places">
       <h2 id="home-places-heading" className="text-base font-semibold text-ink">
         최근 다녀온 장소
       </h2>

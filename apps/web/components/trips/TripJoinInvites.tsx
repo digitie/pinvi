@@ -191,7 +191,13 @@ function ReissueForm({
           />
         </label>
       )}
-      <Button type="submit" variant="secondary" size="sm" loading={reissuing} disabled={!reissuing && busy}>
+      <Button
+        type="submit"
+        variant="secondary"
+        size="sm"
+        loading={reissuing}
+        disabled={!reissuing && busy}
+      >
         7일간 재발급
       </Button>
     </form>

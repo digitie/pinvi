@@ -1285,10 +1285,7 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
       {shelter && !searchingMobility && (
         <MobilityPanel item={shelter} onClose={() => selectShelter(null)} />
       )}
-      <TransportDetailDialog
-        target={transport.detail}
-        onClose={transport.closeDetail}
-      />
+      <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </>
   );
 }
@@ -1365,84 +1362,84 @@ function FeatureMapViewView0Part0({
         </div>
         {/* 데스크톱은 검색창 오른쪽 열에 칩과 상태를 세로로 둔다. */}
         <div className="flex min-w-0 flex-1 flex-col">
-        <MapFilterChips
-          arrows={!viewModel.mobileLayout}
-          shelters={viewModel.shelters}
-          onMobilitySearch={() => viewModel.openMobility(null)}
-          filters={filters}
-          onToggleKind={toggleKindFilter}
-          onToggleGroup={toggleGroupFilter}
-          onSelectAll={selectAllPlaces}
-          onSelectNone={selectNoPlaces}
-          savedRecommendations={savedRecommendations}
-          onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
-          transport={transport}
-          onToggleLayer={viewModel.toggleLayer}
-          className={viewModel.mobileLayout ? 'mt-0.5' : ''}
-        />
-        {viewModel.shelters.status && (
-          <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
-            {viewModel.shelters.error ? (
-              <button
-                type="button"
-                className="min-h-12 underline"
-                onClick={viewModel.shelters.reload}
-              >
-                {viewModel.shelters.status}
-              </button>
-            ) : (
-              viewModel.shelters.status
-            )}
-          </div>
-        )}
-        <MapChipStatusLine status={chipStatus} />
-        {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
-        {error ? (
-          <MapFeaturesError
-            message={error}
-            onRetry={() => {
-              const map = mapRef.current;
-              if (map) void fetchInBounds(map);
-            }}
-            className="pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card"
-            testId="feature-map-error"
+          <MapFilterChips
+            arrows={!viewModel.mobileLayout}
+            shelters={viewModel.shelters}
+            onMobilitySearch={() => viewModel.openMobility(null)}
+            filters={filters}
+            onToggleKind={toggleKindFilter}
+            onToggleGroup={toggleGroupFilter}
+            onSelectAll={selectAllPlaces}
+            onSelectNone={selectNoPlaces}
+            savedRecommendations={savedRecommendations}
+            onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
+            transport={transport}
+            onToggleLayer={viewModel.toggleLayer}
+            className={viewModel.mobileLayout ? 'mt-0.5' : ''}
           />
-        ) : loading ? (
-          <p
-            className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
-            role="status"
-            aria-busy="true"
-            data-map-overlay=""
-            data-testid="feature-map-loading"
-          >
-            장소를 불러오는 중…
-          </p>
-        ) : null}
-        {notice && (
-          <p
-            className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
-            data-map-overlay=""
-          >
-            {notice}
-          </p>
-        )}
-        {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록은
+          {viewModel.shelters.status && (
+            <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
+              {viewModel.shelters.error ? (
+                <button
+                  type="button"
+                  className="min-h-12 underline"
+                  onClick={viewModel.shelters.reload}
+                >
+                  {viewModel.shelters.status}
+                </button>
+              ) : (
+                viewModel.shelters.status
+              )}
+            </div>
+          )}
+          <MapChipStatusLine status={chipStatus} />
+          {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
+          {error ? (
+            <MapFeaturesError
+              message={error}
+              onRetry={() => {
+                const map = mapRef.current;
+                if (map) void fetchInBounds(map);
+              }}
+              className="pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card"
+              testId="feature-map-error"
+            />
+          ) : loading ? (
+            <p
+              className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+              role="status"
+              aria-busy="true"
+              data-map-overlay=""
+              data-testid="feature-map-loading"
+            >
+              장소를 불러오는 중…
+            </p>
+          ) : null}
+          {notice && (
+            <p
+              className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+              data-map-overlay=""
+            >
+              {notice}
+            </p>
+          )}
+          {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록은
             여행 지도처럼 접혀 있다가 '교통 돌발' 줄(▾)로 편다 — 펼쳐도 지도 높이의 절반을 넘지 않고 안에서
             스크롤한다. */}
-        <MapLayerStatusCard
-          transport={transport}
-          onOpenTransportDetail={openTransportDetail}
-          className="sm:w-80"
-        />
-        {/* 공용 자리(지도 왼쪽 아래)는 장소 상세가 덮는다. 이 스택은 상세를 비켜 선다. */}
-        {basemapNotice && (
-          <div
-            className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0"
-            data-map-overlay=""
-          >
-            {basemapNotice}
-          </div>
-        )}
+          <MapLayerStatusCard
+            transport={transport}
+            onOpenTransportDetail={openTransportDetail}
+            className="sm:w-80"
+          />
+          {/* 공용 자리(지도 왼쪽 아래)는 장소 상세가 덮는다. 이 스택은 상세를 비켜 선다. */}
+          {basemapNotice && (
+            <div
+              className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0"
+              data-map-overlay=""
+            >
+              {basemapNotice}
+            </div>
+          )}
         </div>
       </div>
       <MyLocationControl

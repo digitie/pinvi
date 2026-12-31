@@ -270,7 +270,7 @@ There are no progressive elevation tiers — the system either has the one shado
 | **cta(채운 CTA)** | `cta` / `cta-hover`                            | #e00b41 / #c8093a                     | oklch(57.7% 0.228 18.5) / oklch(53% 0.209 18.2)                         |
 | focus             | `focus`                                        | #ff385c                               | oklch(65.8% 0.231 17)                                                   |
 | error / success   | `error-text` / `success-text`                  | #c13515 / #1b873f                     | oklch(53.9% 0.182 33.7) / —                                             |
-| warning           | `warning-text` / `warning-bg`                  | #8a5300 / #fdf3e3                     | — (bg 위 5.76:1, 흰 배경 6.33:1 — "오래됨" 등 주의 배지)               |
+| warning           | `warning-text` / `warning-bg`                  | #8a5300 / #fdf3e3                     | — (bg 위 5.76:1, 흰 배경 6.33:1 — "오래됨" 등 주의 배지)                |
 | 지도 바탕         | `map-sea` / `map-far` / `map-water`            | #d9f0fb / #e7f3f9 / #8ed2f3           | — (marker P-16을 흰색에 15%·45% 섞은 값, far는 sea와 paper-2의 중간)    |
 
 **대비 결정(C5)**: white 라벨을 Rausch `#ff385c` 위에 올리면 3.5:1(AA 미달)이라 **본문 크기 채운 CTA는 `cta`(#e00b41, 4.9:1)**를 쓴다. Rausch는 아이콘·워드마크·포커스 링·≥24px 텍스트 전용. 인라인 링크는 `text-ink underline`(hairline decoration → hover ink); `muted-soft`는 disabled 텍스트 전용(본문 3.1:1 미달). **지도 바탕색**(`map-*`)은 공개 표면의 첫 화면 지도와 인증 화면(로그인·가입·인증·프로필, `app/(auth)/layout.tsx`)의 본문 바탕에 쓴다. 머리말·꼬리말은 흰색이다. 바다색 위에서는 포커스 링과 링크 밑줄을 `ink`/`muted`로 둔다(Rausch·hairline은 대비가 모자라다). accent는 뷰포트당 1~2 moment(페이지당 채운 primary CTA 1개 — 마케팅은 hero, 폼은 submit; masthead·마무리 CTA·보조 액션은 secondary/ghost).
@@ -292,11 +292,11 @@ There are no progressive elevation tiers — the system either has the one shado
 
 ### 화면 폭 (2026-12-31)
 
-| 폭 | 배치 |
-| --- | --- |
-| 1023px 이하, 또는 손가락으로 쓰는 기기 | 하단 탭바와 아래 시트. 시트의 최대 폭은 640px |
-| 1024~1199px | 상단 메뉴. 여행의 장소 상세는 목록 자리에 열린다 |
-| 1200px 이상 | 목록(일정 440px, 여행 목록 400px) 옆에 상세 카드 390px |
+| 폭                                     | 배치                                                   |
+| -------------------------------------- | ------------------------------------------------------ |
+| 1023px 이하, 또는 손가락으로 쓰는 기기 | 하단 탭바와 아래 시트. 시트의 최대 폭은 640px          |
+| 1024~1199px                            | 상단 메뉴. 여행의 장소 상세는 목록 자리에 열린다       |
+| 1200px 이상                            | 목록(일정 440px, 여행 목록 400px) 옆에 상세 카드 390px |
 
 지도 단추는 오른쪽 아래에 48px 원형으로 세로로 쌓고 8px 띄운다. 확대·축소는 1024px부터 보인다. 상세를 열어도 검색칸과 칩은 움직이지 않는다.
 

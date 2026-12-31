@@ -11,14 +11,7 @@ import { useLocationFollow, type LocationFollowMode } from '@/lib/useLocationFol
 import { userApi } from '@pinvi/api-client';
 import { locationConsentItems } from '@pinvi/domain';
 import { Compass, LocateFixed, Locate, Minus, Navigation, Plus } from 'lucide-react';
-import {
-  createElement,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-} from 'react';
+import { createElement, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 
 const MODE_LABEL: Record<LocationFollowMode, string> = {
   off: '내 위치로 이동',
@@ -129,25 +122,25 @@ export function MyLocationControl({
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
           {!hidden && (
-          <button
-            type="button"
-            onClick={() => void state.activate()}
-            aria-label={MODE_LABEL[mode]}
-            title={MODE_LABEL[mode]}
-            aria-pressed={mode === 'follow'}
-            aria-busy={mode === 'locating'}
-            data-map-location-control=""
-            data-testid="map-my-location"
-            data-follow-mode={mode}
-            data-follow-ready={state.ready ? 'true' : 'false'}
-            className={`${MAP_BUTTON_CLASS} ${mode === 'follow' ? 'text-primary' : 'text-ink'}`}
-          >
-            {createElement(icon, {
-              className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
-              'aria-hidden': true,
-              ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
-            })}
-          </button>
+            <button
+              type="button"
+              onClick={() => void state.activate()}
+              aria-label={MODE_LABEL[mode]}
+              title={MODE_LABEL[mode]}
+              aria-pressed={mode === 'follow'}
+              aria-busy={mode === 'locating'}
+              data-map-location-control=""
+              data-testid="map-my-location"
+              data-follow-mode={mode}
+              data-follow-ready={state.ready ? 'true' : 'false'}
+              className={`${MAP_BUTTON_CLASS} ${mode === 'follow' ? 'text-primary' : 'text-ink'}`}
+            >
+              {createElement(icon, {
+                className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
+                'aria-hidden': true,
+                ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
+              })}
+            </button>
           )}
         </div>
       </div>

@@ -11,12 +11,14 @@ import { dayForecastFor } from '@/lib/weatherDay';
 import { BackPopover } from '@/components/ui/BackPopover';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
-import { Info } from 'lucide-react';
+import { CloudSun, Info, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 
 export interface InfoPopoverButtonProps {
   label: string;
   children: ReactNode;
+  /** 단추의 그림. 기본은 ⓘ다. */
+  icon?: LucideIcon;
   /** 아이콘 색 클래스(예: 예보 없음은 주황). */
   toneClassName?: string;
   /** 아이콘 위 상태 점 색 클래스(실시간 연결 상태). 없으면 점을 그리지 않는다. */
@@ -29,6 +31,7 @@ export interface InfoPopoverButtonProps {
 export function InfoPopoverButton({
   label,
   children,
+  icon: Icon = Info,
   toneClassName = 'text-muted hover:text-ink',
   dotClassName = null,
   testId,
@@ -41,10 +44,10 @@ export function InfoPopoverButton({
           type="button"
           aria-label={label}
           title={label}
-          className={`relative inline-flex size-12 shrink-0 items-center justify-center rounded-sm hover:bg-surface-soft data-[state=open]:bg-surface-soft ${toneClassName}`}
+          className={`relative inline-flex size-12 shrink-0 items-center justify-center rounded-full hover:bg-surface-soft data-[state=open]:bg-surface-soft ${toneClassName}`}
           data-testid={testId}
         >
-          <Info className="h-5 w-5" aria-hidden="true" />
+          <Icon className="size-5" aria-hidden="true" />
           {dotClassName && (
             <span
               aria-hidden="true"
@@ -80,7 +83,7 @@ export interface TripDayInfoButtonProps {
 }
 
 /**
- * 일자 ⓘ — 그 날짜의 예보 요약과 일출·일몰을 팝업에 모은다. 그 날짜 예보가 없으면(예보 기간 밖 등)
+ * 일자 날씨 단추 — 그 날짜의 예보 요약과 일출·일몰을 팝업에 모은다. 그 날짜 예보가 없으면(예보 기간 밖 등)
  * 아이콘을 주황으로 칠해 열지 않아도 알 수 있게 한다. 팝업은 "예보는 N일 앞(M월 D일)까지만 제공됩니다."와
  * 일출·일몰을 보인다(2026-12-12 소유자 요청 6).
  */
@@ -104,6 +107,7 @@ export function TripDayInfoButton({
   return (
     <InfoPopoverButton
       label={`${dayLabel} 날씨·일출일몰`}
+      icon={CloudSun}
       toneClassName={noForecastYet ? 'text-warning-text' : 'text-muted hover:text-ink'}
       testId="trip-day-info"
       contentTestId="trip-day-info-popover"

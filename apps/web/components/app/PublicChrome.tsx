@@ -11,12 +11,17 @@ import { LEGAL_DOC_TITLES, LEGAL_SLUGS } from '@/lib/legalDocs';
  */
 export function PublicMasthead({ actions }: { actions?: ReactNode }) {
   return (
-    <><SkipToContentLink /><header className="border-b border-hairline bg-canvas">
-      <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 px-6">
-        <Wordmark />
-        {actions ? <nav className="flex flex-wrap items-center gap-1 sm:gap-2">{actions}</nav> : null}
-      </div>
-    </header></>
+    <>
+      <SkipToContentLink />
+      <header className="border-b border-hairline bg-canvas">
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 px-6">
+          <Wordmark />
+          {actions ? (
+            <nav className="flex flex-wrap items-center gap-1 sm:gap-2">{actions}</nav>
+          ) : null}
+        </div>
+      </header>
+    </>
   );
 }
 

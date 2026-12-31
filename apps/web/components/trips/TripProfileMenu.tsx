@@ -7,6 +7,7 @@ import { BackPopover } from '@/components/ui/BackPopover';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import type { AuthUser } from '@pinvi/schemas';
 import {
+  ArrowLeft,
   CalendarDays,
   CircleUserRound,
   LayoutDashboard,
@@ -16,7 +17,7 @@ import {
   Bell,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 
 const links = [
   { href: '/settings', label: '내 정보', icon: CircleUserRound },
@@ -27,7 +28,7 @@ const links = [
   { href: '/files', label: '파일', icon: Paperclip },
 ] as const;
 
-type TripProfile = Pick<AuthUser, 'nickname' | 'email'>;
+export type TripProfile = Pick<AuthUser, 'nickname' | 'email'>;
 
 export function TripProfileMenu({
   user,
@@ -37,7 +38,6 @@ export function TripProfileMenu({
   popover?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) {
   const firstLink = useRef<HTMLAnchorElement>(null);
-  const name = user?.nickname?.trim() || user?.email.split('@')[0] || '내 계정';
   const avatar = <AccountAvatar user={user} />;
   return (
     <BackPopover {...popover}>
@@ -46,7 +46,7 @@ export function TripProfileMenu({
           type="button"
           aria-label="프로필 메뉴"
           data-testid="trip-profile-trigger"
-          className="focus-ring inline-flex size-[44px] shrink-0 items-center justify-center rounded-full hover:bg-surface-soft data-[state=open]:ring-2 data-[state=open]:ring-inset data-[state=open]:ring-ink"
+          className="focus-ring inline-flex size-[48px] shrink-0 items-center justify-center rounded-full hover:bg-surface-soft data-[state=open]:ring-2 data-[state=open]:ring-inset data-[state=open]:ring-ink"
         >
           {avatar}
         </button>
@@ -61,44 +61,79 @@ export function TripProfileMenu({
           event.preventDefault();
           firstLink.current?.focus({ preventScroll: true });
         }}
-        className="z-panel block max-h-(--radix-popover-content-available-height) w-[228px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-canvas px-3 py-2 text-ink shadow-overlay ring-0"
+        className="z-panel block max-h-(--radix-popover-content-available-height) w-[240px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-canvas px-3 py-2 text-ink shadow-overlay ring-0"
       >
-        <div className="flex items-center gap-3 border-b border-hairline px-1.5 pb-4 pt-2">
-          {avatar}
-          <div className="min-w-0">
-            <p className="truncate font-bold">{name}</p>
-            {user && <p className="truncate text-xs text-muted">{user.email}</p>}
-          </div>
-        </div>
-        <ul className="py-1">
-          {links.map(({ href, label, icon: Icon }) => (
-            <li
-              key={href}
-              className={href === '/home' ? 'mt-1 border-t border-hairline pt-1' : undefined}
-            >
-              <Link
-                ref={href === '/settings' ? firstLink : undefined}
-                href={href}
-                onClick={popover ? () => popover.onOpenChange(false) : undefined}
-                className="focus-ring flex min-h-[46px] items-center gap-3 rounded-sm px-2 font-semibold hover:bg-surface-soft"
-              >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <div className="border-t border-hairline px-2 py-1">
-          <MapStyleSelect />
-        </div>
-        <div className="relative border-t border-hairline pt-1 [&_button]:min-h-[46px] [&_button]:w-full [&_button]:border-0 [&_button]:pl-9 [&_button]:text-left [&_button:hover]:bg-surface-soft">
-          <LogOut
-            className="pointer-events-none absolute left-2 top-[19px] size-4"
-            aria-hidden="true"
-          />
-          <LogoutButton />
-        </div>
+        <TripProfileContent
+          user={user}
+          firstLink={firstLink}
+          onNavigate={popover ? () => popover.onOpenChange(false) : undefined}
+        />
       </PopoverContent>
     </BackPopover>
+  );
+}
+
+/** 프로필 메뉴의 내용. 여행 화면의 점 세 개 메뉴도 같은 내용을 보인다(`onBack`이 있으면 되돌아가는 줄이 붙는다). */
+export function TripProfileContent({
+  user,
+  firstLink,
+  onNavigate,
+  onBack,
+}: {
+  user: TripProfile | null;
+  firstLink?: RefObject<HTMLAnchorElement | null>;
+  onNavigate?: () => void;
+  onBack?: () => void;
+}) {
+  const name = user?.nickname?.trim() || user?.email.split('@')[0] || '내 계정';
+  return (
+    <div data-testid="trip-profile-content">
+      {onBack && (
+        <button
+          type="button"
+          autoFocus
+          onClick={onBack}
+          className="focus-ring flex min-h-12 w-full items-center gap-2.5 rounded-sm px-2 text-left font-semibold hover:bg-surface-soft"
+        >
+          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+          여행 메뉴로
+        </button>
+      )}
+      <div className="flex items-center gap-3 border-b border-hairline px-1.5 pb-4 pt-2">
+        <AccountAvatar user={user} />
+        <div className="min-w-0">
+          <p className="truncate font-bold">{name}</p>
+          {user && <p className="truncate text-xs text-muted">{user.email}</p>}
+        </div>
+      </div>
+      <ul className="py-1">
+        {links.map(({ href, label, icon: Icon }) => (
+          <li
+            key={href}
+            className={href === '/home' ? 'mt-1 border-t border-hairline pt-1' : undefined}
+          >
+            <Link
+              ref={href === '/settings' ? firstLink : undefined}
+              href={href}
+              onClick={onNavigate}
+              className="focus-ring flex min-h-[48px] items-center gap-3 rounded-sm px-2 font-semibold hover:bg-surface-soft"
+            >
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t border-hairline px-2 py-1">
+        <MapStyleSelect />
+      </div>
+      <div className="relative border-t border-hairline pt-1 [&_button]:min-h-[48px] [&_button]:w-full [&_button]:rounded-sm [&_button]:bg-canvas [&_button]:pl-9 [&_button]:text-left [&_button:hover]:bg-surface-soft">
+        <LogOut
+          className="pointer-events-none absolute left-2 top-[20px] size-4"
+          aria-hidden="true"
+        />
+        <LogoutButton />
+      </div>
+    </div>
   );
 }

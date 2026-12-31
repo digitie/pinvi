@@ -197,7 +197,9 @@ export function DetailPanelBody({
       data-testid={testId}
     >
       {/* 내용의 높이가 바뀌는 것을 한곳에서 본다(`followSection`). */}
-      <div className={`relative -mx-4 min-w-0 overflow-x-clip px-4 ${className ?? ''}`}>{children}</div>
+      <div className={`relative -mx-4 min-w-0 overflow-x-clip px-4 ${className ?? ''}`}>
+        {children}
+      </div>
     </DetailSheetBody>
   );
 }

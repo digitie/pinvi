@@ -21,25 +21,14 @@ import {
   type TripDashboardMapPoint,
 } from '@pinvi/domain';
 import type { TripCreate, TripResponse, TripStatus } from '@pinvi/schemas';
-import {
-  CalendarDays,
-  ChevronRight,
-  Loader2,
-  Map as MapIcon,
-  MapPin,
-  RefreshCw,
-  Save,
-  Plus,
-  X,
-  Trash2,
-} from 'lucide-react';
+import { ChevronRight, Loader2, RefreshCw, Save, Plus, X, Trash2 } from 'lucide-react';
 import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /* Hallmark · genre: modern-minimal · macrostructure: Workbench(app) · design-system: DESIGN.md
  * state: 로딩=skeleton 3행 · 오류=원인+회복(로드는 목록 자리 패널, 저장은 role=alert 배너) · 빈 상태=버킷별 문구
- * filter: role=group + aria-pressed + 44px(패널을 바꾸지 않는 필터) · 채운 primary CTA는 폼 submit 1개
+ * filter: role=group + aria-pressed + 48px(패널을 바꾸지 않는 필터) · 채운 primary CTA는 새 여행 만들기 1개, 폼을 펴면 submit 1개
  */
 
 const VWORLD_API_KEY = process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? '';
@@ -365,57 +354,38 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
     message,
     mobileToolsOpen,
     mobileWebLayout,
-    pastCount,
     setMobileToolsOpen,
-    upcomingCount,
   } = viewModel;
   const toolsLabel = mobileToolsOpen ? '새 여행 닫기' : '새 여행 만들기';
-  return (
-    <div className="min-w-0 space-y-3">
-      <header className="flex flex-wrap items-center gap-x-1 min-[380px]:gap-x-2">
-        <h1 className="shrink-0 text-xl min-[380px]:text-2xl font-bold tracking-tight text-ink">
-          여행
-        </h1>
-        <p
-          data-testid="trip-totals"
-          className="max-w-full text-xs tracking-tight tabular-nums text-muted min-[380px]:text-sm"
+  const toggleTools = {
+    type: 'button',
+    onClick: () => setMobileToolsOpen((open) => !open),
+    'aria-controls': 'trip-dashboard-create',
+    'aria-expanded': mobileToolsOpen,
+  } as const;
+  const panel = (
+    <>
+      <header className="flex flex-wrap items-center gap-x-2">
+        <h1 className="mr-auto shrink-0 text-2xl font-bold tracking-tight text-ink">여행</h1>
+        <button
+          type="button"
+          onClick={() => void loadTrips()}
+          aria-label="새로고침"
+          title="새로고침"
+          className={headerActionClass}
+          {...pendingProps(loading)}
         >
-          {viewModel.cursor && <span className="sr-only">불러온 여행 기준 </span>}예정{' '}
-          {upcomingCount} · 과거 {pastCount} · 초안{' '}
-          {viewModel.trips.filter((t) => t.status === 'draft').length}
-          {viewModel.cursor && '⁺'}
-        </p>
-        <div className="ml-auto flex shrink-0">
-          <Link
-            href="/trips/trash"
-            aria-label="휴지통"
-            title="휴지통"
-            className={headerActionClass}
-          >
-            <Trash2 className="size-5" aria-hidden="true" />
-          </Link>
+          <RefreshCw className={loading ? 'size-5 animate-spin' : 'size-5'} aria-hidden="true" />
+        </button>
+        <Link href="/trips/trash" aria-label="휴지통" title="휴지통" className={headerActionClass}>
+          <Trash2 className="size-5" aria-hidden="true" />
+        </Link>
+        {mobileWebLayout && (
           <button
-            type="button"
-            onClick={() => void loadTrips()}
-            aria-label="새로고침"
-            title="새로고침"
-            className={headerActionClass}
-            {...pendingProps(loading)}
-          >
-            <RefreshCw className={loading ? 'size-5 animate-spin' : 'size-5'} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileToolsOpen((open) => !open)}
-            aria-controls="trip-dashboard-create"
-            aria-expanded={mobileToolsOpen}
+            {...toggleTools}
             aria-label={toolsLabel}
             title={toolsLabel}
-            className={
-              headerActionClass +
-              ' min-[430px]:w-auto min-[430px]:gap-1 min-[430px]:px-2 text-sm font-semibold ' +
-              (mobileWebLayout ? '' : 'lg:hidden')
-            }
+            className={`${headerActionClass} min-[430px]:w-auto min-[430px]:gap-1 min-[430px]:px-3 text-sm font-semibold`}
           >
             {mobileToolsOpen ? (
               <X className="size-4" aria-hidden />
@@ -426,8 +396,25 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
               {mobileToolsOpen ? '닫기' : '새 여행'}
             </span>
           </button>
-        </div>
+        )}
       </header>
+      {!mobileWebLayout && (
+        // 입력칸을 펴면 "초안 저장"이 채운 버튼이므로 이 버튼은 옅은 바탕으로 바꾼다(채운 버튼은 한 화면에 하나).
+        <Button
+          {...toggleTools}
+          variant={mobileToolsOpen ? 'secondary' : 'primary'}
+          fullWidth
+          leadingIcon={
+            mobileToolsOpen ? (
+              <X className="size-4" aria-hidden="true" />
+            ) : (
+              <Plus className="size-5" aria-hidden="true" />
+            )
+          }
+        >
+          {toolsLabel}
+        </Button>
+      )}
       {message && (
         <p role="status" className="rounded-sm bg-success-bg px-3 py-2 text-sm text-success-text">
           {message}
@@ -443,17 +430,21 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
           <ErrorText>{formError}</ErrorText>
         </p>
       )}
-      <div
-        className={mobileWebLayout ? 'grid gap-4' : 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]'}
+      <TripDashboardSection0_1 viewModel={viewModel} />
+      <TripDashboardSection0_2 viewModel={viewModel} />
+    </>
+  );
+  if (mobileWebLayout) return <div className="min-w-0 space-y-3">{panel}</div>;
+  // 데스크톱은 셸이 창 높이에 고정한다(`AppShell`). 왼쪽 목록만 스크롤하고 지도는 남은 자리를 다 쓴다.
+  return (
+    <div className="min-w-0 lg:-mx-6 lg:-my-8 lg:flex lg:min-h-0 lg:flex-1">
+      <aside
+        className="relative min-w-0 space-y-3 lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-hairline lg:p-4"
+        aria-label="여행 관리"
       >
-        <TripDashboardSection0_0 viewModel={viewModel} />
-
-        <aside className="min-w-0 space-y-3" aria-label="여행 관리">
-          <TripDashboardSection0_1 viewModel={viewModel} />
-
-          <TripDashboardSection0_2 viewModel={viewModel} />
-        </aside>
-      </div>
+        {panel}
+      </aside>
+      <TripDashboardSection0_0 viewModel={viewModel} />
     </div>
   );
 }
@@ -464,40 +455,30 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
     filteredTrips,
     mapError,
     mapLoading,
-    mobileWebLayout,
     selectedMapPoint,
     selectedPoiId,
     setSelectedPoiId,
   } = viewModel;
   const basemap = useMapBasemap();
   return (
-    <section
-      className={
-        mobileWebLayout
-          ? 'hidden'
-          : 'relative hidden min-h-[calc(100svh-14rem)] lg:block lg:min-h-[560px]'
-      }
-      aria-label="전체 여행 지도"
-    >
+    <section className="relative hidden min-w-0 flex-1 lg:block" aria-label="전체 여행 지도">
       <TripMapView
         apiKey={VWORLD_API_KEY}
         onBasemapStatus={basemap.onBasemapStatus}
         points={filteredMapPoints}
         selectedPoiId={selectedPoiId}
         onSelectPoi={setSelectedPoiId}
-        className="h-[calc(100svh-14rem)] min-h-[520px] lg:h-[calc(100svh-14rem)]"
+        showMyLocation
+        className="h-full"
+        chrome="flush"
       />
 
       {/* 바탕지도 중단 안내는 글자 줄 아래에 둔다. 왼쪽 아래는 고른 장소의 카드 자리다. */}
-      <div className="pointer-events-none absolute left-3 right-16 top-3 z-10">
-        <div className="flex flex-wrap gap-2">
-          <span className="rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card">
-            {filteredTrips.length}개 여행
-          </span>
-          <span className="rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card">
-            {mapLoading ? '장소 불러오는 중' : `${filteredMapPoints.length}개 장소`}
-          </span>
-        </div>
+      <div className="pointer-events-none absolute left-4 right-16 top-4 z-10">
+        <p className="w-fit rounded-full bg-canvas px-4 py-2 text-sm font-semibold text-ink shadow-card">
+          여행 {filteredTrips.length}개,{' '}
+          {mapLoading ? '장소 불러오는 중' : `장소 ${filteredMapPoints.length}곳`}
+        </p>
         {basemap.notice && (
           <div className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem]">
             {basemap.notice}
@@ -506,7 +487,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
       </div>
 
       {(mapError || selectedMapPoint) && (
-        <div className="pointer-events-auto absolute bottom-3 left-3 right-3 max-w-md rounded-sm border border-hairline bg-canvas-veil p-3 shadow-card">
+        <div className="pointer-events-auto absolute bottom-9 left-4 right-20 z-1 max-w-[390px] rounded-2xl bg-canvas p-4 shadow-card">
           {mapError && <p className="text-xs text-error-text">{mapError}</p>}
           {selectedMapPoint && (
             <div className={mapError ? 'mt-2 border-t border-hairline pt-2' : ''}>
@@ -517,7 +498,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
               </p>
               <Link
                 href={`/trips/${selectedMapPoint.tripId}`}
-                className="mt-2 inline-flex min-h-12 items-center rounded-full bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover"
+                className="mt-2 inline-flex min-h-12 items-center rounded-full bg-surface-strong px-5 text-sm font-semibold text-ink hover:bg-hairline"
               >
                 여행 열기
               </Link>
@@ -536,7 +517,6 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
     dateError,
     endDate,
     mobileToolsOpen,
-    mobileWebLayout,
     onCreate,
     regionHint,
     setDateError,
@@ -555,7 +535,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
       id="trip-dashboard-create"
       className={`${
         mobileToolsOpen ? 'block' : 'hidden'
-      } rounded-sm border border-hairline bg-canvas p-4 ${mobileWebLayout ? '' : 'lg:block'}`}
+      } rounded-2xl border border-hairline bg-canvas p-4`}
     >
       <form noValidate onSubmit={onCreate} className="space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-ink">
@@ -631,18 +611,18 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
 }
 
 const filterButtonClass =
-  'focus-ring group min-h-12 min-w-12 grow rounded-sm text-muted hover:text-ink aria-pressed:text-ink';
+  'focus-ring group min-h-12 min-w-12 grow rounded-full text-muted hover:text-ink aria-pressed:text-ink';
 const filterLabelClass =
-  'flex min-h-9 items-center justify-center whitespace-nowrap rounded-sm px-0.5 min-[380px]:px-1 group-aria-pressed:bg-canvas group-aria-pressed:shadow-card';
+  'flex min-h-9 items-center justify-center whitespace-nowrap rounded-full px-2 min-[380px]:px-3 group-aria-pressed:bg-canvas group-aria-pressed:shadow-card';
 
 function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0Model }) {
   const { bucket, filteredTrips, listError, loadTrips, loading, setBucket } = viewModel;
   return (
     <section className="space-y-2">
-      {/* 두 필터는 독립적으로 선택한다. 표시 영역만 줄이고 터치 높이는 44px로 유지한다. */}
-      <div className="flex flex-wrap gap-2 text-xs font-semibold min-[380px]:text-sm">
+      {/* 두 필터는 독립적으로 선택한다. 표시 영역만 줄이고 터치 높이는 48px로 유지한다. */}
+      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold min-[380px]:text-sm">
         <div
-          className="flex grow rounded-md bg-surface-strong px-1"
+          className="flex grow rounded-full bg-surface-strong px-1.5"
           role="group"
           aria-label="여행 소유 구분"
         >
@@ -669,7 +649,7 @@ function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0M
           ))}
         </div>
         <div
-          className="flex grow rounded-md bg-surface-strong px-1"
+          className="flex grow rounded-full bg-surface-strong px-1.5"
           role="group"
           aria-label="여행 필터"
         >
@@ -681,10 +661,21 @@ function TripDashboardSection0_2({ viewModel }: { viewModel: TripDashboardView0M
               className={filterButtonClass}
               aria-pressed={bucket === item.value}
             >
-              <span className={filterLabelClass}>{item.label}</span>
+              <span className={filterLabelClass}>
+                {item.label}&nbsp;
+                <span className="tabular-nums">
+                  {item.value === 'past' ? viewModel.pastCount : viewModel.upcomingCount}
+                  {viewModel.cursor && '⁺'}
+                </span>
+              </span>
             </button>
           ))}
         </div>
+        <p className="px-1 tabular-nums text-muted" data-testid="trip-totals">
+          {viewModel.cursor && <span className="sr-only">불러온 여행 기준 </span>}초안{' '}
+          {viewModel.trips.filter((trip) => trip.status === 'draft').length}
+          {viewModel.cursor && '⁺'}
+        </p>
       </div>
 
       {loading ? (
@@ -810,38 +801,31 @@ function TripDashboardSection0_2Part1({ viewModel }: { viewModel: TripDashboardV
           <Link
             key={trip.trip_id}
             href={`/trips/${trip.trip_id}`}
-            className={`focus-ring flex items-center gap-2 rounded-md border bg-canvas px-3 py-2.5 transition-[border-color,background-color] ${
+            className={`focus-ring flex items-center gap-2 rounded-2xl border bg-canvas px-4 py-3 transition-[border-color,background-color] ${
               selected
-                ? 'border-primary shadow-card'
-                : 'border-hairline hover:border-primary hover:bg-surface-soft'
+                ? 'border-ink shadow-card'
+                : 'border-hairline hover:border-ink hover:bg-surface-soft'
             }`}
           >
-            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 <h2 className="truncate text-base font-bold text-ink">{trip.title}</h2>
                 {joined && (
-                  <span className="shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-primary">
+                  <span className="shrink-0 rounded-sm bg-primary-tint px-1.5 py-0.5 text-xs font-semibold text-cta">
                     동행
                   </span>
                 )}
+                <span className="shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted">
+                  {STATUS_LABEL[trip.status]}
+                </span>
               </div>
-              <p className="col-start-1 row-start-2 flex min-w-0 items-center gap-1 text-xs text-muted">
-                <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+              <p className="text-sm text-body">{formatDateRange(trip)}</p>
+              <p className="flex min-w-0 text-sm text-muted">
                 <span className="truncate">{tripRegion(trip)}</span>
-              </p>
-              <span className="col-start-2 row-start-1 justify-self-end rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted">
-                {STATUS_LABEL[trip.status]}
-              </span>
-              <p className="col-span-2 flex items-center gap-1 text-xs text-body">
-                <CalendarDays className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-                {formatDateRange(trip)}
-              </p>
-              <p className="col-start-2 row-start-2 flex items-center gap-1 text-xs text-muted">
-                <MapIcon className="size-3.5" aria-hidden="true" />
-                지도 장소 {tripPointCount}개
+                <span className="shrink-0">, 장소 {tripPointCount}곳</span>
               </p>
               {trip.description && (
-                <p className="col-span-2 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">
+                <p className="line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">
                   {trip.description}
                 </p>
               )}

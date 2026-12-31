@@ -77,7 +77,7 @@ export function OverflowMenu({
           title={label}
           className={
             triggerClassName ??
-            'inline-flex size-12 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink data-[state=open]:bg-surface-soft data-[state=open]:text-ink'
+            'inline-flex size-12 shrink-0 items-center justify-center rounded-full text-ink hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-ink'
           }
           data-testid={testId}
         >
@@ -90,7 +90,7 @@ export function OverflowMenu({
         sideOffset={4}
         collisionPadding={12}
         aria-label={label}
-        className="z-overlay flex w-48 flex-col gap-0 rounded-md border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
+        className="z-overlay flex max-h-(--radix-popover-content-available-height) w-56 flex-col gap-0 overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
       >
         {children({ close, closeThen })}
       </PopoverContent>

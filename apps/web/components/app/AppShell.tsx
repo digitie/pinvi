@@ -30,7 +30,7 @@ interface ShellLayoutClasses {
  * - 탐색 지도(`/map`, 소유자 요청 2026-11-17 "지도도 전체화면으로"): 창 높이 고정·스크롤 없음, 본문 여백 없음(하단 패딩은
  *   `.app-shell-main-map`이 모바일 탭바 높이만), 상단 바는 데스크톱만 두고 모바일은 숨김(CSS 1차라 SSR 첫 페인트도 같다).
  * - 상단 바는 데스크톱의 모든 경로에서 64px이다. 화면을 옮겨도 메뉴가 움직이지 않게 한 곳에서 정한다.
- * - 데스크톱 여행 상세: 창 높이에 고정한다 — 셸이 min-h-dvh로 자라면 왼쪽 패널 내용만큼 지도 열도 자라 900px 창에서
+ * - 데스크톱 여행 목록과 여행 상세: 창 높이에 고정한다 — 셸이 min-h-dvh로 자라면 왼쪽 패널 내용만큼 지도 열도 자라 900px 창에서
  *   지도가 ~1590px가 되고 핀이 fold 아래에 그려졌다(#704). lg: 접두는 SSR 첫 페인트(mobileWebLayout=false)에서 좁은
  *   화면의 페이지 스크롤을 막지 않게 한다. 바닥(min-h)보다 낮은 창에서는 잘라내지 않고 문서가 스크롤된다.
  * - 일반 본문: 하단 패딩은 `.app-shell-main`이 소유한다 — `py-*` 유틸과 겹치면 md 변형이 이를 덮어 768~1023px에서
@@ -38,7 +38,8 @@ interface ShellLayoutClasses {
  */
 function shellLayoutClasses(route: {
   exploreMap: boolean;
-  desktopTripDetail: boolean;
+  /** 창 높이에 고정하고 안에서 스크롤하는 데스크톱 화면(여행 목록, 여행 상세). */
+  desktopFixed: boolean;
   mobileTripDetail: boolean;
 }): ShellLayoutClasses {
   const header = 'border-b border-hairline bg-canvas';
@@ -54,7 +55,7 @@ function shellLayoutClasses(route: {
     };
   }
   return {
-    root: route.desktopTripDetail
+    root: route.desktopFixed
       ? 'flex min-h-dvh flex-col bg-canvas lg:h-dvh lg:min-h-[560px]'
       : 'flex min-h-dvh flex-col bg-canvas',
     header,
@@ -89,12 +90,14 @@ function useAppShellModel({ children }: { children: ReactNode }) {
     pathParts[1] !== 'trash';
   const mobileTripDetail = mobileWebLayout && tripDetailRoute;
   // 데스크톱 여행 상세는 창 높이에 고정한다(#704) — class 근거는 `shellLayoutClasses`.
-  const desktopTripDetail = !mobileWebLayout && tripDetailRoute;
+  // 여행 목록도 왼쪽 목록과 오른쪽 지도가 따로 움직이는 같은 틀이다.
+  const desktopFixed =
+    !mobileWebLayout && (tripDetailRoute || (pathParts.length === 1 && pathParts[0] === 'trips'));
   // 탐색 지도(/map)는 전체 화면 지도다(소유자 요청 2026-11-17 "지도도 전체화면으로").
   const exploreMapRoute = isExploreMapPath(pathname);
   const layout = shellLayoutClasses({
     exploreMap: exploreMapRoute,
-    desktopTripDetail,
+    desktopFixed,
     mobileTripDetail,
   });
   return {

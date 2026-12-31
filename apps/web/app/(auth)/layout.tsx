@@ -16,7 +16,7 @@ import { PublicColophon, PublicMasthead } from '@/components/app/PublicChrome';
 const ON_MAP_SEA =
   '[--color-focus:var(--color-ink)] [--color-primary:var(--color-cta)] [--color-hairline:var(--color-map-water)] ' +
   '[--color-border-strong:var(--color-muted)] [--color-surface-soft:var(--color-map-far)] ' +
-  '[--color-legal-link:var(--color-ink)] [--input-border:var(--color-muted)]';
+  '[--color-legal-link:var(--color-ink)] [--input-border:var(--color-muted)] [--secondary-bg:var(--color-canvas)]';
 
 const FACTS = [
   '국내 지도·장소 검색으로 일자별 계획',

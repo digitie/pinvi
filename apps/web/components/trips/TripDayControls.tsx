@@ -16,10 +16,9 @@ const PALETTE_KEYS = Object.keys(MARKER_PALETTE) as MarkerColorKey[];
 const DIALOG_LABEL = 'block text-sm font-semibold text-ink';
 // 푸터 버튼이 다이얼로그 셸 밖(footer 슬롯)에 있어 form 속성으로 제출을 잇는다.
 const FORM_ID = 'trip-day-settings-form';
-// 일자 행의 편집·삭제는 보조 동작이라 작게(28px) 둔다 — 누름 영역은 WCAG 2.5.8 최소(24px) 이상이고
-// 이름은 aria-label이 준다(2026-11-16 소유자 요청 13).
+// 일자 행의 편집·삭제. 이름은 aria-label이 준다(2026-11-16 소유자 요청 13).
 const DAY_ICON_BUTTON =
-  'inline-flex size-7 shrink-0 items-center justify-center rounded-sm disabled:opacity-50';
+  'inline-flex size-12 shrink-0 items-center justify-center rounded-full disabled:opacity-50';
 
 export interface TripDayControlsProps {
   selectedDay: {

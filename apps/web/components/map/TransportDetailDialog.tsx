@@ -757,10 +757,7 @@ export function TransportDetailDialog(...args: Parameters<typeof useTransportDet
   return null;
 }
 
-function useTransportDetailDialogModel({
-  target,
-  onClose,
-}: TransportDetailDialogProps) {
+function useTransportDetailDialogModel({ target, onClose }: TransportDetailDialogProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const key = target ? `${target.layer}:${target.featureId}` : null;
@@ -797,7 +794,7 @@ function useTransportDetailDialogModel({
     address,
     error,
     item,
-      loaded,
+    loaded,
     onClose,
     phone,
     target,

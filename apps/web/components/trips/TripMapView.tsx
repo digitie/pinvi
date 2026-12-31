@@ -174,6 +174,11 @@ export interface TripMapViewProps {
   chrome?: 'framed' | 'flush';
   showNavigationControls?: boolean;
   /**
+   * 데스크톱에서 `overlayTopLeft`(검색창)를 칩의 왼쪽 열에 둔다. `wide`는 390px, `responsive`는 1200px보다 좁으면 300px,
+   * `auto`는 내용 폭이다. 없으면 칩을 아래로 쌓는다(휴대전화).
+   */
+  overlaySide?: 'wide' | 'responsive' | 'auto';
+  /**
    * 교통 정보 레이어(ADR-076). `/transport/*`는 로그인 필요라 **비로그인 공유 화면에서는 켜지 않는다**
    * (401이 로그인 화면 이동을 부른다). 기본 꺼짐.
    */
@@ -367,6 +372,7 @@ function useTripMapViewModel({
   className,
   chrome = 'framed',
   showNavigationControls = true,
+  overlaySide,
   transportLayers = false,
   overlayTopLeft,
   overlayTopLeftClassName = 'pointer-events-none absolute left-2 right-2 top-2 z-10',
@@ -1092,6 +1098,7 @@ function useTripMapViewModel({
     setSelectedFeature,
     showFeatures,
     showNavigationControls,
+    overlaySide,
     showSelectedPoiPopup,
     surfaceClassName,
     transport,
@@ -1321,7 +1328,6 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           center={DEFAULT_CENTER}
           zoom={DEFAULT_ZOOM}
           traveler
-          navigation={showNavigationControls}
           scale
           geolocate={false}
           animateCameraChanges
@@ -1426,8 +1432,9 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         <TransportMarkerLegend points={transport.points} />
         <MyLocationControl
           state={myLocation}
+          getMap={viewModel.getMap}
+          zoom={showNavigationControls}
           hidden={!showMyLocation}
-          className="absolute bottom-2 left-[var(--trip-map-inset,12px)] z-10"
         />
         <TripMapViewView0Part3 viewModel={viewModel} />
         <div className="sr-only" aria-hidden="true" data-testid="trip-map-feature-legend">
@@ -1493,6 +1500,12 @@ function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model 
  *   피한다. 칩 상태 줄·조회 상태 줄·검색 결과는 잠깐 뜨는 것이라 맞춤이 피하지 않고, 맞춤 패널보다 아래에 있어 그 위치도
  *   바꾸지 않는다. 장소 조회 상태 줄은 칩으로 거를 때만 보인다('전체'의 지도 장소는 보조 정보라 조용히 둔다).
  */
+const OVERLAY_SIDE_WIDTH = {
+  wide: 'w-[390px]',
+  responsive: 'w-[300px] min-[1200px]:w-[390px]',
+  auto: 'empty:hidden',
+} as const;
+
 function TripMapViewView0Part0({
   viewModel,
   basemapNotice,
@@ -1504,6 +1517,7 @@ function TripMapViewView0Part0({
     overlayStackRef,
     overlayTopLeftClassName,
     overlayTopLeft,
+    overlaySide,
     showFeatures,
     transport,
     openTransportDetail,
@@ -1529,71 +1543,84 @@ function TripMapViewView0Part0({
     // 잘리지 않는다. 스택 자체에는 overflow를 두지 않는다 — 모바일 칩 줄이 스택 여백 밖 화면 끝까지 나가야 한다.
     <div
       ref={overlayStackRef}
-      className={`flex flex-col ${overlayTopLeftClassName}`}
+      className={`flex ${overlaySide ? 'gap-2' : 'flex-col'} ${overlayTopLeftClassName}`}
       data-testid="trip-map-overlay-stack"
     >
       {overlayTopLeft != null && (
         <div
-          className="pointer-events-auto flex min-h-0 shrink flex-col sm:w-[33rem] sm:max-w-full"
-          data-map-overlay=""
+          className={
+            overlaySide
+              ? `pointer-events-none flex min-h-0 shrink-0 flex-col ${OVERLAY_SIDE_WIDTH[overlaySide]}`
+              : 'pointer-events-none flex min-h-0 shrink flex-col sm:w-[33rem] sm:max-w-full'
+          }
         >
-          {overlayTopLeft}
+          <div className="pointer-events-auto flex min-h-0 flex-col" data-map-overlay="">
+            {overlayTopLeft}
+          </div>
         </div>
       )}
-      {showChips && (
-        // 칩 줄은 늘 지도 위에 있다 — 맞춤이 검색 줄과 함께 늘 피한다.
-        <div className={`shrink-0 ${overlayTopLeft != null ? 'mt-2' : ''}`} data-map-fit-anchor="">
-          <MapFilterChips
-            filters={filters}
-            onToggleKind={toggleKindFilter}
-            onToggleGroup={toggleGroupFilter}
-            onSelectAll={selectAllPlaces}
-            onSelectNone={selectNoPlaces}
-            savedRecommendations={savedRecommendations}
-            onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
-            transport={transport}
-            categories={showFeatures}
-          />
-        </div>
-      )}
-      {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 돌발 목록은 접혀 있다가 사용자가 편다(#729). 맞춤이 피하는
+      <div className={overlaySide ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
+        {showChips && (
+          // 칩 줄은 늘 지도 위에 있다 — 맞춤이 검색 줄과 함께 늘 피한다.
+          <div
+            className={`shrink-0 ${overlayTopLeft != null && !overlaySide ? 'mt-0.5' : ''}`}
+            data-map-fit-anchor=""
+          >
+            <MapFilterChips
+              arrows={overlaySide != null}
+              filters={filters}
+              onToggleKind={toggleKindFilter}
+              onToggleGroup={toggleGroupFilter}
+              onSelectAll={selectAllPlaces}
+              onSelectNone={selectNoPlaces}
+              savedRecommendations={savedRecommendations}
+              onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
+              transport={transport}
+              categories={showFeatures}
+            />
+          </div>
+        )}
+        {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 돌발 목록은 접혀 있다가 사용자가 편다(#729). 맞춤이 피하는
           패널이라 칩 줄 **바로 아래**에 둔다 — 잠깐 뜨는 줄(칩 안내·조회 상태)을 이 위에 두면 그 줄이 뜰 때마다 카드가
           밀려 다시 맞추고, 그 이동이 줄을 지우고 카드가 돌아와 또 맞추는 고리가 생긴다. 짧은 지도에서는 줄어들어 안에서
           스크롤한다(min-h-0 shrink). */}
-      <MapLayerStatusCard
-        transport={transport}
-        onOpenTransportDetail={openTransportDetail}
-        fitPanel
-        className="min-h-0 w-80 max-w-full shrink self-start"
-      />
-      <MapChipStatusLine status={chipStatus} />
-      {filtered && featuresError ? (
-        <MapFeaturesError
-          message={featuresError}
-          onRetry={retryFeatures}
-          className={lineClass}
-          testId="trip-map-features-error"
-        />
-      ) : filtered && featuresLoading ? (
-        <p
-          className={`${lineClass} bg-surface-soft text-body`}
-          role="status"
-          aria-busy="true"
-          data-map-overlay=""
-          data-testid="trip-map-features-loading"
-        >
-          장소를 불러오는 중…
-        </p>
-      ) : null}
-      {/* 공용 자리(지도 왼쪽 아래)는 여행 패널과 목록 시트가 덮는다. 이 스택은 늘 그 밖에 있다. */}
-      {basemapNotice && (
-        <div
-          className="map-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
-          data-map-overlay=""
-        >
-          {basemapNotice}
+        <div className="ml-(--map-status-shift,0px) flex min-h-0 flex-col">
+          <MapLayerStatusCard
+            transport={transport}
+            onOpenTransportDetail={openTransportDetail}
+            fitPanel
+            className="min-h-0 w-80 max-w-full shrink self-start"
+          />
+          <MapChipStatusLine status={chipStatus} />
+          {filtered && featuresError ? (
+            <MapFeaturesError
+              message={featuresError}
+              onRetry={retryFeatures}
+              className={lineClass}
+              testId="trip-map-features-error"
+            />
+          ) : filtered && featuresLoading ? (
+            <p
+              className={`${lineClass} bg-surface-soft text-body`}
+              role="status"
+              aria-busy="true"
+              data-map-overlay=""
+              data-testid="trip-map-features-loading"
+            >
+              장소를 불러오는 중…
+            </p>
+          ) : null}
+          {/* 공용 자리(지도 왼쪽 아래)는 여행 패널과 목록 시트가 덮는다. 이 스택은 늘 그 밖에 있다. */}
+          {basemapNotice && (
+            <div
+              className="map-basemap-notice pointer-events-auto mt-2 w-[26rem] max-w-full shrink-0"
+              data-map-overlay=""
+            >
+              {basemapNotice}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

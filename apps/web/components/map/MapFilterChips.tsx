@@ -44,7 +44,7 @@ const TRANSPORT_ICON: Record<TransportLayer, LucideIcon | undefined> = {
 const CHIP_BUTTON_CLASS =
   'group flex min-h-12 shrink-0 items-center rounded-full outline-hidden aria-disabled:cursor-default';
 const CHIP_PILL_CLASS =
-  'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-[color,background-color,outline-color] duration-100 ease-pinvi group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-[color,background-color,outline-color] duration-100 ease-pinvi group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus';
 
 function FilterChip({
   icon: Icon,
@@ -316,12 +316,10 @@ export function MapFilterChips({
               />
             )}
             {shelters && onMobilitySearch && (
-              <button
-                type="button"
-                className={CHIP_BUTTON_CLASS}
-                onClick={onMobilitySearch}
-              >
-                <span className={`${CHIP_PILL_CLASS} bg-canvas text-ink group-hover:bg-surface-soft`}>
+              <button type="button" className={CHIP_BUTTON_CLASS} onClick={onMobilitySearch}>
+                <span
+                  className={`${CHIP_PILL_CLASS} bg-canvas text-ink group-hover:bg-surface-soft`}
+                >
                   주차·충전 검색
                 </span>
               </button>
