@@ -4,7 +4,7 @@ import { useRecentInviteEmails } from '@pinvi/hooks';
 import { useAuth } from '../lib/auth';
 import { PeriodField } from './PeriodField';
 import { useState } from 'react';
-import { Pressable, Share, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Alert } from '../lib/alert';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -19,6 +19,7 @@ import {
 } from '@pinvi/domain';
 import { api } from '../lib/api';
 import { useDiscardPage } from '../lib/useBack';
+import { useOnceVisible } from '../lib/useOnceVisible';
 import { roleLabels } from '../lib/invites';
 import { TripInvites } from './TripInvites';
 import { Button, Card, ChipGroup, ErrorBanner, Field, Muted, Subheading } from './ui';
@@ -44,6 +45,8 @@ export function OwnerSharing({
   const [date, setDate] = useState('');
   const expiry = tripShareExpiry(date);
   const [issuedShareUrl, setIssuedShareUrl] = useState<string | null>(null);
+  const { draft, guard, copied, copy, share } = useOnceVisible(issuedShareUrl, '링크');
+  useDiscardPage(draft);
   const createShareMutation = useMutation({
     gcTime: 0,
     mutationFn: () => {
@@ -125,8 +128,10 @@ export function OwnerSharing({
             label="공유 링크 만들기"
             disabled={!!expiry.error || revokeShareMutation.isPending}
             onPress={() => {
-              setIssuedShareUrl(null);
-              createShareMutation.mutate();
+              guard(() => {
+                setIssuedShareUrl(null);
+                createShareMutation.mutate();
+              });
             }}
             loading={createShareMutation.isPending}
           />
@@ -178,17 +183,18 @@ export function OwnerSharing({
               <Text selectable className="text-sm text-ink">
                 {issuedShareUrl}
               </Text>
-              <Muted>이 링크는 지금만 표시됩니다. 길게 눌러 복사해 안전한 곳에 보관하세요.</Muted>
+              <Muted>이 링크는 지금만 표시됩니다. 복사해 안전한 곳에 보관하세요.</Muted>
+              <Button label={copied ? '복사됨' : '링크 복사'} variant="secondary" onPress={copy} />
               <Button
                 label="링크 공유"
                 variant="secondary"
-                onPress={() =>
-                  void Share.share({ message: issuedShareUrl }).catch(() =>
-                    Alert.alert('링크를 공유하지 못했습니다.'),
-                  )
-                }
+                onPress={() => void share().catch(() => Alert.alert('링크를 공유하지 못했습니다.'))}
               />
-              <Button label="숨기기" variant="ghost" onPress={() => setIssuedShareUrl(null)} />
+              <Button
+                label="숨기기"
+                variant="ghost"
+                onPress={() => guard(() => setIssuedShareUrl(null))}
+              />
             </View>
           ) : null}
         </Card>

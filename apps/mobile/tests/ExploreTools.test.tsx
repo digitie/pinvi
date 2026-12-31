@@ -67,6 +67,7 @@ function Tools({ current }: { current: MapCamera }) {
     interacted: { current: false },
     visit: mock.visit,
     undo: mock.undo,
+    onDetailClose: vi.fn(),
     places: { items },
     selection: { reset: mock.reset, press: mock.press },
   });

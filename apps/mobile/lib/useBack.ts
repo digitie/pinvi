@@ -1,4 +1,13 @@
-import { createContext, use, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { BackHandler, Platform } from 'react-native';
 import { useIsFocused, usePreventRemove, useRouter } from 'expo-router';
 import { Alert } from './alert';
@@ -71,18 +80,19 @@ function useLayer(active: boolean, page: boolean, onBack: (go?: Go) => void) {
     const own = layer.current;
     own.released = false;
     layers.push(own);
-    const subscription =
-      Platform.OS === 'android'
-        ? BackHandler.addEventListener('hardwareBackPress', () => {
-            if (topLayer() !== own) return false;
-            own.back();
-            return true;
-          })
-        : null;
     return () => {
       layers.splice(layers.indexOf(own), 1);
-      subscription?.remove();
     };
+  }, [guard]);
+  useEffect(() => {
+    if (!guard || Platform.OS !== 'android') return;
+    const own = layer.current;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (topLayer() !== own) return false;
+      own.back();
+      return true;
+    });
+    return () => subscription.remove();
   }, [guard]);
 }
 
@@ -118,12 +128,28 @@ function question(title: string, keep: string, discard: string): Ask {
     );
 }
 const askDiscard = question('작성한 내용을 버릴까요?', '계속 쓰기', '버리기');
+/** 한 번만 보이는 링크와 토큰. */
+export const askLeaveLink = question('링크를 복사하지 않고 닫을까요?', '계속 보기', '닫기');
+export const askLeaveToken = question('토큰을 복사하지 않고 닫을까요?', '계속 보기', '닫기');
 export const askStopUpload = question('파일 올리기를 중단할까요?', '계속 올리기', '중단');
 
+/** 창 안쪽 화면이 가진 입력. 창의 주인은 `() => draftRef.current`로 닫는 순간의 값을 본다. */
+export type DraftRef = RefObject<{ dirty: boolean; busy: boolean }>;
+export function useDraftReport(draftRef: DraftRef | undefined, dirty: boolean, busy: boolean) {
+  useLayoutEffect(() => {
+    if (!draftRef) return;
+    draftRef.current = { dirty, busy };
+    return () => {
+      draftRef.current = { dirty: false, busy: false };
+    };
+  }, [draftRef, dirty, busy]);
+}
+
 /** 창 안의 입력. 닫는 모든 방법(뒤로, X, 바깥, 취소)을 돌려준 함수로 감싼다. */
-export function useDiscard({ dirty, busy = false, ask = askDiscard }: Draft) {
+export function useDiscard(draft: Draft | (() => Draft)) {
   const asking = useRef(false);
   return function guard(close: () => void) {
+    const { dirty, busy = false, ask = askDiscard } = typeof draft === 'function' ? draft() : draft;
     if (busy || asking.current) return;
     if (!dirty) {
       close();

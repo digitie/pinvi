@@ -1,6 +1,6 @@
 import { DialogAction, DialogFrame } from './DialogFrame';
 import { useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   queryKeys,
@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { api } from '../lib/api';
 import { roleLabels } from '../lib/invites';
 import { useDiscardPage } from '../lib/useBack';
+import { useOnceVisible } from '../lib/useOnceVisible';
 import { TabPanel } from './TabPanel';
 import {
   Body,
@@ -318,18 +319,21 @@ type InviteManagement = ReturnType<typeof useInviteManagement>;
 
 function IssuedLink({ state }: { state: InviteManagement }) {
   const { issued, create, shareFailed, setShareFailed } = state;
+  const { guard, copied, copy, share } = useOnceVisible(issued?.url, '링크');
   if (!issued) return null;
+  const close = () => guard(() => create.reset());
   return (
     <DialogFrame
       title="새 동행 초대 링크"
-      onDismiss={() => create.reset()}
+      onDismiss={close}
       actions={
         <>
-          <DialogAction label="숨기기" onPress={() => create.reset()} />
+          <DialogAction label="숨기기" onPress={close} />
+          <DialogAction label={copied ? '복사됨' : '링크 복사'} onPress={copy} />
           <DialogAction
             label="초대 링크 공유"
             onPress={() => {
-              void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
+              void share().catch(() => setShareFailed(true));
             }}
           />
         </>
@@ -341,7 +345,7 @@ function IssuedLink({ state }: { state: InviteManagement }) {
       <Text selectable className="text-sm text-ink">
         {issued.url}
       </Text>
-      <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
+      <Muted>지금만 표시됩니다. 복사하거나 공유해 주세요.</Muted>
       {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
     </DialogFrame>
   );

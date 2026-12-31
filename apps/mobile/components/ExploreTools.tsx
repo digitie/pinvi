@@ -8,6 +8,7 @@ import {
   groupByMapPosition,
   parseSuggestParam,
   searchMarkerStyle,
+  type WeatherMapPoint,
 } from '@pinvi/domain';
 import {
   CoordSchema,
@@ -34,7 +35,7 @@ export type Panel =
   | Choices
   /** 검색에서 고른 장소는 닫을 때 지도 위치와 검색 결과를 함께 되돌린다. */
   | { type: 'feature'; item: FeatureSummary; from?: Choices | 'search' }
-  | { type: 'weather'; id: string };
+  | { type: 'weather'; point: WeatherMapPoint };
 
 function suggestion(raw: string | undefined): Panel | null {
   const coord = parseSuggestParam(raw);
@@ -57,7 +58,11 @@ function searchFeature(row: PlaceSearchResult): FeatureSummary | null {
   };
 }
 
-function useExplorePanel(saved?: Panel | null) {
+function useExplorePanel({
+  saved,
+  searchAgain,
+  onDetailClose,
+}: Pick<Options, 'saved' | 'searchAgain' | 'onDetailClose'>) {
   const router = useRouter();
   const { suggest: raw } = useLocalSearchParams<{ suggest?: string | string[] }>();
   const suggest = Array.isArray(raw) ? raw[0] : raw;
@@ -67,16 +72,26 @@ function useExplorePanel(saved?: Panel | null) {
     setPrevious(suggest);
     if (suggest) setPanel(suggestion(suggest));
   }
+  const [handled, setHandled] = useState(searchAgain);
+  if (searchAgain !== handled) {
+    setHandled(searchAgain);
+    if (searchAgain) setPanel(searchAgain);
+  }
   function show(next: Panel | null) {
     // 제안 링크로 연 창을 떠나면 주소의 값도 지운다. 화면에 다시 와도 저절로 열리지 않는다.
     if (suggest) router.setParams({ suggest: undefined });
     setPanel(next);
   }
   // 전체 화면 모달은 자체 onRequestClose로 처리한다. 지도 위 카드만 뒤로 가기를 소비한다.
-  useBack(panel?.type === 'pick' || panel?.type === 'choices' || panel?.type === 'weather', () =>
-    show(null),
-  );
-  return { panel, setPanel, show };
+  const close = () => show(null);
+  // 날씨와 겹친 장소 목록은 상세처럼 지도도 누르기 전 자리로 되돌린다.
+  const closeDetail = () => {
+    close();
+    onDetailClose();
+  };
+  useBack(panel?.type === 'pick', close);
+  useBack(panel?.type === 'choices' || panel?.type === 'weather', closeDetail);
+  return { panel, setPanel, show, close, closeDetail };
 }
 
 function samePosition(items: FeatureSummary[], id: string) {
@@ -94,6 +109,8 @@ type Options = {
   visit: (target: Coord | null, from: SearchPanel) => void;
   /** 직전 위치와 검색 결과로 돌아간다. */
   undo: () => void;
+  /** 사람이 상세를 닫았다. */
+  onDetailClose: () => void;
   camera: MapCamera | null;
   settled: MapCamera | null;
   places: Pick<ExploreState, 'items'>;
@@ -101,6 +118,8 @@ type Options = {
   interacted: { current: boolean };
   /** 다른 페이지에 다녀오기 전에 열어 둔 창. */
   saved?: Panel | null;
+  /** 검색에서 고른 곳에서 돌아올 때 다시 열 검색 결과. */
+  searchAgain?: SearchPanel | null;
 };
 function useExploreMarkers(
   camera: MapCamera | null,
@@ -108,10 +127,10 @@ function useExploreMarkers(
   places: Options['places'],
   panel: Panel | null,
 ) {
-  const { active, markers, retryWeather } = useExploreWeather(
+  const { active, points, markers, retryWeather } = useExploreWeather(
     camera,
     settled,
-    panel?.type === 'weather' ? panel.id : undefined,
+    panel?.type === 'weather' ? panel.point : undefined,
   );
 
   const searched = panel?.type === 'feature' ? panel.item : null;
@@ -130,7 +149,7 @@ function useExploreMarkers(
       color: style,
     });
   }
-  return { active, markers, searched, retryWeather };
+  return { active, points, markers, searched, retryWeather };
 }
 
 function ExploreOverlay({
@@ -163,16 +182,21 @@ function ExploreOverlay({
 export function useExploreTools({
   visit,
   undo,
+  onDetailClose,
   camera,
   settled,
   places,
   selection,
   interacted,
   saved,
+  searchAgain,
 }: Options) {
-  const { panel, setPanel, show } = useExplorePanel(saved);
-  const close = () => show(null);
-  const { active, markers, searched, retryWeather } = useExploreMarkers(
+  const { panel, setPanel, show, close, closeDetail } = useExplorePanel({
+    saved,
+    searchAgain,
+    onDetailClose,
+  });
+  const { active, points, markers, searched, retryWeather } = useExploreMarkers(
     camera,
     settled,
     places,
@@ -202,7 +226,7 @@ export function useExploreTools({
     show(item ? { type: 'feature', item, from: 'search' } : null);
     visit(row.coord ?? null, { ...panel, term });
   }
-  const press = markerPress({ panel, places, selection, interacted, open, close, markers });
+  const press = markerPress({ panel, places, selection, interacted, open, close, points });
   const picking = panel?.type === 'pick';
   const ink = usePalette().ink;
   const controls = (
@@ -229,11 +253,11 @@ export function useExploreTools({
   const card = picking ? (
     <CoordinatePicker camera={camera} open={open} close={close} />
   ) : panel?.type === 'choices' ? (
-    <PlaceChoices items={panel.items} open={open} close={close} />
+    <PlaceChoices items={panel.items} open={open} close={closeDetail} />
   ) : searched ? (
     <ExploreCard key={searched.feature_id} item={searched} onClose={back} />
   ) : active ? (
-    <ExploreWeather point={active} close={close} />
+    <ExploreWeather point={active} close={closeDetail} />
   ) : null;
   return {
     markers,
@@ -241,7 +265,6 @@ export function useExploreTools({
     reset,
     controls,
     panel,
-    openSearch: (next: SearchPanel) => setPanel(next),
     suggest: () => open({ type: 'pick' }),
     overlay,
     card,
@@ -319,11 +342,11 @@ function markerPress({
   interacted,
   open,
   close,
-  markers,
+  points,
 }: Pick<Options, 'places' | 'selection' | 'interacted'> &
   PanelActions & {
     panel: Panel | null;
-    markers: ReturnType<typeof useExploreWeather>['markers'];
+    points: WeatherMapPoint[];
   }) {
   return function press(id: unknown) {
     if (
@@ -334,8 +357,8 @@ function markerPress({
     )
       return;
     if (id.startsWith('weather:')) {
-      if (!markers.some((p) => p.id === id)) return;
-      open({ type: 'weather', id });
+      const point = points.find((p) => p.id === id);
+      if (point) open({ type: 'weather', point });
       return;
     }
     if (id.startsWith('feature:')) {

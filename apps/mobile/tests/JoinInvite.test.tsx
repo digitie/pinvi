@@ -11,6 +11,7 @@ import AppLayout from '../app/(app)/_layout';
 import TripsScreen from '../app/(app)/trips';
 import { TripInvites } from '../components/TripInvites';
 import { LeaveTrip } from '../components/LeaveTrip';
+import { AlertHost } from '../components/AlertHost';
 import type { InviteLink } from '../lib/invites';
 
 const state = vi.hoisted(() => ({
@@ -61,6 +62,7 @@ vi.mock('lucide-react-native', () =>
     ].map((name) => [name, () => <span data-icon={name} />]),
   ),
 );
+vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }));
 vi.mock('../lib/api', () => ({ api: { trips } }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({
@@ -272,6 +274,29 @@ it('개인 초대는 기본 보기·댓글 7일, 이메일을 지정하고 HTTPS
     max_uses: 1,
     expires_in_days: 7,
   });
+});
+
+it('새 초대 링크는 복사하지 않았을 때만 닫기 전에 묻는다', async () => {
+  open(
+    <>
+      {owner}
+      <AlertHost />
+    </>,
+  );
+  click('동행 초대 링크 만들기');
+  await screen.findByText('https://pinvi.example/join/trip-1/new');
+  click('숨기기');
+  await screen.findByText('링크를 복사하지 않고 닫을까요?');
+  click('계속 보기');
+  await waitFor(() => expect(screen.queryByText('링크를 복사하지 않고 닫을까요?')).toBeNull());
+  expect(screen.getByText('https://pinvi.example/join/trip-1/new')).toBeTruthy();
+  click('링크 복사');
+  await screen.findByText('복사됨');
+  click('숨기기');
+  await waitFor(() =>
+    expect(screen.queryByText('https://pinvi.example/join/trip-1/new')).toBeNull(),
+  );
+  expect(screen.queryByText('링크를 복사하지 않고 닫을까요?')).toBeNull();
 });
 
 it('단체 초대는 이메일을 전송하지 않고 인원과 기간을 검사한다', async () => {

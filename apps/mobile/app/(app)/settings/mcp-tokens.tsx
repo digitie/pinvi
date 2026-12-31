@@ -8,6 +8,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { McpToken } from '@pinvi/schemas';
 import { friendlyErrorText } from '@pinvi/domain';
 import { api } from '../../../lib/api';
+import { useDiscardPage } from '../../../lib/useBack';
+import { useOnceVisible } from '../../../lib/useOnceVisible';
 import { confirmDestructive } from '../../../lib/confirm';
 import {
   Badge,
@@ -50,6 +52,8 @@ export default function McpTokensSettingsScreen() {
   const [name, setName] = useState('Claude Desktop');
   const [expiry, setExpiry] = useState<ExpiryValue>('30');
   const [issued, setIssued] = useState<string | null>(null);
+  const { draft, guard, copied, copy } = useOnceVisible(issued, '토큰');
+  useDiscardPage(draft);
 
   const tokensQuery = useQuery({ queryKey: MCP_KEY, queryFn: () => api.user.listMcpTokens() });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: MCP_KEY });
@@ -94,24 +98,25 @@ export default function McpTokensSettingsScreen() {
             icon={KeyRound}
             label="토큰 발급"
             disabled={!name.trim()}
-            onPress={() => issueMutation.mutate()}
+            onPress={() => guard(() => issueMutation.mutate())}
             loading={issueMutation.isPending}
           />
 
           {issued ? (
             <View className="gap-1.5 rounded-pv-group bg-success-bg p-4">
-              <Body className="text-success-text">
-                발급된 토큰 (지금만 표시됩니다 — 길게 눌러 복사):
-              </Body>
+              <Body className="text-success-text">발급된 토큰 (지금만 표시됩니다):</Body>
               <Text selectable className="font-mono text-sm text-success-text">
                 {issued}
               </Text>
+              <Button label={copied ? '복사됨' : '토큰 복사'} onPress={copy} variant="secondary" />
               <Button
                 label="토큰 원문 숨기기"
-                onPress={() => {
-                  setIssued(null);
-                  issueMutation.reset();
-                }}
+                onPress={() =>
+                  guard(() => {
+                    setIssued(null);
+                    issueMutation.reset();
+                  })
+                }
                 variant="secondary"
               />
             </View>

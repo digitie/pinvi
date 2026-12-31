@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FlatList, Linking, Modal, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Files, Plus, Search, X } from 'lucide-react-native';
 import { AppBar, BarIcon } from '../../components/AppBar';
 import { ExtendedFab, FAB_SPACE } from '../../components/ExtendedFab';
 import { SegmentedChoice } from '../../components/SegmentedChoice';
-import { TripAttachments, type UploadDraft } from '../../components/TripAttachments';
-import { askStopUpload, useBack, useDiscard } from '../../lib/useBack';
+import { TripAttachments } from '../../components/TripAttachments';
+import { askStopUpload, useBack, useDiscard, type DraftRef } from '../../lib/useBack';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { safeExternalUrl } from '@pinvi/domain';
 import type {
@@ -422,6 +422,25 @@ function EmptyFiles() {
   );
 }
 
+/** 올리는 중인지를 여행마다 따로 적어 둔다. */
+function TripUpload({
+  trip,
+  uploads,
+}: {
+  trip: { trip_id: string; title: string };
+  uploads: RefObject<Map<string, DraftRef>>;
+}) {
+  const uploadRef = useRef({ dirty: false, busy: false });
+  useEffect(() => {
+    const all = uploads.current;
+    all.set(trip.trip_id, uploadRef);
+    return () => {
+      all.delete(trip.trip_id);
+    };
+  }, [trip.trip_id, uploads]);
+  return <TripAttachments title={trip.title} tripId={trip.trip_id} uploadRef={uploadRef} />;
+}
+
 function TripFilePicker({ userId, close }: { userId: string; close: () => void }) {
   const trips = useInfiniteQuery({
     queryKey: ['file-upload-trips', userId],
@@ -433,16 +452,14 @@ function TripFilePicker({ userId, close }: { userId: string; close: () => void }
     gcTime: 0,
   });
   const items = trips.data?.pages.flatMap((page) => page.items) ?? [];
-  const [uploads, setUploads] = useState<Record<string, UploadDraft>>({});
-  const onUpload = useCallback(
-    (tripId: string, draft: UploadDraft) => setUploads((prev) => ({ ...prev, [tripId]: draft })),
-    [],
-  );
-  const drafts = Object.values(uploads);
-  const guard = useDiscard({
-    dirty: drafts.some((draft) => draft.dirty),
-    busy: drafts.some((draft) => draft.busy),
-    ask: askStopUpload,
+  const uploads = useRef(new Map<string, DraftRef>());
+  const guard = useDiscard(() => {
+    const drafts = [...uploads.current.values()].map((ref) => ref.current);
+    return {
+      dirty: drafts.some((draft) => draft.dirty),
+      busy: drafts.some((draft) => draft.busy),
+      ask: askStopUpload,
+    };
   });
   const dismiss = () => guard(close);
   return (
@@ -462,12 +479,7 @@ function TripFilePicker({ userId, close }: { userId: string; close: () => void }
           )}
           {trips.isSuccess && !items.length && <EmptyState title="내가 만든 여행이 없습니다" />}
           {items.map((trip) => (
-            <TripAttachments
-              key={trip.trip_id}
-              title={trip.title}
-              tripId={trip.trip_id}
-              onUpload={onUpload}
-            />
+            <TripUpload key={trip.trip_id} trip={trip} uploads={uploads} />
           ))}
           {trips.hasNextPage && (
             <Button

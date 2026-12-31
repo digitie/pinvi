@@ -147,7 +147,8 @@ export function AccountPassword({ user, initialEmail, onReturn, stepRef }: Passw
         <ResetRequest user={user} reset={reset} />
       )}
       {onReturn && !saved && (
-        <Button label="로그인으로 돌아가기" variant="ghost" disabled={busy} onPress={back} />
+        // 저장하는 동안에는 `back`이 스스로 아무 일도 하지 않는다.
+        <Button label="로그인으로 돌아가기" variant="ghost" onPress={back} />
       )}
     </Card>
   );

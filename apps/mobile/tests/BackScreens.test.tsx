@@ -13,6 +13,7 @@ import TelegramScreen from '../app/(app)/settings/telegram';
 import WithdrawalScreen from '../app/(app)/settings/withdrawal';
 import TripsScreen from '../app/(app)/trips';
 import LoginScreen from '../app/(auth)/login';
+import McpTokensScreen from '../app/(app)/settings/mcp-tokens';
 import SignupScreen from '../app/(auth)/signup';
 import VerifyScreen from '../app/(auth)/verify-email';
 import JoinScreen from '../app/join/[tripId]/[token]';
@@ -30,7 +31,7 @@ import {
   tap,
   type,
 } from './backHarness';
-import { mapView, pressMarker } from './fakeMap';
+import { dragMap, mapView, pressMarker, settleMap } from './fakeMap';
 
 const TRIP = 'b3ba3fc7-8367-4d7b-9b95-38eb6b47c328';
 const server = vi.hoisted(() => ({
@@ -73,6 +74,7 @@ vi.mock('expo-router', async () => (await import('./backHarness')).expoRouter);
 vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 vi.mock('expo-web-browser', () => ({ openBrowserAsync: vi.fn() }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'request' }));
 vi.mock('expo', () => ({ uuid: { v4: () => 'request' }, requireNativeModule: vi.fn() }));
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {} }));
@@ -129,6 +131,8 @@ vi.mock('../lib/api', () => {
         getAvatarDownloadUrl: async () => null,
       },
       user: {
+        listMcpTokens: async () => [],
+        issueMcpToken: async () => ({ token: 'secret-1' }),
         getTravelNotificationPreferences: async () => ({
           push: { departure_days: [7], weekday: 0, send_time: '07:00' },
           telegram: { departure_days: [1] },
@@ -229,6 +233,7 @@ const pages = {
   'settings/withdrawal': WithdrawalScreen,
   trips: TripsScreen,
   'trips/[tripId]': () => <p>여행 상세</p>,
+  'settings/mcp-tokens': McpTokensScreen,
   'join/[tripId]/[token]': JoinScreen,
   'shared/[tripId]': SharedLinkScreen,
   'shared/[tripId]/[token]': SharedScreen,
@@ -553,6 +558,45 @@ it('공유 지도는 미리보기만 닫고, 목록에서 옮긴 지도는 전 �
   expect(mapView()).toEqual(before);
   await pressBack();
   expect(history()).toEqual(['/']);
+});
+
+it('공유 지도의 미리보기를 닫으면 그 사이 옮긴 지도도 누르기 전으로 돌아간다', async () => {
+  server.signedIn = false;
+  server.shared.mockResolvedValue(shared('view_only'));
+  open('/', '/shared/t/token');
+  await screen.findByTestId('map');
+  await dragMap([128.92, 37.7], 15);
+  await settleMap();
+  await pressMarker('경포대');
+  await dragMap([128.6, 37.4], 16);
+  await pressMarker('안목해변');
+  await tap('장소 미리보기 닫기');
+  expect(mapView()).toEqual({ center: [128.92, 37.7], zoom: 15 });
+  expect(shown('이전 위치로')).toBe(false);
+  // 상세를 보다가 전체 보기로 옮기면 상세를 열기 전 자리로 돌아간다.
+  await settleMap();
+  await pressMarker('경포대');
+  await dragMap([128.6, 37.4], 16);
+  await tap('전체 보기');
+  await tap('이전 위치로');
+  expect(mapView()).toEqual({ center: [128.92, 37.7], zoom: 15 });
+});
+
+it('새 토큰은 복사하지 않았을 때만 숨기거나 나가기 전에 묻는다', async () => {
+  open('/settings', '/settings/mcp-tokens');
+  await tap('토큰 발급');
+  await waitFor(() => expect(shown('secret-1')).toBe(true));
+  await pressBack();
+  expect(shown('토큰을 복사하지 않고 닫을까요?')).toBe(true);
+  await tap('계속 보기');
+  await tap('토큰 원문 숨기기');
+  expect(shown('토큰을 복사하지 않고 닫을까요?')).toBe(true);
+  await tap('계속 보기');
+  expect(shown('secret-1')).toBe(true);
+  await tap('토큰 복사');
+  await waitFor(() => expect(shown('복사됨')).toBe(true));
+  await pressBack();
+  expect(history()).toEqual(['/settings']);
 });
 
 const poi = (id: string, title: string, lon: number, lat: number) => ({

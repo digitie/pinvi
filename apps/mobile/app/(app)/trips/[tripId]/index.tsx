@@ -153,16 +153,47 @@ function mapPoiTarget(
   };
 }
 
-function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
+function AddPlaceFab({
+  editable,
+  openMap,
+}: {
+  editable: boolean;
+  openMap: (find: boolean) => void;
+}) {
+  return (
+    <ExtendedFab
+      icon={editable ? Plus : Search}
+      label={editable ? '장소 추가' : '장소·주소 검색'}
+      onPress={() => openMap(true)}
+    />
+  );
+}
+
+/** 여행 위에 여는 지도·도구·검색. 뒤로 가기는 마지막에 연 것부터 닫는다. */
+function useTripPanels() {
   const [mapOpen, setMapOpen] = useState(false);
   const [tools, setTools] = useState(false);
-  const [expanded, setExpanded] = useState<number | null>(null);
   const [search, setSearch] = useState<TripSearch | null>(null);
-  const focused = useIsFocused();
-  const [height, setHeight] = useState(0);
-
   useBack(tools, () => setTools(false));
   useBack(mapOpen, () => setMapOpen(false));
+  function openMap(find = false) {
+    setTools(false);
+    setSearch(find ? { fromList: true } : null);
+    setMapOpen(true);
+  }
+  function onSearch(next: TripSearch | null, chosen?: boolean) {
+    setSearch(next);
+    // 목록에서 바로 연 검색을 그냥 닫으면 연 적 없는 지도를 남기지 않는다.
+    if (!next && !chosen && search?.fromList) setMapOpen(false);
+  }
+  return { mapOpen, setMapOpen, tools, setTools, search, openMap, onSearch };
+}
+
+function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
+  const { mapOpen, setMapOpen, tools, setTools, search, openMap, onSearch } = useTripPanels();
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const focused = useIsFocused();
+  const [height, setHeight] = useState(0);
   const windowSize = useWindowDimensions();
 
   const days = view.days;
@@ -199,11 +230,6 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
     onDrop: chooseDay,
     onRemove: removal.ask,
   });
-  function openMap(find = false) {
-    setTools(false);
-    setSearch(find ? { fromList: true } : null);
-    setMapOpen(true);
-  }
   return (
     <ScreenArea>
       <View
@@ -227,11 +253,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               vworldToken={vworldToken}
               fullscreen
               search={search}
-              onSearch={(next, chosen) => {
-                setSearch(next);
-                // 목록에서 바로 연 검색을 그냥 닫으면 연 적 없는 지도를 남기지 않는다.
-                if (!next && !chosen && search?.fromList) setMapOpen(false);
-              }}
+              onSearch={onSearch}
               detailOpen={!!sheet}
               collapsed={false}
               onToggleCollapsed={() => setMapOpen(false)}
@@ -314,11 +336,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
             </View>
           </ScrollView>
           {active === '일정' && days.length > 0 && (
-            <ExtendedFab
-              icon={editable ? Plus : Search}
-              label={editable ? '장소 추가' : '장소·주소 검색'}
-              onPress={() => openMap(true)}
-            />
+            <AddPlaceFab editable={editable} openMap={openMap} />
           )}
         </View>
       </View>

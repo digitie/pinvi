@@ -69,7 +69,7 @@ function AddSheet({
   onClose,
 }: Place & { initialTrip?: string; onClose: () => void }) {
   const { step: tripId, go, back } = useSteps(initialTrip);
-  const [added, setAdded] = useState(false);
+  const added = useRef(false);
   const saving = useIsMutating({ mutationKey: ['add-map-place', userId, item.feature_id] }) > 0;
   const close = () => {
     if (!saving) onClose();
@@ -77,7 +77,7 @@ function AddSheet({
   return (
     <BottomSheet
       title={item.name}
-      onClose={() => (back && !added && !saving ? back() : close())}
+      onClose={() => (back && !added.current && !saving ? back() : close())}
       closeDisabled={saving}
     >
       {tripId ? (
@@ -86,7 +86,9 @@ function AddSheet({
           userId={userId}
           tripId={tripId}
           changeTrip={() => go(undefined)}
-          onAdded={() => setAdded(true)}
+          onAdded={() => {
+            added.current = true;
+          }}
           close={close}
         />
       ) : (

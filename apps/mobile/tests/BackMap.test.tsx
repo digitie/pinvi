@@ -16,7 +16,12 @@ import {
 } from './backHarness';
 import { dragMap, mapView, pressMarker, settleMap } from './fakeMap';
 
-const server = vi.hoisted(() => ({ suggest: vi.fn(), location: vi.fn(), zoomed: false }));
+const server = vi.hoisted(() => ({
+  suggest: vi.fn(),
+  location: vi.fn(),
+  zoomed: false,
+  weather: false,
+}));
 vi.mock('expo-router', async () => (await import('./backHarness')).expoRouter);
 vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
@@ -96,7 +101,20 @@ vi.mock('../lib/api', () => ({
         return { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 };
       if (path === '/transport/status') return { enabled: true, layers: [] };
       if (path === '/features/requests') return server.suggest();
-      if (path.startsWith('/weather/')) return { items: [] };
+      if (path.startsWith('/weather/'))
+        return {
+          items: server.weather
+            ? [
+                {
+                  location_id: 'w',
+                  name: '서울 날씨',
+                  coord: { lon: 127, lat: 37.2 },
+                  temperature_c: 3,
+                  condition: 'sunny',
+                },
+              ]
+            : [],
+        };
       if (path.startsWith('/features/in-bounds'))
         return server.zoomed
           ? { items: places, clusters: [] }
@@ -134,6 +152,7 @@ async function open(path = '/map') {
 beforeEach(() => {
   vi.clearAllMocks();
   server.zoomed = true;
+  server.weather = false;
   vi.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
 });
 afterEach(closeApp);
@@ -236,6 +255,46 @@ it('지도 정보와 장소 제안을 한 단계씩 닫고, 적은 것은 묻고
   expect(shown('이름')).toBe(true);
   await act(async () => finish(null));
   await waitFor(() => expect(shown('장소 제안이 접수됐습니다.')).toBe(true));
+});
+
+it('크게 펼친 장소 상세는 뒤로 가기로 먼저 줄이고, X는 바로 닫는다', async () => {
+  await open();
+  await settleMap();
+  await pressMarker('공원');
+  await tap('장소 정보 펼치기');
+  await pressBack();
+  expect(shown('장소 정보 펼치기')).toBe(true);
+  await tap('장소 정보 펼치기');
+  await tap('닫기');
+  expect(shown('일정에 추가')).toBe(false);
+  expect(history()).toEqual(['/', '/map']);
+});
+
+it('상세를 닫으면 손으로 옮긴 지도도 처음 누르기 전으로 돌아간다', async () => {
+  server.weather = true;
+  await open();
+  await settleMap();
+  await pressMarker(/서울 날씨/);
+  await dragMap([126.9, 37.3], 12);
+  await settleMap();
+  expect(shown('서울 날씨')).toBe(true);
+  await pressBack();
+  expect(shown('서울 날씨')).toBe(false);
+  expect(mapView()).toEqual(start);
+  // 연 채로 다른 장소로 바꿔도 상세는 하나로 본다.
+  await settleMap();
+  await pressMarker(/서울 날씨/);
+  await dragMap([126.9, 37.3], 12);
+  await settleMap();
+  await pressMarker('공원');
+  await waitFor(() => expect(shown('일정에 추가')).toBe(true));
+  await tap('닫기');
+  expect(shown('일정에 추가')).toBe(false);
+  expect(shown('서울 날씨')).toBe(false);
+  expect(mapView()).toEqual(start);
+  expect(shown('이전 위치로')).toBe(false);
+  await pressBack();
+  expect(history()).toEqual(['/']);
 });
 
 it('제안 링크로 연 창은 닫은 뒤 화면에 다시 와도 열리지 않는다', async () => {

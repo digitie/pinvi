@@ -7,7 +7,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(summaryRatio?: number) {
+function setup(summaryRatio?: number, expanded = false) {
   const create = vi.spyOn(PanResponder, 'create');
   const onExpand = vi.fn();
   const onClose = vi.fn();
@@ -17,7 +17,7 @@ function setup(summaryRatio?: number) {
       summaryRatio={summaryRatio}
       name="경포대"
       header={<Text>경포대</Text>}
-      expanded={false}
+      expanded={expanded}
       onExpand={onExpand}
       onClose={onClose}
     >
@@ -51,6 +51,16 @@ it('짧은 움직임을 무시하고 위로 끌면 확장, 아래로 쓸면 닫�
   release(-80);
   expect(onExpand).toHaveBeenCalledWith(true);
   release(25, 1);
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('크게 펼친 창은 뒤로 가기와 아래로 쓸기로 먼저 줄이고, 바깥은 바로 닫는다', () => {
+  const { onExpand, onClose, release } = setup(undefined, true);
+  fireEvent.keyUp(document, { key: 'Escape' });
+  release(80);
+  expect(onExpand.mock.calls).toEqual([[false], [false]]);
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '장소 정보 닫기' }));
   expect(onClose).toHaveBeenCalledOnce();
 });
 

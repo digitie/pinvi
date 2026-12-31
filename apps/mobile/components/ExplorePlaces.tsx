@@ -39,7 +39,7 @@ import {
   visibleRestAreaTarget,
   paletteHex,
 } from '@pinvi/domain';
-import type { FeatureSummary } from '@pinvi/schemas';
+import type { FeatureCluster, FeatureSummary } from '@pinvi/schemas';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import type { MapView } from '../lib/useMapTrail';
 import { apiClient } from '../lib/api';
@@ -158,6 +158,38 @@ function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOpti
   return { bbox, zoom, zoomForCategory, zoomToPoint };
 }
 
+function placeMarkers(
+  items: FeatureSummary[],
+  clusters: FeatureCluster[],
+  featureId: string | null,
+) {
+  const markers: PlatformMarkerItem[] = [];
+  for (const item of items) {
+    if (item.coord)
+      markers.push({
+        id: 'feature:' + item.feature_id,
+        selected: item.feature_id === featureId,
+        coordinate: [item.coord.lon, item.coord.lat],
+        color: paletteHex(item.marker_color),
+        icon: item.marker_icon,
+        label: item.name,
+        ariaLabel: item.name,
+      });
+  }
+  for (const cluster of clusters) {
+    const label = cluster.feature_count + '곳';
+    markers.push({
+      id: 'cluster:' + cluster.cluster_key,
+      groupCount: cluster.feature_count,
+      coordinate: [cluster.coord.lon, cluster.coord.lat],
+      color: paletteHex('P-08'),
+      label,
+      ariaLabel: label + ' 확대',
+    });
+  }
+  return markers;
+}
+
 /** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
 export function useExplorePlaces(options: ExploreOptions) {
   const { saved, onMove } = options;
@@ -208,30 +240,7 @@ export function useExplorePlaces(options: ExploreOptions) {
     activeClusters.current = clusters;
   });
 
-  const markers: PlatformMarkerItem[] = [];
-  for (const item of items) {
-    if (item.coord)
-      markers.push({
-        id: 'feature:' + item.feature_id,
-        selected: item.feature_id === featureId,
-        coordinate: [item.coord.lon, item.coord.lat],
-        color: paletteHex(item.marker_color),
-        icon: item.marker_icon,
-        label: item.name,
-        ariaLabel: item.name,
-      });
-  }
-  for (const cluster of clusters) {
-    const label = cluster.feature_count + '곳';
-    markers.push({
-      id: 'cluster:' + cluster.cluster_key,
-      groupCount: cluster.feature_count,
-      coordinate: [cluster.coord.lon, cluster.coord.lat],
-      color: paletteHex('P-08'),
-      label,
-      ariaLabel: label + ' 확대',
-    });
-  }
+  const markers = placeMarkers(items, clusters, featureId);
   return {
     saved: { all, selected, featureId } satisfies ExploreSaved,
     feature: items.find((item) => item.feature_id === featureId),
@@ -533,8 +542,10 @@ export function ExploreCard({
 export function ExploreSelection({
   places,
   tripId,
+  onClosed,
 }: {
   places: ExploreState;
+  onClosed?: () => void;
   tripId?: string | null;
 }) {
   return places.feature ? (
@@ -542,7 +553,10 @@ export function ExploreSelection({
       key={places.feature.feature_id}
       item={places.feature}
       tripId={tripId}
-      onClose={places.closeFeature}
+      onClose={() => {
+        places.closeFeature();
+        onClosed?.();
+      }}
     />
   ) : null;
 }

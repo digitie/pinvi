@@ -7,7 +7,8 @@ import type { Coord } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { tripAccess } from '../lib/invites';
 import { TripPicker } from './AddMapPlace';
-import { isManualDraft, ManualForm, type ManualDraft } from './ManualPoi';
+import { ManualForm } from './ManualPoi';
+import { isManualDraft, type ManualDraft } from '../lib/manualDraft';
 import { useDiscard } from '../lib/useBack';
 import { useSteps } from '../lib/useSteps';
 import type { PoiTarget } from './PoiMapSurface';
@@ -26,13 +27,7 @@ function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; cl
   const [draft, setDraft] = useState<ManualDraft>();
   const guard = useDiscard({ dirty: !!draft && isManualDraft(draft, coord) });
   const cancel = () => guard(close);
-  const detail = useQuery({
-    queryKey: ['map-place-trip', userId, tripId],
-    enabled: !!tripId,
-    queryFn: () => api.trips.get(tripId!),
-    gcTime: 0,
-    staleTime: 0,
-  });
+  const detail = useTripDetail(userId, tripId);
   const view = detail.data;
   const changeTrip = () => choose(undefined);
   const editable = view && tripAccess(view, userId).editable;
@@ -69,18 +64,7 @@ function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; cl
             <TripPicker userId={userId} choose={choose} />
           ) : (
             <>
-              {detail.isError ? (
-                <ErrorView
-                  message={friendlyErrorText(detail.error)}
-                  onRetry={() => void detail.refetch()}
-                />
-              ) : !view ? (
-                <Loading />
-              ) : (
-                <Muted>
-                  {editable ? '추가할 일차가 없습니다.' : '이 여행을 편집할 권한이 없습니다.'}
-                </Muted>
-              )}
+              <TripBlocked detail={detail} editable={!!editable} />
               <Button label="다른 여행 선택" variant="secondary" onPress={changeTrip} />
             </>
           )}
@@ -88,5 +72,33 @@ function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; cl
         </View>
       </Screen>
     </Modal>
+  );
+}
+
+function useTripDetail(userId: string, tripId: string | undefined) {
+  return useQuery({
+    queryKey: ['map-place-trip', userId, tripId],
+    enabled: !!tripId,
+    queryFn: () => api.trips.get(tripId!),
+    gcTime: 0,
+    staleTime: 0,
+  });
+}
+
+/** 고른 여행에 바로 담을 수 없는 까닭. */
+function TripBlocked({
+  detail,
+  editable,
+}: {
+  detail: ReturnType<typeof useTripDetail>;
+  editable: boolean;
+}) {
+  if (detail.isError)
+    return (
+      <ErrorView message={friendlyErrorText(detail.error)} onRetry={() => void detail.refetch()} />
+    );
+  if (!detail.data) return <Loading />;
+  return (
+    <Muted>{editable ? '추가할 일차가 없습니다.' : '이 여행을 편집할 권한이 없습니다.'}</Muted>
   );
 }

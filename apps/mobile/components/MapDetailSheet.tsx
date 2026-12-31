@@ -10,6 +10,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { Alert } from '../lib/alert';
+import { copyText } from '../lib/copyText';
 import { Copy, MapPin, Navigation, Phone, Share2, X } from 'lucide-react-native';
 import { buildMapLinks, telHref } from '@pinvi/domain';
 import { PlaceSheetFrame } from './PlaceSheetFrame';
@@ -132,13 +133,8 @@ function shareText(message: string) {
 function FuelAddressActions({ address, primary }: { address: string; primary: boolean }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
-    try {
-      const clipboard = await import('expo-clipboard');
-      if (!(await clipboard.setStringAsync(address))) throw new Error();
-      setCopied(true);
-    } catch {
-      Alert.alert('주소를 복사하지 못했습니다.');
-    }
+    if (await copyText(address)) setCopied(true);
+    else Alert.alert('주소를 복사하지 못했습니다.');
   }
   return (
     <>
