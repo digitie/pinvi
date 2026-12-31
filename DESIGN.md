@@ -286,9 +286,19 @@ There are no progressive elevation tiers — the system either has the one shado
 ### Spacing / Shape / Elevation
 
 - 4pt 스케일(Tailwind 기본) + `spacing.section` 64px. 표면 `p-6`/`px-6` 기준(모바일 동일 24px).
-- radius: 버튼·입력 `rounded-sm`(8px), 카드 `rounded-md`(14px), pill `rounded-full`.
+- radius(2026-12-31 개정): 버튼·필터 칩·검색칸 `rounded-full`, 입력 `rounded-md`(14px), 지도 위 상세 카드 `rounded-2xl`(16px), 휴대폰 아래 시트 `rounded-t-3xl`(24px), 그 밖의 카드 `rounded-md`(14px), 작은 표식·표 안 상자 `rounded-sm`(8px).
 - 그림자 **2 티어만**: `shadow-card`(hover 카드·드롭다운) / `shadow-overlay`(모달·시트), 둘 다 ≤8% opacity. `shadow-sm/md/lg/xl` 금지. scrim `bg-scrim-modal`(50%) 단일. 비치는 색은 `bg-x/50`으로 쓰지 않고 `packages/design-tokens`의 이름(`canvas-veil`, `primary-tint` 등)을 쓴다.
 - z-index 이름 5단: `z-nav < z-panel < z-overlay < z-modal < z-toast`.
+
+### 화면 폭 (2026-12-31)
+
+| 폭 | 배치 |
+| --- | --- |
+| 1023px 이하, 또는 손가락으로 쓰는 기기 | 하단 탭바와 아래 시트. 시트의 최대 폭은 640px |
+| 1024~1199px | 상단 메뉴. 여행의 장소 상세는 목록 자리에 열린다 |
+| 1200px 이상 | 목록(일정 440px, 여행 목록 400px) 옆에 상세 카드 390px |
+
+지도 단추는 오른쪽 아래에 48px 원형으로 세로로 쌓고 8px 띄운다. 확대·축소는 1024px부터 보인다. 상세를 열어도 검색칸과 칩은 움직이지 않는다.
 
 ### Motion
 
@@ -300,14 +310,14 @@ There are no progressive elevation tiers — the system either has the one shado
 
 - 성공은 조용히(인라인 텍스트/`role=status`), 축하 토스트 없음. 실패는 원인 + 회복 행동. 로딩은 형태가 정해진 목록/카드는 skeleton, 인라인 액션은 버튼 스피너(라벨 유지, `aria-busy`).
 - 파괴적·비가역 액션(토큰 회수·동의 철회·연결 해제·삭제) = 공용 확인 다이얼로그(`useModalDialog`, danger tone). 가역 액션 = 즉시 실행 + Undo/상태 문구. `window.confirm` 금지.
-- hover 툴팁 800ms / focus 0ms. 터치 타깃 44px(`min-h-11`, `.touch-target`), `sm` 크기는 coarse pointer에서 44px 승격.
+- hover 툴팁 800ms / focus 0ms. 터치 타깃은 48px(`min-h-12`)이고 서로 8px 띄운다. 필터 칩은 보이는 높이 36px에 누르는 자리만 48px이다(`.tap-48`). 관리 화면은 이 규칙에서 빠진다.
 
 ### CTA voice (`components/ui/Button.tsx`)
 
-- Primary: `bg-cta text-on-primary` 채움, `rounded-sm`, `min-h-11 px-5 text-base font-semibold`, hover/active `bg-cta-hover`, disabled `bg-primary-disabled text-cta-hover`. 카피는 동사구("무료로 시작하기", "다시 보내기").
-- Secondary: `border border-ink text-ink bg-canvas`, hover `surface-soft`. Ghost: 텍스트만. Danger: `bg-error-text`.
+- Primary: `bg-cta text-on-primary` 채움, `rounded-full`, `min-h-12 px-6 text-base font-semibold`, hover/active `bg-cta-hover`, disabled `bg-primary-disabled text-cta-hover`. 카피는 동사구("무료로 시작하기", "다시 보내기").
+- Secondary: 테두리 없는 옅은 바탕 `bg-surface-strong text-ink`, hover `hairline`. 하늘색 바탕(로그인)에서는 흰 바탕에 테두리다. Ghost: 텍스트만. Danger: `bg-error-text`.
 - 8상태 필수: default · hover · focus-visible · active · disabled(3채널) · loading · error · success(`data-state`).
-- 탐색은 `ButtonLink`(`<a>`), 상태 변경은 `Button`(`<button>`) — 역할을 섞지 않는다. 입력은 `components/forms/FormField|FormSelect|FormTextArea`(`inputClassName`, 44px·16px·hint/error 단일 슬롯).
+- 탐색은 `ButtonLink`(`<a>`), 상태 변경은 `Button`(`<button>`) — 역할을 섞지 않는다. 입력은 `components/forms/FormField|FormSelect|FormTextArea`(`inputClassName`, 48px·16px·hint/error 단일 슬롯).
 
 ### Per-page allowances
 
@@ -359,7 +369,7 @@ There are no progressive elevation tiers — the system either has the one shado
 
 **T-314에서 해소**: `useMobileWebLayout` UA 스니핑(뷰포트·포인터 미디어쿼리로 교체), 앱 셸 회색 ground(→ `bg-canvas` + 모바일 하단 탭바), 목록 skeleton 부재(`/trips`·`/notice-plans`), 필터 탭 시맨틱(패널을 바꾸지 않는 필터는 `role=group` + `aria-pressed` + 44px). 단 **실제 패널을 전환하는** `TripDetail`·`SharedTripView`의 일자·작업 탭은 `role=tab`을 유지하는 것이 맞다.
 
-앱 셸 크롬 계약: 고정 하단 탭바 높이는 `--app-tabbar-h`, main 하단 여백은 `.app-shell-main`이 소유한다(`py-*` 유틸과 겹치면 md 변형이 덮는다). 전체 화면 페이지는 `100dvh - 상수` 대신 셸이 흘려보내는 높이(`flex-1 min-h-0`)를 쓴다.
+앱 셸 크롬 계약: 데스크톱 상단 메뉴는 모든 화면에서 `--app-nav-h`(64px)이고 프로필을 늘 둔다. 고정 하단 탭바 높이는 `--app-tabbar-h`(64px, 활성은 아이콘 뒤 옅은 알약), main 하단 여백은 `.app-shell-main`이 소유한다(`py-*` 유틸과 겹치면 md 변형이 덮는다). 전체 화면 페이지는 `100dvh - 상수` 대신 셸이 흘려보내는 높이(`flex-1 min-h-0`)를 쓴다.
 
 ### Exports
 

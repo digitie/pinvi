@@ -99,7 +99,9 @@
 
 :root {
   /* 앱 셸 모바일 하단 탭바 높이 — main 하단 패딩 예산의 단일 출처. */
-  --app-tabbar-h: 56px;
+  --app-tabbar-h: 64px;
+  /* 데스크톱 상단 메뉴 높이 — 모든 화면이 같다. */
+  --app-nav-h: 64px;
   --tm-nav-h: 56px;
   --tm-trip-tab-h: 44px;
   --tm-panel-w-left: 340px;

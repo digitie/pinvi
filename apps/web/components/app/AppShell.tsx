@@ -11,7 +11,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 /* Hallmark · genre: modern-minimal · macrostructure: Workbench(app) · design-system: DESIGN.md · designed-as-app
- * nav: 데스크톱 = ink 밑줄 탭(활성 1개) · 모바일 = 하단 탭바 5개 · footer: 없음(앱 셸)
+ * nav: 데스크톱 = ink 밑줄 탭(활성 1개) · 모바일 = 하단 탭바 5개(활성 = 아이콘 뒤 옅은 알약) · footer: 없음(앱 셸)
  * ground: bg-canvas(회색 ground 위 흰 카드 남발 폐기, T-314)
  */
 const icons = { CalendarDays, LayoutDashboard, Map, Newspaper, Paperclip };
@@ -28,7 +28,8 @@ interface ShellLayoutClasses {
  * 셸 상자들의 class — 경로 종류(전체 화면 탐색 지도 / 데스크톱·모바일 여행 상세 / 일반)마다 한 곳에서 고른다.
  *
  * - 탐색 지도(`/map`, 소유자 요청 2026-11-17 "지도도 전체화면으로"): 창 높이 고정·스크롤 없음, 본문 여백 없음(하단 패딩은
- *   `.app-shell-main-map`이 모바일 탭바 높이만), 상단 바는 데스크톱만 얇게(`py-1`)·모바일은 숨김(CSS 1차라 SSR 첫 페인트도 같다).
+ *   `.app-shell-main-map`이 모바일 탭바 높이만), 상단 바는 데스크톱만 두고 모바일은 숨김(CSS 1차라 SSR 첫 페인트도 같다).
+ * - 상단 바는 데스크톱의 모든 경로에서 64px이다. 화면을 옮겨도 메뉴가 움직이지 않게 한 곳에서 정한다.
  * - 데스크톱 여행 상세: 창 높이에 고정한다 — 셸이 min-h-dvh로 자라면 왼쪽 패널 내용만큼 지도 열도 자라 900px 창에서
  *   지도가 ~1590px가 되고 핀이 fold 아래에 그려졌다(#704). lg: 접두는 SSR 첫 페인트(mobileWebLayout=false)에서 좁은
  *   화면의 페이지 스크롤을 막지 않게 한다. 바닥(min-h)보다 낮은 창에서는 잘라내지 않고 문서가 스크롤된다.
@@ -41,13 +42,14 @@ function shellLayoutClasses(route: {
   mobileTripDetail: boolean;
 }): ShellLayoutClasses {
   const header = 'border-b border-hairline bg-canvas';
-  const headerRow = 'flex w-full items-center justify-between gap-3 px-4 md:px-6';
+  const headerRow =
+    'flex w-full items-center justify-between gap-3 px-4 py-1.5 md:px-6 lg:h-(--app-nav-h) lg:py-0';
   const main = 'flex min-h-0 w-full flex-1 flex-col';
   if (route.exploreMap) {
     return {
       root: 'flex h-dvh flex-col overflow-hidden bg-canvas',
       header: `app-shell-map-header hidden shrink-0 lg:block ${header}`,
-      headerRow: `${headerRow} py-1`,
+      headerRow,
       main: `app-shell-main-map ${main}`,
     };
   }
@@ -56,7 +58,7 @@ function shellLayoutClasses(route: {
       ? 'flex min-h-dvh flex-col bg-canvas lg:h-dvh lg:min-h-[560px]'
       : 'flex min-h-dvh flex-col bg-canvas',
     header,
-    headerRow: `${headerRow} py-1.5 lg:py-3`,
+    headerRow,
     main: route.mobileTripDetail ? main : `app-shell-main ${main} px-4 pt-6 md:px-6 md:pt-8`,
   };
 }
@@ -104,7 +106,7 @@ function useAppShellModel({ children }: { children: ReactNode }) {
     mobileWebLayout,
     pathname,
     // 모바일 탐색 지도는 숨겨진 헤더 대신 검색창 옆에 같은 메뉴를 둔다.
-    showProfile: !tripDetailRoute && !(exploreMapRoute && mobileWebLayout),
+    showProfile: !(exploreMapRoute && mobileWebLayout),
   };
 }
 
@@ -148,8 +150,8 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                     className={
                       // 활성 = ink 2px 밑줄(DESIGN.md product-tab), Rausch pill 아님(accent는 페이지당 1~2 moment).
                       active
-                        ? 'focus-ring inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm border-b-2 border-ink px-3 font-semibold text-ink'
-                        : 'focus-ring inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm border-b-2 border-transparent px-3 font-semibold text-muted hover:bg-surface-soft hover:text-ink'
+                        ? 'focus-ring inline-flex min-h-12 shrink-0 items-center gap-2 rounded-sm border-b-2 border-ink px-3 font-semibold text-ink'
+                        : 'focus-ring inline-flex min-h-12 shrink-0 items-center gap-2 rounded-sm border-b-2 border-transparent px-3 font-semibold text-muted hover:bg-surface-soft hover:text-ink'
                     }
                     data-testid={navTestId(item.href)}
                   >
@@ -159,7 +161,7 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                 );
               })}
             </nav>
-            {/* 여행 상세에는 자체 프로필이 있다. 경로가 바뀌면 열린 메뉴도 함께 정리한다. */}
+            {/* 경로가 바뀌면 열린 메뉴도 함께 정리한다. */}
             {showProfile && <ShellProfile key={pathname} />}
           </div>
         </header>
@@ -184,17 +186,19 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                   <Link
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`focus-ring flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${
+                    className={`focus-ring flex min-h-(--app-tabbar-h) flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${
                       active ? 'text-ink' : 'text-muted hover:text-ink'
                     }`}
                     data-testid={`${navTestId(item.href)}-mobile`}
                   >
-                    <Icon className="size-5" aria-hidden="true" />
-                    <span>{item.label}</span>
                     <span
-                      aria-hidden="true"
-                      className={`h-0.5 w-6 rounded-full ${active ? 'bg-ink' : 'bg-transparent'}`}
-                    />
+                      className={`flex h-8 w-14 items-center justify-center rounded-full ${
+                        active ? 'bg-surface-strong' : ''
+                      }`}
+                    >
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <span>{item.label}</span>
                   </Link>
                 </li>
               );
