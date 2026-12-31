@@ -47,21 +47,28 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
     'aria-describedby': external,
   });
 
+  const input = (
+    <input
+      ref={ref}
+      id={id}
+      {...feedbackAttrs}
+      className={inputClassName({ error: Boolean(error), className })}
+      {...inputProps}
+    />
+  );
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className={labelClassName ?? 'block text-sm font-medium text-ink'}>
         {label}
       </label>
-      <div className="relative">
-        <input
-          ref={ref}
-          id={id}
-          {...feedbackAttrs}
-          className={inputClassName({ error: Boolean(error), className })}
-          {...inputProps}
-        />
-        {trailing}
-      </div>
+      {trailing ? (
+        <div className="relative">
+          {input}
+          {trailing}
+        </div>
+      ) : (
+        input
+      )}
       {/* helper 슬롯은 항상 예약(min-h-5) — 오류가 뜨는 순간 아래 요소가 밀리지 않는다(gate 39). */}
       {error ? (
         <p id={errorId} role="alert" className="min-h-5 text-sm text-error-text">

@@ -53,7 +53,7 @@ export const FormTextArea = forwardRef<HTMLTextAreaElement, FormTextAreaProps>(
           {...feedbackAttrs}
           className={inputClassName({
             error: Boolean(error),
-            className: `min-h-24 ${className ?? ''}`,
+            className: `min-h-24 traveler:min-h-24 ${className ?? ''}`,
           })}
           {...textareaProps}
         />

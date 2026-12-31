@@ -298,7 +298,7 @@ There are no progressive elevation tiers — the system either has the one shado
 | 1024~1199px                            | 상단 메뉴. 여행의 장소 상세는 목록 자리에 열린다       |
 | 1200px 이상                            | 목록(일정 440px, 여행 목록 400px) 옆에 상세 카드 390px |
 
-지도 단추는 오른쪽 아래에 48px 원형으로 세로로 쌓고 8px 띄운다. 확대·축소는 1024px부터 보인다. 상세를 열어도 검색칸과 칩은 움직이지 않는다.
+지도 단추는 오른쪽 아래에 48px 원형으로 세로로 쌓고 8px 띄운다. 확대·축소는 1024px부터 보인다. 상세를 열어도 검색칸과 칩은 움직이지 않는다. 여행 지도는 1200px부터 칩을 검색칸 옆에 두고, 그보다 좁으면 아래 줄에 둔다.
 
 ### Motion
 
@@ -310,7 +310,7 @@ There are no progressive elevation tiers — the system either has the one shado
 
 - 성공은 조용히(인라인 텍스트/`role=status`), 축하 토스트 없음. 실패는 원인 + 회복 행동. 로딩은 형태가 정해진 목록/카드는 skeleton, 인라인 액션은 버튼 스피너(라벨 유지, `aria-busy`).
 - 파괴적·비가역 액션(토큰 회수·동의 철회·연결 해제·삭제) = 공용 확인 다이얼로그(`useModalDialog`, danger tone). 가역 액션 = 즉시 실행 + Undo/상태 문구. `window.confirm` 금지.
-- hover 툴팁 800ms / focus 0ms. 터치 타깃은 48px(`min-h-12`)이고 서로 8px 띄운다. 필터 칩은 보이는 높이 36px에 누르는 자리만 48px이다(단추 안쪽에 36px 알약을 그린다). 관리 화면은 이 규칙에서 빠진다.
+- hover 툴팁 800ms / focus 0ms. 터치 타깃은 48px(`min-h-12`)이고 서로 8px 띄운다. 필터 칩은 보이는 높이 36px에 누르는 자리만 48px이다(단추 안쪽에 36px 알약을 그린다). 관리 화면은 이 규칙에서 빠진다. 함께 쓰는 단추와 입력에서 이용자 화면만의 모양은 `traveler:`로 더한다.
 
 ### CTA voice (`components/ui/Button.tsx`)
 
