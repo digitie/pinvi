@@ -51,7 +51,7 @@ function todayKst() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 }
 const control =
-  'focus-ring grid size-11 place-items-center rounded-full border border-muted bg-canvas text-ink hover:bg-surface-soft';
+  'focus-ring grid size-12 place-items-center rounded-full border border-muted bg-canvas text-ink hover:bg-surface-soft';
 function useFestivals() {
   const [day, setDay] = useState(todayKst);
   const [events, setEvents] = useState<PublicFestivalView[] | null>(null);
@@ -149,7 +149,7 @@ export function LoginDiscovery() {
             key={label}
             type="button"
             className={
-              'focus-ring min-h-11 border-b-[3px] font-semibold md:py-3 md:text-lg ' +
+              'focus-ring min-h-12 border-b-[3px] font-semibold md:py-3 md:text-lg ' +
               (selected === i ? 'border-primary text-ink' : 'border-transparent text-muted')
             }
             aria-pressed={selected === i}

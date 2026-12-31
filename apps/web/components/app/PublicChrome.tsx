@@ -37,7 +37,7 @@ export function PublicColophon() {
             <li key={link.href}>
               <Link
                 href={link.href}
-                className="focus-ring inline-flex min-h-11 items-center rounded-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+                className="focus-ring inline-flex min-h-12 items-center rounded-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
               >
                 {link.label}
               </Link>

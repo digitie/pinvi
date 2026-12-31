@@ -281,7 +281,7 @@ export default function LoginPage() {
             disabled={!hydrated}
             describedBy="login-remember-me-hint"
             inputClassName="checkbox"
-            labelClassName="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-ink"
+            labelClassName="flex min-h-12 cursor-pointer items-center gap-3 text-sm font-medium text-ink"
           />
           <p id="login-remember-me-hint" className="pl-8 text-sm text-muted">
             켜면 이 기기에서 1년 동안 로그인 상태를 유지합니다. 끄면 마지막 사용 후 7일까지
@@ -395,7 +395,7 @@ function SocialLogin({
 
         {oauthProvidersLoading ? (
           // 로딩 중 자리 고정 — 버튼 1개 높이(44px)만큼 skeleton, 도착 후 layout shift 없음.
-          <div className="min-h-11 animate-pulse rounded-sm bg-canvas" aria-hidden="true" />
+          <div className="min-h-12 animate-pulse rounded-sm bg-canvas" aria-hidden="true" />
         ) : null}
 
         {visibleOAuthProviders.includes('google') && (

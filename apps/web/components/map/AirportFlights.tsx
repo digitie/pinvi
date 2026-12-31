@@ -47,8 +47,8 @@ function DirectionToggle({
             data-testid={`${testId}-direction-${direction}`}
             className={
               active
-                ? 'focus-ring min-h-11 flex-1 rounded-sm border border-ink bg-ink px-3 text-sm font-semibold text-on-primary'
-                : 'focus-ring min-h-11 flex-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft'
+                ? 'focus-ring min-h-12 flex-1 rounded-sm border border-ink bg-ink px-3 text-sm font-semibold text-on-primary'
+                : 'focus-ring min-h-12 flex-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft'
             }
           >
             {FLIGHT_DIRECTION_LABEL[direction]} · 남은 {counts[direction]}편
@@ -169,7 +169,7 @@ function FlightList({
 }
 
 const SECONDARY_BUTTON =
-  'focus-ring min-h-11 w-full rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft';
+  'focus-ring min-h-12 w-full rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft';
 
 /**
  * 오늘 운항(출발·도착) — 지난 편은 접고("지난 편 보기"로 펼침) 앞으로의 편 10개, "더 보기"로 10개씩. `nowMs`는 호출부의

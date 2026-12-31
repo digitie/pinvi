@@ -18,7 +18,7 @@ import { publicErrorText } from '@/lib/errorText';
 
 const roleLabel = { viewer: '보기·댓글', editor: '함께 편집' };
 const field =
-  'focus-ring mt-1 block min-h-11 w-full rounded-sm border border-muted px-2 text-base font-normal text-ink';
+  'focus-ring mt-1 block min-h-12 w-full rounded-sm border border-muted px-2 text-base font-normal text-ink';
 const date = new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'medium',
   timeStyle: 'short',

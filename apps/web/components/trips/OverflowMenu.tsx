@@ -77,7 +77,7 @@ export function OverflowMenu({
           title={label}
           className={
             triggerClassName ??
-            'inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink data-[state=open]:bg-surface-soft data-[state=open]:text-ink'
+            'inline-flex size-12 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink data-[state=open]:bg-surface-soft data-[state=open]:text-ink'
           }
           data-testid={testId}
         >

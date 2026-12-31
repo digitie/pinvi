@@ -77,8 +77,8 @@ function WeekdayPicker({
           onClick={() => onChange(row.weekday)}
           className={
             row.weekday === value
-              ? 'focus-ring min-h-11 min-w-11 rounded-sm border border-ink bg-ink px-2 text-sm font-semibold text-on-primary'
-              : 'focus-ring min-h-11 min-w-11 rounded-sm border border-hairline px-2 text-sm text-ink hover:bg-surface-soft'
+              ? 'focus-ring min-h-12 min-w-12 rounded-sm border border-ink bg-ink px-2 text-sm font-semibold text-on-primary'
+              : 'focus-ring min-h-12 min-w-12 rounded-sm border border-hairline px-2 text-sm text-ink hover:bg-surface-soft'
           }
         >
           {row.weekday_name}
@@ -162,7 +162,7 @@ export function ParkingPattern({
         {weekday === now.weekday ? ' · 테두리 칸이 지금' : ''}
       </p>
       <details data-testid={`${testId}-table`}>
-        <summary className="focus-ring min-h-11 cursor-pointer py-2 text-sm font-semibold text-ink">
+        <summary className="focus-ring min-h-12 cursor-pointer py-2 text-sm font-semibold text-ink">
           {row.weekday_name}요일 시간대별 숫자 보기
         </summary>
         <PatternTable cells={cells} dayName={row.weekday_name} />

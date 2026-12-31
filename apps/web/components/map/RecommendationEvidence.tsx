@@ -3,13 +3,13 @@ import { Award, ChevronDown, ExternalLink, Landmark, Play } from 'lucide-react';
 
 import { videoTimestamp as timestamp, recommendationGroups } from '@pinvi/domain';
 const SUMMARY_CLASS =
-  'focus-ring group flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-sm [&::-webkit-details-marker]:hidden';
+  'focus-ring group flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm [&::-webkit-details-marker]:hidden';
 const ICON_CLASS = 'size-5 shrink-0 text-muted';
 
 function Recommendation({ name, rounds }: ReturnType<typeof recommendationGroups>[number]) {
   if (rounds.length === 1) {
     return (
-      <p className="flex min-h-11 items-center gap-3 font-semibold text-ink">
+      <p className="flex min-h-12 items-center gap-3 font-semibold text-ink">
         <Award className={ICON_CLASS} aria-hidden="true" />
         {rounds[0]!.title}
       </p>
@@ -39,7 +39,7 @@ function RecommendedVideo({ video: { video_id, title, channel, starts } }: { vid
   return (
     <li>
       <a
-        className="focus-ring flex min-h-11 items-center gap-3 rounded-sm py-1"
+        className="focus-ring flex min-h-12 items-center gap-3 rounded-sm py-1"
         href={first == null ? url : at(first)}
         target="_blank"
         rel="noreferrer"
@@ -60,7 +60,7 @@ function RecommendedVideo({ video: { video_id, title, channel, starts } }: { vid
           {others.map((start) => (
             <a
               key={start}
-              className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center tabular-nums text-ink underline"
+              className="focus-ring inline-flex min-h-12 min-w-12 items-center justify-center tabular-nums text-ink underline"
               href={at(start)}
               target="_blank"
               rel="noreferrer"
@@ -123,7 +123,7 @@ export function RecommendationEvidence({ card }: { card: FeatureDetailCard }) {
             <li key={name}>
               {url ? (
                 <a
-                  className="focus-ring inline-flex min-h-11 items-center rounded-sm underline"
+                  className="focus-ring inline-flex min-h-12 items-center rounded-sm underline"
                   href={url}
                   target="_blank"
                   rel="noreferrer"
@@ -139,7 +139,7 @@ export function RecommendationEvidence({ card }: { card: FeatureDetailCard }) {
         </ul>
       )}
       {record && (
-        <div className="flex min-h-11 items-center gap-3 py-1">
+        <div className="flex min-h-12 items-center gap-3 py-1">
           <Landmark className={ICON_CLASS} aria-hidden="true" />
           <p className="min-w-0 flex-1">
             <span className="block font-semibold text-ink">국가유산 등록 자료</span>

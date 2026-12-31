@@ -29,7 +29,7 @@ function SpotRow({ spot, narrowHidden }: { spot: LandingSpot; narrowHidden: bool
     <li className={`border-b border-hairline ${narrowHidden ? 'hidden md:block' : ''}`}>
       {spot.url ? (
         <a
-          className="focus-ring group block min-h-11 rounded-sm py-3"
+          className="focus-ring group block min-h-12 rounded-sm py-3"
           href={spot.url}
           rel="noreferrer"
           target="_blank"
@@ -38,7 +38,7 @@ function SpotRow({ spot, narrowHidden }: { spot: LandingSpot; narrowHidden: bool
           <span className="sr-only">(새 창)</span>
         </a>
       ) : (
-        <div className="min-h-11 py-3">{body}</div>
+        <div className="min-h-12 py-3">{body}</div>
       )}
     </li>
   );

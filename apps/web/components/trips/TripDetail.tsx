@@ -1977,7 +1977,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           aria-controls={`trip-panel-${tab.id}`}
           onClick={() => leaveDay(tab.id === activePanel, () => setActivePanel(tab.id))}
           className={
-            'inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-1.5 text-base ' +
+            'inline-flex min-h-12 shrink-0 items-center gap-1 border-b-2 px-1.5 text-base ' +
             (active
               ? 'border-ink font-bold text-ink'
               : 'border-transparent font-medium text-muted hover:text-ink')
@@ -2650,7 +2650,7 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
     >
       {/* 글자를 키우면 내보내기가 다음 줄로 내려가 제목 자리를 남긴다. */}
       <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
-        <TripListButton className="size-11 rounded-sm" />
+        <TripListButton className="size-12 rounded-sm" />
         <div className="min-w-0 flex-[1_1_7rem]">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-lg font-bold text-ink" title={trip.title}>
@@ -2745,7 +2745,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
           aria-label={mobilePanelExpanded ? '패널 줄이기' : '패널 펼치기'}
           data-testid="trip-panel-expand"
-          className="inline-flex h-11 w-[38px] shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+          className="inline-flex h-12 w-[38px] shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
         >
           {mobilePanelExpanded ? (
             <ChevronDown className="h-5 w-5" aria-hidden="true" />
@@ -2758,7 +2758,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           onClick={viewModel.closeMobilePanel}
           aria-label="목록 닫기"
           data-testid="trip-panel-close"
-          className="inline-flex h-11 w-[38px] shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+          className="inline-flex h-12 w-[38px] shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -2810,7 +2810,7 @@ function TripInfoButton({ viewModel }: { viewModel: TripDetailView2Model }) {
             <button
               type="button"
               onClick={() => realtimeClientRef.current?.reconnect()}
-              className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-sm font-semibold text-ink hover:bg-surface-soft"
+              className="mt-2 inline-flex min-h-12 items-center gap-1.5 rounded-full bg-surface-strong px-2.5 text-sm font-semibold text-ink hover:bg-hairline"
               data-testid="trip-realtime-reconnect"
             >
               <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
@@ -3169,8 +3169,8 @@ function TripDayHeading({
                     <span
                       className={
                         active
-                          ? 'w-0 min-w-11 flex-1 truncate text-base font-bold text-primary'
-                          : 'w-0 min-w-11 flex-1 truncate text-base text-muted'
+                          ? 'w-0 min-w-12 flex-1 truncate text-base font-bold text-primary'
+                          : 'w-0 min-w-12 flex-1 truncate text-base text-muted'
                       }
                     >
                       {dayLabel}
@@ -3312,7 +3312,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
           <button
             type="button"
             onClick={() => focusDays(null)}
-            className="focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-3.5 text-sm font-semibold text-ink hover:bg-surface-soft"
+            className="focus-ring min-h-12 rounded-sm border border-hairline bg-canvas px-3.5 text-sm font-semibold text-ink hover:bg-surface-soft"
           >
             전체 일정 보기
           </button>

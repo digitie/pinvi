@@ -27,7 +27,7 @@ function Side({
   divider: string;
   onStation?: (stop: RailStationStop) => void;
 }) {
-  const rows = 'flex min-h-11 w-full items-center gap-0.5 py-1.5';
+  const rows = 'flex min-h-12 w-full items-center gap-0.5 py-1.5';
   const side = next ? 'justify-end pr-[10px] pl-[8px] text-right' : 'pr-[8px] pl-[10px] text-left';
   return stops.map((stop, index) => (
     <li
@@ -100,7 +100,7 @@ export function StationNeighbors({
             <Side stops={row.previous} divider={divider} onStation={onStation} />
             <li
               aria-current="location"
-              className="col-start-2 flex min-h-11 items-center rounded-lg border-2 border-ink bg-canvas px-[16px] py-1.5 text-center text-ink"
+              className="col-start-2 flex min-h-12 items-center rounded-lg border-2 border-ink bg-canvas px-[16px] py-1.5 text-center text-ink"
               style={{ ...style.border, gridRow: '1 / -1' }}
             >
               <StationName name={name} />

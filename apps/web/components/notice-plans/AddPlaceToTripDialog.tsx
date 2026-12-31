@@ -219,7 +219,7 @@ function TripPicker({ model }: { model: AddPlaceModel }) {
         <div className="mt-2 space-y-2" aria-busy="true" aria-live="polite">
           <span className="sr-only">여행 목록을 불러오는 중…</span>
           {[0, 1].map((row) => (
-            <div key={row} className="h-11 animate-pulse rounded-sm bg-surface-soft" />
+            <div key={row} className="h-12 animate-pulse rounded-sm bg-surface-soft" />
           ))}
         </div>
       ) : trips.length === 0 ? (
@@ -236,8 +236,8 @@ function TripPicker({ model }: { model: AddPlaceModel }) {
                 aria-pressed={tripId === trip.trip_id}
                 className={
                   tripId === trip.trip_id
-                    ? 'focus-ring block min-h-11 w-full rounded-sm border border-ink bg-surface-soft px-3 py-2 text-left text-sm font-medium text-ink'
-                    : 'focus-ring block min-h-11 w-full rounded-sm border border-hairline px-3 py-2 text-left text-sm text-ink hover:bg-surface-soft'
+                    ? 'focus-ring block min-h-12 w-full rounded-sm border border-ink bg-surface-soft px-3 py-2 text-left text-sm font-medium text-ink'
+                    : 'focus-ring block min-h-12 w-full rounded-sm border border-hairline px-3 py-2 text-left text-sm text-ink hover:bg-surface-soft'
                 }
               >
                 {trip.title}
@@ -257,7 +257,7 @@ function DayPicker({ model }: { model: AddPlaceModel }) {
       <legend className="text-sm font-semibold text-ink">일자</legend>
       {view == null ? (
         error ? null : (
-          <div className="mt-2 h-11 animate-pulse rounded-sm bg-surface-soft" aria-busy="true" />
+          <div className="mt-2 h-12 animate-pulse rounded-sm bg-surface-soft" aria-busy="true" />
         )
       ) : view.days.length === 0 ? (
         <p className="mt-2 rounded-sm bg-surface-soft px-3 py-2 text-sm text-muted">
@@ -273,8 +273,8 @@ function DayPicker({ model }: { model: AddPlaceModel }) {
               aria-pressed={dayIndex === day.day_index}
               className={
                 dayIndex === day.day_index
-                  ? 'focus-ring inline-flex min-h-11 items-center rounded-sm bg-ink px-3 text-sm font-semibold text-canvas'
-                  : 'focus-ring inline-flex min-h-11 items-center rounded-sm border border-hairline bg-canvas px-3 text-sm text-ink hover:bg-surface-soft'
+                  ? 'focus-ring inline-flex min-h-12 items-center rounded-sm bg-ink px-3 text-sm font-semibold text-canvas'
+                  : 'focus-ring inline-flex min-h-12 items-center rounded-full bg-surface-strong px-3 text-sm text-ink hover:bg-hairline'
               }
             >
               {dayLabel(day)}

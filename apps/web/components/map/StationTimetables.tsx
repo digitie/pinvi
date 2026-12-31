@@ -273,7 +273,7 @@ function LineSwitcher({
             aria-pressed={pressed}
             style={{ ...style.fill, ...style.border }}
             onClick={() => onSelect(line.identity_key)}
-            className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
+            className="focus-ring min-h-12 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
           >
             {lineOption(line, lines)}
           </button>

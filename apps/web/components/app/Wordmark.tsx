@@ -31,7 +31,7 @@ export function Wordmark({ href = '/', className = '' }: { href?: string; classN
   return (
     <Link
       href={href}
-      className={`focus-ring inline-flex min-h-11 items-center gap-2 rounded-sm text-ink ${className}`}
+      className={`focus-ring inline-flex min-h-12 items-center gap-2 rounded-sm text-ink ${className}`}
       aria-label="Pinvi 홈"
     >
       <PinviMark className="size-6 text-primary" />

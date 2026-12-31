@@ -126,7 +126,7 @@ function BadgeToggle({
       // 펼친 동안에만 패널이 있으므로 그때만 가리킨다(없는 id를 가리키지 않는다).
       aria-controls={expanded ? controls : undefined}
       onClick={onToggle}
-      className={`inline-flex min-h-11 items-center gap-1 rounded-sm border px-2.5 text-xs font-semibold ${
+      className={`inline-flex min-h-12 items-center gap-1 rounded-sm border px-2.5 text-xs font-semibold ${
         expanded
           ? 'border-ink bg-ink text-canvas'
           : 'border-hairline text-ink hover:bg-surface-soft'

@@ -173,7 +173,7 @@ function DepartureRow({ departure, nowMs }: { departure: FerryDeparture; nowMs: 
         {rest > 0 && (
           <button
             type="button"
-            className="focus-ring min-h-11 rounded-sm text-sm font-semibold text-ink underline underline-offset-2"
+            className="focus-ring min-h-12 rounded-sm text-sm font-semibold text-ink underline underline-offset-2"
             aria-expanded={all}
             onClick={() => setAll(!all)}
           >
@@ -295,7 +295,7 @@ function FullTimetable({
             type="button"
             aria-pressed={date === day.date}
             onClick={() => setPicked(date)}
-            className="focus-ring min-h-11 shrink-0 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
+            className="focus-ring min-h-12 shrink-0 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
           >
             {label}
           </button>

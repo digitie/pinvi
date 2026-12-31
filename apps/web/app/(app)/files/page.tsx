@@ -195,7 +195,7 @@ export default function MyFilesPage() {
                     onClick={() => void download(item.attachment_id)}
                     {...pendingProps(busyId === item.attachment_id)}
                     aria-label="다운로드"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
+                    className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
                   >
                     <PendingIcon
                       pending={busyId === item.attachment_id}
@@ -208,7 +208,7 @@ export default function MyFilesPage() {
                     onClick={(event) => requestRemove(item, event.currentTarget)}
                     disabled={busyId === item.attachment_id}
                     aria-label="삭제"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>

@@ -115,7 +115,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
           <select
             value={visibility}
             onChange={(event) => setVisibility(event.target.value as TripShareLinkVisibility)}
-            className="mt-1 block min-h-11 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
+            className="mt-1 block min-h-12 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
           >
             {VISIBILITIES.map((v) => (
               <option key={v} value={v}>
@@ -131,14 +131,14 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
             min={todayInSeoul()}
             value={expiresAt}
             onChange={(event) => setExpiresAt(event.target.value)}
-            className="mt-1 block min-h-11 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
+            className="mt-1 block min-h-12 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
           />
         </label>
         <button
           type="button"
           onClick={() => void create()}
           {...pendingProps(creating)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+          className="inline-flex min-h-12 items-center gap-1 rounded-full bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           링크 만들기

@@ -362,7 +362,7 @@ function AddDayControl({
         {...pendingProps(adding)}
         title={reason ?? undefined}
         aria-describedby={reason ? 'trip-day-add-disabled-reason' : undefined}
-        className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+        className="inline-flex min-h-12 items-center gap-1 rounded-full bg-surface-strong px-3 text-sm font-semibold text-ink hover:bg-hairline disabled:opacity-50"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
         일자 추가

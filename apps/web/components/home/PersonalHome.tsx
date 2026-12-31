@@ -76,7 +76,7 @@ export function PersonalHome() {
         <h1 className="text-2xl font-bold tracking-tight text-ink">내 여행</h1>
         <Link
           href="/trips"
-          className="focus-ring inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-semibold text-muted hover:text-ink"
+          className="focus-ring inline-flex min-h-12 items-center gap-1 rounded-sm text-sm font-semibold text-muted hover:text-ink"
           data-testid="home-all-trips"
         >
           모든 여행

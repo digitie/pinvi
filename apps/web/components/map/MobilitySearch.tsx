@@ -23,7 +23,6 @@ export function MobilityPanel({ item, onClose }: { item: MobilityDetail; onClose
       steps={useDetailSteps(item.id)}
       title={item.name}
       onClose={onClose}
-      labeledClose
       testId="mobility-detail"
     >
       <MobilityDetailContent item={item} />
@@ -45,7 +44,7 @@ function MobilityDetailContent({ item, onBack }: { item: MobilityDetail; onBack?
           <button
             type="button"
             ref={focusBack}
-            className="focus-ring inline-flex min-h-11 items-center font-semibold"
+            className="focus-ring inline-flex min-h-12 items-center font-semibold"
             onClick={onBack}
           >
             <ArrowLeft size={16} aria-hidden />
@@ -132,7 +131,7 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
                 key={id}
                 aria-pressed={dataset === id}
                 onClick={() => change(id)}
-                className="focus-ring min-h-11 rounded-full border border-hairline px-3 aria-pressed:bg-ink aria-pressed:text-canvas"
+                className="focus-ring min-h-12 rounded-full border border-hairline px-3 aria-pressed:bg-ink aria-pressed:text-canvas"
               >
                 {searches[id]}
               </button>
@@ -146,14 +145,14 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
             }}
           >
             <input
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-muted bg-canvas px-3"
+              className="min-h-12 min-w-0 flex-1 rounded-lg border border-muted bg-canvas px-3"
               aria-label="이름 또는 주소"
               placeholder="이름 또는 주소"
               maxLength={100}
               value={draft}
               onChange={(e) => edit(e.target.value)}
             />
-            <button type="submit" className="min-h-11 rounded-lg bg-ink px-4 text-canvas">
+            <button type="submit" className="min-h-12 rounded-lg bg-ink px-4 text-canvas">
               검색
             </button>
           </form>
@@ -165,14 +164,14 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
               <p role="status">실시간 주차 여유 정보가 아직 제공되지 않습니다.</p>
               <button
                 type="button"
-                className="min-h-11 underline"
+                className="min-h-12 underline"
                 onClick={() => change('parking')}
               >
                 일반 주차장 검색
               </button>
             </div>
           ) : page === null ? (
-            <button type="button" className="min-h-11 underline" onClick={reload}>
+            <button type="button" className="min-h-12 underline" onClick={reload}>
               정보를 불러오지 못했습니다. 다시 시도
             </button>
           ) : (
@@ -204,14 +203,14 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
               </div>
               <div className="flex justify-between">
                 {offset > 0 && (
-                  <button className="min-h-11 px-3" type="button" onClick={() => move(offset - 20)}>
+                  <button className="min-h-12 px-3" type="button" onClick={() => move(offset - 20)}>
                     이전
                   </button>
                 )}
                 {page.has_more && (
                   <button
                     type="button"
-                    className="ml-auto min-h-11 px-3"
+                    className="ml-auto min-h-12 px-3"
                     onClick={() => move(offset + 20)}
                   >
                     다음

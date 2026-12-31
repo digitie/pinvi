@@ -91,7 +91,7 @@ export function WeatherBadge({
   );
   const base = `relative inline-flex shrink-0 items-center tabular-nums ${
     pill
-      ? 'min-h-11 gap-1.5 rounded-sm border border-hairline bg-canvas px-3 text-sm'
+      ? 'min-h-12 gap-1.5 rounded-full bg-surface-strong px-3.5 text-sm'
       : 'gap-1 rounded-sm px-1 py-0.5 text-xs'
   } ${className}`;
   if (!onOpen) {

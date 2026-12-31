@@ -330,7 +330,7 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
           className={
             compact
               ? 'inline-flex h-7 w-7 items-center justify-center rounded-sm border border-hairline bg-canvas text-muted hover:bg-surface-soft hover:text-ink'
-              : 'inline-flex size-11 items-center justify-center rounded-sm border border-hairline text-muted hover:bg-surface-soft hover:text-ink'
+              : 'inline-flex size-12 items-center justify-center rounded-sm border border-hairline text-muted hover:bg-surface-soft hover:text-ink'
           }
           data-testid="trip-attachment-toggle"
         >
@@ -347,7 +347,7 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
             className={
               compact
                 ? 'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
-                : 'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
+                : 'inline-flex size-12 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
             }
           >
             <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
@@ -452,7 +452,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
         <div
           className={
             compact
-              ? 'flex min-h-11 items-center justify-center text-xs text-muted'
+              ? 'flex min-h-12 items-center justify-center text-xs text-muted'
               : 'flex h-16 items-center justify-center text-sm text-muted'
           }
         >
@@ -494,7 +494,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                   onClick={() => void download(item.attachment_id)}
                   {...pendingProps(busyId === item.attachment_id)}
                   aria-label="다운로드"
-                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
+                  className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
                 >
                   <PendingIcon
                     pending={busyId === item.attachment_id}
@@ -508,7 +508,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                     onClick={(event) => requestRemove(item, event.currentTarget)}
                     disabled={busyId === item.attachment_id}
                     aria-label="삭제"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

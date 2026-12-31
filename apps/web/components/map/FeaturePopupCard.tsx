@@ -376,7 +376,7 @@ function LoadState({
 }
 
 const ACTION_SIZE =
-  'focus-ring group inline-flex size-11 shrink-0 items-center justify-center rounded-sm disabled:opacity-50';
+  'focus-ring group inline-flex size-12 shrink-0 items-center justify-center rounded-sm disabled:opacity-50';
 
 function PopupActions({
   onOpenDetail,
@@ -394,7 +394,7 @@ function PopupActions({
           data-testid={`${testId}-detail-open`}
           aria-label="상세보기"
           title="상세보기"
-          className="focus-ring group inline-flex min-h-11 shrink-0 items-center rounded-sm px-1"
+          className="focus-ring group inline-flex min-h-12 shrink-0 items-center rounded-sm px-1"
         >
           <span className="rounded-sm bg-surface-soft px-2 py-2 text-xs font-semibold text-ink group-hover:bg-hairline">
             상세보기

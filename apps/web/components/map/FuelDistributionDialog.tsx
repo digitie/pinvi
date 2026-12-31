@@ -114,7 +114,7 @@ function DistributionTable({
   }));
   return (
     <details className="text-sm" data-testid="fuel-distribution-table">
-      <summary className="focus-ring inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-ink">
+      <summary className="focus-ring inline-flex min-h-12 cursor-pointer items-center rounded-sm font-semibold text-ink">
         가격 구간 표
       </summary>
       <VirtualTable

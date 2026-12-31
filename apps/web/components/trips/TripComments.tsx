@@ -206,7 +206,7 @@ export function TripComments({
             onClick={() => void post()}
             disabled={!posting && !body.trim()}
             {...pendingProps(posting)}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+            className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
           >
             {posting ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -252,7 +252,7 @@ export function TripComments({
                     }}
                     disabled={busyId === comment.comment_id}
                     aria-label="댓글 삭제"
-                    className="focus-ring -my-1.5 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    className="focus-ring -my-1.5 -mr-2 inline-flex size-12 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

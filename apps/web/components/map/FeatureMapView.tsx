@@ -1038,10 +1038,10 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
         data-testid="feature-map-frame"
       >
-        {/* 상세가 왼쪽에 붙으면 검색창·칩·출처가 그 폭만큼 비켜 선다. */}
+        {/* 상세가 왼쪽에 붙으면 지도 맞춤만 그 폭(16 + 390 + 12px)을 비운다. 검색창과 칩은 움직이지 않는다. */}
         <div
           ref={setFrameEl}
-          className="relative min-h-0 flex-1 [--map-inset:12px] has-data-[docked=true]:[--map-inset:384px]"
+          className="relative min-h-0 flex-1 [--map-inset:12px] has-data-[docked=true]:[--map-inset:430px]"
           data-map-fit-boundary=""
         >
           <FeatureMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
@@ -1058,7 +1058,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               center={camera.center}
               zoom={camera.zoom}
               traveler
-              navigation
               scale
               geolocate={false}
               animateCameraChanges
@@ -1265,7 +1264,6 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
         featureId={detailFeatureId}
         fallbackTitle={detailPlace?.point?.title}
         weatherForAnyKind
-        labeledClose
         trail={stationTrail}
         finalFocus={() => {
           // 모바일에서는 상세를 연 팝업도 사라진다. 남은 원래 표식에 초점을 잇는다.
@@ -1289,7 +1287,6 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
       )}
       <TransportDetailDialog
         target={transport.detail}
-        labeledClose
         onClose={transport.closeDetail}
       />
     </>
@@ -1338,20 +1335,24 @@ function FeatureMapViewView0Part0({
         </div>
       )}
       {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 소유자 요청 2026-11-29
-          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓴다. 데스크톱은 왼쪽 위 열(검색 33rem, 칩 줄은 46rem까지 — 칩 11개는
-          데스크톱에서도 한 줄 가로 스크롤이다)이고 버튼은 오른쪽 위 그대로.
+          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓴다. 데스크톱은 검색창(390px) 오른쪽으로 칩 줄이 화면
+          끝까지 이어진다. 지도 단추는 오른쪽 아래에 쌓는다.
           스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게).
           `data-map-overlay`는 실제로 보이는 상자(검색 줄·칩 줄·상태·카드)마다 단다 — 묶음 전체를 달면 선택
           popup이 빈 열까지 피해 지도를 쓸데없이 민다(popupClearance). */}
       <div
-        className="pointer-events-none absolute top-2 right-2 left-2 flex flex-col sm:top-3 sm:right-auto sm:left-(--map-inset) sm:w-[46rem] sm:max-w-[calc(100%-var(--map-inset)-3.75rem)]"
+        className={
+          viewModel.mobileLayout
+            ? 'pointer-events-none absolute top-2 right-2 left-2 flex flex-col sm:top-3 sm:right-3 sm:left-3'
+            : 'pointer-events-none absolute top-4 right-4 left-4 flex gap-2'
+        }
         data-testid="feature-map-overlay-stack"
       >
         <div
           className={
             viewModel.mobileLayout
               ? 'pointer-events-auto mr-14 sm:w-[33rem] sm:max-w-[calc(100%-3.5rem)]'
-              : 'pointer-events-auto sm:w-[33rem] sm:max-w-full'
+              : 'pointer-events-auto w-[390px] shrink-0 self-start'
           }
           data-map-overlay=""
         >
@@ -1362,7 +1363,10 @@ function FeatureMapViewView0Part0({
             getBias={getSearchBias}
           />
         </div>
+        {/* 데스크톱은 검색창 오른쪽 열에 칩과 상태를 세로로 둔다. */}
+        <div className="flex min-w-0 flex-1 flex-col">
         <MapFilterChips
+          arrows={!viewModel.mobileLayout}
           shelters={viewModel.shelters}
           onMobilitySearch={() => viewModel.openMobility(null)}
           filters={filters}
@@ -1374,14 +1378,14 @@ function FeatureMapViewView0Part0({
           onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
           transport={transport}
           onToggleLayer={viewModel.toggleLayer}
-          className="mt-2"
+          className={viewModel.mobileLayout ? 'mt-0.5' : ''}
         />
         {viewModel.shelters.status && (
           <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
             {viewModel.shelters.error ? (
               <button
                 type="button"
-                className="min-h-11 underline"
+                className="min-h-12 underline"
                 onClick={viewModel.shelters.reload}
               >
                 {viewModel.shelters.status}
@@ -1439,8 +1443,13 @@ function FeatureMapViewView0Part0({
             {basemapNotice}
           </div>
         )}
+        </div>
       </div>
-      <MyLocationControl state={myLocation} className="absolute bottom-2 left-(--map-inset) z-10" />
+      <MyLocationControl
+        state={myLocation}
+        getMap={() => mapRef.current}
+        zoom={!viewModel.mobileLayout}
+      />
       {/* 자동 센터링 결정의 관측 창구. CI e2e에는 VWorld 키가 없어 실제 카메라를 볼 수 없으므로
                 결정 자체를 노출해야 검증된다. 좌표는 4자리로 절사해 원좌표를 DOM에 싣지 않는다. */}
       <div

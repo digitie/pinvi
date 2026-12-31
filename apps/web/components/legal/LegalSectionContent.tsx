@@ -10,7 +10,7 @@ import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
  */
 
 const LINK_CLASS =
-  'focus-ring inline-flex min-h-11 items-center gap-1 rounded-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink';
+  'focus-ring inline-flex min-h-12 items-center gap-1 rounded-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink';
 
 /** 출처 항목의 글 칸 — 정본(docs/legal/data-sources.md)의 라벨과 같은 이름·순서. 원문 링크는 따로 그린다. */
 const SOURCE_TEXT_FIELDS = [

@@ -17,14 +17,18 @@ import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayo
 import type { DetailSteps } from '@/lib/useDetailSteps';
 import type { StationTrail } from '@/lib/useStationTrail';
 
-/** 지도 영역이 `--map-detail-left`로 왼쪽 패널 자리를 알린다. 없으면 지도 왼쪽 12px에 붙는다. */
+/**
+ * 지도 영역이 `--map-detail-left`로 왼쪽 패널 자리를 알린다. 없으면 지도 왼쪽 16px에 붙는다. 위는 검색 줄 아래(76px)라
+ * 상세를 열어도 검색칸과 칩이 움직이지 않는다.
+ */
 const PLACEMENT = {
-  '--kt-detail-left': 'var(--map-detail-left, 12px)',
+  '--kt-detail-left': 'var(--map-detail-left, 16px)',
+  '--kt-detail-width': '390px',
   '--kt-detail-full': 'calc(100dvh - 4rem)',
 } as CSSProperties;
 
 /**
- * 지도 상세의 자리와 모양. 모바일은 아래에서 요약 높이로 열리고, 데스크톱은 지도 왼쪽 360px 패널이다. 지도를 막지 않는다.
+ * 지도 상세의 자리와 모양. 모바일은 아래에서 요약 높이로 열리고, 데스크톱은 검색 줄 아래의 폭 390px 카드다. 지도를 막지 않는다.
  * 높이 단계·끌기·뒤로 가기·초점은 공용 `DetailSheet`가 맡는다.
  */
 export function DetailPanel({
@@ -70,7 +74,7 @@ export function DetailPanel({
       data-map-location-avoid={avoid}
       style={PLACEMENT}
       // 올라오는 움직임은 뺀다. 지도가 상세 위로 보이는 자리를 여는 순간에 재기 때문이다.
-      className="z-panel rounded-t-md border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=true]:inset-y-3 data-[docked=true]:z-20 data-[docked=true]:rounded-md data-[docked=true]:border"
+      className="z-panel rounded-t-3xl border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=false]:mx-auto data-[docked=false]:max-w-[640px] data-[docked=true]:top-19 data-[docked=true]:bottom-auto data-[docked=true]:z-1 data-[docked=true]:max-h-[calc(100%-5.75rem)] data-[docked=true]:rounded-2xl data-[docked=true]:border-0"
     >
       {trail?.stations.map((station, index) => (
         // 같은 역을 두 번 지날 수 있어 자리로 구분한다.
@@ -104,8 +108,8 @@ export function DetailPanelHeader({
   titleMark,
   subtitle,
   action,
+  category,
   closeLabel = '닫기',
-  labeledClose = false,
   testId,
   children,
 }: {
@@ -114,25 +118,33 @@ export function DetailPanelHeader({
   titleMark?: ReactNode;
   subtitle?: ReactNode;
   action?: ReactNode;
+  /** 제목 위의 분류 이름표. */
+  category?: ReactNode;
   closeLabel?: string;
-  /** X 옆에 "닫기"를 적는다. 둘러보기 지도의 상세에서만 켠다. */
-  labeledClose?: boolean;
   testId: string;
   children?: ReactNode;
 }) {
   return (
     <>
-      {/* 보이는 띠는 16px이고 누르는 자리는 가운데 44px이다. 머리글과 겹치지 않아 닫기·날씨 단추도 44px을 그대로 쓴다. */}
-      <DetailSheetHandle className="relative h-4 min-h-0 shrink-0 items-end pb-1 after:absolute after:top-0 after:left-1/2 after:h-11 after:w-24 after:-translate-x-1/2">
-        <span aria-hidden="true" className="h-1 w-9 rounded-full bg-border-strong" />
+      {/* 보이는 띠는 16px이고 누르는 자리는 가운데 44px이다. 머리글과 겹치지 않아 닫기·날씨 단추도 48px을 그대로 쓴다. */}
+      <DetailSheetHandle className="relative h-4 min-h-0 shrink-0 items-end pb-1 after:absolute after:top-0 after:left-1/2 after:h-12 after:w-24 after:-translate-x-1/2">
+        <span aria-hidden="true" className="h-1 w-8 rounded-full bg-border-strong" />
       </DetailSheetHandle>
       <DetailSheetHeader className="@container block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 items-start gap-2 @max-[15rem]:flex-wrap">
             <div className="min-w-0 flex-1 @max-[15rem]:basis-full">
+              {category && (
+                <p
+                  className="mb-1 w-fit rounded-sm bg-primary-tint px-2 py-0.5 text-xs font-semibold text-cta"
+                  data-testid={`${testId}-category-badge`}
+                >
+                  {category}
+                </p>
+              )}
               <div className="flex min-w-0 items-center gap-2 @max-[15rem]:flex-wrap">
                 <DetailSheetTitle
-                  className="flex-initial text-lg font-bold text-ink @max-[15rem]:whitespace-normal"
+                  className="flex-initial text-xl font-bold text-ink @max-[15rem]:whitespace-normal"
                   data-testid={`${testId}-title`}
                 >
                   {title}
@@ -153,17 +165,11 @@ export function DetailPanelHeader({
           </div>
           <DetailSheetClose
             onClick={steps.onCloseClick}
-            labeled={labeledClose}
-            className={
-              labeledClose
-                ? undefined
-                : 'focus-ring -mr-2 rounded-sm text-ink hover:bg-surface-soft'
-            }
+            className="focus-ring mr-0! size-12! rounded-full bg-surface-strong text-ink hover:bg-hairline"
             aria-label={closeLabel}
             data-testid={`${testId}-close`}
           >
-            {/* 비우면 공용이 X와 글자를 그린다. */}
-            {labeledClose ? undefined : <X aria-hidden="true" />}
+            <X aria-hidden="true" />
           </DetailSheetClose>
         </div>
         {children}
@@ -205,7 +211,7 @@ interface MapDetailContentProps {
   loading?: boolean;
   error?: ReactNode;
   footer?: ReactNode;
-  labeledClose?: boolean;
+  category?: ReactNode;
   testId?: string;
   children?: ReactNode;
 }
@@ -236,7 +242,7 @@ export function MapDetailContent({
   loading,
   error,
   footer,
-  labeledClose,
+  category,
   testId = 'feature-detail-modal',
   children,
 }: MapDetailContentProps) {
@@ -248,7 +254,7 @@ export function MapDetailContent({
         titleMark={titleMark}
         subtitle={subtitle}
         action={headerAction}
-        labeledClose={labeledClose}
+        category={category}
         testId={testId}
       />
       <DetailPanelBody steps={steps} testId={`${testId}-scroll`}>

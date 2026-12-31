@@ -66,7 +66,7 @@ function NewChat({
           placeholder="예시 가족 여행방"
         />
       </label>
-      <label className="flex min-h-11 items-center gap-2 text-sm">
+      <label className="flex min-h-12 items-center gap-2 text-sm">
         <input type="checkbox" name="default" />
         계정 기본 수신 대상으로 지정
       </label>
@@ -140,7 +140,7 @@ export function TripTelegramRecipients({
           {!atLimit && (
             <button
               type="button"
-              className="focus-ring inline-flex min-h-11 items-center gap-1 font-semibold text-ink"
+              className="focus-ring inline-flex min-h-12 items-center gap-1 font-semibold text-ink"
               aria-expanded={adding}
               onClick={() => {
                 onSelect('');
@@ -153,7 +153,7 @@ export function TripTelegramRecipients({
           )}
           <Link
             href="/settings/telegram"
-            className="focus-ring inline-flex min-h-11 items-center underline"
+            className="focus-ring inline-flex min-h-12 items-center underline"
           >
             설정 &gt; Telegram 알림
           </Link>
@@ -192,7 +192,7 @@ function LinkedChats({
           </span>
           <button
             type="button"
-            className="focus-ring min-h-11 shrink-0 px-1 text-xs font-semibold text-muted"
+            className="focus-ring min-h-12 shrink-0 px-1 text-xs font-semibold text-muted"
             aria-label={`${targetName(target)} 연결 해제`}
             onClick={() => onUnlink(target.id)}
             data-testid={`trip-telegram-unlink-${target.telegram_chat_id}`}
@@ -224,7 +224,7 @@ function ChatSelector({
         aria-label="받는 대화방 추가"
         value={selected}
         disabled={disabled}
-        className="focus-ring min-h-11 min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 text-sm"
+        className="focus-ring min-h-12 min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 text-sm"
         onChange={(event) => onSelect(event.target.value)}
         data-testid="trip-telegram-select"
       >

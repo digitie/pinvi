@@ -39,7 +39,7 @@ export function usePlacePicker<T extends Point>(
             <li key={point.id}>
               <button
                 type="button"
-                className="focus-ring min-h-11 w-full py-3 text-left"
+                className="focus-ring min-h-12 w-full py-3 text-left"
                 onClick={() => {
                   setLocation(null);
                   onSelect(point);

@@ -104,7 +104,7 @@ function ConsentRow({
           href={`/legal/${item.legalSlug}`}
           target="_blank"
           rel="noopener"
-          className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm px-1 text-sm text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
+          className="focus-ring inline-flex min-h-12 shrink-0 items-center rounded-sm px-1 text-sm text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
           aria-label={`${item.label} 전문 보기(새 창)`}
         >
           전문
@@ -268,7 +268,7 @@ export default function SignupPage() {
             />
             <label
               htmlFor="signup-consent-required-all"
-              className="min-h-11 flex-1 cursor-pointer py-2.5 text-sm font-semibold text-ink"
+              className="min-h-12 flex-1 cursor-pointer py-2.5 text-sm font-semibold text-ink"
             >
               필수 항목 전체 동의
             </label>

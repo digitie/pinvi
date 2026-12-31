@@ -10,23 +10,14 @@ import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
 import { RecommendationEvidence } from './RecommendationEvidence';
 import { containingAreaLabel } from '@pinvi/domain';
 import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
-import {
-  AlertTriangle,
-  Clock,
-  ExternalLink,
-  Globe,
-  Loader2,
-  MapPin,
-  Phone,
-  Trees,
-} from 'lucide-react';
+import { AlertTriangle, ExternalLink, Loader2, Trees } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { PhoneLink } from '@/components/map/DetailLinks';
-import { PlaceActions } from '@/components/map/PlaceDetailParts';
+import { DETAIL_ACTION_CLASS, PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceTimetables } from '@/components/map/PlaceTimetables';
 import { stationLines, TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
@@ -128,22 +119,13 @@ export interface FeatureDetailCardBodyProps {
   testId?: string;
 }
 
-function Row({
-  icon,
-  children,
-  testId,
-}: {
-  icon: ReactNode;
-  children: ReactNode;
-  testId?: string;
-}) {
+/** 이름과 값 한 줄. 이름 자리의 폭이 같아 값이 한 줄로 맞는다. */
+function Row({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
   return (
-    <div className="flex items-start gap-2 text-sm text-ink" data-testid={testId}>
-      <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
+    <dl className="m-0 flex items-start gap-3 text-sm text-ink" data-testid={testId}>
+      <dt className="w-16 shrink-0 text-muted">{label}</dt>
+      <dd className="m-0 min-w-0 flex-1">{children}</dd>
+    </dl>
   );
 }
 
@@ -257,7 +239,24 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
-      <CardActions card={card} testId={testId} trail={viewModel.trail} />
+      <CardActions
+        card={card}
+        testId={testId}
+        trail={viewModel.trail}
+        more={
+          card.kind === 'place' && !viewModel.enrichmentRequested ? (
+            <button
+              type="button"
+              onClick={viewModel.onLoadEnrichment}
+              disabled={viewModel.enriching}
+              data-testid={`${testId}-load-enrichment`}
+              className={`${DETAIL_ACTION_CLASS} disabled:opacity-50`}
+            >
+              카카오·네이버<span className="sr-only">에서 더 보기</span>
+            </button>
+          ) : null
+        }
+      />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
@@ -265,7 +264,7 @@ function FeatureDetailCardBodyView0Part0({
       )}
       <CardWikipedia card={card} slot="intro" testId={testId} />
       {card.address_line && (
-        <Row icon={<MapPin className="h-4 w-4" />} testId={`${testId}-address`}>
+        <Row label="주소" testId={`${testId}-address`}>
           {card.address_line}
         </Row>
       )}
@@ -315,7 +314,7 @@ function FeatureDetailCardBodyView0Part0({
       )}
 
       {card.homepage_url && (
-        <Row icon={<Globe className="h-4 w-4" />} testId={`${testId}-homepage`}>
+        <Row label="누리집" testId={`${testId}-homepage`}>
           <a
             href={card.homepage_url}
             target="_blank"
@@ -328,7 +327,9 @@ function FeatureDetailCardBodyView0Part0({
       )}
 
       {/* 옵트인 외부 enrichment — place kind만(ADR-056). */}
-      {card.kind === 'place' && <FeatureDetailCardBodyView0Part0Part1 viewModel={viewModel} />}
+      {card.kind === 'place' && viewModel.enrichmentRequested && (
+        <FeatureDetailCardBodyView0Part0Part1 viewModel={viewModel} />
+      )}
     </div>
   );
 }
@@ -365,20 +366,10 @@ function FeatureDetailCardBodyView0Part0Part1({
 }: {
   viewModel: FeatureDetailCardBodyView0Model;
 }) {
-  const { enrichmentRequested, onLoadEnrichment, enriching, testId, card } = viewModel;
+  const { enriching, card } = viewModel;
   return (
     <div className="border-t border-hairline pt-3 only:border-0 only:pt-0">
-      {!enrichmentRequested ? (
-        <button
-          type="button"
-          onClick={onLoadEnrichment}
-          disabled={enriching}
-          data-testid={`${testId}-load-enrichment`}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
-        >
-          카카오·네이버에서 더 보기
-        </button>
-      ) : enriching ? (
+      {enriching ? (
         <div className="flex items-center gap-2 text-sm text-muted">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           외부 정보 불러오는 중…
@@ -401,10 +392,12 @@ function CardActions({
   card,
   testId,
   trail,
+  more,
 }: {
   card: FeatureDetailCard;
   testId: string;
   trail?: StationTrail;
+  more: ReactNode;
 }) {
   return (
     <PlaceTimetables
@@ -417,7 +410,14 @@ function CardActions({
           address={card.address_line}
           coord={card.coord ?? null}
           phone={card.kind === 'place' && !stationLines(card) ? card.phone : null}
-          extra={timetable}
+          extra={
+            timetable || more ? (
+              <>
+                {timetable}
+                {more}
+              </>
+            ) : null
+          }
         />
       )}
     />
@@ -435,14 +435,14 @@ function PlaceFacts({
   return (
     <>
       {card.phone && (
-        <Row icon={<Phone className="h-4 w-4" />} testId={`${testId}-phone`}>
+        <Row label="전화" testId={`${testId}-phone`}>
           <PhoneLink phone={card.phone} className="focus-ring underline underline-offset-2">
             {card.phone}
           </PhoneLink>
         </Row>
       )}
       {(hours || card.business_hours) && (
-        <Row icon={<Clock className="h-4 w-4" />} testId={`${testId}-hours`}>
+        <Row label="운영 시간" testId={`${testId}-hours`}>
           {hours ? (
             <PlaceHours hours={hours} showHeadline />
           ) : (
@@ -464,12 +464,12 @@ function EventFacts({
   return (
     <>
       {(card.start_date || card.end_date) && (
-        <Row icon={<Clock className="h-4 w-4" />} testId={`${testId}-period`}>
+        <Row label="기간" testId={`${testId}-period`}>
           {[card.start_date, card.end_date].filter(Boolean).join(' ~ ')}
         </Row>
       )}
       {card.venue && card.venue.trim() !== card.address_line?.trim() && (
-        <Row icon={<MapPin className="h-4 w-4" />} testId={`${testId}-venue`}>
+        <Row label="장소" testId={`${testId}-venue`}>
           {card.venue}
         </Row>
       )}
@@ -487,7 +487,7 @@ function NoticeFacts({
   return (
     <>
       {(card.start_date || card.end_date) && (
-        <Row icon={<Clock className="h-4 w-4" />} testId={`${testId}-period`}>
+        <Row label="기간" testId={`${testId}-period`}>
           {[card.start_date, card.end_date].filter(Boolean).join(' ~ ')}
         </Row>
       )}

@@ -9,7 +9,7 @@ import { fuelStationFacilities } from '@pinvi/domain';
 import type { FuelStationItem } from '@pinvi/schemas';
 
 const action =
-  'focus-ring inline-flex min-h-11 items-center justify-center gap-1 rounded-full bg-surface-soft px-2.5 text-sm font-semibold hover:bg-surface-soft';
+  'focus-ring inline-flex min-h-12 items-center justify-center gap-1 rounded-full bg-surface-soft px-2.5 text-sm font-semibold hover:bg-surface-soft';
 
 const COPY_FAILED = '아래 주소를 길게 눌러 복사하세요.';
 
@@ -115,7 +115,7 @@ export function FuelContact({ item, url }: { item: FuelStationItem; url: string 
         </div>
         {url && (
           <a
-            className="focus-ring inline-flex min-h-11 items-center text-sm font-semibold text-primary underline"
+            className="focus-ring inline-flex min-h-12 items-center text-sm font-semibold text-primary underline"
             href={url}
             target="_blank"
             rel="noreferrer"

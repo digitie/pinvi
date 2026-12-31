@@ -93,7 +93,7 @@ function NoticeBox({
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen(!open)}
-            className="focus-ring -my-2 -mr-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-sm px-2 text-xs font-semibold whitespace-nowrap"
+            className="focus-ring -my-2 -mr-2 inline-flex min-h-12 shrink-0 items-center gap-0.5 rounded-sm px-2 text-xs font-semibold whitespace-nowrap"
           >
             {open ? '접기' : `외 ${rest.length}건`}
             <ChevronDown className={`h-4 w-4 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -147,7 +147,7 @@ function SiteLink() {
   return (
     <ExternalLink
       url={SITE_URL}
-      className="focus-ring -my-2.5 inline-flex min-h-11 items-center gap-1 rounded-sm text-xs [overflow-wrap:anywhere] underline underline-offset-3"
+      className="focus-ring -my-2.5 inline-flex min-h-12 items-center gap-1 rounded-sm text-xs [overflow-wrap:anywhere] underline underline-offset-3"
     >
       산사태정보시스템에서 보기
       <ExternalLinkIcon className="h-3 w-3 shrink-0" aria-hidden="true" />

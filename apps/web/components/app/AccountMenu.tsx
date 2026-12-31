@@ -140,7 +140,7 @@ export function AccountMenu({ path }: { path: string }) {
               href={href}
               aria-current={path === href ? 'page' : undefined}
               data-testid={'settings-tab-' + href.split('/').pop()}
-              className="focus-ring -mx-2 flex min-h-11 items-center gap-3 rounded-sm px-2 text-sm font-medium hover:bg-surface-soft aria-[current=page]:bg-surface-strong aria-[current=page]:font-bold"
+              className="focus-ring -mx-2 flex min-h-12 items-center gap-3 rounded-sm px-2 text-sm font-medium hover:bg-surface-soft aria-[current=page]:bg-surface-strong aria-[current=page]:font-bold"
             >
               <Icon className="size-[18px] shrink-0" aria-hidden />
               <span className="flex-1">{label}</span>
@@ -156,7 +156,7 @@ export function AccountMenu({ path }: { path: string }) {
           <LogoutButton />
         </div>
         <Link
-          className="focus-ring inline-flex min-h-11 items-center text-sm text-muted"
+          className="focus-ring inline-flex min-h-12 items-center text-sm text-muted"
           href="/settings/withdrawal"
         >
           회원 탈퇴

@@ -18,7 +18,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
       <div className="min-w-0 space-y-5">
         <Link
           href="/settings"
-          className="focus-ring inline-flex min-h-11 items-center gap-2 text-sm font-semibold lg:hidden"
+          className="focus-ring inline-flex min-h-12 items-center gap-2 text-sm font-semibold lg:hidden"
         >
           <ArrowLeft className="size-5" aria-hidden />내 정보
         </Link>
@@ -47,7 +47,7 @@ function SettingsLegalLinks() {
           <li key={doc.slug}>
             <Link
               href={legalDocHref(doc.slug)}
-              className="focus-ring inline-flex min-h-11 items-center rounded-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+              className="focus-ring inline-flex min-h-12 items-center rounded-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
             >
               {doc.label}
             </Link>

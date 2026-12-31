@@ -106,6 +106,15 @@
   --tm-trip-tab-h: 44px;
   --tm-panel-w-left: 340px;
   --tm-panel-w-right: 320px;
+  /* 버튼과 입력의 높이, 버튼의 모서리. 관리 화면은 아래에서 예전 값을 지킨다. */
+  --control-h: 48px;
+  --control-radius: 9999px;
+}
+[data-pv-surface='admin'],
+[data-slot='admin-shell-drawer'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
+  --control-h: 44px;
+  --control-radius: var(--radius-sm);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -552,13 +561,13 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
   inline-size: 100%;
 }
 
-/* 왼쪽의 현재 위치·지도 종류 버튼 자리를 남겨 두고 출처 버튼은 오른쪽 끝에 고정한다. */
+/* 축척과 출처는 맨 아래 한 줄이다. 데스크톱은 오른쪽(지도 단추 묶음 아래), 휴대전화는 왼쪽(단추 묶음 옆)에 둔다. */
 .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale):has(> .maplibregl-compact) {
   display: flex;
   flex-direction: row;
   align-items: center;
-  max-width: calc(100% - var(--trip-map-inset, 12px) - 108px);
-  padding: 0 8px 18px;
+  max-width: calc(100% - var(--trip-map-inset, 12px));
+  padding: 0 12px 8px;
   gap: 8px;
 }
 .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale)
@@ -587,15 +596,26 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
   --kt-basemap-bottom: 7.5rem;
 }
 
-/* 두 패널을 함께 연 작은 데스크톱에서는 하단 조작부를 두 줄로 둔다. */
-@media (min-width: 1024px) and (max-width: 1280px) {
-  #trip-map-canvas:has([data-docked='true']) [data-testid='map-my-location-control'] {
-    bottom: 3.5rem;
+[data-mobile-layout='on'] .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
+  right: auto;
+  left: 0;
+  flex-direction: row-reverse;
+  max-width: calc(100% - 76px);
+}
+
+/* 1024~1199px은 장소 상세가 여행 일정 자리에 열린다. 덮인 일정은 초점과 낭독 순서에서도 뺀다.
+   패널 자신에는 접고 펴는 전환이 걸려 있어 자식을 숨긴다. */
+@media (min-width: 1024px) and (max-width: 1199.98px) {
+  [data-trip-panel='open']:has([data-docked='true']) > #trip-detail-panel > * {
+    visibility: hidden;
   }
-  #trip-map-canvas:has([data-docked='true'])
-    .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
-    max-width: calc(100% - var(--trip-map-inset, 12px));
-    flex-wrap: wrap-reverse;
-    justify-content: flex-end;
+  [data-trip-panel='open'] [data-docked='true'] {
+    inset: 0 auto 0 0;
+    z-index: 35;
+    width: var(--trip-panel-end);
+    max-height: none;
+    border-width: 0 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }

@@ -61,7 +61,7 @@ export function TripTrash() {
         <p className="text-sm text-muted">
           휴지통의 첨부도 저장 용량에 포함됩니다. 복원해도 사용 용량은 늘어나지 않습니다.
         </p>
-        <Link href="/trips" className="focus-ring inline-flex min-h-11 items-center underline">
+        <Link href="/trips" className="focus-ring inline-flex min-h-12 items-center underline">
           내 여행으로
         </Link>
       </header>
@@ -88,7 +88,7 @@ export function TripTrash() {
               setNavigation(null);
               setRevision((v) => v + 1);
             }}
-            className="focus-ring min-h-11 underline"
+            className="focus-ring min-h-12 underline"
           >
             다시 시도
           </button>
@@ -125,7 +125,7 @@ export function TripTrash() {
                   !(busyId === trip.trip_id) && (busyId != null || trip.can_restore === false)
                 }
                 {...pendingProps(busyId === trip.trip_id)}
-                className="focus-ring min-h-11 rounded-sm border border-hairline px-4 disabled:opacity-50 aria-disabled:cursor-wait"
+                className="focus-ring min-h-12 rounded-sm border border-hairline px-4 disabled:opacity-50 aria-disabled:cursor-wait"
                 onClick={async () => {
                   if (busyId) return;
                   setBusyId(trip.trip_id);
@@ -198,7 +198,7 @@ function TrashPagination({
         type="button"
         disabled={!goingBack && (!hasPrevious || loading || restoring)}
         {...pendingProps(goingBack)}
-        className="focus-ring min-h-11 px-3 disabled:opacity-50"
+        className="focus-ring min-h-12 px-3 disabled:opacity-50"
         onClick={onPrevious}
       >
         이전
@@ -207,7 +207,7 @@ function TrashPagination({
         type="button"
         disabled={!goingForward && (!page?.has_more || !page.cursor || loading || restoring)}
         {...pendingProps(goingForward)}
-        className="focus-ring min-h-11 px-3 disabled:opacity-50"
+        className="focus-ring min-h-12 px-3 disabled:opacity-50"
         onClick={() => {
           if (page?.cursor) onNext(page.cursor);
         }}

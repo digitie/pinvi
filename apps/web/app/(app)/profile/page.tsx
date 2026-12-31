@@ -379,7 +379,7 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
       <header className="space-y-2">
         <Link
           href="/settings"
-          className="focus-ring inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-semibold text-ink"
+          className="focus-ring inline-flex min-h-12 items-center gap-1 rounded-sm text-sm font-semibold text-ink"
         >
           <ChevronLeft className="size-4" aria-hidden="true" />내 정보
         </Link>

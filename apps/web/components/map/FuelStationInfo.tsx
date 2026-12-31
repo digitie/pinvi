@@ -125,7 +125,7 @@ export function FuelDataSource({
   return (
     <details className="group text-xs text-muted" data-testid="fuel-data-source">
       {/* inline-flex라 기본 ▸ 표시가 사라지므로 펼침 상태를 아이콘으로 보인다. */}
-      <summary className="focus-ring inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm font-semibold text-body [&::-webkit-details-marker]:hidden">
+      <summary className="focus-ring inline-flex min-h-12 cursor-pointer list-none items-center gap-1 rounded-sm font-semibold text-body [&::-webkit-details-marker]:hidden">
         <ChevronRight
           size={14}
           aria-hidden="true"

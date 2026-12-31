@@ -45,7 +45,7 @@ function ExistingTripPicker({
       <div className="space-y-2" aria-busy="true" aria-live="polite">
         <span className="sr-only">여행 목록을 불러오는 중…</span>
         {[0, 1, 2].map((row) => (
-          <div key={row} className="h-11 animate-pulse rounded-sm bg-surface-soft" />
+          <div key={row} className="h-12 animate-pulse rounded-sm bg-surface-soft" />
         ))}
       </div>
     );
@@ -74,8 +74,8 @@ function ExistingTripPicker({
             aria-pressed={selectedId === trip.trip_id}
             className={
               selectedId === trip.trip_id
-                ? 'focus-ring block min-h-11 w-full rounded-sm border border-ink bg-surface-soft px-3 py-2 text-left text-sm font-medium text-ink'
-                : 'focus-ring block min-h-11 w-full rounded-sm border border-hairline px-3 py-2 text-left text-sm text-ink hover:bg-surface-soft'
+                ? 'focus-ring block min-h-12 w-full rounded-sm border border-ink bg-surface-soft px-3 py-2 text-left text-sm font-medium text-ink'
+                : 'focus-ring block min-h-12 w-full rounded-sm border border-hairline px-3 py-2 text-left text-sm text-ink hover:bg-surface-soft'
             }
           >
             {trip.title}
@@ -284,8 +284,8 @@ function NoticePlanCopyDialogSection0_0({
                 onClick={() => update({ mode })}
                 className={
                   form.mode === mode
-                    ? 'focus-ring min-h-11 flex-1 rounded-sm bg-ink text-sm font-semibold text-canvas'
-                    : 'focus-ring min-h-11 flex-1 rounded-sm border border-hairline bg-canvas text-sm font-semibold text-ink hover:bg-surface-soft'
+                    ? 'focus-ring min-h-12 flex-1 rounded-sm bg-ink text-sm font-semibold text-canvas'
+                    : 'focus-ring min-h-12 flex-1 rounded-sm border border-hairline bg-canvas text-sm font-semibold text-ink hover:bg-surface-soft'
                 }
               >
                 {mode === 'new' ? '새 여행으로' : '기존 여행에 추가'}

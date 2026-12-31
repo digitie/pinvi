@@ -212,7 +212,7 @@ export function InsightRetry({
           focusAfterRetry?.current?.focus();
         }}
         disabled={left > 0}
-        className="focus-ring min-h-11 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:cursor-not-allowed disabled:text-muted-soft"
+        className="focus-ring min-h-12 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:cursor-not-allowed disabled:text-muted-soft"
       >
         다시 시도{left > 0 ? ` (${left}초 후)` : ''}
       </button>

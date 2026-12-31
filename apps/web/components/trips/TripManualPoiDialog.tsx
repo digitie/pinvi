@@ -66,7 +66,7 @@ export function ManualPlaceFields({
         value={note}
         onChange={(e) => onChange({ ...value, note: e.target.value })}
       />
-      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-ink">
+      <label className="flex min-h-12 items-center gap-2 text-sm font-semibold text-ink">
         <input
           type="checkbox"
           checked={isPrivate}
@@ -289,7 +289,7 @@ function PickedAddress({
     <div className="space-y-1">
       <p className={DIALOG_LABEL}>주소</p>
       <p
-        className="min-h-11 rounded-sm border border-hairline bg-canvas px-3 py-2 text-sm text-body"
+        className="min-h-12 rounded-sm border border-hairline bg-canvas px-3 py-2 text-sm text-body"
         data-testid="manual-poi-address"
         aria-busy={loading || undefined}
         aria-live="polite"

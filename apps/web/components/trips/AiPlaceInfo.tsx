@@ -33,7 +33,7 @@ const period = (item: Period) =>
     ? ''
     : [item.start_date || '', item.end_date || ''].join(' ~ ').trim();
 const button =
-  'block min-h-11 w-full rounded-md border border-hairline p-2 text-sm font-semibold text-primary hover:underline';
+  'block min-h-12 w-full rounded-md border border-hairline p-2 text-sm font-semibold text-primary hover:underline';
 const labels: Record<string, string> = {
   homepage: '홈페이지',
   menus: '메뉴',
@@ -88,7 +88,7 @@ function Popup({
           <h4 className="font-bold">{title}</h4>
           <button
             type="button"
-            className="min-h-11 shrink-0 px-2 font-semibold text-primary"
+            className="min-h-12 shrink-0 px-2 font-semibold text-primary"
             onClick={() => ref.current?.close()}
           >
             {back}
@@ -161,7 +161,7 @@ function ResearchHeading({
                 aria-label={label}
                 title={label}
                 aria-expanded={panel === id}
-                className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-surface aria-expanded:bg-surface aria-expanded:text-primary"
+                className="grid size-12 shrink-0 place-items-center rounded-full text-muted hover:bg-surface aria-expanded:bg-surface aria-expanded:text-primary"
                 onClick={() => setPanel(panel === id ? null : id)}
               >
                 <Icon aria-hidden="true" size={18} />
@@ -213,7 +213,7 @@ function InfoButton({ children, state }: { children: ReactNode; state: string | 
           aria-label="AI 보강 정보"
           title="AI 보강 정보"
           aria-busy={state === 'AI 보강 중'}
-          className="focus-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-primary"
+          className="focus-ring inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-primary"
         >
           {state ? (
             <span
@@ -316,7 +316,7 @@ export function usePlaceEnrichment({
         )}
         <button
           type="button"
-          className="min-h-11 text-muted underline underline-offset-2"
+          className="min-h-12 text-muted underline underline-offset-2"
           disabled={state === 'done'}
           {...pendingProps(state === 'pending')}
           onClick={() => void report(key)}

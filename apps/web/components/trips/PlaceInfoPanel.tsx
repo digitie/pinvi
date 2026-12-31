@@ -249,7 +249,7 @@ function HoursContent({
           onClick={onRefresh}
           disabled={!refreshing && state.status === 'loading'}
           {...pendingProps(refreshing)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:cursor-wait"
+          className="inline-flex min-h-12 items-center gap-1 rounded-full bg-surface-strong px-3 text-xs font-semibold text-ink hover:bg-hairline disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="place-info-refetch"
         >
           {refreshing ? (
@@ -305,7 +305,7 @@ function HoursDisclosure({
           aria-expanded={open}
           aria-controls={regionId}
           onClick={() => setOpen(!open)}
-          className="focus-ring flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm text-left text-sm text-ink"
+          className="focus-ring flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-sm text-left text-sm text-ink"
           data-testid="place-info-hours-toggle"
         >
           <Clock className="size-5 shrink-0 text-muted" aria-hidden="true" />
@@ -336,6 +336,7 @@ function HoursDisclosure({
 
 function PanelHeader({
   name,
+  category,
   subtitle,
   card,
   weather,
@@ -345,7 +346,8 @@ function PanelHeader({
   steps,
 }: {
   name: string;
-  subtitle: string;
+  category: string | null | undefined;
+  subtitle: string | undefined;
   phone: string | null | undefined;
   card: FeatureDetailCard | null;
   weather: ReturnType<typeof usePoiWeather>;
@@ -358,6 +360,7 @@ function PanelHeader({
       steps={steps}
       title={name}
       titleMark={<StationLineMark lines={stationLines(card)?.lines ?? []} />}
+      category={category}
       subtitle={subtitle}
       closeLabel="장소 정보 닫기"
       testId="place-info"
@@ -678,9 +681,8 @@ function PlaceInfoContent({
     <>
       <PanelHeader
         name={name}
-        subtitle={[category, visit && `${visit.day}일차 ${visit.stop}번째`]
-          .filter(Boolean)
-          .join(' · ')}
+        category={category}
+        subtitle={visit ? `${visit.day}일차 ${visit.stop}번째` : undefined}
         card={card}
         weather={weather}
         alerts={alerts}

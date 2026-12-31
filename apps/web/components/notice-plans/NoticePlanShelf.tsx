@@ -166,7 +166,7 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
             setError(null);
             void loadPlans();
           }}
-          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+          className="inline-flex min-h-12 w-fit items-center gap-2 rounded-full bg-surface-strong px-3 text-sm font-semibold text-ink hover:bg-hairline"
           {...pendingProps(loading)}
         >
           {loading ? (
@@ -195,7 +195,7 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
         type="search"
         aria-label="추천 여행 검색"
         placeholder="여행명, 목적지, 소개 또는 출처 검색"
-        className="min-h-11 w-full rounded-sm border border-hairline bg-canvas px-3 text-ink"
+        className="min-h-12 w-full rounded-sm border border-hairline bg-canvas px-3 text-ink"
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
@@ -208,8 +208,8 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
             onClick={() => setCategory(item.value)}
             className={
               category === item.value
-                ? 'focus-ring inline-flex min-h-11 items-center rounded-sm bg-ink px-4 text-sm font-semibold text-canvas'
-                : 'focus-ring inline-flex min-h-11 items-center rounded-sm border border-hairline bg-canvas px-4 text-sm font-semibold text-ink hover:bg-surface-soft'
+                ? 'focus-ring inline-flex min-h-12 items-center rounded-sm bg-ink px-4 text-sm font-semibold text-canvas'
+                : 'focus-ring inline-flex min-h-12 items-center rounded-full bg-surface-strong px-4 text-sm font-semibold text-ink hover:bg-hairline'
             }
             aria-pressed={category === item.value}
           >
@@ -235,7 +235,7 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
               <div className="mt-3 h-3 w-2/5 rounded-sm bg-surface-soft" />
               <div className="mt-4 h-3 w-full rounded-sm bg-surface-soft" />
               <div className="mt-2 h-3 w-4/5 rounded-sm bg-surface-soft" />
-              <div className="mt-5 h-11 w-full rounded-sm bg-surface-soft" />
+              <div className="mt-5 h-12 w-full rounded-sm bg-surface-soft" />
             </div>
           ))}
         </div>
@@ -341,7 +341,7 @@ function NoticePlanShelfView0Part1({ viewModel }: { viewModel: NoticePlanShelfVi
           <button
             type="button"
             onClick={() => setCopyPlan(plan)}
-            className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover"
+            className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover"
             data-testid={`notice-plan-copy-${plan.notice_plan_id}`}
           >
             <CopyPlus className="h-4 w-4" aria-hidden="true" />내 여행으로 가져오기
@@ -351,7 +351,7 @@ function NoticePlanShelfView0Part1({ viewModel }: { viewModel: NoticePlanShelfVi
             onClick={() => toggleHighlights(plan.notice_plan_id)}
             aria-expanded={expandedPlanIds.has(plan.notice_plan_id)}
             aria-controls={`notice-plan-highlights-panel-${plan.notice_plan_id}`}
-            className="focus-ring mt-2 inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+            className="focus-ring mt-2 inline-flex min-h-12 w-full items-center justify-between gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
             data-testid={`notice-plan-highlights-toggle-${plan.notice_plan_id}`}
           >
             주변 축제·큐레이션

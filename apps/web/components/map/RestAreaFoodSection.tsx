@@ -82,7 +82,7 @@ function MenuList({
       <ul className="text-sm">{shown.map(row)}</ul>
       {rest.length > 0 && (
         <details className="text-sm">
-          <summary className="focus-ring flex min-h-11 cursor-pointer list-none items-center rounded-sm text-muted [&::-webkit-details-marker]:hidden">
+          <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center rounded-sm text-muted [&::-webkit-details-marker]:hidden">
             {rest.length}개 더 보기
           </summary>
           <ul>{rest.map(row)}</ul>

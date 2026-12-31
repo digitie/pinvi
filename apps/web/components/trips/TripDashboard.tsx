@@ -355,7 +355,7 @@ type TripDashboardView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 const headerActionClass =
-  'focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-surface-soft aria-expanded:bg-surface-strong';
+  'focus-ring inline-flex size-12 shrink-0 items-center justify-center rounded-full text-ink hover:bg-surface-soft aria-expanded:bg-surface-strong';
 
 function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model }) {
   const {
@@ -517,7 +517,7 @@ function TripDashboardSection0_0({ viewModel }: { viewModel: TripDashboardView0M
               </p>
               <Link
                 href={`/trips/${selectedMapPoint.tripId}`}
-                className="mt-2 inline-flex min-h-11 items-center rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover"
+                className="mt-2 inline-flex min-h-12 items-center rounded-full bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover"
               >
                 여행 열기
               </Link>
@@ -569,7 +569,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
           aria-required="true"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          className="min-h-11 focus:border-primary"
+          className="min-h-12 focus:border-primary"
           maxLength={200}
           placeholder="부산 2박 3일"
           error={titleError}
@@ -580,7 +580,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
           label="지역 (선택)"
           value={regionHint}
           onChange={(event) => setRegionHint(event.target.value)}
-          className="min-h-11 focus:border-primary"
+          className="min-h-12 focus:border-primary"
           maxLength={120}
           placeholder="부산"
           data-testid="trip-create-region"
@@ -595,7 +595,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
               setStartDate(event.target.value);
               setDateError(undefined);
             }}
-            className="min-h-11 focus:border-primary"
+            className="min-h-12 focus:border-primary"
             data-testid="trip-create-start"
           />
           <FormField
@@ -608,13 +608,13 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
               setDateError(undefined);
             }}
             error={dateError}
-            className="min-h-11 focus:border-primary"
+            className="min-h-12 focus:border-primary"
             data-testid="trip-create-end"
           />
         </div>
         <button
           type="submit"
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
           {...pendingProps(creating)}
           data-testid="trip-create-submit"
         >
@@ -631,7 +631,7 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
 }
 
 const filterButtonClass =
-  'focus-ring group min-h-11 min-w-11 grow rounded-sm text-muted hover:text-ink aria-pressed:text-ink';
+  'focus-ring group min-h-12 min-w-12 grow rounded-sm text-muted hover:text-ink aria-pressed:text-ink';
 const filterLabelClass =
   'flex min-h-9 items-center justify-center whitespace-nowrap rounded-sm px-0.5 min-[380px]:px-1 group-aria-pressed:bg-canvas group-aria-pressed:shadow-card';
 

@@ -149,8 +149,8 @@ export function FeatureRequestDialog({
                 onClick={() => update({ kind: kind.value })}
                 className={
                   form.kind === kind.value
-                    ? 'focus-ring min-h-11 flex-1 rounded-sm bg-ink text-sm font-semibold text-canvas'
-                    : 'focus-ring min-h-11 flex-1 rounded-sm border border-hairline bg-canvas text-sm font-semibold text-ink hover:bg-surface-soft'
+                    ? 'focus-ring min-h-12 flex-1 rounded-sm bg-ink text-sm font-semibold text-canvas'
+                    : 'focus-ring min-h-12 flex-1 rounded-sm border border-hairline bg-canvas text-sm font-semibold text-ink hover:bg-surface-soft'
                 }
               >
                 {kind.label}

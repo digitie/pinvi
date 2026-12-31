@@ -1,6 +1,6 @@
 'use client';
 
-import { MapStyleControl } from './MapStyleControl';
+import { MAP_BUTTON_CLASS, MapStyleControl } from './MapStyleControl';
 import { publicErrorText } from '@/lib/errorText';
 import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
@@ -10,8 +10,15 @@ import { useLiftAboveObstacle } from '@/lib/useLiftAboveObstacle';
 import { useLocationFollow, type LocationFollowMode } from '@/lib/useLocationFollow';
 import { userApi } from '@pinvi/api-client';
 import { locationConsentItems } from '@pinvi/domain';
-import { LocateFixed, Locate, Navigation } from 'lucide-react';
-import { createElement, useCallback, useEffect, useRef, useState } from 'react';
+import { Compass, LocateFixed, Locate, Minus, Navigation, Plus } from 'lucide-react';
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 
 const MODE_LABEL: Record<LocationFollowMode, string> = {
   off: '내 위치로 이동',
@@ -74,30 +81,35 @@ export function useMyLocationControl(getMap: () => MapLibreMap | null) {
 export type MyLocationControlState = ReturnType<typeof useMyLocationControl>;
 
 /**
- * 구글·네이버 지도식 "내 위치" 버튼. 누르면 현재 위치로 옮기고 따라가기를 켠다. 지도를 손으로 끌면
+ * 지도 오른쪽 아래 단추 묶음 — 지도 종류, 나침반, 확대, 축소, 내 위치를 세로로 쌓는다. 맨 아래가 구글·네이버 지도식 "내 위치" 버튼이다. 누르면 현재 위치로 옮기고 따라가기를 켠다. 지도를 손으로 끌면
  * 따라가기만 꺼지고(아이콘이 빈 과녁으로 바뀐다) 다시 누르면 돌아온다.
  */
 export function MyLocationControl({
   state,
-  className = 'absolute bottom-14 left-3 z-10',
+  getMap,
+  zoom = false,
   hidden = false,
 }: {
   state: MyLocationControlState;
-  className?: string;
-  /** 버튼을 두지 않는 화면(비로그인 공유 등). 상태 훅은 호출부가 늘 부른다. */
+  getMap: () => MapLibreMap | null;
+  /** 나침반과 확대·축소. 데스크톱 배치에서만 둔다. 휴대전화는 두 손가락으로 한다. */
+  zoom?: boolean;
+  /** 내 위치와 지도 종류를 두지 않는 화면(비로그인 공유 등). 상태 훅은 호출부가 늘 부른다. */
   hidden?: boolean;
 }) {
   const { mode } = state;
   // 아래에서 올라온 장소 패널(`data-map-location-avoid`)이 있으면 그 위로 올린다 — 패널에 가려지지 않게.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const lift = useLiftAboveObstacle(root);
-  if (hidden) return null;
+  if (hidden && !zoom) return null;
   const icon = mode === 'follow' ? Navigation : mode === 'tracking' ? Locate : LocateFixed;
   return (
     <>
       <div
         ref={setRoot}
-        className={`pointer-events-none flex flex-col items-start gap-1 ${className}`}
+        className={`pointer-events-none absolute right-3 z-10 flex flex-col items-end gap-2 ${
+          zoom ? 'bottom-9' : 'bottom-3'
+        }`}
         style={lift != null ? { bottom: lift } : undefined}
         data-map-overlay=""
         data-lifted={lift != null ? 'true' : 'false'}
@@ -112,7 +124,11 @@ export function MyLocationControl({
             {state.error}
           </p>
         )}
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* 낮은 화면(가로로 든 휴대전화)에서는 위의 칩과 겹치지 않게 옆으로 놓는다. */}
+        <div className="flex flex-col items-center gap-2 [@media(max-height:26rem)]:flex-row">
+          {!hidden && <MapStyleControl />}
+          {zoom && <ZoomControls getMap={getMap} />}
+          {!hidden && (
           <button
             type="button"
             onClick={() => void state.activate()}
@@ -124,9 +140,7 @@ export function MyLocationControl({
             data-testid="map-my-location"
             data-follow-mode={mode}
             data-follow-ready={state.ready ? 'true' : 'false'}
-            className={`focus-ring pointer-events-auto flex size-11 items-center justify-center rounded-full border border-hairline bg-canvas shadow-card hover:bg-surface-soft ${
-              mode === 'follow' ? 'text-primary' : 'text-ink'
-            }`}
+            className={`${MAP_BUTTON_CLASS} ${mode === 'follow' ? 'text-primary' : 'text-ink'}`}
           >
             {createElement(icon, {
               className: `h-5 w-5 ${mode === 'locating' ? 'animate-pulse' : ''}`,
@@ -134,7 +148,7 @@ export function MyLocationControl({
               ...(mode === 'follow' ? { fill: 'currentColor' } : {}),
             })}
           </button>
-          <MapStyleControl />
+          )}
         </div>
       </div>
       <LocationConsentDialog
@@ -144,6 +158,50 @@ export function MyLocationControl({
         onAgree={() => void state.agree()}
         onCancel={state.cancelConsent}
       />
+    </>
+  );
+}
+
+/** 북쪽 맞춤, 확대, 축소. 사용자가 움직인 것으로 알려 자동 맞춤과 따라가기가 다시 당기지 않게 한다. */
+function ZoomControls({ getMap }: { getMap: () => MapLibreMap | null }) {
+  const press =
+    (run: (map: MapLibreMap, data: { originalEvent: Event }) => void) =>
+    (event: MouseEvent<HTMLButtonElement>) => {
+      const map = getMap();
+      if (map) run(map, { originalEvent: event.nativeEvent });
+    };
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="북쪽을 위로"
+        title="북쪽을 위로"
+        data-testid="map-compass"
+        className={`${MAP_BUTTON_CLASS} text-ink`}
+        onClick={press((map, data) => map.resetNorthPitch({}, data))}
+      >
+        <Compass className="size-5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="지도 확대"
+        title="지도 확대"
+        data-testid="map-zoom-in"
+        className={`${MAP_BUTTON_CLASS} text-ink`}
+        onClick={press((map, data) => map.zoomIn({}, data))}
+      >
+        <Plus className="size-5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="지도 축소"
+        title="지도 축소"
+        data-testid="map-zoom-out"
+        className={`${MAP_BUTTON_CLASS} text-ink`}
+        onClick={press((map, data) => map.zoomOut({}, data))}
+      >
+        <Minus className="size-5" aria-hidden="true" />
+      </button>
     </>
   );
 }

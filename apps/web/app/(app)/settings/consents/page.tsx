@@ -178,7 +178,7 @@ export default function ConsentsSettingsPage() {
                     type="button"
                     onClick={() => void withdraw(meta.type)}
                     {...pendingProps(pending === meta.type)}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
+                    className="inline-flex min-h-12 items-center gap-1 rounded-full bg-surface-strong px-3 text-sm font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:cursor-wait"
                   >
                     {pending === meta.type && (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

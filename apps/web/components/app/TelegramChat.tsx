@@ -24,7 +24,7 @@ export function TelegramChat({
   const actionStyle = buttonClassName({
     variant: 'secondary',
     size: 'sm',
-    className: 'min-h-11 flex-auto',
+    className: 'min-h-12 flex-auto',
   });
   return (
     <div className="space-y-2">
@@ -59,7 +59,7 @@ export function TelegramChat({
           aria-label={name + ' 다시 확인'}
           title="연결 다시 확인"
           onClick={() => onAction('verify')}
-          className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-surface-soft"
+          className="focus-ring inline-flex size-12 shrink-0 items-center justify-center rounded-sm hover:bg-surface-soft"
           data-testid={'telegram-verify-' + t.telegram_chat_id}
         >
           <BadgeCheck className="size-4" aria-hidden />
@@ -70,7 +70,7 @@ export function TelegramChat({
           aria-label={name + ' 삭제'}
           title="삭제"
           onClick={onDelete}
-          className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text"
+          className="focus-ring inline-flex size-12 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text"
           data-testid={'telegram-delete-' + t.telegram_chat_id}
         >
           <Trash2 className="size-4" aria-hidden />
