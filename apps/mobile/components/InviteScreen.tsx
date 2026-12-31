@@ -12,6 +12,7 @@ import {
 } from '@pinvi/api-client';
 import { friendlyErrorText } from '@pinvi/domain';
 import { api } from '../lib/api';
+import { useBack } from '../lib/useBack';
 import { useAuth } from '../lib/auth';
 import { roleLabels, validSegment, type InviteLink } from '../lib/invites';
 import { Badge, Body, Button, ErrorBanner, Heading, Loading, Muted, Screen } from './ui';
@@ -43,7 +44,7 @@ export function MissingInvite() {
         <Muted>동행 초대</Muted>
         <Heading>여행 초대 확인</Heading>
         <Body>초대를 연 탭으로 돌아가거나 받은 초대 링크를 다시 열어 주세요.</Body>
-        <Button label="홈으로" className="self-start" onPress={() => router.replace('/')} />
+        <Button label="홈으로" className="self-start" onPress={() => router.dismissTo('/')} />
       </View>
     </PublicScreen>
   );
@@ -154,7 +155,7 @@ function useInviteResponse(link: InviteLink) {
       {
         onSuccess: (result) => {
           setDecision(null);
-          if (!accept) router.replace('/trips');
+          if (!accept) router.dismissTo('/trips');
           else if (!result || result.status === 'joined' || result.status === 'owner') open();
           else client.setQueryData(key, result);
         },
@@ -203,7 +204,7 @@ function InviteConsent({ link }: { link: InviteLink }) {
                   <Button
                     label="내 여행으로"
                     disabled={busy}
-                    onPress={() => router.replace('/trips')}
+                    onPress={() => router.dismissTo('/trips')}
                   />
                 </>
               )}
@@ -211,7 +212,7 @@ function InviteConsent({ link }: { link: InviteLink }) {
               <Button
                 variant="ghost"
                 label="홈으로"
-                onPress={() => router.replace('/')}
+                onPress={() => router.dismissTo('/')}
                 disabled={busy}
               />
               <Button
@@ -239,7 +240,7 @@ function InviteConsent({ link }: { link: InviteLink }) {
             label="닫기"
             variant="ghost"
             disabled={busy}
-            onPress={() => router.replace(user ? '/trips' : '/login')}
+            onPress={() => router.dismissTo(user ? '/trips' : '/login')}
           />
         )}
       </View>
@@ -258,6 +259,9 @@ function InviteCard({
 }) {
   const { user } = useAuth();
   const { preview, open, member, decision, setDecision, respond, error } = invitation;
+  useBack(decision !== null, () => {
+    if (!busy) setDecision(null);
+  });
   const { loginError, login } = auth;
   const info = preview.data;
   return (

@@ -1,3 +1,5 @@
+import { useBack, useDiscard, useDiscardPage } from '../../../lib/useBack';
+import { TabPanel } from '../../../components/TabPanel';
 import { address, chatName, chatIdLabel } from '../../../components/TelegramTargetLabel';
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
@@ -63,10 +65,10 @@ function TelegramSettings({ userId }: { userId: string }) {
         {section === 'history' && (
           <TelegramHistory userId={userId} targets={targetsQuery.data ?? []} />
         )}
-        <View style={{ display: section === 'settings' ? 'flex' : 'none' }} className="gap-5">
+        <TabPanel visible={section === 'settings'} className="gap-5">
           <TargetSettings userId={userId} targetsQuery={targetsQuery} />
           <TelegramPreferencesCard userId={userId} targets={targetsQuery.data ?? []} />
-        </View>
+        </TabPanel>
       </View>
       <LegalLinks />
     </Screen>
@@ -108,6 +110,15 @@ function TargetSettings({
     },
     onError: (err) => setFormError(friendlyErrorText(err)),
   });
+
+  const draft = {
+    dirty: !!(chatId.trim() || label.trim() || isDefault),
+    busy: createMutation.isPending,
+  };
+  const guard = useDiscard(draft);
+  const cancel = () => guard(resetForm);
+  useBack(adding, cancel);
+  useDiscardPage(draft);
 
   const actions = useTargetActions(userId);
   const busy = actions.busy || createMutation.isPending;
@@ -182,7 +193,7 @@ function TargetSettings({
             loading={createMutation.isPending}
           />
           {!!targetsQuery.data?.length && (
-            <Button label="취소" variant="secondary" disabled={busy} onPress={resetForm} />
+            <Button label="취소" variant="secondary" disabled={busy} onPress={cancel} />
           )}
         </View>
       )}

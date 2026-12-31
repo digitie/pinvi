@@ -48,9 +48,13 @@ vi.mock('../lib/devicePush', () => ({
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'request' }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'mine' } }) }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   Stack: { Screen: () => null },
   useRouter: () => ({ push: mock.push, back: vi.fn(), canGoBack: () => true }),
+  usePathname: () => '/',
+  useGlobalSearchParams: () => ({}),
   useRootNavigationState: () => ({ key: 'root' }),
   useIsFocused: () => true,
   useLocalSearchParams: () => ({

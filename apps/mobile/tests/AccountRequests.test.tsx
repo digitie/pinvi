@@ -29,7 +29,10 @@ const { user, me, auth, logout, replace } = vi.hoisted(() => ({
 vi.mock('../lib/api', () => ({ api: { user, auth: { me } } }));
 vi.mock('../lib/auth', () => ({ useAuth: auth }));
 vi.mock('../lib/accountWeb', () => ({ accountWebOrigin: () => 'https://web.example' }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ replace }) }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useRouter: () => ({ replace }),
+}));
 const account = { user_id: 'me', email: 'me@example.com' };
 const id = 'b3ba3fc7-8367-4d7b-9b95-38eb6b47c328';
 function mount(element: ReactElement) {

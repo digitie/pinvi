@@ -10,6 +10,7 @@ import {
 import { api, apiClient } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAuthStore } from '../lib/stores';
+import { useDiscardPage } from '../lib/useBack';
 import { PolicyLink } from './PolicyLink';
 import {
   Body,
@@ -42,6 +43,12 @@ export function AccountCompletion({
   const locked = useRef(false);
   const current = () => useAuthStore.getState().authenticatedUserId === user.user_id;
   const required = profileRequiredConsents.every((c) => checked[c.type]);
+  useDiscardPage({
+    dirty:
+      submitted === null &&
+      (nickname !== (user.nickname ?? '') || Object.values(checked).some(Boolean)),
+    busy,
+  });
   if (user.status !== 'pending_profile') return null;
 
   async function checkAccount(expected: string) {

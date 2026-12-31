@@ -14,7 +14,10 @@ vi.mock('expo-constants', () => ({
   default: { expoConfig: { version: '0.1.0', android: { versionCode: 24 } } },
 }));
 const { push, listTargets } = vi.hoisted(() => ({ push: vi.fn(), listTargets: vi.fn() }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useRouter: () => ({ push }),
+}));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({
     user: { user_id: 'one', nickname: '별', oauth_identities: [{ provider: 'google' }] },

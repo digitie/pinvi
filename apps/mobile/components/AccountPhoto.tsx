@@ -13,6 +13,7 @@ import type { AuthUser } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAuthStore } from '../lib/stores';
+import { useBack } from '../lib/useBack';
 import { pickAccountPhoto } from '../lib/pickAccountPhoto';
 import { Button, Card, ErrorBanner, Muted, Subheading } from './ui';
 
@@ -30,6 +31,10 @@ export function AccountPhoto({ user }: { user: AuthUser }) {
   );
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  useBack(editing && !confirm, () => {
+    if (!busy) setEditing(false);
+  });
+  useBack(confirm, () => setConfirm(false));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);

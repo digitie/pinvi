@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Alert } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
 import NoticePlansScreen from '../app/(app)/notice-plans';
 
@@ -22,7 +21,10 @@ vi.mock('../lib/api', () => ({
   },
 }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'u' } }) }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: mock.push }) }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useRouter: () => ({ push: mock.push }),
+}));
 const plan = {
   notice_plan_id: 'p',
   title: '동해안',
@@ -157,23 +159,18 @@ it('기존 여행 복사는 내 여행을 골라 대상 번호만 보낸다', as
   );
   expect(mock.listPage).toHaveBeenCalledWith(expect.objectContaining({ scope: 'owned' }));
 });
-it('진행 중인 복사를 닫으면 취소 신호를 보낸다', async () => {
-  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
-  try {
-    mock.copy.mockImplementation(
-      (_id, _body, { signal }) =>
-        new Promise((_, reject) =>
-          signal.addEventListener('abort', () => reject(new Error('취소'))),
-        ),
-    );
-    mount();
-    await click('내 여행으로 복사');
-    await click('복사하기');
-    await waitFor(() => expect(mock.copy).toHaveBeenCalledOnce());
-    await click('닫기');
-    expect(mock.copy.mock.calls[0]?.[2].signal.aborted).toBe(true);
-    await waitFor(() => expect(alert).toHaveBeenCalledOnce());
-  } finally {
-    alert.mockRestore();
-  }
+it('복사하는 중에는 닫기와 뒤로 가기로 닫거나 취소하지 않는다', async () => {
+  let finish!: (value: unknown) => void;
+  mock.copy.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  mount();
+  await click('내 여행으로 복사');
+  await click('복사하기');
+  await waitFor(() => expect(mock.copy).toHaveBeenCalledOnce());
+  await click('닫기');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(mock.copy.mock.calls[0]?.[2].signal.aborted).toBe(false);
+  expect(screen.getByText('복사하기')).toBeTruthy();
+  finish({ trip_id: 't', created_trip: true, copied_poi_ids: ['a'] });
+  await click('여행 보기');
+  expect(mock.push).toHaveBeenLastCalledWith('/trips/t');
 });

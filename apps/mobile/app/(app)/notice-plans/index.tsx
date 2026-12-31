@@ -6,6 +6,8 @@ import { queryKeys } from '@pinvi/api-client';
 import { filterNoticePlans, friendlyErrorText, noticePlanFilters } from '@pinvi/domain';
 import type { NoticePlan } from '@pinvi/schemas';
 import { api } from '../../../lib/api';
+import { useDiscard } from '../../../lib/useBack';
+import { useSteps } from '../../../lib/useSteps';
 import {
   Badge,
   Body,
@@ -44,7 +46,6 @@ export default function NoticePlansScreen() {
     [],
   );
   const filtering = Boolean(search.trim()) || category !== 'all';
-  const close = () => setPanel(undefined);
   return (
     <Screen scroll={false} contentClassName="px-0! py-0!">
       <AppBar title="추천 여행">
@@ -107,26 +108,45 @@ export default function NoticePlansScreen() {
         }
       />
       {panel && (
-        <Modal visible onRequestClose={close}>
-          <Screen>
-            <View className="gap-4">
-              <View className="flex-row items-center gap-2">
-                <Heading className="flex-1">{panel.plan.title}</Heading>
-                <Button label="닫기" variant="secondary" onPress={close} />
-              </View>
-              {panel.mode === 'details' ? (
-                <NoticeDetails
-                  id={panel.plan.notice_plan_id}
-                  copy={(plan) => setPanel({ plan, mode: 'copy' })}
-                />
-              ) : (
-                <NoticeCopy plan={panel.plan} close={close} />
-              )}
-            </View>
-          </Screen>
-        </Modal>
+        <PlanDialog
+          key={panel.plan.notice_plan_id + panel.mode}
+          first={panel}
+          onClose={() => setPanel(undefined)}
+        />
       )}
     </Screen>
+  );
+}
+
+/** 추천 상세와 복사. 상세에서 복사로 갔으면 상세로 돌아간다. */
+function PlanDialog({ first, onClose }: { first: Panel; onClose: () => void }) {
+  const { step: panel, go, back } = useSteps(first);
+  const [draft, setDraft] = useState({ dirty: false, busy: false });
+  const guard = useDiscard(draft);
+  const close = () =>
+    guard(() => {
+      setDraft({ dirty: false, busy: false });
+      (back ?? onClose)();
+    });
+  return (
+    <Modal visible onRequestClose={close}>
+      <Screen>
+        <View className="gap-4">
+          <View className="flex-row items-center gap-2">
+            <Heading className="flex-1">{panel.plan.title}</Heading>
+            <Button label="닫기" variant="secondary" disabled={draft.busy} onPress={close} />
+          </View>
+          {panel.mode === 'details' ? (
+            <NoticeDetails
+              id={panel.plan.notice_plan_id}
+              copy={(plan) => go({ plan, mode: 'copy' })}
+            />
+          ) : (
+            <NoticeCopy plan={panel.plan} close={onClose} onDraft={setDraft} />
+          )}
+        </View>
+      </Screen>
+    </Modal>
   );
 }
 

@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRootNavigationState, useRouter, type Href } from 'expo-router';
+import {
+  useGlobalSearchParams,
+  usePathname,
+  useRootNavigationState,
+  useRouter,
+  type Href,
+} from 'expo-router';
+import { queryKeys } from '@pinvi/api-client';
 import { useAuth } from '../lib/auth';
 import { api, getSessionRevision } from '../lib/api';
 import { requestInitialPermission, subscribe, syncDevice } from '../lib/devicePush';
@@ -30,6 +37,12 @@ export function PushLifecycle() {
   const { user } = useAuth();
   const owner = user?.user_id;
   const router = useRouter();
+  const path = usePathname();
+  const { section } = useGlobalSearchParams<{ section?: string }>();
+  const shown = useRef('');
+  useEffect(() => {
+    shown.current = section ? path + '?section=' + section : path;
+  });
   const ready = useRootNavigationState()?.key;
   const client = useQueryClient();
   const seen = useRef(new Set<string>());
@@ -55,7 +68,11 @@ export function PushLifecycle() {
       void destination(tap)
         .catch(() => '/trips' as const)
         .then((path) => {
-          if (active && rev === getSessionRevision()) router.push(path);
+          if (!active || rev !== getSessionRevision()) return;
+          // 이미 보고 있는 화면이면 또 쌓지 않고 새 내용만 받는다.
+          if (String(path).split('?')[0] === shown.current)
+            void client.invalidateQueries({ queryKey: queryKeys.trips.all() });
+          else router.push(path);
         });
     });
     return () => {

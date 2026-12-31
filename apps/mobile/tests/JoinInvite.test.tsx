@@ -73,11 +73,13 @@ vi.mock('../lib/auth', () => ({
     },
   }),
 }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useLocalSearchParams: () => ({ tripId: 'trip-1', token: 'secret-token', invite: 'member-1' }),
   useGlobalSearchParams: () => ({ invite: 'member-1' }),
   usePathname: () => '/trips/trip-1',
-  useRouter: () => ({ replace: state.replace }),
+  useRouter: () => ({ replace: state.replace, dismissTo: state.replace }),
   Redirect: ({ href }: { href: string }) => <div>{href}</div>,
 }));
 

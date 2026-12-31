@@ -10,6 +10,7 @@ const telegram = vi.hoisted(() => ({
   linkTripTarget: vi.fn(),
   unlinkTripTarget: vi.fn(),
 }));
+vi.mock('expo-router', async () => (await import('./backHarness')).routerStubs);
 vi.mock('../lib/api', () => ({ api: { telegram } }));
 const family = {
   id: 'a',

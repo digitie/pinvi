@@ -9,7 +9,10 @@ vi.mock('../lib/accountWeb', () => ({}));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ adoptSession: vi.fn() }) }));
 vi.mock('../lib/oauth', () => ({ loginWithGoogle: google }));
 vi.mock('../components/ResendVerification', () => ({ ResendVerification: () => null }));
-vi.mock('expo-router', () => ({ Link: () => null }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  Link: () => null,
+}));
 it.each([true, false])(
   '이메일과 Google이 공통 로그인 유지 선택을 사용한다 (%s)',
   async (rememberMe) => {

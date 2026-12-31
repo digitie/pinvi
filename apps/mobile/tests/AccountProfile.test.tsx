@@ -51,7 +51,9 @@ vi.mock('../lib/config', () => ({
 vi.mock('../lib/pickAccountPhoto', () => ({ pickAccountPhoto: vi.fn() }));
 vi.mock('../lib/oauth', () => ({}));
 vi.mock('expo-web-browser', () => ({ openBrowserAsync: state.open }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useLocalSearchParams: () => ({}),
   Stack: { Screen: () => null },
   useRouter: () => ({}),
