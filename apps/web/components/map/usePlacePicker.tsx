@@ -16,9 +16,12 @@ export function usePlacePicker<T extends Point>(
 ) {
   const grouped = useMemo(() => groupByMapPosition(points, (p) => p.lngLat), [points]);
   const [location, setLocation] = useState<string | null>(null);
+  // 목록에서 고른 장소. 그 장소를 닫으면 고르던 목록으로 돌아간다.
+  const [picked, setPicked] = useState<{ location: string; id: Point['id'] } | null>(null);
   const choices = location ? grouped.get(location) : undefined;
   if (location && (!choices || choices.length < 2)) setLocation(null);
   const choose = (point: T) => {
+    setPicked(null);
     if ((grouped.get(key(point))?.length ?? 0) > 1) setLocation(key(point));
     else onSelect(point);
   };
@@ -42,6 +45,7 @@ export function usePlacePicker<T extends Point>(
                 className="focus-ring min-h-12 w-full py-3 text-left"
                 onClick={() => {
                   setLocation(null);
+                  if (location) setPicked({ location, id: point.id });
                   onSelect(point);
                 }}
               >
@@ -52,5 +56,10 @@ export function usePlacePicker<T extends Point>(
         </ul>
       </FeatureDetailModal>
     ) : null;
-  return { choose, dialog, label };
+  /** 고른 장소를 닫았다. 목록에서 골랐으면 그 목록을 다시 연다. */
+  const closed = (id: Point['id']) => {
+    if (picked && picked.id === id) setLocation(picked.location);
+    setPicked(null);
+  };
+  return { choose, dialog, label, closed };
 }

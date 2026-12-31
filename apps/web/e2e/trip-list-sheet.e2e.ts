@@ -1442,6 +1442,15 @@ test.describe('여행 목록 시트와 지도', () => {
     await openFromMap(page, '소담책방');
     await expect(detail(page)).toBeVisible();
     await page.getByTestId('place-info-close').tap();
+    // 미리보기에서 연 상세는 그 미리보기로 돌아온다(2027-01-01).
+    const preview = page.getByTestId('trip-map-detail-open');
+    await expect(preview).toBeVisible();
+    await preview.tap();
+    await expect(detail(page)).toBeVisible();
+    await back(page, 2);
+    await expect(preview).toBeVisible();
+    await back(page, 1);
+    await expect(preview).toHaveCount(0);
     await expectMapOnly(page);
     await back(page, 0);
     await expectLeft(page);

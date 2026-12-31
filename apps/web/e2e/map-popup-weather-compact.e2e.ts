@@ -797,14 +797,12 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     const sheet = page.getByTestId('feature-detail-modal');
     await expect(sheet).toBeVisible();
     await expect(popup).toHaveCount(0);
-    // 시트를 닫으면 팝업을 다시 띄우지 않는다(선택 끝).
+    // 시트를 닫으면 열기 직전의 팝업으로 돌아온다(2027-01-01).
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
-    await expect(popup).toHaveCount(0);
-
-    // 다시 탭 → 팝업, 바깥(지도 빈 곳) 탭 → 닫힘.
-    await marker.click();
     await expect(popup).toBeVisible();
+
+    // 바깥(지도 빈 곳) 탭 → 닫힘.
     const mapBox = (await page.getByTestId('feature-map').boundingBox())!;
     await page.mouse.click(mapBox.x + 40, mapBox.y + mapBox.height - 140);
     await expect(popup).toHaveCount(0);
@@ -850,6 +848,9 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(card).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
+    // 열기 직전의 팝업으로 돌아온다(2027-01-01).
+    await expect(card).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
   });
 });
@@ -2163,7 +2164,7 @@ async function swipeDetail(page: Page, panel: Locator, delta: number) {
 
 test.describe('컴팩트 팝업·날씨 — 비회원 모바일 탐색 지도', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  test('상세를 밀거나 Escape로 닫으면 팝업을 다시 열지 않고 표식에 초점을 돌린다', async ({
+  test('상세를 밀거나 Escape로 닫으면 상세를 연 팝업으로 돌아온다', async ({
     page,
   }) => {
     canvasOnly();
@@ -2194,17 +2195,14 @@ test.describe('컴팩트 팝업·날씨 — 비회원 모바일 탐색 지도', 
     });
     await swipeDetail(page, panel, 330);
     await expect(panel).toHaveCount(0);
-    await expect(opener).toHaveCount(0);
-    await expect(marker).toBeVisible();
-    await expect(marker).toBeFocused();
-    await marker.tap();
     await expect(opener).toBeVisible();
     await opener.focus();
     await page.keyboard.press('Enter');
     await expect(panel).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
+    await expect(opener).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(opener).toHaveCount(0);
-    await expect(marker).toBeFocused();
   });
 });

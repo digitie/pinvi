@@ -1,8 +1,10 @@
 'use client';
 
 import { useRecentAccount } from '@/lib/useRecentAccount';
+import { dismissTopLayer } from '@kor-travel/ui/back-dismiss';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
+import { useEscapeBack } from '@/lib/useEscapeBack';
 import { isAbortError } from '@/lib/abort';
 import { useMapSearchHistory } from '@pinvi/hooks';
 import { apiClient, sharedApiClient } from '@/lib/api';
@@ -25,7 +27,8 @@ import { History, Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'luc
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface MapSearchBoxProps {
-  onSelect: (result: PlaceSearchResult) => void;
+  /** `reopen`은 고르던 결과 목록을 다시 편다. 고른 것을 되돌릴 때 부른다. */
+  onSelect: (result: PlaceSearchResult, reopen: () => void) => void;
   /** 좌표 없는 feature를 상세로 여는 호출부만 허용한다. 여행 POI 추가에는 좌표가 필요하다. */
   allowFeatureDetail?: boolean;
   className?: string;
@@ -156,6 +159,8 @@ export function MapSearchBox({
   const restoreInput = useRef(false);
   const edit = useRef(0);
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
+  // 뒤로 가기나 Escape로 결과 목록만 접었다. 검색칸을 다시 누르면 편다.
+  const [folded, setFolded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchAbort = useRef<AbortController | null>(null);
@@ -172,6 +177,7 @@ export function MapSearchBox({
     searchAbort.current = controller;
     setLoading(true);
     setError(null);
+    setFolded(false);
     try {
       // 서버가 internal(feature/address/my_poi) → kakao → naver 순으로 정렬해 준다(순서 유지).
       const res = await geoApi(apiClient).searchPlaces(
@@ -243,10 +249,26 @@ export function MapSearchBox({
   };
 
   const handlePick = (result: PlaceSearchResult) => {
-    history.save(inputProps.value.trim());
-    onSelect(result);
+    const term = inputProps.value;
+    history.save(term.trim());
+    onSelect(result, () => {
+      reset(false, term);
+      setResults(results);
+      setFolded(false);
+    });
     reset(false);
   };
+
+  const recentShown = focused && !inputProps.value.trim() && history.terms.length > 0;
+  const resultsShown = results.length > 0 && !folded;
+  useEscapeBack({
+    open: recentShown || resultsShown,
+    onDismiss: () => {
+      setFolded(true);
+      inputRef.current?.blur();
+      setFocused(false);
+    },
+  });
 
   return (
     <div
@@ -274,9 +296,14 @@ export function MapSearchBox({
           onFocus={() => {
             if (!focused) refresh();
             setFocused(true);
+            setFolded(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && !composing.current) event.currentTarget.blur();
+            if (event.key !== 'Escape' || composing.current) return;
+            if (recentShown || resultsShown) {
+              event.preventDefault();
+              dismissTopLayer();
+            } else event.currentTarget.blur();
           }}
           onCompositionStart={() => {
             composing.current = true;
@@ -298,7 +325,7 @@ export function MapSearchBox({
           onClear={() => reset(true)}
         />
       </form>
-      {focused && !inputProps.value.trim() && history.terms.length > 0 && (
+      {recentShown && (
         <section
           aria-label="최근 검색어"
           className={look.list}
@@ -348,7 +375,7 @@ export function MapSearchBox({
           <ErrorText>{error}</ErrorText>
         </p>
       )}
-      {results.length > 0 && (
+      {resultsShown && (
         <ul className={look.list}>
           {results.map((result, index) => {
             const meta = SOURCE_META[result.source];

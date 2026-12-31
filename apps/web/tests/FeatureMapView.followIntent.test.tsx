@@ -207,6 +207,9 @@ import { MARKER_Z_CLIENT_CLUSTER } from '@/lib/markerStacking';
 function fakeMap() {
   return {
     getZoom: () => 9,
+    getCenter: () => ({ lng: 127, lat: 37.5 }),
+    isMoving: () => false,
+    project: () => ({ x: 0, y: 0 }),
     getBounds: () => ({
       getWest: () => 126.5,
       getSouth: () => 37.0,

@@ -79,12 +79,15 @@ export interface UseLocationFollowOptions {
   /** 위치 동의 확인. true면 바로 측위, false면 호출부가 동의 다이얼로그를 띄운다. */
   ensureConsent: () => Promise<boolean>;
   source?: WatchPositionSource;
+  /** 내 위치로 옮기기 직전. 따라가며 이어지는 이동에는 부르지 않는다. */
+  onLeave?: (to: { center: [number, number]; zoom: number }) => void;
 }
 
 export function useLocationFollow({
   getMap,
   ensureConsent,
   source = browserWatchSource,
+  onLeave,
 }: UseLocationFollowOptions) {
   const [mode, setMode] = useState<LocationFollowMode>('off');
   const [position, setPosition] = useState<[number, number] | null>(null);
@@ -101,9 +104,11 @@ export function useLocationFollow({
   const movedWhileLocatingRef = useRef(false);
   const modeRef = useRef<LocationFollowMode>('off');
   const getMapRef = useRef(getMap);
+  const onLeaveRef = useRef(onLeave);
   useEffect(() => {
     getMapRef.current = getMap;
-  }, [getMap]);
+    onLeaveRef.current = onLeave;
+  }, [getMap, onLeave]);
 
   const changeMode = useCallback((next: LocationFollowMode) => {
     modeRef.current = next;
@@ -131,6 +136,7 @@ export function useLocationFollow({
       setCameraMoving(true);
       if (kind === 'fly') {
         const zoom = Math.max(map.getZoom(), FOLLOW_INITIAL_ZOOM);
+        onLeaveRef.current?.({ center, zoom });
         map.flyTo({ center, zoom, ...insetOffset(map.getContainer()) });
       } else {
         map.easeTo({ center, duration, ...insetOffset(map.getContainer()) });
@@ -260,8 +266,10 @@ export function useLocationFollow({
    */
   const activate = useCallback(async () => {
     if ((modeRef.current === 'tracking' || modeRef.current === 'follow') && position) {
+      const map = getMapRef.current();
+      if (map) onLeaveRef.current?.({ center: position, zoom: map.getZoom() });
       changeMode('follow');
-      moveCamera(getMapRef.current(), 'ease', position, 500);
+      moveCamera(map, 'ease', position, 500);
       return;
     }
     if (modeRef.current !== 'off') return;

@@ -8,7 +8,11 @@ import { apiClient } from '@/lib/api';
 import { getLocationConsentState, setLocationConsentGranted } from '@/lib/locationConsent';
 import { uncoveredCenter } from '@/lib/mapFitPadding';
 import { useLiftAboveObstacle } from '@/lib/useLiftAboveObstacle';
-import { useLocationFollow, type LocationFollowMode } from '@/lib/useLocationFollow';
+import {
+  useLocationFollow,
+  type LocationFollowMode,
+  type UseLocationFollowOptions,
+} from '@/lib/useLocationFollow';
 import { userApi } from '@pinvi/api-client';
 import { locationConsentItems } from '@pinvi/domain';
 import { Compass, LocateFixed, Locate, Minus, Navigation, Plus } from 'lucide-react';
@@ -25,7 +29,10 @@ const MODE_LABEL: Record<LocationFollowMode, string> = {
  * 지도 "내 위치" 컨트롤 상태 — 버튼·동의 다이얼로그·안내는 `MyLocationControl`이, 파란 점은 호출부가
  * 지도 안에 `UserLocationMarker`로 그린다(마커는 지도 컨텍스트 안에서만 그릴 수 있다).
  */
-export function useMyLocationControl(getMap: () => MapLibreMap | null) {
+export function useMyLocationControl(
+  getMap: () => MapLibreMap | null,
+  onLeave?: UseLocationFollowOptions['onLeave'],
+) {
   const [consentOpen, setConsentOpen] = useState(false);
   const [consentSaving, setConsentSaving] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
@@ -41,7 +48,7 @@ export function useMyLocationControl(getMap: () => MapLibreMap | null) {
     return false;
   }, []);
 
-  const follow = useLocationFollow({ getMap, ensureConsent });
+  const follow = useLocationFollow({ getMap, ensureConsent, onLeave });
   const { startWatch } = follow;
   useEffect(() => {
     startRef.current = startWatch;

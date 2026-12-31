@@ -34,7 +34,9 @@ import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
 import { LoadFailure } from '@/components/app/LoadFailure';
+import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
@@ -886,6 +888,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [presence, setPresence] = useState<Map<string, PresenceEntry>>(() => new Map());
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [previewPoiId, setPreviewPoiId] = useState<string | null>(null);
+  // 지도의 미리보기 팝업에서 연 상세. 닫으면 그 팝업으로 돌아간다.
+  const [detailFromPreview, setDetailFromPreview] = useState(false);
+  // 상세를 닫았다고 지도에 알린다. 상세를 열며 옮긴 지도가 함께 돌아간다.
+  const closePoiOnMap = useRef<(poiId: string) => void>(() => {});
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 같은 날짜나 장소를 다시 눌러도 지도를 그 범위로 되돌린다.
   const [dayFocusRequest, setDayFocusRequest] = useState(0);
@@ -1220,6 +1226,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const selectPoi = (poiId: string | null, preview = false) => {
     setRecentPoiId(null);
     setPreviewPoiId(preview ? poiId : null);
+    setDetailFromPreview(false);
     if (poiId == null) {
       setSelectedPoiId(null);
       return;
@@ -1254,8 +1261,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     );
   };
 
-  /** 상세를 닫는다. 목록에서 열었으면 보던 목록으로, 지도에서 열었으면 지도로 돌아간다. */
-  const closePoiDetail = (seen: string | null = selectedPoiId) => {
+  /** 장소를 놓는다. 목록에서 열었으면 보던 목록을 편다. */
+  const leavePoi = (seen: string | null) => {
     selectPoi(null);
     setRecentPoiId(seen);
     if (!listOrigin) return;
@@ -1263,6 +1270,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setMobilePanelOpen(true);
     setReveal({ poiId: seen, scroll: listOrigin.scroll });
     setListOrigin(null);
+  };
+
+  /** 상세를 닫는다. 열기 직전의 목록, 미리보기 팝업, 지도로 돌아가고 열면서 옮긴 지도도 함께 돌아간다. */
+  const closePoiDetail = () => {
+    if (selectedPoiId) closePoiOnMap.current(selectedPoiId);
+    if (selectedPoiId && detailFromPreview) {
+      setDetailFromPreview(false);
+      setPreviewPoiId(selectedPoiId);
+    } else leavePoi(selectedPoiId);
   };
 
   /** 데스크톱의 일정을 펼친다. 상세가 일정 자리에 열리는 폭에서는 상세를 닫아야 일정이 보인다. */
@@ -1295,8 +1311,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     const open = () => {
       setListOrigin(origin);
       selectPoi(poiId, preview);
+      setDetailFromPreview(poiId != null && !preview && poiId === previewPoiId);
     };
-    if (hidesEditor) leaveEditor(open);
+    // 댓글·공유 탭에서 지도의 장소를 고르면 일정 탭으로 바뀌어 쓰던 입력도 사라진다.
+    if (hidesEditor || (poiId != null && requestedPanel !== 'plan')) leaveEditor(open);
     else open();
   };
   /** 지도에서 고르거나 놓는다. 그 상세를 닫으면 지도로 돌아온다. */
@@ -1333,7 +1351,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   /** 편집기가 화면에서 사라지는 동작이면 편집기부터 닫는다. */
   const leaveDay = (staying: boolean, proceed: () => void) => {
-    if (staying || editingPoiId == null) proceed();
+    if (staying || (editingPoiId == null && requestedPanel === 'plan')) proceed();
     else leaveEditor(proceed);
   };
 
@@ -1683,7 +1701,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         [target.dayIndex]: target.poiId,
         trip: target.poiId,
       }));
-      if (selectedPoiId === target.poiId) closePoiDetail(null);
+      if (selectedPoiId === target.poiId) leavePoi(null);
       if (recentPoiId === target.poiId) setRecentPoiId(null);
     },
   });
@@ -1694,7 +1712,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   };
   // 동행이 지운 장소도 선택·미리보기·최근 표시에서 빠진다. 목록에서 열었다면 보던 자리로 돌아간다.
   const removed = removedVisits(view, busy, selectedPoiId, recentPoiId);
-  if (removed.selected) closePoiDetail(null);
+  if (removed.selected) leavePoi(null);
   if (removed.recent) setRecentPoiId(null);
   if (removalNotice) setMutationError(removalNotice);
 
@@ -2071,7 +2089,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     detailPanelClassName,
     editingPoiId,
     getSearchBias,
-    handleAddDay: () => leaveDay(false, handleAddDay),
+    handleAddDay: () => leaveDay(requestedPanel !== 'plan', handleAddDay),
     handleAddFeature,
     handleAddPlace,
     handleApplyConflict,
@@ -2088,6 +2106,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     handleSelectPoi,
     openFromList,
     closePoiDetail,
+    closePoiOnMap,
     showInPlan,
     recentPoiId,
     listOrigin,
@@ -2126,7 +2145,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedPoiId,
     setDayDeleteConfirm,
     setDesktopPanelCollapsed: (collapsed: boolean) =>
-      leaveDay(!collapsed, () => (collapsed ? setDesktopPanelCollapsed(true) : showDesktopPlan())),
+      leaveDay(!collapsed || requestedPanel !== 'plan', () => (collapsed ? setDesktopPanelCollapsed(true) : showDesktopPlan())),
     detailTakesPlan,
     mapDetailCloseRequest,
     toggleEditor: (poiId: string | null) => leaveEditor(() => setEditingPoiId(poiId)),
@@ -2138,9 +2157,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setPanelScrollFocused,
     showRealtimeBackoffNotice,
     focusDays: (dayIndex: number | null) =>
-      leaveDay(dayIndex == null || dayIndex === selectedDayIndex, () => showDays(dayIndex)),
+      leaveDay(
+        dayIndex == null || (dayIndex === selectedDayIndex && requestedPanel === 'plan'),
+        () => showDays(dayIndex),
+      ),
     toggleDayVisibility: (dayIndex: number) =>
-      leaveDay(dayIndex !== selectedDayIndex, () => switchDayVisibility(dayIndex)),
+      leaveDay(dayIndex !== selectedDayIndex || requestedPanel !== 'plan', () => switchDayVisibility(dayIndex)),
     totalPoiCount,
     trip,
     tripEditError,
@@ -2294,7 +2316,7 @@ function TripMapPlaceSearch({
         <MapSearchBox
           variant="floating"
           placeholder={placeholder}
-          onSelect={onSelect}
+          onSelect={(result) => onSelect(result)}
           getBias={getBias}
           className="flex min-h-0 flex-col"
         />
@@ -2440,6 +2462,8 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         weatherCardsByPoiId={weatherCardsByPoiId}
         dayDates={viewModel.dayDates}
         selectedPoiId={selectedPoiId ?? viewModel.recentPoiId}
+        poiOpen={selectedPoiId != null}
+        closePoiRef={viewModel.closePoiOnMap}
         focusRequest={poiFocusRequest}
         dayFocusRequest={viewModel.dayFocusRequest}
         visitedStation={stationTrail.current}
@@ -3433,7 +3457,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                     {viewModel.canEdit && active && (
                       <MapSearchBox
                         placeholder={daySearchLabel(day.day_index)}
-                        onSelect={handleAddPlace}
+                        onSelect={(result) => handleAddPlace(result)}
                         getBias={getSearchBias}
                       />
                     )}
@@ -3529,19 +3553,33 @@ function ManualSearchDialog({
 }) {
   const [fields, setFields] = useState(emptyManualFields);
   return (
-    <ConfirmDialog
+    <Dialog
       open
+      onClose={onClose}
       title="장소 추가"
       description={result.name}
-      confirmLabel="추가"
-      onCancel={onClose}
-      onConfirm={() => {
-        onClose();
-        onAdd(result, fields);
-      }}
+      size="sm"
+      unsaved={!!(fields.note.trim() || fields.category || fields.isPrivate)}
+      testId="search-place-dialog"
+      footer={(requestClose) => (
+        <>
+          <Button variant="secondary" size="sm" onClick={requestClose}>
+            취소
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              onClose();
+              onAdd(result, fields);
+            }}
+          >
+            추가
+          </Button>
+        </>
+      )}
     >
       <ManualPlaceFields value={fields} onChange={setFields} />
-    </ConfirmDialog>
+    </Dialog>
   );
 }
 

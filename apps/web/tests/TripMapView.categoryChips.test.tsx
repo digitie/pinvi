@@ -256,6 +256,8 @@ function fakeMap() {
   const container = document.createElement('div');
   return {
     getZoom: () => 12,
+    getCenter: () => ({ lng: 127, lat: 37.5 }),
+    isMoving: () => false,
     getBounds: () => ({
       getWest: () => 126.9,
       getSouth: () => 37.4,
