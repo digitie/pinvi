@@ -1,10 +1,4 @@
 import {
-  defaultRemember,
-  rememberPayload,
-  signInAndroidGoogle,
-  type AndroidGoogleBridge,
-} from '@kor-travel/ui/login-client';
-import {
   AuthUserSchema,
   LoginRequestSchema,
   OAuthStartResponseSchema,
@@ -91,29 +85,3 @@ export const mobileAuthApi = (client: ApiClient) => ({
       schema: MobileAuthResponseSchema,
     }),
 });
-
-/** 모바일은 일반 로그인과 Google 로그인에서 유지 설정 하나를 공유한다. */
-export const mobileRemember = (remember = defaultRemember('pinvi-mobile')) =>
-  rememberPayload(remember);
-
-export type { AndroidGoogleBridge };
-
-/** 네이티브 인증을 사용할 수 없을 때만 브라우저 로그인으로 넘긴다. */
-export async function androidGoogleSession(
-  auth: Pick<ReturnType<typeof mobileAuthApi>, 'nativeGoogleStart' | 'nativeGoogleExchange'>,
-  payload: { remember_me: boolean },
-  loadBridge: () => Promise<AndroidGoogleBridge | null>,
-): Promise<MobileAuthResult | null> {
-  const [bridge, { client_id, nonce }] = await Promise.all([
-    loadBridge(),
-    auth.nativeGoogleStart(payload),
-  ]);
-  let idToken: string;
-  try {
-    idToken = await signInAndroidGoogle({ clientId: client_id, nonce, bridge });
-  } catch (err) {
-    if (err && typeof err === 'object' && 'code' in err && err.code === 'UNAVAILABLE') return null;
-    throw err;
-  }
-  return auth.nativeGoogleExchange(nonce, idToken);
-}

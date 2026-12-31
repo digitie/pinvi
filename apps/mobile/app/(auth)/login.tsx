@@ -1,3 +1,4 @@
+import { defaultRemember, rememberPayload } from '@pinvi/mobile-login';
 import { AccountPassword } from '../../components/AccountPassword';
 import { ResendVerification } from '../../components/ResendVerification';
 import { useController, useForm } from 'react-hook-form';
@@ -7,7 +8,7 @@ import { usePalette } from '../../lib/theme';
 import { Pressable, View } from 'react-native';
 import { Link } from 'expo-router';
 import { LoginRequestSchema } from '@pinvi/schemas';
-import { ApiError, mobileRemember } from '@pinvi/api-client';
+import { ApiError } from '@pinvi/api-client';
 import { validateForm } from '@pinvi/domain';
 import { useAuth } from '../../lib/auth';
 import { OAuthCancelledError, OAuthProviderError, loginWithGoogle } from '../../lib/oauth';
@@ -61,7 +62,7 @@ export default function LoginScreen() {
   const [resetting, setResetting] = useState(false);
   const { ink } = usePalette();
   const [visible, setVisible] = useState(false);
-  const [rememberMe, setRememberMe] = useState(() => mobileRemember().remember_me);
+  const [rememberMe, setRememberMe] = useState(() => defaultRemember('pinvi-mobile'));
 
   const onGoogle = async () => {
     setUnverified(null);
@@ -89,7 +90,7 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
-      await login({ ...credentials, ...mobileRemember(rememberMe) });
+      await login({ ...credentials, ...rememberPayload(rememberMe) });
       // 성공 시 상태 전환 → 그룹 가드가 홈으로 이동.
     } catch (err) {
       if (err instanceof ApiError) {

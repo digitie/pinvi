@@ -13,3 +13,6 @@ node_modules/
 **/.next/
 **/dist/
 **/build/
+
+# 발행 UI에서 추출한 로그인 원본은 scripts/mobile-login.py로 바이트를 검사한다.
+packages/mobile-login/

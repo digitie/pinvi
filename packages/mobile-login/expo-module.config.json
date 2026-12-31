@@ -1,0 +1,7 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "path": "android-google/android",
+    "modules": ["org.kortravel.google.KTGoogleSignInModule"]
+  }
+}

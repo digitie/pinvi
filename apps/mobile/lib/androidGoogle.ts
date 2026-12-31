@@ -1,4 +1,4 @@
-import type { AndroidGoogleBridge } from '@pinvi/api-client';
+import type { AndroidGoogleBridge } from '@pinvi/mobile-login';
 import { Platform } from 'react-native';
 
 export async function androidGoogleBridge(): Promise<AndroidGoogleBridge | null> {
