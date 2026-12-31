@@ -289,8 +289,8 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
                 onClick={() => setSelectedDayIndex(day.day_index)}
                 className={
                   active
-                    ? 'focus-ring min-h-11 rounded-sm bg-ink px-3 text-sm font-semibold text-on-primary'
-                    : 'focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft'
+                    ? 'focus-ring min-h-12 rounded-sm bg-ink px-3 text-sm font-semibold text-on-primary'
+                    : 'focus-ring min-h-12 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft'
                 }
               >
                 {day.title ?? `${day.day_index}일차`}

@@ -176,7 +176,7 @@ test('/trips는 예정 여행을 날짜 오름차순으로 보여주고 지난 �
   await page.goto('/trips');
 
   // 필터는 탭이 아니라 토글 그룹(aria-pressed) — T-314.
-  await expect(page.getByRole('button', { name: '예정', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /^예정 \d+$/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -187,7 +187,7 @@ test('/trips는 예정 여행을 날짜 오름차순으로 보여주고 지난 �
   ]);
   await expect(page.getByTestId('trip-list')).not.toContainText('속초 겨울 여행');
 
-  await page.getByRole('button', { name: '과거', exact: true }).click();
+  await page.getByRole('button', { name: /^과거 \d+$/ }).click();
   await expect(page.getByTestId('trip-list').locator('h2')).toHaveText(['속초 겨울 여행']);
 });
 
@@ -209,7 +209,9 @@ test('/trips는 320px에서도 제목 옆 도구와 두 필터 그룹을 각각 
   await expect(trash).toHaveAttribute('href', '/trips/trash');
   const title = await page.getByRole('heading', { name: '여행', exact: true }).boundingBox();
   const totals = page.getByTestId('trip-totals');
-  await expect(totals).toHaveText('예정 1 · 과거 0 · 초안 1');
+  await expect(totals).toHaveText('초안 1');
+  await expect(page.getByRole('button', { name: '예정 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '과거 0', exact: true })).toBeVisible();
   expect(await totals.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   for (const action of [trash, manage, refresh]) {
     const box = await action.boundingBox();
@@ -220,7 +222,8 @@ test('/trips는 320px에서도 제목 옆 도구와 두 필터 그룹을 각각 
 
   const scope = page.getByRole('group', { name: '여행 소유 구분' });
   const bucket = page.getByRole('group', { name: '여행 필터' });
-  expect((await scope.boundingBox())!.y).toEqual((await bucket.boundingBox())!.y);
+  // 필터에 수를 함께 적어 두 묶음이 한 줄씩 쓴다. 묶음 안에서는 줄이 바뀌지 않는다.
+  for (const group of [scope, bucket]) expect((await group.boundingBox())!.height).toBeLessThan(50);
   await manage.click();
   await expect(page.getByTestId('trip-create-title')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -290,6 +293,7 @@ test('/trips에서 날짜가 없는 초안 여행을 저장할 수 있다', asyn
   });
 
   await page.goto('/trips');
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   await page.getByTestId('trip-create-title').fill('날짜 미정 초안');
   await page.getByTestId('trip-create-submit').click();
 
@@ -313,7 +317,7 @@ for (const viewport of NOTICE_VIEWPORTS.filter(({ width }) => width >= 1024)) {
     await mockTripDetail(page);
     await page.goto('/trips');
     const scope = 'section[aria-label="전체 여행 지도"]';
-    await expect(page.locator(scope)).toContainText('1개 장소');
+    await expect(page.locator(scope)).toContainText('장소 1곳');
     await expectNoticeClear(page, scope, '여행목록');
     // 장소를 고르면 왼쪽 아래에 카드가 뜬다.
     await page.locator('.maplibregl-marker[role="button"]').first().click();
@@ -372,7 +376,7 @@ test('과거 날짜로 저장한 초안은 모바일 과거 목록에서 바로 
   await page.getByTestId('trip-create-end').fill('2020-01-03');
   await page.getByTestId('trip-create-submit').click();
   await expect(page.getByTestId('trip-list')).toContainText(past.title);
-  await expect(page.getByRole('button', { name: '과거', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /^과거 \d+$/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );

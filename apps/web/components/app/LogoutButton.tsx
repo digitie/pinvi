@@ -31,7 +31,7 @@ export function LogoutButton() {
       <button
         type="button"
         {...pendingProps(pending)}
-        className="focus-ring min-h-11 rounded-sm border border-(--input-border,var(--color-hairline)) bg-canvas px-4 text-sm font-semibold"
+        className="focus-ring min-h-12 rounded-sm border border-(--input-border,var(--color-hairline)) bg-canvas px-4 text-sm font-semibold"
         onClick={() => void logout()}
       >
         {pending ? '로그아웃 중…' : '로그아웃'}

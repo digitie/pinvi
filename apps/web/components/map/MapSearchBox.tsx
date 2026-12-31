@@ -39,6 +39,8 @@ export interface MapSearchBoxProps {
    * landmark, 16px 입력(iOS 확대 방지), 오른쪽 보조 액션 자리(검색어 지우기·불러오는 중)를 갖는다.
    */
   variant?: 'card' | 'floating';
+  /** 입력 안내이자 이름. 일자에 장소를 넣는 자리는 며칠차인지 적는다. */
+  placeholder?: string;
 }
 
 type Source = PlaceSearchResult['source'];
@@ -71,17 +73,17 @@ const VARIANT_LOOK: Record<
   { form: string; icon: string; input: string; error: string; list: string }
 > = {
   card: {
-    form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
+    form: 'flex items-center gap-1.5 min-h-12 rounded-full bg-canvas pr-0.5 pl-4 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
     icon: 'h-4 w-4 shrink-0 text-muted',
-    input: 'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden',
+    input: 'min-h-12 w-full min-w-0 bg-transparent text-base text-ink outline-hidden',
     error: 'mt-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text',
     list: 'mt-1 max-h-64 overflow-auto rounded-sm border border-hairline bg-canvas shadow-card',
   },
   floating: {
-    form: 'flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-canvas pr-0.5 pl-4 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
+    form: 'flex min-h-12 items-center gap-2 rounded-full bg-canvas pr-0.5 pl-4 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
     icon: 'size-5 shrink-0 text-ink',
     input:
-      'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden placeholder:text-muted',
+      'min-h-12 w-full min-w-0 bg-transparent text-base text-ink outline-hidden placeholder:text-muted',
     error: 'mt-2 rounded-md bg-error-bg px-3 py-2 text-xs text-error-text shadow-card',
     list: 'mt-2 max-h-64 overflow-auto rounded-md border border-hairline bg-canvas py-1 shadow-card',
   },
@@ -89,7 +91,7 @@ const VARIANT_LOOK: Record<
 
 /**
  * 검색 줄 오른쪽 보조 액션 자리 — 불러오는 중이면 스피너, floating에서 검색어가 있으면 지우기 버튼. floating은
- * 같은 자리(44px)를 차지해 상태가 바뀌어도 입력 폭이 흔들리지 않는다.
+ * 같은 자리(48px)를 차지해 상태가 바뀌어도 입력 폭이 흔들리지 않는다.
  */
 function SearchTrailingSlot({
   loading,
@@ -104,7 +106,7 @@ function SearchTrailingSlot({
 }) {
   if (loading) {
     return (
-      <span className={`flex shrink-0 items-center justify-center ${floating ? 'size-11' : ''}`}>
+      <span className={`flex shrink-0 items-center justify-center ${floating ? 'size-12' : ''}`}>
         <Loader2 className="h-4 w-4 animate-spin text-muted" aria-hidden="true" />
       </span>
     );
@@ -117,7 +119,7 @@ function SearchTrailingSlot({
       aria-label="검색어 지우기"
       title="검색어 지우기"
       data-testid="map-search-clear"
-      className="focus-ring flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink"
+      className="focus-ring flex size-12 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink"
     >
       <X className="size-4" aria-hidden="true" />
     </button>
@@ -140,6 +142,7 @@ export function MapSearchBox({
   className,
   getBias,
   variant = 'card',
+  placeholder = '장소·주소 검색',
 }: MapSearchBoxProps) {
   const floating = variant === 'floating';
   const look = VARIANT_LOOK[variant];
@@ -283,8 +286,8 @@ export function MapSearchBox({
             composing.current = false;
             inputProps.onCompositionEnd(event);
           }}
-          placeholder="장소·주소 검색"
-          aria-label="장소·주소 검색"
+          placeholder={placeholder}
+          aria-label={placeholder}
           enterKeyHint={floating ? 'search' : undefined}
           className={look.input}
         />
@@ -305,7 +308,7 @@ export function MapSearchBox({
             최근 검색어
             <button
               type="button"
-              className="focus-ring min-h-11 px-3 text-xs text-muted"
+              className="focus-ring min-h-12 px-3 text-xs text-muted"
               onClick={history.clear}
             >
               전체 삭제
@@ -315,7 +318,7 @@ export function MapSearchBox({
             <div key={term} className="flex items-center">
               <button
                 type="button"
-                className="focus-ring min-h-11 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
+                className="focus-ring min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
                 onClick={() => {
                   reset(true, term);
                   history.save(term);
@@ -328,7 +331,7 @@ export function MapSearchBox({
               <button
                 type="button"
                 aria-label={term + ' 삭제'}
-                className="focus-ring flex size-11 items-center justify-center text-muted"
+                className="focus-ring flex size-12 items-center justify-center text-muted"
                 onClick={() => {
                   inputRef.current?.focus();
                   history.remove(term);

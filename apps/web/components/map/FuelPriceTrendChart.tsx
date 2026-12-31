@@ -60,7 +60,7 @@ export function FuelPriceTrendChart({
         {truncated && ' · 최근 기록만'}
       </p>
       <details className="fuel-trend-table" data-testid="fuel-trend-table">
-        <summary className="focus-ring list-item min-h-11 cursor-pointer py-3 items-center rounded-sm font-semibold text-ink">
+        <summary className="focus-ring list-item min-h-12 cursor-pointer py-3 items-center rounded-sm font-semibold text-ink">
           관측값 표 · {points.length}건
         </summary>
         <VirtualTable

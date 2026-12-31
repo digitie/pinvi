@@ -132,7 +132,7 @@ export function StationAmenities({
       {shown.rest.length > 0 && (
         <button
           type="button"
-          className="focus-ring flex min-h-11 items-center gap-1 rounded-sm text-sm font-semibold text-ink"
+          className="focus-ring flex min-h-12 items-center gap-1 rounded-sm text-sm font-semibold text-ink"
           aria-expanded={all}
           onClick={() => setAll(!all)}
           data-testid={`${testId}-toggle`}

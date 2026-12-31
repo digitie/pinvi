@@ -9,14 +9,18 @@ import { useId, useState, type ReactNode } from 'react';
 
 /** 상세 머리글 아래 동작 버튼 한 개의 모양 — 저장·길찾기·전화·전체 시간표가 같이 쓴다. */
 export const DETAIL_ACTION_CLASS =
-  'focus-ring inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft aria-expanded:bg-surface-soft';
+  'focus-ring inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-full bg-surface-strong px-4 text-sm font-semibold text-ink hover:bg-hairline aria-expanded:bg-hairline';
+
+/** 상세에서 가장 앞세우는 동작 하나(길찾기). 화면에서 채운 버튼은 이것뿐이다. */
+const DETAIL_PRIMARY_CLASS =
+  'focus-ring inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-full bg-cta px-5 text-sm font-semibold text-on-primary hover:bg-cta-hover aria-expanded:bg-cta-hover';
 
 /** 이미 일정에 담은 장소라는 표시. 누르는 버튼이 아니라서 테두리 없이 채운 아이콘과 글자로 두고, 화면 낭독기에는 "일정에 저장됨"으로 읽는다. */
 export function SavedMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
       className={`inline-flex shrink-0 cursor-default items-center font-semibold text-ink ${
-        compact ? 'gap-1 py-1 text-xs' : 'min-h-11 gap-1.5 pr-1 text-sm'
+        compact ? 'gap-1 py-1 text-xs' : 'min-h-12 gap-1.5 pr-1 text-sm'
       }`}
       data-testid="saved-mark"
     >
@@ -54,7 +58,7 @@ export interface PlaceActionsProps {
   coord: { lon: number; lat: number } | null;
   phone?: string | null;
   saved?: boolean;
-  /** 저장과 길찾기 사이의 버튼(역의 전체 시간표). */
+  /** 길찾기와 전화 뒤의 버튼(역의 전체 시간표, 외부 정보). */
   extra?: ReactNode;
 }
 
@@ -75,12 +79,10 @@ export function PlaceActions({
   return (
     <div className="space-y-3" data-testid="place-actions">
       <div className="flex flex-wrap gap-2">
-        {saved && (onShowInPlan ? <ShowInPlanButton onClick={onShowInPlan} /> : <SavedMark />)}
-        {extra}
         {coord && (
           <button
             type="button"
-            className={DETAIL_ACTION_CLASS}
+            className={DETAIL_PRIMARY_CLASS}
             aria-expanded={directions}
             aria-controls={regionId}
             onClick={() => setDirections(!directions)}
@@ -96,6 +98,8 @@ export function PlaceActions({
             전화<span className="sr-only"> {phone}</span>
           </a>
         )}
+        {saved && (onShowInPlan ? <ShowInPlanButton onClick={onShowInPlan} /> : <SavedMark />)}
+        {extra}
       </div>
       {directions && coord && (
         <div id={regionId} className="space-y-3" data-testid="place-info-maps">

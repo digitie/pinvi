@@ -89,7 +89,7 @@ export function TelegramNotificationPreferences({
               ).map(([key, label]) => (
                 <label
                   key={key}
-                  className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-b border-hairline text-sm font-medium"
+                  className="flex min-h-12 cursor-pointer items-center justify-between gap-3 border-b border-hairline text-sm font-medium"
                 >
                   {label}
                   <input
@@ -125,7 +125,7 @@ export function TelegramNotificationPreferences({
                   ['weekly_enabled', '주간 여행 요약'],
                 ] as const
               ).map(([key, label]) => (
-                <label key={key} className="flex min-h-11 items-center gap-2 text-sm text-ink">
+                <label key={key} className="flex min-h-12 items-center gap-2 text-sm text-ink">
                   <input
                     type="checkbox"
                     checked={value[key]}
@@ -147,7 +147,7 @@ export function TelegramNotificationPreferences({
                     setValue({ ...value, send_time: event.target.value });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 rounded-sm border border-muted bg-canvas px-3"
+                  className="ml-3 min-h-12 rounded-sm border border-muted bg-canvas px-3"
                 />
               </label>
               <label className="block text-sm text-ink">
@@ -158,7 +158,7 @@ export function TelegramNotificationPreferences({
                     setValue({ ...value, weekly_day: Number(event.target.value) });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 rounded-sm border border-muted bg-canvas px-3"
+                  className="ml-3 min-h-12 rounded-sm border border-muted bg-canvas px-3"
                 >
                   {['월', '화', '수', '목', '금', '토', '일'].map((day, index) => (
                     <option key={day} value={index}>
@@ -180,7 +180,7 @@ export function TelegramNotificationPreferences({
                     setValue({ ...value, weekly_target_id: event.target.value || null });
                     setSaved(false);
                   }}
-                  className="mt-1 block min-h-11 w-full max-w-full rounded-sm border border-muted bg-canvas px-3"
+                  className="mt-1 block min-h-12 w-full max-w-full rounded-sm border border-muted bg-canvas px-3"
                 >
                   <option value="">선택하세요</option>
                   {targets == null && value.weekly_target_id && (

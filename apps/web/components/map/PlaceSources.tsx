@@ -39,7 +39,7 @@ export function PlaceSources({
           )}
           <a
             href={source.url}
-            className="focus-ring inline-flex min-h-11 items-center underline"
+            className="focus-ring inline-flex min-h-12 items-center underline"
             target="_blank"
             rel="noopener noreferrer"
           >

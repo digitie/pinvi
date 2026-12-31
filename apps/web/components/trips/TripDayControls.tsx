@@ -16,10 +16,9 @@ const PALETTE_KEYS = Object.keys(MARKER_PALETTE) as MarkerColorKey[];
 const DIALOG_LABEL = 'block text-sm font-semibold text-ink';
 // 푸터 버튼이 다이얼로그 셸 밖(footer 슬롯)에 있어 form 속성으로 제출을 잇는다.
 const FORM_ID = 'trip-day-settings-form';
-// 일자 행의 편집·삭제는 보조 동작이라 작게(28px) 둔다 — 누름 영역은 WCAG 2.5.8 최소(24px) 이상이고
-// 이름은 aria-label이 준다(2026-11-16 소유자 요청 13).
+// 일자 행의 편집·삭제. 이름은 aria-label이 준다(2026-11-16 소유자 요청 13).
 const DAY_ICON_BUTTON =
-  'inline-flex size-7 shrink-0 items-center justify-center rounded-sm disabled:opacity-50';
+  'inline-flex size-12 shrink-0 items-center justify-center rounded-full disabled:opacity-50';
 
 export interface TripDayControlsProps {
   selectedDay: {
@@ -362,7 +361,7 @@ function AddDayControl({
         {...pendingProps(adding)}
         title={reason ?? undefined}
         aria-describedby={reason ? 'trip-day-add-disabled-reason' : undefined}
-        className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+        className="inline-flex min-h-12 items-center gap-1 rounded-full bg-surface-strong px-3 text-sm font-semibold text-ink hover:bg-hairline disabled:opacity-50"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
         일자 추가
@@ -505,7 +504,7 @@ function DaySettingsDialog({
         />
         <span className="block text-sm font-semibold text-ink">일자 색</span>
         <div
-          className="flex flex-wrap gap-1.5"
+          className="flex flex-wrap gap-2"
           role="group"
           aria-label="일자 마커 색"
           data-testid="trip-day-color-picker"
@@ -518,10 +517,10 @@ function DaySettingsDialog({
             disabled={busy}
             aria-label="기본 색"
             title="기본 색(일자 순서 팔레트)"
-            className={`disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`before:absolute before:-inset-1 disabled:cursor-not-allowed disabled:opacity-60 ${
               color === null
-                ? 'flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted ring-2 ring-primary ring-offset-1'
-                : 'flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted'
+                ? 'relative flex size-10 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted ring-2 ring-primary ring-offset-1'
+                : 'relative flex size-10 items-center justify-center rounded-full border border-dashed border-border-strong text-xs font-bold text-muted'
             }`}
           >
             기본
@@ -537,10 +536,10 @@ function DaySettingsDialog({
               title={MARKER_PALETTE[key].name}
               data-testid={`trip-day-color-${key}`}
               style={{ backgroundColor: paletteHex(key) }}
-              className={`disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`before:absolute before:-inset-1 disabled:cursor-not-allowed disabled:opacity-60 ${
                 color === key
-                  ? 'flex h-7 w-7 items-center justify-center rounded-full ring-2 ring-primary ring-offset-1'
-                  : 'h-7 w-7 rounded-full'
+                  ? 'relative flex size-10 items-center justify-center rounded-full ring-2 ring-primary ring-offset-1'
+                  : 'relative size-10 rounded-full'
               }`}
             >
               {/* 마커 팔레트 인라인 배경색 위의 체크라 토큰이 아니라 순백이 맞다(T-313 확정 예외). */}

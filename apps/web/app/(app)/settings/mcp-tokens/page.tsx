@@ -169,7 +169,7 @@ export default function McpTokensSettingsPage() {
               aria-label={`${t.name} 토큰 회수`}
               disabled={Boolean(t.revoked_at)}
               onClick={() => setPendingRevoke(t)}
-              className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40"
+              className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
             </button>

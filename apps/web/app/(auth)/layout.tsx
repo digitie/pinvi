@@ -1,5 +1,6 @@
 'use client';
 
+import { useMediaQuery } from '@kor-travel/ui/use-media-query';
 import { usePathname } from 'next/navigation';
 import { LoginDiscovery } from '@/components/app/LoginDiscovery';
 import type { ReactNode } from 'react';
@@ -16,7 +17,7 @@ import { PublicColophon, PublicMasthead } from '@/components/app/PublicChrome';
 const ON_MAP_SEA =
   '[--color-focus:var(--color-ink)] [--color-primary:var(--color-cta)] [--color-hairline:var(--color-map-water)] ' +
   '[--color-border-strong:var(--color-muted)] [--color-surface-soft:var(--color-map-far)] ' +
-  '[--color-legal-link:var(--color-ink)] [--input-border:var(--color-muted)]';
+  '[--color-legal-link:var(--color-ink)] [--input-border:var(--color-muted)] [--secondary-bg:var(--color-canvas)]';
 
 const FACTS = [
   '국내 지도·장소 검색으로 일자별 계획',
@@ -26,14 +27,18 @@ const FACTS = [
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const login = usePathname() === '/login';
+  // 좁은 화면에서는 로그인 칸이 먼저 보인다. DOM 순서도 같이 바꿔 초점과 낭독 순서를 보이는 순서에 맞춘다.
+  // 소식의 `order-last`는 첫 화면(서버 HTML)에서 자리가 바뀌어 보이지 않게 남긴다.
+  const formFirst = useMediaQuery('(max-width: 767.98px)');
+  const discovery = login && <LoginDiscovery key="discovery" />;
   return (
     <div className="flex min-h-dvh flex-col bg-map-sea text-ink">
       <PublicMasthead />
       <div
         className={
           ON_MAP_SEA +
-          ' mx-auto grid w-full max-w-6xl flex-1 px-6 md:grid-cols-12 md:py-16 ' +
-          (login ? 'items-center gap-6 py-6 md:gap-12' : 'gap-12 py-10')
+          ' mx-auto grid w-full max-w-6xl flex-1 px-6 md:grid-cols-12 md:gap-x-[min(3rem,6.25vw)] md:py-16 ' +
+          (login ? 'items-center gap-6 py-6 md:gap-y-12' : 'gap-12 py-10')
         }
       >
         {/* 좌: flat 문장 패널(카드·회색 ground 없음). 폼 h1이 페이지 제목이므로 여기는 p. */}
@@ -55,10 +60,11 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             </ul>
           </aside>
         )}
-        <main id="main" tabIndex={-1} className="md:col-span-6 md:col-start-7">
+        {!formFirst && discovery}
+        <main key="main" id="main" tabIndex={-1} className="min-w-0 md:col-span-6 md:col-start-7">
           <div className="mx-auto w-full max-w-sm">{children}</div>
         </main>
-        {login && <LoginDiscovery />}
+        {formFirst && discovery}
       </div>
       <PublicColophon />
     </div>

@@ -12,7 +12,7 @@ export function MapLinkButton({ link }: { link: MapLink }) {
         event.preventDefault();
         openMapLink(link);
       }}
-      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-sm border border-hairline px-2 text-sm font-semibold text-ink hover:bg-surface-soft"
+      className="inline-flex min-h-12 flex-1 items-center justify-center gap-1 rounded-full bg-surface-strong px-2 text-sm font-semibold text-ink hover:bg-hairline"
       data-testid={`place-info-map-${link.provider}`}
     >
       {link.label}

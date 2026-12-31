@@ -137,7 +137,7 @@ export function PoiEditor({
           <select
             value={dayIndex}
             onChange={(event) => setDayIndex(Number(event.target.value))}
-            className="mt-1 min-h-11 w-full rounded-sm border border-muted px-2"
+            className="mt-1 min-h-12 w-full rounded-sm border border-muted px-2"
           >
             {dayOptions.map((day) => (
               <option key={day.day_index} value={day.day_index}>
@@ -194,8 +194,8 @@ export function PoiEditor({
                   onClick={() => update({ icon: option.icon })}
                   className={
                     active
-                      ? 'flex size-11 items-center justify-center rounded-sm bg-surface-soft ring-2 ring-ink'
-                      : 'flex size-11 items-center justify-center rounded-sm hover:bg-surface-soft'
+                      ? 'flex size-12 items-center justify-center rounded-sm bg-surface-soft ring-2 ring-ink'
+                      : 'flex size-12 items-center justify-center rounded-sm hover:bg-surface-soft'
                   }
                 >
                   <span
@@ -297,7 +297,7 @@ export function PoiEditor({
           type="button"
           onClick={requestClose}
           disabled={saving}
-          className="min-h-11 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+          className="min-h-12 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
         >
           취소
         </button>
@@ -315,7 +315,7 @@ export function PoiEditor({
             )
           }
           {...pendingProps(saving)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+          className="inline-flex min-h-12 items-center gap-1 rounded-full bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
         >
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
           저장

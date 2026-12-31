@@ -247,7 +247,38 @@ export function fitBoundsClear(
   });
 }
 
-/** 고른 곳이 왼쪽 상세나 아래 상세에 가렸으면 보이는 지도의 가운데로 옮긴다. 이미 보이면 그대로 둔다. */
+/** 지도 위쪽을 가린 줄(여행 머리글, 검색칸, 칩)의 아래 끝(px, 지도 위 기준). `x` 자리에 걸친 것만 센다. */
+function coveredTop(container: Element, surface: DOMRect, x: number): number {
+  const boundary = container.closest('[data-map-fit-boundary]');
+  // 오른쪽 아래 지도 단추 묶음(`data-lifted`)은 위쪽 줄이 아니다.
+  const rows = boundary?.querySelectorAll(
+    '[data-map-overlay]:not([data-lifted], [data-lifted] *), [data-map-popup-header]',
+  );
+  let top = 0;
+  for (const row of rows ?? []) {
+    const rect = row.getBoundingClientRect();
+    const at = x + surface.left;
+    if (rect.height <= 0 || rect.left > at + MARKER_EDGE || rect.right < at - MARKER_EDGE) continue;
+    if (rect.top - surface.top < surface.height / 2) top = Math.max(top, rect.bottom - surface.top);
+  }
+  return top;
+}
+
+/**
+ * 위쪽 줄과 아래 상세 사이가 좁을 때(눕힌 휴대전화, 큰 글자) 그 사이의 가운데로 옮길 세로 `offset`. 맞춤 여백은 이런
+ * 높이에서 한쪽부터 줄어 고른 곳을 줄 밑으로 보낸다. 넉넉하거나 남은 자리가 거의 없으면 null이다.
+ */
+export function tightMiddleOffset(container: HTMLElement, bottom: BoxRect | null): number | null {
+  if (!bottom) return null;
+  const surface = container.getBoundingClientRect();
+  const top = coveredTop(container, surface, surface.width / 2);
+  const covered = Math.max(0, surface.bottom - bottom.top);
+  const room = surface.height - top - covered;
+  if (room < 2 * MARKER_EDGE || room >= MIN_FIT_SPAN + 2 * MARKER_EDGE) return null;
+  return (top - covered) / 2;
+}
+
+/** 고른 곳이 위쪽 줄, 왼쪽 상세나 아래 상세에 가렸으면 보이는 지도의 가운데로 옮긴다. 이미 보이면 그대로 둔다. */
 export function revealFromDetail(
   map: Pick<FitBoundsMap, 'easeTo' | 'project'> & { getContainer(): HTMLElement },
   lngLat: [number, number],
@@ -259,8 +290,54 @@ export function revealFromDetail(
   // 데스크톱의 아래 표시는 작은 칩이라 지도를 가리지 않는다.
   const covered = left > 0 || !bottom ? 0 : Math.max(0, surface.bottom - bottom.top);
   const point = map.project(lngLat);
-  if (point.x >= left + MARKER_EDGE && point.y <= surface.height - covered - MARKER_EDGE) return;
-  map.easeTo({ center: lngLat, offset: [left / 2, -covered / 2] });
+  const top = coveredTop(container, surface, point.x);
+  if (
+    point.x >= left + MARKER_EDGE &&
+    point.y >= top + MARKER_EDGE &&
+    point.y <= surface.height - covered - MARKER_EDGE
+  )
+    return;
+  const room = coveredTop(container, surface, (left + surface.width) / 2);
+  // 위와 아래가 다 가려 남은 자리가 거의 없으면(눕힌 작은 화면) 위쪽 줄을 피하는 것은 그만둔다.
+  const above = surface.height - covered - room >= 2 * MARKER_EDGE ? room : 0;
+  map.easeTo({ center: lngLat, offset: [left / 2, (above - covered) / 2] });
+}
+
+/** 왼쪽 패널과 상세를 뺀 지도의 가운데. 단추로 확대·축소할 때 기준으로 삼아 고른 곳이 화면 밖으로 밀리지 않게 한다. */
+export function uncoveredCenter(map: {
+  getContainer(): HTMLElement;
+  unproject(point: [number, number]): { lng: number; lat: number };
+}): { around?: { lng: number; lat: number } } {
+  const container = map.getContainer();
+  const inset = fitLeftInset(container);
+  if (inset <= 0) return {};
+  return {
+    around: map.unproject([(inset + container.clientWidth) / 2, container.clientHeight / 2]),
+  };
+}
+
+/** 키보드 초점이 간 표식이 왼쪽 상세나 아래 상세에 가렸으면 드러날 만큼만 지도를 민다. 마우스와 터치는 그대로 둔다. */
+export function revealFocusedMarker(
+  map: {
+    getContainer(): HTMLElement;
+    panBy(offset: [number, number], options: object, data: object): unknown;
+  } | null,
+  event: { target: EventTarget; nativeEvent: Event },
+) {
+  const { target } = event;
+  if (!map || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
+  const marker = target.closest('.maplibregl-marker');
+  if (!marker) return;
+  const container = map.getContainer();
+  const surface = container.getBoundingClientRect();
+  const rect = marker.getBoundingClientRect();
+  const left = fitLeftInset(container);
+  const bottom = left > 0 ? null : fitBottomRect(container);
+  const limit = bottom ? bottom.top : surface.bottom;
+  const dx = left > 0 ? Math.min(0, rect.left - (surface.left + left + MARKER_EDGE)) : 0;
+  const dy = Math.max(0, rect.bottom + MARKER_EDGE - limit);
+  // 사용자가 옮긴 것으로 알려 자동 맞춤과 따라가기가 되돌리지 않게 한다.
+  if (dx || dy) map.panBy([dx, dy], { duration: 0 }, { originalEvent: event.nativeEvent });
 }
 
 /** 가려지지 않은 영역의 가운데로 옮길 카메라 `offset`. 가려진 곳이 없으면 넣지 않는다. */

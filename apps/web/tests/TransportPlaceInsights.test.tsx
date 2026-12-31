@@ -522,8 +522,9 @@ describe('지하철역 — 노선별 시간표', () => {
     render(<FeatureDetailCardBody card={{ ...card(), coord: { lon: 126.97, lat: 37.55 } }} />);
     const toggle = await screen.findByTestId('station-timetable-toggle');
     expect(within(screen.getByTestId('place-actions')).getAllByRole('button')).toEqual([
-      toggle,
       screen.getByTestId('place-info-maps-toggle'),
+      toggle,
+      screen.getByTestId('feature-detail-card-body-load-enrichment'),
     ]);
     expect(screen.queryByRole('table')).toBeNull();
     fireEvent.click(toggle);

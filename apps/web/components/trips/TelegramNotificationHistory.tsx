@@ -96,7 +96,7 @@ export function TelegramNotificationHistory({
         <button
           type="button"
           onClick={() => void load()}
-          className="focus-ring min-h-11 rounded-sm border border-hairline px-3 text-sm text-ink"
+          className="focus-ring min-h-12 rounded-sm border border-hairline px-3 text-sm text-ink"
         >
           새로고침
         </button>

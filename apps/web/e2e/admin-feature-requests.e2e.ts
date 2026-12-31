@@ -757,3 +757,33 @@ test('전송 전 잘못된 마커 입력은 편집 가능하게 남기고 수정
   await expect(page.getByTestId('admin-fr-review-dialog')).toHaveCount(0);
   expect(sent).toBe(1);
 });
+
+// 이용자 화면과 함께 쓰는 단추다. 이용자 화면의 모양을 바꿔도 여기는 그대로여야 한다.
+test('쪽 넘김 단추는 관리 화면의 테두리 모양과 크기를 지킨다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin/feature-requests');
+  const prev = page.getByTestId('admin-fr-prev-page');
+  await expect(prev).toBeDisabled();
+  const look = () =>
+    prev.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      return {
+        border: `${style.borderTopWidth} ${style.borderTopColor}`,
+        background: style.backgroundColor,
+        radius: style.borderTopLeftRadius,
+        size: [Math.round(box.width), Math.round(box.height)],
+      };
+    });
+  await expect.poll(look).toEqual({
+    border: '1px rgb(221, 221, 221)',
+    background: 'rgb(255, 255, 255)',
+    radius: '6px',
+    size: [68, 44],
+  });
+  // 목록이 한 쪽뿐이라 잠겨 있다. 풀린 단추의 마우스와 누름 모양은 잠금만 풀어 잰다.
+  await prev.evaluate((el: HTMLButtonElement) => (el.disabled = false));
+  await prev.hover();
+  await expect.poll(async () => (await look()).background).toBe('rgb(247, 247, 247)');
+  expect((await look()).border).toBe('1px rgb(34, 34, 34)');
+});

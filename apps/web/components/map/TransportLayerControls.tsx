@@ -104,7 +104,7 @@ export function TransportLayerStatus({
               <li
                 key={meta.layer}
                 {...attrs}
-                className="min-h-11 px-3 font-semibold text-slate-900"
+                className="min-h-12 px-3 font-semibold text-slate-900"
                 style={{
                   textShadow:
                     '-1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff, 0 0 3px #fff',
@@ -120,7 +120,7 @@ export function TransportLayerStatus({
               onClick={state.retry}
               aria-label={`${meta.label} 다시 시도`}
               data-testid={`transport-layer-retry-${meta.layer}`}
-              className="focus-ring -mt-1 min-h-11 shrink-0 rounded-sm px-2 font-semibold text-body hover:bg-surface-soft"
+              className="focus-ring -mt-1 min-h-12 shrink-0 rounded-sm px-2 font-semibold text-body hover:bg-surface-soft"
             >
               다시 시도
             </button>
@@ -132,7 +132,7 @@ export function TransportLayerStatus({
               // 잘리지 않게(#712).
               <li
                 key={meta.layer}
-                className="pointer-events-auto flex min-h-11 items-start rounded-md bg-canvas px-3 pt-1 text-muted"
+                className="pointer-events-auto flex min-h-12 items-start rounded-md bg-canvas px-3 pt-1 text-muted"
                 {...attrs}
               >
                 {hasIncidents ? (
@@ -142,7 +142,7 @@ export function TransportLayerStatus({
                     aria-controls={expanded ? listId : undefined}
                     onClick={() => setExpanded((v) => !v)}
                     data-testid="transport-incident-toggle"
-                    className="focus-ring -mx-1 flex min-h-11 w-[calc(100%+0.5rem)] items-start gap-1 rounded-sm px-1 text-left hover:bg-surface-soft"
+                    className="focus-ring -mx-1 flex min-h-12 w-[calc(100%+0.5rem)] items-start gap-1 rounded-sm px-1 text-left hover:bg-surface-soft"
                   >
                     <span className="line-clamp-2 flex-1">
                       {text}
@@ -166,7 +166,7 @@ export function TransportLayerStatus({
               key={meta.layer}
               // "다시 시도" 버튼 높이로 고정 — 결과에 따라 상시 높이가 바뀌면 지도를 다시 맞춘다(#712).
               // 두 줄까지 보인다. 한 줄로 자르면 모바일 폭에서 '오래된 정보'·'일부만 표시'가 잘린다.
-              className="pointer-events-auto flex min-h-11 items-start rounded-md bg-canvas px-3 pt-1 text-muted"
+              className="pointer-events-auto flex min-h-12 items-start rounded-md bg-canvas px-3 pt-1 text-muted"
               {...attrs}
             >
               <span className="line-clamp-2 flex-1">{text}</span>
@@ -190,7 +190,7 @@ export function TransportLayerStatus({
               <li key={incident.feature_id}>
                 <button
                   type="button"
-                  className="focus-ring min-h-11 w-full truncate rounded-sm px-1 text-left text-sm text-body hover:bg-surface-soft"
+                  className="focus-ring min-h-12 w-full truncate rounded-sm px-1 text-left text-sm text-body hover:bg-surface-soft"
                   onClick={() =>
                     onOpenDetail({
                       layer: 'highway_incident',

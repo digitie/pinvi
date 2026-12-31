@@ -228,7 +228,7 @@ function LegacyFuelStationBody({
             type="button"
             onClick={() => setShowHistory(true)}
             data-testid="transport-price-history-open"
-            className="focus-ring min-h-11 w-full rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+            className="focus-ring min-h-12 w-full rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
           >
             가격 추이 보기
           </button>
@@ -555,7 +555,7 @@ function FuelStationInsightsBody({
               value={shownProduct}
               onChange={(event) => setProduct(event.target.value as FuelProductCode)}
               data-testid="fuel-comparison-product"
-              className="focus-ring min-h-11 rounded-sm border border-muted bg-canvas px-2 text-base text-ink"
+              className="focus-ring min-h-12 rounded-sm border border-muted bg-canvas px-2 text-base text-ink"
             >
               {choices.map((code) => (
                 <option key={code} value={code}>
@@ -745,8 +745,6 @@ function phoneOf(item: TransportItem): string | null {
 
 export interface TransportDetailDialogProps {
   target: TransportDetailTarget | null;
-  /** 닫기에 글자를 적는다(`DetailPanelHeader`). */
-  labeledClose?: boolean;
   onClose: () => void;
 }
 
@@ -759,11 +757,7 @@ export function TransportDetailDialog(...args: Parameters<typeof useTransportDet
   return null;
 }
 
-function useTransportDetailDialogModel({
-  target,
-  labeledClose,
-  onClose,
-}: TransportDetailDialogProps) {
+function useTransportDetailDialogModel({ target, onClose }: TransportDetailDialogProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const key = target ? `${target.layer}:${target.featureId}` : null;
@@ -800,7 +794,6 @@ function useTransportDetailDialogModel({
     address,
     error,
     item,
-    labeledClose,
     loaded,
     onClose,
     phone,
@@ -846,7 +839,7 @@ function Contact({ address, phone }: Pick<TransportDetailDialogView1Model, 'addr
   );
 }
 function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailDialogView1Model }) {
-  const { address, error, item, labeledClose, loaded, onClose, phone, target } = viewModel;
+  const { address, error, item, loaded, onClose, phone, target } = viewModel;
   const source = loaded && <TransportSource loaded={loaded} />;
   const station = item?.layer === 'fuel_station';
   const steps = useDetailSteps(`${target.layer}:${target.featureId}`);
@@ -854,11 +847,10 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
     <MapDetailPanel
       steps={steps}
       title={item ? transportItemTitle(item) : target.title}
-      subtitle={station ? null : transportLayerLabel(target.layer)}
+      category={station ? null : transportLayerLabel(target.layer)}
       loading={!loaded && !error}
       error={error ?? undefined}
       onClose={onClose}
-      labeledClose={labeledClose}
       testId="transport-detail"
       footer={station ? null : source}
     >

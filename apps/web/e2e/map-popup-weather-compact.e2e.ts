@@ -440,12 +440,12 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     expect(room).toBeGreaterThanOrEqual(5);
     expect(hidden).toBeLessThanOrEqual(0);
     // 아이콘이 버튼 가운데에 있다.
-    const button = page.getByTestId('trip-export-open');
+    const button = page.getByTestId('trip-actions-menu');
     const [outer, icon] = [
       (await button.boundingBox())!,
       (await button.locator('svg').boundingBox())!,
     ];
-    expect(outer.width).toBe(44);
+    expect(outer.width).toBe(48);
     expect(Math.abs(icon.x + icon.width / 2 - (outer.x + outer.width / 2))).toBeLessThan(1);
   });
 
@@ -748,7 +748,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
       await detail.elementHandle(),
     );
     expect(boxes.dy).toBeLessThan(2);
-    expect(boxes.addWidth).toBe(44);
+    expect(boxes.addWidth).toBe(48);
     expect(boxes.detailWidth).toBeGreaterThanOrEqual(44);
     await expect(detail).toHaveText('상세보기');
     const size = await recordPopupSize(page, 'desktop-trip');
@@ -1545,8 +1545,9 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await expect
       .poll(async () => (await marker.boundingBox())!.x)
       .toBeGreaterThan(box.x + box.width);
-    const search = (await page.getByTestId('feature-map-overlay-stack').boundingBox())!;
-    expect(search.x).toBeGreaterThanOrEqual(box.x + box.width);
+    // 상세는 검색 줄 아래에 열리고 검색 줄은 움직이지 않는다.
+    const search = (await page.getByRole('search', { name: '지도 검색' }).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(search.y + search.height + 8);
     // 칩은 지도에 보일 것만 바꾼다. 연 상세와 그 날씨는 남고 다시 읽지 않는다.
     const weather = sheet.getByTestId('feature-detail-weather');
     await expect(weather).toBeAttached();
@@ -1566,6 +1567,119 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await backAfterClose(page, 1);
     await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
     await expect(page).toHaveURL(/\/map$/);
+  });
+
+  test('컴팩트 팝업·날씨 — 상세를 연 채 확대해도 고른 장소가 남은 지도에 있다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/map');
+    const marker = page.locator(
+      `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+    );
+    await expect(marker).toBeVisible({ timeout: 20_000 });
+    await marker.click();
+    await page.getByTestId('feature-map-detail-open').click();
+    const sheet = page.getByTestId('feature-detail-modal');
+    const card = (await sheet.boundingBox())!;
+    const dot = marker.getByTestId('circle-place-marker-dot');
+    const settled = async () => {
+      let last = '';
+      await expect
+        .poll(async () => {
+          const now = JSON.stringify(await dot.boundingBox());
+          const same = now === last;
+          last = now;
+          return same;
+        })
+        .toBe(true);
+      return (await dot.boundingBox())!;
+    };
+    // 카드를 뺀 부분의 가운데로 끌어 놓고 확대한다.
+    const from = await settled();
+    const middle = (card.x + card.width + 1440) / 2;
+    await page.mouse.move(700, 640);
+    await page.mouse.down();
+    await page.mouse.move(700 + middle - from.x, 640 + 480 - from.y, { steps: 8 });
+    await page.mouse.up();
+    const dragged = await settled();
+    // 손으로 옮긴 뒤에는 상세가 지도를 되돌리지 않는다.
+    expect(Math.abs(dragged.x - middle)).toBeLessThan(40);
+    for (let i = 0; i < 3; i += 1) {
+      await page.getByTestId('map-zoom-in').click();
+      await settled();
+    }
+    const zoomed = await settled();
+    expect(zoomed.x).toBeGreaterThan(card.x + card.width);
+    expect(zoomed.x + zoomed.width).toBeLessThan(1440);
+    expect(zoomed.y).toBeGreaterThan(64);
+    expect(zoomed.y + zoomed.height).toBeLessThan(900);
+
+    // 카드 밑으로 들어간 표식에 키보드 초점이 가면 카드 밖으로 나온다.
+    await page.mouse.move(1000, 760);
+    await page.mouse.down();
+    await page.mouse.move(1000 - (zoomed.x - 200), 760, { steps: 8 });
+    await page.mouse.up();
+    expect((await settled()).x).toBeLessThan(card.x + card.width);
+    await page.keyboard.press('Tab');
+    await marker.focus();
+    await expect
+      .poll(async () => (await dot.boundingBox())!.x)
+      .toBeGreaterThan(card.x + card.width);
+    // 출처는 상세를 열어도 보인다.
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toBeInViewport({ ratio: 0.99 });
+  });
+
+  test('컴팩트 팝업·날씨 — 눕힌 휴대전화에는 옆 패널과 확대 단추를 두지 않는다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.goto('/map');
+    await expect(page.getByTestId('map-my-location')).toBeVisible();
+    await expect(page.getByTestId('map-zoom-in')).toHaveCount(0);
+    const marker = page.locator(
+      `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+    );
+    await expect(marker).toBeVisible({ timeout: 20_000 });
+    await marker.click();
+    await page.getByTestId('feature-map-detail-open').click();
+    const sheet = page.getByTestId('feature-detail-modal');
+    await expect(sheet).toHaveAttribute('data-docked', 'false');
+    const box = (await sheet.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(640);
+    expect(Math.abs(box.x + box.width / 2 - 667 / 2)).toBeLessThan(2);
+    // 고른 표식과 지도 출처가 칩 줄과 상세 사이에 보인다.
+    const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    const dot = marker.getByTestId('circle-place-marker-dot');
+    await expect
+      .poll(async () => {
+        const at = (await dot.boundingBox())!;
+        return at.y >= chips.y + chips.height - 8 && at.y + at.height <= box.y;
+      })
+      .toBe(true);
+    const info = page.locator('.maplibregl-ctrl-attrib-button');
+    await expect
+      .poll(async () => {
+        const at = (await info.boundingBox())!;
+        return at.y + at.height <= box.y;
+      })
+      .toBe(true);
+  });
+
+  test('목록에서 같은 장소를 거듭 눌러도 뒤로 가기 한 번에 상세가 닫힌다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enterTrip(page);
+    const row = page.getByRole('button', { name: /벨라스테이춘천/ }).first();
+    const panel = page.getByTestId('place-info-panel');
+    for (let i = 0; i < 3; i += 1) {
+      await row.click();
+      await expect(panel).toHaveCount(1);
+    }
+    await backAfterClose(page, 1);
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
   });
 });
 
@@ -1768,10 +1882,10 @@ test.describe('컴팩트 팝업·날씨 — 작은 여행 지도', () => {
     await expect(card).toHaveCount(0);
   });
 
-  // 내 위치를 왼쪽으로 옮겨 640px에서는 마커 오른쪽에 기본 폭이 들어간다. 568px에서는 좁은 카드를 쓴다.
+  // 지도 단추가 오른쪽 아래에 있어, 옆에 기본 폭이 들어가지 않는 자리에서는 좁은 카드를 쓴다.
   for (const { width, x, y, cardWidth } of [
     { width: 640, x: 320, y: 188, cardWidth: 272 },
-    { width: 640, x: 290, y: 198, cardWidth: 272 },
+    { width: 640, x: 290, y: 198, cardWidth: 240 },
     { width: 568, x: 284, y: 204, cardWidth: 240 },
   ]) {
     test(`${width}×320 가로 화면에서 마커 (${x}, ${y}) 옆에 열고 재탭한 뒤 상세보기를 누른다`, async ({

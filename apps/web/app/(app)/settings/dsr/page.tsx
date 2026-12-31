@@ -220,7 +220,7 @@ export default function DsrSettingsPage() {
               void load();
             }}
             {...pendingProps(loading)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
+            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-surface-strong px-3 text-sm font-semibold text-ink hover:bg-hairline disabled:opacity-50 aria-disabled:cursor-wait"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -263,7 +263,7 @@ export default function DsrSettingsPage() {
                 title="철회"
                 aria-label={`${row.request_id} 요청 철회`}
                 onClick={() => setPendingWithdraw(row)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text"
+                className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text"
               >
                 <XCircle className="h-4 w-4" aria-hidden="true" />
               </button>

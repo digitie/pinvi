@@ -109,7 +109,7 @@ export default function WithdrawalPage() {
           </li>
         </ul>
         <Link
-          className="focus-ring inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4"
+          className="focus-ring inline-flex min-h-12 items-center text-sm font-semibold text-ink underline underline-offset-4"
           href={legalDocHref('privacy-policy')}
         >
           개인정보 보관 및 파기 기준 보기

@@ -2,7 +2,7 @@
 
 import { useFieldFeedback } from '@kor-travel/ui/shared-fields';
 import { inputClassName } from '@/components/forms/input-styles';
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, ReactNode } from 'react';
 import { forwardRef } from 'react';
 
 export interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -15,6 +15,8 @@ export interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   /** label 클래스 override (다이얼로그의 굵은 라벨 등) */
   labelClassName?: string;
+  /** 입력 오른쪽 안에 놓는 단추(비밀번호 보기). 호출부가 `className`으로 그만큼 오른쪽을 비운다. */
+  trailing?: ReactNode;
 }
 
 /**
@@ -32,6 +34,7 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
     hint,
     className,
     labelClassName,
+    trailing,
     'aria-describedby': external,
     ...inputProps
   },
@@ -44,18 +47,28 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
     'aria-describedby': external,
   });
 
+  const input = (
+    <input
+      ref={ref}
+      id={id}
+      {...feedbackAttrs}
+      className={inputClassName({ error: Boolean(error), className })}
+      {...inputProps}
+    />
+  );
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className={labelClassName ?? 'block text-sm font-medium text-ink'}>
         {label}
       </label>
-      <input
-        ref={ref}
-        id={id}
-        {...feedbackAttrs}
-        className={inputClassName({ error: Boolean(error), className })}
-        {...inputProps}
-      />
+      {trailing ? (
+        <div className="relative">
+          {input}
+          {trailing}
+        </div>
+      ) : (
+        input
+      )}
       {/* helper 슬롯은 항상 예약(min-h-5) — 오류가 뜨는 순간 아래 요소가 밀리지 않는다(gate 39). */}
       {error ? (
         <p id={errorId} role="alert" className="min-h-5 text-sm text-error-text">

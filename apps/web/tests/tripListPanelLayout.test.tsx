@@ -242,7 +242,7 @@ describe('일자 행 (요청 12·13)', () => {
     expect(screen.getByTestId('under-date')).toBeEmptyDOMElement();
   });
 
-  it('일자 편집·삭제 버튼은 작아졌지만(28px) 이름이 있다', () => {
+  it('일자 편집·삭제 버튼은 누르는 자리가 48px이고 이름이 있다', () => {
     render(
       <TripDayControls
         selectedDay={{ day_index: 2, title: null, date: null }}
@@ -255,8 +255,7 @@ describe('일자 행 (요청 12·13)', () => {
     const rename = screen.getByRole('button', { name: '2일차 설정' });
     const remove = screen.getByRole('button', { name: '2일차 삭제' });
     for (const button of [rename, remove]) {
-      expect(button).toHaveClass('size-7');
-      expect(button).not.toHaveClass('size-11');
+      expect(button).toHaveClass('size-12');
     }
   });
 });

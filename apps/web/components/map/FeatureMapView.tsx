@@ -91,6 +91,7 @@ import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { revealFocusedMarker } from '@/lib/mapFitPadding';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
 import { stationFeature } from '@/lib/stationFeature';
 import { useStationTrail } from '@/lib/useStationTrail';
@@ -490,11 +491,6 @@ function useFeatureMapViewModel({
   const handleMapLoad = useCallback(
     (map: MapLibreMap) => {
       mapRef.current = map;
-      // 데스크톱 확대·축소 버튼도 선택 popup이 피할 오버레이다.
-      map
-        .getContainer()
-        .querySelector('.maplibregl-ctrl-top-right')
-        ?.setAttribute('data-map-overlay', '');
       // `VWorldMap`은 moveend/zoomend만 노출한다. 자동 센터링을 취소해야 하는 것은 "사용자가
       // 직접 만졌는가"이므로 시작 이벤트를 직접 바인딩하고, 핸들러가 `originalEvent` 유무로
       // 사용자 제스처와 프로그램 이동을 가른다(`dragstart`만 사용자 전용이다).
@@ -1038,11 +1034,12 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
         data-testid="feature-map-frame"
       >
-        {/* 상세가 왼쪽에 붙으면 검색창·칩·출처가 그 폭만큼 비켜 선다. */}
+        {/* 상세가 왼쪽에 붙으면 지도 맞춤만 그 폭(16 + 390 + 12px)을 비운다. 검색창과 칩은 움직이지 않는다. */}
         <div
           ref={setFrameEl}
-          className="relative min-h-0 flex-1 [--map-inset:12px] has-data-[docked=true]:[--map-inset:384px]"
+          className="relative min-h-0 flex-1 [--map-inset:12px] has-data-[docked=true]:[--map-inset:430px]"
           data-map-fit-boundary=""
+          onFocus={(event) => revealFocusedMarker(viewModel.mapRef.current, event)}
         >
           <FeatureMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
 
@@ -1058,7 +1055,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               center={camera.center}
               zoom={camera.zoom}
               traveler
-              navigation
+              navigation={false}
               scale
               geolocate={false}
               animateCameraChanges
@@ -1265,7 +1262,6 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
         featureId={detailFeatureId}
         fallbackTitle={detailPlace?.point?.title}
         weatherForAnyKind
-        labeledClose
         trail={stationTrail}
         finalFocus={() => {
           // 모바일에서는 상세를 연 팝업도 사라진다. 남은 원래 표식에 초점을 잇는다.
@@ -1287,11 +1283,7 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
       {shelter && !searchingMobility && (
         <MobilityPanel item={shelter} onClose={() => selectShelter(null)} />
       )}
-      <TransportDetailDialog
-        target={transport.detail}
-        labeledClose
-        onClose={transport.closeDetail}
-      />
+      <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </>
   );
 }
@@ -1338,20 +1330,24 @@ function FeatureMapViewView0Part0({
         </div>
       )}
       {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 소유자 요청 2026-11-29
-          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓴다. 데스크톱은 왼쪽 위 열(검색 33rem, 칩 줄은 46rem까지 — 칩 11개는
-          데스크톱에서도 한 줄 가로 스크롤이다)이고 버튼은 오른쪽 위 그대로.
+          "상부 검색창과 분류 선택 ux". 모바일은 검색창과 프로필이 첫 줄을 나눠 쓴다. 데스크톱은 검색창(390px) 오른쪽으로 칩 줄이 화면
+          끝까지 이어진다. 지도 단추는 오른쪽 아래에 쌓는다.
           스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게).
           `data-map-overlay`는 실제로 보이는 상자(검색 줄·칩 줄·상태·카드)마다 단다 — 묶음 전체를 달면 선택
           popup이 빈 열까지 피해 지도를 쓸데없이 민다(popupClearance). */}
       <div
-        className="pointer-events-none absolute top-2 right-2 left-2 flex flex-col sm:top-3 sm:right-auto sm:left-(--map-inset) sm:w-[46rem] sm:max-w-[calc(100%-var(--map-inset)-3.75rem)]"
+        className={
+          viewModel.mobileLayout
+            ? 'pointer-events-none absolute top-2 right-2 left-2 flex flex-col sm:top-3 sm:right-3 sm:left-3'
+            : 'pointer-events-none absolute top-4 right-4 left-4 flex gap-2'
+        }
         data-testid="feature-map-overlay-stack"
       >
         <div
           className={
             viewModel.mobileLayout
-              ? 'pointer-events-auto mr-14 sm:w-[33rem] sm:max-w-[calc(100%-3.5rem)]'
-              : 'pointer-events-auto sm:w-[33rem] sm:max-w-full'
+              ? 'pointer-events-auto mr-14 sm:mx-auto sm:w-full sm:max-w-[min(640px,calc(100%-7rem))]'
+              : 'pointer-events-auto w-[390px] shrink-0 self-start'
           }
           data-map-overlay=""
         >
@@ -1362,85 +1358,93 @@ function FeatureMapViewView0Part0({
             getBias={getSearchBias}
           />
         </div>
-        <MapFilterChips
-          shelters={viewModel.shelters}
-          onMobilitySearch={() => viewModel.openMobility(null)}
-          filters={filters}
-          onToggleKind={toggleKindFilter}
-          onToggleGroup={toggleGroupFilter}
-          onSelectAll={selectAllPlaces}
-          onSelectNone={selectNoPlaces}
-          savedRecommendations={savedRecommendations}
-          onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
-          transport={transport}
-          onToggleLayer={viewModel.toggleLayer}
-          className="mt-2"
-        />
-        {viewModel.shelters.status && (
-          <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
-            {viewModel.shelters.error ? (
-              <button
-                type="button"
-                className="min-h-11 underline"
-                onClick={viewModel.shelters.reload}
-              >
-                {viewModel.shelters.status}
-              </button>
-            ) : (
-              viewModel.shelters.status
-            )}
-          </div>
-        )}
-        <MapChipStatusLine status={chipStatus} />
-        {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
-        {error ? (
-          <MapFeaturesError
-            message={error}
-            onRetry={() => {
-              const map = mapRef.current;
-              if (map) void fetchInBounds(map);
-            }}
-            className="pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card"
-            testId="feature-map-error"
+        {/* 데스크톱은 검색창 오른쪽 열에 칩과 상태를 세로로 둔다. */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <MapFilterChips
+            arrows={!viewModel.mobileLayout}
+            shelters={viewModel.shelters}
+            onMobilitySearch={() => viewModel.openMobility(null)}
+            filters={filters}
+            onToggleKind={toggleKindFilter}
+            onToggleGroup={toggleGroupFilter}
+            onSelectAll={selectAllPlaces}
+            onSelectNone={selectNoPlaces}
+            savedRecommendations={savedRecommendations}
+            onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
+            transport={transport}
+            onToggleLayer={viewModel.toggleLayer}
+            className={viewModel.mobileLayout ? 'mt-0.5' : ''}
           />
-        ) : loading ? (
-          <p
-            className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
-            role="status"
-            aria-busy="true"
-            data-map-overlay=""
-            data-testid="feature-map-loading"
-          >
-            장소를 불러오는 중…
-          </p>
-        ) : null}
-        {notice && (
-          <p
-            className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
-            data-map-overlay=""
-          >
-            {notice}
-          </p>
-        )}
-        {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록은
+          {viewModel.shelters.status && (
+            <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
+              {viewModel.shelters.error ? (
+                <button
+                  type="button"
+                  className="min-h-12 underline"
+                  onClick={viewModel.shelters.reload}
+                >
+                  {viewModel.shelters.status}
+                </button>
+              ) : (
+                viewModel.shelters.status
+              )}
+            </div>
+          )}
+          <MapChipStatusLine status={chipStatus} />
+          {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
+          {error ? (
+            <MapFeaturesError
+              message={error}
+              onRetry={() => {
+                const map = mapRef.current;
+                if (map) void fetchInBounds(map);
+              }}
+              className="pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card"
+              testId="feature-map-error"
+            />
+          ) : loading ? (
+            <p
+              className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+              role="status"
+              aria-busy="true"
+              data-map-overlay=""
+              data-testid="feature-map-loading"
+            >
+              장소를 불러오는 중…
+            </p>
+          ) : null}
+          {notice && (
+            <p
+              className="pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+              data-map-overlay=""
+            >
+              {notice}
+            </p>
+          )}
+          {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록은
             여행 지도처럼 접혀 있다가 '교통 돌발' 줄(▾)로 편다 — 펼쳐도 지도 높이의 절반을 넘지 않고 안에서
             스크롤한다. */}
-        <MapLayerStatusCard
-          transport={transport}
-          onOpenTransportDetail={openTransportDetail}
-          className="sm:w-80"
-        />
-        {/* 공용 자리(지도 왼쪽 아래)는 장소 상세가 덮는다. 이 스택은 상세를 비켜 선다. */}
-        {basemapNotice && (
-          <div
-            className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0"
-            data-map-overlay=""
-          >
-            {basemapNotice}
-          </div>
-        )}
+          <MapLayerStatusCard
+            transport={transport}
+            onOpenTransportDetail={openTransportDetail}
+            className="sm:w-80"
+          />
+          {/* 공용 자리(지도 왼쪽 아래)는 장소 상세가 덮는다. 이 스택은 상세를 비켜 선다. */}
+          {basemapNotice && (
+            <div
+              className="map-basemap-notice pointer-events-auto mt-2 max-w-[26rem] shrink-0"
+              data-map-overlay=""
+            >
+              {basemapNotice}
+            </div>
+          )}
+        </div>
       </div>
-      <MyLocationControl state={myLocation} className="absolute bottom-2 left-(--map-inset) z-10" />
+      <MyLocationControl
+        state={myLocation}
+        getMap={() => mapRef.current}
+        zoom={!viewModel.mobileLayout}
+      />
       {/* 자동 센터링 결정의 관측 창구. CI e2e에는 VWorld 키가 없어 실제 카메라를 볼 수 없으므로
                 결정 자체를 노출해야 검증된다. 좌표는 4자리로 절사해 원좌표를 DOM에 싣지 않는다. */}
       <div

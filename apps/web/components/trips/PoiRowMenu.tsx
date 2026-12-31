@@ -41,7 +41,7 @@ export function PoiRowMenu({
       }
       testId="trip-poi-menu"
       onOpenChange={() => setPickDay(false)}
-      triggerClassName="relative -mr-2 inline-flex h-11 w-10 shrink-0 flex-col items-center justify-center rounded-sm text-muted before:absolute before:-inset-x-1 before:inset-y-0 before:content-[''] hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-ink"
+      triggerClassName="relative -mr-2 inline-flex size-12 shrink-0 flex-col items-center justify-center rounded-full text-muted hover:bg-surface-soft data-[state=open]:bg-surface-soft data-[state=open]:text-ink"
     >
       {({ closeThen }) => (
         <>

@@ -59,7 +59,7 @@ export function TripTelegramDaily({ canEnable }: { canEnable: boolean }) {
         aria-disabled={saving || (!value.daily_enabled && !canEnable)}
         aria-busy={saving}
         onClick={() => void toggle()}
-        className="focus-ring group flex min-h-11 w-full items-center justify-between gap-3 text-sm font-semibold disabled:opacity-60"
+        className="focus-ring group flex min-h-12 w-full items-center justify-between gap-3 text-sm font-semibold disabled:opacity-60"
       >
         여행 중 매일 일정 보내기
         <span

@@ -41,7 +41,7 @@ const COPY = {
 /** 지도 위 자리(도). 화면 길이는 CSS의 배율 `--s`가 정한다. */
 const at = (x: number, y: number) => ({ '--x': x, '--y': y }) as CSSProperties;
 const iconButton =
-  'focus-ring grid size-11 place-items-center rounded-full text-ink hover:bg-surface-soft';
+  'focus-ring grid size-12 place-items-center rounded-full text-ink hover:bg-surface-soft';
 
 /** 첫 화면 머리 — 전국 지도에서 축제(없으면 추천여행지)를 고르면 카드가 바뀐다. */
 export function LandingHero({
@@ -73,12 +73,12 @@ export function LandingHero({
           {copy.lead}
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 *:pointer-events-auto lg:flex-col lg:items-start">
-          <ButtonLink href="/signup" size="lg" className="max-[20rem]:px-3">
+          <ButtonLink href="/signup" size="lg" className="max-[20rem]:px-3!">
             무료로 시작하기
           </ButtonLink>
           <a
             href="#list"
-            className="focus-ring inline-flex min-h-11 items-center rounded-sm font-semibold underline decoration-muted underline-offset-4 hover:decoration-ink"
+            className="focus-ring inline-flex min-h-12 items-center rounded-sm font-semibold underline decoration-muted underline-offset-4 hover:decoration-ink"
           >
             {copy.list}
           </a>
@@ -200,7 +200,7 @@ export function LandingHero({
             ) : null}
             {spot.url ? (
               <a
-                className="focus-ring inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-semibold underline decoration-border-strong underline-offset-4 hover:decoration-ink"
+                className="focus-ring inline-flex min-h-12 items-center gap-1 rounded-sm text-sm font-semibold underline decoration-border-strong underline-offset-4 hover:decoration-ink"
                 href={spot.url}
                 rel="noreferrer"
                 target="_blank"

@@ -580,7 +580,7 @@ test.describe('여행 목록 — 시트 높이와 밀기', () => {
     await page.getByRole('tab', { name: /2일차$/ }).tap();
     expect(await height(page)).toBe(half);
     // 닫았다 다시 열어도 같은 높이다.
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await expect(list(page)).toBeHidden();
     await page.getByTestId('trip-view-switch').tap();
     expect(await height(page)).toBe(half);
@@ -666,10 +666,12 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await expectLeft(page);
   });
 
-  test('처음 연 목록을 X로 닫으면 뒤로 한 번, 목록 단추로 열면 지도를 거친다', async ({ page }) => {
+  test('처음 연 목록을 지도 단추로 닫으면 뒤로 한 번, 목록 단추로 열면 지도를 거친다', async ({
+    page,
+  }) => {
     await mockApi(page);
     await enter(page);
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await expectMapOnly(page);
     await page.getByRole('button', { name: '일정 목록 보기' }).tap();
     await expectList(page);
@@ -682,7 +684,7 @@ test.describe('여행 목록 — 뒤로 가기', () => {
   test('뒤로 가기로 닫은 목록도 다시 열면 보던 자리다', async ({ page }) => {
     await mockApi(page);
     await enter(page);
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await page.getByTestId('trip-view-switch').tap();
     await expectList(page);
     await scroller(page).evaluate((el) => (el.scrollTop = 130));
@@ -904,9 +906,9 @@ test.describe('여행 목록 — 장소 줄', () => {
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
       };
-      for (const id of ['trip-panel-expand', 'trip-panel-close', 'trip-view-switch'])
+      for (const id of ['trip-panel-expand', 'trip-view-switch'])
         inside((await page.getByTestId(id).boundingBox())!);
-      await page.getByTestId('trip-panel-close').tap();
+      await page.getByTestId('trip-view-switch').tap();
       const summary = page.getByTestId('trip-header-summary');
       await expect(summary).toContainText('10곳');
       const cut = await summary.evaluate(
@@ -1330,7 +1332,8 @@ test.describe('데스크톱 일정에서 삭제', () => {
       release = resolve;
     });
     await page.route(
-      (url) => url.hostname === 'pinvi-api.e2e.invalid' && url.pathname.endsWith(`/trips/${tripId}`),
+      (url) =>
+        url.hostname === 'pinvi-api.e2e.invalid' && url.pathname.endsWith(`/trips/${tripId}`),
       async (route) => {
         await held;
         await route.fallback();
@@ -1414,10 +1417,14 @@ test.describe('여행 목록 시트와 지도', () => {
 
   /** 목록을 닫고 지도에서 핀을 눌러 상세까지 연다. */
   async function openFromMap(page: Page, name: string) {
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await expect(list(page)).toBeHidden();
     const map = page.getByTestId('trip-detail-map');
-    await expect(map.locator('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')).toHaveCount(0);
+    await expect(
+      map.locator(
+        '.maplibregl-ctrl-zoom-in, [data-testid=map-zoom-in], [data-testid=map-zoom-out]',
+      ),
+    ).toHaveCount(0);
     await expect(map.getByRole('button', { name: '지도 종류' })).toBeInViewport();
     await page
       .getByTestId('trip-detail-map')
@@ -1546,7 +1553,7 @@ test.describe('여행 목록 시트와 지도', () => {
     await mockApi(page);
     await enter(page);
     await page.getByRole('tab', { name: /2일차$/ }).tap();
-    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
     await page
       .getByTestId('trip-detail-map')
       .getByRole('button', { name: /물안개 전망 데크/ })
@@ -1594,9 +1601,9 @@ test.describe('터치가 되는 노트북', () => {
 test('목록에서 프로필 메뉴를 열고 닫아도 현재 여행을 유지한다', async ({ page }) => {
   await mockApi(page);
   await enter(page);
-  const profile = page.getByRole('button', { name: '프로필 메뉴' });
-  await profile.tap();
-  const menu = page.getByRole('dialog', { name: '프로필 메뉴' });
+  await page.getByTestId('trip-actions-menu').tap();
+  await page.getByTestId('trip-actions-profile').tap();
+  const menu = page.getByRole('group', { name: '프로필 메뉴' });
   await expect(menu.getByRole('link', { name: 'Telegram 알림' })).toHaveAttribute(
     'href',
     '/settings/telegram',
@@ -1604,4 +1611,351 @@ test('목록에서 프로필 메뉴를 열고 닫아도 현재 여행을 유지�
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await expect(list(page)).toBeVisible();
+});
+
+test('프로필에서 여행 메뉴로 돌아오면 프로필 항목에 초점이 간다', async ({ page }) => {
+  await mockApi(page);
+  await enter(page);
+  await page.getByTestId('trip-actions-menu').tap();
+  await page.getByTestId('trip-actions-profile').tap();
+  await page.getByRole('button', { name: '여행 메뉴로' }).press('Enter');
+  await expect(page.getByTestId('trip-actions-profile')).toBeFocused();
+});
+
+test('프로필을 보다 닫으면 사라지는 동안에도 여행 메뉴로 바뀌지 않는다', async ({ page }) => {
+  await mockApi(page);
+  await enter(page);
+  await page.getByTestId('trip-actions-menu').tap();
+  await page.getByTestId('trip-actions-profile').tap();
+  const back = page.getByRole('button', { name: '여행 메뉴로' });
+  await expect(back).toBeVisible();
+  // 사라지는 움직임을 길게 늘려 그 사이의 내용을 본다.
+  await page.addStyleTag({
+    content:
+      '@keyframes slow-exit { to { opacity: 0.5 } } [data-state="closed"] { animation: slow-exit 5s !important }',
+  });
+  await page.keyboard.press('Escape');
+  const closing = page.locator('[role="dialog"][data-state="closed"]');
+  await expect(closing).toHaveCount(1);
+  await expect(closing.getByRole('button', { name: '여행 메뉴로' })).toHaveCount(1);
+  await expect(page.getByTestId('trip-actions-profile')).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [360, 740],
+  [390, 844],
+  [1100, 800],
+  [1440, 900],
+] as const) {
+  test.describe(`여행 메뉴의 오류 ${width}px`, () => {
+    const phone = width < 1024;
+    test.use({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+    test('복사와 AI 보강이 실패해도 제목과 단추는 제자리이고 오류는 아래 줄에 보인다', async ({
+      page,
+    }) => {
+      await mockApi(page);
+      const fail = (route: import('@playwright/test').Route) =>
+        route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL', message: '잠시 뒤에 다시 시도해 주세요.' } },
+        });
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/\/pois\/ai-backfill$/, fail);
+      await page.route(/\/trips\/[0-9a-f-]{36}\/copy$/, async (route) => {
+        await held;
+        await fail(route);
+      });
+      await enter(page);
+      const header = page.getByTestId('trip-top-panel');
+      const title = header.getByRole('heading', { level: 1 });
+      const menu = header.getByTestId('trip-actions-menu');
+      const places = async () => [await title.boundingBox(), await menu.boundingBox()];
+      const before = await places();
+      expect(before[0]!.width).toBeGreaterThan(60);
+      // 휴대전화에서 목록이 열려 있으면 목록의 탭 아래에 보인다.
+      const alert = (phone ? page.getByTestId('trip-detail-panel') : header).getByRole('alert');
+      const expectBelow = async () => {
+        await expect(alert).toBeVisible();
+        expect(await places()).toEqual(before);
+        const box = (await alert.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(before[1]!.y + before[1]!.height);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        const tab = (await page.getByRole('tab', { name: '일정', exact: true }).boundingBox())!;
+        expect(box.y >= tab.y + tab.height - 1 || box.y + box.height <= tab.y + 1).toBe(true);
+      };
+
+      await (await openTripMenu(page)).getByRole('button', { name: '장소 AI 일괄 보강' }).click();
+      await expectBelow();
+
+      // 닫히는 중인 메뉴를 열린 것으로 보지 않게 기다린다.
+      await expect(page.getByTestId('trip-actions')).toHaveCount(0);
+      // 다시 열면 지난 오류는 메뉴 안으로 옮겨 가고, 닫으면 지워진다.
+      const actions = await openTripMenu(page);
+      await expect(alert).toHaveCount(0);
+      await expect(actions.getByRole('alert')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('trip-actions')).toBeHidden();
+      await expect(alert).toHaveCount(0);
+
+      // 복사가 도는 동안 메뉴를 닫아도 실패를 알린다.
+      await (await openTripMenu(page)).getByRole('button', { name: '여행 복사' }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('trip-actions')).toBeHidden();
+      release();
+      await expectBelow();
+      if (phone) {
+        // 지도로 바꾸면 같은 안내가 머리글 아래로 옮겨 간다.
+        await header.getByRole('button', { name: '지도 보기' }).tap();
+        await expect(header.getByRole('alert')).toBeVisible();
+        expect(await places()).toEqual(before);
+      }
+    });
+  });
+}
+
+// 1024~1199px은 장소 상세가 일정 자리에 열려 일정을 덮는다.
+test.describe('상세가 일정 자리에 열리는 폭', () => {
+  test.use({ viewport: { width: 1100, height: 800 }, isMobile: false, hasTouch: false });
+  const press = (page: Page, n: number) => poiRow(page, n).locator('button[aria-current]');
+
+  test('"일정에서 보기"는 상세를 닫고 그 장소 줄로 간다. 1200px부터는 상세를 남긴다', async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await enter(page);
+    await press(page, 10).click();
+    await expect(detail(page)).toBeVisible();
+    await expect(press(page, 10)).toBeHidden();
+    await page.getByRole('button', { name: /일정에서 보기$/ }).click();
+    await expect(detail(page)).toHaveCount(0);
+    await expect(poiRow(page, 10)).toBeInViewport();
+    await expect(press(page, 10)).toBeFocused();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await press(page, 10).click();
+    await page.getByRole('button', { name: /일정에서 보기$/ }).click();
+    await expect(poiRow(page, 10)).toBeInViewport();
+    await expect(detail(page)).toBeVisible();
+  });
+
+  test('접은 일정을 펼치면 상세가 닫히고 일정이 보인다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await press(page, 4).click();
+    await page.getByRole('button', { name: '패널 접기' }).click();
+    await expect(detail(page)).toBeVisible();
+    await page.getByRole('button', { name: '패널 열기' }).click();
+    await expect(detail(page)).toHaveCount(0);
+    await expect(press(page, 4)).toBeVisible();
+  });
+
+  test('상세가 일정을 덮은 동안의 장소 추가 실패는 지도 위에 보인다', async ({ page }) => {
+    await mockApi(page);
+    await page.route(/\/search(\?.*)?$/, (route) =>
+      route.fulfill({
+        json: { data: { results: [{ source: 'feature', ...NEW_PLACE }], degraded_sources: [] } },
+      }),
+    );
+    await page.route(/\/trips\/[0-9a-f-]{36}\/pois$/, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 500,
+            json: { error: { code: 'INTERNAL', message: '저장하지 못했습니다.' } },
+          })
+        : route.fallback(),
+    );
+    await enter(page);
+    await press(page, 4).click();
+    await expect(detail(page)).toBeVisible();
+    const search = page.getByTestId('trip-map-place-search');
+    await search.getByRole('textbox').fill('물안개');
+    await search.getByTestId('map-search-result-feature').first().click();
+    const shown = page.getByTestId('poi-mutation-error').filter({ visible: true });
+    await expect(shown).toHaveCount(1);
+    await expect(page.getByTestId('trip-detail-map').locator(shown)).toHaveCount(1);
+    await page.getByTestId('place-info-close').click();
+    await expect(list(page).locator(shown)).toHaveCount(1);
+  });
+
+  test('표식을 오른쪽 클릭하면 열린 상세를 닫고 편집 칸을 보인다', async ({ page }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await mockApi(page);
+    await enter(page);
+    const marker = (name: RegExp) =>
+      page.getByTestId('trip-detail-map').getByRole('button', { name }).first();
+    const editor = poiRow(page, 4).getByTestId('poi-editor');
+    const expectEditor = async () => {
+      await expect(page.locator('[data-docked="true"]')).toHaveCount(0);
+      await expect(editor).toBeVisible();
+      await expect(poiRow(page, 4)).toBeInViewport();
+      await editor.getByRole('button', { name: '취소' }).click();
+      await expect(editor).toHaveCount(0);
+    };
+    // 상세가 없을 때
+    await marker(/소담책방/).dispatchEvent('contextmenu');
+    await expectEditor();
+    // 일정 장소의 상세가 열려 있을 때
+    await press(page, 10).click();
+    await expect(detail(page)).toBeVisible();
+    await marker(/소담책방/).dispatchEvent('contextmenu');
+    await expectEditor();
+    // 지도 장소의 상세가 열려 있을 때
+    await marker(/물안개 전망 데크/).dispatchEvent('click');
+    await page.getByRole('button', { name: '상세보기' }).first().click();
+    await expect(page.locator('[data-docked="true"]')).toBeVisible();
+    await marker(/소담책방/).dispatchEvent('contextmenu');
+    await expectEditor();
+  });
+
+  test('늦게 온 장소 추가 응답이 쓰고 있는 편집 칸의 초점을 빼앗지 않는다', async ({ page }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await mockApi(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/trips\/[0-9a-f-]{36}\/pois$/, async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.fallback();
+    });
+    await enter(page);
+    const marker = (name: RegExp) =>
+      page.getByTestId('trip-detail-map').getByRole('button', { name }).first();
+    await marker(/물안개 전망 데크/).dispatchEvent('click');
+    await page.getByRole('button', { name: '일정에 추가' }).first().click();
+    await marker(/소담책방/).dispatchEvent('contextmenu');
+    const memo = poiRow(page, 4).getByTestId('poi-editor').getByRole('textbox').last();
+    await memo.fill('창가 ');
+    const added = page.waitForResponse(
+      (response) => /\/pois$/.test(response.url()) && response.request().method() === 'POST',
+    );
+    release();
+    await added;
+    await expect(list(page).getByText('물안개 전망 데크')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(memo).toBeFocused();
+    await page.keyboard.type('자리');
+    await expect(memo).toHaveValue('창가 자리');
+  });
+});
+
+// 일정이 열린 좁은 데스크톱에서도 검색어와 분류 이름을 읽을 수 있다.
+for (const [width, large] of [
+  [1024, false],
+  [1024, true],
+  [1200, false],
+  [1440, false],
+] as const) {
+  test.describe(`여행 지도의 검색칸과 분류 ${width}px${large ? ' 글자 200%' : ''}`, () => {
+    test.use({ viewport: { width, height: 768 }, isMobile: false, hasTouch: false });
+    test('키보드로 간 분류는 이름과 테두리가 다 보이고 검색어는 잘리지 않는다', async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockApi(page);
+      await enter(page);
+      if (large) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const input = page.getByTestId('trip-map-place-search').getByRole('textbox');
+      const room = await input.evaluate((el: HTMLInputElement) => {
+        const style = getComputedStyle(el);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        return {
+          has: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          needs: context.measureText('성수동 카페').width,
+        };
+      });
+      expect(room.has).toBeGreaterThan(room.needs);
+
+      const row = page.getByTestId('map-filter-chips');
+      const chips = row.getByRole('button');
+      const count = await chips.count();
+      expect(count).toBeGreaterThan(5);
+      for (const back of [false, true]) {
+        await chips.nth(back ? count - 1 : 0).focus();
+        for (let step = 0; step < count; step += 1) {
+          // 끝까지 넘기면 그쪽 단추가 다음 그리기에서 사라지므로 잠깐 기다린다.
+          const covered = () =>
+            page.evaluate(() => {
+              const chip = document.activeElement!;
+              const line = chip.closest('[data-testid="map-filter-chips"]')!;
+              const box = chip.getBoundingClientRect();
+              const y = box.y + box.height / 2;
+              const lineBox = line.getBoundingClientRect();
+              // 흐려지는 끝(72px)과 넘기는 단추 밑이 아니어야 한다.
+              const fade = 72;
+              const from = lineBox.left + (line.scrollLeft > 1 ? fade : 0);
+              const to =
+                lineBox.right -
+                (line.scrollLeft + line.clientWidth < line.scrollWidth - 1 ? fade : 0);
+              const hit = [box.left + 2, box.x + box.width / 2, box.right - 2].every((x) =>
+                chip.contains(document.elementFromPoint(x, y)),
+              );
+              return hit && box.left >= from - 2 && box.right <= to + 2
+                ? null
+                : `${chip.textContent} ${box.left}~${box.right} / ${from}~${to}`;
+            });
+          await expect.poll(covered).toBeNull();
+          await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
+        }
+      }
+    });
+  });
+}
+
+for (const large of [false, true]) {
+  test.describe(`낮은 창의 지도 단추와 분류${large ? ' 글자 200%' : ''}`, () => {
+    test.use({ viewport: { width: 1024, height: 600 }, isMobile: false, hasTouch: false });
+    test('넘기는 단추와 지도 단추가 서로 가리지 않는다', async ({ page }) => {
+      await mockApi(page);
+      await enter(page);
+      if (large) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const next = page.getByRole('button', { name: '다음 분류 보기' });
+      await expect(next).toBeVisible();
+      const a = (await next.boundingBox())!;
+      for (const button of await page
+        .getByTestId('map-my-location-control')
+        .getByRole('button')
+        .all()) {
+        const b = (await button.boundingBox())!;
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart, (await button.getAttribute('aria-label')) ?? '').toBe(true);
+      }
+    });
+  });
+}
+
+test.describe('지도 장소 오류', () => {
+  test.use({ viewport: { width: 1100, height: 800 }, isMobile: false, hasTouch: false });
+  test('지도 장소를 받지 못하면 "다시 불러오기"를 48px 단추로 보인다', async ({ page }) => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+    await mockApi(page);
+    await page.route(/\/features\/in-bounds(\?.*)?$/, (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { code: 'INTERNAL', message: '받지 못했습니다.' } },
+      }),
+    );
+    await enter(page);
+    await page.getByTestId('map-kind-chip-place').click();
+    const retry = page.getByTestId('trip-map-features-error').getByRole('button');
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  });
 });

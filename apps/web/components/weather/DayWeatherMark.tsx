@@ -29,7 +29,7 @@ export function DayWeatherMark({
   const now = useMinuteNow();
   const [open, setOpen] = useState(false);
   const weather = weatherOnDay(card, date, now);
-  const box = 'flex min-h-11 w-12 shrink-0 flex-col items-center justify-center text-xs';
+  const box = 'flex min-h-12 w-12 shrink-0 flex-col items-center justify-center text-xs';
   if (!weather) return <span className={box} data-testid="day-weather-empty" />;
   return (
     <>

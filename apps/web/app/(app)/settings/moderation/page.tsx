@@ -224,7 +224,7 @@ function ModerationSettingsPageView0({
               void load();
             }}
             {...pendingProps(loading)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:cursor-wait"
+            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-surface-strong px-3 text-sm font-semibold text-ink hover:bg-hairline disabled:opacity-50 aria-disabled:cursor-wait"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -267,7 +267,7 @@ function ModerationSettingsPageView0({
                   setAppealReportId(row.report_id);
                   setAppealReason(row.appeal_summary ?? '');
                 }}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+                className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
               </button>

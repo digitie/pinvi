@@ -73,7 +73,7 @@ export function WikipediaIntroduction({ wikipedia, testId }: WikipediaIntroducti
           onClick={() => setExpanded((value) => !value)}
           aria-expanded={expanded}
           aria-controls={textId}
-          className={`inline-flex min-h-11 items-center text-xs font-semibold ${LINK_CLASS}`}
+          className={`inline-flex min-h-12 items-center text-xs font-semibold ${LINK_CLASS}`}
           data-testid={`${testId}-toggle`}
         >
           {expanded ? '소개 접기' : '소개 더 보기'}

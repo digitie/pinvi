@@ -329,8 +329,8 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
           title={listOpen ? '파일 목록 닫기' : '파일 목록 열기'}
           className={
             compact
-              ? 'inline-flex h-7 w-7 items-center justify-center rounded-sm border border-hairline bg-canvas text-muted hover:bg-surface-soft hover:text-ink'
-              : 'inline-flex size-11 items-center justify-center rounded-sm border border-hairline text-muted hover:bg-surface-soft hover:text-ink'
+              ? 'inline-flex size-12 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink'
+              : 'inline-flex size-12 items-center justify-center rounded-full bg-surface-strong text-muted hover:bg-surface-soft hover:text-ink'
           }
           data-testid="trip-attachment-toggle"
         >
@@ -346,8 +346,8 @@ function TripAttachmentsSection0_0Part0({ viewModel }: { viewModel: TripAttachme
             title="파일 올리기"
             className={
               compact
-                ? 'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
-                : 'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover'
+                ? 'inline-flex size-12 cursor-pointer items-center justify-center rounded-full bg-surface-strong text-ink hover:bg-hairline'
+                : 'inline-flex size-12 cursor-pointer items-center justify-center rounded-full bg-cta text-on-primary hover:bg-cta-hover'
             }
           >
             <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
@@ -384,11 +384,11 @@ function TripAttachmentsTrigger({ viewModel }: { viewModel: TripAttachmentsView0
       aria-expanded={listOpen}
       title={hint}
       // 시각은 작게(28px), 누름 영역은 WCAG 2.5.8 최소(24px) 이상을 유지한다.
-      className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-sm px-1 text-muted hover:bg-surface-soft hover:text-ink aria-expanded:bg-ink aria-expanded:text-on-primary"
+      className="inline-flex h-12 min-w-12 shrink-0 items-center justify-center gap-0.5 rounded-full px-1 text-muted hover:bg-surface-soft hover:text-ink aria-expanded:bg-ink aria-expanded:text-on-primary"
       data-testid="trip-attachment-toggle"
       data-attachment-count={count ?? undefined}
     >
-      <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+      <Paperclip className="size-5" aria-hidden="true" />
       {count != null && count > 0 && (
         <span className="text-xs font-semibold tabular-nums" aria-hidden="true">
           {count}
@@ -415,7 +415,7 @@ function TripAttachmentsPanel({ viewModel }: { viewModel: TripAttachmentsView0Mo
           <label
             aria-label={`${title} 올리기`}
             title="파일 올리기"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-cta text-on-primary hover:bg-cta-hover"
+            className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-strong text-ink hover:bg-hairline"
           >
             <PendingIcon pending={uploading} icon={Upload} className="h-4 w-4" />
             <input
@@ -452,7 +452,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
         <div
           className={
             compact
-              ? 'flex min-h-11 items-center justify-center text-xs text-muted'
+              ? 'flex min-h-12 items-center justify-center text-xs text-muted'
               : 'flex h-16 items-center justify-center text-sm text-muted'
           }
         >
@@ -494,7 +494,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                   onClick={() => void download(item.attachment_id)}
                   {...pendingProps(busyId === item.attachment_id)}
                   aria-label="다운로드"
-                  className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
+                  className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
                 >
                   <PendingIcon
                     pending={busyId === item.attachment_id}
@@ -508,7 +508,7 @@ function TripAttachmentsSection0_0Part1({ viewModel }: { viewModel: TripAttachme
                     onClick={(event) => requestRemove(item, event.currentTarget)}
                     disabled={busyId === item.attachment_id}
                     aria-label="삭제"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    className="focus-ring inline-flex size-12 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

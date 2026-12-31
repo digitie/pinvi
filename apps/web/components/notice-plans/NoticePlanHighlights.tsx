@@ -150,7 +150,7 @@ function HighlightSection({
               type="button"
               onClick={() => setExpanded((value) => !value)}
               aria-expanded={expanded}
-              className="focus-ring mt-1 min-h-11 text-sm font-semibold text-ink underline-offset-2 hover:underline"
+              className="focus-ring mt-1 min-h-12 text-sm font-semibold text-ink underline-offset-2 hover:underline"
             >
               {expanded ? '접기' : `${hidden}곳 더 보기`}
             </button>
@@ -176,7 +176,7 @@ function AddButton({
       type="button"
       onClick={() => onAddPlace(place)}
       aria-label={`${name} 내 여행에 추가`}
-      className="focus-ring inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm border border-hairline bg-canvas px-2 text-xs font-semibold text-ink hover:bg-surface-soft"
+      className="focus-ring inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-surface-strong px-2 text-xs font-semibold text-ink hover:bg-hairline"
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
       추가

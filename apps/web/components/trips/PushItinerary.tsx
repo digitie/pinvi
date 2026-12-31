@@ -7,7 +7,7 @@ import { apiClient } from '@/lib/api';
 import { SettingsSection } from '@/components/app/SettingsSurface';
 import { buttonClassName } from '@/components/ui/button-styles';
 
-const field = 'block min-h-11 w-full rounded-sm border border-hairline bg-canvas px-3';
+const field = 'block min-h-12 w-full rounded-sm border border-hairline bg-canvas px-3';
 export function PushItinerary({ onSent }: { onSent: () => void }) {
   const [page, setPage] = useState<TripListPage>();
   const [trip, setTrip] = useState('');

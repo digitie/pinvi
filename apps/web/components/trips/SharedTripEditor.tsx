@@ -100,7 +100,7 @@ export function SharedTripEditor({
           maxLength={200}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-3"
+          className="mt-1 block min-h-12 w-full rounded-sm border border-muted px-3"
         />
       </label>
       <label className="block text-sm">
@@ -117,14 +117,14 @@ export function SharedTripEditor({
           maxLength={120}
           value={region}
           onChange={(e) => setRegion(e.target.value)}
-          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-3"
+          className="mt-1 block min-h-12 w-full rounded-sm border border-muted px-3"
         />
       </label>
       <button
         type="submit"
         disabled={!saving && !title.trim()}
         {...pendingProps(saving)}
-        className="focus-ring min-h-11 rounded-sm bg-cta px-4 text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
+        className="focus-ring min-h-12 rounded-full bg-cta px-4 text-on-primary disabled:opacity-50 aria-disabled:cursor-wait"
       >
         {saving ? '저장 중…' : '여행 정보 저장'}
       </button>
@@ -141,7 +141,7 @@ export function SharedTripEditor({
           <button
             type="button"
             {...pendingProps(saving)}
-            className="focus-ring min-h-11 border px-3"
+            className="focus-ring min-h-12 border px-3"
             onClick={async () => {
               if (saving) return;
               requestPending.current = true;

@@ -243,7 +243,7 @@ function SourceFooter({
           type="button"
           onClick={onRefresh}
           {...pendingProps(loading)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:cursor-wait"
+          className="inline-flex min-h-12 items-center gap-1 rounded-sm px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:cursor-wait"
           data-testid="weather-refresh"
         >
           {loading ? (
@@ -316,7 +316,7 @@ export function WeatherForecastBody({
               onClick={onClose}
               aria-label="날씨 닫기"
               title="날씨 닫기"
-              className="focus-ring -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+              className="focus-ring -mr-2 inline-flex size-12 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
               data-testid="weather-close"
             >
               <X className="size-5" aria-hidden="true" />

@@ -107,7 +107,7 @@ function MessagePreview({
         >
           <p className="leading-relaxed whitespace-pre-wrap wrap-anywhere">{preview.message}</p>
           {revision > 0 && (
-            <label className="flex min-h-11 items-center gap-2 border-t border-hairline pt-3 font-semibold">
+            <label className="flex min-h-12 items-center gap-2 border-t border-hairline pt-3 font-semibold">
               <input
                 type="checkbox"
                 checked={confirmed}

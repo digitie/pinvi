@@ -1,5 +1,6 @@
 'use client';
 
+import { scrollBehavior } from '@/lib/detailSection';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
   RECOMMENDATIONS,
@@ -15,12 +16,22 @@ import {
   type ExploreFilterState,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
+import { MAP_BUTTON_CLASS } from '@/components/map/MapStyleControl';
 import { useScrollCue } from '@/lib/useScrollCue';
 import type { ChipStatus } from '@/lib/useExploreFilterChips';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 import { TRANSPORT_LAYER_META } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
-import { Check, Compass, Fuel, LayoutGrid, TriangleAlert, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Fuel,
+  LayoutGrid,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { useId, useRef, useState, type CSSProperties } from 'react';
 
 const TRANSPORT_ICON: Record<TransportLayer, LucideIcon | undefined> = {
@@ -29,6 +40,12 @@ const TRANSPORT_ICON: Record<TransportLayer, LucideIcon | undefined> = {
   rest_area: undefined,
   airport: undefined,
 };
+
+/** 칩 하나는 누르는 자리 48px 안에 높이 36px의 알약을 그린다(DESIGN.md). 초점 링은 보이는 알약에 붙인다. */
+const CHIP_BUTTON_CLASS =
+  'group flex min-h-12 shrink-0 items-center rounded-full outline-hidden aria-disabled:cursor-default';
+const CHIP_PILL_CLASS =
+  'inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-[color,background-color,outline-color] duration-100 ease-pinvi group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus';
 
 function FilterChip({
   icon: Icon,
@@ -68,48 +85,69 @@ function FilterChip({
       onClick={onToggle}
       data-testid={testId}
       data-included={included ? 'true' : undefined}
-      className={`focus-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-[color,background-color,border-color,outline-color] duration-100 ease-pinvi ${
-        pressed
-          ? 'border-ink bg-ink text-canvas'
-          : included
-            ? 'border-hairline bg-surface-strong text-ink'
-            : 'border-hairline bg-canvas text-ink hover:bg-surface-soft'
-      }`}
+      className={CHIP_BUTTON_CLASS}
     >
-      {Icon && (
-        // 아이콘은 늘 팔레트 색이다. 눌린(ink 채움) 칩에서는 흰 원 위에 올려 흰 칩일 때와 같은 대비를 지킨다 —
-        // 상태는 색이 아니라 채움·aria-pressed로 구분한다(소유자 결정 2026-11-30 B안).
-        <span
-          className={`-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full ${
-            pressed ? 'bg-canvas' : ''
-          } ${markerTextClass(color)}`}
-          data-testid="map-chip-icon"
-          data-marker-color={color ?? ''}
-        >
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-      )}
-      {label}
-      {included && (
-        // 포함 표시(체크). 상태 자체는 aria-disabled·설명이 전한다.
-        <Check
-          className="-mr-1 size-4 shrink-0"
-          aria-hidden="true"
-          data-testid="map-chip-included"
-        />
-      )}
+      <span
+        className={`${CHIP_PILL_CLASS} ${
+          pressed
+            ? 'bg-ink text-canvas'
+            : included
+              ? 'bg-surface-strong text-ink'
+              : 'bg-canvas text-ink group-hover:bg-surface-soft'
+        }`}
+        data-testid="map-chip-pill"
+      >
+        {Icon && (
+          // 아이콘은 팔레트 색이다. 눌린(ink 채움) 칩에서는 글자와 같은 흰색으로 바꿔 대비를 지킨다(2026-12-31 시안).
+          // 상태는 색이 아니라 채움과 aria-pressed로 구분한다.
+          <span
+            className={`flex shrink-0 items-center justify-center ${
+              pressed ? 'text-canvas' : markerTextClass(color)
+            }`}
+            data-testid="map-chip-icon"
+            data-marker-color={color ?? ''}
+          >
+            <Icon className="size-4" aria-hidden="true" />
+          </span>
+        )}
+        {label}
+        {included && (
+          // 포함 표시(체크). 상태 자체는 aria-disabled·설명이 전한다.
+          <Check
+            className="-mr-1 size-4 shrink-0"
+            aria-hidden="true"
+            data-testid="map-chip-included"
+          />
+        )}
+      </span>
     </button>
   );
 }
 
 /** 잘린 끝의 흐림(스크롤 단서). 마스크는 알파만 쓰므로 색 토큰이 아니다. */
-function edgeMask(start: boolean, end: boolean): CSSProperties | undefined {
+function edgeMask(start: boolean, end: boolean, arrows: boolean): CSSProperties | undefined {
   if (!start && !end) return undefined;
-  const fade = '1.5rem';
+  // 넘기는 단추가 있으면 그 단추(48px) 밑에 칩이 비치지 않게 더 넓게 흐린다.
+  const fade = arrows ? '72px' : '1.5rem';
   const image = `linear-gradient(to right, ${start ? `transparent, black ${fade}` : 'black'}, ${
     end ? `black calc(100% - ${fade}), transparent` : 'black'
   })`;
   return { maskImage: image, WebkitMaskImage: image };
+}
+
+/**
+ * 키보드 초점이 간 칩을 흐려지는 끝과 넘기는 단추 밖으로 옮긴다. 브라우저는 칩이 상자 안에 보이기만 하면
+ * `scroll-padding` 밑에 있어도 옮기지 않는다. 마우스로 누른 칩은 누르는 동안 움직이지 않게 둔다.
+ */
+function clearFocusedChip({ currentTarget: line, target }: React.FocusEvent<HTMLDivElement>) {
+  if (!target.matches(':focus-visible')) return;
+  const pad = parseFloat(getComputedStyle(line).scrollPaddingLeft) || 0;
+  const chip = target.getBoundingClientRect();
+  const box = line.getBoundingClientRect();
+  const before = chip.left - (box.left + pad);
+  const after = chip.right - (box.right - pad);
+  if (before < 0) line.scrollLeft += before;
+  else if (after > 0) line.scrollLeft += Math.min(after, before);
 }
 
 export interface MapFilterChipsProps {
@@ -135,6 +173,8 @@ export interface MapFilterChipsProps {
    * 칩만 둔다 — 거를 마커가 없는 칩은 눌러도 아무 일이 없다.
    */
   categories?: boolean;
+  /** 잘린 쪽 끝에 옆으로 넘기는 단추를 둔다(데스크톱). 손가락으로 미는 화면에는 두지 않는다. */
+  arrows?: boolean;
   className?: string;
 }
 
@@ -170,6 +210,7 @@ export function MapFilterChips({
   transport,
   onToggleLayer = transport?.toggle,
   categories = true,
+  arrows = false,
   className = '',
 }: MapFilterChipsProps) {
   const onToggleKind: MapFilterChipsProps['onToggleKind'] = (value) => {
@@ -184,6 +225,13 @@ export function MapFilterChips({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const dragHandlers = useChipDrag();
   const cue = useScrollCue(scrollerRef);
+  const page = (direction: 1 | -1) => {
+    const scroller = scrollerRef.current;
+    scroller?.scrollBy({
+      left: direction * scroller.clientWidth * 0.7,
+      behavior: scrollBehavior(),
+    });
+  };
   const includedDescriptionId = useId();
   const included = isCategoryGroupIncluded(filters);
   const kindChip = (item: (typeof EXPLORE_KIND_FILTERS)[number]) => (
@@ -198,15 +246,18 @@ export function MapFilterChips({
     />
   );
   return (
-    // 모바일: 스택 여백(8px)만큼 바깥으로 당겨 화면 끝까지 닿는다. 데스크톱: 내용 폭만큼(그림자 여백 4px).
+    // 모바일: 스택 여백(8px)만큼 바깥으로 당겨 화면 끝까지 닿는다. 데스크톱: 내용 폭만큼.
     <div
       className={`pointer-events-none relative -mx-2 sm:mx-[-0.25rem] sm:w-fit sm:max-w-[calc(100%+0.5rem)] ${className}`}
     >
       <div
         ref={scrollerRef}
         {...dragHandlers}
-        className="pointer-events-auto -my-1 flex touch-pan-x select-none scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain px-2 py-1 [scrollbar-width:none] sm:scroll-px-1 sm:px-1"
-        style={edgeMask(cue.start, cue.end)}
+        onFocus={clearFocusedChip}
+        className={`pointer-events-auto flex touch-pan-x select-none gap-2 overflow-x-auto overscroll-x-contain px-2 [scrollbar-width:none] sm:px-1 ${
+          arrows ? 'scroll-px-[72px]' : 'scroll-px-2 sm:scroll-px-1'
+        }`}
+        style={edgeMask(cue.start, cue.end, arrows)}
         data-map-overlay=""
         data-testid="map-filter-chips"
         data-scroll-start={cue.start ? 'true' : 'false'}
@@ -285,12 +336,12 @@ export function MapFilterChips({
               />
             )}
             {shelters && onMobilitySearch && (
-              <button
-                type="button"
-                className="focus-ring min-h-11 shrink-0 whitespace-nowrap rounded-full border border-hairline bg-canvas px-4 text-sm font-semibold text-ink"
-                onClick={onMobilitySearch}
-              >
-                주차·충전 검색
+              <button type="button" className={CHIP_BUTTON_CLASS} onClick={onMobilitySearch}>
+                <span
+                  className={`${CHIP_PILL_CLASS} bg-canvas text-ink group-hover:bg-surface-soft`}
+                >
+                  주차·충전 검색
+                </span>
               </button>
             )}
             {TRANSPORT_LAYER_META.map((meta) => (
@@ -310,6 +361,24 @@ export function MapFilterChips({
           </div>
         )}
       </div>
+      <ChipRowCues cue={cue} arrows={arrows} page={page} />
+    </div>
+  );
+}
+
+function ChipRowCues({
+  cue,
+  arrows,
+  page,
+}: {
+  cue: ReturnType<typeof useScrollCue>;
+  arrows: boolean;
+  page: (direction: 1 | -1) => void;
+}) {
+  return (
+    <>
+      {arrows && cue.start && <ChipArrow side="start" onClick={() => page(-1)} />}
+      {arrows && cue.end && <ChipArrow side="end" onClick={() => page(1)} />}
       {/* 화면 밖에 눌린 칩이 있다는 단서(그쪽 끝의 점). 칩 자체는 Tab·스크롤로 닿는다. */}
       {cue.pressedStart && (
         <span
@@ -325,7 +394,27 @@ export function MapFilterChips({
           data-testid="map-filter-chips-hidden-pressed-end"
         />
       )}
-    </div>
+    </>
+  );
+}
+
+/** 칩 줄을 옆으로 넘기는 단추. 칩은 Tab으로 모두 닿으므로 마우스용이고 초점 순서에는 넣지 않는다. */
+function ChipArrow({ side, onClick }: { side: 'start' | 'end'; onClick: () => void }) {
+  const Icon = side === 'start' ? ChevronLeft : ChevronRight;
+  const label = side === 'start' ? '앞 분류 보기' : '다음 분류 보기';
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      data-map-overlay=""
+      data-testid={`map-chips-${side === 'start' ? 'prev' : 'next'}`}
+      className={`${MAP_BUTTON_CLASS} absolute top-0 text-ink ${side === 'start' ? 'left-0' : 'right-0'}`}
+    >
+      <Icon className="size-5" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -445,7 +534,7 @@ function RecommendationPicker({
               <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
                 <input
                   type="checkbox"
-                  className="size-5 accent-primary"
+                  className="checkbox"
                   checked={draft.includes(id)}
                   onChange={() =>
                     setDraft(draft.includes(id) ? draft.filter((k) => k !== id) : [...draft, id])
@@ -461,14 +550,14 @@ function RecommendationPicker({
           <div className="flex gap-3">
             <button
               type="button"
-              className="focus-ring min-h-11 px-3 text-sm"
+              className="focus-ring min-h-12 rounded-full bg-surface-strong px-5 text-sm font-semibold hover:bg-hairline"
               onClick={() => setDraft([])}
             >
               초기화
             </button>
             <button
               type="button"
-              className="focus-ring min-h-11 flex-1 rounded-sm bg-primary font-semibold text-on-primary"
+              className="focus-ring min-h-12 flex-1 rounded-full bg-cta font-semibold text-on-primary hover:bg-cta-hover"
               onClick={() => {
                 if (shelters?.active) shelters.toggle();
                 onRecommendations(recommendationIds(draft));

@@ -36,6 +36,7 @@ async function login(page: Page) {
 
 async function createTrip(page: Page, title: string) {
   await page.goto('/trips');
+  await page.getByRole('button', { name: '새 여행 만들기' }).click();
   await page.getByTestId('trip-create-title').fill(title);
   await page.getByTestId('trip-create-region').fill('라이브 검증');
   await page.getByTestId('trip-create-submit').click();

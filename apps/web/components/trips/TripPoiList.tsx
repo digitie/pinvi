@@ -324,7 +324,7 @@ export function TripPoiList({
                   }
                 >
                   {/* 글자를 키워 이름 자리가 없으면 날씨와 버튼들이 아랫줄로 내려간다. */}
-                  <div className="flex items-center gap-2 @max-[17rem]:flex-wrap @max-[17rem]:justify-end">
+                  <div className="flex items-center gap-2 @max-[14rem]:flex-wrap @max-[14rem]:justify-end">
                     {dndEnabled && <PoiGrip />}
                     {keyboardMove && (
                       <span id={`${rowIdPrefix}-${poi.poi_id}`} className="sr-only">
@@ -342,7 +342,7 @@ export function TripPoiList({
                             gripHintId,
                           ])
                         : {})}
-                      className="flex min-w-0 flex-1 touch-manipulation select-none items-center gap-2 text-left [-webkit-touch-callout:none] @max-[17rem]:basis-2/3"
+                      className="flex min-h-12 min-w-0 flex-1 touch-manipulation select-none items-center gap-2 text-left [-webkit-touch-callout:none] @max-[14rem]:basis-2/3"
                     >
                       <span
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold"

@@ -185,7 +185,7 @@ function CompanionRow({
             disabled={reissuing === companion.companion_id}
             onClick={() => onAction({ kind: 'remove', companion })}
             aria-label={companionJoined(companion) ? '동반자 제거' : '초대 취소'}
-            className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text"
+            className="inline-flex min-h-12 items-center gap-1 rounded-full bg-surface-strong px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             {companionJoined(companion) ? '제거' : '초대 취소'}
@@ -254,7 +254,7 @@ function EmailInviteForm({
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           placeholder="friend@example.com"
-          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
+          className="mt-1 block min-h-12 w-full rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
         />
       </label>
       <label className="text-xs font-semibold text-ink">
@@ -262,7 +262,7 @@ function EmailInviteForm({
         <select
           value={role}
           onChange={(event) => setRole(event.target.value as TripCompanionRole)}
-          className="mt-1 block min-h-11 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
+          className="mt-1 block min-h-12 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring"
         >
           {ROLES.map((r) => (
             <option key={r} value={r}>
@@ -276,7 +276,7 @@ function EmailInviteForm({
         onClick={() => void invite()}
         disabled={!inviting && !email.trim()}
         {...pendingProps(inviting)}
-        className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
+        className="inline-flex min-h-12 items-center gap-1 rounded-full bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:cursor-wait"
       >
         {inviting ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -291,7 +291,7 @@ function EmailInviteForm({
             <strong>최근 공유한 사람</strong>
             <button
               type="button"
-              className="min-h-11 px-2 text-muted focus-ring"
+              className="min-h-12 px-2 text-muted focus-ring"
               onClick={recent.clear}
             >
               전체 삭제
@@ -302,7 +302,7 @@ function EmailInviteForm({
               <button
                 type="button"
                 disabled={inviting}
-                className="min-h-11 flex-1 break-all text-left focus-ring"
+                className="min-h-12 flex-1 break-all text-left focus-ring"
                 onClick={() => {
                   onStart();
                   setEmail(address);
@@ -314,7 +314,7 @@ function EmailInviteForm({
               <button
                 type="button"
                 aria-label={address + ' 삭제'}
-                className="flex h-11 w-11 items-center justify-center text-muted focus-ring"
+                className="flex h-12 w-11 items-center justify-center text-muted focus-ring"
                 onClick={() => recent.remove(address)}
               >
                 <X size={16} aria-hidden="true" />
@@ -396,7 +396,7 @@ function MemberDialog({
         <label>
           새 역할
           <select
-            className="focus-ring ml-2 min-h-11 rounded-sm border border-muted px-2"
+            className="focus-ring ml-2 min-h-12 rounded-sm border border-muted px-2"
             value={nextRole}
             disabled={busy}
             onChange={(event) => setNextRole(event.target.value as InviteRole)}

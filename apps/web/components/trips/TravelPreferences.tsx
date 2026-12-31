@@ -72,7 +72,7 @@ export function TravelPreferences({ channel }: { channel: 'push' | 'telegram' })
           <legend className="sr-only">{channel === 'push' ? '앱' : 'Telegram'} 출발 알림</legend>
           <div className="flex flex-wrap items-center gap-x-5">
             {days.map((day) => (
-              <label key={day} className="flex min-h-11 items-center gap-2">
+              <label key={day} className="flex min-h-12 items-center gap-2">
                 <input
                   type="checkbox"
                   className="size-5"
@@ -102,7 +102,7 @@ export function TravelPreferences({ channel }: { channel: 'push' | 'telegram' })
               </h3>
               <div className="grid sm:grid-cols-2">
                 {keys.map((key) => (
-                  <label className="flex min-h-11 items-center gap-2" key={key}>
+                  <label className="flex min-h-12 items-center gap-2" key={key}>
                     <input
                       type="checkbox"
                       className="size-5"
@@ -117,7 +117,7 @@ export function TravelPreferences({ channel }: { channel: 'push' | 'telegram' })
                 <label>
                   예약 시각 (한국 시간)
                   <input
-                    className="block min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                    className="block min-h-12 rounded-sm border border-hairline bg-canvas px-3"
                     type="time"
                     key={data.push.send_time}
                     defaultValue={data.push.send_time}
@@ -132,7 +132,7 @@ export function TravelPreferences({ channel }: { channel: 'push' | 'telegram' })
                 <label>
                   주간 요약 요일
                   <select
-                    className="block min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                    className="block min-h-12 rounded-sm border border-hairline bg-canvas px-3"
                     value={data.push.weekday}
                     onChange={(e) => save({ push: { weekday: Number(e.target.value) } })}
                   >

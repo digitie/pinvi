@@ -215,8 +215,8 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
     const add = screen.getByRole('button', { name: '일정에 추가' });
     expect(add).toHaveTextContent('');
-    // 아이콘 주위에 44px 터치 영역을 둔다.
-    expect(add).toHaveClass('size-11');
+    // 아이콘 주위에 48px 터치 영역을 둔다.
+    expect(add).toHaveClass('size-[48px]');
     fireEvent.click(add);
     expect(onAdd).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));

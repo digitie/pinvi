@@ -408,9 +408,10 @@ async function expectMyMapsDetailLayout(page: Page) {
   // 지도는 창 너비를 다 쓰고 여행 패널은 그 위 왼쪽에 뜬다(소유자 2026-12-22).
   expect(mapBox!.x).toBe(0);
   expect(mapBox!.width).toBe(page.viewportSize()!.width);
-  expect(panelBox!.x).toBeGreaterThan(mapBox!.x);
-  expect(panelBox!.y).toBeGreaterThan(mapBox!.y);
-  expect(panelBox!.y + panelBox!.height).toBeLessThan(mapBox!.y + mapBox!.height);
+  expect(panelBox!.x).toBe(mapBox!.x);
+  expect(panelBox!.y).toBe(mapBox!.y);
+  expect(panelBox!.width).toBe(440);
+  expect(panelBox!.y + panelBox!.height).toBe(mapBox!.y + mapBox!.height);
   expect(mapBox?.height ?? 0).toBeGreaterThan(500);
 }
 
@@ -434,9 +435,9 @@ async function expectMobileSheetLayout(page: Page) {
   const mapBox = (await map.boundingBox())!;
   const topBox = (await topPanel.boundingBox())!;
   expect(mapBox.height).toBeGreaterThan(500);
-  // 아래에 붙은 전폭 시트
-  expect(Math.abs(panelBox.x - mapBox.x)).toBeLessThan(2);
-  expect(Math.abs(panelBox.width - mapBox.width)).toBeLessThan(2);
+  // 아래에 붙은 시트. 폭은 640px까지이고 가운데에 선다.
+  expect(Math.abs(panelBox.width - Math.min(640, mapBox.width))).toBeLessThan(2);
+  expect(Math.abs(panelBox.x + panelBox.width / 2 - (mapBox.x + mapBox.width / 2))).toBeLessThan(2);
   expect(Math.abs(panelBox.y + panelBox.height - (mapBox.y + mapBox.height))).toBeLessThan(2);
   // 헤더 아래·시트 위로 보이는 지도 > 시트
   const visibleMap = panelBox.y - (topBox.y + topBox.height);
@@ -594,13 +595,13 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByTestId('trip-add-day-drawer')).toHaveCount(0);
     await expect(page.getByTestId('trip-add-layer')).toHaveCount(0);
     await expect(page.getByTestId('trip-layer-list')).not.toContainText('이름 변경');
-    // the sheet header is one row: tabs + ⓘ + ⋯ + expand + close
+    // 시트 머리는 한 줄이다: 탭과 접기 단추. 여행 정보와 메뉴는 화면 맨 위 줄에 있다.
     const sheetHeader = page.getByTestId('trip-panel-sheet-header');
     await expect(sheetHeader.getByRole('tablist', { name: '여행 작업 탭' })).toBeVisible();
-    await expect(sheetHeader.getByTestId('trip-info')).toBeVisible();
-    await expect(sheetHeader.getByTestId('trip-actions-menu')).toBeVisible();
+    await expect(page.getByTestId('trip-info')).toBeVisible();
+    await expect(page.getByTestId('trip-actions-menu')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-panel-expand')).toBeVisible();
-    await expect(sheetHeader.getByRole('button', { name: '목록 닫기' })).toBeVisible();
+    await expect(page.getByTestId('trip-view-switch')).toHaveAccessibleName('지도 보기');
     const addDayBox = await page.getByTestId('trip-add-day').boundingBox();
     const tabsBox = await page.getByRole('tablist', { name: '여행 작업 탭' }).boundingBox();
     expect(addDayBox).not.toBeNull();
@@ -1051,7 +1052,7 @@ test('검색 결과로 장소를 추가하면 느린 재조회를 기다리지 �
     const rows = page.getByTestId('trip-poi-list').locator('> li');
     await expect(rows).toHaveCount(1);
     const search = page.getByTestId('trip-map-place-search').getByTestId('map-search');
-    await search.getByRole('textbox', { name: '장소·주소 검색' }).fill('광안리');
+    await search.getByRole('textbox', { name: /장소(·주소)? 검색$/ }).fill('광안리');
     await search.getByTestId('map-search-result-feature').first().click();
 
     await expect(rows).toHaveCount(2, { timeout: 5_000 });
@@ -1638,9 +1639,13 @@ async function expectSearchNotCoveredByTransport(page: Page) {
   expect(searchBox).not.toBeNull();
   expect(chipsBox).not.toBeNull();
   expect(boxesOverlap(searchBox!, chipsBox!)).toBe(false);
-  expect(chipsBox!.y).toBeGreaterThanOrEqual(searchBox!.y + searchBox!.height);
+  // 휴대전화는 검색 줄 아래, 데스크톱은 검색칸 오른쪽에 칩이 온다.
+  expect(
+    chipsBox!.y >= searchBox!.y + searchBox!.height ||
+      chipsBox!.x >= searchBox!.x + searchBox!.width,
+  ).toBe(true);
   // 입력란 왼쪽 끝을 실제로 누를 수 있어야 한다 — 다른 요소가 덮으면 click이 막힌다.
-  const input = search.getByRole('textbox', { name: '장소·주소 검색' });
+  const input = search.getByRole('textbox', { name: /장소(·주소)? 검색$/ });
   await input.click({ position: { x: 12, y: 12 }, timeout: 5_000 });
   await expect(input).toBeFocused();
 }
@@ -1742,7 +1747,7 @@ test.describe('모바일 지도 오버레이', () => {
     const search = page.getByTestId('trip-map-place-search');
     const form = search.getByRole('search', { name: '지도 검색' });
     await expect(form).toBeVisible();
-    await expect(search.getByRole('textbox', { name: '장소·주소 검색' })).toHaveCSS(
+    await expect(search.getByRole('textbox', { name: /장소(·주소)? 검색$/ })).toHaveCSS(
       'font-size',
       '16px',
     );
@@ -3183,8 +3188,11 @@ for (const viewport of [
       await expect(detail).toBeVisible();
       await settled();
       const info = await boxOf(detail);
-      expect(info.width).toBe(360);
-      expect(info.x).toBeGreaterThan(panelBox.x + panelBox.width);
+      // 1200px 이상은 일정 옆의 390px 카드, 그보다 좁으면 일정 자리에 열린다.
+      const beside = viewport.width >= 1200;
+      expect(info.width).toBe(beside ? 390 : panelBox.width);
+      if (beside) expect(info.x).toBeGreaterThan(panelBox.x + panelBox.width);
+      else expect(info.x).toBe(panelBox.x);
       const selected = page.locator('.maplibregl-marker', { hasText: '긴 목록 장소 2' });
       const dot = await boxOf(selected.getByTestId('circle-place-marker-dot'));
       expect(dot.x).toBeGreaterThan(info.x + info.width);
@@ -3194,7 +3202,8 @@ for (const viewport of [
       const free = {
         search: page.getByTestId('trip-map-place-search').locator('form'),
         chips: page.getByTestId('map-filter-chips'),
-        zoom: page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group'),
+        zoomIn: page.getByTestId('map-zoom-in'),
+        zoomOut: page.getByTestId('map-zoom-out'),
         location: page.getByTestId('map-my-location'),
         attribution: page.locator('.maplibregl-ctrl-attrib'),
       };
@@ -3217,15 +3226,20 @@ for (const viewport of [
         }
       };
       await expect(handle).toBeInViewport({ ratio: 1 });
-      await expectClear(info.x + info.width + 8);
+      // 검색칸과 칩은 일정 오른쪽에 그대로 있고, 상세는 그 아래에 열린다.
+      await expectClear(panelBox.x + panelBox.width + 8);
+      if (beside) {
+        const search = await boxOf(free.search);
+        expect(info.y).toBeGreaterThanOrEqual(search.y + search.height + 8);
+      }
       const at = await lefts();
       await handle.click();
       await expect(panel).toBeHidden();
       await page.waitForTimeout(500);
       const moved = await boxOf(detail);
       expect(moved.x).toBeLessThan(40);
-      expect(moved.width).toBe(360);
-      await expectClear(moved.x + moved.width + 8);
+      expect(moved.width).toBe(390);
+      await expectClear(0);
       expect(await lefts()).toEqual(at);
     });
   });

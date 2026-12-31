@@ -106,13 +106,13 @@ describe('WeatherBadge', () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it('상세 머리글의 날씨 버튼은 테두리·화살표를 두고 최고·최저를 뺀다', () => {
+  it('상세 머리글의 날씨 버튼은 옅은 바탕·화살표를 두고 최고·최저를 뺀다', () => {
     render(<WeatherBadge card={CARD} now={NOW} variant="pill" onOpen={() => {}} />);
     const pill = screen.getByRole('button', { name: /날씨 예보 보기$/ });
     expect(pill).toHaveAccessibleName(
       /^현재 맑음\s*11°\s*최고 13° 최저 4°\s*기상 특보 1건\s*— 날씨 예보 보기$/,
     );
-    expect(pill).toHaveClass('min-h-11', 'border', 'rounded-sm');
+    expect(pill).toHaveClass('min-h-12', 'bg-surface-strong', 'rounded-full');
     expect(pill).not.toHaveAttribute('aria-haspopup');
     expect(within(pill).queryByTestId('weather-badge-range')).toBeNull();
   });

@@ -55,7 +55,7 @@ const eslint10Base = [
 /**
  * Hallmark 잠금 시스템(DESIGN.md) 재발 방지 가드 — T-316/T-317.
  *
- * T-312~T-316이 토큰 우회·임의 z-index·12px 이하 텍스트·44px 미달 컨트롤을 코드모드로 걷어냈다.
+ * T-312~T-316이 토큰 우회·임의 z-index·12px 이하 텍스트·48px 미달 컨트롤을 코드모드로 걷어냈다.
  * 사람이 다음에 같은 클래스를 다시 써 넣는 것을 lint가 막는다(정본은 DESIGN.md, 여기는 집행부).
  * 대상은 문자열 리터럴 전체이므로 className뿐 아니라 헬퍼 상수에 넣어도 걸린다.
  */
@@ -81,7 +81,7 @@ const HALLMARK_CLASS_GUARDS = [
   {
     pattern: String.raw`(?:^|\s)h-(?:8|9|10)(?:\s|$)[^'"]*\b(?:rounded-sm|rounded-md|rounded-full)\b[^'"]*\b(?:px-|font-semibold)`,
     message:
-      'DESIGN.md 터치 타깃 44px — 컨트롤은 min-h-11(아이콘 버튼은 size-11)을 쓰세요. 밀도가 필요한 admin 표면은 이 규칙 밖입니다.',
+      'DESIGN.md 터치 타깃 48px — 컨트롤은 min-h-12(아이콘 버튼은 size-12)를 쓰세요. 밀도가 필요한 admin 표면은 이 규칙 밖입니다.',
   },
 ];
 
