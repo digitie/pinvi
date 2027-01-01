@@ -9,6 +9,12 @@ export type Facing = {
   accuracy: number;
 };
 
+/** 나침반을 읽어도 되는가. iOS는 위치 권한이 있어야 나침반 값을 준다. `ask`이면 없는 권한을 묻는다. */
+export async function canWatchFacing(ask: boolean): Promise<boolean> {
+  if ((await Location.getForegroundPermissionsAsync()).granted) return true;
+  return ask && (await Location.requestForegroundPermissionsAsync()).granted;
+}
+
 /** 휴대폰이 보는 쪽을 듣는다. Android 밖에서는 기기가 주는 나침반 값을 그대로 쓴다. */
 export const watchFacing = (read: (facing: Facing) => void): Promise<{ remove: () => void }> =>
   Location.watchHeadingAsync(({ trueHeading, magHeading, accuracy }) =>

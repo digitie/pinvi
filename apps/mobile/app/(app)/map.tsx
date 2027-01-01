@@ -212,16 +212,20 @@ function ActiveMapScreen({
     (state) => onKeep({ ...state, search: mobilitySearch.current }),
   );
 
-  const { granting, onMyLocation } = useMyLocationButton(consent, unmountedRef, () => {
-    const arrived = trail.awaitLocation();
-    return async () => {
-      arrive.current = arrived;
-      located.current = false;
-      await refresh();
-      return located.current;
-    };
-  });
-  const heading = useMapHeading(location, onMyLocation, setNearby);
+  const { granting, onMyLocation, findForHeading } = useMyLocationButton(
+    consent,
+    unmountedRef,
+    () => {
+      const arrived = trail.awaitLocation();
+      return async () => {
+        arrive.current = arrived;
+        located.current = false;
+        await refresh();
+        return located.current;
+      };
+    },
+  );
+  const heading = useMapHeading(location, findForHeading, setNearby);
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
@@ -457,10 +461,11 @@ function useMyLocationButton(
   begin: () => () => Promise<boolean>,
 ) {
   const [granting, setGranting] = useState(false);
-  const ask = (resolve: (found: boolean) => void) =>
+  const ask = (purpose: string) => (resolve: (found: boolean) => void) =>
     Alert.alert(
       '위치정보 이용 동의',
-      '내 위치 표시·주변 검색 등 위치 기반 기능을 사용하려면 위치기반서비스 이용약관과 ' +
+      purpose +
+        ' 위치기반서비스 이용약관과 ' +
         '개인위치정보 수집·이용(모두 필수)에 동의해야 합니다.',
       [
         { text: '취소', style: 'cancel', onPress: () => resolve(false) },
@@ -485,11 +490,15 @@ function useMyLocationButton(
       ],
       { onDismiss: () => resolve(false) },
     );
-  const onMyLocation = async () => {
+  const find = async (purpose: string) => {
     if (consent.status === 'granted') return begin()();
-    return consent.status === 'loading' ? false : new Promise<boolean>(ask);
+    return consent.status === 'loading' ? false : new Promise<boolean>(ask(purpose));
   };
-  return { granting, onMyLocation };
+  return {
+    granting,
+    onMyLocation: () => find('내 위치 표시·주변 검색 등 위치 기반 기능을 사용하려면'),
+    findForHeading: () => find('보는 방향을 내 위치에 그리려면'),
+  };
 }
 
 /** 화면이 사라졌는지만 추적한다. effect 재실행으로 취소하면 진행 중이던 측위 결과가 버려진다. */

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
-import { hasLocationConsent, magneticDeclination } from '@pinvi/domain';
+import { hasLocationConsent, magneticDeclination, turnTo } from '@pinvi/domain';
 import type { UserLocation } from '@pinvi/hooks';
 import type { Coord } from '@pinvi/schemas';
 import type { Facing } from './facingSensor';
@@ -20,6 +20,8 @@ const KEY = 'pinvi.map.heading.v1';
 const QUIET_MS = 3_000;
 /** 센서를 막 켠 때의 정확도 값은 아직 재지 않은 값이라 보지 않는다. */
 const SETTLE_MS = 1_500;
+/** 이보다 적게 돌면 떨림으로 보고 그림을 그대로 둔다. */
+const STEADY = 2;
 const NONE = { angle: null, low: false, silent: false };
 
 export const useHeading = create<Heading>(() => ({ on: false, ...NONE }));
@@ -76,8 +78,11 @@ function start() {
     clearTimeout(quiet);
     // 자북 값만 오면 그 자리의 편각을 더해 진북으로 바꾼다.
     const heading = north ?? magnetic + magneticDeclination(place.lat, place.lon, new Date());
+    // 마지막으로 보인 값과 견주므로 천천히 돌아도 뒤처지지 않는다.
+    const { angle: shown } = useHeading.getState();
+    const steady = shown !== null && Math.abs(turnTo(shown, heading)) < STEADY;
     useHeading.setState({
-      angle: (Math.round(heading) + 360) % 360,
+      angle: steady ? shown : (Math.round(heading) + 360) % 360,
       low: accuracy <= 1 && Date.now() - startedAt > SETTLE_MS,
       silent: false,
     });

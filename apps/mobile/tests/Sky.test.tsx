@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { AppState } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { addSkyDays, SKY_COLORS, skyClockAt, skyDay } from '@pinvi/domain';
+import { addSkyDays, SKY_COLORS, skyClockAt, skyDay, turnTo } from '@pinvi/domain';
 import SkyPage from '../app/(app)/sky';
 import { setHeadingOn, useHeading } from '../lib/heading';
 import { skyHref } from '../lib/sky';
@@ -173,6 +173,32 @@ it('내 위치가 그림 안에 보이면 그 점에 그리고, 멀어지면 장
   expect(fan()).toBe(1);
 });
 
+it('2°보다 적은 떨림에는 그대로 있고, 천천히 돌아도 0°를 넘어 따라간다', async () => {
+  await open();
+  await tap('보는 방향');
+  await waitFor(() => expect(device.watch).toHaveBeenCalled());
+  const around = (heading: number) => (heading + 720) % 360;
+  const send = (heading: number) =>
+    device.send({ trueHeading: around(heading), magHeading: 0, accuracy: 3 });
+  const angle = () => useHeading.getState().angle!;
+  await act(async () => {
+    send(0);
+    for (const heading of [1.4, -1.6, 0.9, -1.9]) {
+      send(heading);
+      expect(angle()).toBe(0);
+    }
+    const seen = new Set<number>();
+    for (const way of [1, -1])
+      for (let i = 0; i <= 3700; i += 1) {
+        const heading = way * i * 0.1;
+        send(heading);
+        seen.add(angle());
+        expect(Math.abs(turnTo(angle(), around(heading)))).toBeLessThan(2);
+      }
+    expect(seen.size).toBeGreaterThan(150);
+  });
+});
+
 it('앱이 뒤로 가면 센서를 끄고 돌아오면 다시 켠다', async () => {
   const states: ((state: string) => void)[] = [];
   vi.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, run: never) => {
@@ -189,20 +215,17 @@ it('앱이 뒤로 가면 센서를 끄고 돌아오면 다시 켠다', async () 
   await waitFor(() => expect(device.watch).toHaveBeenCalledTimes(2));
 });
 
-it('동의를 거절하거나 권한이 없으면 켜지 않고 까닭을 알린다', async () => {
+it('나침반에 위치 권한이 드는 기기에서 권한이 없으면 켜지 않고 까닭을 알린다', async () => {
   device.consents.mockResolvedValue([]);
   device.permission = { granted: false };
   device.ask.mockResolvedValue({ granted: false });
   await open();
   await dragMap([place.lon, place.lat], 14);
   await tap('보는 방향');
-  await tap('취소');
+  await waitFor(() => expect(shown(/위치 권한이 있어야 나침반/)).toBe(true));
+  expect(shown('위치정보 이용 동의')).toBe(false);
   expect(device.put).not.toHaveBeenCalled();
   expect(compass().getAttribute('aria-checked')).toBe('false');
-  await tap('보는 방향');
-  await tap('동의하고 사용');
-  await waitFor(() => expect(shown(/위치 권한이 있어야/)).toBe(true));
-  expect(device.put).toHaveBeenCalledTimes(1);
   expect(device.watch).not.toHaveBeenCalled();
 });
 
@@ -336,20 +359,11 @@ it('날짜 창을 고르지 않고 닫으면 날짜가 그대로이고, 고르�
   expect(history()).toEqual(['/']);
 });
 
-it('동의와 권한 안내는 뒤로 가기로 그 창만 닫는다', async () => {
-  device.consents.mockResolvedValue([]);
+it('권한 안내는 뒤로 가기로 그 창만 닫는다', async () => {
   device.permission = { granted: false };
   device.ask.mockResolvedValue({ granted: false });
   await open();
   await tap('보는 방향');
-  expect(shown('위치정보 이용 동의')).toBe(true);
-  settleDialogs();
-  await pressBack();
-  expect(shown('위치정보 이용 동의')).toBe(false);
-  expect(device.put).not.toHaveBeenCalled();
-  expect(compass().getAttribute('aria-disabled')).not.toBe('true');
-  await tap('보는 방향');
-  await tap('동의하고 사용');
   await waitFor(() => expect(shown(/위치 권한이 있어야/)).toBe(true));
   settleDialogs();
   await pressBack();

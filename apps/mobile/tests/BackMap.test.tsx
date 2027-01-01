@@ -571,6 +571,7 @@ it('위치 동의를 취소하거나 위치를 못 찾으면 보는 방향을 �
   consent.status = 'missing';
   await open();
   await tap('보는 방향');
+  expect(shown(/^보는 방향을 내 위치에 그리려면/)).toBe(true);
   await tap('취소');
   expect(kept()).toBeNull();
   await tap('보는 방향');
