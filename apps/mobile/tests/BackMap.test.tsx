@@ -549,7 +549,7 @@ it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 
   await waitFor(() => expect(compass.watch).toHaveBeenCalledTimes(1));
   expect(button().getAttribute('aria-checked')).toBe('true');
   expect(screen.getByTestId('map').dataset.heading).toBe('127.3,37.3');
-  expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('on');
+  await waitFor(() => expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('on'));
   await act(async () => send({ trueHeading: 91.4, magHeading: 100, accuracy: 3 }));
   expect(useHeading.getState().angle).toBe(91);
   await go((router) => router.push('/settings'));
@@ -558,9 +558,9 @@ it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 
   await pressBack();
   await waitFor(() => expect(compass.watch).toHaveBeenCalledTimes(2));
   await tap('보는 방향');
-  expect(compass.remove).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(compass.remove).toHaveBeenCalledTimes(2));
   expect(screen.getByTestId('map').dataset.heading).toBeUndefined();
-  expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('off');
+  await waitFor(() => expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('off'));
   act(() => setHeadingOn(false));
 });
 
@@ -581,8 +581,12 @@ it('위치 동의를 취소하거나 위치를 못 찾으면 보는 방향을 �
   consent.status = 'granted';
   closeApp();
   await open();
+  server.location.mockClear();
   server.location.mockRejectedValueOnce(new Error('권한 없음'));
   await tap('보는 방향');
+  await waitFor(() => expect(server.location).toHaveBeenCalledTimes(1));
+  // 찾지 못한 것이 화면에 알려진 뒤에 본다.
+  await waitFor(() => expect(button().getAttribute('aria-disabled')).not.toBe('true'));
   expect(kept()).toBeNull();
   expect(button().getAttribute('aria-checked')).toBe('false');
   server.location.mockResolvedValue({
