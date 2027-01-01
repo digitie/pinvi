@@ -165,3 +165,28 @@ it('상세를 연 동안 아래 팝업만 사라져도 첫 자리로 한 번에 
   map.run(() => map.trail().close());
   expect(map.here()).toEqual([127, 37, 10]);
 });
+
+it('해·달 화면은 상세 위의 한 단계다. 닫으면 열기 전 지도로, 상세를 닫으면 장소를 누르기 전으로 간다', () => {
+  const map = open();
+  map.run(() => map.trail().enter('detail'));
+  map.go(128, 37, 14);
+  map.run(() => map.trail().hold());
+  // 개발 모드에서 두 번 불려도 한 단계다.
+  map.run(() => map.trail().hold());
+  map.go(128, 36.9, 14);
+  map.run(() => map.trail().sync({ popup: false, detail: true }));
+  expect(map.owners()).toEqual(['detail', 'sky']);
+  // 그 위에서 내 위치로 옮겼어도 한 번에 닫힌다.
+  map.run(() => map.trail().leave());
+  map.go(126, 33, 15);
+  map.run(() => map.trail().release());
+  expect(map.here()).toEqual([128, 37, 14]);
+  // 연 채로 다른 장소를 고르면 첫 자리만 남고, 해·달 화면이 닫히며 그것까지 버리지 않는다.
+  map.run(() => map.trail().hold());
+  map.run(() => map.trail().enter('detail'));
+  map.go(129, 37, 14);
+  map.run(() => map.trail().release());
+  expect(map.here()).toEqual([129, 37, 14]);
+  map.run(() => map.trail().close());
+  expect(map.here()).toEqual([127, 37, 10]);
+});

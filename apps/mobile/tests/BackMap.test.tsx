@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Keyboard } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MapScreen from '../app/(app)/map';
+import SkyPage from '../app/(app)/sky';
+import { setHeadingOn, useHeading } from '../lib/heading';
 import {
   closeApp,
   DISCARD,
@@ -34,12 +36,14 @@ vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 vi.mock('../components/ProfileMenu', () => ({ ProfileMenu: () => null }));
 vi.mock('../components/TransportInsights', () => ({ PlaceTransport: () => null }));
+const compass = vi.hoisted(() => ({ watch: vi.fn(), remove: vi.fn() }));
+vi.mock('expo-location', () => ({ watchHeadingAsync: compass.watch }));
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: localStorage }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ status: 'authenticated', user: { user_id: 'me' } }),
 }));
-vi.mock('../lib/consents', () => ({
-  useLocationConsent: () => ({ status: 'granted', grant: vi.fn() }),
-}));
+const consent = vi.hoisted(() => ({ status: 'granted', grant: vi.fn(async () => undefined) }));
+vi.mock('../lib/consents', () => ({ useLocationConsent: () => consent }));
 vi.mock('../lib/location', () => ({
   expoLocationAdapter: {
     getPermissionState: async () => 'denied',
@@ -149,6 +153,7 @@ const start = { center: [126.7, 37.4] as [number, number], zoom: 11 };
 const pages = {
   index: () => <p>홈</p>,
   map: MapScreen,
+  sky: SkyPage,
   settings: () => <p>설정</p>,
 };
 async function open(path = '/map') {
@@ -498,3 +503,98 @@ async function expectAsksOnce() {
   expect(shown(DISCARD)).toBe(true);
   await tap('버리기');
 }
+
+it('탐색 상세에서 연 해·달 화면은 뒤로 가기 한 번에 보던 상세와 지도로 돌아간다', async () => {
+  await open();
+  await dragMap([127.1, 37.2], 15);
+  await pressMarker(/공원/);
+  // 빠르게 두 번 눌러도 한 겹만 쌓인다.
+  const link = screen.getByRole('button', { name: /해와 달 방향 보기/ });
+  await act(async () => {
+    fireEvent.click(link);
+    fireEvent.click(link);
+  });
+  expect(history()).toHaveLength(3);
+  expect(shown('해 방향')).toBe(true);
+  await pressBack();
+  expect(history()).toEqual(['/', '/map']);
+  await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  expect(mapView()).toMatchObject({ center: [127.1, 37.2], zoom: 15 });
+  // 돌아온 뒤에는 다시 열 수 있다.
+  await tap(/해와 달 방향 보기/);
+  await tap('해·달 방향 닫기');
+  expect(history()).toEqual(['/', '/map']);
+  await pressBack();
+  expect(shown(/해와 달 방향 보기/)).toBe(false);
+  expect(screen.getByTestId('map')).toBeTruthy();
+});
+
+it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 센서를 끈다', async () => {
+  let send: (value: object) => void = () => undefined;
+  compass.watch.mockImplementation(async (callback: typeof send) => {
+    send = callback;
+    return { remove: compass.remove };
+  });
+  server.location.mockResolvedValue({
+    coord: { lon: 127.3, lat: 37.3 },
+    accuracy_m: 5,
+    timestamp: 0,
+    source: 'gps',
+  });
+  await open();
+  const button = () => screen.getByRole('switch', { name: '보는 방향' });
+  expect(button().getAttribute('aria-checked')).toBe('false');
+  expect(compass.watch).not.toHaveBeenCalled();
+  await tap('보는 방향');
+  await waitFor(() => expect(compass.watch).toHaveBeenCalledTimes(1));
+  expect(button().getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByTestId('map').dataset.heading).toBe('127.3,37.3');
+  await waitFor(() => expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('on'));
+  await act(async () => send({ trueHeading: 91.4, magHeading: 100, accuracy: 3 }));
+  expect(useHeading.getState().angle).toBe(91);
+  await go((router) => router.push('/settings'));
+  expect(compass.remove).toHaveBeenCalledTimes(1);
+  expect(useHeading.getState().angle).toBeNull();
+  await pressBack();
+  await waitFor(() => expect(compass.watch).toHaveBeenCalledTimes(2));
+  await tap('보는 방향');
+  await waitFor(() => expect(compass.remove).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId('map').dataset.heading).toBeUndefined();
+  await waitFor(() => expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('off'));
+  act(() => setHeadingOn(false));
+});
+
+it('위치 동의를 취소하거나 위치를 못 찾으면 보는 방향을 켠 것으로 남기지 않는다', async () => {
+  const button = () => screen.getByRole('switch', { name: '보는 방향' });
+  const kept = () => localStorage.getItem('pinvi.map.heading.v1');
+  localStorage.clear();
+  consent.status = 'missing';
+  await open();
+  await tap('보는 방향');
+  expect(shown(/^보는 방향을 내 위치에 그리려면/)).toBe(true);
+  await tap('취소');
+  expect(kept()).toBeNull();
+  await tap('보는 방향');
+  await pressBack();
+  expect(shown('동의하고 사용')).toBe(false);
+  expect(kept()).toBeNull();
+  consent.status = 'granted';
+  closeApp();
+  await open();
+  server.location.mockClear();
+  server.location.mockRejectedValueOnce(new Error('권한 없음'));
+  await tap('보는 방향');
+  await waitFor(() => expect(server.location).toHaveBeenCalledTimes(1));
+  // 찾지 못한 것이 화면에 알려진 뒤에 본다.
+  await waitFor(() => expect(button().getAttribute('aria-disabled')).not.toBe('true'));
+  expect(kept()).toBeNull();
+  expect(button().getAttribute('aria-checked')).toBe('false');
+  server.location.mockResolvedValue({
+    coord: { lon: 127.3, lat: 37.3 },
+    accuracy_m: 5,
+    timestamp: 0,
+  });
+  await tap('보는 방향');
+  await waitFor(() => expect(kept()).toBe('on'));
+  act(() => setHeadingOn(false));
+});

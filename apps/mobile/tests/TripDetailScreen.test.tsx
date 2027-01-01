@@ -117,19 +117,7 @@ function poi(id: string, title: string, coord: { lon: number; lat: number } | nu
     poi_id: id,
     planned_arrival_at:
       id === 'poi-a' ? '2026-11-20T02:59:00Z' : id === 'poi-b' ? '2026-11-20T03:00:00Z' : null,
-    rise_set:
-      id === 'poi-a'
-        ? {
-            status: 'success' as const,
-            locdate: '2026-11-16',
-            sunrise_at: '2026-11-15T22:11:00Z',
-            sunset_at: '2026-11-16T08:22:00Z',
-            moonrise_at: null,
-            moonset_at: null,
-            fetched_at: null,
-            updated_at: '2026-11-16T00:00:00Z',
-          }
-        : null,
+    rise_set: null,
     version: 1,
     feature_id: coord ? `feature-${id}` : null,
     sort_order: id,
@@ -937,7 +925,7 @@ describe('모바일 여행 상세 지도', () => {
     );
     fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
     expect(sheet.getByText('토요일')).toBeTruthy();
-    expect(sheet.queryByText('오늘')).toBeNull();
+    expect(within(sheet.getByTestId('place-sheet-hours')).queryByText('오늘')).toBeNull();
     expect(sheet.getByText('휴무')).toBeTruthy();
     expect(sheet.getByText('전날 영업 · 2026-12-19 01:00 기준')).toBeTruthy();
     expect(sheet.getByText('2026-12-20: 휴무')).toBeTruthy();
@@ -1071,8 +1059,12 @@ describe('모바일 여행 상세 지도', () => {
     const current = await sheet.findByTestId('place-sheet-current');
     expect(current.querySelector('[data-lucide="CloudRain"]')).toBeTruthy();
     expect(current.textContent).toContain('12°');
-    expect(sheet.getByText('일출 07:11')).toBeTruthy();
-    expect(sheet.getByText('일몰 17:22')).toBeTruthy();
+    // 날짜를 정하지 않은 여행의 장소는 오늘의 시각이라고 적는다.
+    expect(
+      sheet.getByRole('button', {
+        name: /^일출 \d\d:\d\d, 일몰 \d\d:\d\d, 오늘, 해와 달 방향 보기$/,
+      }),
+    ).toBeTruthy();
     expect(sheet.getByTestId('place-sheet-forecast').textContent).toContain('기상청');
     expect(requests()).toEqual(['/trips/trip-1/pois/poi-a/weather/detail']);
     fireEvent.click(sheet.getByRole('button', { name: '날씨 새로고침' }));

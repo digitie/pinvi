@@ -9,6 +9,7 @@ import type { StationTrail } from '@/lib/useStationTrail';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { stationLines } from '@/components/map/TransportPlaceInsights';
 import { useState } from 'react';
+import { SkyRow } from '@/components/sky/SkyContext';
 import { DetailPanel, MapDetailContent } from '@/components/map/DetailPanel';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 import { LandslideNotice } from '@/components/map/LandslideNotice';
@@ -105,6 +106,15 @@ export function FeatureDetailContent({
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
           trail={trail}
         />
+      )}
+      {card?.coord && (
+        <div className="mt-3 border-t border-hairline pt-3">
+          <SkyRow
+            place={{ name: title, lat: card.coord.lat, lon: card.coord.lon, date: null }}
+            note="오늘"
+            testId="feature-rise-set"
+          />
+        </div>
       )}
       {weather && (
         <section

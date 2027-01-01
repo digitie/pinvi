@@ -33,6 +33,7 @@ import { TripPoiList } from '@/components/trips/TripPoiList';
 import { TripSharing } from '@/components/trips/TripSharing';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
+import { SkyProvider } from '@/components/sky/SkyContext';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
 import { LoadFailure } from '@/components/app/LoadFailure';
 import { Button } from '@/components/ui/Button';
@@ -85,6 +86,7 @@ import {
 import {
   appendRank,
   extractCoord,
+  skyPlaceOfDay,
   isNoopPoiMove,
   paletteHex,
   paletteLabelColor,
@@ -2222,6 +2224,22 @@ type TripDetailView2Model = Extract<
   { renderBranch: 'render2' }
 >;
 function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { days } = viewModel.view;
+  const skyDays = useMemo(
+    () =>
+      days.flatMap(({ effective_date: date, day_index: dayIndex }) =>
+        date ? [{ date, dayIndex }] : [],
+      ),
+    [days],
+  );
+  return (
+    <SkyProvider days={skyDays}>
+      <TripDetailScreen viewModel={viewModel} />
+    </SkyProvider>
+  );
+}
+
+function TripDetailScreen({ viewModel }: { viewModel: TripDetailView2Model }) {
   const { desktopPanelCollapsed, detailGridClassName, mobileWebLayout, setDesktopPanelCollapsed } =
     viewModel;
   // 휴대전화에서 목록이 열려 있으면 안내가 탭을 덮지 않게 목록 안의 탭 아래에 넣는다.
@@ -3307,6 +3325,7 @@ function TripDayHeading({
                   date={day.effective_date}
                   onRefresh={refreshDayWeather}
                   detailTarget={dayWeatherDetailTarget}
+                  sky={skyPlaceOfDay(day)}
                 />
                 {!viewModel.canEdit && dayFilesTrigger}
                 {viewModel.canEdit && (
@@ -3832,6 +3851,7 @@ function TripSidePanel({ viewModel, noticeSlotRef }: SheetNoticeProps) {
         className={detailPanelClassName}
         inert={!mobileWebLayout && viewModel.desktopPanelCollapsed}
         aria-label="여행 상세"
+        data-mobile-sheet={mobileWebLayout ? '' : undefined}
         data-testid="trip-detail-panel"
       >
         {mobileWebLayout ? (

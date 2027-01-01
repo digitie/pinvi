@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarkerItem, VWorldMapViewProps } from 'vworld-map-core';
 
@@ -34,6 +34,16 @@ vi.mock('vworld-map-rn', () => ({
   ),
 }));
 
+vi.mock('@maplibre/maplibre-react-native', () => ({
+  GeoJSONSource: ({ data, children }: { data: object; children?: ReactNode }) => (
+    <div data-testid="heading-source" data-json={JSON.stringify(data)}>
+      {children}
+    </div>
+  ),
+  Layer: ({ type }: { type: string }) => <i data-testid="heading-layer" data-type={type} />,
+}));
+
+const { useHeading } = await import('../lib/heading');
 const { VWorldMapView } = await import('../components/VWorldMap.native');
 
 beforeEach(() => {
@@ -41,6 +51,49 @@ beforeEach(() => {
 });
 
 describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
+  it('보는 방향은 지도에 붙은 그림으로 그려 지도를 돌려도 맞고, 바뀌어도 지도를 다시 그리지 않는다', () => {
+    useHeading.setState({ angle: null });
+    render(
+      <VWorldMapView
+        apiKey="k"
+        initialCenter={[127, 37.5]}
+        initialZoom={12}
+        heading={[127.1, 37.6]}
+        drawing={{ coordinate: [127.2, 37.7], content: <b>하늘 그림</b> }}
+      />,
+    );
+    // 아직 방향을 모르면 아무 쪽도 가리키지 않는다.
+    expect(screen.queryByTestId('heading-layer')).toBeNull();
+    const before = rn.props;
+    act(() => useHeading.setState({ angle: 75 }));
+    expect(screen.getByTestId('heading-layer').dataset.type).toBe('fill');
+    /** 내 위치에서 본 부채꼴 바깥 끝의 방위와 화면 거리 */
+    const tip = (zoom: number) => {
+      const { features } = JSON.parse(screen.getByTestId('heading-source').dataset.json!);
+      const ring: [number, number][] = features.at(-1).geometry.coordinates[0].slice(1);
+      const x = ring.reduce((sum, [lon]) => sum + lon - 127.1, 0);
+      const y = ring.reduce((sum, [, lat]) => sum + lat - 37.6, 0);
+      const scale = (512 * 2 ** zoom) / 360;
+      const far = Math.max(
+        ...ring.map(([lon, lat]) =>
+          Math.hypot(lon - 127.1, (lat - 37.6) / Math.cos((37.6 * Math.PI) / 180)),
+        ),
+      );
+      return {
+        azimuth: (Math.atan2(x, y / Math.cos((37.6 * Math.PI) / 180)) * 180) / Math.PI,
+        size: far * scale,
+      };
+    };
+    expect(tip(12).azimuth).toBeCloseTo(75, 0);
+    expect(tip(12).size).toBeCloseTo(44, 1);
+    // 지도를 확대해도 화면에서의 크기는 같다.
+    act(() => rn.props?.onCameraChanged?.({ center: [127, 37.5], zoom: 16 }));
+    expect(tip(16).size).toBeCloseTo(44, 1);
+    expect(rn.props).toBe(before);
+    expect(screen.getByText('하늘 그림').closest('button')?.dataset.lnglat).toBe('127.2,37.7');
+    act(() => useHeading.setState({ angle: null }));
+  });
+
   it('기본 마커는 패키지 markers로, 이름·작은 원 마커는 패키지 Marker 자식으로 그린다', () => {
     const onFeaturePress = vi.fn();
     render(

@@ -20,6 +20,7 @@ on:
       - '.npmrc'
       - '.nvmrc'
       - 'scripts/check-mobile-styling.mjs'
+      - 'scripts/check-mobile-bundle.mjs'
       - 'scripts/mobile-login.py'
       - 'scripts/check-lockfile-integrity.mjs'
       - 'scripts/mobile-web-smoke.mjs'
@@ -128,7 +129,7 @@ jobs:
         run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
       - name: Export Expo Web
         run: npm --workspace @pinvi/mobile run export:web
-      - name: Export Android bundle
+      - name: Export Android bundle and check native modules are bundled once
         run: npm --workspace @pinvi/mobile run export:android
       - name: Install Chromium for Expo Web smoke
         run: npx playwright install --with-deps chromium

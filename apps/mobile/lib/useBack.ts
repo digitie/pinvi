@@ -53,6 +53,12 @@ export function goBack(leave: Go) {
   else leave();
 }
 
+/** 이 화면의 X. 화면 안에 펼친 것이 있어도 그것만 닫지 않고 화면을 나간다. 입력을 받지 않는 화면에서만 쓴다. */
+export function leaveScreen(leave: Go) {
+  for (const layer of [...layers]) if (layer.focused) layer.release();
+  leave();
+}
+
 /** 뒤로 가기(단추, 밀기, 머리글의 화살표)를 받는다. `Modal`은 스스로 받으므로 쓰지 않는다. */
 function useLayer(active: boolean, rank: number, onBack: (go?: Go) => void) {
   const focused = useIsFocused();

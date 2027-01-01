@@ -5,11 +5,13 @@ import {
   mapIconSize,
   mapLocationPosition,
 } from '../../components/mapControl';
+import { HeadingControl } from '../../components/HeadingControl';
 import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools, type Panel, type SearchPanel } from '../../components/ExploreTools';
 import { useMapSelection, type MapSelectionSaved } from '../../components/useMapSelection';
 import { MapTrailChip } from '../../components/MapTrailChip';
 import { useKeep } from '../../lib/useKeep';
+import { useMapHeading } from '../../lib/heading';
 import { useMapTrail, type MapView } from '../../lib/useMapTrail';
 import type { SearchSaved, SheltersSaved } from '@pinvi/hooks/mobility';
 import { useShelters } from '../../lib/mobility';
@@ -135,6 +137,7 @@ function ActiveMapScreen({
   const { user } = useAuth();
   const visit = mapVisit(mapRef, trail);
   const arrive = useRef<((to: MapView) => void) | null>(null);
+  const located = useRef(false);
   const {
     location: found,
     error,
@@ -143,10 +146,12 @@ function ActiveMapScreen({
   } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
     max_age_ms: 30_000,
-    on_success: ({ coord }) =>
-      arrive.current?.({ center: [coord.lon, coord.lat], zoom: MY_LOCATION_ZOOM }),
+    on_success: ({ coord }) => {
+      located.current = true;
+      arrive.current?.({ center: [coord.lon, coord.lat], zoom: MY_LOCATION_ZOOM });
+    },
   });
-  const location = found ?? saved.location ?? null;
+  const [location, setNearby] = useLocationDot(found, saved.location);
 
   // 위치 동의 gate(웹 handleMyLocation 대응) — 동의가 없거나 조회 실패면 OS 권한 요청 전에
   // 동의 안내를 먼저 띄운다. 설정에서 철회하면 같은 query가 갱신돼 다시 잠긴다.
@@ -207,13 +212,20 @@ function ActiveMapScreen({
     (state) => onKeep({ ...state, search: mobilitySearch.current }),
   );
 
-  const { granting, onMyLocation } = useMyLocationButton(consent, unmountedRef, () => {
-    const arrived = trail.awaitLocation();
-    return () => {
-      arrive.current = arrived;
-      return refresh();
-    };
-  });
+  const { granting, onMyLocation, findForHeading } = useMyLocationButton(
+    consent,
+    unmountedRef,
+    () => {
+      const arrived = trail.awaitLocation();
+      return async () => {
+        arrive.current = arrived;
+        located.current = false;
+        await refresh();
+        return located.current;
+      };
+    },
+  );
+  const heading = useMapHeading(location, findForHeading, setNearby);
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
@@ -238,6 +250,7 @@ function ActiveMapScreen({
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
             markers={markers}
+            heading={heading.at}
             onCameraChanged={(next) => {
               cameraRef.current = { center: next.center, zoom: next.zoom };
               setCamera((previous) => nextViewport(previous, next));
@@ -291,6 +304,7 @@ function ActiveMapScreen({
               loading={loading}
               granting={granting}
               onMyLocation={onMyLocation}
+              heading={heading}
             />
           }
         />
@@ -350,6 +364,12 @@ function MapControls({
       ) : null}
     </>
   );
+}
+
+/** 지도에 찍는 내 위치. 단추로 찾은 것, 켜 둔 보는 방향이 찾은 것, 다녀오기 전의 것 순서다. */
+function useLocationDot(found: UserLocation | null, saved: UserLocation | null | undefined) {
+  const [nearby, setNearby] = useState<UserLocation | null>(null);
+  return [found ?? nearby ?? saved ?? null, setNearby] as const;
 }
 
 /** 눌러서 지도를 옮긴다. 옮기기 전 자리를 남긴다. */
@@ -437,34 +457,29 @@ function markerDetail(
 function useMyLocationButton(
   consent: ReturnType<typeof useLocationConsent>,
   unmountedRef: RefObject<boolean>,
-  /** 누른 순간에 부른다. 돌려준 함수가 위치를 찾는다. */
-  begin: () => () => unknown,
+  /** 누른 순간에 부른다. 돌려준 함수가 위치를 찾고, 찾았는지 알린다. */
+  begin: () => () => Promise<boolean>,
 ) {
   const [granting, setGranting] = useState(false);
-  const onMyLocation = () => {
-    if (consent.status === 'granted') {
-      begin()();
-      return;
-    }
-    if (consent.status === 'loading') return;
+  const ask = (purpose: string) => (resolve: (found: boolean) => void) =>
     Alert.alert(
       '위치정보 이용 동의',
-      '내 위치 표시·주변 검색 등 위치 기반 기능을 사용하려면 위치기반서비스 이용약관과 ' +
+      purpose +
+        ' 위치기반서비스 이용약관과 ' +
         '개인위치정보 수집·이용(모두 필수)에 동의해야 합니다.',
       [
-        { text: '취소', style: 'cancel' },
+        { text: '취소', style: 'cancel', onPress: () => resolve(false) },
         {
           text: '동의하고 사용',
           onPress: () => {
-            if (unmountedRef.current) return;
+            if (unmountedRef.current) return resolve(false);
             setGranting(true);
             const find = begin();
             consent
               .grant()
-              .then(() => {
-                if (!unmountedRef.current) return find();
-              })
+              .then(async () => resolve(!unmountedRef.current && (await find())))
               .catch((err: unknown) => {
+                resolve(false);
                 if (!unmountedRef.current) Alert.alert('동의 저장 실패', friendlyErrorText(err));
               })
               .finally(() => {
@@ -473,9 +488,17 @@ function useMyLocationButton(
           },
         },
       ],
+      { onDismiss: () => resolve(false) },
     );
+  const find = async (purpose: string) => {
+    if (consent.status === 'granted') return begin()();
+    return consent.status === 'loading' ? false : new Promise<boolean>(ask(purpose));
   };
-  return { granting, onMyLocation };
+  return {
+    granting,
+    onMyLocation: () => find('내 위치 표시·주변 검색 등 위치 기반 기능을 사용하려면'),
+    findForHeading: () => find('보는 방향을 내 위치에 그리려면'),
+  };
 }
 
 /** 화면이 사라졌는지만 추적한다. effect 재실행으로 취소하면 진행 중이던 측위 결과가 버려진다. */
@@ -658,6 +681,7 @@ function MapLocationControls({
   loading,
   granting,
   onMyLocation,
+  heading,
 }: {
   visible: boolean;
   /** 앱이 지도를 옮기기 전 자리로 돌아간다. 돌아갈 자리가 없으면 비어 있다. */
@@ -668,7 +692,8 @@ function MapLocationControls({
   consentStatus: ReturnType<typeof useLocationConsent>['status'];
   loading: boolean;
   granting: boolean;
-  onMyLocation: () => void;
+  onMyLocation: () => Promise<boolean>;
+  heading: ReturnType<typeof useMapHeading>;
 }) {
   const ink = usePalette().ink;
   const pending = loading || granting || consentStatus === 'loading' || !resolved;
@@ -690,6 +715,7 @@ function MapLocationControls({
           <Muted>현재 위치가 국내 서비스 범위 밖이라 기본 위치(서울)를 표시합니다.</Muted>
         </Card>
       ) : null}
+      <HeadingControl active={heading.active} disabled={pending} onToggle={heading.toggle} />
       {/* 지도가 아직 mount되지 않았으면 `flyTo`가 무음 no-op이 된다 — 그동안은 눌리지 않게 한다. */}
       <Pressable
         accessibilityRole="button"

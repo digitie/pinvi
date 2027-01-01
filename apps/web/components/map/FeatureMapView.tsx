@@ -88,6 +88,9 @@ import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
+import { HeadingCone } from '@/components/sky/Heading';
+import { SkyView } from '@/components/sky/SkyView';
+import { SkyProvider, useSky } from '@/components/sky/SkyContext';
 import { focusAfterClose } from '@/lib/focusAfterClose';
 import { moveMap, rememberGoal } from '@/lib/mapDestination';
 import { mapSession } from '@/lib/mapSession';
@@ -189,7 +192,15 @@ export interface FeatureMapViewProps {
   initialSuggestCoord?: { lon: number; lat: number } | null;
 }
 
-export function FeatureMapView(...args: Parameters<typeof useFeatureMapViewModel>) {
+export function FeatureMapView(props: Parameters<typeof useFeatureMapViewModel>[0]) {
+  return (
+    <SkyProvider>
+      <FeatureMapScreen {...props} />
+    </SkyProvider>
+  );
+}
+
+function FeatureMapScreen(...args: Parameters<typeof useFeatureMapViewModel>) {
   const viewModel = useFeatureMapViewModel(...args);
   if (viewModel.renderBranch === 'render0') return <FeatureMapViewView0 viewModel={viewModel} />;
   return null;
@@ -630,6 +641,8 @@ function useFeatureMapViewModel({
   // 사용자가 고른 이동(검색 선택·묶음 펼치기·"여기서 주변 보기")은 옮기기 직전에 알려 따라가기를 끈다 — 그러지
   // 않으면 다음 위치 갱신이 지도를 내 위치로 되돌려 고른 장소가 사라진다(2026-11-28 "dmz 자생" 보고).
   const { notifyUserMove } = myLocation;
+  // 지도에 찍는 내 위치. 따라가기 중이면 그 위치, 아니면 자동 센터링이 잡은 위치다. 보는 방향 단추도 이것을 본다.
+  const shownLocation = myLocation.position ?? userLocation;
 
   const flyTo = useCallback((lon: number, lat: number, zoom?: number) => {
     const map = mapRef.current;
@@ -865,6 +878,7 @@ function useFeatureMapViewModel({
   return {
     renderBranch: 'render0' as const,
     trail,
+    beginMarkerMove,
     closeDetails,
     detailPlace,
     setDetailPlace,
@@ -912,7 +926,7 @@ function useFeatureMapViewModel({
     setSelectedWeatherMarker,
     transport,
     shelters,
-    userLocation,
+    shownLocation,
     weather,
     weatherPoints,
     mobileLayout,
@@ -1051,12 +1065,10 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     setRequestCoord,
     setSelected,
     transport,
-    userLocation,
-    myLocation,
+    shownLocation,
     notifyUserMove,
   } = viewModel;
-  // 따라가기 중이면 그 위치, 아니면 자동 센터링이 잡은 위치.
-  const shownLocation = myLocation.position ?? userLocation;
+  const skyOpen = useSky()?.target != null;
   // 상세가 열려 있으면 지도 위 팝업은 같은 장소의 중복 표시다.
   const detailOpen = detailFeatureId != null;
   // 지도 화면 상자 — 선택 popup이 피할 오버레이(`[data-map-overlay]`)를 이 안에서 찾는다.
@@ -1155,7 +1167,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               onLoad={handleMapLoad}
               onMoveEnd={handleViewportChange}
               onZoomEnd={handleViewportChange}
-              onContextMenu={handleContextMenu}
+              onContextMenu={skyOpen ? undefined : handleContextMenu}
               // 지도 컨테이너가 상자를 다 채우므로 형제로 붙는 로딩 표시는 지도 위에 겹쳐 둔다
               // (흐름에 두면 상자 밖으로 밀려 보이지 않는다).
               loadingSkeleton={
@@ -1212,7 +1224,18 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               />
               {/* 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다. */}
               {shownLocation && (
-                <UserLocationMarker lngLat={shownLocation} zIndex={MARKER_Z_BASE} />
+                <>
+                  <HeadingCone
+                    lngLat={shownLocation}
+                    getMap={viewModel.getMap}
+                    zIndex={MARKER_Z_BASE}
+                  />
+                  <UserLocationMarker
+                    lngLat={shownLocation}
+                    zIndex={MARKER_Z_BASE}
+                    className="pinvi-my-place"
+                  />
+                </>
               )}
               {selected && !detailOpen && (
                 <FeatureMapViewView0Part1
@@ -1237,6 +1260,12 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           <TransportMarkerLegend points={transport.points} />
 
           <ExploreMapDetails viewModel={viewModel} />
+          <SkyView
+            getMap={viewModel.getMap}
+            position={shownLocation}
+            trail={viewModel.trail}
+            onMove={viewModel.beginMarkerMove}
+          />
 
           {contextMenu && (
             <MapContextMenu
@@ -1381,6 +1410,7 @@ function FeatureMapViewView0Part0({
     transport,
     openTransportDetail,
     myLocation,
+    shownLocation,
     autoCenter,
     camera,
     filters,
@@ -1524,6 +1554,7 @@ function FeatureMapViewView0Part0({
       </div>
       <MyLocationControl
         state={myLocation}
+        position={shownLocation}
         getMap={() => mapRef.current}
         zoom={!viewModel.mobileLayout}
       />

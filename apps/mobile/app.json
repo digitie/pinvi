@@ -57,7 +57,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "여행 주변 장소를 보여주기 위해 현재 위치를 사용합니다."
+          "locationWhenInUsePermission": "여행 주변 장소와 휴대폰이 보는 방향을 보여주기 위해 현재 위치와 나침반을 사용합니다."
         }
       ],
       [

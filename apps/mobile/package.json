@@ -31,7 +31,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "test": "vitest run",
     "export:web": "expo export --platform web --output-dir dist/web",
-    "export:android": "expo export --platform android --output-dir dist/android",
+    "export:android": "expo export --platform android --output-dir dist/android --source-maps && node ../../scripts/check-mobile-bundle.mjs dist/android",
     "check:styling": "node ../../scripts/check-mobile-styling.mjs",
     "doctor": "react-doctor . --yes --scope full --blocking warning --no-score --no-supply-chain --no-parallel --no-cache",
     "test:e2e:web": "node ../../scripts/mobile-web-smoke.mjs",

@@ -605,11 +605,39 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
   flex-direction: row-reverse;
   max-width: calc(100% - 76px);
 }
-/* 낮은 화면에서는 지도 단추 둘이 옆으로 놓인다. */
+/* 낮은 화면에서는 지도 단추 셋이 옆으로 놓인다. */
 @media (max-height: 26rem) {
   [data-mobile-layout='on'] .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-scale) {
-    max-width: calc(100% - 132px);
+    max-width: calc(100% - 188px);
   }
+}
+
+/* 해·달 화면이 열려 있으면 지도에는 그 장소와 내 위치만 남긴다. 아래의 상세, 일정, 검색 줄은 그대로 둔 채 가려서
+   초점과 낭독 순서에서도 빼고, 닫으면 열기 전 모습으로 돌아간다. */
+:root:has([data-sky-panel])
+  :is(
+    [data-slot='detail-sheet']:not([data-sky-panel]),
+    [data-map-overlay]:not([data-lifted], [data-lifted] *),
+    [data-map-popup-header],
+    [data-mobile-sheet],
+    .maplibregl-popup,
+    .maplibregl-marker:not(.pinvi-my-place, .pinvi-heading-cone)
+  ) {
+  visibility: hidden;
+}
+/* 장소에 그리는 동안에는 내 위치에 또 그리지 않는다. */
+:root:has([data-heading-at='place']) .pinvi-heading-cone {
+  display: none;
+}
+/* 좁은 화면에서는 축척이 해·달 그림의 남쪽 글자를 가린다. */
+@media (max-width: 359px) {
+  :root:has([data-sky-panel]) .maplibregl-ctrl-scale {
+    visibility: hidden;
+  }
+}
+/* 보는 방향의 부채꼴은 눌리지 않아 아래의 표식을 가리지 않는다. */
+.pinvi-heading-cone {
+  pointer-events: none;
 }
 
 /* 1024~1199px은 장소 상세가 여행 일정 자리에 열린다. 덮인 일정은 초점과 낭독 순서에서도 뺀다.

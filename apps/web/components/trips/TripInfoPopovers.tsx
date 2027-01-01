@@ -12,11 +12,13 @@ import { BackPopover } from '@/components/ui/BackPopover';
 import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
 import { CloudSun, Info, type LucideIcon } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
+import { SkyRow, useSky, type SkyPlace } from '@/components/sky/SkyContext';
+import { type ReactNode, useMemo, useState } from 'react';
 
 export interface InfoPopoverButtonProps {
   label: string;
-  children: ReactNode;
+  /** 함수로 주면 팝업을 닫고 다른 화면으로 넘어가는 함수와 이 단추를 받는다. */
+  children: ReactNode | ((leave: () => void, button: HTMLElement | null) => ReactNode);
   /** 단추의 그림. 기본은 ⓘ다. */
   icon?: LucideIcon;
   /** 아이콘 색 클래스(예: 예보 없음은 주황). */
@@ -37,10 +39,23 @@ export function InfoPopoverButton({
   testId,
   contentTestId,
 }: InfoPopoverButtonProps) {
+  const [open, setOpen] = useState(false);
+  /** 다른 화면으로 넘어갔다. 팝업을 서서히 없애지 않고 바로 뺀다. */
+  const [left, setLeft] = useState(false);
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const change = (next: boolean) => {
+    setLeft(false);
+    setOpen(next);
+  };
+  const leave = () => {
+    setLeft(true);
+    setOpen(false);
+  };
   return (
-    <BackPopover>
+    <BackPopover open={open} onOpenChange={change}>
       <PopoverTrigger asChild>
         <button
+          ref={setButton}
           type="button"
           aria-label={label}
           title={label}
@@ -56,16 +71,23 @@ export function InfoPopoverButton({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={4}
-        collisionPadding={12}
-        aria-label={label}
-        className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-md border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
-        data-testid={contentTestId}
-      >
-        {children}
-      </PopoverContent>
+      {/* 사라지는 동안 남아 있으면 새 화면에서 바로 누른 Escape를 가로챈다. */}
+      {!left && (
+        <PopoverContent
+          align="end"
+          sideOffset={4}
+          collisionPadding={12}
+          aria-label={label}
+          className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-md border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
+          data-testid={contentTestId}
+          onCloseAutoFocus={(event) => {
+            // 해·달 화면을 열며 닫혔으면 초점은 그 화면에 둔다.
+            if (document.querySelector('[data-sky-panel]')) event.preventDefault();
+          }}
+        >
+          {typeof children === 'function' ? children(leave, button) : children}
+        </PopoverContent>
+      )}
     </BackPopover>
   );
 }
@@ -80,6 +102,8 @@ export interface TripDayInfoButtonProps {
   date: string | null;
   onRefresh?: TripWeatherSummaryProps['onRefresh'];
   detailTarget?: PoiWeatherDetailTarget | null;
+  /** 해·달 화면을 열 장소. 없으면 일출·일몰 글자만 보인다. */
+  sky?: SkyPlace | null;
 }
 
 /**
@@ -96,6 +120,7 @@ export function TripDayInfoButton({
   date,
   onRefresh,
   detailTarget = null,
+  sky = null,
 }: TripDayInfoButtonProps) {
   const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
   const forecast = useMemo(() => dayForecastFor(card, date), [card, date]);
@@ -103,6 +128,7 @@ export function TripDayInfoButton({
   // 주황은 "다가올 날인데 예보가 아직 없음"일 때만 — 지난 날(지난 날씨를 따로 보인다)이나 날씨를 볼 장소가
   // 없는 날은 기본색으로 둔다(적대 리뷰 2026-12-12).
   const upcoming = date != null && date >= kstToday();
+  const canOpenSky = useSky() != null && sky != null;
   const noForecastYet = !hasForecast && upcoming && weather != null;
   return (
     <InfoPopoverButton
@@ -112,30 +138,42 @@ export function TripDayInfoButton({
       testId="trip-day-info"
       contentTestId="trip-day-info-popover"
     >
-      <div className="space-y-2" data-has-forecast={hasForecast ? 'true' : 'false'}>
-        {holidayNames && (
-          <p className="text-base font-bold text-error-text" data-testid="trip-day-holiday">
-            {holidayNames}
-          </p>
-        )}
-        {weather == null && (
-          <p className="text-sm text-muted" data-testid="trip-day-no-weather">
-            이 날짜에 날씨를 볼 장소가 없습니다
-          </p>
-        )}
-        <TripWeatherSummary
-          weather={weather}
-          weatherCards={weatherCards}
-          date={date}
-          label={`${dayLabel} 날씨`}
-          compact
-          onRefresh={onRefresh}
-          detailTarget={detailTarget}
-          detailOnMount={hasForecast}
-        />
-        {/* 메모는 펼친 일자 본문이 보이므로 팝업에서는 뺀다. */}
-        <TripDayHeader day={{ ...day, note: null }} showSummary={false} />
-      </div>
+      {(leave, button) => (
+        <div className="space-y-2" data-has-forecast={hasForecast ? 'true' : 'false'}>
+          {holidayNames && (
+            <p className="text-base font-bold text-error-text" data-testid="trip-day-holiday">
+              {holidayNames}
+            </p>
+          )}
+          {weather == null && (
+            <p className="text-sm text-muted" data-testid="trip-day-no-weather">
+              이 날짜에 날씨를 볼 장소가 없습니다
+            </p>
+          )}
+          <TripWeatherSummary
+            weather={weather}
+            weatherCards={weatherCards}
+            date={date}
+            label={`${dayLabel} 날씨`}
+            compact
+            onRefresh={onRefresh}
+            detailTarget={detailTarget}
+            detailOnMount={hasForecast}
+          />
+          {/* 메모는 펼친 일자 본문이 보이므로 팝업에서는 뺀다. */}
+          {canOpenSky && sky ? (
+            <SkyRow
+              place={sky}
+              note={`${sky.name} 기준`}
+              testId="trip-day-rise-set"
+              onOpen={leave}
+              returnFocus={() => button}
+            />
+          ) : (
+            <TripDayHeader day={{ ...day, note: null }} showSummary={false} />
+          )}
+        </div>
+      )}
     </InfoPopoverButton>
   );
 }

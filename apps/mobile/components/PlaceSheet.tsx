@@ -15,11 +15,10 @@ import {
   MapPin,
   Phone,
   CloudSun,
-  Sunrise,
-  Sunset,
   Trash2,
 } from 'lucide-react-native';
 import { useAiPlaceInfo } from './AiPlaceInfo';
+import { SkyLink } from './SkyLink';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
 import { PlaceTransport } from './TransportInsights';
 import { useCallback, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -39,7 +38,6 @@ import {
   currentWeather,
   introductionLayout,
   type IntroductionLayout,
-  formatKstTime,
   omitShownHours,
   visitGuideHasContent,
   visitCoverage,
@@ -301,7 +299,16 @@ export function PlaceSheet(props: PlaceSheetProps) {
             }}
             className="border-t border-hairline pt-3"
           >
-            <PlaceSunTimes poi={poi} />
+            <View className="pb-3">
+              <SkyLink
+                lat={coord.lat}
+                lon={coord.lon}
+                name={name}
+                date={props.visitDate}
+                arrival={poi.planned_arrival_at}
+                tripId={tripId}
+              />
+            </View>
             <PlaceSheetWeather
               tripId={tripId}
               poiId={poi.poi_id}
@@ -865,30 +872,5 @@ function HoursDisclosure({
         </View>
       )}
     </View>
-  );
-}
-
-function PlaceSunTimes({ poi }: { poi: TripViewPoi }) {
-  const { ink } = usePalette();
-  const sun = poi.rise_set?.status === 'success' ? poi.rise_set : null;
-  const sunrise = formatKstTime(sun?.sunrise_at);
-  const sunset = formatKstTime(sun?.sunset_at);
-  return (
-    (sunrise || sunset) && (
-      <View className="flex-row flex-wrap items-center gap-3 pb-2">
-        {sunrise && (
-          <View className="flex-row items-center gap-1">
-            <Sunrise color={ink} size={16} />
-            <Muted>일출 {sunrise}</Muted>
-          </View>
-        )}
-        {sunset && (
-          <View className="flex-row items-center gap-1">
-            <Sunset color={ink} size={16} />
-            <Muted>일몰 {sunset}</Muted>
-          </View>
-        )}
-      </View>
-    )
   );
 }
