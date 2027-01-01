@@ -96,7 +96,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
         days: [
           {
             ...first,
-            holidays: [{ date: DATE, name: '가상의 날', dataset: 'holidays' }],
+            holidays: [{ date: DATE, name: '대체공휴일(가상의날)', dataset: 'holidays' }],
             pois: [
               POI,
               { ...far, sort_order: '0200', feature: { coord: { lon: 126.42, lat: 34.793 } } },
@@ -119,9 +119,14 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       // 좌표가 없는 장소에는 적지 않는다.
       await expect(days.last().getByTestId('trip-poi-list')).toBeVisible();
       await expect(days.last().getByTestId('trip-poi-sun')).toHaveCount(0);
-      // 이름이 길어 줄임표로 잘려도 읽는 이름에는 든다.
-      await expect(days.first().getByTestId('trip-day-holiday')).toHaveText('· 가상의 날');
-      await expect(days.first().getByRole('tab')).toHaveAccessibleName(/1일차 가상의 날$/);
+      await expect(days.first().getByTestId('trip-day-holiday')).toHaveText('· 대체공휴일(가상의날)');
+      // 긴 이름도 줄을 바꿔 모두 보인다.
+      const clipped = await days
+        .first()
+        .getByTestId('trip-day-holiday')
+        .evaluate(({ parentElement: box }) => box!.scrollWidth - box!.clientWidth);
+      expect(clipped).toBeLessThanOrEqual(0);
+      await expect(days.first().getByRole('tab')).toHaveAccessibleName(/1일차 대체공휴일\(가상의날\)$/);
       await expect(days.last().getByTestId('trip-day-holiday')).toHaveCount(0);
       // 일자 날씨 단추는 두지 않는다. 날씨는 장소마다 있다.
       await expect(page.getByRole('button', { name: /날씨·일출일몰/ })).toHaveCount(0);

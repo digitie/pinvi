@@ -3266,11 +3266,12 @@ function TripDayHeading({
                     </span>
                     {/* 'n일차'가 들어갈 폭에서 늘려, 긴 제목이 버튼들을 아랫줄로 밀지 않게 한다. */}
                     <span
-                      className={
-                        mobileWebLayout
-                          ? 'truncate text-sm text-muted'
-                          : 'w-0 min-w-12 flex-1 truncate text-sm text-muted'
-                      }
+                      className={[
+                        'text-sm text-muted',
+                        mobileWebLayout ? '' : 'w-0 min-w-12 flex-1',
+                        // 공휴일 이름은 여기에만 있어 자르지 않고 줄을 바꾼다.
+                        dayHolidayNames ? 'break-keep wrap-anywhere' : 'truncate',
+                      ].join(' ')}
                     >
                       {dayLabel}
                       {dayHolidayNames && (

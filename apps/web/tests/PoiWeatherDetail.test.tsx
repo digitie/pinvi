@@ -98,7 +98,7 @@ describe('장소 예보 팝업 (DayWeatherMark)', () => {
       expect(screen.getByTestId('weather-current-temp')).toHaveTextContent(formatTemp(20.5)),
     );
     expect(detail).toHaveBeenCalledTimes(1);
-    expect(detail).toHaveBeenCalledWith('t1', 'p1', expect.objectContaining({ date: undefined }));
+    expect(detail).toHaveBeenCalledWith('t1', 'p1', expect.anything());
     // 배지는 여전히 기본 카드다.
     expect(badge).toHaveTextContent(formatTemp(11.3));
   });

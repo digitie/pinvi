@@ -44,7 +44,7 @@ const DAY_CARD = {
     forecast('FEELS_LIKE', 5.2, 'deg_c', 'openweathermap'),
     forecast('CLOUD_COVER', 0, '%', 'openweathermap'),
     forecast('REH', 78, '%', 'openweathermap'),
-    // 2일차(선택 안 한 일자) — 날짜 칩 팝업으로 본다.
+    // 2일차(선택 안 한 일자)
     forecast('TMP', 8, 'deg_c', 'python-kma-api', DATE2),
     forecast('TMN', 2, 'deg_c', 'python-kma-api', DATE2),
     forecast('TMX', 11, 'deg_c', 'python-kma-api', DATE2),
