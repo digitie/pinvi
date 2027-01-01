@@ -3,11 +3,14 @@
 import {
   SKY_COLORS,
   SKY_EVENT_NAME,
+  placeCurveLabels,
   skyClockAt,
   skyDay,
   visibleArcs,
   type SkyBody,
+  type SkyBox,
   type SkyDay,
+  type SkyObstacles,
   type SkyPosition,
   type SkyReading,
 } from '@pinvi/domain';
@@ -30,6 +33,12 @@ type Point = [number, number];
 const RAD = Math.PI / 180;
 const text = ([x, y]: Point) => `${x.toFixed(1)} ${y.toFixed(1)}`;
 const line = (points: Point[]) => 'M' + points.map(text).join('L');
+const boxAt = ([x, y]: Point, width: number, height: number): SkyBox => ({
+  x: x - width / 2,
+  y: y - height / 2,
+  width,
+  height,
+});
 const LABEL = {
   textAnchor: 'middle',
   stroke: '#fff',
@@ -153,6 +162,30 @@ export function SkyOverlay({
     return { ...end, point, width, x, y: point[1] - 26 };
   });
   const here = at(now);
+  const shownName = name.length > 14 ? name.slice(0, 13) + '…' : name;
+  // 시각을 적은 자리와 겹치면 방위 글자를 뺀다.
+  const sides = (['북', '동', '남', '서'] as const)
+    .map((side, i) => ({ side, point: at({ azimuth: i * 90, altitude: 0 }, r + 13) }))
+    .filter(
+      ({ point: [x, y] }) =>
+        !pills.some(
+          (pill) => Math.abs(x - pill.x) < pill.width / 2 + 10 && Math.abs(y - pill.y) < 22,
+        ),
+    );
+  const arcs = visibleArcs(day).map((arc) => arc.map((point) => at(point)));
+  const yearLines = useYearLines(year, lat, lon)?.map((arc) => arc.map((point) => at(point)));
+  const drawn: SkyObstacles = {
+    boxes: [
+      ...pills.map((pill) => boxAt([pill.x, pill.y], pill.width, 28)),
+      ...sides.map(({ point }) => boxAt(point, 16, 16)),
+      boxAt([0, -24], shownName.length * 13, 18),
+    ],
+    lines: [
+      ...pills.map((pill) => ({ from: [0, 0] as Point, to: pill.point, half: 5 })),
+      ...(now.up ? [{ from: [0, 0] as Point, to: here, half: 4.5 }] : []),
+    ],
+    discs: [{ at: [0, 0], r: 12 }, ...(now.up ? [{ at: here, r: 15 }] : [])],
+  };
   return (
     <svg
       role="img"
@@ -175,31 +208,20 @@ export function SkyOverlay({
           strokeWidth="3"
         />
         <circle r={r} fill="none" stroke="#fff" strokeWidth="1.5" />
-        {year && <YearBand year={year} r={r} at={at} lat={lat} lon={lon} />}
-        {(['북', '동', '남', '서'] as const).map((side, i) => {
-          const [x, y] = at({ azimuth: i * 90, altitude: 0 }, r + 13);
-          // 시각을 적은 자리와 겹치면 방위 글자를 뺀다.
-          const covered = pills.some(
-            (pill) => Math.abs(x - pill.x) < pill.width / 2 + 10 && Math.abs(y - pill.y) < 22,
-          );
-          return covered ? null : (
-            <text key={side} {...LABEL} x={x} y={y + 4.5} fill="#222" strokeWidth="3.5">
-              {side}
-            </text>
-          );
-        })}
-        {visibleArcs(day).map((arc) => (
-          <Cased
-            key={arc[0]?.at.getTime()}
-            d={line(arc.map((point) => at(point)))}
-            color={SKY_COLORS[body].path}
-            width={3.5}
-          />
+        {yearLines && <YearBand lines={yearLines} r={r} />}
+        {sides.map(({ side, point: [x, y] }) => (
+          <text key={side} {...LABEL} x={x} y={y + 4.5} fill="#222" strokeWidth="3.5">
+            {side}
+          </text>
+        ))}
+        {arcs.map((points, i) => (
+          <Cased key={i} d={line(points)} color={SKY_COLORS[body].path} width={3.5} />
         ))}
         {pills.map((pill) => (
           <Cased key={pill.label} d={`M0 0L${text(pill.point)}`} color={pill.color} width={5} />
         ))}
         {atPlace && <HeadingWedge lat={lat} lon={lon} r={r * 0.62} bearing={bearing} />}
+        {yearLines && <YearDates lines={yearLines} arcs={arcs} area={area} drawn={drawn} />}
         {now.up && <Cased d={`M0 0L${text(here)}`} color="#222" width={4} />}
         {pills.map((pill) => (
           <g key={pill.label} transform={`translate(${pill.x.toFixed(1)} ${pill.y.toFixed(1)})`}>
@@ -237,73 +259,94 @@ export function SkyOverlay({
         <circle r="10" fill="#e00b41" stroke="#fff" strokeWidth="3" />
         <circle r="3.5" fill="#fff" />
         <text {...LABEL} y="-19" fill="#222" strokeWidth="4">
-          {name.length > 14 ? name.slice(0, 13) + '…' : name}
+          {shownName}
         </text>
       </g>
     </svg>
   );
 }
 
-const yearEnd = (date: string, lat: number, lon: number) => {
-  const day = skyDay('sun', date, lat, lon);
-  return { arc: visibleArcs(day)[0] ?? [], noon: day.transit };
-};
+const YEAR_ENDS = [
+  { date: '06-21', label: '6월 21일' },
+  { date: '12-22', label: '12월 22일' },
+] as const;
+
+/** 하지와 동지에 해가 지나는 길. 켜지 않았거나 해가 뜨지 않으면 없다. */
+function useYearLines(year: string | null, lat: number, lon: number) {
+  return useMemo(() => {
+    if (!year) return null;
+    const arcs = YEAR_ENDS.map(
+      ({ date }) => visibleArcs(skyDay('sun', `${year}-${date}`, lat, lon))[0] ?? [],
+    );
+    return arcs.every((arc) => arc.length > 1) ? arcs : null;
+  }, [year, lat, lon]);
+}
 
 /** 하지와 동지 사이. 한 해 동안 해가 지나는 자리다. */
-function YearBand({
-  year,
-  r,
-  at,
-  lat,
-  lon,
-}: {
-  year: string;
-  r: number;
-  at: (point: SkyPosition) => Point;
-  lat: number;
-  lon: number;
-}) {
-  const ends = useMemo(
-    () => [yearEnd(`${year}-06-21`, lat, lon), yearEnd(`${year}-12-22`, lat, lon)] as const,
-    [year, lat, lon],
-  );
-  const [june, december] = ends.map(({ arc }) => arc.map((point) => at(point))) as [
-    Point[],
-    Point[],
-  ];
-  const [juneSet, decemberRise] = [june.at(-1), december[0]];
-  if (!juneSet || !decemberRise) return null;
+function YearBand({ lines, r }: { lines: Point[][]; r: number }) {
+  const [june, december] = lines as [Point[], Point[]];
   const edge = (to: Point) => `A${r} ${r} 0 0 1 ${text(to)}`;
   return (
     <g data-testid="sky-year">
       <path
-        d={`${line(december)}${edge(juneSet)}L${[...june].reverse().map(text).join('L')}${edge(decemberRise)}Z`}
+        d={`${line(december)}${edge(june.at(-1) as Point)}L${[...june].reverse().map(text).join('L')}${edge(december[0] as Point)}Z`}
         fill="#ffcf24"
         fillOpacity="0.35"
       />
       {[june, december].map((points, i) => (
-        <g key={i ? '12월 22일' : '6월 21일'} fill="none">
+        <g key={YEAR_ENDS[i]?.date} fill="none">
           <path d={line(points)} stroke="#fff" strokeOpacity="0.9" strokeWidth="3.5" />
           <path d={line(points)} stroke="#7a5600" strokeWidth="1.5" strokeDasharray="5 4" />
         </g>
       ))}
-      {ends.map(({ noon }, i) => {
-        if (!noon) return null;
-        const [x, y] = at(noon);
-        return (
-          <text
-            key={noon.at.getTime()}
-            {...LABEL}
-            x={x}
-            y={y + (i ? 16 : Math.max(16, 36 - y))}
-            fill="#4d3600"
-            strokeWidth="3.5"
-          >
-            {i ? '12월 22일' : '6월 21일'}
-          </text>
-        );
-      })}
     </g>
+  );
+}
+
+/**
+ * 두 선의 날짜. 해, 방향선, 시각을 비켜 적고 빈 자리가 없으면 적지 않는다. 그날 해의 길도 비키지만, 작은 그림에서
+ * 그러면 적을 자리가 없을 때는 길 위에 적는다.
+ */
+function YearDates({
+  lines,
+  arcs,
+  area: { x, r, left, right },
+  drawn,
+}: {
+  lines: Point[][];
+  arcs: Point[][];
+  area: SkyArea;
+  drawn: SkyObstacles;
+}) {
+  const from = Math.max(left - x, -r - 24);
+  const room = {
+    x: from,
+    y: -r - 24,
+    width: Math.min(right - x, r + 24) - from,
+    height: 2 * r + 48,
+  };
+  const place = (obstacles: SkyObstacles) =>
+    placeCurveLabels(lines, { width: 62, height: 18 }, room, obstacles);
+  const path = arcs.flatMap((arc) =>
+    arc.slice(1).map((to, n) => ({ from: arc[n] as Point, to, half: 4.25 })),
+  );
+  const clear = place({ ...drawn, lines: [...drawn.lines, ...path] });
+  const spots = clear.every(Boolean) ? clear : place(drawn);
+  return spots.map(
+    (spot, i) =>
+      spot && (
+        <text
+          key={YEAR_ENDS[i]?.date}
+          {...LABEL}
+          data-testid="sky-year-date"
+          x={spot[0]}
+          y={spot[1] + 4.5}
+          fill="#4d3600"
+          strokeWidth="3.5"
+        >
+          {YEAR_ENDS[i]?.label}
+        </text>
+      ),
   );
 }
 

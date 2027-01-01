@@ -132,6 +132,47 @@ test.describe('해·달 화면', () => {
         await expect(overlay(page)).toHaveAttribute('data-bearing', '90');
       });
 
+      test('한 해 범위의 날짜 글자는 해와 방향선, 시각에 가리지 않는다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await (await openPlace(page)).click();
+        await button(page, '한 해 범위').click();
+        const dates = overlay(page).getByTestId('sky-year-date');
+        for (const date of ['2027-01-16', '2027-04-20', '2027-06-21', '2027-08-14', '2027-12-22'])
+          for (const minute of [540, 750, 1000]) {
+            await panel(page).getByLabel('날짜 고르기').fill(date);
+            await panel(page).getByRole('slider', { name: '시각' }).fill(String(minute));
+            await expect(dates, `${date} ${minute}`).toHaveCount(2);
+            const covered = await overlay(page).evaluate((svg) => {
+              const box = (node: Element) => node.getBoundingClientRect();
+              const middle = (node: Element) => {
+                const { x, y, width, height } = box(node);
+                return [x + width / 2, y + height / 2] as const;
+              };
+              const sun = svg.querySelector('[data-testid=sky-now]');
+              const marks = [...svg.querySelectorAll('rect'), ...(sun ? [sun] : [])].map(box);
+              if (sun) {
+                const [x, y] = middle(sun);
+                const [px, py] = middle(svg.querySelector('circle[fill="#e00b41"]') as Element);
+                for (let i = 0; i <= 60; i++)
+                  marks.push(new DOMRect(px + ((x - px) * i) / 60, py + ((y - py) * i) / 60, 0, 0));
+              }
+              return [...svg.querySelectorAll('[data-testid=sky-year-date]')].flatMap((node) => {
+                const label = box(node);
+                return marks.some(
+                  (mark) =>
+                    mark.left < label.right &&
+                    label.left < mark.right &&
+                    mark.top < label.bottom &&
+                    label.top < mark.bottom,
+                )
+                  ? [node.textContent]
+                  : [];
+              });
+            });
+            expect(covered, `${date} ${minute}`).toEqual([]);
+          }
+      });
+
       test('달로 바꾸면 달의 모양과 시각이 나온다', async ({ page }) => {
         await openTrip(page, mobile);
         await (await openPlace(page)).click();
