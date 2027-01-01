@@ -1442,6 +1442,15 @@ test.describe('여행 목록 시트와 지도', () => {
     await openFromMap(page, '소담책방');
     await expect(detail(page)).toBeVisible();
     await page.getByTestId('place-info-close').tap();
+    // 미리보기에서 연 상세는 그 미리보기로 돌아온다(2027-01-01).
+    const preview = page.getByTestId('trip-map-detail-open');
+    await expect(preview).toBeVisible();
+    await preview.tap();
+    await expect(detail(page)).toBeVisible();
+    await back(page, 2);
+    await expect(preview).toBeVisible();
+    await back(page, 1);
+    await expect(preview).toHaveCount(0);
     await expectMapOnly(page);
     await back(page, 0);
     await expectLeft(page);
@@ -1622,23 +1631,42 @@ test('프로필에서 여행 메뉴로 돌아오면 프로필 항목에 초점�
   await expect(page.getByTestId('trip-actions-profile')).toBeFocused();
 });
 
-test('프로필을 보다 닫으면 사라지는 동안에도 여행 메뉴로 바뀌지 않는다', async ({ page }) => {
+for (const how of ['터치', '마우스']) {
+  test(`프로필을 보다 점 세 개 단추로 닫으면 사라지는 동안에도 여행 메뉴로 바뀌지 않는다 (${how})`, async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await enter(page);
+    await page.getByTestId('trip-actions-menu').tap();
+    await page.getByTestId('trip-actions-profile').tap();
+    await expect(page.getByRole('button', { name: '여행 메뉴로' })).toBeVisible();
+    // 사라지는 움직임을 길게 늘려 그 사이의 내용을 본다.
+    await page.addStyleTag({
+      content:
+        '@keyframes slow-exit { to { opacity: 0.5 } } [data-state="closed"] { animation: slow-exit 5s !important }',
+    });
+    const menu = page.getByTestId('trip-actions-menu');
+    await (how === '터치' ? menu.tap() : menu.click());
+    const closing = page.locator('[role="dialog"][data-state="closed"]');
+    await expect(closing).toHaveCount(1);
+    await expect(closing.getByRole('button', { name: '여행 메뉴로' })).toHaveCount(1);
+    await expect(page.getByTestId('trip-actions-profile')).toHaveCount(0);
+  });
+}
+
+test('프로필을 보다 Escape를 누르면 여행 메뉴로 돌아오고 한 번 더 누르면 닫힌다', async ({
+  page,
+}) => {
   await mockApi(page);
   await enter(page);
   await page.getByTestId('trip-actions-menu').tap();
   await page.getByTestId('trip-actions-profile').tap();
-  const back = page.getByRole('button', { name: '여행 메뉴로' });
-  await expect(back).toBeVisible();
-  // 사라지는 움직임을 길게 늘려 그 사이의 내용을 본다.
-  await page.addStyleTag({
-    content:
-      '@keyframes slow-exit { to { opacity: 0.5 } } [data-state="closed"] { animation: slow-exit 5s !important }',
-  });
+  await expect(page.getByRole('button', { name: '여행 메뉴로' })).toBeVisible();
   await page.keyboard.press('Escape');
-  const closing = page.locator('[role="dialog"][data-state="closed"]');
-  await expect(closing).toHaveCount(1);
-  await expect(closing.getByRole('button', { name: '여행 메뉴로' })).toHaveCount(1);
-  await expect(page.getByTestId('trip-actions-profile')).toHaveCount(0);
+  await expect(page.getByTestId('trip-actions-profile')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('trip-actions')).toHaveCount(0);
+  await expect(list(page)).toBeVisible();
 });
 
 for (const [width, height] of [

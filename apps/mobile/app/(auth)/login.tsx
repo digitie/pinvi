@@ -2,7 +2,7 @@ import { defaultRemember, rememberPayload } from '@pinvi/mobile-login';
 import { AccountPassword } from '../../components/AccountPassword';
 import { ResendVerification } from '../../components/ResendVerification';
 import { useController, useForm } from 'react-hook-form';
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { Link2, MapPin } from 'lucide-react-native';
 import { usePalette } from '../../lib/theme';
 import { Pressable, View } from 'react-native';
@@ -35,7 +35,12 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
  * 공용 `LoginRequestSchema` + `validateForm`(한국어 오류) 재사용. 성공 시 인증 상태가
  * 바뀌면 `(auth)/_layout` 가드가 홈으로 리다이렉트한다.
  */
-export default function LoginScreen() {
+export default function LoginScreen({
+  stepRef,
+}: {
+  /** 창 안에서 쓸 때, 그 창의 뒤로가 먼저 닫을 단계. */
+  stepRef?: RefObject<(() => void) | null>;
+}) {
   const { login, adoptSession } = useAuth();
   const form = useForm<{ email: string; password: string }>({
     defaultValues: { email: '', password: '' },
@@ -115,7 +120,11 @@ export default function LoginScreen() {
       <Screen>
         <View className="gap-4">
           <Heading className="text-pv-title">비밀번호 재설정</Heading>
-          <AccountPassword initialEmail={email.field.value} onReturn={() => setResetting(false)} />
+          <AccountPassword
+            initialEmail={email.field.value}
+            onReturn={() => setResetting(false)}
+            stepRef={stepRef}
+          />
         </View>
       </Screen>
     );

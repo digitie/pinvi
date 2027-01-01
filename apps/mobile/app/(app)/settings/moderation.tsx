@@ -1,3 +1,5 @@
+import { useBack, useDiscard, useDiscardPage } from '../../../lib/useBack';
+import { TabPanel } from '../../../components/TabPanel';
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { Select } from '../../../components/settings/Select';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
@@ -64,10 +66,10 @@ function Reports({ userId }: { userId: string }) {
             { value: 'new', label: '새 신고' },
           ]}
         />
-        <View style={{ display: tab === 'new' ? 'flex' : 'none' }}>
+        <TabPanel visible={tab === 'new'}>
           <NewReport userId={userId} />
-        </View>
-        <View style={{ display: tab === 'list' ? 'flex' : 'none' }} className="gap-3">
+        </TabPanel>
+        <TabPanel visible={tab === 'list'} className="gap-3">
           <RequestFeedback
             error={appeal.error}
             notice={appeal.data && `${appeal.data.report_id} 신고에 이의제기를 제출했습니다.`}
@@ -118,7 +120,7 @@ function Reports({ userId }: { userId: string }) {
               ))
             }
           </AccountRequests>
-        </View>
+        </TabPanel>
       </View>
       <LegalLinks />
     </Screen>
@@ -137,6 +139,11 @@ function Appeal({
   cancel: () => void;
 }) {
   const [reason, setReason] = useState(initial);
+  const draft = { dirty: reason !== initial, busy };
+  const guard = useDiscard(draft);
+  const close = () => guard(cancel);
+  useBack(true, close);
+  useDiscardPage(draft);
   return (
     <>
       <Field
@@ -157,7 +164,7 @@ function Appeal({
         disabled={!reason.trim()}
         onPress={() => submit(reason)}
       />
-      <Button label="취소" variant="secondary" disabled={busy} onPress={cancel} />
+      <Button label="취소" variant="secondary" disabled={busy} onPress={close} />
     </>
   );
 }
@@ -197,6 +204,12 @@ function NewReport({ userId }: { userId: string }) {
       setForm(blank);
       return client.invalidateQueries({ queryKey: requestKey(userId) });
     },
+  });
+  useDiscardPage({
+    dirty:
+      JSON.stringify(form) !== JSON.stringify(blank) ||
+      ((target !== 'trip' || reason !== 'privacy') && !create.isSuccess),
+    busy: create.isPending,
   });
   function edit(patch: Partial<typeof blank>) {
     if (create.isPending) return;

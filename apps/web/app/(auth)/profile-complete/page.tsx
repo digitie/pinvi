@@ -3,6 +3,7 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { CONSENT_LEGAL_SLUG } from '@/lib/legalDocs';
 import { DEFAULT_LOGIN_LANDING } from '@/lib/loginReturnTo';
@@ -50,6 +51,7 @@ export default function ProfileCompletePage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
   const nicknameRef = useRef<HTMLInputElement>(null);
 
   const allRequired = REQUIRED.every((c) => required[c.type]);
@@ -94,7 +96,8 @@ export default function ProfileCompletePage() {
         body: JSON.stringify(result.data),
         schema: z.array(z.unknown()),
       });
-      router.push(DEFAULT_LOGIN_LANDING);
+      setDone(true);
+      router.replace(DEFAULT_LOGIN_LANDING);
     } catch (err) {
       setError(publicErrorText(err, '오류가 발생했습니다.'));
     } finally {
@@ -104,6 +107,10 @@ export default function ProfileCompletePage() {
 
   return (
     <div className="space-y-6">
+      <UnsavedInput
+        unsaved={!done && (!!nickname || Object.values({ ...required, ...optional }).some(Boolean))}
+        busy={loading}
+      />
       <h1 className="text-2xl font-bold text-ink">프로필 완성하기</h1>
       <form
         onSubmit={onSubmit}

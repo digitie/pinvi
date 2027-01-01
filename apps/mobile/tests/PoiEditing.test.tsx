@@ -12,9 +12,11 @@ const server = vi.hoisted(() => ({
   request: vi.fn(),
   back: vi.fn(),
 }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useLocalSearchParams: () => ({ tripId: 'trip', poiId: 'poi' }),
-  useRouter: () => ({ back: server.back }),
+  useRouter: () => ({ back: server.back, canGoBack: () => true }),
 }));
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { user_id: 'owner' } }) }));
 vi.mock('../lib/api', () => ({

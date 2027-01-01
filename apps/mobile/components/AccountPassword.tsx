@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef, type RefObject } from 'react';
 import { ApiError } from '@pinvi/api-client';
 import { accountPasswordError, accountProfileApi, accountResetToken } from '@pinvi/domain';
 import { z } from 'zod';
@@ -7,12 +7,19 @@ import { apiClient, sharedApiClient } from '../lib/api';
 import { accountWebOrigin } from '../lib/accountWeb';
 import { useAuth } from '../lib/auth';
 import { useAuthStore } from '../lib/stores';
+import { useBack, useDiscard, useDiscardPage } from '../lib/useBack';
 import { Button, Card, ErrorBanner, Field, Muted, Subheading } from './ui';
 import { ResendVerification } from './ResendVerification';
 
 type PasswordProps =
-  | { user: AuthUser; initialEmail?: never; onReturn?: never }
-  | { user?: never; initialEmail: string; onReturn: () => void };
+  | { user: AuthUser; initialEmail?: never; onReturn?: never; stepRef?: never }
+  | {
+      user?: never;
+      initialEmail: string;
+      onReturn: () => void;
+      /** 창 안에서 쓸 때, 그 창의 뒤로가 부를 되돌리기. */
+      stepRef?: RefObject<(() => void) | null>;
+    };
 
 function usePasswordReset(user: AuthUser | undefined, initialEmail = '') {
   const [email, setEmail] = useState(initialEmail);
@@ -97,10 +104,24 @@ function usePasswordReset(user: AuthUser | undefined, initialEmail = '') {
   };
 }
 
-export function AccountPassword({ user, initialEmail, onReturn }: PasswordProps) {
+export function AccountPassword({ user, initialEmail, onReturn, stepRef }: PasswordProps) {
   const { logout } = useAuth();
   const reset = usePasswordReset(user, initialEmail);
   const { field, error, setError, saved, busy, current } = reset;
+  const draft = { dirty: Object.values(reset.fields).some(Boolean), busy };
+  const guard = useDiscard(draft);
+  const back = () => {
+    if (onReturn) guard(onReturn);
+  };
+  useBack(!!onReturn && !stepRef, back);
+  useDiscardPage(onReturn ? { dirty: false } : draft);
+  useEffect(() => {
+    if (!stepRef) return;
+    stepRef.current = back;
+    return () => {
+      stepRef.current = null;
+    };
+  });
   return (
     <Card className="gap-3 rounded-pv-group!">
       {user && <Subheading>{user.has_password ? '비밀번호 변경' : '비밀번호 설정'}</Subheading>}
@@ -126,7 +147,8 @@ export function AccountPassword({ user, initialEmail, onReturn }: PasswordProps)
         <ResetRequest user={user} reset={reset} />
       )}
       {onReturn && !saved && (
-        <Button label="로그인으로 돌아가기" variant="ghost" disabled={busy} onPress={onReturn} />
+        // 저장하는 동안에는 `back`이 스스로 아무 일도 하지 않는다.
+        <Button label="로그인으로 돌아가기" variant="ghost" onPress={back} />
       )}
     </Card>
   );

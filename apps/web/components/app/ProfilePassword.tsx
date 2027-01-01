@@ -8,6 +8,7 @@ import { AuthUserSchema, type AuthUser } from '@pinvi/schemas';
 import { z } from 'zod';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { publicFixedErrorText } from '@/lib/errorText';
 
@@ -27,6 +28,7 @@ interface ProfilePasswordProps {
 }
 
 export function ProfilePassword({ user, onReset }: ProfilePasswordProps) {
+  const [typed, setTyped] = useState(false);
   const [step, setStep] = useState<'request' | 'confirm' | 'done'>('request');
   const [error, setError] = useState<string | null>(null);
   const [requestReset, requesting] = useSingleRun(async () => {
@@ -37,6 +39,7 @@ export function ProfilePassword({ user, onReset }: ProfilePasswordProps) {
         body: JSON.stringify({ email: user.email }),
         schema: resetAccepted,
       });
+      setTyped(false);
       setStep('confirm');
     } catch (err) {
       setError(
@@ -108,7 +111,16 @@ export function ProfilePassword({ user, onReset }: ProfilePasswordProps) {
       {!user.email_verified_at ? (
         <p className="text-sm text-muted">이메일 인증을 마친 뒤 비밀번호를 설정할 수 있습니다.</p>
       ) : step === 'confirm' ? (
-        <form method="post" className="space-y-2" onSubmit={onSubmit}>
+        <form
+          method="post"
+          className="space-y-2"
+          onSubmit={onSubmit}
+          onInput={(event) => {
+            const fields = [...new FormData(event.currentTarget).values()];
+            setTyped(fields.some((value) => value !== ''));
+          }}
+        >
+          <UnsavedInput unsaved={typed} busy={saving} />
           <p role="status" className="text-sm text-muted wrap-anywhere">
             {user.email}에서 직접 요청한 메일을 열고 ‘비밀번호 재설정’ 버튼의 링크 주소를 복사해
             붙여 넣으세요. 다른 사람이 보낸 링크는 사용하지 마세요.

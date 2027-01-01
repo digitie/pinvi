@@ -26,19 +26,24 @@ import { ArrowLeft, ArrowUpRight, History, Search, MapPin, X } from 'lucide-reac
 import { usePalette } from '../lib/theme';
 import { ScreenArea } from './ScreenArea';
 import { Body, Button, ErrorView, Loading, Muted, Subheading } from './ui';
+import { useOpened } from '../lib/opened';
 
 const historyStorage = async () =>
   (await import('@react-native-async-storage/async-storage')).default;
 
 export function ExploreSearch({
   bbox,
+  initialTerm = '',
   choose,
   close,
 }: {
   bbox: string | null;
-  choose: (result: PlaceSearchResult) => void;
+  /** 결과를 보고 돌아왔을 때 다시 보여 줄 검색어. */
+  initialTerm?: string;
+  choose: (result: PlaceSearchResult, term: string) => void;
   close: () => void;
 }) {
+  useOpened();
   const { user } = useAuth();
   const history = useMapSearchHistory(
     user?.user_id ?? null,
@@ -52,17 +57,23 @@ export function ExploreSearch({
     history.save(value);
   }
   const reduced = useReducedMotion();
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialTerm);
   function update(value: string) {
     setInput(value);
     setSubmitted('');
   }
   const term = input.trim();
-  const [submitted, setSubmitted] = useState('');
+  const [submitted, setSubmitted] = useState(initialTerm);
   return (
     <Modal onRequestClose={close} animationType={reduced ? 'none' : 'slide'}>
       <ScreenArea style={{ paddingHorizontal: 12, paddingTop: 12 }}>
-        <SearchField input={input} update={update} close={close} submit={() => submit(term)} />
+        <SearchField
+          autoFocus={!initialTerm}
+          input={input}
+          update={update}
+          close={close}
+          submit={() => submit(term)}
+        />
         <ScrollView
           className="flex-1 px-2 pt-4"
           keyboardShouldPersistTaps="handled"
@@ -80,7 +91,7 @@ export function ExploreSearch({
               submitted={submitted}
               choose={(result) => {
                 history.save(term);
-                choose(result);
+                choose(result, term);
               }}
             />
           )}
@@ -230,11 +241,13 @@ function SearchSuggestions({
 }
 
 function SearchField({
+  autoFocus,
   input,
   update,
   close,
   submit,
 }: {
+  autoFocus: boolean;
   input: string;
   update: (value: string) => void;
   close: () => void;
@@ -260,7 +273,7 @@ function SearchField({
         ref={field}
         accessibilityLabel="장소·주소 검색"
         maxLength={MAP_SEARCH_MAX_CHARS}
-        autoFocus
+        autoFocus={autoFocus}
         underlineColorAndroid="transparent"
         cursorColor={accent}
         value={input}

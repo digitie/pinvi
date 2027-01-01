@@ -40,6 +40,9 @@
 - UI 시나리오: Playwright 헤드리스 — `/`, `/login`, `/signup`, `/verify-email`,
   `/admin/*` 핵심 화면.
 - 외부 통합(이메일, 소셜 OAuth)은 fake provider mock (개발용 fake endpoint).
+- 뒤로 가기: [뒤로 가기 표](design/back-navigation.md)가 기준이다. 새 화면, 창, 메뉴, 지도를 옮기는 기능을
+  더하는 PR은 표와 웹·앱의 뒤로 가기 시험을 함께 고친다. 뒤로 가기, X, Escape(또는 밀기)의 결과와 지도 자리,
+  마지막에 화면을 나가는 것까지 확인한다.
 
 ## 5. UI smoke (Playwright)
 

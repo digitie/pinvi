@@ -1,8 +1,10 @@
 'use client';
 
 import { useRecentAccount } from '@/lib/useRecentAccount';
+import { dismissTopLayer } from '@kor-travel/ui/back-dismiss';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { isAbortError } from '@/lib/abort';
 import { useMapSearchHistory } from '@pinvi/hooks';
 import { apiClient, sharedApiClient } from '@/lib/api';
@@ -25,7 +27,8 @@ import { History, Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'luc
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface MapSearchBoxProps {
-  onSelect: (result: PlaceSearchResult) => void;
+  /** `reopen`은 고르던 결과 목록을 다시 편다. 고른 것을 되돌릴 때 부른다. */
+  onSelect: (result: PlaceSearchResult, reopen: () => void) => void;
   /** 좌표 없는 feature를 상세로 여는 호출부만 허용한다. 여행 POI 추가에는 좌표가 필요하다. */
   allowFeatureDetail?: boolean;
   className?: string;
@@ -136,6 +139,59 @@ async function lookupAccount() {
   return (await authApi(sharedApiClient).me()).user_id;
 }
 
+function RecentTerms({
+  terms,
+  className,
+  onClear,
+  onPick,
+  onRemove,
+}: {
+  terms: readonly string[];
+  className: string;
+  onClear: () => void;
+  onPick: (term: string) => void;
+  onRemove: (term: string) => void;
+}) {
+  return (
+    <section
+      aria-label="최근 검색어"
+      className={className}
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <div className="flex items-center justify-between pl-3 text-sm font-semibold text-ink">
+        최근 검색어
+        <button
+          type="button"
+          className="focus-ring min-h-12 px-3 text-xs text-muted"
+          onClick={onClear}
+        >
+          전체 삭제
+        </button>
+      </div>
+      {terms.map((term) => (
+        <div key={term} className="flex items-center">
+          <button
+            type="button"
+            className="focus-ring min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
+            onClick={() => onPick(term)}
+          >
+            <History className="mr-3 inline size-4 text-muted" aria-hidden="true" />
+            {term}
+          </button>
+          <button
+            type="button"
+            aria-label={term + ' 삭제'}
+            className="focus-ring flex size-12 items-center justify-center text-muted"
+            onClick={() => onRemove(term)}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function MapSearchBox({
   onSelect,
   allowFeatureDetail = false,
@@ -156,6 +212,8 @@ export function MapSearchBox({
   const restoreInput = useRef(false);
   const edit = useRef(0);
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
+  // 뒤로 가기나 Escape로 결과 목록만 접었다. 검색칸을 다시 누르면 편다.
+  const [folded, setFolded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchAbort = useRef<AbortController | null>(null);
@@ -172,6 +230,7 @@ export function MapSearchBox({
     searchAbort.current = controller;
     setLoading(true);
     setError(null);
+    setFolded(false);
     try {
       // 서버가 internal(feature/address/my_poi) → kakao → naver 순으로 정렬해 준다(순서 유지).
       const res = await geoApi(apiClient).searchPlaces(
@@ -243,9 +302,25 @@ export function MapSearchBox({
   };
 
   const handlePick = (result: PlaceSearchResult) => {
-    history.save(inputProps.value.trim());
-    onSelect(result);
+    const term = inputProps.value;
+    const picked = edit.current;
+    history.save(term.trim());
+    onSelect(result, () => {
+      // 고른 뒤 새로 쓰던 검색어가 있으면 그것을 남긴다.
+      if (edit.current !== picked) return;
+      reset(false, term);
+      setResults(results);
+      setFolded(false);
+    });
     reset(false);
+  };
+
+  const recentShown = focused && !inputProps.value.trim() && history.terms.length > 0;
+  const resultsShown = results.length > 0 && !folded;
+  const fold = () => {
+    setFolded(true);
+    inputRef.current?.blur();
+    setFocused(false);
   };
 
   return (
@@ -256,6 +331,7 @@ export function MapSearchBox({
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
+      <EscapeBackLayer open={recentShown || resultsShown} onDismiss={fold} />
       {/* data-map-fit-anchor: 여행 지도 맞춤 여백은 이 입력 줄 아래까지만 피한다(결과 목록 제외). */}
       <form
         onSubmit={submit}
@@ -274,9 +350,14 @@ export function MapSearchBox({
           onFocus={() => {
             if (!focused) refresh();
             setFocused(true);
+            setFolded(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && !composing.current) event.currentTarget.blur();
+            if (event.key !== 'Escape' || composing.current) return;
+            if (recentShown || resultsShown) {
+              event.preventDefault();
+              dismissTopLayer();
+            } else event.currentTarget.blur();
           }}
           onCompositionStart={() => {
             composing.current = true;
@@ -298,57 +379,28 @@ export function MapSearchBox({
           onClear={() => reset(true)}
         />
       </form>
-      {focused && !inputProps.value.trim() && history.terms.length > 0 && (
-        <section
-          aria-label="최근 검색어"
+      {recentShown && (
+        <RecentTerms
+          terms={history.terms}
           className={look.list}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <div className="flex items-center justify-between pl-3 text-sm font-semibold text-ink">
-            최근 검색어
-            <button
-              type="button"
-              className="focus-ring min-h-12 px-3 text-xs text-muted"
-              onClick={history.clear}
-            >
-              전체 삭제
-            </button>
-          </div>
-          {history.terms.map((term) => (
-            <div key={term} className="flex items-center">
-              <button
-                type="button"
-                className="focus-ring min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
-                onClick={() => {
-                  reset(true, term);
-                  history.save(term);
-                  void runSearch(term);
-                }}
-              >
-                <History className="mr-3 inline size-4 text-muted" aria-hidden="true" />
-                {term}
-              </button>
-              <button
-                type="button"
-                aria-label={term + ' 삭제'}
-                className="focus-ring flex size-12 items-center justify-center text-muted"
-                onClick={() => {
-                  inputRef.current?.focus();
-                  history.remove(term);
-                }}
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </section>
+          onClear={history.clear}
+          onPick={(term) => {
+            reset(true, term);
+            history.save(term);
+            void runSearch(term);
+          }}
+          onRemove={(term) => {
+            inputRef.current?.focus();
+            history.remove(term);
+          }}
+        />
       )}
       {error && (
         <p role="alert" className={look.error}>
           <ErrorText>{error}</ErrorText>
         </p>
       )}
-      {results.length > 0 && (
+      {resultsShown && (
         <ul className={look.list}>
           {results.map((result, index) => {
             const meta = SOURCE_META[result.source];

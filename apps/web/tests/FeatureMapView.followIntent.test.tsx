@@ -23,7 +23,9 @@ const h = vi.hoisted(() => ({
   /** true면 장소 층(반경 48)의 점을 한 클라이언트 묶음(풀림 줌 13)으로 합쳐 그린다. */
   mergePlaces: false,
   inBoundsItems: [] as unknown[],
-  inBoundsClusters: [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }] as unknown[],
+  inBoundsClusters: [
+    { cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 },
+  ] as unknown[],
 }));
 
 vi.mock('@/components/map/vworldPrimitives', () => ({
@@ -93,12 +95,7 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     onClick?: () => void;
     children?: ReactNode;
   }) => (
-    <button
-      type="button"
-      aria-label={ariaLabel}
-      data-z={zIndex}
-      onClick={onClick}
-    >
+    <button type="button" aria-label={ariaLabel} data-z={zIndex} onClick={onClick}>
       {children}
     </button>
   ),
@@ -111,7 +108,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     zIndex?: number;
     onClick?: () => void;
   }) => (
-    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`${count}개 위치 묶음 펼치기`}
+      data-z={zIndex}
+      onClick={onClick}
+    />
   ),
   MakiMarker: ({
     ariaLabel,
@@ -140,6 +142,7 @@ vi.mock('@/components/map/MyLocationControl', () => ({
     mode: 'follow',
     position: null,
     notifyUserMove: h.notifyUserMove,
+    holdWhileLocating: () => {},
   }),
   MyLocationControl: () => null,
 }));
@@ -207,6 +210,12 @@ import { MARKER_Z_CLIENT_CLUSTER } from '@/lib/markerStacking';
 function fakeMap() {
   return {
     getZoom: () => 9,
+    getCenter: () => ({ lng: 127, lat: 37.5 }),
+    isMoving: () => false,
+    project: (to: [number, number] | { lng: number; lat: number }) => {
+      const [lng, lat] = Array.isArray(to) ? to : [to.lng, to.lat];
+      return { x: lng * 1e4, y: -lat * 1e4 };
+    },
     getBounds: () => ({
       getWest: () => 126.5,
       getSouth: () => 37.0,
@@ -253,7 +262,9 @@ afterEach(() => {
   h.mergeServer = false;
   h.mergePlaces = false;
   h.inBoundsItems = [];
-  h.inBoundsClusters = [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }];
+  h.inBoundsClusters = [
+    { cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 },
+  ];
 });
 
 describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 따라가기에 알린다', () => {
@@ -421,8 +432,22 @@ describe('FeatureMapView — 장소 묶음 거품', () => {
     h.mergePlaces = true;
     h.inBoundsClusters = [];
     h.inBoundsItems = [
-      { feature_id: 'f-a', kind: 'place', name: 'A', coord: { lon: 127.04, lat: 37.3 }, marker_color: 'P-01', marker_icon: 'cafe' },
-      { feature_id: 'f-b', kind: 'place', name: 'B', coord: { lon: 127.06, lat: 37.3 }, marker_color: 'P-01', marker_icon: 'cafe' },
+      {
+        feature_id: 'f-a',
+        kind: 'place',
+        name: 'A',
+        coord: { lon: 127.04, lat: 37.3 },
+        marker_color: 'P-01',
+        marker_icon: 'cafe',
+      },
+      {
+        feature_id: 'f-b',
+        kind: 'place',
+        name: 'B',
+        coord: { lon: 127.06, lat: 37.3 },
+        marker_color: 'P-01',
+        marker_icon: 'cafe',
+      },
     ];
     render(<FeatureMapView apiKey="test" />);
     const bubble = await screen.findByRole('button', { name: '2곳 묶음 — 눌러 확대' });

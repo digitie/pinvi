@@ -23,12 +23,12 @@ function subscribeResume(check: () => void) {
   return () => subscription.remove();
 }
 
-export function useSearch() {
-  return mobility.useSearch(apiClient, subscribeResume);
+export function useSearch(saved?: mobility.SearchSaved) {
+  return mobility.useSearch(apiClient, subscribeResume, saved);
 }
 export function useParking(place: mobility.Place) {
   return mobility.useParking(apiClient, place, subscribeResume);
 }
-export function useShelters(visible: boolean, bbox: string | null) {
-  return mobility.useShelters(apiClient, visible, bbox);
+export function useShelters(visible: boolean, bbox: string | null, saved?: mobility.SheltersSaved) {
+  return mobility.useShelters(apiClient, visible, bbox, saved);
 }

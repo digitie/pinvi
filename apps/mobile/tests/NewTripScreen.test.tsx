@@ -5,7 +5,10 @@ import NewTripScreen from '../app/(app)/trips/new';
 
 const { create, replace } = vi.hoisted(() => ({ create: vi.fn(), replace: vi.fn() }));
 vi.mock('../lib/api', () => ({ api: { trips: { create } } }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ replace }) }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useRouter: () => ({ replace }),
+}));
 
 it('제목을 입력해야 만들 수 있고, 항목명과 링크 공개 안내를 유지한다', async () => {
   create.mockResolvedValue({ trip_id: 't1' });

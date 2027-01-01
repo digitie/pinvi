@@ -9,6 +9,7 @@ import type { ConsentType } from '@pinvi/schemas';
 import { ApiError } from '@pinvi/api-client';
 import { validateForm, type FieldErrors } from '@pinvi/domain';
 import { api } from '../../lib/api';
+import { useDiscardPage } from '../../lib/useBack';
 import {
   Body,
   Button,
@@ -58,6 +59,11 @@ export default function SignupScreen() {
   const passwordRef = useRef<FieldHandle>(null);
   const nicknameRef = useRef<FieldHandle>(null);
 
+  const leave = useDiscardPage({
+    dirty:
+      !!(email || password || confirmation || nickname) || Object.values(consents).some(Boolean),
+    busy: loading,
+  });
   const allRequired = REQUIRED_CONSENTS.every((item) => consents[item.type]);
 
   const toggle = (type: ConsentType, next: boolean) =>
@@ -92,8 +98,11 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       const registered = await api.auth.register(result.data);
-      router.replace(
-        `/verify-email?email=${encodeURIComponent(result.data.email)}&dispatched=${registered.verification_email_dispatched}`,
+      const { email: address } = result.data;
+      leave(() =>
+        router.replace(
+          `/verify-email?email=${encodeURIComponent(address)}&dispatched=${registered.verification_email_dispatched}`,
+        ),
       );
     } catch (err) {
       if (err instanceof ApiError) {

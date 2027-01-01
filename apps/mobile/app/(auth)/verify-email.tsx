@@ -104,7 +104,7 @@ export default function VerifyEmailScreen() {
         </View>
 
         {email && <ResendVerification key={email} email={email} />}
-        <Button label="로그인" onPress={() => router.replace('/login')} />
+        <Button label="로그인" onPress={() => router.dismissTo('/login')} />
         {state === 'error' && token ? (
           <Button label="다시 시도" onPress={() => verify(token)} />
         ) : null}

@@ -1,3 +1,4 @@
+import { useBack, useDiscardPage } from '../../../lib/useBack';
 import { LegalLinks } from '../../../components/settings/LegalLinks';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -43,6 +44,10 @@ function Withdrawal({
   const [error, setError] = useState<string | null>(null);
   const locked = useRef(false);
   const matches = phrase === withdrawalPhrase;
+  useBack(!!review && !completed, () => {
+    if (!busy) setReview(undefined);
+  });
+  const leave = useDiscardPage({ dirty: false, busy });
 
   async function proceed() {
     if (!matches || locked.current || completed) return;
@@ -85,7 +90,7 @@ function Withdrawal({
   async function finish() {
     try {
       await logout();
-      router.replace('/login');
+      leave(() => router.replace('/login'));
     } catch {
       setError('탈퇴 신청은 접수됐지만 기기 로그아웃을 완료하지 못했습니다.');
     }
@@ -151,7 +156,7 @@ function Withdrawal({
                 label="내 정보로 돌아가기"
                 variant="ghost"
                 disabled={busy}
-                onPress={() => router.replace('/settings')}
+                onPress={() => router.dismissTo('/settings')}
               />
             </>
           )}

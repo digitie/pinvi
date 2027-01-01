@@ -3,10 +3,11 @@ export interface HistoryEntryLike {
   url: string | null;
 }
 
-/** 바로 앞 화면이 여행 목록이면 거기까지의 거리(음수)다. 같은 화면이 창마다 남긴 기록은 건너뛴다. */
+/** 바로 앞 화면이 여행 목록(또는 `to`)이면 거기까지의 거리(음수)다. 같은 화면이 창마다 남긴 기록은 건너뛴다. */
 export function stepsBackToTrips(
   entries: readonly HistoryEntryLike[],
   current: HistoryEntryLike | null,
+  to = '/trips',
 ): number | null {
   if (!current?.url) return null;
   const here = new URL(current.url).pathname;
@@ -15,7 +16,7 @@ export function stepsBackToTrips(
     if (!url) return null;
     const { pathname } = new URL(url);
     if (pathname === here) continue;
-    return pathname === '/trips' ? index - current.index : null;
+    return pathname === to ? index - current.index : null;
   }
   return null;
 }

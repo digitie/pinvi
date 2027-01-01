@@ -7,6 +7,8 @@ import { FormField } from '@/components/forms/FormField';
 import { TripMapView } from '@/components/trips/TripMapView';
 import { Button } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-styles';
+import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
+import { knownChoice, useQueryChoice } from '@/lib/useQueryChoice';
 import { apiClient } from '@/lib/api';
 import { formatTripDateRange } from '@/lib/tripDateLabels';
 import { useTripUserId } from '@/lib/useTripUserId';
@@ -22,6 +24,7 @@ import {
 } from '@pinvi/domain';
 import type { TripCreate, TripResponse, TripStatus } from '@pinvi/schemas';
 import { ChevronRight, Loader2, RefreshCw, Save, Plus, X, Trash2 } from 'lucide-react';
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -82,7 +85,8 @@ export function TripDashboard(...args: Parameters<typeof useTripDashboardModel>)
 }
 
 function useTripPages() {
-  const [scope, setScope] = useState<TripScope>('all');
+  const [scopeQuery, setScope] = useQueryChoice('scope', 'all');
+  const scope: TripScope = knownChoice(scopeQuery, SCOPES, 'all');
   const listRequestIdRef = useRef(0);
   const [trips, setTrips] = useState<TripResponse[]>([]);
   const [mapPointsByTripId, setMapPointsByTripId] = useState<
@@ -209,7 +213,8 @@ function useTripDashboardModel() {
   const userId = useTripUserId();
   const pages = useTripPages();
   const { trips, setTrips, mapPointsByTripId, scope, changeScope } = pages;
-  const [bucket, setBucket] = useState<TripListTab>('future');
+  const [bucketQuery, setBucket] = useQueryChoice('bucket', 'future');
+  const bucket: TripListTab = knownChoice(bucketQuery, BUCKETS, 'future');
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [regionHint, setRegionHint] = useState('');
@@ -257,6 +262,25 @@ function useTripDashboardModel() {
     titleRef.current?.focus();
   }, [revealCreateFormToken]);
 
+  const clearCreateForm = () => {
+    setMobileToolsOpen(false);
+    setTitle('');
+    setRegionHint('');
+    setStartDate('');
+    setEndDate('');
+    setTitleError(undefined);
+    setDateError(undefined);
+  };
+  const { requestClose, confirm: discardConfirm } = useDiscardGuard(
+    mobileToolsOpen && !!(title || regionHint || startDate || endDate),
+    clearCreateForm,
+  );
+  // 저장 중에는 접지 않는다.
+  const closeTools = () => {
+    if (!creating) requestClose();
+  };
+  useBackDismiss({ open: mobileToolsOpen, onDismiss: closeTools });
+
   const onCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedTitle = title.trim();
@@ -290,11 +314,7 @@ function useTripDashboardModel() {
       if (scope === 'joined') changeScope('owned');
       else setTrips((current) => [created, ...current]);
       setBucket(isPastTrip(created) ? 'past' : 'future');
-      setMobileToolsOpen(false);
-      setTitle('');
-      setRegionHint('');
-      setStartDate('');
-      setEndDate('');
+      clearCreateForm();
       setMessage('초안 여행을 저장했습니다.');
     } catch (err) {
       setFormError(publicErrorText(err, '여행을 저장하지 못했습니다.'));
@@ -307,6 +327,8 @@ function useTripDashboardModel() {
     userId,
     ...pages,
     bucket,
+    closeTools,
+    discardConfirm,
     createFormRef,
     creating,
     dateError,
@@ -355,11 +377,13 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
     mobileToolsOpen,
     mobileWebLayout,
     setMobileToolsOpen,
+    closeTools,
+    discardConfirm,
   } = viewModel;
   const toolsLabel = mobileToolsOpen ? '새 여행 닫기' : '새 여행 만들기';
   const toggleTools = {
     type: 'button',
-    onClick: () => setMobileToolsOpen((open) => !open),
+    onClick: () => (mobileToolsOpen ? closeTools() : setMobileToolsOpen(true)),
     'aria-controls': 'trip-dashboard-create',
     'aria-expanded': mobileToolsOpen,
   } as const;
@@ -431,6 +455,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
         </p>
       )}
       <TripDashboardSection0_1 viewModel={viewModel} />
+      {discardConfirm}
       <TripDashboardSection0_2 viewModel={viewModel} />
     </>
   );

@@ -85,6 +85,22 @@ function MobilityDetailContent({ item, onBack }: { item: MobilityDetail; onBack?
   );
 }
 
+/** 상세에서 목록으로 돌아오면 눌렀던 결과에 초점을 잇는다. 상세를 보는 동안에는 닫기도 뒤로 가기처럼 목록으로 돌아간다. */
+function useDetailOverList(selected: boolean, toList: () => void, onClose: () => void) {
+  const list = useRef<HTMLDivElement>(null);
+  const previous = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!selected && previous.current && list.current) {
+      const button = Array.from(
+        list.current.querySelectorAll<HTMLButtonElement>('[data-result-id]'),
+      ).find((el) => el.dataset.resultId === previous.current);
+      (button ?? list.current.querySelector('input'))?.focus();
+      previous.current = null;
+    }
+  }, [selected]);
+  return { list, previous, close: selected ? toList : onClose };
+}
+
 export function MobilitySearch({ onClose }: { onClose: () => void }) {
   const {
     draft,
@@ -102,26 +118,17 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
     selected,
     selectResult,
   } = useSearch();
-  const list = useRef<HTMLDivElement>(null);
-  const previous = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (!selected && previous.current && list.current) {
-      const button = Array.from(
-        list.current.querySelectorAll<HTMLButtonElement>('[data-result-id]'),
-      ).find((el) => el.dataset.resultId === previous.current);
-      (button ?? list.current.querySelector('input'))?.focus();
-      previous.current = null;
-    }
-  }, [selected]);
+  const toList = () => selectResult(null);
+  const { list, previous, close } = useDetailOverList(selected != null, toList, onClose);
   return (
     <FeatureDetailModal
       open
       title={selected?.name ?? '전국 주차·충전 검색'}
-      onClose={onClose}
+      onClose={close}
       testId="mobility-detail"
     >
       {selected ? (
-        <MobilityDetailContent item={selected} onBack={() => selectResult(null)} />
+        <MobilityDetailContent item={selected} onBack={toList} />
       ) : (
         <div ref={list} className="space-y-3 text-sm text-body">
           <div className="flex flex-wrap gap-1">

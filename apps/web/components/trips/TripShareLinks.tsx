@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { copyText } from '@kor-travel/ui/share-text';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { UncopiedGuard } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { tripApi } from '@pinvi/api-client';
@@ -52,6 +53,7 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
   const [error, setError] = useState<string | null>(null);
   const [newUrl, setNewUrl] = useState<string | null>(null);
   const [newToken, setNewToken] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
   const create = async () => {
     setError(null);
@@ -152,7 +154,12 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
       )}
 
       {newUrl && (
-        <div className="space-y-1 rounded-sm bg-success-bg px-3 py-2" data-testid="new-share-url">
+        <div
+          className="space-y-1 rounded-sm bg-success-bg px-3 py-2"
+          data-testid="new-share-url"
+          onCopy={() => setCopiedUrl(newUrl)}
+        >
+          <UncopiedGuard key={newUrl} name="링크" copied={copiedUrl === newUrl} />
           <p className="text-xs font-semibold text-success-text">
             링크가 생성됐습니다. 이 주소는 지금만 표시됩니다.
           </p>
@@ -160,7 +167,9 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
             <code className="min-w-0 flex-1 truncate text-xs text-ink">{newUrl}</code>
             <button
               type="button"
-              onClick={() => void copyText(newUrl)}
+              onClick={async () => {
+                if (await copyText(newUrl)) setCopiedUrl(newUrl);
+              }}
               aria-label="링크 복사"
               className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline bg-canvas px-2 text-xs font-semibold text-ink hover:bg-surface-soft"
             >

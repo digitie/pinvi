@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { UncopiedGuard, UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { publicErrorText } from '@/lib/errorText';
 
@@ -32,16 +33,35 @@ function inviteStatus(invite: JoinInvite, now: number) {
   return null;
 }
 
+/** 처음 값과 달라진 칸이 있는지. `common`이면 두 방식이 함께 쓰는 칸만 본다. */
+function changedFields(form: HTMLFormElement, common = false) {
+  const fields = new FormData(form);
+  return (
+    fields.get('role') !== 'viewer' ||
+    fields.get('days') !== '7' ||
+    (!common && ((fields.get('limit') ?? '5') !== '5' || !!fields.get('email')))
+  );
+}
+
 function InviteForm({
   busy,
   creating,
+  created,
   create,
 }: {
+  /** 방금 만든 초대. 바뀌면 쓰던 입력은 보낸 것이다. */
+  created: string | undefined;
   busy: boolean;
   creating: boolean;
   create: (input: JoinInviteInput) => void;
 }) {
   const [group, setGroup] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [sent, setSent] = useState(created);
+  if (sent !== created) {
+    setSent(created);
+    if (created) setTyped(false);
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -56,7 +76,13 @@ function InviteForm({
     });
   }
   return (
-    <form onSubmit={submit} {...pendingFormProps(busy)} className="space-y-3">
+    <form
+      onSubmit={submit}
+      onChange={(event) => setTyped(group || changedFields(event.currentTarget))}
+      {...pendingFormProps(busy)}
+      className="space-y-3"
+    >
+      <UnsavedInput unsaved={typed} busy={creating} />
       <fieldset disabled={busy} className="min-w-0 space-y-3 text-xs font-semibold text-ink">
         <div className="grid grid-cols-2 gap-2">
           <label>
@@ -64,7 +90,13 @@ function InviteForm({
             <select
               className={field}
               value={group ? 'group' : 'single'}
-              onChange={(event) => setGroup(event.target.value === 'group')}
+              onChange={(event) => {
+                const next = event.target.value === 'group';
+                setGroup(next);
+                // 방식마다 다른 마지막 칸은 새로 비운다.
+                setTyped(next || changedFields(event.currentTarget.form!, true));
+                event.stopPropagation();
+              }}
             >
               <option value="single">일대일</option>
               <option value="group">단체</option>
@@ -90,7 +122,7 @@ function InviteForm({
             />
           </label>
           {group ? (
-            <label>
+            <label key="limit">
               모집 인원(명)
               <input
                 name="limit"
@@ -103,7 +135,7 @@ function InviteForm({
               />
             </label>
           ) : (
-            <label className="col-span-2">
+            <label key="email" className="col-span-2">
               인증 이메일(선택)
               <input
                 name="email"
@@ -130,12 +162,15 @@ function InviteForm({
 
 function NewInviteUrl({ url }: { url: string }) {
   const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState(false);
   async function copy() {
     const result = await copyText(url);
+    if (result) setCopied(true);
     setNotice(result ? '복사했습니다.' : '주소를 선택해 직접 복사해 주세요.');
   }
   return (
-    <div className="space-y-2 rounded-sm bg-surface-soft p-3">
+    <div className="space-y-2 rounded-sm bg-surface-soft p-3" onCopy={() => setCopied(true)}>
+      <UncopiedGuard name="링크" copied={copied} />
       <p>이 주소는 지금만 표시됩니다. 화면을 떠나기 전에 복사해 주세요.</p>
       <input
         className={field}
@@ -164,6 +199,7 @@ function ReissueForm({
   create: (input: JoinInviteInput) => void;
 }) {
   const bound = invite.email_bound || !!invite.email;
+  const [typed, setTyped] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim();
@@ -178,6 +214,7 @@ function ReissueForm({
   }
   return (
     <form className="space-y-2" onSubmit={submit} {...pendingFormProps(busy)}>
+      <UnsavedInput unsaved={typed} busy={reissuing} />
       {bound && (
         <label className="block text-xs font-semibold">
           초대할 인증 이메일 다시 입력
@@ -185,6 +222,7 @@ function ReissueForm({
             name="email"
             type="email"
             required
+            onChange={(event) => setTyped(event.target.value !== '')}
             autoComplete="off"
             maxLength={320}
             className={field}
@@ -293,7 +331,12 @@ export function TripJoinInvites({
       <h2 className="font-bold" ref={heading} tabIndex={-1}>
         동행 초대 링크
       </h2>
-      <InviteForm busy={busy} creating={pending === 'create'} create={create} />
+      <InviteForm
+        busy={busy}
+        creating={pending === 'create'}
+        created={created?.invite_id}
+        create={create}
+      />
       {created && <NewInviteUrl key={created.invite_id} url={created.url} />}
       {error && (
         <p role="alert" className="text-error-text">

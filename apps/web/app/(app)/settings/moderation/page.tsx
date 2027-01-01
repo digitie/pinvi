@@ -7,6 +7,7 @@ import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { buttonClassName } from '@/components/ui/button-styles';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { userApi } from '@pinvi/api-client';
@@ -206,11 +207,30 @@ function ModerationSettingsPageView0({
       )}
 
       <SettingsSection title="새 신고">
+        <UnsavedInput
+          unsaved={
+            !!(
+              viewModel.targetId ||
+              viewModel.reasonText ||
+              viewModel.evidenceUrl ||
+              viewModel.evidenceNote
+            )
+          }
+          busy={viewModel.saving}
+        />
         <ModerationSettingsPageSection0_0 viewModel={viewModel} />
       </SettingsSection>
 
       {appealReportId && (
         <SettingsSection title="이의제기">
+          <UnsavedInput
+            unsaved={
+              viewModel.appealReason !==
+              (reports?.find((row) => row.report_id === appealReportId)?.appeal_summary ?? '')
+            }
+            busy={viewModel.appealing}
+            onDiscard={() => setAppealReportId(null)}
+          />
           <ModerationSettingsPageSection0_1 viewModel={viewModel} />
         </SettingsSection>
       )}

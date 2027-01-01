@@ -1,3 +1,5 @@
+import { useBack, useDiscardPage } from '../../../lib/useBack';
+import { TabPanel } from '../../../components/TabPanel';
 import { PeriodField } from '../../../components/PeriodField';
 import { SegmentedChoice } from '../../../components/SegmentedChoice';
 import { Select } from '../../../components/settings/Select';
@@ -57,6 +59,12 @@ function Requests({ userId }: { userId: string }) {
       return client.invalidateQueries({ queryKey: requestKey(userId) });
     },
   });
+  const cancel = () => {
+    if (withdraw.isPending) return;
+    setConfirmId(undefined);
+    withdraw.reset();
+  };
+  useBack(tab === 'list' && !!confirmId, cancel);
   return (
     <Screen hasHeader>
       <View className="gap-5">
@@ -68,10 +76,10 @@ function Requests({ userId }: { userId: string }) {
             { value: 'list', label: '요청 목록' },
           ]}
         />
-        <View style={{ display: tab === 'new' ? 'flex' : 'none' }}>
+        <TabPanel visible={tab === 'new'}>
           <NewRequest userId={userId} />
-        </View>
-        <View style={{ display: tab === 'list' ? 'flex' : 'none' }} className="gap-3">
+        </TabPanel>
+        <TabPanel visible={tab === 'list'} className="gap-3">
           <RequestFeedback
             error={withdraw.error}
             notice={withdraw.isSuccess ? `${withdraw.variables} 요청을 철회했습니다.` : undefined}
@@ -115,10 +123,7 @@ function Requests({ userId }: { userId: string }) {
                           label="취소"
                           variant="secondary"
                           disabled={withdraw.isPending}
-                          onPress={() => {
-                            setConfirmId(undefined);
-                            withdraw.reset();
-                          }}
+                          onPress={cancel}
                         />
                       </>
                     ) : (
@@ -136,7 +141,7 @@ function Requests({ userId }: { userId: string }) {
               ))
             }
           </AccountRequests>
-        </View>
+        </TabPanel>
       </View>
       <LegalLinks />
     </Screen>
@@ -162,6 +167,11 @@ function NewRequest({ userId }: { userId: string }) {
       setForm(blank);
       return client.invalidateQueries({ queryKey: requestKey(userId) });
     },
+  });
+  useDiscardPage({
+    dirty:
+      JSON.stringify(form) !== JSON.stringify(blank) || (type !== 'access' && !create.isSuccess),
+    busy: create.isPending,
   });
   function edit(patch: Partial<typeof blank>) {
     if (create.isPending) return;

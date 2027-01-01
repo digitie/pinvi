@@ -1,3 +1,5 @@
+import { useDiscardPage } from '../../../lib/useBack';
+import { useBackTo } from '../../../lib/useBackTo';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { History as HistoryIcon, Clock, List, Check, RefreshCw } from 'lucide-react-native';
 import { usePalette } from '../../../lib/theme';
@@ -289,6 +291,17 @@ const groups = [
   { title: '여행과 동행', keys: ['trip_created', 'trip_invitation', 'trip_join'] },
 ] as const;
 const weekdays = Array.from('월화수목금토일');
+/** 켰다가 다시 끈 것처럼 처음과 같아졌으면 묻지 않는다. */
+const plain = (value: unknown) =>
+  JSON.stringify(Array.isArray(value) ? [...value].sort() : (value ?? false));
+function changed(saved: object, draft: object): boolean {
+  return Object.entries(draft).some(([key, value]) => {
+    const before: unknown = Object.entries(saved).find(([name]) => name === key)?.[1];
+    return value && before && typeof value === 'object' && !Array.isArray(value)
+      ? changed(before, value)
+      : plain(value) !== plain(before);
+  });
+}
 function Preferences({
   owner,
   prefs,
@@ -309,9 +322,10 @@ function Preferences({
     onSuccess: (data) => {
       client.setQueryData(['alerts', owner], data);
       setDraft({});
-      if (subview && router.canGoBack()) router.back();
+      if (subview) leave(() => router.canGoBack() && router.back());
     },
   });
+  const leave = useDiscardPage({ dirty: changed(prefs, draft), busy: save.isPending });
   const push = { ...prefs.push, ...draft.push };
   const edit = (patch: TravelNotificationPreferencesPatch['push']) =>
     setDraft({ ...draft, push: { ...draft.push, ...patch } });
@@ -644,6 +658,7 @@ function HistoryRows({
   targets: TelegramTarget[];
 }) {
   const router = useRouter();
+  const backTo = useBackTo();
   const days = items.map((item) => dayFormat.format(new Date(item.created_at)));
   return (
     <View className="gap-pv-seam">
@@ -667,7 +682,14 @@ function HistoryRows({
                 <Button
                   variant="secondary"
                   label="여행 알림 설정"
-                  onPress={() => router.push('/settings/notifications')}
+                  onPress={() =>
+                    backTo(
+                      ({ name, params }) =>
+                        name === 'settings/notifications' &&
+                        !(params && 'section' in params && params.section),
+                      () => router.push('/settings/notifications'),
+                    )
+                  }
                 />
               )}
             </View>

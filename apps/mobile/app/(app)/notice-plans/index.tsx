@@ -1,11 +1,13 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, RefreshCw, Search } from 'lucide-react-native';
 import { FlatList, Modal, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useIsMutating, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { filterNoticePlans, friendlyErrorText, noticePlanFilters } from '@pinvi/domain';
 import type { NoticePlan } from '@pinvi/schemas';
 import { api } from '../../../lib/api';
+import { useDiscard } from '../../../lib/useBack';
+import { useSteps } from '../../../lib/useSteps';
 import {
   Badge,
   Body,
@@ -22,6 +24,7 @@ import {
 } from '../../../components/ui';
 import { AppBar, BarIcon } from '../../../components/AppBar';
 import { NoticeDetails } from '../../../components/notice-plans/NoticeDetails';
+import { NOTICE_COPY_KEY } from '../../../lib/noticeCopyKey';
 import { NoticeCopy } from '../../../components/notice-plans/NoticeCopy';
 
 type Category = (typeof noticePlanFilters)[number]['value'];
@@ -44,7 +47,6 @@ export default function NoticePlansScreen() {
     [],
   );
   const filtering = Boolean(search.trim()) || category !== 'all';
-  const close = () => setPanel(undefined);
   return (
     <Screen scroll={false} contentClassName="px-0! py-0!">
       <AppBar title="추천 여행">
@@ -107,26 +109,42 @@ export default function NoticePlansScreen() {
         }
       />
       {panel && (
-        <Modal visible onRequestClose={close}>
-          <Screen>
-            <View className="gap-4">
-              <View className="flex-row items-center gap-2">
-                <Heading className="flex-1">{panel.plan.title}</Heading>
-                <Button label="닫기" variant="secondary" onPress={close} />
-              </View>
-              {panel.mode === 'details' ? (
-                <NoticeDetails
-                  id={panel.plan.notice_plan_id}
-                  copy={(plan) => setPanel({ plan, mode: 'copy' })}
-                />
-              ) : (
-                <NoticeCopy plan={panel.plan} close={close} />
-              )}
-            </View>
-          </Screen>
-        </Modal>
+        <PlanDialog
+          key={panel.plan.notice_plan_id + panel.mode}
+          first={panel}
+          onClose={() => setPanel(undefined)}
+        />
       )}
     </Screen>
+  );
+}
+
+/** 추천 상세와 복사. 상세에서 복사로 갔으면 상세로 돌아간다. */
+function PlanDialog({ first, onClose }: { first: Panel; onClose: () => void }) {
+  const { step: panel, go, back } = useSteps(first);
+  const draftRef = useRef({ dirty: false, busy: false });
+  const busy = useIsMutating({ mutationKey: NOTICE_COPY_KEY }) > 0;
+  const guard = useDiscard(() => draftRef.current);
+  const close = () => guard(back ?? onClose);
+  return (
+    <Modal visible onRequestClose={close}>
+      <Screen>
+        <View className="gap-4">
+          <View className="flex-row items-center gap-2">
+            <Heading className="flex-1">{panel.plan.title}</Heading>
+            <Button label="닫기" variant="secondary" disabled={busy} onPress={close} />
+          </View>
+          {panel.mode === 'details' ? (
+            <NoticeDetails
+              id={panel.plan.notice_plan_id}
+              copy={(plan) => go({ plan, mode: 'copy' })}
+            />
+          ) : (
+            <NoticeCopy plan={panel.plan} close={onClose} draftRef={draftRef} />
+          )}
+        </View>
+      </Screen>
+    </Modal>
   );
 }
 

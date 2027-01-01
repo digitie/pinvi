@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { authApi } from '@pinvi/api-client';
 import { apiClient } from '@/lib/api';
+import { forgetMapSession } from '@/lib/mapSession';
 import { pendingProps, useSingleRun } from '@kor-travel/ui/pending';
 
 /** 서버 세션을 종료한 뒤 인증 화면으로 이동한다. */
@@ -18,6 +19,7 @@ export function LogoutButton() {
     setError(null);
     try {
       await authApi(apiClient).logout();
+      forgetMapSession();
       setLeaving(true);
       router.replace('/login');
       router.refresh();

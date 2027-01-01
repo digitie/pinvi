@@ -11,6 +11,7 @@ import type { ConsentType } from '@pinvi/schemas';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { validateForm, type FieldErrors } from '@pinvi/domain';
 
 const apiClient = new ApiClient({
@@ -130,6 +131,7 @@ export default function SignupPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const nicknameRef = useRef<HTMLInputElement>(null);
@@ -185,8 +187,9 @@ export default function SignupPage() {
     try {
       const registered = await authApi(apiClient).register(result.data);
       rememberSignupJoin(registered.user.user_id, join);
+      setDone(true);
       const suffix = join ? '&next=' + encodeURIComponent(join) : '';
-      router.push(
+      router.replace(
         `/signup/verify-pending?email=${encodeURIComponent(result.data.email)}&dispatched=${registered.verification_email_dispatched}${suffix}`,
       );
     } catch (err) {
@@ -206,6 +209,12 @@ export default function SignupPage() {
 
   return (
     <div className="space-y-6">
+      <UnsavedInput
+        unsaved={
+          !done && !!(email || password || nickname || Object.values(consents).some(Boolean))
+        }
+        busy={loading}
+      />
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight text-ink">회원가입</h1>
         <p className="text-sm text-muted">이메일 인증을 마치면 바로 여행을 만들 수 있어요.</p>

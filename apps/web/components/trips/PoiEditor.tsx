@@ -129,6 +129,11 @@ export function PoiEditor({
     <div
       className="mt-2 space-y-3 rounded-sm border border-hairline bg-canvas p-3"
       data-testid="poi-editor"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        if (!saving) requestClose();
+      }}
     >
       {confirm}
       {dayOptions && dayOptions.length > 1 && (

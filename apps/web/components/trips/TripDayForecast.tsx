@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { TripListLink } from '@/components/trips/TripListLink';
+import { UpLink } from '@/components/ui/UpLink';
 import {
   Cloud,
   CloudFog,
@@ -136,9 +137,7 @@ export function TripDayForecast({
   }, [tripId, day]);
   return (
     <section className="mx-auto w-full max-w-2xl break-words text-ink">
-      <Link className="focus-ring text-sm underline" href="/trips">
-        여행 목록
-      </Link>
+      <TripListLink className="focus-ring text-sm underline">여행 목록</TripListLink>
       <h1 className="mt-5 text-2xl font-bold">장소별 날씨</h1>
       {brief === undefined ? (
         <p role="status">예보를 확인하고 있어요.</p>
@@ -151,9 +150,9 @@ export function TripDayForecast({
             <p>
               {brief.date} · {day}일차
             </p>
-            <Link className="focus-ring underline" href={`/trips/${tripId}`}>
+            <UpLink className="focus-ring underline" href={`/trips/${tripId}`}>
               여행 일정 보기
-            </Link>
+            </UpLink>
           </div>
           {brief.places.length ? (
             <ol className="mt-4 divide-y divide-hairline border-t border-hairline">

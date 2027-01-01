@@ -5,7 +5,7 @@ import { publicErrorText } from '@/lib/errorText';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { tripApi, type TripListPage } from '@pinvi/api-client';
-import Link from 'next/link';
+import { TripListLink } from '@/components/trips/TripListLink';
 import { useEffect, useState } from 'react';
 
 type Navigation = 'previous' | 'next' | null;
@@ -61,9 +61,9 @@ export function TripTrash() {
         <p className="text-sm text-muted">
           휴지통의 첨부도 저장 용량에 포함됩니다. 복원해도 사용 용량은 늘어나지 않습니다.
         </p>
-        <Link href="/trips" className="focus-ring inline-flex min-h-12 items-center underline">
+        <TripListLink className="focus-ring inline-flex min-h-12 items-center underline">
           내 여행으로
-        </Link>
+        </TripListLink>
       </header>
       {feedback && (
         <p role="status" className="text-sm text-success-text">

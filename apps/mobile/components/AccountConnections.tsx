@@ -8,6 +8,7 @@ import type { AuthUser, OAuthProvider } from '@pinvi/schemas';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useAuthStore } from '../lib/stores';
+import { useBack } from '../lib/useBack';
 import { Badge, Body, Button, Card, ErrorBanner, Muted, Subheading } from './ui';
 
 type Provider = OAuthProvider['provider'];
@@ -19,6 +20,7 @@ export function AccountConnections({ user }: { user: AuthUser }) {
     retry: false,
   });
   const [confirm, setConfirm] = useState<Provider | null>(null);
+  useBack(confirm !== null, () => setConfirm(null));
   const [checking, setChecking] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

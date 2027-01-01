@@ -2,6 +2,8 @@
 
 import { useSingleRun } from '@kor-travel/ui/pending';
 import { ROLE_LABEL } from '@pinvi/domain';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
+import { forgetMapSession } from '@/lib/mapSession';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { formatExportTime } from '@/lib/tripExport';
@@ -184,6 +186,7 @@ function useInvite({ tripId, source }: Props) {
       }
       if (switchAccount) {
         await authApi(writes).logout();
+        forgetMapSession();
         if (active.current) {
           if (loaded.saved) {
             setData(undefined);
@@ -521,6 +524,8 @@ function ConfirmParticipation({ state }: { state: InviteState }) {
 
   return (
     <>
+      {/* 처리하는 동안에는 닫지 않는다. */}
+      <EscapeBackLayer open onDismiss={() => !busy && setConfirm(null)} />
       <p className="text-sm font-semibold">{confirmation.question}</p>
       <Button fullWidth loading={busy} onClick={() => void submit()}>
         {confirmation.label}

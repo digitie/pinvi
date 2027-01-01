@@ -22,7 +22,10 @@ vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: session.userId ? { user_id: session.userId } : null }),
 }));
 vi.mock('../lib/accountWeb', () => ({ accountWebOrigin: () => 'https://web.example' }));
-vi.mock('expo-router', () => ({ useIsFocused: () => session.focused }));
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+  useIsFocused: () => session.focused,
+}));
 const get = vi.hoisted(() => vi.fn());
 const listPage = vi.hoisted(() => vi.fn());
 vi.mock('../lib/api', () => ({ api: { telegram, trips: { listPage, get } } }));

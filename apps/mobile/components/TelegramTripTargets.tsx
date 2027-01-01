@@ -6,6 +6,7 @@ import { ApiError } from '@pinvi/api-client';
 import { canReceive, tripTargetLimit } from '@pinvi/domain';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { api } from '../lib/api';
+import { useBack } from '../lib/useBack';
 import { Body, Button, ErrorBanner, ErrorView, Loading, Muted, Subheading } from './ui';
 
 type Props = { userId: string; tripId: string };
@@ -70,6 +71,7 @@ function changeError(error: Error | null) {
 
 function TargetEditor(props: Props) {
   const { all, linked, choice, choose, cancel, apply, change } = useTargetEditor(props);
+  useBack(!!choice, cancel);
   if (all.isError || linked.isError)
     return (
       <ErrorView

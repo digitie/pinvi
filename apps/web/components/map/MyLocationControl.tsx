@@ -6,9 +6,14 @@ import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 import { apiClient } from '@/lib/api';
 import { getLocationConsentState, setLocationConsentGranted } from '@/lib/locationConsent';
+import { moveMap } from '@/lib/mapDestination';
 import { uncoveredCenter } from '@/lib/mapFitPadding';
 import { useLiftAboveObstacle } from '@/lib/useLiftAboveObstacle';
-import { useLocationFollow, type LocationFollowMode } from '@/lib/useLocationFollow';
+import {
+  useLocationFollow,
+  type LocationFollowMode,
+  type UseLocationFollowOptions,
+} from '@/lib/useLocationFollow';
 import { userApi } from '@pinvi/api-client';
 import { locationConsentItems } from '@pinvi/domain';
 import { Compass, LocateFixed, Locate, Minus, Navigation, Plus } from 'lucide-react';
@@ -25,7 +30,10 @@ const MODE_LABEL: Record<LocationFollowMode, string> = {
  * 지도 "내 위치" 컨트롤 상태 — 버튼·동의 다이얼로그·안내는 `MyLocationControl`이, 파란 점은 호출부가
  * 지도 안에 `UserLocationMarker`로 그린다(마커는 지도 컨텍스트 안에서만 그릴 수 있다).
  */
-export function useMyLocationControl(getMap: () => MapLibreMap | null) {
+export function useMyLocationControl(
+  getMap: () => MapLibreMap | null,
+  onLeave?: UseLocationFollowOptions['onLeave'],
+) {
   const [consentOpen, setConsentOpen] = useState(false);
   const [consentSaving, setConsentSaving] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
@@ -41,7 +49,7 @@ export function useMyLocationControl(getMap: () => MapLibreMap | null) {
     return false;
   }, []);
 
-  const follow = useLocationFollow({ getMap, ensureConsent });
+  const follow = useLocationFollow({ getMap, ensureConsent, onLeave });
   const { startWatch } = follow;
   useEffect(() => {
     startRef.current = startWatch;
@@ -173,7 +181,7 @@ export function MyLocationControl({
 
 /** 상세가 덮지 않은 부분의 가운데를 기준으로 확대·축소한다. */
 function zoomBy(map: MapLibreMap, step: 1 | -1, data: { originalEvent: Event }) {
-  map.easeTo({ zoom: map.getZoom() + step, ...uncoveredCenter(map) }, data);
+  moveMap(map, 'easeTo', { zoom: map.getZoom() + step, ...uncoveredCenter(map) }, data);
 }
 
 /** 북쪽 맞춤, 확대, 축소. 사용자가 움직인 것으로 알려 자동 맞춤과 따라가기가 다시 당기지 않게 한다. */

@@ -63,7 +63,9 @@ vi.mock('../lib/auth', () => ({
 }));
 
 vi.mock('../components/TripLive', () => ({ TripLive: () => null }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useIsFocused: () => true,
   useLocalSearchParams: () => ({ tripId: 'trip-1' }),
   useRouter: () => ({ push: pushTripRoute }),

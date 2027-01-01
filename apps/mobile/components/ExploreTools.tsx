@@ -1,14 +1,14 @@
-import { MAP_ANIMATION_MS } from './mapControl';
 import { Search } from 'lucide-react-native';
 import { usePalette } from '../lib/theme';
-import { useCallback, useState, type RefObject } from 'react';
-import { BackHandler, Platform, Pressable, FlatList, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, FlatList, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   paletteHex,
   groupByMapPosition,
   parseSuggestParam,
   searchMarkerStyle,
+  type WeatherMapPoint,
 } from '@pinvi/domain';
 import {
   CoordSchema,
@@ -17,21 +17,25 @@ import {
   type PlaceSearchResult,
 } from '@pinvi/schemas';
 import { exploreBbox, type MapCamera } from '../lib/cameraBbox';
+import { useCardBack } from '../lib/useBack';
 import { ExploreCard, type ExploreState } from './ExplorePlaces';
 import { ExploreSearch } from './ExploreSearch';
 import { ExploreSuggestion } from './ExploreSuggestion';
 import { ExploreWeather, useExploreWeather } from './ExploreWeather';
-import type { VWorldMapHandle } from './VWorldMap.types';
 import type { useMapSelection } from './useMapSelection';
 import { Button, Card, Muted, Subheading } from './ui';
 
-type Panel =
-  | { type: 'search'; bbox: string | null }
+type Choices = { type: 'choices'; items: FeatureSummary[] };
+export type SearchPanel = { type: 'search'; bbox: string | null; term?: string };
+export type Panel =
+  | SearchPanel
   | { type: 'pick' }
-  | { type: 'suggest'; coord: Coord }
-  | { type: 'choices'; items: FeatureSummary[] }
-  | { type: 'feature'; item: FeatureSummary }
-  | { type: 'weather'; id: string };
+  /** `from`은 닫을 때 돌아갈 앞 단계다. */
+  | { type: 'suggest'; coord: Coord; from?: Panel }
+  | Choices
+  /** 검색에서 고른 장소는 닫을 때 지도 위치와 검색 결과를 함께 되돌린다. */
+  | { type: 'feature'; item: FeatureSummary; from?: Choices | 'search' }
+  | { type: 'weather'; point: WeatherMapPoint };
 
 function suggestion(raw: string | undefined): Panel | null {
   const coord = parseSuggestParam(raw);
@@ -54,28 +58,40 @@ function searchFeature(row: PlaceSearchResult): FeatureSummary | null {
   };
 }
 
-function useExplorePanel() {
+function useExplorePanel({
+  saved,
+  searchAgain,
+  onDetailClose,
+}: Pick<Options, 'saved' | 'searchAgain' | 'onDetailClose'>) {
+  const router = useRouter();
   const { suggest: raw } = useLocalSearchParams<{ suggest?: string | string[] }>();
   const suggest = Array.isArray(raw) ? raw[0] : raw;
   const [previous, setPrevious] = useState(suggest);
-  const [panel, setPanel] = useState<Panel | null>(() => suggestion(suggest));
+  const [panel, setPanel] = useState<Panel | null>(() => suggestion(suggest) ?? saved ?? null);
   if (previous !== suggest) {
     setPrevious(suggest);
-    setPanel(suggestion(suggest));
+    if (suggest) setPanel(suggestion(suggest));
+  }
+  const [handled, setHandled] = useState(searchAgain);
+  if (searchAgain !== handled) {
+    setHandled(searchAgain);
+    if (searchAgain) setPanel(searchAgain);
+  }
+  function show(next: Panel | null) {
+    // 제안 링크로 연 창을 떠나면 주소의 값도 지운다. 화면에 다시 와도 저절로 열리지 않는다.
+    if (suggest) router.setParams({ suggest: undefined });
+    setPanel(next);
   }
   // 전체 화면 모달은 자체 onRequestClose로 처리한다. 지도 위 카드만 뒤로 가기를 소비한다.
-  const interceptBack = panel != null && panel.type !== 'search' && panel.type !== 'suggest';
-  useFocusEffect(
-    useCallback(() => {
-      if (!interceptBack || Platform.OS !== 'android') return;
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        setPanel(null);
-        return true;
-      });
-      return () => subscription.remove();
-    }, [interceptBack]),
-  );
-  return { panel, setPanel };
+  const close = () => show(null);
+  // 날씨와 겹친 장소 목록은 상세처럼 지도도 누르기 전 자리로 되돌린다.
+  const closeDetail = () => {
+    close();
+    onDetailClose();
+  };
+  useCardBack(panel?.type === 'pick', close);
+  useCardBack(panel?.type === 'choices' || panel?.type === 'weather', closeDetail);
+  return { panel, setPanel, show, close, closeDetail };
 }
 
 function samePosition(items: FeatureSummary[], id: string) {
@@ -89,12 +105,21 @@ function samePosition(items: FeatureSummary[], id: string) {
 }
 
 type Options = {
-  mapRef: RefObject<Pick<VWorldMapHandle, 'flyTo'> | null>;
+  /** 직전 위치를 남기고 지도를 옮긴다. */
+  visit: (target: Coord | null, from: SearchPanel) => void;
+  /** 직전 위치와 검색 결과로 돌아간다. */
+  undo: () => void;
+  /** 사람이 상세를 닫았다. */
+  onDetailClose: () => void;
   camera: MapCamera | null;
   settled: MapCamera | null;
   places: Pick<ExploreState, 'items'>;
   selection: Pick<ReturnType<typeof useMapSelection>, 'reset' | 'press'>;
-  interacted: RefObject<boolean>;
+  interacted: { current: boolean };
+  /** 다른 페이지에 다녀오기 전에 열어 둔 창. */
+  saved?: Panel | null;
+  /** 검색에서 고른 곳에서 돌아올 때 다시 열 검색 결과. */
+  searchAgain?: SearchPanel | null;
 };
 function useExploreMarkers(
   camera: MapCamera | null,
@@ -102,10 +127,10 @@ function useExploreMarkers(
   places: Options['places'],
   panel: Panel | null,
 ) {
-  const { active, markers, retryWeather } = useExploreWeather(
+  const { active, points, markers, retryWeather } = useExploreWeather(
     camera,
     settled,
-    panel?.type === 'weather' ? panel.id : undefined,
+    panel?.type === 'weather' ? panel.point : undefined,
   );
 
   const searched = panel?.type === 'feature' ? panel.item : null;
@@ -124,25 +149,28 @@ function useExploreMarkers(
       color: style,
     });
   }
-  return { active, markers, searched, retryWeather };
+  return { active, points, markers, searched, retryWeather };
 }
 
 function ExploreOverlay({
   panel,
   close,
+  back,
   choose,
 }: {
   panel: Panel | null;
   close: () => void;
-  choose: (row: PlaceSearchResult) => void;
+  back: () => void;
+  choose: (row: PlaceSearchResult, term: string) => void;
 }) {
   return panel?.type === 'search' ? (
-    <ExploreSearch bbox={panel.bbox} close={close} choose={choose} />
+    <ExploreSearch bbox={panel.bbox} initialTerm={panel.term} close={close} choose={choose} />
   ) : panel?.type === 'suggest' ? (
     <ExploreSuggestion
       key={panel.coord.lon + ',' + panel.coord.lat}
       coord={panel.coord}
-      close={close}
+      close={back}
+      finish={close}
     />
   ) : panel?.type === 'pick' ? (
     <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
@@ -152,23 +180,36 @@ function ExploreOverlay({
 }
 
 export function useExploreTools({
-  mapRef,
+  visit,
+  undo,
+  onDetailClose,
   camera,
   settled,
   places,
   selection,
   interacted,
+  saved,
+  searchAgain,
 }: Options) {
-  const { panel, setPanel } = useExplorePanel();
-  const { active, markers, searched, retryWeather } = useExploreMarkers(
+  const { panel, setPanel, show, close, closeDetail } = useExplorePanel({
+    saved,
+    searchAgain,
+    onDetailClose,
+  });
+  const { active, points, markers, searched, retryWeather } = useExploreMarkers(
     camera,
     settled,
     places,
     panel,
   );
   if (panel?.type === 'weather' && !active) setPanel(null);
-  function close() {
-    setPanel(null);
+  function back() {
+    const from = panel && 'from' in panel ? panel.from : undefined;
+    if (!from) close();
+    else {
+      show(from === 'search' ? null : from);
+      if (from === 'search') undo();
+    }
   }
   function reset() {
     selection.reset();
@@ -177,19 +218,15 @@ export function useExploreTools({
   function open(next: Panel) {
     interacted.current = true;
     selection.reset();
-    setPanel(next);
+    show(next);
   }
-  function choose(row: PlaceSearchResult) {
+  function choose(row: PlaceSearchResult, term: string) {
+    if (panel?.type !== 'search') return;
     const item = searchFeature(row);
-    setPanel(item ? { type: 'feature', item } : null);
-    if (row.coord)
-      mapRef.current?.flyTo({
-        center: [row.coord.lon, row.coord.lat],
-        zoom: 15,
-        durationMs: MAP_ANIMATION_MS,
-      });
+    show(item ? { type: 'feature', item, from: 'search' } : null);
+    visit(row.coord ?? null, { ...panel, term });
   }
-  const press = markerPress({ panel, places, selection, interacted, open, close, markers });
+  const press = markerPress({ panel, places, selection, interacted, open, close, points });
   const picking = panel?.type === 'pick';
   const ink = usePalette().ink;
   const controls = (
@@ -212,21 +249,22 @@ export function useExploreTools({
       ) : null}
     </>
   );
-  const overlay = <ExploreOverlay panel={panel} close={close} choose={choose} />;
+  const overlay = <ExploreOverlay panel={panel} close={close} back={back} choose={choose} />;
   const card = picking ? (
     <CoordinatePicker camera={camera} open={open} close={close} />
   ) : panel?.type === 'choices' ? (
-    <PlaceChoices items={panel.items} open={open} close={close} />
+    <PlaceChoices items={panel.items} open={open} close={closeDetail} />
   ) : searched ? (
-    <ExploreCard key={searched.feature_id} item={searched} onClose={close} />
+    <ExploreCard key={searched.feature_id} item={searched} onClose={back} />
   ) : active ? (
-    <ExploreWeather point={active} close={close} />
+    <ExploreWeather point={active} close={closeDetail} />
   ) : null;
   return {
     markers,
     press,
     reset,
     controls,
+    panel,
     suggest: () => open({ type: 'pick' }),
     overlay,
     card,
@@ -249,7 +287,8 @@ function CoordinatePicker({ camera, open, close }: PanelActions & { camera: MapC
         label="이 위치 장소 제안"
         disabled={!center?.success}
         onPress={() => {
-          if (center?.success) open({ type: 'suggest', coord: center.data });
+          if (center?.success)
+            open({ type: 'suggest', coord: center.data, from: { type: 'pick' } });
         }}
       />
       <Button label="취소" variant="secondary" onPress={close} />
@@ -257,16 +296,30 @@ function CoordinatePicker({ camera, open, close }: PanelActions & { camera: MapC
   );
 }
 
-function PlaceChoice({ item, open }: { item: FeatureSummary; open: PanelActions['open'] }) {
+function PlaceChoice({
+  item,
+  from,
+  open,
+}: {
+  item: FeatureSummary;
+  from: Choices;
+  open: PanelActions['open'];
+}) {
   return (
-    <Button variant="secondary" label={item.name} onPress={() => open({ type: 'feature', item })} />
+    <Button
+      variant="secondary"
+      label={item.name}
+      onPress={() => open({ type: 'feature', item, from })}
+    />
   );
 }
 
 function PlaceChoices({ items, open, close }: PanelActions & { items: FeatureSummary[] }) {
   const renderChoice = useCallback(
-    ({ item }: { item: FeatureSummary }) => <PlaceChoice item={item} open={open} />,
-    [open],
+    ({ item }: { item: FeatureSummary }) => (
+      <PlaceChoice item={item} from={{ type: 'choices', items }} open={open} />
+    ),
+    [items, open],
   );
   return (
     <Card className="shrink gap-3 rounded-pv-panel">
@@ -289,11 +342,11 @@ function markerPress({
   interacted,
   open,
   close,
-  markers,
+  points,
 }: Pick<Options, 'places' | 'selection' | 'interacted'> &
   PanelActions & {
     panel: Panel | null;
-    markers: ReturnType<typeof useExploreWeather>['markers'];
+    points: WeatherMapPoint[];
   }) {
   return function press(id: unknown) {
     if (
@@ -304,8 +357,8 @@ function markerPress({
     )
       return;
     if (id.startsWith('weather:')) {
-      if (!markers.some((p) => p.id === id)) return;
-      open({ type: 'weather', id });
+      const point = points.find((p) => p.id === id);
+      if (point) open({ type: 'weather', point });
       return;
     }
     if (id.startsWith('feature:')) {

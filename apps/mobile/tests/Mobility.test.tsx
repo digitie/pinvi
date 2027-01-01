@@ -12,7 +12,14 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-const navigation = vi.hoisted(() => ({ guard: vi.fn(), focus: vi.fn() }));
+const navigation = vi.hoisted(() => ({
+  guard: vi.fn(
+    (..._args: unknown[]) =>
+      () =>
+        undefined,
+  ),
+  focus: vi.fn(),
+}));
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>();
   return {
@@ -28,6 +35,8 @@ vi.mock('react-native', async (original) => {
   };
 });
 vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useIsFocused: () => true,
   usePreventRemove: navigation.guard,
   useFocusEffect: (await import('react')).useEffect,
@@ -297,7 +306,10 @@ it('스택 뒤로 가기는 상세에서 읽던 행과 스크롤로 돌아가고
   const repeat = vi.fn();
   const action = (type: string) =>
     act(() => {
-      const [enabled, run] = navigation.guard.mock.calls.at(-1)!;
+      const [enabled, run] = navigation.guard.mock.calls.at(-1) as [
+        boolean,
+        (event: { data: { action: { type: string } }; repeat: () => void }) => void,
+      ];
       expect(enabled).toBe(true);
       run({ data: { action: { type } }, repeat });
     });

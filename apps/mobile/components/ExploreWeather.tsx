@@ -18,7 +18,7 @@ const conditions = { sunny: 'clear', cloudy: 'cloudy', rainy: 'rain', snowy: 'sn
 export function useExploreWeather(
   camera: MapCamera | null,
   settled: MapCamera | null,
-  selectedId: string | undefined,
+  selected: WeatherMapPoint | undefined,
 ) {
   // 축소 직후에는 이전 화면의 결과를 기다리지 않고 숨긴다.
   const zoom = settled ? clampZoom(settled.zoom) : 0;
@@ -40,7 +40,7 @@ export function useExploreWeather(
     retry: false,
   });
   const points = bbox ? (result.data ?? []) : [];
-  const active = points.find((point) => point.id === selectedId);
+  const active = openedPoint(points, selected, camera);
   // 카메라가 이동 중이면 이전 범위의 실패 안내와 재시도 동작을 노출하지 않는다.
   const retryWeather =
     result.isError &&
@@ -53,9 +53,19 @@ export function useExploreWeather(
       : null;
   return {
     active,
+    points,
     markers: points.map((point) => weatherMarker(point, point === active)),
     retryWeather,
   };
+}
+/** 손으로 지도를 옮겨 결과에서 빠져도 연 창은 그대로 둔다. 축소하면 표시와 함께 닫는다. */
+function openedPoint(
+  points: WeatherMapPoint[],
+  selected: WeatherMapPoint | undefined,
+  camera: MapCamera | null,
+) {
+  if (camera && clampZoom(camera.zoom) < MIN_WEATHER_MARKER_ZOOM) return undefined;
+  return points.find((point) => point.id === selected?.id) ?? selected;
 }
 function weatherMarker(point: WeatherMapPoint, selected: boolean): PlatformMarkerItem {
   const condition = conditions[point.condition];

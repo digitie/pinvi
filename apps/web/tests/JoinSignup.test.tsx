@@ -58,8 +58,8 @@ it('가입과 인증 대기, 같은 탭 이메일 인증이 동행 초대로 이
   }
   fireEvent.click(screen.getByTestId('signup-consent-required-all'));
   fireEvent.submit(screen.getByTestId('signup-form'));
-  await waitFor(() => expect(push).toHaveBeenCalledOnce());
-  const url = new URL(push.mock.lastCall?.[0] ?? '', window.location.origin);
+  await waitFor(() => expect(replace).toHaveBeenCalledOnce());
+  const url = new URL(replace.mock.lastCall?.[0] ?? '', window.location.origin);
   expect(url.searchParams.get('next')).toBe(next);
   expect(url.href).not.toContain('secret');
   page.unmount();

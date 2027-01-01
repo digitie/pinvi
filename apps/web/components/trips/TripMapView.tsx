@@ -44,7 +44,7 @@ import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
-import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
+import { MyLocationControl } from '@/components/map/MyLocationControl';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
 import { MapFeaturesError } from '@/components/map/MapFeaturesError';
 import { partialFeaturesMessage } from '@/lib/partialFeatures';
@@ -87,6 +87,12 @@ import { makiIconName } from '@pinvi/domain';
 import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
+import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
+import { focusAfterClose } from '@/lib/focusAfterClose';
+import { moveMap } from '@/lib/mapDestination';
+import { useHoldWhileOpen, useMapBack } from '@/lib/useMapBack';
+import { useTrailOwners } from '@/lib/useMapTrail';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
 import { stationFeature } from '@/lib/stationFeature';
@@ -160,6 +166,12 @@ export interface TripMapViewProps {
   hiddenFeatureIds?: ReadonlySet<string>;
   canAddFeature?: boolean;
   onSelectPoi?: (poiId: string | null) => void;
+  /** 여행 장소의 팝업(거기서 연 상세 아래에 남은 것 포함)이 열려 있는지. 생략하면 고른 장소가 있을 때다. */
+  poiPopupOpen?: boolean;
+  /** 여행 장소의 상세가 열려 있는지. */
+  poiDetailOpen?: boolean;
+  /** 호출부가 여행 장소를 닫을 때 부를 함수를 넣어 준다. 열기 전의 지도로 함께 돌아간다. */
+  closePoiRef?: RefObject<(toMap: boolean) => void>;
   onPreviewPoi?: (poiId: string) => void;
   mobilePanelOpen?: boolean;
   /** 값이 바뀌면 지도에서 고른 장소와 교통의 상세를 닫는다. */
@@ -366,6 +378,9 @@ function useTripMapViewModel({
   hiddenFeatureIds,
   canAddFeature = true,
   onSelectPoi,
+  poiPopupOpen = selectedPoiId != null,
+  poiDetailOpen = false,
+  closePoiRef,
   onPreviewPoi,
   mobilePanelOpen,
   detailCloseRequest = 0,
@@ -422,7 +437,12 @@ function useTripMapViewModel({
   });
   const mobileLayout = useMobileWebLayout();
   const getMap = useCallback(() => mapRef.current, []);
-  const myLocation = useMyLocationControl(getMap);
+  const userMovedRef = useRef(false);
+  const markMoved = useCallback(() => {
+    userMovedRef.current = true;
+  }, []);
+  const { trail, myLocation, beginMarkerMove } = useMapBack(getMap, markMoved);
+  const { leave } = trail;
   // 따라가기와 지도 이동: 사용자가 고른 이동(목록에서 장소 선택)은 알려 따라가기를 끄고, 화면이 알아서 하는
   // 재맞춤(장소 목록 변경·패널 크기 변경)은 따라가는 동안 하지 않는다 — 둘이 지도를 번갈아 빼앗지 않게.
   const { notifyUserMove, isFollowing } = myLocation;
@@ -445,7 +465,6 @@ function useTripMapViewModel({
   });
   // fitToPoints가 읽는 값들 — 맞춤 함수가 바뀌어(=다시 맞춤) 사용자의 시점을 빼앗지 않게 ref로 둔다.
   const transportVisibleRef = useRef(transportVisible);
-  const userMovedRef = useRef(false);
   const lastFitPointsRef = useRef<TripMapPoint[] | null>(null);
   const lastFitWithPanelRef = useRef(false);
   const { onViewportChange: transportViewportChange, openDetail: openTransportDetailRaw } =
@@ -638,7 +657,7 @@ function useTripMapViewModel({
           TRIP_MAP_PIN_HEIGHT,
           bottom && bottom.left < centerX + half && bottom.right > centerX - half ? bottom : null,
         );
-        map.flyTo({
+        moveMap(map, 'flyTo', {
           center: [only.lon, only.lat],
           zoom: 13,
           offset: [inset / 2, (singlePadding.top - singlePadding.bottom) / 2],
@@ -890,10 +909,6 @@ function useTripMapViewModel({
     [restAreaClusters, shownFeatureClusters],
   );
 
-  const beginMarkerMove = useCallback(() => {
-    notifyUserMove();
-    userMovedRef.current = true;
-  }, [notifyUserMove]);
   const toggleGroupFilter = useCallback(
     (group: ExploreCategoryGroup) =>
       handleFilterQueryChange(
@@ -918,11 +933,12 @@ function useTripMapViewModel({
       const map = mapRef.current;
       if (!map) return;
       beginMarkerMove();
+      leave();
       setSelectedFeature(null);
       const zoom = markerClusterZoom(map.getZoom(), expansionZoom);
-      map.flyTo(beginClusterZoom(map, lngLat, zoom, !includeFeatures));
+      moveMap(map, 'flyTo', beginClusterZoom(map, lngLat, zoom, !includeFeatures));
     },
-    [beginClusterZoom, beginMarkerMove, includeFeatures, setSelectedFeature],
+    [beginClusterZoom, beginMarkerMove, includeFeatures, leave, setSelectedFeature],
   );
 
   const selected = useMemo(
@@ -936,8 +952,28 @@ function useTripMapViewModel({
   // 외부에서 POI 를 선택하면 해당 위치로 이동. 고른 장소·포커스 요청이 그대로인 재실행(장소 목록을 다시 받아
   // `selected` 참조만 바뀜, 일자를 숨겼다 다시 보여 고른 장소가 지도 목록에서 잠깐 빠졌다 돌아옴)은 사용자 선택이
   // 아니므로 따라가는 중이면 옮기지 않는다. 사용자 선택은 **선택 id(`selectedPoiId`)·포커스 요청**으로만 가른다.
+  useTrailOwners(
+    trail,
+    selectedFeature != null || poiPopupOpen,
+    detailFeature != null || transport.detail != null || poiDetailOpen,
+  );
+  useHoldWhileOpen(myLocation.holdWhileLocating, [
+    selectedFeature?.feature_id,
+    selectedPoiId,
+    detailFeature?.feature_id,
+    transport.selectedId,
+  ]);
+  const placeOpen = poiPopupOpen || poiDetailOpen;
   const previewing = mobileLayout && poiPreview?.poi_id === selectedPoiId;
   const lastFocusRef = useRef<{ poiId: string; focusRequest: number } | null>(null);
+  const { close: closeSpot } = trail;
+  useEffect(() => {
+    if (!closePoiRef) return;
+    closePoiRef.current = (toMap) => {
+      closeSpot();
+      if (toMap) focusAfterClose(mapRef.current, `poi:${selectedPoiId}`);
+    };
+  }, [closePoiRef, closeSpot, selectedPoiId]);
   useEffect(() => {
     // 사용자가 선택을 풀면 잊는다 — 같은 장소를 다시 고르는 것도 고른 이동이다. 목록 가시성 때문에 `selected`가
     // 잠깐 null이 되는 것은 선택 해제가 아니다.
@@ -952,8 +988,8 @@ function useTripMapViewModel({
       else if (isFollowing()) return;
       // 사용자가 고른 장소로 가는 이동 — 늦게 나타난 교통 패널의 재맞춤이 되돌리지 않게.
       userMovedRef.current = true;
-      // 측위 대기 중에도 선택 의도를 알리되 미리보기는 이동한 지도를 유지한다.
-      if (previewing) return;
+      // 측위 대기 중에도 선택 의도를 알리되 미리보기와, 닫은 뒤 강조만 남은 장소는 지금 지도를 유지한다.
+      if (previewing || !placeOpen) return;
       const map = mapRef.current;
       const container = map.getContainer().getBoundingClientRect();
       const stack = overlayStackRef.current;
@@ -971,7 +1007,7 @@ function useTripMapViewModel({
         TRIP_MAP_PIN_HEIGHT,
         bottom && coversCenter(bottom) ? bottom : null,
       );
-      map.flyTo({
+      moveMap(map, 'flyTo', {
         center: [selected.lon, selected.lat],
         offset: [
           inset / 2,
@@ -980,7 +1016,7 @@ function useTripMapViewModel({
         ],
       });
     }
-  }, [selected, focusRequest, notifyUserMove, isFollowing, previewing]);
+  }, [selected, focusRequest, notifyUserMove, isFollowing, previewing, placeOpen]);
 
   const coordFromClientPoint = useCallback((clientX: number, clientY: number) => {
     const map = mapRef.current;
@@ -1066,6 +1102,9 @@ function useTripMapViewModel({
 
   return {
     renderBranch: 'render0' as const,
+    trail,
+    poiPopupOpen,
+    poiDetailOpen,
     apiKey,
     canAddFeature,
     className,
@@ -1263,6 +1302,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       userMovedRef.current = true;
       setSelectedFeature(p.feature);
     },
+    selectedFeature?.feature_id,
   );
   const basemap = useMapBasemap();
   const stackStatus = overlayTopLeft != null ? basemap.onBasemapStatus : undefined;
@@ -1300,6 +1340,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           : picker.label(marker)
       }
       ariaLabel={picker.label(marker)}
+      interactionId={'feature:' + marker.feature.feature_id}
       onClick={() => picker.choose(marker)}
       onContextMenu={(event) => event.preventDefault()}
     />
@@ -1329,6 +1370,9 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         {/* 지도 위 오버레이는 DOM에서 지도보다 **먼저** 둔다 — 키보드 Tab이 캔버스와 마커들을 다 지나야
             검색창에 닿지 않게(위치는 absolute·z-10이라 보이는 모습은 같다). `data-map-overlay`는 길게
             누르기/우클릭 "여기에 장소 추가" 제스처가 오버레이 위에서 시작되지 않게 한다. */}
+        {/* 뒤로 가기의 단계 — 먼저 그린 것이 아래다. */}
+        {picker.dialog}
+        <MapTrailLayers trail={viewModel.trail} />
         <TripMapOverlayStack viewModel={viewModel} basemapNotice={basemap.notice} />
         {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
         <MapMarkerSkipLink targetId={markerSkipTargetId} />
@@ -1436,7 +1480,11 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               onSelect={openTransportDetail}
             />
           )}
-          <TripMapPopups viewModel={viewModel} overlayRoot={surfaceEl} />
+          <TripMapPopups
+            viewModel={viewModel}
+            overlayRoot={surfaceEl}
+            onFeatureClosed={picker.closed}
+          />
         </VWorldMap>
         <MapMarkerSkipTarget id={markerSkipTargetId} />
         <div data-testid="map-zoom-announcement">{zoomAnnouncement}</div>
@@ -1451,9 +1499,14 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         <TripMapViewView0Part3 viewModel={viewModel} />
         <TripMapFeatureLegend viewModel={viewModel} />
       </div>
-      {picker.dialog}
       <TripMapFeatureDetail viewModel={viewModel} />
-      <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
+      <TransportDetailDialog
+        target={transport.detail}
+        onClose={() => {
+          viewModel.trail.close();
+          transport.closeDetail();
+        }}
+      />
     </div>
   );
 }
@@ -1491,17 +1544,17 @@ function TripMapFeatureLegend({ viewModel }: { viewModel: TripMapViewView0Model 
 }
 
 function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const { detailFeature, mobileLayout, setDetailFeature, setSelectedFeature, stationTrail } =
-    viewModel;
+  const { detailFeature, setDetailFeature, stationTrail } = viewModel;
   return (
     <FeatureDetailModalController
       featureId={detailFeature?.feature_id ?? null}
       fallbackTitle={detailFeature?.name}
       trail={stationTrail}
+      // 팝업에서 열었으면 그 팝업으로 돌아간다(선택은 그대로다).
       onClose={() => {
+        viewModel.trail.close();
         setDetailFeature(null);
-        // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
-        if (mobileLayout) setSelectedFeature(null);
+        focusAfterClose(viewModel.getMap(), `feature:${detailFeature?.feature_id}`);
       }}
     />
   );
@@ -1536,8 +1589,27 @@ function TripMapOverlayStack(props: {
 }) {
   const { overlayTopLeft, showFeatures, transport } = props.viewModel;
   if (overlayTopLeft == null && !showFeatures && !transport.visible && !props.basemapNotice)
-    return null;
+    return <TripMapTrailChip viewModel={props.viewModel} className="absolute left-4 top-16 z-10" />;
   return <TripMapViewView0Part0 {...props} />;
+}
+
+function TripMapTrailChip({
+  viewModel,
+  className,
+}: {
+  viewModel: TripMapViewView0Model;
+  className: string;
+}) {
+  const { trail, mobileLayout, detailFeature, transport, poiDetailOpen } = viewModel;
+  const detailOpen = detailFeature != null || transport.detail != null || poiDetailOpen;
+  return (
+    <MapTrailChip
+      trail={trail}
+      getMap={viewModel.getMap}
+      hidden={mobileLayout && detailOpen}
+      className={className}
+    />
+  );
 }
 
 function TripMapStatusStack({
@@ -1567,6 +1639,11 @@ function TripMapStatusStack({
         onOpenTransportDetail={openTransportDetail}
         fitPanel
         className="min-h-0 w-80 max-w-full shrink self-start"
+      />
+      {/* 왼쪽 패널을 접는 단추와 겹치지 않게 조금 들인다. */}
+      <TripMapTrailChip
+        viewModel={viewModel}
+        className={`mt-2 self-start ${viewModel.overlaySide ? 'ml-4' : ''}`}
       />
       <MapChipStatusLine status={chipStatus} />
       {filtered && featuresError ? (
@@ -1685,9 +1762,11 @@ function TripMapViewView0Part0({
 function TripMapViewView0Part2({
   viewModel,
   overlayRoot,
+  onClose,
 }: {
   viewModel: TripMapViewView0Model;
   overlayRoot: HTMLElement | null;
+  onClose: () => void;
 }) {
   const {
     selectedFeature,
@@ -1705,7 +1784,7 @@ function TripMapViewView0Part2({
       featureId={selectedFeature.kind === 'weather' ? null : selectedFeature.feature_id}
       feature={selectedFeature}
       lngLat={[selectedFeature.coord.lon, selectedFeature.coord.lat]}
-      onClose={() => setSelectedFeature(null)}
+      onClose={onClose}
       onOpenDetail={() => setDetailFeature(selectedFeature)}
       canAdd={canAddFeature}
       getMap={getMap}
@@ -1859,9 +1938,11 @@ function TripMapMarkerLegendRow({
 function TripMapPopups({
   viewModel,
   overlayRoot,
+  onFeatureClosed,
 }: {
   viewModel: TripMapViewView0Model;
   overlayRoot: HTMLElement | null;
+  onFeatureClosed: (featureId: string) => void;
 }) {
   const {
     detailFeature,
@@ -1869,16 +1950,39 @@ function TripMapPopups({
     onSelectPoi,
     selected,
     selectedFeature,
+    setSelectedFeature,
     selectedResolutionNotice,
     showSelectedPoiPopup,
   } = viewModel;
+  const closeFeature = () => {
+    viewModel.trail.close();
+    setSelectedFeature(null);
+    if (!selectedFeature) return;
+    onFeatureClosed(selectedFeature.feature_id);
+    focusAfterClose(viewModel.getMap(), `feature:${selectedFeature.feature_id}`);
+  };
+  const closePoi = () => {
+    viewModel.trail.close();
+    onSelectPoi?.(null);
+    if (selected) focusAfterClose(viewModel.getMap(), `poi:${selected.poiId}`);
+  };
   // 상세가 열려 있으면 같은 장소를 팝업으로 한 번 더 그리지 않는다.
-  if (detailFeature != null) return null;
+  const popups = detailFeature == null;
   const showPoiPopup =
-    showSelectedPoiPopup && selected != null && (!mobileLayout || selectedResolutionNotice != null);
+    popups &&
+    showSelectedPoiPopup &&
+    selected != null &&
+    (!mobileLayout || selectedResolutionNotice != null);
   return (
     <>
-      {selected && viewModel.poiPreview?.poi_id === selected.poiId && (
+      {/* 이 팝업에서 연 상세를 보는 동안에도 아래 단계로 남는다. */}
+      <EscapeBackLayer open={selectedFeature != null} onDismiss={closeFeature} />
+      {/* 상세가 따로 없는 화면(여행 목록·공유)은 고른 장소가 이 지도의 것이다. 휴대전화에서는 팝업이 없어도 뒤로 가기로 푼다. */}
+      <EscapeBackLayer
+        open={showSelectedPoiPopup && viewModel.poiPopupOpen && selected != null}
+        onDismiss={closePoi}
+      />
+      {popups && selected && viewModel.poiPreview?.poi_id === selected.poiId && (
         <TripMapFeaturePopup
           key={selected.poiId}
           title={selected.title}
@@ -1888,7 +1992,7 @@ function TripMapPopups({
           savedNote={viewModel.poiPreview.user_note}
           notice={selectedResolutionNotice}
           lngLat={[selected.lon, selected.lat]}
-          onClose={() => onSelectPoi?.(null)}
+          onClose={closePoi}
           onOpenDetail={() => onSelectPoi?.(selected.poiId)}
           getMap={viewModel.getMap}
           overlayRoot={overlayRoot}
@@ -1900,7 +2004,7 @@ function TripMapPopups({
           lngLat={[selected.lon, selected.lat]}
           maxWidth="240px"
           closeButton={false}
-          onClose={() => onSelectPoi?.(null)}
+          onClose={closePoi}
         >
           <div className="space-y-1">
             <p className="text-sm font-semibold text-ink">{selected.title}</p>
@@ -1910,8 +2014,12 @@ function TripMapPopups({
           </div>
         </Popup>
       )}
-      {selectedFeature?.coord && (
-        <TripMapViewView0Part2 viewModel={viewModel} overlayRoot={overlayRoot} />
+      {popups && selectedFeature?.coord && (
+        <TripMapViewView0Part2
+          viewModel={viewModel}
+          overlayRoot={overlayRoot}
+          onClose={closeFeature}
+        />
       )}
     </>
   );

@@ -8,6 +8,13 @@ import { friendlyErrorText } from '@pinvi/domain';
 import type { TripAttachmentResponse } from '@pinvi/schemas';
 import { useAuth } from '../lib/auth';
 import {
+  askStopUpload,
+  useBack,
+  useDiscardPage,
+  useDraftReport,
+  type DraftRef,
+} from '../lib/useBack';
+import {
   type AttachmentScope,
   attachmentActions,
   attachmentUrl,
@@ -23,6 +30,8 @@ export type TripAttachmentsProps = AttachmentScope & {
   title?: string;
   icon?: LucideIcon;
   onChanged?: () => void;
+  /** 창 안에 둘 때 올리는 중인지 알린다. 창을 닫기 전에 묻는다. */
+  uploadRef?: DraftRef;
 };
 
 export function TripAttachments(props: TripAttachmentsProps) {
@@ -45,6 +54,12 @@ function useAttachmentActions(props: TripAttachmentsProps & { userId: string }) 
   const { userId, tripId, dayIndex, poiId, knownCount, readOnly, onChanged } = props;
   const actions = attachmentActions(props);
   const [expanded, setExpanded] = useState(!!props.initiallyExpanded);
+  // 날짜 줄의 파일 단추로 다시 오면 그 날짜를 펼친다.
+  const [wanted, setWanted] = useState(!!props.initiallyExpanded);
+  if (wanted !== !!props.initiallyExpanded) {
+    setWanted(!wanted);
+    if (!wanted) setExpanded(true);
+  }
   const [confirm, setConfirm] = useState<string>();
   const [upload, setUpload] = useState<AbortController | null>(null);
   const [saving, setSaving] = useState(false);
@@ -131,6 +146,11 @@ function AttachmentPanel(props: TripAttachmentsProps & { userId: string }) {
   const count = list.data?.length ?? props.knownCount;
   const title = props.title ?? '첨부 파일';
   const busy = action.isPending;
+  const uploading = !!upload;
+  // 떠나면 올리기가 중단된다. 첨부를 저장하는 짧은 동안에는 나가지 않는다.
+  useDiscardPage({ dirty: uploading, busy: saving, ask: askStopUpload });
+  useDraftReport(props.uploadRef, uploading, saving);
+  useBack(!!confirm && !busy, () => setConfirm(undefined));
   return (
     <DisclosureRow
       label={title}

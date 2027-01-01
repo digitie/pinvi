@@ -81,6 +81,7 @@ vi.mock('@/components/map/MyLocationControl', () => ({
     position: null,
     isFollowing: h.isFollowing,
     notifyUserMove: h.notifyUserMove,
+    holdWhileLocating: () => {},
   }),
   MyLocationControl: () => null,
 }));
@@ -136,6 +137,7 @@ function fakeMap(northAnchor: { x: number; y: number }) {
     resize: vi.fn(),
     fitBounds: vi.fn(),
     flyTo: vi.fn(),
+    easeTo: vi.fn(),
     project: vi.fn(([, lat]: [number, number]) => (lat > 37 ? northAnchor : { x: 72, y: 600 })),
     getBounds: () => ({
       getWest: () => 128,
@@ -144,6 +146,8 @@ function fakeMap(northAnchor: { x: number; y: number }) {
       getNorth: () => 38,
     }),
     getZoom: () => 9,
+    getCenter: () => ({ lng: 127, lat: 37.5 }),
+    isMoving: () => false,
     getMinZoom: () => 6,
     on: vi.fn(),
     off: vi.fn(),

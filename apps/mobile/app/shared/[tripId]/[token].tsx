@@ -149,7 +149,7 @@ function SharedTripError({ error, onRetry }: { error: unknown; onRetry?: () => v
           새 링크를 요청하거나, 내 여행에서 직접 확인해 주세요.
         </Body>
         <View className="flex-row flex-wrap items-center gap-3">
-          <Button label="홈으로" onPress={() => router.replace('/')} />
+          <Button label="홈으로" onPress={() => router.dismissTo('/')} />
           <Button variant="secondary" label="로그인" onPress={() => router.push('/login')} />
           {onRetry ? <Button label="다시 시도" variant="ghost" onPress={onRetry} /> : null}
         </View>

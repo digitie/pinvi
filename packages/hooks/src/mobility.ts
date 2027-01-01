@@ -150,15 +150,28 @@ export function useParking(apiClient: ApiClient, place: Place, subscribeResume: 
   );
   return page?.dataset === 'parking-live' ? matchParkingLot(page, place, 0) : null;
 }
-export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume) {
-  const [dataset, select] = useState<Search>('parking');
-  const [draft, edit] = useState('');
-  const [q, submit] = useState('');
+/** 다른 화면에 다녀와도 이어서 보여 줄 검색 상태. */
+export type SearchSaved = {
+  dataset: Search;
+  draft: string;
+  q: string;
+  offset: number;
+  snapshot?: string | undefined;
+  selectedId: string | null;
+};
+export function useSearch(
+  apiClient: ApiClient,
+  subscribeResume: SubscribeResume,
+  initial?: SearchSaved,
+) {
+  const [dataset, select] = useState<Search>(initial?.dataset ?? 'parking');
+  const [draft, edit] = useState(initial?.draft ?? '');
+  const [q, submit] = useState(initial?.q ?? '');
   const [{ offset, snapshot, notice }, navigate] = useState<{
     offset: number;
     snapshot?: string | undefined;
     notice?: string;
-  }>({ offset: 0 });
+  }>({ offset: initial?.offset ?? 0, snapshot: initial?.snapshot });
   const { page, reload, unpublished } = useMobility(
     apiClient,
     dataset,
@@ -172,10 +185,10 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
     navigate({ offset: 0, notice: '정보가 갱신되어 첫 쪽으로 돌아왔습니다.' });
   }
   // 항목 사본을 보관하면 폴링·주차 여유 만료 뒤에도 옛 수치가 남는다.
-  const [selectedId, selectResult] = useState<string | null>(null);
+  const [selectedId, selectResult] = useState<string | null>(initial?.selectedId ?? null);
   const results = page ? resultRows(page) : [];
   const selected = results.find((item) => item.id === selectedId);
-  if (selectedId !== null && !selected) selectResult(null);
+  if (selectedId !== null && !selected && page !== undefined) selectResult(null);
   const move = (next: number) => {
     selectResult(null);
     navigate({ offset: next, snapshot: page?.collected_at });
@@ -186,6 +199,7 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
     if (q === draft.trim() && !offset) reload();
   };
   return {
+    saved: { dataset, draft, q, offset, snapshot, selectedId } satisfies SearchSaved,
     dataset,
     results,
     selected,
@@ -351,17 +365,31 @@ export function stationFacts(r: EvStation) {
     ),
   ].filter(Boolean);
 }
-export function useShelters(apiClient: ApiClient, visible: boolean, bbox: string | null) {
-  const [enabled, setEnabled] = useState(false);
-  const [id, select] = useState<string | null>(null);
+/** 다른 화면에 다녀와도 이어서 보여 줄 졸음쉼터 선택. */
+export type SheltersSaved = { enabled: boolean; id: string | null };
+export function useShelters(
+  apiClient: ApiClient,
+  visible: boolean,
+  bbox: string | null,
+  initial?: SheltersSaved,
+) {
+  const [enabled, setEnabled] = useState(initial?.enabled ?? false);
+  const [id, select] = useState<string | null>(initial?.id ?? null);
   const active = enabled && visible;
+  // 지도에서 사라진 선택이 다시 보일 때 저절로 열리지 않게 한다. 처음부터 안 보였으면 이어 받은 선택을 둔다.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    if (!visible) select(null);
+  }
   const { page, reload } = useMobility(apiClient, active ? 'shelters' : null);
   const sites = inBounds(page, bbox);
   const selected = sites.find((site) => 'shelters:' + site.provider_id === id);
   // 화면 밖으로 나간 선택이 지도 이동 후 저절로 다시 열리지 않게 한다.
-  if (id !== null && !selected) select(null);
+  if (id !== null && !selected && page !== undefined) select(null);
   const status = shelterStatus(active, page, sites.length);
   return {
+    saved: { enabled, id } satisfies SheltersSaved,
     active,
     sites,
     select,

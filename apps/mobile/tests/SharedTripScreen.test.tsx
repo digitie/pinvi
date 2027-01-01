@@ -35,7 +35,9 @@ vi.mock('../components/VWorldMap', () => ({
   },
 }));
 
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useIsFocused: () => true,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   useLocalSearchParams: () => ({ tripId: 'trip-1', token: 'tok-1' }),

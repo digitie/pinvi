@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadFailure } from '@/components/app/LoadFailure';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient, sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -191,6 +192,7 @@ export function TripComments({
 
       {canWrite && (
         <div className="flex items-end gap-2">
+          <UnsavedInput unsaved={!!body.trim()} busy={posting} onDiscard={() => setBody('')} />
           <textarea
             ref={inputRef}
             value={body}

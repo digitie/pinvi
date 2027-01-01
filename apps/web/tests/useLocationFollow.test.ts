@@ -63,6 +63,8 @@ function fakeMap(zoom = 10) {
     getCenter: vi.fn(() => ({ lng: center[0], lat: center[1] })),
     getContainer: vi.fn(() => container),
     on: vi.fn((type: string, fn: Handler) => handlers.set(type, fn)),
+    once: vi.fn(),
+    project: vi.fn(([lng, lat]: [number, number]) => ({ x: lng * 1e4, y: -lat * 1e4 })),
     off: vi.fn((type: string) => handlers.delete(type)),
   };
   return {
@@ -131,6 +133,26 @@ describe('useLocationFollow(내 위치 따라가기)', () => {
     // 돌아올 때는 동의를 다시 묻지도, 측위를 새로 시작하지도 않는다.
     expect(ensureConsent).toHaveBeenCalledTimes(1);
     expect(state.started).toBe(1);
+  });
+
+  it('기다리는 동안 장소를 열었으면 도착한 위치는 점만 찍는다', async () => {
+    const { hook, state, map } = setup();
+    await act(() => hook.result.current.activate());
+    act(() => hook.result.current.holdWhileLocating());
+    act(() => state.onPosition?.([127.1, 37.5]));
+    expect(hook.result.current.position).toEqual([127.1, 37.5]);
+    expect(hook.result.current.mode).toBe('tracking');
+    expect(map.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('기다리는 동안 창을 열었으면(뒤로 가기 단계가 늘었으면) 도착한 위치는 점만 찍는다', async () => {
+    const { hook, state, map } = setup();
+    await act(() => hook.result.current.activate());
+    history.replaceState({ ktBack: { id: 1, above: 1 } }, '');
+    act(() => state.onPosition?.([127.1, 37.5]));
+    history.replaceState(null, '');
+    expect(hook.result.current.mode).toBe('tracking');
+    expect(map.flyTo).not.toHaveBeenCalled();
   });
 
   it('동의가 없으면 측위를 시작하지 않는다(호출부가 동의 다이얼로그를 띄운다)', async () => {

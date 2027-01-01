@@ -1,15 +1,27 @@
 import { useReducedMotion } from 'react-native-reanimated';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
-import { Alert } from '../lib/alert';
 import { featureApi } from '@pinvi/api-client';
 import { buildNewPlaceRequest, friendlyErrorText, type NewPlaceForm } from '@pinvi/domain';
 import type { Coord } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
+import { useDiscard } from '../lib/useBack';
 import { ScreenArea } from './ScreenArea';
 import { Button, ChipGroup, ErrorBanner, Field, Heading, Muted } from './ui';
+import { useOpened } from '../lib/opened';
 
-export function ExploreSuggestion({ coord, close }: { coord: Coord; close: () => void }) {
+export function ExploreSuggestion({
+  coord,
+  close,
+  finish = close,
+}: {
+  coord: Coord;
+  /** 보내지 않고 닫는다. 위치 고르기에서 왔으면 그 단계로 돌아간다. */
+  close: () => void;
+  /** 접수된 뒤 닫는다. */
+  finish?: () => void;
+}) {
+  useOpened();
   const reduced = useReducedMotion();
   const [form, setForm] = useState<NewPlaceForm>({
     kind: 'place',
@@ -22,13 +34,11 @@ export function ExploreSuggestion({ coord, close }: { coord: Coord; close: () =>
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  function dismiss() {
-    if (request.current) {
-      request.current.abort();
-      Alert.alert('제안 요청을 중단했습니다', '이미 접수되었을 수 있습니다.');
-    }
-    close();
-  }
+  const guard = useDiscard({
+    dirty: !!(form.title || form.categories || form.note),
+    busy,
+  });
+  const dismiss = done ? finish : () => guard(close);
   async function submit() {
     if (request.current) return;
     if (!form.title.trim()) {
@@ -66,7 +76,7 @@ export function ExploreSuggestion({ coord, close }: { coord: Coord; close: () =>
               </Muted>
             </View>
             {done ? (
-              <Button label="닫기" onPress={close} />
+              <Button label="닫기" onPress={finish} />
             ) : (
               <>
                 <View pointerEvents={busy ? 'none' : 'auto'} className="gap-3">
@@ -103,7 +113,7 @@ export function ExploreSuggestion({ coord, close }: { coord: Coord; close: () =>
                 </View>
                 <ErrorBanner message={error} />
                 <Button label="제안 등록" loading={busy} onPress={() => void submit()} />
-                <Button label="취소" variant="secondary" onPress={dismiss} />
+                <Button label="취소" variant="secondary" disabled={busy} onPress={dismiss} />
               </>
             )}
           </View>

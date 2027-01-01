@@ -39,8 +39,9 @@ import {
   visibleRestAreaTarget,
   paletteHex,
 } from '@pinvi/domain';
-import type { FeatureSummary } from '@pinvi/schemas';
+import type { FeatureCluster, FeatureSummary } from '@pinvi/schemas';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
+import type { MapView } from '../lib/useMapTrail';
 import { apiClient } from '../lib/api';
 import { FactLink, MapPlaceFacts, MapEvidence } from './MapPlaceFacts';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
@@ -66,7 +67,12 @@ type ExploreOptions = {
   current: MapCamera | null;
   settled: MapCamera | null;
   startWithAll: boolean;
+  /** 다른 페이지에 다녀오기 전에 고른 분류와 장소. */
+  saved?: ExploreSaved;
+  /** 묶음을 눌러 지도를 옮기기 직전에 부른다. 분류를 눌러 자동으로 확대할 때는 부르지 않는다. */
+  onMove?: (to: MapView) => void;
 };
+export type ExploreSaved = { all: boolean; selected: string[]; featureId: string | null };
 
 const RECOMMENDATIONS = [
   { id: 'concierge', label: 'Concierge 추천', description: '여행 영상 속 장소와 소개 시점' },
@@ -142,24 +148,55 @@ function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOpti
     if (target) zoomToPoint(target);
     else if (beginZoom()) map.zoomTo(INDIVIDUAL_MARKER_ZOOM, MAP_ANIMATION_MS);
   }
-  function zoomToPoint(center: [number, number]) {
+  function zoomToPoint(center: [number, number], onMove?: (to: MapView) => void) {
     const map = mapRef.current;
-    if (map && beginZoom())
-      map.flyTo({
-        center,
-        durationMs: MAP_ANIMATION_MS,
-        zoom: Math.max(INDIVIDUAL_MARKER_ZOOM, liveZoom),
-      });
+    if (!map || !beginZoom()) return;
+    const to = { center, zoom: Math.max(INDIVIDUAL_MARKER_ZOOM, liveZoom) };
+    onMove?.(to);
+    map.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
   }
   return { bbox, zoom, zoomForCategory, zoomToPoint };
 }
 
+function placeMarkers(
+  items: FeatureSummary[],
+  clusters: FeatureCluster[],
+  featureId: string | null,
+) {
+  const markers: PlatformMarkerItem[] = [];
+  for (const item of items) {
+    if (item.coord)
+      markers.push({
+        id: 'feature:' + item.feature_id,
+        selected: item.feature_id === featureId,
+        coordinate: [item.coord.lon, item.coord.lat],
+        color: paletteHex(item.marker_color),
+        icon: item.marker_icon,
+        label: item.name,
+        ariaLabel: item.name,
+      });
+  }
+  for (const cluster of clusters) {
+    const label = cluster.feature_count + '곳';
+    markers.push({
+      id: 'cluster:' + cluster.cluster_key,
+      groupCount: cluster.feature_count,
+      coordinate: [cluster.coord.lon, cluster.coord.lat],
+      color: paletteHex('P-08'),
+      label,
+      ariaLabel: label + ' 확대',
+    });
+  }
+  return markers;
+}
+
 /** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
 export function useExplorePlaces(options: ExploreOptions) {
+  const { saved, onMove } = options;
   const { bbox, zoom, zoomForCategory, zoomToPoint } = useExploreCamera(options);
-  const [featureId, setFeatureId] = useState<string | null>(null);
-  const [all, setAll] = useState(options.startWithAll);
-  const [selected, setLabels] = useState<string[]>([]);
+  const [featureId, setFeatureId] = useState<string | null>(saved?.featureId ?? null);
+  const [all, setAll] = useState(saved?.all ?? options.startWithAll);
+  const [selected, setLabels] = useState<string[]>(saved?.selected ?? []);
   const setSelected: typeof setLabels = (next) => {
     setAll(false);
     setLabels(next);
@@ -203,31 +240,9 @@ export function useExplorePlaces(options: ExploreOptions) {
     activeClusters.current = clusters;
   });
 
-  const markers: PlatformMarkerItem[] = [];
-  for (const item of items) {
-    if (item.coord)
-      markers.push({
-        id: 'feature:' + item.feature_id,
-        selected: item.feature_id === featureId,
-        coordinate: [item.coord.lon, item.coord.lat],
-        color: paletteHex(item.marker_color),
-        icon: item.marker_icon,
-        label: item.name,
-        ariaLabel: item.name,
-      });
-  }
-  for (const cluster of clusters) {
-    const label = cluster.feature_count + '곳';
-    markers.push({
-      id: 'cluster:' + cluster.cluster_key,
-      groupCount: cluster.feature_count,
-      coordinate: [cluster.coord.lon, cluster.coord.lat],
-      color: paletteHex('P-08'),
-      label,
-      ariaLabel: label + ' 확대',
-    });
-  }
+  const markers = placeMarkers(items, clusters, featureId);
   return {
+    saved: { all, selected, featureId } satisfies ExploreSaved,
     feature: items.find((item) => item.feature_id === featureId),
     closeFeature: () => setFeatureId(null),
     zoomForCategory: (code: string) => {
@@ -247,7 +262,7 @@ export function useExplorePlaces(options: ExploreOptions) {
       if (id.startsWith('cluster:') && activeClusters.current !== clusters) return;
       setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
       const cluster = clusters.find((c) => 'cluster:' + c.cluster_key === id);
-      if (cluster) zoomToPoint([cluster.coord.lon, cluster.coord.lat]);
+      if (cluster) zoomToPoint([cluster.coord.lon, cluster.coord.lat], onMove);
     },
     markers,
     items,
@@ -527,8 +542,10 @@ export function ExploreCard({
 export function ExploreSelection({
   places,
   tripId,
+  onClosed,
 }: {
   places: ExploreState;
+  onClosed?: () => void;
   tripId?: string | null;
 }) {
   return places.feature ? (
@@ -536,7 +553,10 @@ export function ExploreSelection({
       key={places.feature.feature_id}
       item={places.feature}
       tripId={tripId}
-      onClose={places.closeFeature}
+      onClose={() => {
+        places.closeFeature();
+        onClosed?.();
+      }}
     />
   ) : null;
 }

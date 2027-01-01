@@ -29,6 +29,19 @@ function project(lon: number, lat: number): [number, number] {
   return [x, y];
 }
 
+/** `from`을 보다가 `to`로 옮기면 화면이 움직이는 거리(dp). 확대가 바뀌면 가장자리가 움직인 만큼 더한다. */
+export function movedOnScreen(
+  from: CameraTarget,
+  to: CameraTarget,
+  size: { width: number; height: number },
+) {
+  const [x, y] = project(...from.center);
+  const [toX, toY] = project(...to.center);
+  const center = Math.hypot(toX - x, toY - y) * WORLD_SIZE_AT_ZOOM_0 * 2 ** from.zoom;
+  const edge = ((2 ** Math.abs(to.zoom - from.zoom) - 1) * Math.max(size.width, size.height)) / 2;
+  return center + edge;
+}
+
 function unproject(x: number, y: number): [number, number] {
   const lon = x * 360 - 180;
   const n = Math.PI - 2 * Math.PI * y;

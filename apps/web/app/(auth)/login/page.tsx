@@ -169,7 +169,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await authApi(apiClient).login({ ...result.data, ...rememberPayload(rememberMe) });
-      router.push(safeLoginReturnTo(new URLSearchParams(window.location.search).get('next')));
+      router.replace(safeLoginReturnTo(new URLSearchParams(window.location.search).get('next')));
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.code === 'EMAIL_NOT_VERIFIED') {

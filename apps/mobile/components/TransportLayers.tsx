@@ -46,8 +46,11 @@ import { MAP_SETTLE_MS } from './mapControl';
 const LIMIT = 100;
 
 /** 지도 화면의 transport 레이어 상태(ADR-076). 기능이 꺼져 있으면 `visible=false`. */
-export function useMobileTransport(camera: MapCamera | null) {
-  const [enabled, setEnabled] = useState<ReadonlySet<TransportLayer>>(() => new Set());
+export function useMobileTransport(
+  camera: MapCamera | null,
+  saved: ReadonlySet<TransportLayer> = new Set(),
+) {
+  const [enabled, setEnabled] = useState(saved);
   const [settled, setSettled] = useState<MapCamera | null>(camera);
 
   useEffect(() => {

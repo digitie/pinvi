@@ -53,7 +53,11 @@ const owned = {
 };
 const joined = { ...owned, trip_id: 'j', owner_user_id: 'other', title: '서울' };
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  // 고른 구분은 주소에 남는다.
+  window.history.replaceState(null, '', '/trips');
+});
 function click(name: string) {
   fireEvent.click(screen.getByRole('button', { name }));
 }

@@ -508,6 +508,10 @@ function RecommendationPicker({
   shelters: MapFilterChipsProps['shelters'];
 }) {
   const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
+  const saved = filters.recommendations ?? savedRecommendations ?? [];
+  const savedIds = new Set(saved);
+  const changed =
+    draft != null && (draft.length !== saved.length || draft.some((id) => !savedIds.has(id)));
   return (
     <>
       <FilterChip
@@ -516,13 +520,14 @@ function RecommendationPicker({
         label="추천여행지"
         pressed={!!filters.recommendations?.length}
         testId="map-recommendations"
-        onToggle={() => setDraft(filters.recommendations ?? savedRecommendations ?? [])}
+        onToggle={() => setDraft(saved)}
       />
       {draft && (
         <FeatureDetailModal
           open
           title="추천여행지"
           onClose={() => setDraft(null)}
+          unsaved={changed}
           testId="map-recommendation-picker"
         >
           <p className="text-sm text-muted">

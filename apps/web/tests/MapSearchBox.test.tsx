@@ -189,7 +189,7 @@ describe('MapSearchBox', () => {
     fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '카페' } });
 
     fireEvent.click(await screen.findByTestId('map-search-result-kakao'));
-    expect(onSelect).toHaveBeenCalledWith(picked);
+    expect(onSelect).toHaveBeenCalledWith(picked, expect.any(Function));
     expect(screen.queryByTestId('map-search-result-kakao')).not.toBeInTheDocument();
   });
 
@@ -257,7 +257,7 @@ it('좌표 없는 feature는 상세 선택을 유지하고 실행 경로 없는 
   expect(feature).toBeEnabled();
   expect(screen.getByTestId('map-search-result-kakao')).toBeDisabled();
   fireEvent.click(feature);
-  expect(onSelect).toHaveBeenCalledWith(detail);
+  expect(onSelect).toHaveBeenCalledWith(detail, expect.any(Function));
 });
 
 it('상세 동작 없는 여행 검색은 좌표 없는 feature를 비활성화하고 정상 위치 선택은 유지한다', async () => {
@@ -275,7 +275,7 @@ it('상세 동작 없는 여행 검색은 좌표 없는 feature를 비활성화�
   expect(onSelect).not.toHaveBeenCalled();
   expect(screen.getByLabelText('장소·주소 검색')).toHaveValue('장소');
   fireEvent.click(rows[1]!);
-  expect(onSelect).toHaveBeenCalledWith(point);
+  expect(onSelect).toHaveBeenCalledWith(point, expect.any(Function));
 });
 
 // 탐색 지도 둥근 검색창(2026-11-29) — 검색 landmark, 오른쪽 보조 액션 자리에 검색어 지우기.

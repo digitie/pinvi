@@ -1,6 +1,7 @@
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import { INDIVIDUAL_MARKER_ZOOM, visibleRestAreaTarget } from '@pinvi/domain';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+import { moveMap } from '@/lib/mapDestination';
 import { fitBottomRect, insetOffset } from '@/lib/mapFitPadding';
 
 export const MARKER_CLUSTER_MAX_ZOOM = INDIVIDUAL_MARKER_ZOOM - 1;
@@ -40,7 +41,7 @@ export function revealIndividualMarkers(
     });
     if (!center) return;
     beforeZoom();
-    map.easeTo({
+    moveMap(map, 'easeTo', {
       center,
       zoom: INDIVIDUAL_MARKER_ZOOM,
       duration: 0,
@@ -54,5 +55,5 @@ export function revealIndividualMarkers(
   const around = offset
     ? map.unproject([width / 2 + offset[0], height / 2 + offset[1]])
     : undefined;
-  map.easeTo({ zoom: INDIVIDUAL_MARKER_ZOOM, duration: 0, around });
+  moveMap(map, 'easeTo', { zoom: INDIVIDUAL_MARKER_ZOOM, duration: 0, around });
 }

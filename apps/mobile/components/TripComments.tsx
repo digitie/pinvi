@@ -5,6 +5,8 @@ import { ApiError, queryKeys, tripApi } from '@pinvi/api-client';
 import { canDeleteComment, friendlyErrorText } from '@pinvi/domain';
 import { api, sharedApiClient } from '../lib/api';
 import { confirmDestructive } from '../lib/confirm';
+import { useDiscardPage } from '../lib/useBack';
+import { TabPanel } from './TabPanel';
 import {
   Button,
   Body,
@@ -19,15 +21,23 @@ import {
 
 type Props = { tripId: string; owner: string; viewer: string | null; token?: string };
 
-export function TripComments(props: Props & { inline?: boolean }) {
+type Panel = Props & {
+  inline?: boolean;
+  /** 다른 탭에 가려진 동안 새로 받지 않는다. */
+  hidden?: boolean;
+};
+
+export function TripComments(props: Panel) {
   return (
     <CommentPanel key={JSON.stringify([props.tripId, props.viewer, props.token])} {...props} />
   );
 }
-function CommentPanel(props: Props & { inline?: boolean }) {
+function CommentPanel(props: Panel) {
   const [expanded, setOpen] = useState<boolean | null>(null);
   if (props.inline) return <Comments {...props} />;
   const open = expanded ?? !!props.token;
+  // 접어도 적던 댓글은 남긴다.
+  const mounted = expanded !== null || !!props.token;
   return (
     <Card className="gap-3">
       <Subheading>여행 댓글</Subheading>
@@ -36,12 +46,16 @@ function CommentPanel(props: Props & { inline?: boolean }) {
         label={open ? '댓글 접기' : '댓글 보기'}
         onPress={() => setOpen(!open)}
       />
-      {open && <Comments {...props} />}
+      {mounted && (
+        <TabPanel visible={open} className="gap-3">
+          <Comments {...props} hidden={!open} />
+        </TabPanel>
+      )}
     </Card>
   );
 }
 
-function Comments({ tripId, owner, viewer, token }: Props) {
+function Comments({ tripId, owner, viewer, token, hidden = false }: Panel) {
   const client = useQueryClient();
   const [text, setText] = useState('');
   const queryKey = token
@@ -53,6 +67,7 @@ function Comments({ tripId, owner, viewer, token }: Props) {
       token
         ? tripApi(sharedApiClient).listSharedComments(tripId, token)
         : api.trips.listComments(tripId),
+    enabled: !hidden,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -83,6 +98,7 @@ function Comments({ tripId, owner, viewer, token }: Props) {
       }
     },
   });
+  useDiscardPage({ dirty: !!text.trim(), busy: change.isPending });
   if (comments.isPending) return <Loading />;
   // 권한이 회수된 뒤 이전 응답이 남아 있어도 재조회 성공 전에는 노출하지 않는다.
   if (comments.isError)

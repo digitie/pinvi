@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 type AskFirst = (proceed: () => void) => void;
+export type DiscardWords = Record<'title' | 'description' | 'cancelLabel' | 'confirmLabel', string>;
 
 /** 저장하지 않은 내용이 있는 입력. 나중에 연 것이 뒤에 있다. */
 const unsavedInputs: AskFirst[] = [];
@@ -38,7 +39,16 @@ function leavingLink(event: MouseEvent): HTMLAnchorElement | null {
  * 저장하지 않은 내용이 있으면 닫거나 떠나기 전에 묻는다. `confirm`을 화면에 그리고 닫기 대신 `requestClose`를 부른다.
  * 링크로 다른 화면에 갈 때와 새로 고치거나 탭을 닫을 때도 묻는다.
  */
-export function useDiscardGuard(unsaved: boolean, close: () => void) {
+export function useDiscardGuard(
+  unsaved: boolean,
+  close: () => void,
+  words: DiscardWords = {
+    title: '저장하지 않은 내용을 버릴까요?',
+    description: '닫으면 입력한 내용이 사라집니다.',
+    cancelLabel: '계속 쓰기',
+    confirmLabel: '버리기',
+  },
+) {
   const [proceed, setProceed] = useState<(() => void) | null>(null);
   const registered = useRef<AskFirst | null>(null);
 
@@ -68,14 +78,13 @@ export function useDiscardGuard(unsaved: boolean, close: () => void) {
   }, [unsaved]);
 
   return {
+    /** 버린다고 하면 닫은 뒤 이어서 할 일. */
+    leave: (next: () => void) => (unsaved ? setProceed(() => next) : next()),
     requestClose: () => (unsaved ? setProceed(() => () => {}) : close()),
     confirm: (
       <ConfirmDialog
         open={proceed != null}
-        title="저장하지 않은 내용을 버릴까요?"
-        description="닫으면 입력한 내용이 사라집니다."
-        cancelLabel="계속 쓰기"
-        confirmLabel="버리기"
+        {...words}
         tone="danger"
         onCancel={() => setProceed(null)}
         onConfirm={() => {

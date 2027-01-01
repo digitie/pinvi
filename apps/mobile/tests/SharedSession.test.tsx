@@ -7,8 +7,10 @@ import { api, setUnauthorizedHandler } from '../lib/api';
 import { getAccessToken, getRefreshToken } from '../lib/tokens';
 
 const replace = vi.hoisted(() => vi.fn());
-vi.mock('expo-router', () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
+  useRouter: () => ({ replace, dismissTo: replace, push: vi.fn() }),
   useLocalSearchParams: () => ({ tripId: 'trip-1', token: 'share-1' }),
 }));
 vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => null }));

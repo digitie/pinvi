@@ -4,7 +4,6 @@ import {
   Download,
   PencilLine,
   Map as MapIcon,
-  ArrowLeft,
   BriefcaseBusiness,
   CalendarDays,
   MapPin,
@@ -24,19 +23,14 @@ import { ProfileMenu } from '../../../../components/ProfileMenu';
 import { TripOutput } from '../../../../components/TripOutput';
 import { DayOptimize } from '../../../../components/DayOptimize';
 import type { TripView } from '@pinvi/schemas';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { BackBar } from '../../../../components/BackBar';
+import { TabPanel } from '../../../../components/TabPanel';
+import { useBack } from '../../../../lib/useBack';
 import { DayStrip } from '../../../../components/DayStrip';
 import { ExtendedFab, FAB_SPACE } from '../../../../components/ExtendedFab';
 import { RowGroup } from '../../../../components/DisclosureRow';
-import {
-  BackHandler,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { ScreenArea } from '../../../../components/ScreenArea';
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -62,11 +56,10 @@ import {
   Heading,
   Loading,
   Muted,
-  Screen,
   Subheading,
 } from '../../../../components/ui';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
-import { TripMapPanel } from '../../../../components/TripMap';
+import { TripMapPanel, type TripSearch } from '../../../../components/TripMap';
 import { usePoiDrag, type PoiDrag } from '../../../../lib/usePoiDrag';
 import { PoiDragPreview, TripPoiRow } from '../../../../components/TripPoiRow';
 import { OwnerSharing } from '../../../../components/OwnerSharing';
@@ -121,19 +114,23 @@ function TripDetail({ tripId }: { tripId: string }) {
 
   if (tripQuery.isLoading || (tripQuery.isFetching && !tripQuery.isFetchedAfterMount)) {
     return (
-      <Screen scroll={false}>
+      <ScreenArea>
+        <BackBar />
         <Loading />
-      </Screen>
+      </ScreenArea>
     );
   }
   if (tripReadBlocked(tripQuery.error) || !tripQuery.data) {
     return (
-      <Screen>
-        <ErrorView
-          message={friendlyErrorText(tripQuery.error)}
-          onRetry={() => tripQuery.refetch()}
-        />
-      </Screen>
+      <ScreenArea>
+        <BackBar />
+        <View className="px-6 py-4">
+          <ErrorView
+            message={friendlyErrorText(tripQuery.error)}
+            onRetry={() => tripQuery.refetch()}
+          />
+        </View>
+      </ScreenArea>
     );
   }
 
@@ -156,14 +153,47 @@ function mapPoiTarget(
   };
 }
 
-function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
+function AddPlaceFab({
+  editable,
+  openMap,
+}: {
+  editable: boolean;
+  openMap: (find: boolean) => void;
+}) {
+  return (
+    <ExtendedFab
+      icon={editable ? Plus : Search}
+      label={editable ? '장소 추가' : '장소·주소 검색'}
+      onPress={() => openMap(true)}
+    />
+  );
+}
+
+/** 여행 위에 여는 지도·도구·검색. 뒤로 가기는 마지막에 연 것부터 닫는다. */
+function useTripPanels() {
   const [mapOpen, setMapOpen] = useState(false);
   const [tools, setTools] = useState(false);
-  const [expanded, setExpanded] = useState<number | null>(null);
-  const [search, setSearch] = useState(false);
-  const [height, setHeight] = useState(0);
+  const [search, setSearch] = useState<TripSearch | null>(null);
+  useBack(tools, () => setTools(false));
+  useBack(mapOpen, () => setMapOpen(false));
+  function openMap(find = false) {
+    setTools(false);
+    setSearch(find ? { fromList: true } : null);
+    setMapOpen(true);
+  }
+  function onSearch(next: TripSearch | null, chosen?: boolean) {
+    setSearch(next);
+    // 목록에서 바로 연 검색을 그냥 닫으면 연 적 없는 지도를 남기지 않는다.
+    if (!next && !chosen && search?.fromList) setMapOpen(false);
+  }
+  return { mapOpen, setMapOpen, tools, setTools, search, openMap, onSearch };
+}
 
-  useTripBack(mapOpen, tools, setMapOpen, setTools);
+function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
+  const { mapOpen, setMapOpen, tools, setTools, search, openMap, onSearch } = useTripPanels();
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const focused = useIsFocused();
+  const [height, setHeight] = useState(0);
   const windowSize = useWindowDimensions();
 
   const days = view.days;
@@ -180,7 +210,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const sheet = findSheetPlace(days, sheetPoiId);
   const vworldToken = useVWorldToken();
 
-  const { access, memberId, tabs, active, fileDay, seenShare, seenMembers, selectTab } =
+  const { access, memberId, tabs, active, fileDay, seen, selectTab, openFiles, scroll } =
     useTripTabs(view, linking.scrollRef, setTools);
   const { editable } = access;
   const removal = useTripPoiRemoval(tripId, (id) => {
@@ -200,11 +230,6 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
     onDrop: chooseDay,
     onRemove: removal.ask,
   });
-  function openMap(find = false) {
-    setTools(false);
-    setSearch(find);
-    setMapOpen(true);
-  }
   return (
     <ScreenArea>
       <View
@@ -228,7 +253,8 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
               vworldToken={vworldToken}
               fullscreen
               search={search}
-              onSearch={setSearch}
+              onSearch={onSearch}
+              detailOpen={!!sheet}
               collapsed={false}
               onToggleCollapsed={() => setMapOpen(false)}
               width={windowSize.width}
@@ -253,6 +279,14 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
           <ScrollView
             ref={linking.scrollRef}
             {...drag.scrollProps}
+            onScroll={(event) => {
+              drag.scrollProps.onScroll(event);
+              scroll.onScroll(event.nativeEvent.contentOffset.y);
+            }}
+            onContentSizeChange={(width, height) => {
+              drag.scrollProps.onContentSizeChange(width, height);
+              scroll.onResize();
+            }}
             className="flex-1"
             contentContainerClassName="flex-grow"
             keyboardShouldPersistTaps="handled"
@@ -280,14 +314,16 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
                   editable={editable}
                   expanded={expanded}
                   setExpanded={setExpanded}
-                  selectTab={selectTab}
+                  openFiles={openFiles}
                   linking={linking}
                   openMap={openMap}
                   setSheetPoiId={setSheetPoiId}
                 />
               )}
-              {active === '파일' && (
-                <TripFiles days={days} tripId={tripId} editable={editable} fileDay={fileDay} />
+              {seen.has('파일') && (
+                <TabPanel visible={active === '파일'} className="gap-3">
+                  <TripFiles days={days} tripId={tripId} editable={editable} fileDay={fileDay} />
+                </TabPanel>
               )}
               <TripCollaboration
                 active={active}
@@ -295,21 +331,17 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
                 tripId={tripId}
                 memberId={memberId}
                 access={access}
-                seenShare={seenShare}
-                seenMembers={seenMembers}
+                seen={seen}
               />
             </View>
           </ScrollView>
           {active === '일정' && days.length > 0 && (
-            <ExtendedFab
-              icon={editable ? Plus : Search}
-              label={editable ? '장소 추가' : '장소·주소 검색'}
-              onPress={() => openMap(true)}
-            />
+            <AddPlaceFab editable={editable} openMap={openMap} />
           )}
         </View>
       </View>
-      {sheet ? (
+      {/* 편집 화면에 다녀오는 동안 창은 감추기만 한다. */}
+      {sheet && focused ? (
         <SelectedVisit
           key={sheet.poi.poi_id}
           tripId={tripId}
@@ -458,7 +490,6 @@ function TripHeader({
   tools: boolean;
   onToggleTools: () => void;
 }) {
-  const router = useRouter();
   const colors = usePalette();
   const { trip, days } = view;
   const dates = [trip.start_date, trip.end_date]
@@ -468,15 +499,7 @@ function TripHeader({
 
   return (
     <>
-      <View className="min-h-16 flex-row items-center bg-canvas px-1 gap-1">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="뒤로"
-          className="size-12 items-center justify-center active:opacity-50"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/trips'))}
-        >
-          <ArrowLeft size={24} color={colors.ink} />
-        </Pressable>
+      <BackBar>
         <View className="flex-1">
           <Text numberOfLines={2} className="text-lg leading-6 font-bold text-ink">
             {trip.title}
@@ -514,7 +537,7 @@ function TripHeader({
             <EllipsisVertical color={tools ? colors.onSelected : colors.ink} size={24} />
           </Pressable>
         )}
-      </View>
+      </BackBar>
     </>
   );
 }
@@ -528,7 +551,7 @@ function Itinerary({
   editable,
   expanded,
   setExpanded,
-  selectTab,
+  openFiles,
   linking,
   openMap,
   setSheetPoiId,
@@ -541,7 +564,7 @@ function Itinerary({
   editable: boolean;
   expanded: number | null;
   setExpanded: (day: number | null) => void;
-  selectTab: (label: string, day: number) => void;
+  openFiles: (day: number) => void;
   linking: ReturnType<typeof useTripMapLinking>;
   openMap: (search?: boolean) => void;
   setSheetPoiId: (id: string) => void;
@@ -618,7 +641,7 @@ function Itinerary({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={day.day_index + '일차 파일 보기'}
-                  onPress={() => selectTab('파일', day.day_index)}
+                  onPress={() => openFiles(day.day_index)}
                   className="size-12 items-center justify-center active:opacity-60"
                 >
                   <Paperclip size={16} color={colors.ink} />
@@ -754,32 +777,30 @@ function TripCollaboration({
   tripId,
   memberId,
   access,
-  seenShare,
-  seenMembers,
+  seen,
 }: {
   active: string;
   view: TripView;
   tripId: string;
   memberId?: string;
   access: ReturnType<typeof tripAccess>;
-  seenShare: boolean;
-  seenMembers: boolean;
+  seen: ReadonlySet<string>;
 }) {
   const { owner, mine } = access;
   const { trip } = view;
   return (
     <>
-      {owner && seenShare && (
-        <View style={{ display: active === '공유' ? 'flex' : 'none' }} className="gap-3">
+      {owner && seen.has('공유') && (
+        <TabPanel visible={active === '공유'} className="gap-3">
           <OwnerSharing key={memberId} section="share" tripId={tripId} view={view} />
           {memberId && <TripPush key={memberId + tripId} tripId={tripId} days={view.days} />}
           {memberId && <TelegramTripTargets tripId={tripId} userId={memberId} />}
-        </View>
+        </TabPanel>
       )}
-      {owner && seenMembers && (
-        <View style={{ display: active === '동행' ? 'flex' : 'none' }} className="gap-3">
+      {owner && seen.has('동행') && (
+        <TabPanel visible={active === '동행'} className="gap-3">
           <OwnerSharing key={memberId} section="invite" tripId={tripId} view={view} />
-        </View>
+        </TabPanel>
       )}
       {!owner && active === '동행' && (
         <>
@@ -791,35 +812,20 @@ function TripCollaboration({
           {mine && <LeaveTrip tripId={tripId} />}
         </>
       )}
-      {active === '댓글' && memberId && (
-        <TripComments
-          inline
-          key={memberId}
-          tripId={tripId}
-          viewer={memberId}
-          owner={trip.owner_user_id}
-        />
+      {seen.has('댓글') && memberId && (
+        <TabPanel visible={active === '댓글'} className="gap-3">
+          <TripComments
+            inline
+            hidden={active !== '댓글'}
+            key={memberId}
+            tripId={tripId}
+            viewer={memberId}
+            owner={trip.owner_user_id}
+          />
+        </TabPanel>
       )}
     </>
   );
-}
-
-function useTripBack(
-  mapOpen: boolean,
-  tools: boolean,
-  setMapOpen: (open: boolean) => void,
-  setTools: (open: boolean) => void,
-) {
-  const focused = useIsFocused();
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !focused || (!mapOpen && !tools)) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (mapOpen) setMapOpen(false);
-      else setTools(false);
-      return true;
-    });
-    return () => back.remove();
-  }, [focused, mapOpen, tools, setMapOpen, setTools]);
 }
 
 function useTripMapData(days: TripView['days'], dayIndex: number | null, mapOpen: boolean) {
@@ -903,16 +909,45 @@ function useTripTabs(
   const tabs = ['일정', '파일', ...(owner ? ['공유'] : []), '동행', '댓글'];
   const active = tabs.includes(tab) ? tab : '일정';
   const [fileDay, setFileDay] = useState<number | null>(null);
-  const [seenShare, setSeenShare] = useState(false);
-  const [seenMembers, setSeenMembers] = useState(false);
-  function selectTab(label: string, day: number | null = null) {
+  // 한 번 연 탭은 감추기만 한다. 적던 글과 올리던 파일이 남는다.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  // 날짜 줄의 파일 단추로 옮긴 경우에만 보던 일정 위치를 기억한다.
+  const [planY, setPlanY] = useState<number | null>(null);
+  const y = useRef(0);
+  const restoreY = useRef<number | null>(null);
+  function show(label: string, day: number | null) {
     setFileDay(day);
     setTools(false);
     setTab(label);
-    if (label === '공유') setSeenShare(true);
-    if (label === '동행') setSeenMembers(true);
+    setSeen((previous) => (previous.has(label) ? previous : new Set(previous).add(label)));
+    setPlanY(null);
+    restoreY.current = null;
+  }
+  function selectTab(label: string) {
+    show(label, null);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }
+  function openFiles(day: number) {
+    const from = y.current;
+    show('파일', day);
+    setPlanY(from);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
+  useBack(planY !== null && active === '파일', () => {
+    show('일정', null);
+    restoreY.current = planY;
+  });
+  const scroll = {
+    onScroll: (offset: number) => {
+      y.current = offset;
+    },
+    // 일정이 다시 그려져 길이가 정해진 뒤에 보던 자리로 옮긴다.
+    onResize: () => {
+      if (restoreY.current === null) return;
+      scrollRef.current?.scrollTo({ y: restoreY.current, animated: false });
+      restoreY.current = null;
+    },
+  };
 
-  return { access, memberId, tabs, active, fileDay, seenShare, seenMembers, selectTab };
+  return { access, memberId, tabs, active, fileDay, seen, selectTab, openFiles, scroll };
 }

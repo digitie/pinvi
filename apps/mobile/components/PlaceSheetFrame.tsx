@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Modal, PanResponder, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOpened } from '../lib/opened';
 
 interface FrameProps {
   reducedMotion: boolean;
@@ -11,7 +12,7 @@ interface FrameProps {
   expanded: boolean;
   onExpand: (expanded: boolean) => void;
   onClose: () => void;
-  /** 휴대폰의 뒤로 가기. 정하지 않으면 닫는다. */
+  /** 줄인 상태에서의 뒤로 가기와 아래로 밀기. 정하지 않으면 닫는다. */
   onBack?: () => void;
 }
 
@@ -26,6 +27,12 @@ export function PlaceSheetFrame({
   onClose,
   onBack = onClose,
 }: FrameProps) {
+  useOpened();
+  // 뒤로 가기와 아래로 밀기는 크게 펼친 창을 먼저 줄인다. X와 바깥은 바로 닫는다.
+  const back = useCallback(() => {
+    if (expanded) onExpand(false);
+    else onBack();
+  }, [expanded, onExpand, onBack]);
   const { height: viewport } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const full = Math.max(1, viewport - Math.max(64, insets.top + 8));
@@ -58,19 +65,19 @@ export function PlaceSheetFrame({
       onPanResponderMove: (_, { dy }) => height.setValue(Math.min(full, Math.max(100, start - dy))),
       onPanResponderTerminate: settle,
       onPanResponderRelease: (_, { dy, vy }) => {
-        if (dy > 64 || (dy > 12 && vy > 0.7)) onClose();
+        if (dy > 64 || (dy > 12 && vy > 0.7)) back();
         else if (!expanded && (dy < -36 || (dy < -12 && vy < -0.7))) onExpand(true);
         else settle();
       },
     });
-  }, [target, height, full, settle, expanded, onClose, onExpand]);
+  }, [target, height, full, settle, expanded, back, onExpand]);
 
   return (
     <Modal
       visible
       transparent
       animationType={reducedMotion ? 'none' : 'slide'}
-      onRequestClose={onBack}
+      onRequestClose={back}
     >
       <View className="flex-1 items-center justify-end">
         <Pressable

@@ -48,11 +48,13 @@ vi.mock('../lib/user-cache', () => ({
 vi.mock('../lib/stores', () => ({
   useAuthStore: (select: (state: typeof mock) => unknown) => select(mock),
 }));
-vi.mock('expo-router', () => ({
+vi.mock('expo-router', async () => ({
+  ...(await import('./backHarness')).routerStubs,
+
   useGlobalSearchParams: () => ({}),
   useLocalSearchParams: () =>
     mock.verifying ? { email: 'guest@example.com' } : { tripId: 'trip', token: 'invite-token' },
-  useRouter: () => ({ replace: mock.replace }),
+  useRouter: () => ({ replace: mock.replace, dismissTo: mock.replace }),
   Redirect: ({ href }: { href: string }) => <div>{href}</div>,
 }));
 const viewer = { user_id: 'u', email: 'guest@example.com' };

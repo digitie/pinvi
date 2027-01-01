@@ -4,6 +4,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from '../lib/theme';
+import { useOpened } from '../lib/opened';
 
 /** 아래에서 올라오는 선택 창. 바깥을 누르거나 뒤로 가면 닫힌다. */
 export function BottomSheet({
@@ -20,6 +21,7 @@ export function BottomSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  useOpened();
   const { ink } = usePalette();
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();

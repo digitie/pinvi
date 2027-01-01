@@ -15,10 +15,18 @@ import {
 } from '@pinvi/domain';
 import type { NoticePlan } from '@pinvi/schemas';
 import { api } from '../../lib/api';
+import { NOTICE_COPY_KEY } from '../../lib/noticeCopyKey';
+import { useDraftReport, type DraftRef } from '../../lib/useBack';
 import { useAuth } from '../../lib/auth';
 import { Body, Button, ChipGroup, ErrorBanner, ErrorView, Field, Loading, Muted } from '../ui';
 
-type Props = { plan: NoticePlan; close: () => void };
+type Props = {
+  plan: NoticePlan;
+  /** 복사를 마친 뒤 창을 모두 닫는다. */
+  close: () => void;
+  /** 적은 것이 있는지, 복사하는 중인지 알린다. 창을 닫기 전에 묻는다. */
+  draftRef: DraftRef;
+};
 
 export function NoticeCopy(props: Props) {
   const { user } = useAuth();
@@ -35,6 +43,7 @@ function useCopy(plan: NoticePlan, userId: string) {
     [],
   );
   const mutation = useMutation({
+    mutationKey: NOTICE_COPY_KEY,
     retry: false,
     mutationFn: ({ form, signal }: { form: CopyForm; signal: AbortSignal }) =>
       api.noticePlans.copy(plan.notice_plan_id, buildCopyRequest(form), { signal }),
@@ -59,7 +68,7 @@ function useCopy(plan: NoticePlan, userId: string) {
   return { mutation, copy };
 }
 
-function CopyFormView({ plan, close, userId }: Props & { userId: string }) {
+function CopyFormView({ plan, close, draftRef, userId }: Props & { userId: string }) {
   const router = useRouter();
   const [form, setForm] = useState(() => initialNoticeCopy(plan));
   const { mutation, copy } = useCopy(plan, userId);
@@ -71,6 +80,9 @@ function CopyFormView({ plan, close, userId }: Props & { userId: string }) {
   const dateError =
     form.mode === 'new' ? validateTripDateRange(form.startDate, form.endDate) : null;
   const result = mutation.data;
+  const [initial] = useState(form);
+  const dirty = !result && JSON.stringify(form) !== JSON.stringify(initial);
+  useDraftReport(draftRef, dirty, mutation.isPending);
   if (result)
     return (
       <>

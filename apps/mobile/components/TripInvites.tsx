@@ -1,6 +1,6 @@
 import { DialogAction, DialogFrame } from './DialogFrame';
 import { useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   queryKeys,
@@ -13,6 +13,9 @@ import { friendlyErrorText } from '@pinvi/domain';
 import { z } from 'zod';
 import { api } from '../lib/api';
 import { roleLabels } from '../lib/invites';
+import { useDiscardPage } from '../lib/useBack';
+import { useOnceVisible } from '../lib/useOnceVisible';
+import { TabPanel } from './TabPanel';
 import {
   Body,
   Button,
@@ -59,10 +62,12 @@ function InviteForm({
   previous,
   onIssue,
   busy,
+  failed,
 }: {
   previous?: JoinInvite;
   onIssue: (input: JoinInviteInput) => void;
   busy: boolean;
+  failed: boolean;
 }) {
   const [role, setRole] = useState<InviteRole>(previous?.role ?? 'viewer');
   const [mode, setMode] = useState<JoinInviteInput['mode']>(previous?.mode ?? 'single');
@@ -71,6 +76,9 @@ function InviteForm({
   const [email, setEmail] = useState('');
   const required = previous?.email_bound === true;
   const group = mode === 'group';
+  // 이미 링크로 만든 주소는 버릴 것이 아니다.
+  const [issued, setIssued] = useState('');
+  useDiscardPage({ dirty: !!email.trim() && (failed || email !== issued), busy });
   const { address, invalidDays, invalidLimit, invalidEmail, valid } = validateInvite({
     email,
     days,
@@ -132,15 +140,16 @@ function InviteForm({
       <Button
         label={previous ? '새 링크 발급' : '동행 초대 링크 만들기'}
         disabled={busy || !valid}
-        onPress={() =>
+        onPress={() => {
+          setIssued(email);
           onIssue({
             role,
             mode,
             max_uses: group ? +limit : 1,
             expires_in_days: +days,
             ...(address ? { email: address } : {}),
-          })
-        }
+          });
+        }}
       />
     </View>
   );
@@ -310,18 +319,21 @@ type InviteManagement = ReturnType<typeof useInviteManagement>;
 
 function IssuedLink({ state }: { state: InviteManagement }) {
   const { issued, create, shareFailed, setShareFailed } = state;
+  const { guard, copied, copy, share } = useOnceVisible(issued?.url, '링크');
   if (!issued) return null;
+  const close = () => guard(() => create.reset());
   return (
     <DialogFrame
       title="새 동행 초대 링크"
-      onDismiss={() => create.reset()}
+      onDismiss={close}
       actions={
         <>
-          <DialogAction label="숨기기" onPress={() => create.reset()} />
+          <DialogAction label="숨기기" onPress={close} />
+          <DialogAction label={copied ? '복사됨' : '링크 복사'} onPress={copy} />
           <DialogAction
             label="초대 링크 공유"
             onPress={() => {
-              void Share.share({ message: issued.url }).catch(() => setShareFailed(true));
+              void share().catch(() => setShareFailed(true));
             }}
           />
         </>
@@ -333,7 +345,7 @@ function IssuedLink({ state }: { state: InviteManagement }) {
       <Text selectable className="text-sm text-ink">
         {issued.url}
       </Text>
-      <Muted>지금만 표시됩니다. 길게 눌러 복사하거나 공유해 주세요.</Muted>
+      <Muted>지금만 표시됩니다. 복사하거나 공유해 주세요.</Muted>
       {shareFailed ? <Muted>공유할 수 없습니다. 주소를 복사해 주세요.</Muted> : null}
     </DialogFrame>
   );
@@ -385,8 +397,8 @@ function InviteLists({
           ))}
         </>
       )}
-      {tab === 'links' && (
-        <>
+      {(tab === 'links' || previous) && (
+        <TabPanel visible={tab === 'links'} className="gap-4">
           <Subheading>발급한 초대 링크</Subheading>
           <Muted>링크를 닫아도 이미 참여한 동행은 그대로 남습니다.</Muted>
           {list.data.invites.map((i) => {
@@ -415,7 +427,12 @@ function InviteLists({
                         새 링크를 발급해도 이전 링크는 다시 열리지 않아요. 이미 참여한 동행은
                         유지됩니다.
                       </Muted>
-                      <InviteForm previous={i} onIssue={create.mutate} busy={busy} />
+                      <InviteForm
+                        previous={i}
+                        onIssue={create.mutate}
+                        busy={busy}
+                        failed={create.isError}
+                      />
                       <Button
                         label="재발급 취소"
                         variant="ghost"
@@ -449,7 +466,7 @@ function InviteLists({
               </View>
             );
           })}
-        </>
+        </TabPanel>
       )}
     </>
   );
@@ -473,8 +490,10 @@ export function TripInvites({ tripId, companions }: Props) {
           { value: 'links', label: '초대 링크' },
         ]}
       />
-      {tab === 'links' && !list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
-        <InviteForm onIssue={create.mutate} busy={busy} />
+      {!list.data?.invites.some((i) => i.invite_id === previous?.invite_id) && (
+        <TabPanel visible={tab === 'links'}>
+          <InviteForm onIssue={create.mutate} busy={busy} failed={create.isError} />
+        </TabPanel>
       )}
       <IssuedLink state={state} />
       <ErrorBanner message={error ? friendlyErrorText(error) : null} />

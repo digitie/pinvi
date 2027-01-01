@@ -24,6 +24,8 @@ export interface FeatureDetailModalProps {
   /** 있으면 본문 대신 에러 표시. */
   error?: ReactNode;
   onClose: () => void;
+  /** 적용하지 않은 선택이 있는지. 닫기 전에 버릴지 묻는다. */
+  unsaved?: boolean;
   /** kind별 detail-card 본문(T-309c에서 채움). */
   children?: ReactNode;
   /** 하단 고정 영역(외부 enrichment 출처 표기 + Kakao/Naver 링크 등). */
@@ -41,6 +43,7 @@ export function FeatureDetailModal({
   loading = false,
   error,
   onClose,
+  unsaved,
   children,
   footer,
   testId = 'feature-detail-modal',
@@ -49,6 +52,7 @@ export function FeatureDetailModal({
     <Dialog
       open={open}
       onClose={onClose}
+      unsaved={unsaved}
       // 이관 전 헤더와 동일하게 한 줄 유지 — 긴 POI명/주소가 본문 영역을 밀어내지 않는다.
       title={
         <span className="flex min-w-0 items-center gap-2">
