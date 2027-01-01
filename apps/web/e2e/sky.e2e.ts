@@ -1,0 +1,301 @@
+import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
+import { expect, test, type Page } from './fixtures';
+import { EXPLORE_FEATURE, mockRoutes, tripId } from './placeFixtures';
+import { mockSkyTrip, SKY_POI, turnPhone } from './skyFixtures';
+import { openDayInfo } from './tripUi';
+
+/* 해·달 화면과 보는 방향(docs/design/sky-view.md). 뒤로 가기는 back-navigation.md의 PW-77~PW-79다. */
+const WIDTHS = [
+  { name: '390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  { name: '1440', viewport: { width: 1440, height: 900 } },
+];
+
+const above = (page: Page) =>
+  page.evaluate(() => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0);
+const panel = (page: Page) => page.getByTestId('sky-panel');
+const overlay = (page: Page) => page.getByTestId('sky-overlay');
+const reading = (page: Page) => page.getByTestId('sky-reading');
+const button = (page: Page, name: string | RegExp) => panel(page).getByRole('button', { name });
+
+async function camera(page: Page) {
+  const map = await renderedMap(page);
+  await waitForCamera(map);
+  return map.evaluate((m) => {
+    const { lng, lat } = m.getCenter();
+    return [lng, lat, m.getZoom()].map((value) => Number(value.toFixed(3)));
+  });
+}
+const returnsTo = (page: Page, before: number[]) =>
+  expect.poll(() => camera(page), { timeout: 20_000 }).toEqual(before);
+
+async function openTrip(page: Page, mobile: boolean) {
+  await mockSkyTrip(page);
+  await page.goto(`/trips/${tripId}`);
+  await expect(page.locator('.maplibregl-canvas').first()).toBeVisible({ timeout: 20_000 });
+  if (mobile) await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
+}
+/** 일정 목록에서 장소 상세를 연다. */
+async function openPlace(page: Page) {
+  await page.locator('[data-poi-press]').filter({ visible: true }).first().click();
+  const row = page.getByTestId('trip-poi-rise-set').filter({ visible: true });
+  await expect(row).toHaveAccessibleName(/일출 07:38.*일몰 17:29.*해·달 방향/);
+  await row.scrollIntoViewIfNeeded();
+  return row;
+}
+
+test.describe('해·달 화면', () => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+
+  for (const { name, ...use } of WIDTHS) {
+    test.describe(name, () => {
+      test.use(use);
+      const mobile = name === '390';
+
+      test('장소 상세에서 열고 한 번에 닫으면 상세와 지도가 그대로다', async ({ page }) => {
+        await openTrip(page, mobile);
+        const row = await openPlace(page);
+        const before = await camera(page);
+        const steps = await above(page);
+        const closes = {
+          back: () => page.goBack(),
+          x: () => page.getByTestId('sky-close').click(),
+          escape: () => page.keyboard.press('Escape'),
+        };
+        for (const close of Object.values(closes)) {
+          await row.click();
+          await expect(panel(page)).toBeVisible();
+          await expect.poll(() => above(page)).toBe(steps + 1);
+          // 도착 예정 시각으로 열린다.
+          await expect(reading(page)).toContainText('07:20');
+          await expect(overlay(page)).toHaveAccessibleName(
+            /1월 16일 \(토\) 07:20.*남동쪽에서 뜹니다.*남서쪽으로 집니다/,
+          );
+          // 아래의 상세와 표식은 가려지고 누를 수도 없다.
+          await expect(page.getByTestId('place-info')).toBeHidden();
+          await close();
+          await expect(panel(page)).toHaveCount(0);
+          await expect(overlay(page)).toHaveCount(0);
+          await expect(row).toBeVisible();
+          await expect(row).toBeFocused();
+          await expect.poll(() => above(page)).toBe(steps);
+          await returnsTo(page, before);
+        }
+      });
+
+      test('단추를 하나씩 누르면 시각과 그림이 바뀐다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await (await openPlace(page)).click();
+        await expect(reading(page)).toContainText('해 뜨기 18분 전');
+        await expect(page.getByTestId('sky-now')).toHaveCount(0);
+
+        await button(page, /^일출 07:38/).click();
+        await expect(reading(page)).toContainText('아침 황금 시간해는 남동쪽, 방위 116°, 고도 0°');
+        await expect(page.getByTestId('sky-now')).toHaveCount(1);
+        await expect(button(page, /^일출 07:38/)).toHaveAttribute('aria-pressed', 'true');
+        await button(page, /^남중/).click();
+        await expect(reading(page)).toContainText('12:33');
+        await button(page, /^황금 시간/).click();
+        await expect(reading(page)).toContainText('16:50저녁 황금 시간');
+        await button(page, /^일몰/).click();
+        await expect(reading(page)).toContainText('17:29');
+        await page.getByTestId('sky-arrival').click();
+        await expect(reading(page)).toContainText('07:20');
+        await expect(page.getByTestId('sky-arrival')).toContainText('일출 18분 전에 도착');
+
+        const slider = panel(page).getByRole('slider', { name: '시각' });
+        await slider.fill('1260');
+        await expect(reading(page)).toContainText('21:00밤해가 진 지 3시간 31분 뒤');
+        await slider.press('ArrowRight');
+        await expect(slider).toHaveAttribute('aria-valuetext', /^21:01, 밤/);
+
+        await expect(page.getByTestId('sky-year')).toHaveCount(0);
+        await button(page, '한 해 범위').click();
+        await expect(page.getByTestId('sky-year')).toHaveCount(1);
+        await button(page, '시간대 모두 보기').click();
+        await expect(page.getByTestId('sky-table').getByRole('button')).toHaveCount(7);
+        await page.getByTestId('sky-table').getByRole('button', { name: /^낮/ }).click();
+        await expect(reading(page)).toContainText('08:17');
+        await button(page, '시간대 접기').click();
+        await expect(page.getByTestId('sky-table')).toHaveCount(0);
+
+        await button(page, '다음 날').click();
+        await expect(page.getByTestId('sky-date')).toHaveText('1월 17일 (일)2일차');
+        await expect(page.getByTestId('sky-arrival')).toHaveCount(0);
+        await button(page, '전날').click();
+        await panel(page).getByLabel('날짜 고르기').fill('2027-08-14');
+        await expect(page.getByTestId('sky-date')).toHaveText(/8월 14일 \(토\)$/);
+        await expect(button(page, /^일출 05:38/)).toBeVisible();
+
+        // 지도를 돌려도 그림이 방위를 따른다.
+        const map = await renderedMap(page);
+        await map.evaluate((m) => void m.jumpTo({ bearing: 90 }));
+        await expect(overlay(page)).toHaveAttribute('data-bearing', '90');
+      });
+
+      test('달로 바꾸면 달의 모양과 시각이 나온다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await (await openPlace(page)).click();
+        await page.getByTestId('sky-body').click();
+        await expect(panel(page)).toHaveAccessibleName('달 방향, 정동진');
+        const moon = page.getByTestId('sky-moon');
+        await expect(moon).toContainText('상현달');
+        await expect(moon).toContainText(/밝은 면\d+%월령\d+\.\d일거리3\d\d,\d{3}km/);
+        await expect(moon).toContainText('다음 보름1월 22일 (금)');
+        await expect(button(page, '한 해 범위')).toHaveCount(0);
+        // 월몰이 자정을 넘기는 날
+        await expect(moon).toContainText(/이날 뜬 달은 다음 날 \d\d:\d\d에 집니다/);
+        await page.getByTestId('sky-body').click();
+        await expect(panel(page)).toHaveAccessibleName('해 방향, 정동진');
+      });
+
+      test('누르는 자리는 48px이고 글자 200%에서도 옆으로 넘치지 않는다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await (await openPlace(page)).click();
+        await button(page, '시간대 모두 보기').click();
+        for (const scale of ['100%', '200%']) {
+          await page.evaluate((size) => {
+            document.documentElement.style.fontSize = size;
+          }, scale);
+          const small = await panel(page).evaluate((node) =>
+            [...node.querySelectorAll<HTMLElement>('button:not([data-slot=detail-sheet-handle])')]
+              .map((item) => ({ name: item.textContent, box: item.getBoundingClientRect() }))
+              .filter(({ box }) => box.height < 47.5 || box.width < 47.5)
+              .map(({ name: text, box }) => [text, box.width, box.height]),
+          );
+          expect(small).toEqual([]);
+          const over = await panel(page).evaluate((node) => {
+            const body = node.querySelector('[data-slot=detail-sheet-body]')!;
+            return body.scrollWidth - body.clientWidth;
+          });
+          expect(over).toBeLessThanOrEqual(0);
+        }
+      });
+
+      test('일자 팝업에서 열면 닫은 뒤 그 일자로 돌아온다', async ({ page }) => {
+        await openTrip(page, mobile);
+        const info = await openDayInfo(page);
+        const row = info.getByTestId('trip-day-rise-set');
+        await expect(row).toContainText('정동진 기준');
+        await row.click();
+        await expect(panel(page)).toBeVisible();
+        await expect(info).toHaveCount(0);
+        if (mobile) await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+        await expect(overlay(page)).toBeVisible();
+        await page.goBack();
+        await expect(panel(page)).toHaveCount(0);
+        await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
+        await expect(page.getByTestId('trip-day-info').first()).toBeFocused();
+      });
+
+      test('일정에 없는 장소의 상세에서도 오늘의 해를 본다', async ({ page }) => {
+        await mockRoutes(page);
+        await page.goto('/map');
+        const marker = page.locator(
+          `.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+        );
+        await expect(marker).toBeVisible({ timeout: 20_000 });
+        await camera(page);
+        await marker.click();
+        await page.getByRole('button', { name: '상세보기' }).click();
+        const row = page.getByTestId('feature-rise-set');
+        await expect(row).toContainText('오늘');
+        await row.click();
+        await expect(panel(page)).toBeVisible();
+        await expect(marker).toBeHidden();
+        await page.goBack();
+        await expect(panel(page)).toHaveCount(0);
+        await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
+        await page.goBack();
+        await expect(page.getByTestId('feature-map-popup')).toBeVisible();
+      });
+    });
+  }
+
+  test.describe('보는 방향', () => {
+    test.use({
+      ...WIDTHS[0]!,
+      // 크롬도 방향 센서에 이 권한을 쓴다.
+      permissions: ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'],
+      geolocation: { latitude: SKY_POI.feature.coord.lat, longitude: SKY_POI.feature.coord.lon },
+    });
+
+    test('해·달 화면에서 켜면 해까지 도는 각도를 알린다', async ({ page }) => {
+      await page.addInitScript(() => {
+        const live = new Set<unknown>();
+        const sensor = /^deviceorientation/;
+        const { addEventListener: add, removeEventListener: remove } = window;
+        window.addEventListener = function (this: Window, ...args: Parameters<typeof add>) {
+          if (sensor.test(args[0])) live.add(args[0]);
+          return add.apply(this, args);
+        };
+        window.removeEventListener = function (this: Window, ...args: Parameters<typeof remove>) {
+          if (sensor.test(args[0])) live.delete(args[0]);
+          return remove.apply(this, args);
+        };
+        Object.assign(window, { liveSensors: () => live.size });
+      });
+      const sensors = () =>
+        page.evaluate(() => (window as unknown as { liveSensors: () => number }).liveSensors());
+      await openTrip(page, true);
+      await (await openPlace(page)).click();
+      await button(page, /^일출 07:38/).click();
+      const toggle = page.getByTestId('sky-heading-toggle');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      expect(await sensors()).toBe(0);
+
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      expect(await sensors()).toBe(2);
+      // 해의 방위 116°. 나침반은 자북 기준이라 편각(약 -8.7°)만큼 뺀 값이 진북 기준이다.
+      await turnPhone(page, 92.7);
+      await expect(page.getByTestId('sky-turn')).toHaveText('해까지 오른쪽으로 32°');
+      await expect(page.getByTestId('sky-heading')).toHaveAttribute('transform', /^rotate\(8[34]/);
+
+      // 화면이 가려지면 멈추고, 돌아오면 다시 듣는다.
+      const hide = (hidden: boolean) =>
+        page.evaluate((value) => {
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }, hidden);
+      await hide(true);
+      expect(await sensors()).toBe(0);
+      await hide(false);
+      expect(await sensors()).toBe(2);
+
+      await page.goBack();
+      await expect(panel(page)).toHaveCount(0);
+      expect(await sensors()).toBe(0);
+      // 켠 값은 기기에 남는다.
+      await expect(page.getByTestId('map-heading')).toHaveAttribute('aria-pressed', 'true');
+      await page.getByTestId('map-heading').click();
+      await expect(page.getByTestId('map-heading')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('센서가 답하지 않으면 까닭을 알린다', async ({ page }) => {
+      await openTrip(page, true);
+      await (await openPlace(page)).click();
+      await page.getByTestId('sky-heading-toggle').click();
+      await expect(panel(page).getByText(/방향을 읽지 못했습니다/)).toBeVisible();
+    });
+  });
+
+  test.describe('보는 방향 권한', () => {
+    test.use({ ...WIDTHS[0]!, permissions: [] });
+    test('막혀 있으면 단추는 그대로 두고 까닭을 알린다', async ({ page }) => {
+      await openTrip(page, true);
+      await (await openPlace(page)).click();
+      const toggle = page.getByTestId('sky-heading-toggle');
+      await toggle.click();
+      await expect(panel(page).getByText(/방향 센서 권한이 꺼져 있습니다/)).toBeVisible();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    });
+  });
+
+  test('나침반이 없는 PC에는 보는 방향 단추가 없다', async ({ page }) => {
+    await openTrip(page, false);
+    await expect(page.getByTestId('map-my-location')).toBeVisible();
+    await expect(page.getByTestId('map-heading')).toHaveCount(0);
+    await (await openPlace(page)).click();
+    await expect(page.getByTestId('sky-heading-toggle')).toHaveCount(0);
+  });
+});

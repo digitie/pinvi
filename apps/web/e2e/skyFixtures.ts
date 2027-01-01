@@ -1,0 +1,61 @@
+import type { Page } from '@playwright/test';
+import { json, mockRoutes, POI, TRIP_VIEW } from './placeFixtures';
+
+const DATE = '2027-01-16';
+const RISE_SET = {
+  locdate: DATE,
+  status: 'success',
+  sunrise_at: `${DATE}T07:38:00+09:00`,
+  sunset_at: `${DATE}T17:29:00+09:00`,
+  moonrise_at: null,
+  moonset_at: null,
+  fetched_at: null,
+  updated_at: '2026-06-01T09:00:00+09:00',
+};
+export const SKY_POI = {
+  ...POI,
+  title: '정동진',
+  feature_id: 'feat-beach',
+  feature: { coord: { lon: 129.0337, lat: 37.6904 }, category: '해변' },
+  planned_arrival_at: `${DATE}T07:20:00+09:00`,
+  rise_set: RISE_SET,
+};
+const [first, second] = TRIP_VIEW.days as [
+  (typeof TRIP_VIEW.days)[number],
+  (typeof TRIP_VIEW.days)[number],
+];
+const SKY_TRIP = {
+  ...TRIP_VIEW,
+  trip: { ...TRIP_VIEW.trip, title: '동해 해돋이 여행', start_date: DATE, end_date: '2027-01-17' },
+  days: [
+    {
+      ...first,
+      date: DATE,
+      effective_date: DATE,
+      rise_set: RISE_SET,
+      rise_set_reference: SKY_POI.title,
+      pois: [SKY_POI],
+    },
+    { ...second, date: '2027-01-17', effective_date: '2027-01-17', pois: [] },
+  ],
+};
+
+/** 정동진에 07:20 도착하는 여행 */
+export async function mockSkyTrip(page: Page) {
+  await mockRoutes(page);
+  await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => SKY_TRIP);
+}
+
+/** 눕혀 든 휴대폰을 `heading`(자북 기준)으로 돌린다. */
+export function turnPhone(page: Page, heading: number) {
+  return page.evaluate((angle) => {
+    window.dispatchEvent(
+      new DeviceOrientationEvent('deviceorientationabsolute', {
+        absolute: true,
+        alpha: (360 - angle) % 360,
+        beta: 0,
+        gamma: 0,
+      }),
+    );
+  }, heading);
+}
