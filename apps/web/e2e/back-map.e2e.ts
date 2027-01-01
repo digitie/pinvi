@@ -1,6 +1,7 @@
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
 import { EXPLORE_FEATURE, json, mockRoutes, tripId, TRIP_VIEW } from './placeFixtures';
+import { openTripMenu } from './tripUi';
 
 /*
  * 뒤로 가기 원칙(2027-01-01) — 앱이 지도를 옮기면 보던 자리로 돌아올 수 있고, 지도 위에 연 것은 하나씩 닫힌다.
@@ -274,6 +275,37 @@ test.describe('뒤로 가기와 지도', () => {
       });
     });
   }
+
+  test('지우는 중인 확인 창 위에서 누른 Escape는 창도 아래 팝업도 닫지 않는다', async ({
+    page,
+  }) => {
+    await mockRoutes(page);
+    let finish = () => {};
+    const waiting = new Promise<void>((resolve) => (finish = resolve));
+    await page.route(new RegExp(`/trips/${tripId}(\\?.*)?$`), async (route, request) => {
+      if (request.method() !== 'DELETE') return route.fallback();
+      await waiting;
+      return route.fulfill({ status: 500, json: { error: { code: 'X', message: '실패' } } });
+    });
+    await page.goto(`/trips/${tripId}`);
+    await page.locator('.maplibregl-marker.trip-map-marker').first().click({ timeout: 20_000 });
+    const more = page.getByTestId('trip-map-detail-open');
+    await expect(more).toBeVisible();
+    await (await openTripMenu(page)).getByRole('button', { name: '여행 삭제' }).click();
+    const confirm = page.getByTestId('trip-delete-confirm');
+    await confirm.click();
+    await expect(confirm).toHaveAttribute('aria-busy', 'true');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeVisible();
+    await expect(more).toBeVisible();
+    finish();
+    await expect(confirm).not.toHaveAttribute('aria-busy', 'true');
+    // 끝난 뒤에는 창부터 하나씩 닫힌다.
+    await page.keyboard.press('Escape');
+    await expect(confirm).toHaveCount(0);
+    await expect(more).toBeVisible();
+  });
 
   test('날씨 표식 팝업은 뒤로 가기와 Escape로 닫힌다', async ({ page }) => {
     // 지도 부품이 날씨 표식에 이름을 붙이지 않아 장소 표식이 아닌 것으로 찾는다.
