@@ -669,9 +669,9 @@ test.describe('Trip feature resolution live mutating flow', () => {
       proxy.setWeatherOutage(false);
       await page.reload();
       await expect(finalDayCard.getByText(realWeatherFeature.name)).toBeVisible();
-      const recovered = await readTrip(page, tripId);
+      const weatherBack = await readTrip(page, tripId);
       expect(['found', 'no_data']).toContain(
-        recovered.days[longTripDayCount - 1]!.weather_by_feature_id[weatherFeatureId!]?.state,
+        weatherBack.days[longTripDayCount - 1]!.weather_by_feature_id[weatherFeatureId!]?.state,
       );
       expect(
         proxy.batchRequests.some((items) =>
