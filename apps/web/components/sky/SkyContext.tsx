@@ -2,7 +2,8 @@
 
 import { skyClockAt, skyDay, koreanDay } from '@pinvi/domain';
 import { ChevronRight, Sunrise, Sunset } from 'lucide-react';
-import { createContext, use, useMemo, useState, type ReactNode } from 'react';
+import { loadOpenSky } from './loadOpenSky';
+import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 export interface SkyPlace {
   name: string;
@@ -66,6 +67,11 @@ export function SkyRow({
   const { lat, lon } = place;
   const date = place.date ?? koreanDay(new Date());
   const { rise, set } = useMemo(() => skyDay('sun', date, lat, lon), [date, lat, lon]);
+  const canOpen = sky != null;
+  useEffect(() => {
+    // 받지 못했으면 누를 때 다시 받는다.
+    if (canOpen) loadOpenSky().catch(() => undefined);
+  }, [canOpen]);
   if (!sky || !rise || !set) return null;
   return (
     <button

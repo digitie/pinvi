@@ -150,7 +150,7 @@ test.describe('해·달 화면의 뒤로 가기', () => {
         };
         views['센서 안내가 뜸'] = async (page) => {
           await page.getByTestId('sky-heading-toggle').click();
-          await expect(panel(page).getByText(/방향을 읽지 못했습니다/)).toBeVisible();
+          await expect(panel(page).getByText(/방향을 아직 읽지 못했습니다/)).toBeVisible();
         };
       }
       for (const [state, prepare] of Object.entries(views)) {

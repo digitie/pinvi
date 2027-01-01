@@ -64,5 +64,6 @@ export * from './airportFlights';
 export * from './sky';
 export * from './facing';
 export * from './skyLabels';
+export * from './skyRing';
 export * from './skyPlace';
 export * from './skyText';

@@ -41,16 +41,22 @@ export function useTrueHeading(
   useEffect(() => {
     latest.current = onHeading;
   });
+  // 걷는 동안 자리가 바뀌어도 센서는 그대로 두고 편각만 바꾼다.
+  const declination = useRef(0);
+  useEffect(() => {
+    declination.current = magneticDeclination(lat, lon, new Date());
+  }, [lat, lon]);
   const listening = active && on;
   useEffect(() => {
     if (!listening) return undefined;
-    const declination = magneticDeclination(lat, lon, new Date());
-    const stop = watchHeading((heading) => latest.current((heading + declination + 360) % 360));
+    const stop = watchHeading((heading) =>
+      latest.current((heading + declination.current + 360) % 360),
+    );
     return () => {
       stop();
       latest.current(null);
     };
-  }, [listening, lat, lon]);
+  }, [listening]);
 }
 
 /** 내 위치 점에서 휴대폰이 보는 쪽으로 펼친 부채꼴. 지도를 돌려도 맞게 지도 방위를 뺀다. */

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { skyDay } from '@pinvi/domain';
-import {
-  DATE_LABEL,
-  MAP_BUTTONS,
-  MAP_CREDIT,
-  PILL,
-  SIDE_LABEL,
-  skyLayout,
-  yearEnds,
-} from '../lib/skyLayout';
+import { skyDay, yearEnds } from '@pinvi/domain';
+import { DATE_LABEL, MAP_BUTTONS, MAP_CREDIT, PILL, SIDE_LABEL, skyLayout } from '../lib/skyLayout';
 
 const PLACES = [
   { lat: 37.69, lon: 129.03 },
@@ -73,7 +65,7 @@ describe('한 해 범위의 날짜 글자', () => {
                 upright.push(date + ' ' + minute);
               const boxes = dates.map(({ spot }) => around(spot, DATE_LABEL));
               const others = [
-                ...events.map(({ x, y }) => ({ x, y, ...PILL })),
+                ...events.map(({ x, y, width }) => ({ x, y, width, height: PILL.height })),
                 ...sides.map(({ spot }) => around(spot, SIDE_LABEL)),
               ];
               const [left, bottom] = [

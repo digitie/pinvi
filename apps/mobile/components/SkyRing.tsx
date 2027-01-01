@@ -2,10 +2,10 @@ import { Text, View } from 'react-native';
 import { memo, useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { useStore } from 'zustand';
-import { SKY_COLORS, skyClockAt, type SkySpot, visibleArcs } from '@pinvi/domain';
+import { SKY_COLORS, type SkySpot, visibleArcs, yearEnds } from '@pinvi/domain';
 import { useHeading } from '../lib/heading';
 import { myPlaceInRing, type SkyStore } from '../lib/sky';
-import { DATE_LABEL, PILL, SIDE_LABEL, skyLayout, yearEnds } from '../lib/skyLayout';
+import { DATE_LABEL, PILL, SIDE_LABEL, skyLayout } from '../lib/skyLayout';
 
 const RAD = Math.PI / 180;
 
@@ -74,7 +74,7 @@ export const SkyRing = memo(function SkyRing({
           />
         ))}
         {events.map((event) => (
-          <Cased key={event.name} d={line([center, event.point])} color={event.color} width={5} />
+          <Cased key={event.label} d={line([center, event.point])} color={event.color} width={5} />
         ))}
         {/* 해와 그 방향선은 부채꼴에 가리지 않는다. */}
         <HeadingFan
@@ -96,10 +96,11 @@ export const SkyRing = memo(function SkyRing({
       ))}
       {events.map((pill) => (
         <View
-          key={pill.name}
+          key={pill.label}
           className="absolute items-center justify-center rounded-full"
           style={{
-            ...PILL,
+            width: pill.width,
+            height: PILL.height,
             left: pill.x,
             top: pill.y,
             backgroundColor: '#ffffff',
@@ -113,7 +114,7 @@ export const SkyRing = memo(function SkyRing({
             className="font-pinvi-semibold"
             style={{ fontSize: 13, color: '#222222' }}
           >
-            {pill.name} {skyClockAt(pill.at)}
+            {pill.label}
           </Text>
         </View>
       ))}

@@ -1,4 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
+import { HEADING_NOTE } from '@pinvi/domain';
 import { useHeading } from '../lib/heading';
 import { usePalette } from '../lib/theme';
 import { HeadingIcon } from './HeadingIcon';
@@ -9,9 +10,7 @@ export function useHeadingNotice(active: boolean) {
   const silent = useHeading((state) => state.silent);
   const low = useHeading((state) => state.low);
   if (!active) return null;
-  if (silent)
-    return '방향을 아직 읽지 못했습니다. 휴대폰을 조금 돌려도 그대로면 방향 센서가 없는 기기입니다.';
-  return low ? '방향이 정확하지 않습니다. 휴대폰을 8자로 움직여 주세요.' : null;
+  return silent ? HEADING_NOTE.silent : low ? HEADING_NOTE.low : null;
 }
 
 export function HeadingButton({

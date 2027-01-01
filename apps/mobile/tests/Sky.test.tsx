@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { AppState } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SKY_COLORS } from '@pinvi/domain';
+import { addSkyDays, SKY_COLORS, skyClockAt, skyDay } from '@pinvi/domain';
 import SkyPage from '../app/(app)/sky';
 import { setHeadingOn, useHeading } from '../lib/heading';
 import { skyHref } from '../lib/sky';
@@ -132,7 +132,7 @@ it('달은 모양과 거리, 다음 보름을 보이고 뜨지 않는 날은 없
     missing = shown(/^(월출|월몰) 없음$/);
   }
   expect(missing).toBe(true);
-  expect(shown(/이 날은 달이 (뜨지|지지) 않습니다/)).toBe(true);
+  expect(shown(/이날은 달이 (뜨지|지지) 않습니다/)).toBe(true);
 }, 30_000);
 
 it('보는 방향을 켜면 해까지 돌릴 각도를 알리고, 뒤로 가면 센서를 끈다', async () => {
@@ -259,6 +259,26 @@ it('시각 막대로 고르면 막대만 읽고, 단추로 고르면 바뀐 시�
   expect(live()).not.toBe('polite');
   await tap('남중 12:33');
   expect(live()).toBe('polite');
+});
+
+it('그날 지지 않는 달은 다음 날 지는 쪽을 그림에 적는다', async () => {
+  let date = '2027-01-01';
+  while (!skyDay('moon', date, place.lat, place.lon).nextDaySet) date = addSkyDays(date, 1);
+  await open({ date });
+  await tap('달');
+  const at = skyClockAt(skyDay('moon', date, place.lat, place.lon).nextDaySet!.at);
+  expect(screen.getByTestId('sky-ring').textContent).toContain('월몰 다음 날 ' + at);
+  expect(shown(new RegExp(`이날 뜬 달은 다음 날 ${at}에 집니다`))).toBe(true);
+});
+
+it('날짜는 2099년까지 고른다', async () => {
+  await open({ date: '2099-12-31' });
+  const next = screen.getByRole('button', { name: '다음 날' });
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  device.pickDay.mockResolvedValueOnce('2100-01-01');
+  await tap(/^날짜 고르기/);
+  expect(shown('2000년부터 2099년까지 고를 수 있습니다.')).toBe(true);
+  expect(shown(/2099년 12월 31일/)).toBe(true);
 });
 
 it('위치를 알 수 없는 주소는 안내하고 돌아간다', async () => {

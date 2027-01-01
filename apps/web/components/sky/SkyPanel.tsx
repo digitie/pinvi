@@ -13,14 +13,24 @@ import {
   addSkyDays,
   arrivalText,
   clampMinute,
+  isSkyDate,
   koreanDay,
   minuteOf,
+  moonDayNote,
+  moonFacts,
+  SKY_AT_PLACE_NOTE,
   SKY_BODY_NAME,
-  SKY_EVENT_NAME,
+  SKY_COLORS,
+  SKY_FIRST_DATE,
+  SKY_GROUND_NOTE,
+  SKY_LAST_DATE,
+  SKY_YEAR_NOTE,
   skyClock,
   skyClockAt,
   skyDateLabel,
+  skyMoments,
   skyNow,
+  skyPartTime,
   sunParts,
   trackOf,
   turnAt,
@@ -41,7 +51,12 @@ import {
   X,
 } from 'lucide-react';
 import { useId, useState, type CSSProperties } from 'react';
-import { HEADING_PROBLEM, toggleHeading, useHeadingState } from '@/lib/deviceHeading';
+import {
+  HEADING_PROBLEM,
+  turnOffHeading,
+  turnOnHeading,
+  useHeadingState,
+} from '@/lib/deviceHeading';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { HeadingIcon, useCompassDevice, useTrueHeading } from './Heading';
 import { MoonPicture } from './MoonPicture';
@@ -55,8 +70,11 @@ const PLACEMENT = {
 } as CSSProperties;
 const PILL =
   'focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-surface-strong px-3.5 py-1.5 text-sm font-semibold text-ink hover:bg-hairline';
-/** 고른 시각. 시안의 연분홍과 짙은 자주다. */
-const PICKED = 'aria-pressed:bg-[#ffd9df] aria-pressed:text-[#5c0018]';
+const PICKED = 'aria-pressed:bg-picked aria-pressed:text-on-picked';
+
+/** 시각 막대의 손잡이. 해나 달이 떠 있지 않으면 흐린 색이다. */
+const UP_DOT = { sun: SKY_COLORS.sun.dot, moon: '#f6efd2' };
+const DOWN_DOT = '#cfd6e6';
 
 export interface SkyMoment {
   date: string;
@@ -169,17 +187,22 @@ function SkyBodyContent({
   onBand,
 }: SkyPanelProps) {
   const [all, setAll] = useState(false);
+  // 막대를 움직이면 막대가 제 값을 읽는다. 그동안 위의 글을 또 읽지 않게 한다.
+  const [sliding, setSliding] = useState(false);
   const tableId = useId();
   const { date, minute } = moment;
-  const pick = (next: number) => onMoment({ date, minute: clampMinute(next) });
+  const slide = (next: number) => onMoment({ date, minute: clampMinute(next) });
+  const pick = (next: number) => {
+    setSliding(false);
+    slide(next);
+  };
   const arrivalMinute = arrival && koreanDay(arrival) === date ? minuteOf(date, arrival) : null;
-  const rise = body === 'sun' ? day.rise : undefined;
   return (
     <>
       <DateBar moment={moment} days={days} onMoment={onMoment} />
       <div
         className="flex flex-wrap items-baseline gap-x-2.5 pt-2.5"
-        aria-live="polite"
+        aria-live={sliding ? 'off' : 'polite'}
         data-testid="sky-reading"
       >
         <span className="text-2xl leading-tight font-bold tabular-nums">{skyClock(minute)}</span>
@@ -193,21 +216,12 @@ function SkyBodyContent({
         moment={moment}
         now={now}
         arrivalMinute={arrivalMinute}
-        onPick={pick}
+        onPick={slide}
+        onSliding={setSliding}
       />
       <Moments body={body} day={day} moment={moment} onPick={pick} />
-      {arrival && arrivalMinute != null && rise && (
-        <button
-          type="button"
-          data-testid="sky-arrival"
-          className="focus-ring mt-2.5 flex min-h-12 w-full items-center gap-3 rounded-md bg-primary-tint px-3 py-1.5 text-left text-ink"
-          onClick={() => pick(arrivalMinute)}
-        >
-          <Clock className="size-4.5 shrink-0" aria-hidden="true" />
-          <span>
-            <b>도착 예정 {skyClock(arrivalMinute)}</b>, {arrivalText(rise.at, arrival)}
-          </span>
-        </button>
+      {body === 'sun' && arrivalMinute != null && (
+        <Arrival rise={day.rise?.at} arrival={arrival} minute={arrivalMinute} onPick={pick} />
       )}
       {body === 'moon' && <MoonFacts phase={phase} day={day} />}
       <div className="flex flex-wrap gap-2 pt-2.5">
@@ -240,19 +254,40 @@ function SkyBodyContent({
         )}
         <HeadingToggle />
       </div>
-      {band && body === 'sun' && (
-        <p className="pt-2.5 text-xs text-muted">
-          노란 띠는 한 해 동안 해가 지나는 자리입니다. 가운데에 가까울수록 해가 높습니다.
-        </p>
-      )}
+      {band && body === 'sun' && <p className="pt-2.5 text-xs text-muted">{SKY_YEAR_NOTE}</p>}
       <div id={tableId}>
         {all && body === 'sun' && <SunTable day={day} moment={moment} onPick={pick} />}
       </div>
-      <p className="pt-2.5 text-xs text-muted">
-        평평한 땅을 기준으로 계산합니다. 산이나 건물에 가리면 실제로는 더 늦게 보이고 더 일찍
-        사라집니다.
-      </p>
+      <p className="pt-2.5 text-xs text-muted">{SKY_GROUND_NOTE}</p>
     </>
+  );
+}
+
+/** 도착 예정과 해 뜨는 때의 차이. 누르면 그 시각을 본다. */
+function Arrival({
+  rise,
+  arrival,
+  minute,
+  onPick,
+}: {
+  rise: Date | undefined;
+  arrival: Date | null;
+  minute: number;
+  onPick: (minute: number) => void;
+}) {
+  if (!arrival || !rise) return null;
+  return (
+    <button
+      type="button"
+      data-testid="sky-arrival"
+      className="focus-ring mt-2.5 flex min-h-12 w-full items-center gap-3 rounded-md bg-primary-tint px-3 py-1.5 text-left text-ink"
+      onClick={() => onPick(minute)}
+    >
+      <Clock className="size-4.5 shrink-0" aria-hidden="true" />
+      <span>
+        <b>도착 예정 {skyClock(minute)}</b>, {arrivalText(rise, arrival)}
+      </span>
+    </button>
   );
 }
 
@@ -262,12 +297,20 @@ function DateBar({
   onMoment,
 }: Pick<SkyPanelProps, 'moment' | 'days' | 'onMoment'>) {
   const trip = days.find((day) => day.date === date);
+  /** 자판으로 다 쓰지 않은 날짜. 그림은 앞의 날짜에 둔다. */
+  const [draft, setDraft] = useState<string | null>(null);
   const step = (by: number) => onMoment({ date: addSkyDays(date, by), minute });
-  const arrow = `${PILL} size-12 shrink-0 px-0`;
+  const arrow = `${PILL} size-12 shrink-0 px-0 disabled:opacity-50`;
   return (
     <div className="@container">
       <div className="flex items-center gap-1 @max-[15rem]:flex-wrap">
-        <button type="button" aria-label="전날" className={arrow} onClick={() => step(-1)}>
+        <button
+          type="button"
+          aria-label="전날"
+          className={arrow}
+          disabled={date <= SKY_FIRST_DATE}
+          onClick={() => step(-1)}
+        >
           <ChevronLeft className="size-5" aria-hidden="true" />
         </button>
         <label className="relative flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface-strong px-2.5 py-1 text-center text-base font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus @max-[15rem]:order-first @max-[15rem]:basis-full">
@@ -283,7 +326,9 @@ function DateBar({
           <input
             type="date"
             aria-label="날짜 고르기"
-            value={date}
+            min={SKY_FIRST_DATE}
+            max={SKY_LAST_DATE}
+            value={draft ?? date}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
             onClick={(event) => {
               try {
@@ -292,12 +337,21 @@ function DateBar({
                 // 고르는 창을 직접 열 수 없는 브라우저는 칸을 누르면 스스로 연다.
               }
             }}
-            onChange={(event) => {
-              if (event.target.value) onMoment({ date: event.target.value, minute });
+            onChange={({ target: { value } }) => {
+              const done = isSkyDate(value);
+              setDraft(done ? null : value);
+              if (done) onMoment({ date: value, minute });
             }}
+            onBlur={() => setDraft(null)}
           />
         </label>
-        <button type="button" aria-label="다음 날" className={arrow} onClick={() => step(1)}>
+        <button
+          type="button"
+          aria-label="다음 날"
+          className={arrow}
+          disabled={date >= SKY_LAST_DATE}
+          onClick={() => step(1)}
+        >
           <ChevronRight className="size-5" aria-hidden="true" />
         </button>
         <button
@@ -319,15 +373,16 @@ function TimeSlider({
   now,
   arrivalMinute,
   onPick,
+  onSliding,
 }: Pick<SkyPanelProps, 'body' | 'day' | 'moment' | 'now'> & {
   arrivalMinute: number | null;
   onPick: (minute: number) => void;
+  onSliding: (sliding: boolean) => void;
 }) {
   const at = (value: number) => `${(value / 14.4).toFixed(2)}%`;
   const track = trackOf(body, day, date)
     .map(({ from, to, color }) => `${color} ${at(from)} ${at(to)}`)
     .join(',');
-  const dot = body === 'sun' ? 'bg-[#ffd23f]' : 'bg-[#f6efd2]';
   return (
     <div className="@container">
       <div className="relative mt-0.5 h-12">
@@ -352,12 +407,17 @@ function TimeSlider({
           aria-label="시각"
           aria-valuetext={`${skyClock(minute)}, ${now.phase}, ${now.text}`}
           className="peer absolute inset-0 m-0 h-12 w-full cursor-pointer touch-pan-y opacity-0"
-          onChange={(event) => onPick(Number(event.target.value))}
+          onFocus={() => onSliding(true)}
+          onBlur={() => onSliding(false)}
+          onChange={(event) => {
+            onSliding(true);
+            onPick(Number(event.target.value));
+          }}
         />
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute top-[11px] -ml-[13px] size-[26px] rounded-full border-3 border-ink shadow-[0_0_0_2px_#fff] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-focus ${now.up ? dot : 'bg-[#cfd6e6]'}`}
-          style={{ left: at(minute) }}
+          className="pointer-events-none absolute top-[11px] -ml-[13px] size-[26px] rounded-full border-3 border-ink ring-2 ring-canvas peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-focus"
+          style={{ left: at(minute), background: now.up ? UP_DOT[body] : DOWN_DOT }}
         />
       </div>
       <div
@@ -385,18 +445,9 @@ function Moments({
   moment: { date, minute },
   onPick,
 }: Pick<SkyPanelProps, 'body' | 'day' | 'moment'> & { onPick: (minute: number) => void }) {
-  const names = SKY_EVENT_NAME[body];
-  const moments: [string, Date | undefined][] = [
-    [names.rise, day.rise?.at],
-    ['남중', day.transit?.at],
-    ...(body === 'sun'
-      ? ([['황금 시간', day.light?.goldenStart]] as [string, Date | undefined][])
-      : []),
-    [names.set, day.set?.at],
-  ];
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(4rem,100%),1fr))] gap-2 pt-2.5">
-      {moments.map(([label, at]) => {
+      {skyMoments(body, day).map(({ label, at }) => {
         const value = at ? clampMinute(minuteOf(date, at)) : null;
         return (
           <button
@@ -408,7 +459,7 @@ function Moments({
             onClick={() => value != null && onPick(value)}
           >
             {label}
-            <b className="block text-sm text-ink tabular-nums in-aria-pressed:text-[#5c0018]">
+            <b className="block text-sm text-ink tabular-nums in-aria-pressed:text-on-picked">
               {at ? skyClockAt(at) : '없음'}
             </b>
           </button>
@@ -425,31 +476,28 @@ function SunTable({
 }: Pick<SkyPanelProps, 'day' | 'moment'> & { onPick: (minute: number) => void }) {
   return (
     <ul className="m-0 mt-2 list-none p-0" data-testid="sky-table">
-      {sunParts(day, date).map(({ key, label, note, color, from, to }) => (
-        <li key={key} className="border-t border-hairline">
+      {sunParts(day, date).map((part) => (
+        <li key={part.key} className="border-t border-hairline">
           <button
             type="button"
-            aria-pressed={from === minute}
+            aria-pressed={part.from === minute}
             className={`focus-ring flex min-h-12 w-full items-center gap-2.5 rounded-sm px-1 py-1 text-left ${PICKED}`}
-            onClick={() => onPick(from)}
+            onClick={() => onPick(part.from)}
           >
             <span
               aria-hidden="true"
-              className="size-3 shrink-0 rounded-sm border border-black/20"
-              style={{ background: color }}
+              className="size-3 shrink-0 rounded-sm border border-ink-ring"
+              style={{ background: part.color }}
             />
             <span className="min-w-0 flex-1 break-words">
-              {label}
-              {note && (
+              {part.label}
+              {part.note && (
                 <small className="block text-xs text-muted in-aria-pressed:text-inherit">
-                  {note}
+                  {part.note}
                 </small>
               )}
             </span>
-            <span className="text-right font-semibold tabular-nums">
-              {skyClock(from)}
-              {to != null ? `~${skyClock(to)}` : key === 'night' ? ' 이후' : ''}
-            </span>
+            <span className="text-right font-semibold tabular-nums">{skyPartTime(part)}</span>
           </button>
         </li>
       ))}
@@ -458,28 +506,17 @@ function SunTable({
 }
 
 function MoonFacts({ phase, day }: Pick<SkyPanelProps, 'phase' | 'day'>) {
-  const dayOf = (at: Date) => skyDateLabel(koreanDay(at));
-  const facts = [
-    ['밝은 면', `${Math.round(phase.fraction * 100)}%`],
-    ['월령', `${phase.age.toFixed(1)}일`],
-    ['거리', `${Math.round(phase.distanceKm).toLocaleString('ko-KR')}km`],
-    ['다음 보름', dayOf(phase.nextFull)],
-    ['다음 삭', dayOf(phase.nextNew)],
-  ];
+  const note = moonDayNote(day);
   return (
     <div data-testid="sky-moon">
-      {day.nextDaySet && (
-        <p className="pt-2.5 text-body">
-          이날 뜬 달은 다음 날 {skyClockAt(day.nextDaySet.at)}에 집니다.
-        </p>
-      )}
+      {note && <p className="pt-2.5 text-body">{note}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-surface-strong p-3">
         <div className="flex items-center gap-3">
           <MoonPicture angle={phase.angle} className="size-14 shrink-0" />
           <b className="text-base">{phase.name}</b>
         </div>
         <dl className="m-0 grid flex-auto grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-          {facts.map(([label, value]) => (
+          {moonFacts(phase).map(({ label, value }) => (
             <div key={label} className="contents">
               <dt className="text-muted">{label}</dt>
               <dd className="m-0 font-semibold tabular-nums">{value}</dd>
@@ -515,7 +552,7 @@ function TurnLine({
       )}
       {atPlace && (
         <p className="text-xs text-body" data-testid="sky-at-place">
-          이 장소에 섰을 때 기준입니다.
+          {SKY_AT_PLACE_NOTE}
         </p>
       )}
     </>
@@ -533,7 +570,7 @@ function HeadingToggle() {
         aria-pressed={on}
         className={`${PILL} flex-auto ${PICKED}`}
         data-testid="sky-heading-toggle"
-        onClick={() => void toggleHeading()}
+        onClick={() => (on ? turnOffHeading() : void turnOnHeading())}
       >
         <HeadingIcon className="size-4.5" on={on} />
         보는 방향

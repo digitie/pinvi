@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
+import { isSkyDate } from '@pinvi/domain';
 import { CoordSchema } from '@pinvi/schemas';
 import { SkyScreen } from '../../components/SkyScreen';
 import { Button, Muted, Screen } from '../../components/ui';
@@ -37,7 +38,7 @@ export default function SkyPage() {
       lat={lat}
       lon={lon}
       name={one(params.name) ?? '고른 위치'}
-      date={date && validDate(date) ? date : null}
+      date={date && validDate(date) && isSkyDate(date) ? date : null}
       arrival={one(params.arrival)}
       tripId={one(params.trip)}
     />

@@ -2,7 +2,12 @@
 
 import { HeadingIcon, useCompassDevice } from '@/components/sky/Heading';
 import { useSky } from '@/components/sky/SkyContext';
-import { HEADING_PROBLEM, toggleHeading, useHeadingState } from '@/lib/deviceHeading';
+import {
+  HEADING_PROBLEM,
+  turnOffHeading,
+  turnOnHeading,
+  useHeadingState,
+} from '@/lib/deviceHeading';
 import { MAP_BUTTON_CLASS, MapStyleControl } from './MapStyleControl';
 import { publicErrorText } from '@/lib/errorText';
 import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
@@ -121,11 +126,15 @@ function LocationButton({ state }: { state: MyLocationControlState }) {
   );
 }
 
-/** 내 위치 점에 휴대폰이 보는 쪽을 그린다. 점이 없으면 위치부터 찾는다. 나침반이 없는 PC에는 두지 않는다. */
+/**
+ * 내 위치 점에 휴대폰이 보는 쪽을 그린다. 점이 없으면 그릴 곳이 없으므로 꺼진 모습이고, 누르면 위치부터 찾는다. 나침반이
+ * 없는 PC에는 두지 않는다.
+ */
 function HeadingButton({ state }: { state: MyLocationControlState }) {
-  const { on } = useHeadingState();
+  const on = useHeadingState().on && state.position != null;
   const toggle = async () => {
-    if ((await toggleHeading()) && !state.position) void state.activate();
+    if (on) turnOffHeading();
+    else if ((await turnOnHeading()) && !state.position) void state.activate();
   };
   return (
     <button

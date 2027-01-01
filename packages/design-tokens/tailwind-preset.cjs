@@ -54,6 +54,9 @@ module.exports = {
         'canvas-veil': { DEFAULT: 'rgb(255 255 255 / 0.95)', soft: 'rgb(255 255 255 / 0.9)' },
         'primary-tint': { DEFAULT: 'rgb(255 56 92 / 0.1)', soft: 'rgb(255 56 92 / 0.05)' },
         'ink-ring': 'rgb(34 34 34 / 0.2)',
+        // 고른 값(해·달 화면의 시각). 앱의 pv-selected와 같은 값이다.
+        picked: '#ffd9df',
+        'on-picked': '#5c0018',
         // 장소 검색 결과의 출처 배지 = marker p-03 20%, p-05 15%.
         'source-kakao': 'rgb(253 216 53 / 0.2)',
         'source-naver': 'rgb(67 160 71 / 0.15)',

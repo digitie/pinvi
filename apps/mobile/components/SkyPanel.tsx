@@ -12,6 +12,16 @@ import {
 import { useStore } from 'zustand';
 import {
   addSkyDays,
+  isSkyDate,
+  moonDayNote,
+  moonFacts,
+  SKY_AT_PLACE_NOTE,
+  SKY_FIRST_DATE,
+  SKY_GROUND_NOTE,
+  SKY_LAST_DATE,
+  SKY_YEAR_NOTE,
+  skyMoments,
+  skyPartTime,
   arrivalText,
   skyNow,
   clampMinute,
@@ -20,7 +30,6 @@ import {
   momentOf,
   moonPhase,
   readSky,
-  SKY_EVENT_NAME,
   skyClock,
   skyClockAt,
   skyDateLabel,
@@ -102,10 +111,7 @@ export function SkyPanel({
       ) : (
         <MoonFacts at={momentOf(date, minute)} large={large} />
       )}
-      <Muted>
-        평평한 땅을 기준으로 계산합니다. 산이나 건물에 가리면 실제로는 더 늦게 보이고 더 일찍
-        사라집니다.
-      </Muted>
+      <Muted>{SKY_GROUND_NOTE}</Muted>
     </>
   );
 }
@@ -139,19 +145,20 @@ function DateRow({
 }) {
   const { ink } = usePalette();
   const date = useStore(store, (state) => state.date);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const [opening, setOpening] = useState(false);
   const move = (next: string) => store.setState({ date: next });
   const index = tripDay(date);
   async function choose() {
     if (!pickDay || opening) return;
     setOpening(true);
-    setFailed(false);
+    setFailed('');
     try {
       const next = await pickDay('날짜 고르기', date);
-      if (next) move(next);
+      if (next && isSkyDate(next)) move(next);
+      else if (next) setFailed('2000년부터 2099년까지 고를 수 있습니다.');
     } catch {
-      setFailed(true);
+      setFailed('날짜 선택을 열지 못했습니다. 다시 눌러 주세요.');
     } finally {
       setOpening(false);
     }
@@ -162,8 +169,10 @@ function DateRow({
       <View className={'flex-row items-center gap-2 ' + (large ? 'flex-wrap' : '')}>
         <TonalPressable
           accessibilityLabel="전날"
+          accessibilityState={{ disabled: date <= SKY_FIRST_DATE }}
+          disabled={date <= SKY_FIRST_DATE}
           onPress={() => move(addSkyDays(date, -1))}
-          className="w-12"
+          className={'w-12 ' + (date <= SKY_FIRST_DATE ? 'opacity-50' : '')}
         >
           <ChevronLeft size={20} color={ink} />
         </TonalPressable>
@@ -184,8 +193,10 @@ function DateRow({
         </TonalPressable>
         <TonalPressable
           accessibilityLabel="다음 날"
+          accessibilityState={{ disabled: date >= SKY_LAST_DATE }}
+          disabled={date >= SKY_LAST_DATE}
           onPress={() => move(addSkyDays(date, 1))}
-          className="w-12"
+          className={'w-12 ' + (date >= SKY_LAST_DATE ? 'opacity-50' : '')}
         >
           <ChevronRight size={20} color={ink} />
         </TonalPressable>
@@ -201,7 +212,7 @@ function DateRow({
       </View>
       {failed ? (
         <Text accessibilityLiveRegion="polite" className="text-sm text-error-text">
-          날짜 선택을 열지 못했습니다. 다시 눌러 주세요.
+          {failed}
         </Text>
       ) : null}
     </View>
@@ -235,7 +246,7 @@ function Turn(props: {
         </View>
       ) : null}
       {turn && !atMe ? (
-        <Text className="text-sm text-pv-on-selected">이 장소에 섰을 때 기준입니다.</Text>
+        <Text className="text-sm text-pv-on-selected">{SKY_AT_PLACE_NOTE}</Text>
       ) : null}
       {notice ? (
         <Text accessibilityLiveRegion="polite" className="text-sm text-pv-on-selected">
@@ -251,13 +262,8 @@ function Moments({ store, day, large }: { store: SkyStore; day: SkyDay; large: b
   const body = useStore(store, (state) => state.body);
   const date = useStore(store, (state) => state.date);
   const minute = useStore(store, (state) => state.minute);
-  const names = SKY_EVENT_NAME[body];
-  const items: { label: string; at?: Date }[] = [
-    { label: names.rise, at: day.rise?.at },
-    { label: '남중', at: day.transit?.at },
-    ...(body === 'sun' ? [{ label: '황금 시간', at: day.light?.goldenStart }] : []),
-    { label: names.set, at: day.set?.at },
-  ];
+  const items = skyMoments(body, day);
+  const note = body === 'moon' ? moonDayNote(day) : '';
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap gap-pv-seam">
@@ -291,18 +297,9 @@ function Moments({ store, day, large }: { store: SkyStore; day: SkyDay; large: b
           );
         })}
       </View>
-      {body === 'moon' ? <MoonSetNote day={day} /> : null}
+      {note ? <Muted>{note}</Muted> : null}
     </View>
   );
-}
-
-function MoonSetNote({ day }: { day: SkyDay }) {
-  const notes = [
-    ...(day.rise ? [] : ['이 날은 달이 뜨지 않습니다.']),
-    ...(day.set ? [] : ['이 날은 달이 지지 않습니다.']),
-    ...(day.nextDaySet ? [`이 날 뜬 달은 다음 날 ${skyClockAt(day.nextDaySet.at)}에 집니다.`] : []),
-  ];
-  return notes.length ? <Muted>{notes.join(' ')}</Muted> : null;
 }
 
 /** 도착 예정과 해 뜨는 때의 차이. 누르면 그 시각을 본다. */
@@ -363,23 +360,13 @@ function SunMore({
           className="grow"
         />
       </View>
-      {band ? (
-        <Muted>
-          노란 띠는 한 해 동안 해가 지나는 자리입니다. 가운데에 가까울수록 해가 높습니다.
-        </Muted>
-      ) : null}
+      {band ? <Muted>{SKY_YEAR_NOTE}</Muted> : null}
       {showAll ? (
         <View testID="sky-parts">
           <RowGroup>
             {sunParts(day, date).map((part) => {
               const selected = part.from === minute;
-              const time =
-                skyClock(part.from) +
-                (part.to !== undefined
-                  ? '~' + skyClock(part.to)
-                  : part.key === 'night'
-                    ? ' 이후'
-                    : '');
+              const time = skyPartTime(part);
               return (
                 <Pressable
                   key={part.key}
@@ -426,26 +413,13 @@ function SunMore({
 /** 고른 시각의 달 모양과 거리, 다음 보름과 삭. */
 function MoonFacts({ at, large }: { at: Date; large: boolean }) {
   const phase = moonPhase(at);
-  const facts = [
-    { label: '밝은 면', value: Math.round(phase.fraction * 100) + '%' },
-    { label: '월령', value: phase.age.toFixed(1) + '일' },
-    { label: '거리', value: Math.round(phase.distanceKm).toLocaleString('ko-KR') + 'km' },
-    {
-      label: '다음 보름',
-      value: skyDateLabel(koreanDay(phase.nextFull)) + ' ' + skyClockAt(phase.nextFull),
-    },
-    {
-      label: '다음 삭',
-      value: skyDateLabel(koreanDay(phase.nextNew)) + ' ' + skyClockAt(phase.nextNew),
-    },
-  ];
   return (
     <View className="gap-3 rounded-pv-option bg-surface-soft p-4" testID="moon-facts">
       <View className="flex-row items-center gap-4">
         <MoonPicture angle={phase.angle} name={phase.name} size={72} />
         <Text className="shrink text-lg font-pinvi-bold text-ink">{phase.name}</Text>
       </View>
-      {facts.map(({ label, value }) => (
+      {moonFacts(phase).map(({ label, value }) => (
         <View
           key={label}
           accessible
