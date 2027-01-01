@@ -62,3 +62,4 @@ export * from './mapStyle';
 export * from './placeEvidence';
 export * from './airportFlights';
 export * from './sky';
+export * from './skyText';
