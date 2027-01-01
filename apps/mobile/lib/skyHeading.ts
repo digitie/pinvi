@@ -65,14 +65,14 @@ export function useSkyHeading(
   useEffect(() => {
     if (!on || allowed) return;
     let ended = false;
-    const restore = async () => {
-      const state = await ready().catch(() => null);
-      // 확인하지 못하면 꺼진 것으로 보인다. 누르면 다시 확인하고 까닭을 알린다.
-      const ok = !!state?.consent && state.permission;
-      if (ended) return;
-      setAllowed(ok);
-    };
-    void restore();
+    ready()
+      .then((state) => {
+        if (!ended) setAllowed(state.consent && state.permission);
+      })
+      .catch(() => {
+        // 확인하지 못하면 꺼진 것으로 보인다. 누르면 다시 확인하고 까닭을 알린다.
+        if (!ended) setAllowed(false);
+      });
     return () => {
       ended = true;
     };

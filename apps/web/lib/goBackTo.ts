@@ -11,12 +11,16 @@ export function goBackTo(path: string): boolean {
   return true;
 }
 
+/** 이 화면 위에 쌓인 뒤로 가기 단계(열린 창·팝업)의 수. */
+export function layersAbove(): number {
+  const state = window.history.state as { ktBack?: { above?: number } } | null;
+  return state?.ktBack?.above ?? 0;
+}
+
 /** 닫은 창의 방문 기록이 치워질 때까지 기다린다. 그 전에 바꾸면 화면이 아니라 창이 있던 자리가 바뀐다. */
 export async function dialogEntriesGone() {
-  const above = () =>
-    (window.history.state as { ktBack?: { above?: number } } | null)?.ktBack?.above;
   for (let i = 0; i < 40; i++) {
     await new Promise((resolve) => setTimeout(resolve, 25));
-    if (!above()) return;
+    if (!layersAbove()) return;
   }
 }

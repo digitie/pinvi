@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LogoutButton } from '@/components/app/LogoutButton';
+import { mapSession } from '@/lib/mapSession';
 const state = vi.hoisted(() => ({ logout: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => state }));
 vi.mock('@pinvi/api-client', async (original) => ({
@@ -28,6 +29,15 @@ describe('로그아웃', () => {
     finish();
     await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
     expect(state.refresh).toHaveBeenCalled();
+  });
+  it('로그아웃하면 이 탭에서 보던 지도와 위치를 잊는다', async () => {
+    mapSession.camera = { center: [127, 37], zoom: 15 };
+    mapSession.autoCenter = { done: true, coord: { lon: 127, lat: 37 } };
+    state.logout.mockResolvedValueOnce(undefined);
+    render(<LogoutButton />);
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith('/login'));
+    expect(mapSession).toEqual({ autoCenter: null, camera: null });
   });
   it('실패하면 오류를 알리고 다시 시도할 수 있다', async () => {
     state.logout.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(undefined);

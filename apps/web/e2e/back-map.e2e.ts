@@ -22,6 +22,39 @@ async function back(page: Page, open: number) {
 const chip = (page: Page) => page.getByTestId('map-trail-back');
 const popup = (page: Page) => page.getByTestId('feature-map-popup');
 
+/** 내 위치를 시험이 정한 때에 보낸다. 권한은 아직 묻지 않은 상태다. */
+async function heldLocation(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: async () => ({ state: 'prompt' }) },
+    });
+    navigator.geolocation.watchPosition = (found) => {
+      (window as unknown as { locate: () => void }).locate = () =>
+        found({
+          coords: { latitude: 37.6, longitude: 127.05, accuracy: 10 },
+          timestamp: Date.now(),
+        } as GeolocationPosition);
+      return 1;
+    };
+  });
+  await json(page, /.*\/users\/me\/consents$/, () =>
+    ['lbs_tos', 'location_collection'].map((consent_type) => ({
+      consent_type,
+      version: 'v1.0',
+      agreed_at: '2026-06-10T00:00:00Z',
+      withdrawn_at: null,
+    })),
+  );
+}
+const askLocation = async (page: Page) => {
+  const button = page.getByTestId('map-my-location');
+  await button.click();
+  await expect(button).toHaveAttribute('data-follow-mode', 'locating');
+  await page.waitForFunction(() => 'locate' in window);
+};
+const arriveLocation = (page: Page) =>
+  page.evaluate(() => (window as unknown as { locate: () => void }).locate());
+
 async function camera(page: Page) {
   const map = await renderedMap(page);
   await waitForCamera(map);
@@ -217,6 +250,90 @@ test.describe('뒤로 가기와 지도', () => {
         await returnsTo(page, before);
       });
 
+      test('주소 결과로 옮긴 지도에서 뒤로 가면 목록이 남은 단계를 이어 쓴다', async ({ page }) => {
+        // 사용자 조작 없이 더한 기록은 브라우저의 뒤로 단추가 건너뛴다.
+        await page.addInitScript(() => {
+          const push = history.pushState.bind(history);
+          const counter = window as unknown as { pushes: number };
+          counter.pushes = 0;
+          history.pushState = (...call) => {
+            counter.pushes += 1;
+            push(...call);
+          };
+        });
+        const pushes = () => page.evaluate(() => (window as unknown as { pushes: number }).pushes);
+        await openExplore(page);
+        await json(page, /.*:\d+\/search\?.*$/, () => ({
+          results: [
+            {
+              source: 'address',
+              name: '강원 춘천시 예시로 1',
+              coord: { lon: 127.73, lat: 37.88 },
+              address: '강원 춘천시 예시로 1',
+            },
+          ],
+          degraded_sources: [],
+        }));
+        const before = await camera(page);
+        await search(page).fill('예시로');
+        const address = page.getByTestId('map-search-result-address').first();
+        await address.click();
+        await leaves(page, before);
+        await expect(chip(page)).toBeVisible();
+        await expect.poll(() => above(page)).toBe(2);
+        const count = await pushes();
+        await page.goBack();
+        await returnsTo(page, before);
+        await expect(address).toBeVisible();
+        await expect.poll(() => above(page)).toBe(1);
+        expect(await pushes()).toBe(count);
+      });
+
+      test('고른 장소를 둔 채 새로 쓰던 검색어는 장소를 닫아도 남는다', async ({ page }) => {
+        await openExplore(page);
+        await search(page).fill('약국');
+        await result(page).click();
+        await expect(popup(page)).toBeVisible();
+        await camera(page);
+        await search(page).fill('새로 쓰던 말');
+        await popup(page).getByRole('button', { name: '닫기' }).click();
+        await expect(popup(page)).toHaveCount(0);
+        await camera(page);
+        await expect(search(page)).toHaveValue('새로 쓰던 말');
+      });
+
+      test('위치를 기다리는 동안 장소나 창을 열었으면 도착한 위치는 점만 찍는다', async ({
+        page,
+      }) => {
+        await openExplore(page, () => heldLocation(page));
+        await askLocation(page);
+        await marker(page).click();
+        await expect(popup(page)).toBeVisible();
+        const seen = await camera(page);
+        await arriveLocation(page);
+        const button = page.getByTestId('map-my-location');
+        await expect(button).toHaveAttribute('data-follow-mode', 'tracking');
+        expect(same(await camera(page), seen)).toBe(true);
+        await expect(chip(page)).toHaveCount(0);
+        await back(page, 1);
+        await expect(popup(page)).toHaveCount(0);
+
+        // 지도와 상관없는 창도 같다.
+        await page.reload();
+        await expect(marker(page)).toBeVisible({ timeout: 20_000 });
+        const before = await camera(page);
+        await askLocation(page);
+        await page.getByTestId('map-recommendations').click();
+        await expect(page.getByTestId('map-recommendation-picker')).toBeVisible();
+        await expect.poll(() => above(page)).toBe(1);
+        await arriveLocation(page);
+        await expect(button).toHaveAttribute('data-follow-mode', 'tracking');
+        expect(same(await camera(page), before)).toBe(true);
+        await back(page, 1);
+        await expect(page.getByTestId('map-recommendation-picker')).toHaveCount(0);
+        await expect(chip(page)).toHaveCount(0);
+      });
+
       test('장소 팝업은 Escape로 닫히고, 다른 화면에 갔다 오면 보던 지도다', async ({ page }) => {
         await openExplore(page);
         await marker(page).click();
@@ -274,6 +391,125 @@ test.describe('뒤로 가기와 지도', () => {
         await expect(chip(page)).toHaveCount(0);
       });
     });
+  }
+
+  test('지도가 날아가는 중에 누른 장소를 닫으면 날아가던 곳으로 간다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openExplore(page);
+    const box = (await page.locator('.maplibregl-canvas').first().boundingBox())!;
+    const near = page.getByRole('button', { name: '여기서 주변 보기' });
+    const fly = async () => {
+      await page.mouse.click(box.x + box.width / 2 + 60, box.y + box.height * 0.6, {
+        button: 'right',
+      });
+      await near.click();
+    };
+    const before = await camera(page);
+    await fly();
+    await leaves(page, before);
+    const arrived = await camera(page);
+    await back(page, 1);
+    await returnsTo(page, before);
+    const map = await renderedMap(page);
+    await fly();
+    await expect.poll(() => map.evaluate((m) => m.isMoving())).toBe(true);
+    await marker(page).dispatchEvent('click');
+    await expect(popup(page)).toBeVisible();
+    await camera(page);
+    await page.keyboard.press('Escape');
+    await expect(popup(page)).toHaveCount(0);
+    await returnsTo(page, arrived);
+    await expect(chip(page)).toBeVisible();
+    // 칩이 사라지면 초점은 지도로 간다.
+    await chip(page).press('Enter');
+    await returnsTo(page, before);
+    await expect(page.locator('.maplibregl-canvas').first()).toBeFocused();
+  });
+
+  for (const large of [false, true]) {
+    for (const [width, height] of [
+      [390, 844],
+      [740, 360],
+      [1024, 600],
+      [1440, 900],
+    ] as const) {
+      test(`"이전 위치로"는 다른 단추와 겹치지 않는다 ${width}x${height}${large ? ' 글자 200%' : ''}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        const clear = async (where: string) => {
+          if (large) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+          await expect(chip(page)).toBeVisible();
+          await camera(page);
+          if (shots)
+            await page.screenshot({ path: `${shots}/chip-${where}-${width}-${large}.png` });
+          const problems = () =>
+            chip(page).evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              const found: string[] = [];
+              if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
+                found.push('화면 밖');
+              for (const [x, y] of [
+                [box.left + 8, box.top + box.height / 2],
+                [box.left + box.width / 2, box.top + 2],
+                [box.left + box.width / 2, box.bottom - 2],
+                [box.right - 8, box.top + box.height / 2],
+              ] as const) {
+                const top = document.elementFromPoint(x, y);
+                if (top && !el.contains(top)) found.push(`가림 ${top.outerHTML.slice(0, 120)}`);
+              }
+              for (const other of document.querySelectorAll('button, input, a')) {
+                if (other === el || other.closest('.maplibregl-marker, .sr-only')) continue;
+                const b = other.getBoundingClientRect();
+                const x = Math.max(b.left, box.left) + 1;
+                const y = Math.max(b.top, box.top) + 1;
+                const apart =
+                  !b.width ||
+                  x >= Math.min(b.right, box.right) ||
+                  y >= Math.min(b.bottom, box.bottom);
+                // 가로로 넘겨 잘린 것은 그 자리의 맨 위 요소가 아니다.
+                if (!apart && other.contains(document.elementFromPoint(x, y)))
+                  found.push(`겹침 ${other.outerHTML.slice(0, 120)}`);
+              }
+              return found;
+            });
+          await expect.poll(problems, { message: where }).toEqual([]);
+        };
+        await openExplore(page);
+        const map = await renderedMap(page);
+        await map.evaluate((m) => void m.fire('moveend'));
+        const box = (await page.locator('.maplibregl-canvas').first().boundingBox())!;
+        await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.6, {
+          button: 'right',
+        });
+        await page.getByRole('button', { name: '여기서 주변 보기' }).click();
+        await clear('explore');
+
+        const [day] = TRIP_VIEW.days;
+        await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+          ...TRIP_VIEW,
+          days: [
+            {
+              ...day,
+              pois: [127.3, 127.301, 128.3].map((lon, i) => ({
+                ...day!.pois[0],
+                poi_id: `44444444-4444-4444-8444-44444444444${i}`,
+                sort_order: `0${i + 1}00`,
+                feature: { ...day!.pois[0]!.feature, coord: { lon, lat: 37.88 } },
+              })),
+            },
+          ],
+        }));
+        await page.goto(`/trips/${tripId}`);
+        const toMap = page.getByRole('button', { name: '지도 보기' });
+        const cluster = page.getByRole('button', { name: /묶음.*확대/ }).first();
+        await expect(cluster).toBeAttached({ timeout: 20_000 });
+        if (await toMap.isVisible()) await toMap.click();
+        await camera(page);
+        await cluster.press('Enter');
+        await clear('trip');
+      });
+    }
   }
 
   test('지우는 중인 확인 창 위에서 누른 Escape는 창도 아래 팝업도 닫지 않는다', async ({
@@ -373,6 +609,13 @@ test.describe('뒤로 가기와 지도', () => {
     await expect(picker).toBeVisible();
     await back(page, 1);
     await expect(picker).toHaveCount(0);
+
+    // 닫지 않고 사라진 선택(다른 분류를 고름)은 숨은 단계를 남기지 않는다.
+    await pin.click();
+    await picker.getByRole('button', { name: /가게 둘/ }).click();
+    await expect(popup(page)).toBeVisible();
+    await page.getByTestId('map-kind-chip-event').click();
+    await expect(popup(page)).toHaveCount(0);
     await back(page, 0);
     await expect(page).toHaveURL(/\/legal\/terms$/);
   });

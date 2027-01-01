@@ -35,7 +35,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Compass,
   List,
   Moon,
   Sun,
@@ -44,7 +43,7 @@ import {
 import { useId, useState, type CSSProperties } from 'react';
 import { HEADING_PROBLEM, toggleHeading, useHeadingState } from '@/lib/deviceHeading';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { useCompassDevice, useTrueHeading } from './Heading';
+import { HeadingIcon, useCompassDevice, useTrueHeading } from './Heading';
 import { MoonPicture } from './MoonPicture';
 import type { SkyTarget, SkyTripDay } from './SkyContext';
 
@@ -74,6 +73,8 @@ interface SkyPanelProps {
   onMoment: (moment: SkyMoment) => void;
   day: SkyDay;
   now: SkyReading;
+  /** 보는 방향을 현재 위치가 아니라 이 장소에 그렸다. */
+  atPlace: boolean;
   phase: MoonPhase;
   band: boolean;
   onBand: (band: boolean) => void;
@@ -163,6 +164,7 @@ function SkyBodyContent({
   day,
   now,
   phase,
+  atPlace,
   band,
   onBand,
 }: SkyPanelProps) {
@@ -184,7 +186,7 @@ function SkyBodyContent({
         <span className="text-base font-semibold">{now.phase}</span>
         <span className="basis-full text-body">{now.text}</span>
       </div>
-      <TurnLine target={target} body={body} day={day} moment={moment} now={now} />
+      <TurnLine atPlace={atPlace} target={target} body={body} day={day} moment={moment} now={now} />
       <TimeSlider
         body={body}
         day={day}
@@ -496,17 +498,27 @@ function TurnLine({
   day,
   moment: { date, minute },
   now,
-}: Pick<SkyPanelProps, 'target' | 'body' | 'day' | 'moment' | 'now'>) {
+  atPlace,
+}: Pick<SkyPanelProps, 'atPlace' | 'target' | 'body' | 'day' | 'moment' | 'now'>) {
   const compass = useCompassDevice();
   const [heading, setHeading] = useState<number | null>(null);
   useTrueHeading(compass, lat, lon, (next) => setHeading(next == null ? null : Math.round(next)));
-  const text = heading == null ? null : turnAt(body, day, date, minute, now, heading);
-  if (!text) return null;
+  if (heading == null) return null;
+  const text = turnAt(body, day, date, minute, now, heading);
   return (
-    <p className="flex items-center gap-1.5 pt-1 font-semibold" data-testid="sky-turn">
-      <Compass className="size-4.5 shrink-0" aria-hidden="true" />
-      {text}
-    </p>
+    <>
+      {text && (
+        <p className="flex items-center gap-1.5 pt-1 font-semibold" data-testid="sky-turn">
+          <HeadingIcon className="size-4.5 shrink-0" />
+          {text}
+        </p>
+      )}
+      {atPlace && (
+        <p className="text-xs text-body" data-testid="sky-at-place">
+          이 장소에 섰을 때 기준입니다.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -523,11 +535,7 @@ function HeadingToggle() {
         data-testid="sky-heading-toggle"
         onClick={() => void toggleHeading()}
       >
-        {on ? (
-          <Check className="size-4.5" aria-hidden="true" />
-        ) : (
-          <Compass className="size-4.5" aria-hidden="true" />
-        )}
+        <HeadingIcon className="size-4.5" on={on} />
         보는 방향
       </button>
       {problem && (

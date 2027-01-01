@@ -267,6 +267,106 @@ test('로그인이 풀려 옮겨 온 로그인 화면에서 뒤로 가면 앞 �
   await expect(page).toHaveURL(/\/legal\/terms$/);
 });
 
+test('창을 연 채 로그인이 풀려도 만료된 화면이 기록에 남지 않는다', async ({ page }) => {
+  await signIn(page);
+  await json(page, /.*\/auth\/oauth\/providers$/, () => ({ providers: [] }));
+  await json(page, /.*\/trips(\?.*)?$/, () => []);
+  await enter(page, '/trips');
+  await page.getByRole('button', { name: '새 여행 만들기' }).first().click();
+  await page.getByTestId('trip-create-title').fill('쓰던 여행');
+  await expect.poll(() => above(page)).toBe(1);
+  await page.route(/\/(auth\/(me|refresh)|trips)(\?.*)?$/, (route, request) =>
+    ['fetch', 'xhr'].includes(request.resourceType())
+      ? route.fulfill({
+          status: 401,
+          json: { error: { code: 'TOKEN_INVALID', message: '로그인이 필요합니다.' } },
+        })
+      : route.fallback(),
+  );
+  await page.getByTestId('trip-create-submit').click();
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page.getByTestId('login-email')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/legal\/terms$/);
+});
+
+test('새로 만든 초대·공유 링크는 복사하지 않았을 때만 먼저 묻는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await mockRoutes(page);
+  await signIn(page);
+  await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+    ...TRIP_VIEW,
+    trip: { ...TRIP_VIEW.trip, owner_user_id: user.user_id },
+  }));
+  const common = { expires_at: '2099-01-01T00:00:00Z', revoked_at: null };
+  const invite = {
+    ...common,
+    invite_id: '55555555-5555-4555-8555-555555555555',
+    role: 'viewer',
+    mode: 'single',
+    max_uses: 1,
+    used_count: 0,
+    email: null,
+    email_bound: false,
+  };
+  await page.route(/\/join-invites$/, (route, request) =>
+    route.fulfill({
+      json: {
+        data:
+          request.method() === 'POST'
+            ? { ...invite, url: `https://example.com/join/${tripId}/sample` }
+            : { invites: [], requests: [] },
+      },
+    }),
+  );
+  await json(page, /\/share-tokens$/, () => ({
+    ...common,
+    share_id: '66666666-6666-4666-8666-666666666666',
+    trip_id: tripId,
+    visibility: 'view_only',
+    token: 'sample-share',
+    url: `https://example.com/shared/${tripId}/sample-share`,
+    last_used_at: null,
+    created_at: '2026-06-10T00:00:00Z',
+  }));
+  await enter(page, `/trips/${tripId}`);
+  const plan = page.getByRole('tab', { name: '일정', exact: true });
+  for (const { mode, make, shown, copy } of [
+    {
+      mode: '일정 공유',
+      make: '링크 만들기',
+      shown: page.getByTestId('new-share-url'),
+      copy: '링크 복사',
+    },
+    {
+      mode: '동행 초대',
+      make: '초대 링크 만들기',
+      shown: page.getByLabel('새 동행 초대 주소'),
+      copy: '초대 링크 복사',
+    },
+  ]) {
+    await page.getByRole('tab', { name: '공유' }).click();
+    await page.getByRole('button', { name: mode }).click();
+    await page.getByRole('button', { name: make, exact: true }).click();
+    await expect(shown).toBeVisible();
+    for (const leave of [() => back(page, 1), () => plan.click()]) {
+      await leave();
+      await expect(ask(page)).toContainText('링크를 복사하지 않고 닫을까요?');
+      await ask(page).getByRole('button', { name: '계속 보기' }).click();
+      await expect(ask(page)).toHaveCount(0);
+      await expect(shown).toBeVisible();
+    }
+    await page.getByRole('button', { name: copy, exact: true }).click();
+    await expect.poll(() => above(page)).toBe(0);
+    await plan.click();
+    await expect(ask(page)).toHaveCount(0);
+    await expect(shown).toHaveCount(0);
+  }
+  await back(page, 0);
+  await expect(page).toHaveURL(/\/legal\/terms$/);
+});
+
 test('초대 확인 단계는 뒤로 가기와 Escape로 앞 단계로 돌아간다', async ({ page }) => {
   await signIn(page);
   await json(page, new RegExp(`/trips/${tripId}/join-preview$`), () => ({
@@ -363,13 +463,29 @@ test('"내 정보"로 돌아간 뒤 뒤로 가도 나온 설정 화면이 다시
 test('휴지통과 장소별 날씨의 되돌아가기 링크는 나온 화면을 남기지 않는다', async ({ page }) => {
   await mockRoutes(page);
   await json(page, /.*\/trips(\?.*)?$/, () => []);
-  await json(page, /.*\/trips\/[0-9a-f-]{36}\/days\/1\/weather(-brief)?(\?.*)?$/, () => null);
+  await json(page, /.*\/trips\/[0-9a-f-]{36}\/days\/1\/weather\/brief$/, () => ({
+    date: '2026-07-01',
+    places: [],
+  }));
   await enter(page, '/trips');
   await page.goto('/trips/trash');
   await page.getByRole('link', { name: '내 여행으로' }).click();
   await expect(page).toHaveURL(/\/trips$/);
   await back(page, 0);
   await expect(page).toHaveURL(/\/legal\/terms$/);
+
+  const weather = `/trips/${tripId}/weather/1?date=2026-07-01`;
+  for (const [from, link, to] of [
+    ['/trips', '여행 목록', /\/trips$/],
+    [`/trips/${tripId}`, '여행 일정 보기', new RegExp(`/trips/${tripId}$`)],
+  ] as const) {
+    await enter(page, from);
+    await page.goto(weather);
+    await page.getByRole('link', { name: link, exact: true }).click();
+    await expect(page).toHaveURL(to);
+    await back(page, 0);
+    await expect(page).toHaveURL(/\/legal\/terms$/);
+  }
 });
 
 test('PC에서도 프로필 풍선은 뒤로 가기로 그것만 닫힌다', async ({ page }) => {

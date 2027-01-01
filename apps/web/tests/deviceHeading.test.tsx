@@ -83,9 +83,13 @@ describe('보는 방향 켜고 끄기', () => {
     const stop = watchHeading(() => {});
     await act(async () => void (await toggleHeading()));
     expect(screen.getByText('true 없음')).toBeTruthy();
-    act(() => void turn('deviceorientation', { webkitCompassHeading: 10, webkitCompassAccuracy: 50 }));
+    act(
+      () => void turn('deviceorientation', { webkitCompassHeading: 10, webkitCompassAccuracy: 50 }),
+    );
     expect(screen.getByText(/방향이 정확하지 않습니다/)).toBeTruthy();
-    act(() => void turn('deviceorientation', { webkitCompassHeading: 10, webkitCompassAccuracy: 8 }));
+    act(
+      () => void turn('deviceorientation', { webkitCompassHeading: 10, webkitCompassAccuracy: 8 }),
+    );
     expect(screen.getByText('true 없음')).toBeTruthy();
     act(stop);
   });

@@ -12,9 +12,7 @@ it('서버가 적는 시각과 같은 일출·일몰을 보인다', () => {
       <SkyRow place={PLACE} note="정동진 기준" testId="row" />
     </SkyProvider>,
   );
-  expect(screen.getByTestId('row').textContent).toBe(
-    '일출 07:38일몰 17:29정동진 기준해·달 방향',
-  );
+  expect(screen.getByTestId('row').textContent).toBe('일출 07:38일몰 17:29정동진 기준해·달 방향');
 });
 
 it('해·달 화면이 없는 곳에서는 누르는 줄을 두지 않고 지금의 글자를 보인다', () => {

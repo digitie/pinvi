@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+import { panMap } from '@/lib/mapDestination';
 import { fitLeftInset } from '@/lib/mapFitPadding';
 
 /**
@@ -429,7 +430,7 @@ export function usePopupClearOfOverlays(
       if (Math.abs(shift.dx) < MIN_SHIFT_PX && Math.abs(shift.dy) < MIN_SHIFT_PX) return;
       pans += 1;
       // panBy는 "보는 창"을 옮긴다 — 내용을 아래로 dy만큼 내리려면 창을 위로(-dy) 옮긴다.
-      map.panBy([-shift.dx, -shift.dy], { duration: 200 });
+      panMap(map, [-shift.dx, -shift.dy], 200);
     };
     const schedule = () => {
       if (frame) cancelAnimationFrame(frame);

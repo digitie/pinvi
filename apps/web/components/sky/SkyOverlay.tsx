@@ -99,6 +99,7 @@ function pillsOf(body: SkyBody, day: SkyDay) {
 export function SkyOverlay({
   map,
   area,
+  atPlace,
   name,
   lat,
   lon,
@@ -111,6 +112,8 @@ export function SkyOverlay({
 }: {
   map: MapLibreMap;
   area: SkyArea;
+  /** 보는 방향을 이 장소에 그린다. 내 위치 점이 가까이 있으면 그 점에 그린다. */
+  atPlace: boolean;
   name: string;
   lat: number;
   lon: number;
@@ -195,7 +198,7 @@ export function SkyOverlay({
         {pills.map((pill) => (
           <Cased key={pill.label} d={`M0 0L${text(pill.point)}`} color={pill.color} width={5} />
         ))}
-        <HeadingWedge lat={lat} lon={lon} r={r * 0.62} bearing={bearing} />
+        {atPlace && <HeadingWedge lat={lat} lon={lon} r={r * 0.62} bearing={bearing} />}
         {now.up && <Cased d={`M0 0L${text(here)}`} color="#222" width={4} />}
         {pills.map((pill) => (
           <g key={pill.label} transform={`translate(${pill.x.toFixed(1)} ${pill.y.toFixed(1)})`}>
