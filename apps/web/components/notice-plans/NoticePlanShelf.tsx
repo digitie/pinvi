@@ -9,7 +9,7 @@ import {
 import { NoticePlanCopyDialog } from '@/components/notice-plans/NoticePlanCopyDialog';
 import { NoticePlanHighlights } from '@/components/notice-plans/NoticePlanHighlights';
 import { buttonClassName } from '@/components/ui/button-styles';
-import { knownChoice, useQueryChoice } from '@/lib/useQueryChoice';
+import { knownChoice, useQueryChoice, useQueryText } from '@/lib/useQueryChoice';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { noticePlanApi } from '@pinvi/api-client';
@@ -74,7 +74,7 @@ function useNoticePlanShelfModel() {
   }
 
   const activeCategory = category === 'all' ? undefined : category;
-  const [search, setSearch] = useQueryChoice('q', '');
+  const [search, setSearch] = useQueryText('q');
   const visiblePlans = filterNoticePlans(plans, search);
 
   const requestSequence = useRef(0);

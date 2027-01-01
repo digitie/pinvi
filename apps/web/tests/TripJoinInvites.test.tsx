@@ -303,3 +303,32 @@ it('목록 새로고침 중 다시 누를 수 없고 실패하면 같은 단추�
   await screen.findByText('대기 중인 요청이 없습니다.');
   expect(api.listJoinInvites).toHaveBeenCalledTimes(3);
 });
+
+it.each([
+  ['동행 권한', 'editor'],
+  ['유효 기간(일)', '3'],
+  ['초대 방식', 'group'],
+])(
+  '마지막 칸이 아니어도 바꾼 것(%s)이 있으면 떠나기 전에 묻고, 되돌리면 묻지 않는다',
+  (label, value) => {
+    open();
+    const field = screen.getByLabelText(label) as HTMLInputElement;
+    const before = field.value;
+    const unsaved = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unsaved()).toBe(false);
+    fireEvent.change(field, { target: { value } });
+    // 다른 칸을 만졌다 비워도 그대로다.
+    if (label !== '초대 방식') {
+      const email = screen.getByLabelText('인증 이메일(선택)');
+      fireEvent.change(email, { target: { value: 'a' } });
+      fireEvent.change(email, { target: { value: '' } });
+    }
+    expect(unsaved()).toBe(true);
+    fireEvent.change(field, { target: { value: before } });
+    expect(unsaved()).toBe(false);
+  },
+);

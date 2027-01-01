@@ -33,6 +33,16 @@ function inviteStatus(invite: JoinInvite, now: number) {
   return null;
 }
 
+/** 처음 값과 달라진 칸이 있는지. `common`이면 두 방식이 함께 쓰는 칸만 본다. */
+function changedFields(form: HTMLFormElement, common = false) {
+  const fields = new FormData(form);
+  return (
+    fields.get('role') !== 'viewer' ||
+    fields.get('days') !== '7' ||
+    (!common && ((fields.get('limit') ?? '5') !== '5' || !!fields.get('email')))
+  );
+}
+
 function InviteForm({
   busy,
   creating,
@@ -68,9 +78,7 @@ function InviteForm({
   return (
     <form
       onSubmit={submit}
-      onInput={(event) => {
-        if (event.target instanceof HTMLInputElement) setTyped(event.target.value !== '');
-      }}
+      onChange={(event) => setTyped(group || changedFields(event.currentTarget))}
       {...pendingFormProps(busy)}
       className="space-y-3"
     >
@@ -82,7 +90,13 @@ function InviteForm({
             <select
               className={field}
               value={group ? 'group' : 'single'}
-              onChange={(event) => setGroup(event.target.value === 'group')}
+              onChange={(event) => {
+                const next = event.target.value === 'group';
+                setGroup(next);
+                // 방식마다 다른 마지막 칸은 새로 비운다.
+                setTyped(next || changedFields(event.currentTarget.form!, true));
+                event.stopPropagation();
+              }}
             >
               <option value="single">일대일</option>
               <option value="group">단체</option>
@@ -108,7 +122,7 @@ function InviteForm({
             />
           </label>
           {group ? (
-            <label>
+            <label key="limit">
               모집 인원(명)
               <input
                 name="limit"
@@ -121,7 +135,7 @@ function InviteForm({
               />
             </label>
           ) : (
-            <label className="col-span-2">
+            <label key="email" className="col-span-2">
               인증 이메일(선택)
               <input
                 name="email"
