@@ -11,7 +11,7 @@ import { firstMoment, SKY_BODY_NAME, type SkyBody } from '@pinvi/domain';
 import type { Coord, TripView } from '@pinvi/schemas';
 import { nextViewport, type MapCamera } from '../lib/cameraBbox';
 import { useSkyHeading } from '../lib/skyHeading';
-import { createSky, SKY_ZOOM } from '../lib/sky';
+import { createSky, SKY_ZOOM, TUCK } from '../lib/sky';
 import { leaveScreen } from '../lib/useBack';
 import { useVWorldToken } from '../lib/vworldToken';
 import { usePalette } from '../lib/theme';
@@ -26,8 +26,6 @@ import { SkyRing } from './SkyRing';
 import { Button, Loading, Muted } from './ui';
 import type { VWorldMapHandle } from './VWorldMap';
 
-/** 아래 창의 둥근 모서리 밑으로 지도가 이어지는 길이. */
-const TUCK = 24;
 const SHEET_BODY = { gap: 12, paddingBottom: 16 };
 const BODIES = [
   { value: 'sun', label: SKY_BODY_NAME.sun },
@@ -191,9 +189,8 @@ function SkyMap({
     <View
       className="flex-1"
       onLayout={({ nativeEvent: { layout } }) => {
-        store.setState({
-          size: { width: layout.width, height: layout.height - Math.max(top, TUCK) * 2 },
-        });
+        const inset = Math.max(top, TUCK);
+        store.setState({ inset, size: { width: layout.width, height: layout.height - inset * 2 } });
       }}
     >
       {token.isError || (token.isSuccess && !token.data.api_key) ? (

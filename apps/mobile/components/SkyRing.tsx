@@ -2,23 +2,14 @@ import { Text, View } from 'react-native';
 import { memo, useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { useStore } from 'zustand';
-import {
-  readSky,
-  SKY_COLORS,
-  SKY_EVENT_NAME,
-  skyClockAt,
-  skyDay,
-  type SkyDay,
-  type SkyPosition,
-  visibleArcs,
-} from '@pinvi/domain';
+import { SKY_COLORS, skyClockAt, skyDay, type SkySpot, visibleArcs } from '@pinvi/domain';
 import { useHeading } from '../lib/heading';
-import { myPlaceInRing, ringRadius, SKY_MARGIN, type SkyStore } from '../lib/sky';
+import { myPlaceInRing, type SkyStore } from '../lib/sky';
+import { DATE_LABEL, PILL, SIDE_LABEL, skyLayout, yearEnds } from '../lib/skyLayout';
 
-const PILL = { width: 92, height: 28 };
 const RAD = Math.PI / 180;
 
-type Point = [number, number];
+type Point = SkySpot;
 const text = ([x, y]: Point) => x.toFixed(1) + ' ' + y.toFixed(1);
 const line = (points: Point[]) => 'M' + points.map(text).join('L');
 const circle = ([x, y]: Point, r: number) =>
@@ -50,31 +41,17 @@ export const SkyRing = memo(function SkyRing({
   lon: number;
 }) {
   const state = useStore(store);
-  const { body, date, minute, band, bearing, size } = state;
+  const { body, date, band, bearing } = state;
   const day = useMemo(() => skyDay(body, date, lat, lon), [body, date, lat, lon]);
-  const r = ringRadius(size);
-  const box = { width: Math.min(size.width, 2 * (r + PILL.width)), height: 2 * (r + SKY_MARGIN) };
-  const center: Point = [box.width / 2, box.height / 2];
-  const at = ({ azimuth, altitude }: SkyPosition, radius = r): Point => {
-    const turn = (azimuth - bearing) * RAD;
-    const away = radius * Math.cos(altitude * RAD);
-    return [center[0] + away * Math.sin(turn), center[1] - away * Math.cos(turn)];
-  };
+  const year = band && body === 'sun' ? date.slice(0, 4) : null;
+  const ends = useMemo(() => (year ? yearEnds(year, lat, lon) : null), [year, lat, lon]);
+  const { r, box, center, at, now, here, events, sides, curves, dates } = skyLayout(
+    state,
+    day,
+    ends,
+    { lat, lon },
+  );
   const colors = SKY_COLORS[body];
-  const now = readSky(body, day, date, minute, lat, lon);
-  const here = at(now);
-  const events = [
-    day.rise && { ...day.rise, name: SKY_EVENT_NAME[body].rise, color: colors.rise },
-    day.set && { ...day.set, name: SKY_EVENT_NAME[body].set, color: colors.set },
-  ].filter((event) => !!event);
-  const pills = events.map((event) => {
-    const [x, y] = at({ ...event, altitude: 0 });
-    return {
-      ...event,
-      x: clamp(x + (x > center[0] ? 14 : -14) - PILL.width / 2, box.width - PILL.width),
-      y: clamp(y - 26 - PILL.height / 2, box.height - PILL.height),
-    };
-  });
   return (
     <View style={box} pointerEvents="none" testID="sky-ring">
       <Svg width={box.width} height={box.height} style={{ position: 'absolute' }}>
@@ -87,9 +64,7 @@ export const SkyRing = memo(function SkyRing({
           strokeWidth={3}
         />
         <Path d={circle(center, r)} fill="none" stroke="#ffffff" strokeWidth={1.5} />
-        {band && body === 'sun' ? (
-          <YearBand year={date.slice(0, 4)} r={r} at={at} lat={lat} lon={lon} />
-        ) : null}
+        <YearBand curves={curves} r={r} />
         {visibleArcs(day).map((arc) => (
           <Cased
             key={arc[0]!.at.getTime()}
@@ -99,13 +74,15 @@ export const SkyRing = memo(function SkyRing({
           />
         ))}
         {events.map((event) => (
-          <Cased
-            key={event.name}
-            d={line([center, at({ ...event, altitude: 0 })])}
-            color={event.color}
-            width={5}
-          />
+          <Cased key={event.name} d={line([center, event.point])} color={event.color} width={5} />
         ))}
+        {/* 해와 그 방향선은 부채꼴에 가리지 않는다. */}
+        <HeadingFan
+          center={center}
+          r={r}
+          bearing={bearing}
+          me={myPlaceInRing(state, { lat, lon })}
+        />
         {now.up ? (
           <>
             <Cased d={line([center, here])} color="#222222" width={4} />
@@ -113,26 +90,11 @@ export const SkyRing = memo(function SkyRing({
             <Path d={circle(here, 12)} fill={colors.dot} stroke="#222222" strokeWidth={2.5} />
           </>
         ) : null}
-        <HeadingFan
-          center={center}
-          r={r}
-          bearing={bearing}
-          me={myPlaceInRing(state, { lat, lon })}
-        />
       </Svg>
-      {(['북', '동', '남', '서'] as const).map((name, i) => {
-        const [x, y] = at({ azimuth: i * 90, altitude: 0 }, r + 14);
-        // 시각을 적은 자리와 겹치면 방위 글자를 뺀다.
-        const covered = pills.some(
-          (pill) =>
-            x > pill.x - 14 &&
-            x < pill.x + PILL.width + 14 &&
-            y > pill.y - 12 &&
-            y < pill.y + PILL.height + 12,
-        );
-        return covered ? null : <MapLabel key={name} x={x} y={y} text={name} />;
-      })}
-      {pills.map((pill) => (
+      {sides.map(({ name, spot }) => (
+        <MapLabel key={name} spot={spot} size={SIDE_LABEL} text={name} />
+      ))}
+      {events.map((pill) => (
         <View
           key={pill.name}
           className="absolute items-center justify-center rounded-full"
@@ -155,48 +117,37 @@ export const SkyRing = memo(function SkyRing({
           </Text>
         </View>
       ))}
-      {band && body === 'sun'
-        ? yearEnds(date.slice(0, 4), lat, lon).map(({ label, day: end }, i) => {
-            const [x, y] = at(end.transit!);
-            // 12월 선은 동그라미 끝에 가까워, 지도 축척과 겹치지 않게 안쪽에 적는다.
-            return <MapLabel key={label} x={x} y={i ? y - 16 : y + 16} text={label} wide />;
-          })
-        : null}
+      {dates.map(({ label, spot }) => (
+        <MapLabel key={label} spot={spot} size={DATE_LABEL} text={label} />
+      ))}
     </View>
   );
 });
 
-const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
-
 function MapLabel({
-  x,
-  y,
+  spot: [x, y],
+  size,
   text: label,
-  wide,
 }: {
-  x: number;
-  y: number;
+  spot: Point;
+  size: { width: number; height: number };
   text: string;
-  wide?: boolean;
 }) {
   // 밝은 지도와 어두운 지도 모두에서 읽히게 흰 바탕을 깐다.
-  const width = wide ? 76 : 22;
   return (
     <View
       className="absolute items-center justify-center rounded-full"
       style={{
-        // 날짜는 남쪽을 향한 방향선과 '남' 글자를 비켜 오른쪽에 적는다.
-        left: wide ? x + 18 : x - width / 2,
-        top: y - 11,
-        width,
-        height: 22,
+        ...size,
+        left: x - size.width / 2,
+        top: y - size.height / 2,
         backgroundColor: 'rgba(255,255,255,0.88)',
       }}
     >
       <Text
         maxFontSizeMultiplier={1.1}
         className="font-pinvi-bold"
-        style={{ fontSize: 13, lineHeight: 18, color: '#222222' }}
+        style={{ fontSize: 13, color: '#222222' }}
       >
         {label}
       </Text>
@@ -204,33 +155,9 @@ function MapLabel({
   );
 }
 
-const yearEnds = (year: string, lat: number, lon: number) =>
-  [
-    { label: '6월 21일', day: skyDay('sun', year + '-06-21', lat, lon) },
-    { label: '12월 22일', day: skyDay('sun', year + '-12-22', lat, lon) },
-  ].filter(({ day }) => day.transit);
-
 /** 하지와 동지 사이. 한 해 동안 해가 지나는 자리다. */
-function YearBand({
-  year,
-  r,
-  at,
-  lat,
-  lon,
-}: {
-  year: string;
-  r: number;
-  at: (point: SkyPosition) => Point;
-  lat: number;
-  lon: number;
-}) {
-  const [june, december] = useMemo(
-    () => yearEnds(year, lat, lon).map(({ day }: { day: SkyDay }) => visibleArcs(day)[0] ?? []),
-    [year, lat, lon],
-  );
-  if (!june?.length || !december?.length) return null;
-  const summer = june.map((point) => at(point));
-  const winter = december.map((point) => at(point));
+function YearBand({ curves: [summer, winter], r }: { curves: Point[][]; r: number }) {
+  if (!summer?.length || !winter?.length) return null;
   const edge = (to: Point) => `A${r} ${r} 0 0 1 ${text(to)}`;
   return (
     <>

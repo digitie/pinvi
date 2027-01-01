@@ -4,6 +4,8 @@ import { createStore } from 'zustand';
 
 /** 해·달 화면을 열 때의 지도 배율. */
 export const SKY_ZOOM = 14;
+/** 아래 창의 둥근 모서리 밑으로 지도가 이어지는 길이. */
+export const TUCK = 24;
 /** 그림의 동그라미 밖에 글자를 둘 자리. */
 export const SKY_MARGIN = 44;
 
@@ -17,6 +19,8 @@ export type SkyState = {
   bearing: number;
   /** 지도에서 그림을 그릴 수 있는 크기 */
   size: { width: number; height: number };
+  /** 그 위아래로 상태 막대와 아래 창에 가리는 높이 */
+  inset: number;
   zoom: number;
   /** 보는 방향을 켰을 때의 내 위치. 모르면 null. */
   me: Coord | null;
@@ -27,6 +31,7 @@ export const createSky = (initial: Pick<SkyState, 'body' | 'date' | 'minute' | '
     ...initial,
     band: false,
     bearing: 0,
+    inset: TUCK,
     zoom: SKY_ZOOM,
     me: null,
   }));

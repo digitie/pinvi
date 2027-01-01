@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { createStore } from 'zustand';
 import { colors } from '@pinvi/design-tokens';
 import { Marker, VWorldMapView as NativeVWorldMapView } from 'vworld-map-rn';
 import { HeadingLayer } from './HeadingLayer';
@@ -18,14 +20,25 @@ export function VWorldMapView({
   heading,
   drawing,
   onFeaturePress,
+  onCameraChanged,
   ...props
 }: PlatformVWorldMapProps) {
+  // 배율은 보는 방향의 부채꼴만 쓴다. 지도를 다시 그리지 않게 따로 둔다.
+  const [zoom] = useState(() => createStore<number>(() => props.initialZoom ?? 14));
   const plain: PlatformMarkerItem[] = [];
   const custom: PlatformMarkerItem[] = [];
   for (const marker of markers) (usesCustomPin(marker) ? custom : plain).push(marker);
   return (
-    <NativeVWorldMapView {...props} markers={plain} onFeaturePress={onFeaturePress}>
-      {heading ? <HeadingLayer coordinate={heading} /> : null}
+    <NativeVWorldMapView
+      {...props}
+      markers={plain}
+      onFeaturePress={onFeaturePress}
+      onCameraChanged={(camera) => {
+        zoom.setState(camera.zoom, true);
+        onCameraChanged?.(camera);
+      }}
+    >
+      {heading ? <HeadingLayer coordinate={heading} zoom={zoom} /> : null}
       {drawing ? (
         <Marker id="drawing" lngLat={drawing.coordinate} zIndex={0}>
           {drawing.content}
