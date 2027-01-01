@@ -599,6 +599,15 @@ export function PlaceInfoPanel({ onClose, trail, closeDirect, ...props }: PlaceI
   );
 }
 
+function skyPlaceOf(
+  poi: TripViewPoi,
+  coord: PlaceInfoPanelProps['coord'],
+  date: string | null | undefined,
+): SkyPlace | null {
+  if (!coord || !date) return null;
+  return { ...coord, name: poi.title ?? '장소', date, arrival: poi.planned_arrival_at };
+}
+
 function PlaceInfoContent({
   tripId,
   poi,
@@ -729,11 +738,7 @@ function PlaceInfoContent({
         {enrichment.sections}
         <WeatherSection
           riseSet={poi.rise_set}
-          sky={
-            coord && visitDate
-              ? { ...coord, name, date: visitDate, arrival: poi.planned_arrival_at }
-              : null
-          }
+          sky={skyPlaceOf(poi, coord, visitDate)}
           target={{ tripId, poiId: poi.poi_id }}
           weather={weather}
           ready={!loading}

@@ -129,7 +129,7 @@ kor-travel-common 소비자 권고(SHOULD): `@main`·branch 참조로 패키지�
 
 1. 변경 범위에 맞는 검증 계층(문서 검증 → 단위 → 빌드·타입 → e2e → 배포 스모크)만 실행하고 결과·명령·exit code를 남긴다.
 2. 비단순 변경은 전문 영역이 다른 리뷰어 서브에이전트 2인의 독립 적대적 리뷰(full 또는 light)를 거치고 finding을 `FIXED`/`REJECTED_WITH_EVIDENCE`/`DEFERRED`로 disposition한 뒤 영향받은 검증을 다시 실행한다.
-3. 화면, 창, 메뉴, 지도를 옮기는 단추를 더하거나 바꿨으면 [뒤로 가기 표](docs/design/back-navigation.md)와 뒤로 가기 시험(웹은 e2e, 앱은 화면 시험)를 같은 PR에서 고친다.
+3. 화면, 창, 메뉴, 지도를 옮기는 단추를 더하거나 바꿨으면 [뒤로 가기 표](docs/design/back-navigation.md)와 뒤로 가기 시험(웹은 e2e, 앱은 화면 시험)을 같은 PR에서 고친다.
 4. H의 기록 갱신 규칙에 따라 직접 관련된 기록만 갱신한다.
 5. push 전 보안 감사: `git status`로 사용자·로컬 파일 혼입 확인 → `git diff --staged` 전체를 직접 읽기 → `api[_-]?key|secret|password|passwd|token|pbkdf2_sha256|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY` grep → `.env.example`은 placeholder만인지 확인 → 신규 파일이 비밀 운반체가 아닌지 점검 → 인증·세션·권한을 바꿨다면 보안 리뷰를 추가로 요청.
 6. PR 본문에는 task와 목적 / 통과한 gate와 정확한 명령 / 리뷰어 2인의 영역·report·disposition / 실패·미실행 검증과 남은 위험 / evidence 위치와 digest / rollback 방법을 적는다.

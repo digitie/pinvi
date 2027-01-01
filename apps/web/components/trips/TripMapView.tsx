@@ -1108,6 +1108,7 @@ function useTripMapViewModel({
   return {
     renderBranch: 'render0' as const,
     trail,
+    picked: [selectedPoiId, selectedFeature?.feature_id, focusRequest, dayFocusRequest].join(),
     beginMarkerMove,
     poiPopupOpen,
     poiDetailOpen,
@@ -1508,6 +1509,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       <TripMapFeatureDetail viewModel={viewModel} />
       <SkyView
         getMap={viewModel.getMap}
+        picked={viewModel.picked}
         position={showMyLocation ? myLocation.position : null}
         trail={viewModel.trail}
         onMove={viewModel.beginMarkerMove}
