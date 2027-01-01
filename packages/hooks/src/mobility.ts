@@ -376,6 +376,12 @@ export function useShelters(
   const [enabled, setEnabled] = useState(initial?.enabled ?? false);
   const [id, select] = useState<string | null>(initial?.id ?? null);
   const active = enabled && visible;
+  // 지도에서 사라진 선택이 다시 보일 때 저절로 열리지 않게 한다. 처음부터 안 보였으면 이어 받은 선택을 둔다.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    if (!visible) select(null);
+  }
   const { page, reload } = useMobility(apiClient, active ? 'shelters' : null);
   const sites = inBounds(page, bbox);
   const selected = sites.find((site) => 'shelters:' + site.provider_id === id);
