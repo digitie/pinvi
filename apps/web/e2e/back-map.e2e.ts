@@ -54,6 +54,8 @@ async function drag(page: Page) {
   await page.mouse.move(spot.x - 90, spot.y - 60, { steps: 8 });
   await page.waitForTimeout(150);
   await page.mouse.up();
+  // 팝업 위에서 놓으면 지도는 다음 마우스 움직임에 끌기를 끝낸다.
+  await page.mouse.move(spot.x, spot.y);
 }
 
 const FAR = {
@@ -164,11 +166,8 @@ test.describe('뒤로 가기와 지도', () => {
           await marker(page).click();
           await expect(popup(page)).toBeVisible();
           await camera(page);
-          // 바쁜 환경에서는 첫 끌기가 지도에 닿지 않을 때가 있다. 지도가 움직일 때까지 끈다.
-          await expect(async () => {
-            await drag(page);
-            expect(same(await camera(page), before)).toBe(false);
-          }).toPass({ timeout: 20_000 });
+          await drag(page);
+          await leaves(page, before);
           await leave();
           await expect(popup(page)).toHaveCount(0);
           await returnsTo(page, before);

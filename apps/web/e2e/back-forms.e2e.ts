@@ -46,7 +46,12 @@ async function enter(page: Page, path: string) {
 
 /** 쓴 내용이 있으면 한 번 묻고, 계속 쓰면 남고, 버리면 앞 화면으로 나간다. */
 async function keepsDraft(page: Page, field: Locator, value: string, name: string) {
-  await field.fill(value);
+  // 화면이 준비되기 전에 쓴 것은 입력으로 치지 않는다.
+  await expect(async () => {
+    await field.fill('');
+    await field.fill(value);
+    await expect.poll(() => above(page), { timeout: 1_000 }).toBe(1);
+  }).toPass();
   await back(page, 1);
   await expect(ask(page)).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/confirm-${name}.png` });
