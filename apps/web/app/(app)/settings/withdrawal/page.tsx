@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
 import { publicFixedErrorText } from '@/lib/errorText';
 import { legalDocHref } from '@/lib/legalDocLinks';
+import { forgetMapSession } from '@/lib/mapSession';
 
 import {
   withdrawalPhrase as confirmation,
@@ -72,6 +73,7 @@ export default function WithdrawalPage() {
     }
     // 탈퇴 응답에서 세션 쿠키를 지우므로 로그아웃 요청을 추가로 보내지 않는다.
     setCompleted(true);
+    forgetMapSession();
     router.replace('/login');
     router.refresh();
   });
