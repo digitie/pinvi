@@ -144,7 +144,10 @@ test.describe('해·달 화면의 뒤로 가기', () => {
       };
       if (mobile) {
         views['보는 방향을 켬'] = async (page) => {
-          await page.getByTestId('sky-heading-toggle').click();
+          const toggle = page.getByTestId('sky-heading-toggle');
+          await toggle.click();
+          // 권한을 확인한 뒤에 듣기 시작한다. 그 전에 보낸 값은 받지 못한다.
+          await expect(toggle).toHaveAttribute('aria-pressed', 'true');
           await turnPhone(page, 90);
           await expect(page.getByTestId('sky-turn')).toBeVisible();
         };
