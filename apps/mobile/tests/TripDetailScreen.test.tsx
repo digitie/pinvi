@@ -5,7 +5,7 @@ import { useImperativeHandle } from 'react';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Alert, Linking } from 'react-native';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from '../components/VWorldMap.types';
 import { mixedFood, restAreaFood, unmatchedFood } from './fixtures/restAreaFood';
 import { rainyDayCard, rainyPoiCard } from './fixtures/weather';
@@ -757,6 +757,20 @@ describe('모바일 여행 상세 지도', () => {
     fireEvent.click(screen.getByText('동의하고 보강'));
     await screen.findByText('AI 보강 중');
     expect(calls().slice(3)).toEqual([path + '/refresh?consent=true&poi_version=2']);
+  });
+
+  it('일정의 날짜 아래에는 일자별 날씨를 두지 않고 장소별 날씨만 보인다', async () => {
+    server.weather = (path) => (path.includes('poi-b') ? rainyPoiCard() : emptyWeather(path));
+    const day = TRIP_VIEW.days[0]!;
+    const { effective_date } = day;
+    // 날짜가 있어야 일자별 날씨가 나올 수 있다.
+    Object.assign(day, { effective_date: '2026-10-01' });
+    onTestFinished(() => void Object.assign(day, { effective_date }));
+    renderScreen();
+    const row = await screen.findByTestId('trip-poi-row-poi-b');
+    expect(await within(row).findByTestId('weather-badge')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /장소별 날씨 보기/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '날씨 새로고침' })).toBeNull();
   });
 
   it('장소 정보 버튼은 목록의 지도 이동 버튼과 분리돼 선택을 바꾸지 않는다', async () => {

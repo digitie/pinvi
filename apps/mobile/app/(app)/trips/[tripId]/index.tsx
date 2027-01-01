@@ -17,7 +17,6 @@ import {
 } from 'lucide-react-native';
 import { TripToolButton, TripToolCell } from '../../../../components/TripToolButton';
 import { TripAttachments } from '../../../../components/TripAttachments';
-import { TripDayWeatherSummary } from '../../../../components/TripDayWeatherSummary';
 import { TripActions } from '../../../../components/TripActions';
 import { ProfileMenu } from '../../../../components/ProfileMenu';
 import { TripOutput } from '../../../../components/TripOutput';
@@ -570,7 +569,6 @@ function Itinerary({
   openMap: (search?: boolean) => void;
   setSheetPoiId: (id: string) => void;
 }) {
-  const router = useRouter();
   const colors = usePalette();
   const reducedMotion = useReducedMotion();
   const offsets = useRef(new Map<number, number>());
@@ -664,18 +662,6 @@ function Itinerary({
                   {editable && (
                     <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
                   )}
-                </View>
-              )}
-              {date && (
-                <View className="mb-2">
-                  <TripDayWeatherSummary
-                    tripId={tripId}
-                    day={day}
-                    canEdit={editable}
-                    onOpen={() =>
-                      router.push(`/trips/${tripId}/weather/${day.day_index}?date=${date}`)
-                    }
-                  />
                 </View>
               )}
               {!day.pois.length && <Muted>이 날의 장소가 없습니다.</Muted>}
