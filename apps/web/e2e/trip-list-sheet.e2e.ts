@@ -481,6 +481,8 @@ test.describe('여행 목록 — 손가락으로 끌기', () => {
   }) => {
     const state = await mockApi(page);
     await enter(page);
+    // 놓을 자리가 화면 끝이면 저절로 스크롤해 자리가 바뀐다. 가운데로 올려 두고 끈다.
+    await scroller(page).evaluate((el) => (el.scrollTop = 200));
     const touch = await pickUp(page, 5, '[data-testid=trip-poi-name]');
     const over = await middle(page, 6);
     await touch.move(touch.from.x, over.y - 12);
@@ -701,7 +703,8 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await mockApi(page);
     await enter(page);
     const full = await height(page);
-    await scroller(page).evaluate((el) => (el.scrollTop = 120));
+    // 누를 장소가 이미 보이는 자리에서 시작한다.
+    await scroller(page).evaluate((el) => (el.scrollTop = 200));
     for (const leave of [
       () => back(page, 1),
       () => page.getByTestId('place-info-close').tap(),
@@ -717,7 +720,7 @@ test.describe('여행 목록 — 뒤로 가기', () => {
       await expectList(page);
       await isSelected(page, 7);
       expect(await height(page)).toBe(full);
-      await expect.poll(() => scroller(page).evaluate((el) => Math.round(el.scrollTop))).toBe(120);
+      await expect.poll(() => scroller(page).evaluate((el) => Math.round(el.scrollTop))).toBe(200);
     }
     // X로 닫은 창은 앞으로 가기로 되살아나지 않는다.
     await page.goForward({ waitUntil: 'commit', timeout: 1_000 }).catch(() => undefined);

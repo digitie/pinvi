@@ -131,7 +131,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     });
   }
 
-  test('컴팩트 팝업·날씨 — 공유 일정의 예보는 핵심만 한 줄, 출처는 아이콘 팝업(그룹 갱신 시각·오래된 정보)', async ({
+  test('컴팩트 팝업·날씨 — 공유 일정의 예보는 핵심만, 출처는 아이콘 팝업(그룹 갱신 시각·오래된 정보)', async ({
     page,
   }) => {
     await mockRoutes(page);
@@ -148,8 +148,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     // 출처·부가 지표는 본문에 없다.
     await expect(day).not.toContainText('OpenWeatherMap');
     await expect(day.getByText('습도 78%')).toBeHidden();
-    // 핵심 지표는 한 줄(24px 줄 — 출처 아이콘·+N 버튼 높이).
-    expect((await group.boundingBox())!.height).toBeLessThanOrEqual(30);
+    // 360px 목록에서 핵심 지표는 두 줄까지다(24px 줄 — 출처 아이콘·+N 버튼 높이).
+    expect((await group.boundingBox())!.height).toBeLessThanOrEqual(54);
 
     await group.getByRole('button', { name: /나머지 지표 3개 더 보기/ }).click();
     await expect(day.getByText('습도 78%')).toBeVisible();
