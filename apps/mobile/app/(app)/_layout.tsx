@@ -65,6 +65,7 @@ export default function AppLayout() {
           <Stack.Screen name="files" options={{ headerShown: false }} />
           <Stack.Screen name="trips/trash" options={{ title: '여행 휴지통' }} />
           <Stack.Screen name="map" options={{ headerShown: false }} />
+          <Stack.Screen name="sky" options={{ headerShown: false }} />
           <Stack.Screen name="trips/index" options={{ headerShown: false }} />
           <Stack.Screen name="trips/new" options={{ title: '새 여행' }} />
           <Stack.Screen name="trips/[tripId]/index" options={{ headerShown: false }} />

@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native';
+import { SkyLink } from './SkyLink';
 import type { TripViewDay } from '@pinvi/schemas';
 import { formatKstTime, formatTripDate, paletteHex, resolveDayMarkerColor } from '@pinvi/domain';
 
@@ -19,7 +20,14 @@ export type TripDayHeaderDay = Pick<
  * 일자 요약 헤더 — 웹 `TripDayHeader`(ADR-055 §6, F8) 모바일 대응.
  * effective date + 일자 색 + 공휴일 + 기간 벗어남 + 일출/일몰(순수 표현).
  */
-export function TripDayHeader({ day }: { day: TripDayHeaderDay }) {
+export function TripDayHeader({
+  day,
+  sky,
+}: {
+  day: TripDayHeaderDay;
+  /** 일출·일몰을 계산한 자리. 있으면 해·달 화면으로 가는 단추가 된다. */
+  sky?: { lat: number; lon: number; tripId: string } | null;
+}) {
   const dateLabel = formatTripDate(day.effective_date ?? day.date);
   // marker_color는 override 전용(null=기본) — 인덱스 기본 팔레트 색으로 해석(ADR-055 §3).
   const dayColor = paletteHex(resolveDayMarkerColor(day.day_index, day.marker_color));
@@ -45,18 +53,29 @@ export function TripDayHeader({ day }: { day: TripDayHeaderDay }) {
           </View>
         ))}
       </View>
-      <TripDayRiseSet day={day} />
+      <TripDayRiseSet day={day} sky={sky} />
     </View>
   );
 }
 
-function TripDayRiseSet({ day }: { day: TripDayHeaderDay }) {
+function TripDayRiseSet({ day, sky }: Parameters<typeof TripDayHeader>[0]) {
   const rs = day.rise_set;
   const sunrise = formatKstTime(rs?.sunrise_at);
   const sunset = formatKstTime(rs?.sunset_at);
 
   // 성공 + 시각이 있으면 일출/일몰, 아니면 준비 중 안내(좌표/날짜 미확정 등).
   if (rs?.status === 'success' && (sunrise || sunset)) {
+    if (sky)
+      return (
+        <SkyLink
+          {...sky}
+          name={day.rise_set_reference ?? day.day_index + '일차'}
+          date={day.effective_date ?? day.date}
+          sunrise={rs.sunrise_at}
+          sunset={rs.sunset_at}
+          reference={day.rise_set_reference}
+        />
+      );
     return (
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
         {sunrise ? <Text className="text-xs text-muted">일출 {sunrise}</Text> : null}

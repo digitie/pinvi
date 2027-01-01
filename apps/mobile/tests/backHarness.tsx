@@ -235,14 +235,22 @@ export function closeApp() {
   vi.restoreAllMocks();
 }
 
+/**
+ * jsdom에는 애니메이션이 없다. 열린 창이 다 떠야 react-native-web이 그 창에 뒤로 가기를 준다.
+ * `AnimationEvent`가 없는 jsdom에서 React는 앞에 webkit이 붙은 이름을 듣는다.
+ */
+export function settleDialogs() {
+  act(() => {
+    for (const frame of document.querySelectorAll('[aria-modal]'))
+      for (let el = frame.parentElement; el && el !== document.body; el = el.parentElement)
+        for (const name of ['animationend', 'webkitAnimationEnd'])
+          el.dispatchEvent(new Event(name, { bubbles: true }));
+  });
+}
 /** 사람이 다음 동작을 하기 전의 짧은 틈. 저장 시작 같은 상태가 화면에 닿는다. */
 async function breath() {
   await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
-  // jsdom에는 애니메이션이 없다. 열린 창이 다 떠야 react-native-web이 그 창에 뒤로 가기를 준다.
-  await act(async () => {
-    for (const frame of document.querySelectorAll('[aria-modal]'))
-      if (frame.parentElement) fireEvent.animationEnd(frame.parentElement);
-  });
+  settleDialogs();
 }
 /** 휴대폰의 뒤로 가기 단추나 밀기. */
 export async function pressBack() {

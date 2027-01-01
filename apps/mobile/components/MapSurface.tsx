@@ -47,7 +47,13 @@ function sameMarker(a: PlatformMarkerItem, b: PlatformMarkerItem) {
 
 type Props = Pick<
   PlatformVWorldMapProps,
-  'apiKey' | 'initialCenter' | 'initialZoom' | 'onCameraChanged' | 'onFeaturePress'
+  | 'apiKey'
+  | 'initialCenter'
+  | 'initialZoom'
+  | 'onCameraChanged'
+  | 'onFeaturePress'
+  | 'heading'
+  | 'drawing'
 > & {
   mapRef: PlatformVWorldMapProps['ref'];
   markers: PlatformMarkerItem[];
@@ -63,6 +69,8 @@ const StableMap = memo(
     a.apiKey === b.apiKey &&
     a.initialZoom === b.initialZoom &&
     samePoint(a.initialCenter, b.initialCenter) &&
+    (a.heading === b.heading || (!!a.heading && !!b.heading && samePoint(a.heading, b.heading))) &&
+    a.drawing === b.drawing &&
     a.onCameraChanged === b.onCameraChanged &&
     a.onFeaturePress === b.onFeaturePress &&
     (a.markers === b.markers ||

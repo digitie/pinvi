@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mixedFood, restAreaFood, unmatchedFood } from './fixtures/restAreaFood';
 import type { TransportItem } from '@pinvi/schemas';
 
+vi.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock('../lib/api', () => ({ apiClient: { request: async () => ({ item: FUEL, food: null }) } }));
 
 const { RecommendedMenus } = await import('../components/RecommendedMenus');

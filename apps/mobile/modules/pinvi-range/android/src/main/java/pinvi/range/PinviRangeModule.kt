@@ -24,6 +24,11 @@ class PinviRangeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PinviRange")
 
+    // 나침반 값은 기기의 처음 방향 기준이다. 화면이 돌아간 만큼 더하도록 각도를 알려 준다.
+    Function("displayTurn") {
+      (appContext.currentActivity?.window?.decorView?.display?.rotation ?: 0) * 90
+    }
+
     AsyncFunction("pick") { start: Double?, end: Double?, promise: Promise ->
       val manager = freeManager(promise) ?: return@AsyncFunction
       val builder = MaterialDatePicker.Builder.dateRangePicker()

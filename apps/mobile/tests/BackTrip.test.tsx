@@ -5,6 +5,8 @@ import TripEditScreen from '../app/(app)/trips/[tripId]/edit';
 import PoiEditScreen from '../app/(app)/trips/[tripId]/poi/[poiId]';
 import DayWeatherScreen from '../app/(app)/trips/[tripId]/weather/[day_index]';
 import NewTripScreen from '../app/(app)/trips/new';
+import { skyClockAt, skyDay } from '@pinvi/domain';
+import SkyPage from '../app/(app)/sky';
 import {
   closeApp,
   DISCARD,
@@ -120,6 +122,7 @@ const trip = {
 const pages = {
   index: () => <p>홈</p>,
   trips: () => <p>여행 목록</p>,
+  sky: SkyPage,
   'trips/new': NewTripScreen,
   'trips/[tripId]/index': TripDetailScreen,
   'trips/[tripId]/edit': TripEditScreen,
@@ -397,4 +400,51 @@ it('날씨에서 여행 일정 보기를 누르면 앞에 있던 여행으로 �
   openApp(pages, [weather]);
   await tap('여행 일정 보기');
   expect(history()).toEqual([id]);
+});
+
+it('장소 상세에서 연 해·달 화면은 뒤로 가기와 X 한 번에 보던 상세로 돌아간다', async () => {
+  for (const back of [pressBack, () => tap('해·달 방향 닫기')]) {
+    await open('/trips', '/trips/t');
+    await tap('지도 보기');
+    await screen.findByTestId('map');
+    await dragMap([128.7, 37.5], 13);
+    await pressMarker('경포대');
+    await tap(/해와 달 방향 보기/);
+    expect(history()).toHaveLength(3);
+    expect(shown('해 방향')).toBe(true);
+    await tap('달');
+    await tap('다음 날');
+    await back();
+    expect(history()).toEqual(['/trips', '/trips/t']);
+    expect(shown('장소 편집')).toBe(true);
+    expect(mapView()).toMatchObject({ center: [128.7, 37.5], zoom: 13 });
+    closeApp();
+  }
+});
+
+it('날짜 줄에서 연 해·달 화면은 뒤로 가기로 펼쳐 둔 일정에 돌아간다', async () => {
+  // 서버는 그날 장소들의 한가운데에서 계산해 분으로 반올림한다.
+  const sun = skyDay('sun', '2027-01-16', (37.8 + 37.77) / 2, (128.9 + 128.95) / 2);
+  const minute = (at: Date) => new Date(Math.round(at.getTime() / 60_000) * 60_000).toISOString();
+  const rise_set = {
+    status: 'success',
+    sunrise_at: minute(sun.rise!.at),
+    sunset_at: minute(sun.set!.at),
+  };
+  server.get.mockResolvedValue({
+    ...trip,
+    days: [
+      { ...trip.days[0], effective_date: '2027-01-16', rise_set, rise_set_reference: '경포대' },
+    ],
+  });
+  await open('/trips', '/trips/t');
+  await tap('1일차 더보기');
+  const times = ['일출 ' + skyClockAt(sun.rise!.at), '일몰 ' + skyClockAt(sun.set!.at)];
+  await tap([...times, '경포대 기준', '해와 달 방향 보기'].join(', '));
+  // 줄에서 본 시각과 같은 시각이 보인다.
+  for (const time of times) expect(shown(time)).toBe(true);
+  expect(shown('1일차')).toBe(true);
+  await pressBack();
+  expect(history()).toEqual(['/trips', '/trips/t']);
+  expect(shown(/해와 달 방향 보기/)).toBe(true);
 });

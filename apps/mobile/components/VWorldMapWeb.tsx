@@ -36,6 +36,7 @@ export function WebVWorldMap({
   initialZoom,
   mapType = 'base',
   markers = [],
+  drawing,
   onCameraChanged,
   onFeaturePress,
   style,
@@ -70,6 +71,7 @@ export function WebVWorldMap({
     onCameraChanged?.({
       center: [center.lng, center.lat],
       zoom: map.getZoom(),
+      heading: map.getBearing(),
       bounds: { ne: [ne.lng, ne.lat], sw: [sw.lng, sw.lat] },
     });
   }, [onCameraChanged]);
@@ -94,6 +96,11 @@ export function WebVWorldMap({
         errorFallback={<Muted>지도를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.</Muted>}
         loadTimeoutMs={15_000}
       >
+        {drawing ? (
+          <Marker lngLat={drawing.coordinate} zIndex={0}>
+            {drawing.content}
+          </Marker>
+        ) : null}
         {markers.map((marker) => (
           <Marker
             key={marker.id}
