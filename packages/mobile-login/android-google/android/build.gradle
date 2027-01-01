@@ -16,6 +16,5 @@ android {
 dependencies {
   implementation 'androidx.credentials:credentials:1.6.0'
   implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
-  // 1.2.1은 Kotlin 2.4로 만들어져 이 앱의 Kotlin 2.2로 빌드할 수 없다.
-  implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+  implementation 'com.google.android.libraries.identity.googleid:googleid:1.2.1'
 }
