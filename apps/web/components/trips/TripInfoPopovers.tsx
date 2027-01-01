@@ -41,19 +41,8 @@ export function InfoPopoverButton({
 }: InfoPopoverButtonProps) {
   const [open, setOpen] = useState(false);
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const leave = () => {
-    setLeaving(true);
-    setOpen(false);
-  };
   return (
-    <BackPopover
-      open={open}
-      onOpenChange={(next) => {
-        setLeaving(false);
-        setOpen(next);
-      }}
-    >
+    <BackPopover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           ref={setButton}
@@ -80,11 +69,11 @@ export function InfoPopoverButton({
         className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-md border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
         data-testid={contentTestId}
         onCloseAutoFocus={(event) => {
-          // 다음 화면이 초점을 가져갔다.
-          if (leaving) event.preventDefault();
+          // 해·달 화면을 열며 닫혔으면 초점은 그 화면에 둔다.
+          if (document.querySelector('[data-sky-panel]')) event.preventDefault();
         }}
       >
-        {typeof children === 'function' ? children(leave, button) : children}
+        {typeof children === 'function' ? children(() => setOpen(false), button) : children}
       </PopoverContent>
     </BackPopover>
   );

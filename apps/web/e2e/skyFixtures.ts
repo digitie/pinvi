@@ -20,6 +20,15 @@ export const SKY_POI = {
   planned_arrival_at: `${DATE}T07:20:00+09:00`,
   rise_set: RISE_SET,
 };
+const SECOND_POI = {
+  ...SKY_POI,
+  poi_id: '44444444-4444-4444-8444-444444444445',
+  sort_order: '0200',
+  title: '안목해변',
+  feature_id: 'feat-beach-2',
+  feature: { coord: { lon: 128.947, lat: 37.772 }, category: '해변' },
+  planned_arrival_at: null,
+};
 const [first, second] = TRIP_VIEW.days as [
   (typeof TRIP_VIEW.days)[number],
   (typeof TRIP_VIEW.days)[number],
@@ -36,7 +45,14 @@ const SKY_TRIP = {
       rise_set_reference: SKY_POI.title,
       pois: [SKY_POI],
     },
-    { ...second, date: '2027-01-17', effective_date: '2027-01-17', pois: [] },
+    {
+      ...second,
+      date: '2027-01-17',
+      effective_date: '2027-01-17',
+      rise_set: { ...RISE_SET, locdate: '2027-01-17' },
+      rise_set_reference: SECOND_POI.title,
+      pois: [SECOND_POI],
+    },
   ],
 };
 

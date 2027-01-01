@@ -16,6 +16,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -35,6 +36,8 @@ import { useSky, type SkyTarget } from './SkyContext';
 const NEAR_ZOOM = 14;
 
 interface SkyViewProps {
+  /** 옆의 일정에서 고른 것. 해·달 화면을 연 채 다른 것을 고르면 닫고 그것을 보인다. */
+  picked?: string;
   getMap: () => MapLibreMap | null;
   /** 지도에 찍힌 내 위치. 위치를 켜지 않았으면 없다. */
   position: [number, number] | null;
@@ -48,10 +51,20 @@ export function SkyView(props: SkyViewProps) {
   const sky = useSky();
   if (!sky?.target) return null;
   const close = () => {
-    props.trail.close();
+    props.trail.release();
     sky.close();
   };
-  return <OpenSky {...props} target={sky.target} days={sky.days} onClose={close} />;
+  const { lat, lon, date, arrival } = sky.target;
+  return (
+    // 연 채로 다른 날이나 장소의 줄을 누르면 그 장소로 새로 연다.
+    <OpenSky
+      key={[lat, lon, date, arrival].join()}
+      {...props}
+      target={sky.target}
+      days={sky.days}
+      onClose={close}
+    />
+  );
 }
 
 /** 아래 창과 왼쪽 카드를 뺀 지도 자리에 맞춘 동그라미 */
@@ -177,6 +190,7 @@ function OpenSky({
   onClose,
   getMap,
   position,
+  picked,
   ...props
 }: SkyViewProps & {
   target: SkyTarget;
@@ -185,6 +199,11 @@ function OpenSky({
 }) {
   const { lat, lon } = target;
   const [map] = useState(getMap);
+  const [openedWith] = useState(picked);
+  const leave = useEffectEvent(onClose);
+  useEffect(() => {
+    if (picked !== openedWith) leave();
+  }, [picked, openedWith]);
   const [first] = useState(() => firstMoment(target.date, target.arrival ?? null, lat, lon));
   const [body, setBody] = useState<SkyBody>('sun');
   const [moment, setMoment] = useState({ date: first.date, minute: first.minute });

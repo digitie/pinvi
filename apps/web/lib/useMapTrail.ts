@@ -102,6 +102,11 @@ export function useMapTrail(getMap: () => MapLibreMap | null, onReturn: () => vo
     [commit, getMap],
   );
   const back = useCallback(() => returnTo(list.current.length - 1), [returnTo]);
+  /** 해·달 화면을 닫았다. 연 채로 다른 장소를 골랐으면 그 장소가 앞의 자리를 이어받았으므로 움직이지 않는다. */
+  const release = useCallback(
+    () => returnTo(list.current.map((spot) => spot.owner).lastIndexOf('sky')),
+    [returnTo],
+  );
   /** 맨 위의 팝업이나 상세를 닫았다. 지도도 그것을 열기 전으로 돌아간다. */
   const close = useCallback(
     () => returnTo(list.current.map((spot) => spot.owner != null).lastIndexOf(true)),
@@ -142,8 +147,8 @@ export function useMapTrail(getMap: () => MapLibreMap | null, onReturn: () => vo
   );
 
   return useMemo(
-    () => ({ spots, leave, enter, hold, back, close, sync }),
-    [spots, leave, enter, hold, back, close, sync],
+    () => ({ spots, leave, enter, hold, release, back, close, sync }),
+    [spots, leave, enter, hold, release, back, close, sync],
   );
 }
 

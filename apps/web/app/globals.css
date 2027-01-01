@@ -625,6 +625,10 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
   ) {
   visibility: hidden;
 }
+/* 장소에 그리는 동안에는 내 위치에 또 그리지 않는다. */
+:root:has([data-heading-at='place']) .pinvi-heading-cone {
+  display: none;
+}
 /* 좁은 화면에서는 축척이 해·달 그림의 남쪽 글자를 가린다. */
 @media (max-width: 359px) {
   :root:has([data-sky-panel]) .maplibregl-ctrl-scale {

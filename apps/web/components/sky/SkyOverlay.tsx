@@ -158,6 +158,7 @@ export function SkyOverlay({
       role="img"
       aria-label={label}
       data-testid="sky-overlay"
+      data-heading-at={atPlace ? 'place' : 'me'}
       data-bearing={Math.round(bearing)}
       className="pointer-events-none absolute inset-0 size-full overflow-hidden"
       // 알약과 동그라미가 px 크기라 글자도 px로 맞춘다.

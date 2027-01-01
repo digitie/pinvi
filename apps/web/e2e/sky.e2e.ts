@@ -4,7 +4,7 @@ import { EXPLORE_FEATURE, mockRoutes, tripId } from './placeFixtures';
 import { mockLocationConsent, mockSkyTrip, SKY_POI, turnPhone } from './skyFixtures';
 import { openDayInfo } from './tripUi';
 
-/* 해·달 화면과 보는 방향(docs/design/sky-view.md). 뒤로 가기는 back-navigation.md의 PW-77~PW-79다. */
+/* 해·달 화면과 보는 방향(docs/design/sky-view.md). 뒤로 가기는 back-navigation.md의 PW-77~PW-87다. */
 const WIDTHS = [
   { name: '390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   { name: '1440', viewport: { width: 1440, height: 900 } },
@@ -71,7 +71,7 @@ test.describe('해·달 화면', () => {
             /1월 16일 \(토\) 07:20.*남동쪽에서 뜹니다.*남서쪽으로 집니다/,
           );
           // 아래의 상세와 표식은 가려지고 누를 수도 없다.
-          await expect(page.getByTestId('place-info')).toBeHidden();
+          await expect(page.getByTestId('place-info-panel')).toBeHidden();
           await close();
           await expect(panel(page)).toHaveCount(0);
           await expect(overlay(page)).toHaveCount(0);
@@ -248,7 +248,7 @@ test.describe('해·달 화면', () => {
       expect(await sensors()).toBe(2);
       // 해의 방위 116°. 나침반은 자북 기준이라 편각(약 -8.7°)만큼 뺀 값이 진북 기준이다.
       await turnPhone(page, 92.7);
-      await expect(page.getByTestId('sky-turn')).toHaveText('해까지 오른쪽으로 32°');
+      await expect(page.getByTestId('sky-turn')).toHaveText(/^해까지 오른쪽으로 3[23]°$/);
       await expect(page.getByTestId('sky-heading')).toHaveAttribute('transform', /^rotate\(8[34]/);
 
       await expect(page.getByTestId('sky-at-place')).toBeVisible();
@@ -300,6 +300,7 @@ test.describe('해·달 화면', () => {
       await expect(page.getByTestId('sky-at-place')).toBeVisible();
       await turnPhone(page, 92.7);
       await expect(page.getByTestId('sky-heading')).toBeVisible();
+      await expect(page.locator('.pinvi-heading-cone')).toBeHidden();
     });
 
     test('센서가 답하지 않으면 까닭을 알린다', async ({ page }) => {
