@@ -2,7 +2,7 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
 import { pendingProps } from '@kor-travel/ui/pending';

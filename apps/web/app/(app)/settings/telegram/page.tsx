@@ -8,7 +8,7 @@ import { FormField } from '@/components/forms/FormField';
 import { TelegramNotificationPreferences } from '@/components/trips/TelegramNotificationPreferences';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { buttonClassName } from '@/components/ui/button-styles';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { telegramApi } from '@pinvi/api-client';

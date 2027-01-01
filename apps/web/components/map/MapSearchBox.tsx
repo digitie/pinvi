@@ -4,7 +4,7 @@ import { useRecentAccount } from '@/lib/useRecentAccount';
 import { dismissTopLayer } from '@kor-travel/ui/back-dismiss';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
-import { useEscapeBack } from '@/lib/useEscapeBack';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { isAbortError } from '@/lib/abort';
 import { useMapSearchHistory } from '@pinvi/hooks';
 import { apiClient, sharedApiClient } from '@/lib/api';
@@ -139,6 +139,59 @@ async function lookupAccount() {
   return (await authApi(sharedApiClient).me()).user_id;
 }
 
+function RecentTerms({
+  terms,
+  className,
+  onClear,
+  onPick,
+  onRemove,
+}: {
+  terms: readonly string[];
+  className: string;
+  onClear: () => void;
+  onPick: (term: string) => void;
+  onRemove: (term: string) => void;
+}) {
+  return (
+    <section
+      aria-label="최근 검색어"
+      className={className}
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <div className="flex items-center justify-between pl-3 text-sm font-semibold text-ink">
+        최근 검색어
+        <button
+          type="button"
+          className="focus-ring min-h-12 px-3 text-xs text-muted"
+          onClick={onClear}
+        >
+          전체 삭제
+        </button>
+      </div>
+      {terms.map((term) => (
+        <div key={term} className="flex items-center">
+          <button
+            type="button"
+            className="focus-ring min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
+            onClick={() => onPick(term)}
+          >
+            <History className="mr-3 inline size-4 text-muted" aria-hidden="true" />
+            {term}
+          </button>
+          <button
+            type="button"
+            aria-label={term + ' 삭제'}
+            className="focus-ring flex size-12 items-center justify-center text-muted"
+            onClick={() => onRemove(term)}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function MapSearchBox({
   onSelect,
   allowFeatureDetail = false,
@@ -261,14 +314,11 @@ export function MapSearchBox({
 
   const recentShown = focused && !inputProps.value.trim() && history.terms.length > 0;
   const resultsShown = results.length > 0 && !folded;
-  useEscapeBack({
-    open: recentShown || resultsShown,
-    onDismiss: () => {
-      setFolded(true);
-      inputRef.current?.blur();
-      setFocused(false);
-    },
-  });
+  const fold = () => {
+    setFolded(true);
+    inputRef.current?.blur();
+    setFocused(false);
+  };
 
   return (
     <div
@@ -278,6 +328,7 @@ export function MapSearchBox({
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
+      <EscapeBackLayer open={recentShown || resultsShown} onDismiss={fold} />
       {/* data-map-fit-anchor: 여행 지도 맞춤 여백은 이 입력 줄 아래까지만 피한다(결과 목록 제외). */}
       <form
         onSubmit={submit}
@@ -326,49 +377,20 @@ export function MapSearchBox({
         />
       </form>
       {recentShown && (
-        <section
-          aria-label="최근 검색어"
+        <RecentTerms
+          terms={history.terms}
           className={look.list}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <div className="flex items-center justify-between pl-3 text-sm font-semibold text-ink">
-            최근 검색어
-            <button
-              type="button"
-              className="focus-ring min-h-12 px-3 text-xs text-muted"
-              onClick={history.clear}
-            >
-              전체 삭제
-            </button>
-          </div>
-          {history.terms.map((term) => (
-            <div key={term} className="flex items-center">
-              <button
-                type="button"
-                className="focus-ring min-h-12 min-w-0 flex-1 truncate px-3 text-left text-sm text-ink hover:bg-surface-soft"
-                onClick={() => {
-                  reset(true, term);
-                  history.save(term);
-                  void runSearch(term);
-                }}
-              >
-                <History className="mr-3 inline size-4 text-muted" aria-hidden="true" />
-                {term}
-              </button>
-              <button
-                type="button"
-                aria-label={term + ' 삭제'}
-                className="focus-ring flex size-12 items-center justify-center text-muted"
-                onClick={() => {
-                  inputRef.current?.focus();
-                  history.remove(term);
-                }}
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </section>
+          onClear={history.clear}
+          onPick={(term) => {
+            reset(true, term);
+            history.save(term);
+            void runSearch(term);
+          }}
+          onRemove={(term) => {
+            inputRef.current?.focus();
+            history.remove(term);
+          }}
+        />
       )}
       {error && (
         <p role="alert" className={look.error}>

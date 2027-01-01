@@ -11,7 +11,7 @@ import type { ConsentType } from '@pinvi/schemas';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { validateForm, type FieldErrors } from '@pinvi/domain';
 
 const apiClient = new ApiClient({

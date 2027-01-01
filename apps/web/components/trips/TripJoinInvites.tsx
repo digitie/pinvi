@@ -13,7 +13,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UncopiedGuard, UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { publicErrorText } from '@/lib/errorText';
 
@@ -148,12 +148,15 @@ function InviteForm({
 
 function NewInviteUrl({ url }: { url: string }) {
   const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState(false);
   async function copy() {
     const result = await copyText(url);
+    if (result) setCopied(true);
     setNotice(result ? '복사했습니다.' : '주소를 선택해 직접 복사해 주세요.');
   }
   return (
-    <div className="space-y-2 rounded-sm bg-surface-soft p-3">
+    <div className="space-y-2 rounded-sm bg-surface-soft p-3" onCopy={() => setCopied(true)}>
+      <UncopiedGuard name="링크" copied={copied} />
       <p>이 주소는 지금만 표시됩니다. 화면을 떠나기 전에 복사해 주세요.</p>
       <input
         className={field}
@@ -314,9 +317,12 @@ export function TripJoinInvites({
       <h2 className="font-bold" ref={heading} tabIndex={-1}>
         동행 초대 링크
       </h2>
-      <InviteForm busy={busy} creating={pending === 'create'}
+      <InviteForm
+        busy={busy}
+        creating={pending === 'create'}
         created={created?.invite_id}
-        create={create} />
+        create={create}
+      />
       {created && <NewInviteUrl key={created.invite_id} url={created.url} />}
       {error && (
         <p role="alert" className="text-error-text">

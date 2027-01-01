@@ -4,7 +4,6 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
-import { useEscapeBack } from '@/lib/useEscapeBack';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { ImageCredit } from '@/components/map/ImageCredit';
@@ -511,7 +510,6 @@ export function FeaturePopupCard({
   now,
 }: FeaturePopupCardProps) {
   const [infoOpen, setInfoOpen] = useState(false);
-  useEscapeBack({ open: true, onDismiss: onClose });
   const clock = useMinuteNow();
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);

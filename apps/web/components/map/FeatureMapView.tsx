@@ -87,8 +87,9 @@ import { viewportSearchBias } from '@/lib/searchBias';
 import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
-import { MapTrailChip, MapTrailLayers, useMapTrail } from '@/components/map/MapTrail';
-import { useEscapeBack } from '@/lib/useEscapeBack';
+import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
+import { useMapTrail, useTrailOwners } from '@/lib/useMapTrail';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -625,8 +626,9 @@ function useFeatureMapViewModel({
   // 동의는 버튼을 누를 때마다 서버에서 다시 확인한다(위치정보법 제16조, `useMyLocationControl`).
   const getMap = useCallback(() => mapRef.current, []);
   const stopFollowing = useRef(() => {});
-  const trail = useMapTrail(getMap, () => stopFollowing.current());
-  const { leave } = trail;
+  const [trailMap, setTrailMap] = useState<MapLibreMap | null>(null);
+  const trail = useMapTrail(getMap, () => stopFollowing.current(), trailMap);
+  const { leave, enter } = trail;
   const leaveForLocation = useCallback(
     (to: { center: [number, number]; zoom: number }) => leave({ to }),
     [leave],
@@ -647,15 +649,11 @@ function useFeatureMapViewModel({
   useEffect(() => {
     stopFollowing.current = beginMarkerMove;
   }, [beginMarkerMove]);
-  // 고른 장소가 닫히지 않고 바뀌었으면 그때 남긴 자리는 따로 되돌아갈 한 단계다.
-  const selectedKey = selected?.id != null ? String(selected.id) : null;
-  const { release, bind: bindTrail } = trail;
-  useEffect(() => {
-    if (selectedKey == null) return undefined;
-    return () => release(selectedKey);
-  }, [release, selectedKey]);
-  const [trailMap, setTrailMap] = useState<MapLibreMap | null>(null);
-  useEffect(() => (trailMap ? bindTrail(trailMap) : undefined), [bindTrail, trailMap]);
+  useTrailOwners(
+    trail,
+    selected != null || selectedWeatherMarker != null,
+    detailPlace != null || transport.detail != null || shelters.detail != null,
+  );
   const toggleGroupFilter = useCallback(
     (group: ExploreCategoryGroup) =>
       handleFilterQueryChange(
@@ -724,15 +722,11 @@ function useFeatureMapViewModel({
         setSelected(null);
       }
       notifyUserMove();
-      leave({
-        owner: searchPoint?.id != null ? String(searchPoint.id) : undefined,
-        replaces: selectedKey,
-        to: { center: [coord.lon, coord.lat], zoom: 15 },
-        undo: reopen,
-      });
+      if (searchPoint) enter('popup', reopen);
+      else leave({ to: { center: [coord.lon, coord.lat], zoom: 15 }, undo: reopen });
       flyTo(coord.lon, coord.lat, 15);
     },
-    [closeDetails, flyTo, leave, notifyUserMove, selectedKey],
+    [closeDetails, enter, flyTo, leave, notifyUserMove],
   );
 
   /**
@@ -981,6 +975,56 @@ function useViewedStation({
   }, [points, root, station]);
 }
 
+/** T-368 — kor-travel-weather 직접 조회. feature와 완전히 분리된 별도 layer다. */
+function ExploreWeatherMarkers({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
+  const {
+    weatherPoints,
+    selectedWeatherMarker,
+    setSelectedWeatherMarker,
+    zoomIntoCluster,
+    closeDetails,
+    setSelected,
+  } = viewModel;
+  return (
+    <ClusterLayer
+      points={weatherPoints}
+      radius={36}
+      maxZoom={MARKER_CLUSTER_MAX_ZOOM}
+      renderCluster={(cluster, count, index) => (
+        <ClientClusterBubble
+          cluster={cluster}
+          count={count}
+          index={index}
+          onZoomInto={zoomIntoCluster}
+        />
+      )}
+      renderMarker={(point) => {
+        const weatherPoint = point as WeatherMapPoint;
+        const isSelected = weatherPoint.locationId === selectedWeatherMarker?.locationId;
+        return (
+          <WeatherMarker
+            key={weatherPoint.id}
+            lngLat={weatherPoint.lngLat}
+            temperature={Math.round(weatherPoint.temperatureC)}
+            condition={weatherPoint.condition}
+            title={weatherPoint.title}
+            selected={isSelected}
+            zIndex={markerZIndex(isSelected)}
+            ariaLabel={weatherPoint.title}
+            simplifyAtZoom={isSelected ? 5 : 20}
+            onClick={() => {
+              closeDetails();
+              setSelectedWeatherMarker(weatherPoint);
+              // feature/weather marker 팝업은 동시에 두 개가 뜨면 안 된다(T-368).
+              setSelected(null);
+            }}
+          />
+        );
+      }}
+    />
+  );
+}
+
 function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
   const {
     apiKey,
@@ -997,7 +1041,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     zoomIntoCluster,
     zoomAnnouncement,
     openTransportDetail,
-    closeDetails,
     points,
     requestCoord,
     selected,
@@ -1006,12 +1049,10 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     showHint,
     setRequestCoord,
     setSelected,
-    setSelectedWeatherMarker,
     transport,
     userLocation,
     myLocation,
     notifyUserMove,
-    weatherPoints,
   } = viewModel;
   // 따라가기 중이면 그 위치, 아니면 자동 센터링이 잡은 위치.
   const shownLocation = myLocation.position ?? userLocation;
@@ -1045,10 +1086,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
   const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick);
   /** 고른 장소를 닫는다. 고르면서 옮긴 지도와 고르던 목록으로 돌아간다. */
   const closeSelected = () => {
-    if (selected?.id != null) {
-      viewModel.trail.close(String(selected.id));
-      picker.closed(selected.id);
-    }
+    viewModel.trail.close();
+    if (selected?.id != null) picker.closed(selected.id);
     setSelected(null);
   };
   // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청 2026-11-17 "탐색지도의 마커도
@@ -1088,6 +1127,11 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           data-map-fit-boundary=""
           onFocus={(event) => revealFocusedMarker(viewModel.mapRef.current, event)}
         >
+          {/* 뒤로 가기의 단계 — 먼저 그린 것이 아래다. 팝업의 단계는 상세를 연 동안에도 남는다. */}
+          {picker.dialog}
+          <MapTrailLayers trail={viewModel.trail} />
+          <EscapeBackLayer open={selected != null} onDismiss={closeSelected} />
+          <EscapeBackLayer open={contextMenu != null} onDismiss={() => setContextMenu(null)} />
           <FeatureMapViewView0Part0 viewModel={viewModel} basemapNotice={basemap.notice} />
 
           {/* 지도는 상자를 **절대 위치로** 채운다 — 부모 높이가 min-height로만 정해지면 `h-full`이 풀리지
@@ -1144,43 +1188,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                 clusters={serverClusterPoints}
                 onZoomInto={zoomIntoCluster}
               />
-              {/* T-368 — kor-travel-weather 직접 조회. feature와 완전히 분리된 별도 layer다. */}
-              <ClusterLayer
-                points={weatherPoints}
-                radius={36}
-                maxZoom={MARKER_CLUSTER_MAX_ZOOM}
-                renderCluster={(cluster, count, index) => (
-                  <ClientClusterBubble
-                    cluster={cluster}
-                    count={count}
-                    index={index}
-                    onZoomInto={zoomIntoCluster}
-                  />
-                )}
-                renderMarker={(point) => {
-                  const weatherPoint = point as WeatherMapPoint;
-                  const isSelected = weatherPoint.locationId === selectedWeatherMarker?.locationId;
-                  return (
-                    <WeatherMarker
-                      key={weatherPoint.id}
-                      lngLat={weatherPoint.lngLat}
-                      temperature={Math.round(weatherPoint.temperatureC)}
-                      condition={weatherPoint.condition}
-                      title={weatherPoint.title}
-                      selected={isSelected}
-                      zIndex={markerZIndex(isSelected)}
-                      ariaLabel={weatherPoint.title}
-                      simplifyAtZoom={isSelected ? 5 : 20}
-                      onClick={() => {
-                        closeDetails();
-                        setSelectedWeatherMarker(weatherPoint);
-                        // feature/weather marker 팝업은 동시에 두 개가 뜨면 안 된다(T-368).
-                        setSelected(null);
-                      }}
-                    />
-                  );
-                }}
-              />
+              <ExploreWeatherMarkers viewModel={viewModel} />
               {viewModel.shelters.sites.map((site) => {
                 const id = 'shelters:' + site.provider_id;
                 return (
@@ -1230,8 +1238,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           <TransportMarkerLegend points={transport.points} />
 
           <ExploreMapDetails viewModel={viewModel} />
-          <MapTrailLayers trail={viewModel.trail} />
-          <ClosedByBack open={contextMenu != null} onDismiss={() => setContextMenu(null)} />
 
           {contextMenu && (
             <MapContextMenu
@@ -1286,7 +1292,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           onSubmitted={() => showHint('장소 제안이 접수됐습니다.')}
         />
       )}
-      {picker.dialog}
       {viewModel.searchingMobility && (
         <MobilitySearch onClose={() => viewModel.setSearchingMobility(false)} />
       )}
@@ -1334,12 +1339,27 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
           );
         }}
         // 미리보기 팝업에서 열었으면 그 팝업으로 돌아간다(선택은 그대로다).
-        onClose={() => viewModel.setDetailPlace(null)}
+        onClose={() => {
+          viewModel.trail.close();
+          viewModel.setDetailPlace(null);
+        }}
       />
       {shelter && !searchingMobility && (
-        <MobilityPanel item={shelter} onClose={() => selectShelter(null)} />
+        <MobilityPanel
+          item={shelter}
+          onClose={() => {
+            viewModel.trail.close();
+            selectShelter(null);
+          }}
+        />
       )}
-      <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
+      <TransportDetailDialog
+        target={transport.detail}
+        onClose={() => {
+          viewModel.trail.close();
+          transport.closeDetail();
+        }}
+      />
     </>
   );
 }
@@ -1347,12 +1367,6 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
 /** 상세가 하나라도 열려 있는지. */
 function detailShown({ detailFeatureId, transport, shelters }: FeatureMapViewView0Model) {
   return detailFeatureId != null || transport.detail != null || shelters.detail != null;
-}
-
-/** 뒤로 가기와 Escape로 닫는 것(지도 메뉴). */
-function ClosedByBack({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
-  useEscapeBack({ open, onDismiss });
-  return null;
 }
 
 function FeatureMapViewView0Part0({
@@ -1547,15 +1561,8 @@ function FeatureMapViewView0Part1({
   overlayRoot,
   onClose,
 }: PopupPartProps & { onClose: () => void }) {
-  const {
-    selected,
-    detail,
-    weather,
-    detailLoading,
-    detailError,
-    setDetailPlace,
-    getMap,
-  } = viewModel;
+  const { selected, detail, weather, detailLoading, detailError, setDetailPlace, getMap } =
+    viewModel;
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePopupClearOfOverlays(
     getMap,
@@ -1601,45 +1608,45 @@ function FeatureMapViewView0Part2({ viewModel, overlayRoot }: PopupPartProps) {
   const { selectedWeatherMarker, setSelectedWeatherMarker, getMap } = viewModel;
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePopupClearOfOverlays(getMap, content, overlayRoot);
-  useEscapeBack({
-    open: selectedWeatherMarker != null,
-    onDismiss: () => setSelectedWeatherMarker(null),
-  });
-  if (selectedWeatherMarker == null) return null;
+  const close = () => {
+    viewModel.trail.close();
+    // 다른 표식으로 바꾼 뒤에 온 닫힘은 새 팝업을 닫지 않는다.
+    setSelectedWeatherMarker((current) =>
+      current?.id === selectedWeatherMarker?.id ? null : current,
+    );
+  };
+  const point = selectedWeatherMarker;
   return (
-    <Popup
-      key={selectedWeatherMarker.id}
-      lngLat={selectedWeatherMarker.lngLat}
-      maxWidth="220px"
-      closeButton={false}
-      onClose={() =>
-        setSelectedWeatherMarker((current) =>
-          current?.id === selectedWeatherMarker.id ? null : current,
-        )
-      }
-    >
-      <div ref={setContent} className="space-y-1">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-semibold text-ink">{selectedWeatherMarker.title}</p>
-          <button
-            type="button"
-            onClick={() => setSelectedWeatherMarker(null)}
-            className="text-xs text-muted hover:text-ink"
-            aria-label="닫기"
-          >
-            닫기
-          </button>
-        </div>
-        <p className="text-xs text-body">
-          현재 기온 {Math.round(selectedWeatherMarker.temperatureC)}°C
-        </p>
-        {selectedWeatherMarker.provider && (
-          <p className="text-xs text-muted">
-            출처: {providerLabel(selectedWeatherMarker.provider)}
-          </p>
-        )}
-      </div>
-    </Popup>
+    <>
+      <EscapeBackLayer open={point != null} onDismiss={close} />
+      {point && (
+        <Popup
+          key={point.id}
+          lngLat={point.lngLat}
+          maxWidth="220px"
+          closeButton={false}
+          onClose={close}
+        >
+          <div ref={setContent} className="space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm font-semibold text-ink">{point.title}</p>
+              <button
+                type="button"
+                onClick={close}
+                className="text-xs text-muted hover:text-ink"
+                aria-label="닫기"
+              >
+                닫기
+              </button>
+            </div>
+            <p className="text-xs text-body">현재 기온 {Math.round(point.temperatureC)}°C</p>
+            {point.provider && (
+              <p className="text-xs text-muted">출처: {providerLabel(point.provider)}</p>
+            )}
+          </div>
+        </Popup>
+      )}
+    </>
   );
 }
 

@@ -9,7 +9,7 @@ import { authApi, tripApi, type InviteRole } from '@pinvi/api-client';
 import type { TripCompanionResponse, TripCompanionRole } from '@pinvi/schemas';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
 import { ROLE_LABEL, companionDisplayName, companionJoined } from '@pinvi/domain';

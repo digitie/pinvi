@@ -5,6 +5,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
@@ -891,7 +892,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 지도의 미리보기 팝업에서 연 상세. 닫으면 그 팝업으로 돌아간다.
   const [detailFromPreview, setDetailFromPreview] = useState(false);
   // 상세를 닫았다고 지도에 알린다. 상세를 열며 옮긴 지도가 함께 돌아간다.
-  const closePoiOnMap = useRef<(poiId: string) => void>(() => {});
+  const closePoiOnMap = useRef(() => {});
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 같은 날짜나 장소를 다시 눌러도 지도를 그 범위로 되돌린다.
   const [dayFocusRequest, setDayFocusRequest] = useState(0);
@@ -1274,7 +1275,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   /** 상세를 닫는다. 열기 직전의 목록, 미리보기 팝업, 지도로 돌아가고 열면서 옮긴 지도도 함께 돌아간다. */
   const closePoiDetail = () => {
-    if (selectedPoiId) closePoiOnMap.current(selectedPoiId);
+    if (selectedPoiId) closePoiOnMap.current();
     if (selectedPoiId && detailFromPreview) {
       setDetailFromPreview(false);
       setPreviewPoiId(selectedPoiId);
@@ -1353,6 +1354,11 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const leaveDay = (staying: boolean, proceed: () => void) => {
     if (staying || (editingPoiId == null && requestedPanel === 'plan')) proceed();
     else leaveEditor(proceed);
+  };
+  /** 댓글·공유 탭에서는 그대로 남아 쓰던 입력을 건드리지 않는 동작. */
+  const leaveDayOnPlan = (staying: boolean, proceed: () => void) => {
+    if (requestedPanel === 'plan') leaveDay(staying, proceed);
+    else proceed();
   };
 
   const showDays = (dayIndex: number | null) => {
@@ -2089,7 +2095,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     detailPanelClassName,
     editingPoiId,
     getSearchBias,
-    handleAddDay: () => leaveDay(requestedPanel !== 'plan', handleAddDay),
+    handleAddDay: () => leaveDayOnPlan(false, handleAddDay),
     handleAddFeature,
     handleAddPlace,
     handleApplyConflict,
@@ -2107,6 +2113,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     openFromList,
     closePoiDetail,
     closePoiOnMap,
+    detailFromPreview,
+    previewPoiId,
     showInPlan,
     recentPoiId,
     listOrigin,
@@ -2125,7 +2133,6 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     weatherCardsByPoiId,
     poiFocusRequest,
     stationTrail,
-    previewPoiId,
     mobilePanelExpanded,
     setMobilePanelExpanded,
     onlinePresence,
@@ -2145,7 +2152,9 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedPoiId,
     setDayDeleteConfirm,
     setDesktopPanelCollapsed: (collapsed: boolean) =>
-      leaveDay(!collapsed || requestedPanel !== 'plan', () => (collapsed ? setDesktopPanelCollapsed(true) : showDesktopPlan())),
+      leaveDayOnPlan(!collapsed, () =>
+        collapsed ? setDesktopPanelCollapsed(true) : showDesktopPlan(),
+      ),
     detailTakesPlan,
     mapDetailCloseRequest,
     toggleEditor: (poiId: string | null) => leaveEditor(() => setEditingPoiId(poiId)),
@@ -2162,7 +2171,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         () => showDays(dayIndex),
       ),
     toggleDayVisibility: (dayIndex: number) =>
-      leaveDay(dayIndex !== selectedDayIndex || requestedPanel !== 'plan', () => switchDayVisibility(dayIndex)),
+      leaveDayOnPlan(dayIndex !== selectedDayIndex, () => switchDayVisibility(dayIndex)),
     totalPoiCount,
     trip,
     tripEditError,
@@ -2441,6 +2450,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     stationTrail,
     previewPoiId,
   } = viewModel;
+  const previewOpen = previewPoiId != null || viewModel.detailFromPreview;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
   return (
     <section
@@ -2449,6 +2459,8 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
       aria-label="여행 지도"
       data-testid="trip-detail-map"
     >
+      {/* 미리보기 팝업. 여기서 연 상세를 보는 동안에도 아래 단계로 남는다. */}
+      <EscapeBackLayer open={previewOpen} onDismiss={viewModel.closePoiDetail} />
       <TripMapView
         // 장소 검색과 분류·교통 칩 줄을 한 세로 스택에 둔다 — 탐색 지도와 같은 둥근 검색창 + 칩 줄(소유자 요청
         // 2026-12-01). 따로 띄우면 교통 패널이 검색창을 덮는다(2026-11-02 prod e2e).
@@ -2462,7 +2474,8 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         weatherCardsByPoiId={weatherCardsByPoiId}
         dayDates={viewModel.dayDates}
         selectedPoiId={selectedPoiId ?? viewModel.recentPoiId}
-        poiOpen={selectedPoiId != null}
+        poiPopupOpen={previewOpen}
+        poiDetailOpen={selectedPoiId != null && viewModel.previewPoiId == null}
         closePoiRef={viewModel.closePoiOnMap}
         focusRequest={poiFocusRequest}
         dayFocusRequest={viewModel.dayFocusRequest}

@@ -8,7 +8,7 @@ import { AuthUserSchema, type AuthUser } from '@pinvi/schemas';
 import { z } from 'zod';
 import { FormField } from '@/components/forms/FormField';
 import { Button } from '@/components/ui/Button';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { apiClient } from '@/lib/api';
 import { publicFixedErrorText } from '@/lib/errorText';
 

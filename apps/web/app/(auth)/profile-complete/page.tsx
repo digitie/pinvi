@@ -3,7 +3,7 @@
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
 import { FormField } from '@/components/forms/FormField';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { CONSENT_LEGAL_SLUG } from '@/lib/legalDocs';
 import { DEFAULT_LOGIN_LANDING } from '@/lib/loginReturnTo';

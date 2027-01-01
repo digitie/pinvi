@@ -6,9 +6,12 @@ import { SettingsList, SettingsSection } from '@/components/app/SettingsSurface'
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
+import { UncopiedGuard } from '@/components/ui/UnsavedInput';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { pendingProps } from '@kor-travel/ui/pending';
+import { copyText } from '@kor-travel/ui/share-text';
 import { userApi } from '@pinvi/api-client';
 import type { McpToken } from '@pinvi/schemas';
 import {
@@ -143,7 +146,7 @@ export default function McpTokensSettingsPage() {
 
       {issued && (
         <SettingsSection title="발급 원문">
-          <IssuedMcpToken value={issued} onDismiss={dismissIssued} testId="settings-mcp-issued" />
+          <NewMcpToken key={issued} value={issued} onDismiss={dismissIssued} />
         </SettingsSection>
       )}
 
@@ -191,6 +194,37 @@ export default function McpTokensSettingsPage() {
       >
         <p className="rounded-sm bg-surface-soft px-3 py-2 wrap-anywhere">{pendingRevoke?.name}</p>
       </ConfirmDialog>
+    </div>
+  );
+}
+
+/** 새로 받은 토큰. 복사하지 않았으면 닫거나 떠나기 전에 묻는다. */
+function NewMcpToken({ value, onDismiss }: { value: string; onDismiss: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // 공용 부품은 복사에 성공했는지 알려 주지 않는다. 같은 값을 한 번 더 복사해 확인한다.
+  useEffect(() => {
+    const node = box.current;
+    const button = node?.querySelector('button[aria-label="토큰 복사"]');
+    const onCopy = () => setCopied(true);
+    const onClick = async () => {
+      if (await copyText(value)) setCopied(true);
+    };
+    node?.addEventListener('copy', onCopy);
+    button?.addEventListener('click', onClick);
+    return () => {
+      node?.removeEventListener('copy', onCopy);
+      button?.removeEventListener('click', onClick);
+    };
+  }, [value]);
+  return (
+    <div ref={box}>
+      <UncopiedGuard name="토큰" copied={copied} />
+      <IssuedMcpToken
+        value={value}
+        onDismiss={() => leaveUnsaved(onDismiss)}
+        testId="settings-mcp-issued"
+      />
     </div>
   );
 }

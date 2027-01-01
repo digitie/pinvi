@@ -2,7 +2,7 @@
 
 import { inputClassName } from '@/components/forms/input-styles';
 import { PendingIcon } from '@/components/PendingIcon';
-import { UnsavedInput } from '@/components/ui/useDiscardGuard';
+import { UnsavedInput } from '@/components/ui/UnsavedInput';
 import { buttonClassName } from '@/components/ui/button-styles';
 import type { TelegramTarget, TelegramTargetCreate } from '@pinvi/schemas';
 import { Info, Link2, Plus, Star, Users } from 'lucide-react';

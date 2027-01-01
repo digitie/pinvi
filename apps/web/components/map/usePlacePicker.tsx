@@ -1,6 +1,7 @@
 'use client';
 import { groupByMapPosition } from '@pinvi/domain';
 import { useMemo, useState } from 'react';
+import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { FeatureDetailModal } from './FeatureDetailModal';
 
 type Point = { id?: string | number; lngLat: readonly number[] };
@@ -29,7 +30,12 @@ export function usePlacePicker<T extends Point>(
     const count = grouped.get(key(point))?.length ?? 1;
     return count > 1 ? name(point) + ' 외 ' + (count - 1) + '곳' : name(point);
   };
-  const dialog =
+  /** 고른 장소를 닫았다. 목록에서 골랐으면 그 목록을 다시 연다. */
+  const closed = (id: Point['id'] | undefined = picked?.id) => {
+    if (picked && picked.id === id) setLocation(picked.location);
+    setPicked(null);
+  };
+  const list =
     choices && choices.length > 1 ? (
       <FeatureDetailModal
         open
@@ -56,10 +62,12 @@ export function usePlacePicker<T extends Point>(
         </ul>
       </FeatureDetailModal>
     ) : null;
-  /** 고른 장소를 닫았다. 목록에서 골랐으면 그 목록을 다시 연다. */
-  const closed = (id: Point['id']) => {
-    if (picked && picked.id === id) setLocation(picked.location);
-    setPicked(null);
-  };
+  // 고른 장소의 팝업보다 먼저 그려야 뒤로 가기가 팝업부터 닫는다.
+  const dialog = (
+    <>
+      <EscapeBackLayer open={picked != null} onDismiss={() => closed()} />
+      {list}
+    </>
+  );
   return { choose, dialog, label, closed };
 }

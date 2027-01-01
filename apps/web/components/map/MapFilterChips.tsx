@@ -509,8 +509,9 @@ function RecommendationPicker({
 }) {
   const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
   const saved = filters.recommendations ?? savedRecommendations ?? [];
+  const savedIds = new Set(saved);
   const changed =
-    draft != null && (draft.length !== saved.length || draft.some((id) => !saved.includes(id)));
+    draft != null && (draft.length !== saved.length || draft.some((id) => !savedIds.has(id)));
   return (
     <>
       <FilterChip
