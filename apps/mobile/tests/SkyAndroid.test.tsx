@@ -11,7 +11,7 @@ const device = vi.hoisted(() => ({
   consents: vi.fn(async () => [] as object[]),
   put: vi.fn(),
   ask: vi.fn(),
-  hold: (_: object) => undefined as void,
+  listen: vi.fn(),
 }));
 vi.mock('expo-router', async () => (await import('./backHarness')).expoRouter);
 vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
@@ -19,8 +19,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({ default: localStor
 vi.mock('../lib/facingSensor', async () => import('../lib/facingSensor.android'));
 vi.mock('expo', () => ({
   requireOptionalNativeModule: () => ({
-    addListener: (_: string, listen: typeof device.hold) => {
-      device.hold = listen;
+    addListener: (...args: unknown[]) => {
+      device.listen(...args);
       return { remove: () => undefined };
     },
   }),
@@ -50,13 +50,17 @@ it('Android의 해·달 화면은 동의와 권한을 묻지 않고 켜서 장�
   const ring = await screen.findByTestId('sky-ring');
   await dragMap([place.lon, place.lat], 14);
   await tap('보는 방향');
+  await waitFor(() => expect(device.listen).toHaveBeenCalledWith('onHold', expect.any(Function)));
   expect(screen.getByRole('switch', { name: '보는 방향' }).getAttribute('aria-checked')).toBe(
     'true',
   );
-  await waitFor(() => expect(device.hold).toHaveLength(1));
   // 동쪽을 보며 세운 기기
   await act(async () =>
-    device.hold({ matrix: [0, 0, -1, -1, 0, 0, 0, 1, 0], turned: 0, accuracy: 3 }),
+    device.listen.mock.lastCall![1]({
+      matrix: [0, 0, -1, -1, 0, 0, 0, 1, 0],
+      turned: 0,
+      accuracy: 3,
+    }),
   );
   // 위치를 몰라도 그 장소의 편각으로 진북을 구한다.
   const north = 90 + magneticDeclination(place.lat, place.lon, new Date());
