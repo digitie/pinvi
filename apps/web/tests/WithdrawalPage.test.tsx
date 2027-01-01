@@ -3,6 +3,7 @@ import { ApiError } from '@pinvi/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import WithdrawalPage from '@/app/(app)/settings/withdrawal/page';
+import { mapSession } from '@/lib/mapSession';
 
 const mocks = vi.hoisted(() => ({
   me: vi.fn(),
@@ -108,6 +109,7 @@ it('확인 중 로그인 계정이 바뀌면 문구를 지우고 신청을 중�
 });
 
 it('최종 확인 뒤 한 번만 요청하고 성공 응답을 받은 후에만 로그인 화면으로 이동한다', async () => {
+  mapSession.camera = { center: [127, 37], zoom: 15 };
   let finish!: () => void;
   mocks.deleteMe.mockReturnValueOnce(
     new Promise<void>((resolve) => {
@@ -124,6 +126,8 @@ it('최종 확인 뒤 한 번만 요청하고 성공 응답을 받은 후에만 
   expect(mocks.replace).not.toHaveBeenCalled();
   finish();
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/login'));
+  // 다음 사람에게 앞사람이 보던 지도를 보이지 않는다.
+  expect(mapSession.camera).toBeNull();
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
   expect(mocks.deleteMe).toHaveBeenCalledTimes(1);
   expect(screen.getByText('회원 탈퇴 신청이 접수되었습니다.')).toBeVisible();

@@ -91,36 +91,39 @@ export function OverflowMenu({
           {mark}
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={4}
-        collisionPadding={12}
-        aria-label={label}
-        onEscapeKeyDown={(event) => {
-          if (!stepBack) return;
-          event.preventDefault();
-          stepBack();
-        }}
-        onInteractOutside={(event) => {
-          if (!stepBack) return;
-          event.preventDefault();
-          // "⋯"를 누른 것은 메뉴를 닫는 것이다. 사라지는 동안 앞 단계로 바뀌어 보이지 않게 한다.
-          if (event.target instanceof Node && triggerRef.current?.contains(event.target)) return;
-          // 누를 때 한 번만 돌아간다. 이어지는 초점 이동은 메뉴를 닫지 않게만 한다.
-          if (event.detail.originalEvent.type.startsWith('pointer')) stepBack();
-        }}
-        onCloseAutoFocus={(event) => {
-          // 사라지는 동안 사용자가 다른 입력을 쓰기 시작했으면 초점을 "⋯"로 빼앗지 않는다.
-          const active = document.activeElement;
-          const own = event.currentTarget instanceof Node && event.currentTarget.contains(active);
-          if (active && active !== document.body && active !== triggerRef.current && !own) {
+      {/* 항목을 고르면 메뉴를 바로 없앤다. 사라지는 동안 남아 있으면 이어서 누른 Escape를 가로챈다. */}
+      {!pending && (
+        <PopoverContent
+          align="end"
+          sideOffset={4}
+          collisionPadding={12}
+          aria-label={label}
+          onEscapeKeyDown={(event) => {
+            if (!stepBack) return;
             event.preventDefault();
-          }
-        }}
-        className="z-overlay flex max-h-(--radix-popover-content-available-height) w-56 flex-col gap-0 overflow-y-auto overscroll-contain rounded-md border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
-      >
-        {children({ close, closeThen })}
-      </PopoverContent>
+            stepBack();
+          }}
+          onInteractOutside={(event) => {
+            if (!stepBack) return;
+            event.preventDefault();
+            // "⋯"를 누른 것은 메뉴를 닫는 것이다. 사라지는 동안 앞 단계로 바뀌어 보이지 않게 한다.
+            if (event.target instanceof Node && triggerRef.current?.contains(event.target)) return;
+            // 누를 때 한 번만 돌아간다. 이어지는 초점 이동은 메뉴를 닫지 않게만 한다.
+            if (event.detail.originalEvent.type.startsWith('pointer')) stepBack();
+          }}
+          onCloseAutoFocus={(event) => {
+            // 사라지는 동안 사용자가 다른 입력을 쓰기 시작했으면 초점을 "⋯"로 빼앗지 않는다.
+            const active = document.activeElement;
+            const own = event.currentTarget instanceof Node && event.currentTarget.contains(active);
+            if (active && active !== document.body && active !== triggerRef.current && !own) {
+              event.preventDefault();
+            }
+          }}
+          className="z-overlay flex max-h-(--radix-popover-content-available-height) w-56 flex-col gap-0 overflow-y-auto overscroll-contain rounded-md border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
+        >
+          {children({ close, closeThen })}
+        </PopoverContent>
+      )}
     </BackPopover>
   );
 }

@@ -56,6 +56,7 @@ describe('Expo web public VWorld adapter', () => {
       zoomTo: vi.fn(),
       getCenter: () => ({ lng: 127, lat: 37 }),
       getZoom: () => 12,
+      getBearing: () => 0,
       getBounds: () => ({
         getNorthEast: () => ({ lng: 128, lat: 38 }),
         getSouthWest: () => ({ lng: 126, lat: 36 }),
@@ -84,6 +85,7 @@ describe('Expo web public VWorld adapter', () => {
     expect(camera).toHaveBeenLastCalledWith({
       center: [127, 37],
       zoom: 12,
+      heading: 0,
       bounds: { ne: [128, 38], sw: [126, 36] },
     });
     ref.current?.flyTo({ center: [129, 35], zoom: 14, durationMs: 300 });

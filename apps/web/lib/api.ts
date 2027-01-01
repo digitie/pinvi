@@ -18,6 +18,8 @@ export function redirectToLogin(): void {
   }
 }
 
+/** 로그인 화면이 이때까지 오지 않으면 이 화면에 남은 것으로 본다. */
+const STAYED_MS = 30_000;
 let leaving = false;
 /**
  * 화면의 기록을 `url`로 바꾼다. 열린 창이 있으면 지금 자리는 창의 것이므로 화면의 자리로 돌아가서 바꾼다. 그러지 않으면 만료된
@@ -29,16 +31,20 @@ function replaceScreen(url: string) {
   if (leaving) return;
   leaving = true;
   window.history.go(-above);
-  // 저장하지 않은 입력이 있는 창은 닫히지 않고 자기 자리로 되돌리려 한다. 그 이동이 떠나는 것을 끊지 못하게 한다.
+  // 저장하지 않은 입력이 있는 창은 닫히지 않고 자기 기록을 되돌리거나 새로 더하려 한다. 그러면 로그인 화면이 그 기록만 바꾼다.
+  // 문서를 떠날 때와 같은 신호를 먼저 보내 공용 부품이 기록을 건드리지 않게 하고, 이미 예약한 이동도 막는다.
+  window.dispatchEvent(new PageTransitionEvent('pagehide'));
   window.history.go = () => {};
   const until = Date.now() + 1_000;
   const leave = () => {
     if (layersAbove() && Date.now() < until) return void setTimeout(leave, 10);
     window.location.replace(url);
+    // 떠날지 묻는 브라우저 창에서 남겠다고 했으면 뒤로 가기를 되살린다. 늦게 오는 로그인 화면보다 먼저 되살리지 않는다.
     setTimeout(() => {
       delete (window.history as Partial<History>).go;
       leaving = false;
-    }, 3_000);
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    }, STAYED_MS);
   };
   setTimeout(leave, 10);
 }

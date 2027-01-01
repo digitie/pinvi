@@ -46,9 +46,10 @@ async function enter(page: Page, path: string) {
 
 /** 쓴 내용이 있으면 한 번 묻고, 계속 쓰면 남고, 버리면 앞 화면으로 나간다. */
 async function keepsDraft(page: Page, field: Locator, value: string, name: string) {
-  // 화면이 준비되기 전에 쓴 것은 입력으로 치지 않는다.
+  // 화면이 준비되기 전에 쓴 것은 입력으로 치지 않으므로 다시 쓴다. 받아들인 입력은 비우지 않는다. 비우면 그 방문 기록이
+  // 치워지는 중이라, 바로 이어진 뒤로 가기가 두 번 간 것이 된다.
   await expect(async () => {
-    await field.fill('');
+    if ((await field.inputValue()) === value) await field.fill('');
     await field.fill(value);
     await expect.poll(() => above(page), { timeout: 1_000 }).toBe(1);
   }).toPass();
@@ -178,13 +179,16 @@ test.describe('여행 상세', () => {
 
   test('장소 편집은 Escape로도 닫히고 쓴 내용은 먼저 묻는다', async ({ page }) => {
     await enter(page, `/trips/${tripId}`);
+    // 메뉴가 사라지는 움직임을 늘려, 그동안 누른 Escape도 새로 열린 편집이 받는지 본다.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 });
     await choosePoiMenu(page, '장소 편집');
     const editor = page.getByTestId('poi-editor');
     await editor.getByLabel('메모').focus();
     await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);
     await choosePoiMenu(page, '장소 편집');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
     await editor.getByLabel('메모').fill('쓰던 메모');
     await page.keyboard.press('Escape');
     await expect(ask(page)).toBeVisible();
@@ -267,28 +271,36 @@ test('로그인이 풀려 옮겨 온 로그인 화면에서 뒤로 가면 앞 �
   await expect(page).toHaveURL(/\/legal\/terms$/);
 });
 
-test('창을 연 채 로그인이 풀려도 만료된 화면이 기록에 남지 않는다', async ({ page }) => {
-  await signIn(page);
-  await json(page, /.*\/auth\/oauth\/providers$/, () => ({ providers: [] }));
-  await json(page, /.*\/trips(\?.*)?$/, () => []);
-  await enter(page, '/trips');
-  await page.getByRole('button', { name: '새 여행 만들기' }).first().click();
-  await page.getByTestId('trip-create-title').fill('쓰던 여행');
-  await expect.poll(() => above(page)).toBe(1);
-  await page.route(/\/(auth\/(me|refresh)|trips)(\?.*)?$/, (route, request) =>
-    ['fetch', 'xhr'].includes(request.resourceType())
-      ? route.fulfill({
-          status: 401,
-          json: { error: { code: 'TOKEN_INVALID', message: '로그인이 필요합니다.' } },
-        })
-      : route.fallback(),
-  );
-  await page.getByTestId('trip-create-submit').click();
-  await expect(page).toHaveURL(/\/login\?next=/);
-  await expect(page.getByTestId('login-email')).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/legal\/terms$/);
-});
+for (const slow of [0, 2_500, 5_000]) {
+  test(`창을 연 채 로그인이 풀려도 만료된 화면이 기록에 남지 않는다${slow ? ` (로그인 화면이 ${slow}ms 늦게 옴)` : ''}`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    await json(page, /.*\/auth\/oauth\/providers$/, () => ({ providers: [] }));
+    await json(page, /.*\/trips(\?.*)?$/, () => []);
+    await enter(page, '/trips');
+    await page.getByRole('button', { name: '새 여행 만들기' }).first().click();
+    await page.getByTestId('trip-create-title').fill('쓰던 여행');
+    await expect.poll(() => above(page)).toBe(1);
+    await page.route(/\/(auth\/(me|refresh)|trips)(\?.*)?$/, (route, request) =>
+      ['fetch', 'xhr'].includes(request.resourceType())
+        ? route.fulfill({
+            status: 401,
+            json: { error: { code: 'TOKEN_INVALID', message: '로그인이 필요합니다.' } },
+          })
+        : route.fallback(),
+    );
+    await page.route(/\/login\?next=/, async (route, request) => {
+      if (request.isNavigationRequest()) await new Promise((done) => setTimeout(done, slow));
+      await route.fallback();
+    });
+    await page.getByTestId('trip-create-submit').click();
+    await expect(page).toHaveURL(/\/login\?next=/, { timeout: 15_000 });
+    await expect(page.getByTestId('login-email')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/legal\/terms$/);
+  });
+}
 
 test('새로 만든 초대·공유 링크는 복사하지 않았을 때만 먼저 묻는다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -549,7 +561,7 @@ test('검색 결과로 장소를 넣는 창은 쓴 메모를 먼저 묻는다', 
   await expect(dialog.getByLabel('메모')).toHaveValue('쓰던 메모');
 });
 
-test('지금만 보이는 링크와 토큰은 복사하지 않았을 때만 먼저 묻는다', async ({ page }) => {
+test('지금만 보이는 토큰은 복사하지 않았을 때만 먼저 묻는다', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await signIn(page);
   await page.route(/.*\/users\/me\/mcp-tokens$/, (route, request) =>

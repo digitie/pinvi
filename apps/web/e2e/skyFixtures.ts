@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { json, mockRoutes, POI, TRIP_VIEW } from './placeFixtures';
+import { detailCard, featureIdOf, json, mockRoutes, POI, TRIP_VIEW } from './placeFixtures';
 
 const DATE = '2027-01-16';
 const RISE_SET = {
@@ -17,6 +17,7 @@ export const SKY_POI = {
   title: '정동진',
   feature_id: 'feat-beach',
   feature: { coord: { lon: 129.0337, lat: 37.6904 }, category: '해변' },
+  marker_icon: 'beach',
   planned_arrival_at: `${DATE}T07:20:00+09:00`,
   rise_set: RISE_SET,
 };
@@ -60,6 +61,19 @@ const SKY_TRIP = {
 export async function mockSkyTrip(page: Page) {
   await mockRoutes(page);
   await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => SKY_TRIP);
+  await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => {
+    const poi = featureIdOf(url) === SKY_POI.feature_id ? SKY_POI : SECOND_POI;
+    return {
+      ...detailCard(poi.feature_id),
+      name: poi.title,
+      coord: poi.feature.coord,
+      category_label: '해변',
+      address_line: '강원 강릉시',
+      phone: null,
+      business_hours: null,
+      introduction: null,
+    };
+  });
 }
 
 /** 내 위치 단추의 동의를 이미 한 이용자 */
