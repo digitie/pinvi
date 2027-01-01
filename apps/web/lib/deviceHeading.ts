@@ -29,6 +29,7 @@ let state: HeadingState | undefined;
 const stateListeners = new Set<() => void>();
 const angleListeners = new Set<(heading: number) => void>();
 let running = false;
+let resumed = false;
 let silent: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 let target: number | null = null;
@@ -37,16 +38,34 @@ let shown: number | null = null;
 type OrientationSensor = { requestPermission?: () => Promise<string> } | undefined;
 const sensor = () => window.DeviceOrientationEvent as unknown as OrientationSensor;
 
-/** iOS는 새로 연 페이지마다 누를 때 다시 물어야 값을 준다. 묻기 전에는 켠 값이 남아 있어도 꺼진 것으로 본다. */
-function current(): HeadingState {
-  if (state) return state;
-  if (sensor()?.requestPermission) return (state = OFF);
+/** 센서를 쓸 권한. 묻지 않는 브라우저에서는 늘 있다. */
+const ask = async () => {
+  const answer = await sensor()
+    ?.requestPermission?.()
+    .catch(() => 'denied');
+  return !answer || answer === 'granted';
+};
+function stored() {
   try {
-    state = { on: window.localStorage.getItem(KEY) === 'on', problem: null };
+    return window.localStorage.getItem(KEY) === 'on';
   } catch {
-    state = OFF;
+    return false;
   }
+}
+
+/** 권한을 묻는 브라우저에서는 켠 값이 남아 있어도 확인할 때까지(`resume`) 꺼진 것으로 본다. */
+function current(): HeadingState {
+  state ??= { on: stored() && !sensor()?.requestPermission, problem: null };
   return state;
+}
+
+/** 켠 값을 이어 쓴다. 누르지 않고 물으면 이미 허락한 브라우저만 답하고, iOS는 거절하므로 누를 때까지 꺼 둔다. */
+async function resume() {
+  if (resumed) return;
+  resumed = true;
+  if (!stored() || current().on || !(await ask()) || !stored()) return;
+  update({ on: true });
+  refresh();
 }
 
 function update(next: Partial<HeadingState>) {
@@ -135,10 +154,7 @@ function store(on: boolean) {
 /** 켠다. iOS는 누른 그 순간에만 권한을 물을 수 있다. 켜졌으면 true다. */
 export async function turnOnHeading(): Promise<boolean> {
   if (current().on) return true;
-  const answer = await sensor()
-    ?.requestPermission?.()
-    .catch(() => 'denied');
-  if (answer && answer !== 'granted') {
+  if (!(await ask())) {
     update({ on: false, problem: 'denied' });
     return false;
   }
@@ -156,6 +172,7 @@ export function turnOffHeading() {
 
 function subscribe(notify: () => void) {
   stateListeners.add(notify);
+  void resume();
   return () => void stateListeners.delete(notify);
 }
 

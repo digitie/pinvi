@@ -92,23 +92,29 @@ describe('보는 방향 켜고 끄기', () => {
     expect(screen.getByText('없음')).toBeTruthy();
   });
 
-  it('iOS에서 새로 연 페이지는 켠 값이 남아 있어도 꺼진 모습이고 누르면 다시 묻는다', async () => {
-    window.localStorage.setItem(KEY, 'on');
-    const requestPermission = vi.fn().mockResolvedValue('granted');
-    vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
-    const { turnOnHeading, useHeadingState, watchHeading } = await load();
-    function Shown() {
-      const { on, problem } = useHeadingState();
-      return <p>{`${on} ${problem}`}</p>;
+  it('새로 연 페이지는 이미 허락한 브라우저에서만 켠 값을 잇고, iOS는 누를 때 다시 묻는다', async () => {
+    for (const allowed of [true, false]) {
+      vi.resetModules();
+      window.localStorage.setItem(KEY, 'on');
+      // iOS는 누르지 않고 물으면 거절한다.
+      const requestPermission = allowed
+        ? vi.fn().mockResolvedValue('granted')
+        : vi.fn().mockRejectedValueOnce(new Error('NotAllowedError')).mockResolvedValue('granted');
+      vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
+      const { turnOnHeading, useHeadingState } = await load();
+      function Shown() {
+        const { on, problem } = useHeadingState();
+        return <p>{`${on} ${problem}`}</p>;
+      }
+      const { unmount } = render(<Shown />);
+      await act(async () => {});
+      expect(screen.getByText(`${allowed} null`)).toBeTruthy();
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      await act(async () => void (await turnOnHeading()));
+      expect(screen.getByText('true null')).toBeTruthy();
+      expect(requestPermission).toHaveBeenCalledTimes(allowed ? 1 : 2);
+      unmount();
     }
-    render(<Shown />);
-    const stop = watchHeading(() => {});
-    expect(screen.getByText('false null')).toBeTruthy();
-    expect(requestPermission).not.toHaveBeenCalled();
-    await act(async () => void (await turnOnHeading()));
-    expect(requestPermission).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('true null')).toBeTruthy();
-    act(stop);
   });
 
   it('걷는 동안 자리가 바뀌어도 센서를 껐다 켜지 않고 편각만 바꾼다', async () => {

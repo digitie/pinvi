@@ -317,8 +317,8 @@ test.describe('해·달 화면', () => {
     });
 
     test('해·달 화면에서 켜면 해까지 도는 각도를 알린다', async ({ page }) => {
-      // 지도를 세 번 연다.
-      test.setTimeout(60_000);
+      // 지도를 여러 번 연다.
+      test.setTimeout(90_000);
       await mockLocationConsent(page);
       await page.addInitScript(() => {
         const live = new Set<unknown>();
@@ -376,6 +376,13 @@ test.describe('해·달 화면', () => {
       await expect(page.getByTestId('heading-cone')).toHaveCount(0);
       await page.getByTestId('trip-view-switch').click();
       await heading.click();
+      await expect(heading).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+      await expect(page.getByTestId('heading-cone')).toHaveCount(1);
+      // 켠 값은 기기에 남아, 내 위치를 다시 찾으면 함께 켜진다.
+      await page.reload();
+      await page.getByTestId('trip-view-switch').click();
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      await page.getByTestId('map-my-location').click();
       await expect(heading).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
       await expect(page.getByTestId('heading-cone')).toHaveCount(1);
       await heading.click();
