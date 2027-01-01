@@ -1,5 +1,12 @@
 import { colors, spacing } from '@pinvi/design-tokens';
-import { MAP_ANIMATION_MS, MAP_SETTLE_MS, mapControl, mapLocationPosition } from './mapControl';
+import {
+  MAP_ANIMATION_MS,
+  MAP_SETTLE_MS,
+  mapControl,
+  mapHeadingBottom,
+  mapLocationPosition,
+} from './mapControl';
+import { useHeadingOn } from '../lib/heading';
 import { MapTrailChip } from './MapTrailChip';
 import { useBack } from '../lib/useBack';
 import { useKeep } from '../lib/useKeep';
@@ -7,7 +14,7 @@ import { useMapTrail, type MapView } from '../lib/useMapTrail';
 import { TripMapButtons } from './TripMapButtons';
 import { ExploreSearch } from './ExploreSearch';
 import { exploreBbox } from '../lib/cameraBbox';
-import type { FeatureSummary, PlaceSearchResult } from '@pinvi/schemas';
+import type { Coord, FeatureSummary, PlaceSearchResult } from '@pinvi/schemas';
 import { searchMarkerStyle } from '@pinvi/domain';
 import { fuelPinProps } from './mapPinLayout';
 import {
@@ -112,6 +119,7 @@ type CanvasSaved = {
   places: ExploreSaved;
   result: PlaceSearchResult | null;
   transportId: string | null;
+  location: Coord | null;
 };
 
 export interface TripMapPanelProps {
@@ -377,8 +385,11 @@ function TripMapCanvas({
     saved?.transportId,
   );
 
+  const [location, setLocation] = useState<Coord | null>(saved?.location ?? null);
+  const headingOn = useHeadingOn();
+
   useKeep<Omit<CanvasSaved, 'camera'>>(
-    { viewport, places: places.saved, result, transportId: selectedTransportId },
+    { viewport, places: places.saved, result, transportId: selectedTransportId, location },
     (state) => onKeep({ ...state, camera: cameraRef.current }),
   );
   const showDetail = [item, selectedTransport, places.feature].some(Boolean);
@@ -408,7 +419,8 @@ function TripMapCanvas({
           apiKey={tokenQuery.data.api_key}
           initialCenter={initial.center}
           initialZoom={initial.zoom}
-          markers={withSearchResult(markers, result)}
+          markers={withMyLocation(withSearchResult(markers, result), location)}
+          heading={headingOn && location ? [location.lon, location.lat] : null}
           onCameraChanged={(camera) => {
             cameraRef.current = { center: camera.center, zoom: camera.zoom };
             if (tripId) setViewport((previous) => nextViewport(previous, camera));
@@ -418,7 +430,7 @@ function TripMapCanvas({
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
-            if (id === 'search-result') return;
+            if (id === 'search-result' || id === 'me') return;
             setResult(null);
             places.press(id);
             if (id.startsWith(POI_MARKER_PREFIX)) {
@@ -442,6 +454,8 @@ function TripMapCanvas({
         mapRef={mapRef}
         onMove={(to) => trail.leave({ to })}
         onFit={onFitAll}
+        location={location}
+        onLocated={setLocation}
       />
       <TripMapSearch
         fullscreen={fullscreen}
@@ -562,6 +576,20 @@ function withSearchResult(markers: PlatformMarkerItem[], result: PlaceSearchResu
   ];
 }
 
+function withMyLocation(markers: PlatformMarkerItem[], location: Coord | null) {
+  if (!location) return markers;
+  return [
+    ...markers,
+    {
+      id: 'me',
+      coordinate: [location.lon, location.lat] as [number, number],
+      color: '#1E88E5',
+      selected: true,
+      ariaLabel: '내 위치',
+    },
+  ];
+}
+
 function TripTrailChip({
   visible,
   fullscreen,
@@ -582,7 +610,7 @@ function TripTrailChip({
         fullscreen
           ? {
               left: mapLocationPosition.left,
-              bottom: mapLocationPosition.bottom + mapControl.height + 16,
+              bottom: mapHeadingBottom + mapControl.height + 12,
             }
           : { left: 12, top: transportVisible ? fitPadding(true).top : 12 }
       }

@@ -37,6 +37,7 @@ import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import {
   companionDisplayName,
+  extractCoord,
   formatTripDateWithWeekday,
   tripDayTone,
   friendlyErrorText,
@@ -658,7 +659,7 @@ function Itinerary({
               </View>
               {show && (
                 <View className="gap-2 pb-2">
-                  <TripDayHeader day={day} />
+                  <TripDayHeader day={day} sky={dayCenter(day, tripId)} />
                   {editable && (
                     <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
                   )}
@@ -705,6 +706,15 @@ function Itinerary({
       <PoiDragPreview drag={drag} />
     </>
   );
+}
+
+/** 그날 일출·일몰의 기준 자리. 서버와 같이 좌표가 있는 장소들의 한가운데다. */
+function dayCenter(day: TripView['days'][number], tripId: string) {
+  const coords = day.pois.flatMap((poi) => extractCoord(poi.feature) ?? []);
+  if (!coords.length) return null;
+  const mean = (key: 'lat' | 'lon') =>
+    coords.reduce((sum, coord) => sum + coord[key], 0) / coords.length;
+  return { lat: mean('lat'), lon: mean('lon'), tripId };
 }
 
 function TripFiles({

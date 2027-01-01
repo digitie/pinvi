@@ -9,6 +9,8 @@ export const mapStylePosition = {
   ...mapLocationPosition,
   left: mapLocationPosition.left + mapControl.width + 8,
 };
+/** 보는 방향 단추. 내 위치 단추 바로 위다. */
+export const mapHeadingBottom = mapLocationPosition.bottom + mapControl.height + 12;
 
 // 지도 타일 위에서는 반투명 배경 대신 모드별 불투명 색을 사용한다.
 export const mapTonal = 'bg-pv-map-tonal';

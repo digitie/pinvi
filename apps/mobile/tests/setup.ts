@@ -100,6 +100,8 @@ vi.mock('lucide-react-native', async () => {
     'Undo2',
     'MapPin',
     'Navigation',
+    'ChevronLeft',
+    'Sun',
     'Phone',
     'Share2',
     'X',

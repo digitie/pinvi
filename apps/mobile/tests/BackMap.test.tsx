@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Keyboard } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MapScreen from '../app/(app)/map';
+import SkyPage from '../app/(app)/sky';
+import { setHeadingOn, useHeading } from '../lib/heading';
 import {
   closeApp,
   DISCARD,
@@ -27,6 +29,9 @@ vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 vi.mock('../components/ProfileMenu', () => ({ ProfileMenu: () => null }));
 vi.mock('../components/TransportInsights', () => ({ PlaceTransport: () => null }));
+const compass = vi.hoisted(() => ({ watch: vi.fn(), remove: vi.fn() }));
+vi.mock('expo-location', () => ({ watchHeadingAsync: compass.watch }));
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: localStorage }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ status: 'authenticated', user: { user_id: 'me' } }),
 }));
@@ -142,6 +147,7 @@ const start = { center: [126.7, 37.4] as [number, number], zoom: 11 };
 const pages = {
   index: () => <p>홈</p>,
   map: MapScreen,
+  sky: SkyPage,
   settings: () => <p>설정</p>,
 };
 async function open(path = '/map') {
@@ -358,3 +364,53 @@ async function expectAsksOnce() {
   expect(shown(DISCARD)).toBe(true);
   await tap('버리기');
 }
+
+it('탐색 상세에서 연 해·달 화면은 뒤로 가기 한 번에 보던 상세와 지도로 돌아간다', async () => {
+  await open();
+  await dragMap([127.1, 37.2], 15);
+  await pressMarker(/공원/);
+  await tap(/해와 달 방향 보기/);
+  expect(history()).toHaveLength(3);
+  expect(shown('해 방향')).toBe(true);
+  await pressBack();
+  expect(history()).toEqual(['/', '/map']);
+  await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  await pressBack();
+  expect(shown(/해와 달 방향 보기/)).toBe(false);
+  expect(screen.getByTestId('map')).toBeTruthy();
+});
+
+it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 센서를 끈다', async () => {
+  let send: (value: object) => void = () => undefined;
+  compass.watch.mockImplementation(async (callback: typeof send) => {
+    send = callback;
+    return { remove: compass.remove };
+  });
+  server.location.mockResolvedValue({
+    coord: { lon: 127.3, lat: 37.3 },
+    accuracy_m: 5,
+    timestamp: 0,
+    source: 'gps',
+  });
+  await open();
+  const button = () => screen.getByRole('switch', { name: '보는 방향' });
+  expect(button().getAttribute('aria-checked')).toBe('false');
+  expect(compass.watch).not.toHaveBeenCalled();
+  await tap('보는 방향');
+  await waitFor(() => expect(compass.watch).toHaveBeenCalledTimes(1));
+  expect(button().getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByTestId('map').dataset.heading).toBe('127.3,37.3');
+  expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('on');
+  await act(async () => send({ trueHeading: 91.4, magHeading: 100, accuracy: 3 }));
+  expect(useHeading.getState().angle).toBe(91);
+  await go((router) => router.push('/settings'));
+  expect(compass.remove).toHaveBeenCalledTimes(1);
+  expect(useHeading.getState().angle).toBeNull();
+  await pressBack();
+  await waitFor(() => expect(compass.watch).toHaveBeenCalledTimes(2));
+  await tap('보는 방향');
+  expect(compass.remove).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('map').dataset.heading).toBeUndefined();
+  expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('off');
+  act(() => setHeadingOn(false));
+});

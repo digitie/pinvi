@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactElement, Ref } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import type { MarkerItem, VWorldMapViewProps } from 'vworld-map-core';
 import type { VWorldMapHandle } from 'vworld-map-rn';
@@ -34,12 +34,18 @@ export function usesCustomPin(marker: PlatformMarkerItem): boolean {
   );
 }
 
+export type MapDrawing = { coordinate: [number, number]; content: ReactElement };
+
 /** Pinvi에서 실제 사용하는 플랫폼 공통 계약. native-only 기능은 웹에 암묵 전달하지 않는다. */
 export type PlatformVWorldMapProps = Pick<
   VWorldMapViewProps,
   'apiKey' | 'initialCenter' | 'initialZoom' | 'mapType' | 'onCameraChanged' | 'onFeaturePress'
 > & {
   markers?: PlatformMarkerItem[];
+  /** 보는 방향을 그릴 내 위치. 없으면 그리지 않는다. 방향 센서가 없는 웹은 그리지 않는다. */
+  heading?: [number, number] | null;
+  /** 지도의 한 점을 가운데에 두고 그리는 그림. 다시 그리지 않으려면 같은 값을 넘긴다. */
+  drawing?: MapDrawing;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<VWorldMapHandle>;
 };

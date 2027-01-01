@@ -2,7 +2,7 @@ import { useImperativeHandle } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react';
 import type { PlatformVWorldMapProps } from '../components/VWorldMap.types';
 
-type View = { center: [number, number]; zoom: number };
+type View = { center: [number, number]; zoom: number; heading?: number };
 
 /** 시험용 지도. 앱이 옮기면 실제 지도처럼 옮긴 자리를 화면에 알린다. */
 const map = {
@@ -41,7 +41,8 @@ export function VWorldMapView(props: PlatformVWorldMapProps) {
     [],
   );
   return (
-    <div data-testid="map">
+    <div data-testid="map" data-heading={props.heading?.join(',')}>
+      {props.drawing?.content}
       {(props.markers ?? []).map((marker) => (
         <button
           key={marker.id}
@@ -58,6 +59,8 @@ export const mapView = () => map.view;
 /** 손으로 지도를 옮긴다. */
 export const dragMap = (center: [number, number], zoom: number) =>
   act(async () => show({ center, zoom }));
+/** 두 손가락으로 지도를 돌린다. */
+export const turnMap = (heading: number) => act(async () => show({ ...map.view, heading }));
 export const pressMarker = async (name: string | RegExp) => {
   const marker = await screen.findByRole('button', {
     name: typeof name === 'string' ? '표시 ' + name : name,

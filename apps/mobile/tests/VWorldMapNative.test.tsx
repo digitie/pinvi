@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarkerItem, VWorldMapViewProps } from 'vworld-map-core';
 
@@ -34,6 +34,19 @@ vi.mock('vworld-map-rn', () => ({
   ),
 }));
 
+vi.mock('@maplibre/maplibre-react-native', () => ({
+  Images: () => null,
+  GeoJSONSource: ({ data, children }: { data: object; children?: ReactNode }) => (
+    <div data-testid="heading-source" data-json={JSON.stringify(data)}>
+      {children}
+    </div>
+  ),
+  Layer: ({ layout }: { layout: Record<string, unknown> }) => (
+    <i data-testid="heading-layer" data-json={JSON.stringify(layout)} />
+  ),
+}));
+
+const { useHeading } = await import('../lib/heading');
 const { VWorldMapView } = await import('../components/VWorldMap.native');
 
 beforeEach(() => {
@@ -41,6 +54,31 @@ beforeEach(() => {
 });
 
 describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
+  it('보는 방향은 지도에 붙은 그림으로 그려 지도를 돌려도 맞고, 바뀌어도 지도를 다시 그리지 않는다', () => {
+    useHeading.setState({ angle: null });
+    render(
+      <VWorldMapView
+        apiKey="k"
+        initialCenter={[127, 37.5]}
+        initialZoom={12}
+        heading={[127.1, 37.6]}
+        drawing={{ coordinate: [127.2, 37.7], content: <b>하늘 그림</b> }}
+      />,
+    );
+    // 아직 방향을 모르면 아무 쪽도 가리키지 않는다.
+    expect(screen.queryByTestId('heading-layer')).toBeNull();
+    const before = rn.props;
+    act(() => useHeading.setState({ angle: 75 }));
+    const layout = JSON.parse(screen.getByTestId('heading-layer').dataset.json!);
+    expect(layout).toMatchObject({ 'icon-rotate': 75, 'icon-rotation-alignment': 'map' });
+    expect(
+      JSON.parse(screen.getByTestId('heading-source').dataset.json!).geometry.coordinates,
+    ).toEqual([127.1, 37.6]);
+    expect(rn.props).toBe(before);
+    expect(screen.getByText('하늘 그림').closest('button')?.dataset.lnglat).toBe('127.2,37.7');
+    act(() => useHeading.setState({ angle: null }));
+  });
+
   it('기본 마커는 패키지 markers로, 이름·작은 원 마커는 패키지 Marker 자식으로 그린다', () => {
     const onFeaturePress = vi.fn();
     render(

@@ -50,6 +50,7 @@ import { MapContact, MapActions, MapDetailSheet } from './MapDetailSheet';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { Button } from './ui';
 import { Forecast } from './PlaceExtras';
+import { SkyLink } from './SkyLink';
 import { PlaceTransport } from './TransportInsights';
 
 import { VisitGuides } from './VisitGuide';
@@ -535,6 +536,7 @@ export function ExploreCard({
       {actions}
       {forecast && weather.data ? <Forecast card={weather.data} /> : null}
       <ExploreFacts info={info} item={item} />
+      {item.coord ? <SkyLink lat={item.coord.lat} lon={item.coord.lon} name={item.name} /> : null}
     </MapDetailSheet>
   );
 }

@@ -5,11 +5,13 @@ import {
   mapIconSize,
   mapLocationPosition,
 } from '../../components/mapControl';
+import { HeadingControl } from '../../components/HeadingControl';
 import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools, type Panel, type SearchPanel } from '../../components/ExploreTools';
 import { useMapSelection, type MapSelectionSaved } from '../../components/useMapSelection';
 import { MapTrailChip } from '../../components/MapTrailChip';
 import { useKeep } from '../../lib/useKeep';
+import { useMapHeading } from '../../lib/heading';
 import { useMapTrail, type MapView } from '../../lib/useMapTrail';
 import type { SearchSaved, SheltersSaved } from '@pinvi/hooks/mobility';
 import { useShelters } from '../../lib/mobility';
@@ -143,7 +145,8 @@ function ActiveMapScreen({
     max_age_ms: 30_000,
     on_success: showLocation,
   });
-  const location = found ?? saved.location ?? null;
+  const [nearby, setNearby] = useState<UserLocation | null>(null);
+  const location = found ?? nearby ?? saved.location ?? null;
 
   // 위치 동의 gate(웹 handleMyLocation 대응) — 동의가 없거나 조회 실패면 OS 권한 요청 전에
   // 동의 안내를 먼저 띄운다. 설정에서 철회하면 같은 query가 갱신돼 다시 잠긴다.
@@ -205,6 +208,7 @@ function ActiveMapScreen({
   );
 
   const { granting, onMyLocation } = useMyLocationButton(consent, refresh, unmountedRef);
+  const heading = useMapHeading(location?.coord ?? null, onMyLocation, setNearby);
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
@@ -229,6 +233,7 @@ function ActiveMapScreen({
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
             markers={markers}
+            heading={heading.active && location ? [location.coord.lon, location.coord.lat] : null}
             onCameraChanged={(next) => {
               cameraRef.current = { center: next.center, zoom: next.zoom };
               setCamera((previous) => nextViewport(previous, next));
@@ -282,6 +287,7 @@ function ActiveMapScreen({
               loading={loading}
               granting={granting}
               onMyLocation={onMyLocation}
+              heading={heading}
             />
           }
         />
@@ -655,6 +661,7 @@ function MapLocationControls({
   loading,
   granting,
   onMyLocation,
+  heading,
 }: {
   visible: boolean;
   /** 앱이 지도를 옮기기 전 자리로 돌아간다. 돌아갈 자리가 없으면 비어 있다. */
@@ -666,6 +673,7 @@ function MapLocationControls({
   loading: boolean;
   granting: boolean;
   onMyLocation: () => void;
+  heading: ReturnType<typeof useMapHeading>;
 }) {
   const ink = usePalette().ink;
   const pending = loading || granting || consentStatus === 'loading' || !resolved;
@@ -687,6 +695,7 @@ function MapLocationControls({
           <Muted>현재 위치가 국내 서비스 범위 밖이라 기본 위치(서울)를 표시합니다.</Muted>
         </Card>
       ) : null}
+      <HeadingControl active={heading.active} disabled={pending} onToggle={heading.toggle} />
       {/* 지도가 아직 mount되지 않았으면 `flyTo`가 무음 no-op이 된다 — 그동안은 눌리지 않게 한다. */}
       <Pressable
         accessibilityRole="button"
