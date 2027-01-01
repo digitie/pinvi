@@ -40,9 +40,19 @@ export function InfoPopoverButton({
   contentTestId,
 }: InfoPopoverButtonProps) {
   const [open, setOpen] = useState(false);
+  /** 다른 화면으로 넘어갔다. 팝업을 서서히 없애지 않고 바로 뺀다. */
+  const [left, setLeft] = useState(false);
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const change = (next: boolean) => {
+    setLeft(false);
+    setOpen(next);
+  };
+  const leave = () => {
+    setLeft(true);
+    setOpen(false);
+  };
   return (
-    <BackPopover open={open} onOpenChange={setOpen}>
+    <BackPopover open={open} onOpenChange={change}>
       <PopoverTrigger asChild>
         <button
           ref={setButton}
@@ -61,20 +71,23 @@ export function InfoPopoverButton({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={4}
-        collisionPadding={12}
-        aria-label={label}
-        className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-md border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
-        data-testid={contentTestId}
-        onCloseAutoFocus={(event) => {
-          // 해·달 화면을 열며 닫혔으면 초점은 그 화면에 둔다.
-          if (document.querySelector('[data-sky-panel]')) event.preventDefault();
-        }}
-      >
-        {typeof children === 'function' ? children(() => setOpen(false), button) : children}
-      </PopoverContent>
+      {/* 사라지는 동안 남아 있으면 새 화면에서 바로 누른 Escape를 가로챈다. */}
+      {!left && (
+        <PopoverContent
+          align="end"
+          sideOffset={4}
+          collisionPadding={12}
+          aria-label={label}
+          className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-md border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
+          data-testid={contentTestId}
+          onCloseAutoFocus={(event) => {
+            // 해·달 화면을 열며 닫혔으면 초점은 그 화면에 둔다.
+            if (document.querySelector('[data-sky-panel]')) event.preventDefault();
+          }}
+        >
+          {typeof children === 'function' ? children(leave, button) : children}
+        </PopoverContent>
+      )}
     </BackPopover>
   );
 }

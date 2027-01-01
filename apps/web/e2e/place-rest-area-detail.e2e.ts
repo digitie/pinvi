@@ -341,6 +341,14 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     override.current = { body: { fuel_prices: [], fuel_price_freshness: null } };
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('feature-detail-modal')).toBeHidden();
+    // 닫힌 상세의 방문 기록이 치워지고 지도 팝업의 것만 남은 뒤에 옮긴다. 정리 중에 옮기면 그 이동이 끊긴다.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0,
+        ),
+      )
+      .toBe(1);
     const reopened = await openRestAreaSheet(page);
     const section = reopened.getByTestId(SECTION);
     await expect(section.getByTestId(`${SECTION}-fuel-empty`)).toContainText('주유소 유가');

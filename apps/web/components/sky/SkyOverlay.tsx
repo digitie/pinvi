@@ -214,9 +214,7 @@ export function SkyOverlay({
             {side}
           </text>
         ))}
-        {arcs.map((points, i) => (
-          <Cased key={i} d={line(points)} color={SKY_COLORS[body].path} width={3.5} />
-        ))}
+        <Cased d={arcs.map(line).join('')} color={SKY_COLORS[body].path} width={3.5} />
         {pills.map((pill) => (
           <Cased key={pill.label} d={`M0 0L${text(pill.point)}`} color={pill.color} width={5} />
         ))}
