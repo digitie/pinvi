@@ -1,0 +1,125 @@
+import { act, renderHook } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { useMapTrail } from '@/lib/useMapTrail';
+import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+
+/** 한 번에 옮겨 가는 지도. 1도를 1000픽셀로 본다. */
+function open() {
+  let at = { lng: 127, lat: 37 };
+  let zoom = 10;
+  let start: ((event: { originalEvent?: unknown }) => void) | undefined;
+  let moving = false;
+  const map = {
+    getCenter: () => at,
+    getZoom: () => zoom,
+    isMoving: () => moving,
+    project: (to: { lng: number; lat: number } | [number, number]) => {
+      const [lng, lat] = Array.isArray(to) ? to : [to.lng, to.lat];
+      return { x: lng * 1000, y: lat * 1000 };
+    },
+    easeTo: vi.fn((to: { center: [number, number]; zoom: number }) => go(...to.center, to.zoom)),
+    on: (_: string, listener: typeof start) => (start = listener),
+    off: vi.fn(),
+  };
+  const go = (lng: number, lat: number, to = zoom, byHand = false) => {
+    start?.(byHand ? { originalEvent: {} } : {});
+    at = { lng, lat };
+    zoom = to;
+  };
+  const onReturn = vi.fn();
+  const getMap = () => map as unknown as MapLibreMap;
+  const { result } = renderHook(() => useMapTrail(getMap, onReturn, getMap()));
+  return {
+    trail: () => result.current,
+    run: (action: () => void) => act(action),
+    go,
+    onReturn,
+    easeTo: map.easeTo,
+    here: () => [at.lng, at.lat, zoom],
+    owners: () => result.current.spots.map((spot) => spot.owner),
+    animate: (value: boolean) => (moving = value),
+  };
+}
+
+it('옮기기 전 자리로 한 단계씩 돌아가고, 돌아가기 직전에 따라가기를 끄게 알린다', () => {
+  const map = open();
+  map.run(() => map.trail().leave());
+  map.go(128, 37, 14);
+  map.run(() => map.trail().leave());
+  map.go(129, 37, 16);
+  map.run(() => map.trail().back());
+  expect(map.here()).toEqual([128, 37, 14]);
+  map.run(() => map.trail().back());
+  expect(map.here()).toEqual([127, 37, 10]);
+  expect(map.onReturn).toHaveBeenCalledTimes(2);
+  expect(map.owners()).toEqual([]);
+});
+
+it('이미 그 자리이거나 옮기는 도중에 또 옮기면 자리를 더 남기지 않는다', () => {
+  const map = open();
+  map.run(() => map.trail().leave({ to: { center: [127.001, 37], zoom: 10 } }));
+  expect(map.owners()).toEqual([]);
+  map.run(() => map.trail().leave());
+  map.go(127.5, 37);
+  map.animate(true);
+  map.run(() => map.trail().leave());
+  expect(map.owners()).toHaveLength(1);
+  map.run(() => map.trail().back());
+  expect(map.here()).toEqual([127, 37, 10]);
+});
+
+it('연 채로 다른 장소로 바꾸거나 손으로 옮겼어도 처음 자리로 한 번에 돌아간다', () => {
+  const map = open();
+  const popup = () => map.run(() => map.trail().sync({ popup: true, detail: false }));
+  popup();
+  map.go(128, 37);
+  map.run(() => map.trail().enter('popup'));
+  map.go(129, 37, 15);
+  popup();
+  map.run(() => map.go(130, 38, 12, true));
+  expect(map.owners()).toEqual(['popup']);
+  map.run(() => map.trail().close());
+  expect(map.here()).toEqual([127, 37, 10]);
+  expect(map.owners()).toEqual([]);
+});
+
+it('팝업에서 연 상세는 한 단계 더이고, 상세를 연 뒤 옮긴 자리는 닫을 때 함께 버린다', () => {
+  const map = open();
+  map.run(() => map.trail().sync({ popup: true, detail: false }));
+  map.go(128, 37);
+  map.run(() => map.trail().sync({ popup: true, detail: true }));
+  map.go(129, 37);
+  map.run(() => map.trail().leave());
+  map.go(131, 37);
+  expect(map.owners()).toEqual(['popup', 'detail', null]);
+  map.run(() => map.trail().close());
+  expect(map.here()).toEqual([128, 37, 10]);
+  expect(map.owners()).toEqual(['popup']);
+  map.run(() => map.trail().close());
+  expect(map.here()).toEqual([127, 37, 10]);
+});
+
+it('닫지 않고 사라진 것은 지금 보는 곳을 새 자리로 두고, 움직이지 않았으면 지도도 그대로다', () => {
+  const map = open();
+  map.run(() => map.trail().sync({ popup: false, detail: true }));
+  map.go(128, 37);
+  map.run(() => map.trail().sync({ popup: false, detail: false }));
+  expect(map.owners()).toEqual([]);
+  map.run(() => map.trail().sync({ popup: true, detail: false }));
+  map.run(() => map.trail().close());
+  expect(map.onReturn).toHaveBeenCalledOnce();
+  expect(map.here()).toEqual([128, 37, 10]);
+  expect(map.easeTo).not.toHaveBeenCalled();
+});
+
+it('상세를 연 동안 아래 팝업만 사라져도 첫 자리로 한 번에 돌아간다', () => {
+  const map = open();
+  map.run(() => map.trail().sync({ popup: true, detail: false }));
+  map.go(128, 37);
+  map.run(() => map.trail().sync({ popup: true, detail: true }));
+  map.go(129, 37);
+  map.run(() => map.trail().sync({ popup: false, detail: true }));
+  expect(map.owners()).toEqual(['detail']);
+  map.run(() => map.trail().close());
+  expect(map.here()).toEqual([127, 37, 10]);
+});

@@ -1631,23 +1631,19 @@ test('프로필에서 여행 메뉴로 돌아오면 프로필 항목에 초점�
   await expect(page.getByTestId('trip-actions-profile')).toBeFocused();
 });
 
-test('프로필을 보다 닫으면 사라지는 동안에도 여행 메뉴로 바뀌지 않는다', async ({ page }) => {
+test('프로필을 보다 Escape를 누르면 여행 메뉴로 돌아오고 한 번 더 누르면 닫힌다', async ({
+  page,
+}) => {
   await mockApi(page);
   await enter(page);
   await page.getByTestId('trip-actions-menu').tap();
   await page.getByTestId('trip-actions-profile').tap();
-  const back = page.getByRole('button', { name: '여행 메뉴로' });
-  await expect(back).toBeVisible();
-  // 사라지는 움직임을 길게 늘려 그 사이의 내용을 본다.
-  await page.addStyleTag({
-    content:
-      '@keyframes slow-exit { to { opacity: 0.5 } } [data-state="closed"] { animation: slow-exit 5s !important }',
-  });
+  await expect(page.getByRole('button', { name: '여행 메뉴로' })).toBeVisible();
   await page.keyboard.press('Escape');
-  const closing = page.locator('[role="dialog"][data-state="closed"]');
-  await expect(closing).toHaveCount(1);
-  await expect(closing.getByRole('button', { name: '여행 메뉴로' })).toHaveCount(1);
-  await expect(page.getByTestId('trip-actions-profile')).toHaveCount(0);
+  await expect(page.getByTestId('trip-actions-profile')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('trip-actions')).toHaveCount(0);
+  await expect(list(page)).toBeVisible();
 });
 
 for (const [width, height] of [

@@ -918,16 +918,18 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await closeMobileTripPanel(page);
     await page.locator('.maplibregl-marker.trip-map-marker').first().click();
     const card = page.getByTestId('trip-map-popup-card');
-    await card.getByTestId('trip-map-detail-open').click();
-    const panel = page.getByTestId('place-info-panel');
-    await expect(panel).toHaveAttribute('data-expanded', 'false');
-    const peek = (await panel.boundingBox())!;
+    await expect(card).toBeVisible();
     const map = await renderedMap(page);
     const camera = async () => {
       await waitForCamera(map);
       return map.evaluate((m) => ({ zoom: m.getZoom(), ...m.getCenter() }));
     };
     const before = await camera();
+    await card.getByTestId('trip-map-detail-open').click();
+    const panel = page.getByTestId('place-info-panel');
+    await expect(panel).toHaveAttribute('data-expanded', 'false');
+    const peek = (await panel.boundingBox())!;
+    await waitForCamera(map);
     // 고른 장소는 상세 위로 보이는 지도에 있다.
     const pin = (await page.locator('.maplibregl-marker.trip-map-marker').first().boundingBox())!;
     expect(pin.y + pin.height).toBeLessThan(peek.y);
@@ -946,13 +948,17 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       .toBeLessThanOrEqual(1);
 
     await page.goBack();
+    // 상세를 연 팝업과 그때 보던 지도로 돌아온다(2027-01-01).
     await expect(panel).toHaveCount(0);
-    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    await expect(card).toBeVisible();
     const after = await camera();
     expect(after.zoom).toBeCloseTo(before.zoom, 3);
     expect(after.lng).toBeCloseTo(before.lng, 4);
     expect(after.lat).toBeCloseTo(before.lat, 4);
 
+    await page.goBack();
+    await expect(card).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
     await page.goBack();
     await expect(page).toHaveURL(/\/trips$/);
   });
@@ -2164,9 +2170,7 @@ async function swipeDetail(page: Page, panel: Locator, delta: number) {
 
 test.describe('컴팩트 팝업·날씨 — 비회원 모바일 탐색 지도', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  test('상세를 밀거나 Escape로 닫으면 상세를 연 팝업으로 돌아온다', async ({
-    page,
-  }) => {
+  test('상세를 밀거나 Escape로 닫으면 상세를 연 팝업으로 돌아온다', async ({ page }) => {
     canvasOnly();
     await mockRoutes(page);
     await page.route(/\/auth\/(refresh|me)(\?.*)?$/, (route) =>

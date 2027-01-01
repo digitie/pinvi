@@ -189,11 +189,9 @@ test('공개 운영시간과 근거가 바뀌면 같은 상세에서 이전 시�
   const weekly = [...'월화수목금토일']
     .map((day, index) => `${day}요일: ${index < 5 ? '10:00~18:00' : '휴무'}`)
     .join(' · ');
-  const { body, info, update } = await show(
-    page,
-    ready({ visit: { ...ref, hours: weekly } }),
-    { withoutCardHours: true },
-  );
+  const { body, info, update } = await show(page, ready({ visit: { ...ref, hours: weekly } }), {
+    withoutCardHours: true,
+  });
   const guide = body.getByRole('region', { name: '이용 안내' });
   await expect(guide).toContainText('월~금 10:00~18:00 · 토~일 휴무');
   const original = await info();
@@ -300,6 +298,15 @@ test('방문일이 포함된 전시의 세부 정보와 목록으로 복귀를 �
   await expect(page.getByText(exhibit.description)).toBeVisible();
   await page.getByRole('button', { name: '목록으로' }).click();
   await expect(page.getByRole('button', { name: exhibit.title })).toBeVisible();
+  // 뒤로 가기도 전시 → 전시 목록 → 장소 상세 순서로 하나씩 닫는다(2027-01-01).
+  await page.getByRole('button', { name: exhibit.title }).click();
+  await expect(page.getByText(exhibit.description)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText(exhibit.description)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: exhibit.title })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: exhibit.title })).toHaveCount(0);
+  await expect(body).toBeVisible();
 });
 
 test('정보 오류 신고는 선택한 항목과 현재 확인 시점만 보내고 중복 제출을 막는다', async ({
