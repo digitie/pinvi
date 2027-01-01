@@ -212,8 +212,14 @@ export function MyLocationControl({
   // 휴대전화의 해·달 화면에서는 지도 종류만 둔다. 보는 방향은 그 화면 안의 단추로 켠다.
   const skyOpen = useSky()?.target != null && !zoom;
   const own = !hidden && !skyOpen;
-  // 보는 방향을 켜려고 연 동의를 취소하면 켜지 않은 것이다.
+  // 보는 방향을 켜려고 위치를 찾는 중이다. 동의를 취소하거나 위치를 찾지 못하면 켜지 않은 것이다.
   const forHeading = useRef(false);
+  const located = position != null;
+  useEffect(() => {
+    if (!located && !state.error) return;
+    if (!located && forHeading.current) turnOffHeading();
+    forHeading.current = false;
+  }, [located, state.error]);
   const locateForHeading = () => {
     forHeading.current = true;
     void state.activate();
@@ -251,11 +257,7 @@ export function MyLocationControl({
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
           {own && (
-            <OwnButtons
-              state={state}
-              located={position != null}
-              onHeadingLocate={locateForHeading}
-            />
+            <OwnButtons state={state} located={located} onHeadingLocate={locateForHeading} />
           )}
         </div>
       </div>
@@ -263,10 +265,7 @@ export function MyLocationControl({
         open={state.consentOpen}
         saving={state.consentSaving}
         error={state.consentError}
-        onAgree={() => {
-          forHeading.current = false;
-          void state.agree();
-        }}
+        onAgree={() => void state.agree()}
         onCancel={cancelConsent}
       />
     </>

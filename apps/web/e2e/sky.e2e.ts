@@ -154,6 +154,32 @@ test.describe('해·달 화면', () => {
         await expect(detail).toBeVisible();
       });
 
+      if (!mobile) {
+        test('화면을 받는 동안 다른 장소를 고르면 앞 장소로 열리지 않는다', async ({ page }) => {
+          await openTrip(page, mobile);
+          await renderedMap(page);
+          let waiting: (() => void)[] | null = [];
+          await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => {
+            if (waiting) await new Promise<void>((resolve) => waiting?.push(resolve));
+            await route.fallback();
+          });
+          const row = await openPlace(page);
+          await row.click();
+          await expect.poll(() => waiting?.length).toBeGreaterThan(0);
+          await page.locator('[data-poi-press]').filter({ hasText: '안목해변' }).click();
+          const detail = page.getByTestId('place-info-panel');
+          await expect(detail).toContainText('안목해변');
+          const held = waiting;
+          waiting = null;
+          held.forEach((go) => go());
+          // 늦게 열리는 화면이 있으면 이 사이에 열린다.
+          await page.waitForTimeout(1_500);
+          await expect(panel(page)).toHaveCount(0);
+          await row.click();
+          await expect(panel(page)).toHaveAccessibleName('해 방향, 안목해변');
+        });
+      }
+
       test('화면을 받지 못하면 그 자리에서 알리고 다시 누르면 열린다', async ({ page }) => {
         await openTrip(page, mobile);
         await renderedMap(page);
@@ -452,6 +478,31 @@ test.describe('해·달 화면', () => {
       await expect(consent).toHaveCount(0);
       await expect(heading).toHaveAttribute('aria-pressed', 'false');
       expect(await stored()).toBe('off');
+    });
+
+    test('위치를 찾지 못하면 켠 값을 남기지 않아 내 위치만 눌러서는 켜지지 않는다', async ({
+      page,
+      context,
+    }) => {
+      const sensors = ['accelerometer', 'gyroscope', 'magnetometer'];
+      await context.clearPermissions();
+      await context.grantPermissions(sensors);
+      await mockLocationConsent(page);
+      await openTrip(page, true);
+      await page.getByTestId('trip-view-switch').click();
+      const heading = page.getByTestId('map-heading');
+      await heading.click();
+      await expect(page.getByTestId('my-location-error')).toContainText('위치 권한이 거부');
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      await context.grantPermissions([...sensors, 'geolocation']);
+      await page.getByTestId('map-my-location').click();
+      await expect(page.getByTestId('map-my-location')).toHaveAttribute(
+        'data-follow-ready',
+        'true',
+        { timeout: 20_000 },
+      );
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('heading-cone')).toHaveCount(0);
     });
 
     test('내 위치가 장소 둘레에 보이면 그 점에, 멀면 장소에 방향을 그린다', async ({
