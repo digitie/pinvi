@@ -156,9 +156,10 @@ export const SkyRing = memo(function SkyRing({
         </View>
       ))}
       {band && body === 'sun'
-        ? yearEnds(date.slice(0, 4), lat, lon).map(({ label, day: end }) => {
+        ? yearEnds(date.slice(0, 4), lat, lon).map(({ label, day: end }, i) => {
             const [x, y] = at(end.transit!);
-            return <MapLabel key={label} x={x} y={y + 16} text={label} wide />;
+            // 12월 선은 동그라미 끝에 가까워, 지도 축척과 겹치지 않게 안쪽에 적는다.
+            return <MapLabel key={label} x={x} y={i ? y - 16 : y + 16} text={label} wide />;
           })
         : null}
     </View>
