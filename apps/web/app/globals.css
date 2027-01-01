@@ -625,6 +625,12 @@ body:has([data-pv-surface='admin']) button.bg-primary.text-primary-foreground {
   ) {
   visibility: hidden;
 }
+/* 좁은 화면에서는 축척이 해·달 그림의 남쪽 글자를 가린다. */
+@media (max-width: 359px) {
+  :root:has([data-sky-panel]) .maplibregl-ctrl-scale {
+    visibility: hidden;
+  }
+}
 /* 보는 방향의 부채꼴은 눌리지 않아 아래의 표식을 가리지 않는다. */
 .pinvi-heading-cone {
   pointer-events: none;

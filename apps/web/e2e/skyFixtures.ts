@@ -46,9 +46,11 @@ export async function mockSkyTrip(page: Page) {
   await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => SKY_TRIP);
 }
 
-/** 눕혀 든 휴대폰을 `heading`(자북 기준)으로 돌린다. */
+/** 세로로 눕혀 든 휴대폰을 `heading`(자북 기준)으로 돌린다. */
 export function turnPhone(page: Page, heading: number) {
   return page.evaluate((angle) => {
+    // 시험용 브라우저는 창이 세로여도 화면이 90° 돌아갔다고 알린다.
+    Object.defineProperty(screen.orientation, 'angle', { configurable: true, value: 0 });
     window.dispatchEvent(
       new DeviceOrientationEvent('deviceorientationabsolute', {
         absolute: true,

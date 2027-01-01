@@ -193,19 +193,21 @@ export function MyLocationControl({
             {HEADING_PROBLEM[heading.problem]}
           </p>
         )}
-        {/* 낮은 화면(가로로 든 휴대전화)에서는 위의 칩과 겹치지 않게 옆으로 놓는다. */}
-        <div className="flex flex-col items-center gap-2 [@media(max-height:26rem)]:flex-row">
+        {/* 보는 방향은 내 위치 옆에 두어 단추 줄이 위의 검색과 칩까지 올라가지 않게 한다. 낮은 화면(가로로 든 휴대전화)에서는 위의 칩과 겹치지 않게 옆으로 놓는다. */}
+        <div className="flex flex-col items-end gap-2 [@media(max-height:26rem)]:flex-row">
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
-          {compass && !skyOpen && (
-            <HeadingButton
-              on={heading.on}
-              onLocate={() => {
-                if (!state.position) void state.activate();
-              }}
-            />
-          )}
-          {!hidden && !skyOpen && <LocationButton state={state} />}
+          <div className="flex gap-2">
+            {compass && !skyOpen && (
+              <HeadingButton
+                on={heading.on}
+                onLocate={() => {
+                  if (!state.position) void state.activate();
+                }}
+              />
+            )}
+            {!hidden && !skyOpen && <LocationButton state={state} />}
+          </div>
         </div>
       </div>
       <LocationConsentDialog

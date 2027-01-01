@@ -111,8 +111,8 @@ export function SkyPanel(props: SkyPanelProps) {
         <span aria-hidden="true" className="h-1 w-8 rounded-full bg-border-strong" />
       </DetailSheetHandle>
       <DetailSheetHeader className="@container block px-4 pt-0 pb-1 in-data-[docked=true]:pt-3">
-        <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-[1_1_5rem] flex-wrap items-baseline gap-x-2">
             <DetailSheetTitle className="flex-none text-xl font-bold text-ink">
               {SKY_BODY_NAME[body]} 방향
             </DetailSheetTitle>
@@ -120,27 +120,30 @@ export function SkyPanel(props: SkyPanelProps) {
               {target.name}
             </span>
           </div>
-          <button
-            type="button"
-            className={`${PILL} shrink-0 @max-[15rem]:px-0 @max-[15rem]:size-12`}
-            aria-label={`${SKY_BODY_NAME[other]} 보기`}
-            data-testid="sky-body"
-            onClick={() => onBody(other)}
-          >
-            {other === 'moon' ? (
-              <Moon className="size-4.5" aria-hidden="true" />
-            ) : (
-              <Sun className="size-4.5" aria-hidden="true" />
-            )}
-            <span className="@max-[15rem]:hidden">{SKY_BODY_NAME[other]} 보기</span>
-          </button>
-          <DetailSheetClose
-            className="focus-ring mr-0! size-12! rounded-full bg-surface-strong text-ink hover:bg-hairline"
-            aria-label="해·달 방향 닫기"
-            data-testid="sky-close"
-          >
-            <X aria-hidden="true" />
-          </DetailSheetClose>
+          {/* 손잡이의 누르는 자리가 겹쳐도 단추가 눌리게 위에 둔다. */}
+          <div className="relative z-10 ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              className={`${PILL} shrink-0 @max-[15rem]:px-0 @max-[15rem]:size-12`}
+              aria-label={`${SKY_BODY_NAME[other]} 보기`}
+              data-testid="sky-body"
+              onClick={() => onBody(other)}
+            >
+              {other === 'moon' ? (
+                <Moon className="size-4.5" aria-hidden="true" />
+              ) : (
+                <Sun className="size-4.5" aria-hidden="true" />
+              )}
+              <span className="@max-[15rem]:hidden">{SKY_BODY_NAME[other]} 보기</span>
+            </button>
+            <DetailSheetClose
+              className="focus-ring mr-0! size-12! rounded-full bg-surface-strong text-ink hover:bg-hairline"
+              aria-label="해·달 방향 닫기"
+              data-testid="sky-close"
+            >
+              <X aria-hidden="true" />
+            </DetailSheetClose>
+          </div>
         </div>
       </DetailSheetHeader>
       <DetailSheetBody className="min-w-0 max-w-full overflow-x-hidden px-4 pt-1 pb-4 text-sm">

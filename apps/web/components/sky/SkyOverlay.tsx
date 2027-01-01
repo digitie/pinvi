@@ -138,6 +138,15 @@ export function SkyOverlay({
       room(area.left) + width / 2 + 6,
       Math.min(room(area.right) - width / 2 - 6, point[0] + (point[0] > 0 ? 14 : -14)),
     );
+    // 가로로 든 휴대폰처럼 동그라미가 작으면 가운데를 가리지 않게 바깥 옆에 적는다.
+    if (r < 80)
+      return {
+        ...end,
+        point,
+        width,
+        x: point[0] + (point[0] > 0 ? 1 : -1) * (width / 2 + 20),
+        y: point[1],
+      };
     return { ...end, point, width, x, y: point[1] - 26 };
   });
   const here = at(now);
