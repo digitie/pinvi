@@ -69,27 +69,28 @@ function resolve(href: string): Omit<Route, 'key'> {
 }
 const enter = (href: string): Route => ({ key: nextKey++, ...resolve(href) });
 
-/** 화면을 없애는 이동. 막아 둔 화면이 있으면 옮기지 않고 그 화면에 알린다. */
+/**
+ * 화면을 없애는 이동. 막아 둔 화면이 있으면 옮기지 않고, 없어질 화면 모두에 한꺼번에 알린다.
+ * 다시 보낸 이동은 모두 알린 뒤에 한다(expo-router와 같다).
+ */
 function remove(next: Route[], action: Action) {
   const kept = new Set(next.map((route) => route.key));
-  const blocked = routes
-    .filter((route) => !kept.has(route.key))
-    .filter((route) => [...guards.values()].some((item) => item.route === route.key))
-    .at(-1);
-  if (!blocked) {
+  const gone = new Set(routes.map((route) => route.key).filter((key) => !kept.has(key)));
+  const blocking = [...guards].filter(([, item]) => gone.has(item.route));
+  if (!blocking.length) {
     set(next);
     return;
   }
-  for (const [id, item] of [...guards]) {
-    if (item.route !== blocked.key) continue;
-    item.guard({
+  const again: (() => void)[] = [];
+  for (const [id, { guard }] of blocking)
+    guard({
       data: { action },
       repeat: () => {
         guards.delete(id);
-        remove(next, action);
+        again.push(() => remove(next, action));
       },
     });
-  }
+  for (const run of again) run();
 }
 
 const router = {
@@ -151,6 +152,7 @@ function usePreventRemove(prevent: boolean, guard: Guard) {
 /** `vi.mock('expo-router', async () => (await import('./backHarness')).expoRouter)` */
 export const expoRouter = {
   useRouter: () => router,
+  useRoute: () => ({ key: String(useRoute().key) }),
   useNavigation: () => ({ getState: () => ({ routes, index: routes.length - 1 }) }),
   useIsFocused,
   usePreventRemove,
@@ -168,6 +170,7 @@ export const expoRouter = {
 export const routerStubs = {
   useIsFocused: () => true,
   usePreventRemove: () => () => undefined,
+  useRoute: () => ({ key: 'screen' }),
   useNavigation: () => ({ getState: () => undefined }),
   useRouter: () => ({ canGoBack: () => false }),
 };

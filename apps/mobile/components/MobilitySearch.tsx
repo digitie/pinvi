@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { detailLines, type MobilityDetail, type SearchSaved } from '@pinvi/hooks/mobility';
-import { useBack } from '../lib/useBack';
+import { useCardBack } from '../lib/useBack';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
 import { RowGroup } from './DisclosureRow';
@@ -58,7 +58,7 @@ export function MobilityCard({
 }
 
 export function ShelterDetail({ item, onClose }: { item: MobilityDetail; onClose: () => void }) {
-  useBack(true, onClose);
+  useCardBack(true, onClose);
   return <MobilityCard item={item} onClose={onClose} />;
 }
 
@@ -176,7 +176,7 @@ export function SearchResults({
   const { draft, edit, dataset, change, search, notice, offset, selected, selectResult } = state;
   const restore = useListReturn(selected);
   const back = () => selectResult(null);
-  useBack(true, selected ? back : onClose);
+  useCardBack(true, selected ? back : onClose);
   if (selected) return <MobilityCard item={selected} onClose={back} onBack={back} />;
   return (
     <TransportCard

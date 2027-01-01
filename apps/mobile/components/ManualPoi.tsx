@@ -15,6 +15,7 @@ import { tripAccess } from '../lib/invites';
 import { isManualDraft, type ManualDraft } from '../lib/manualDraft';
 import { useDiscard } from '../lib/useBack';
 import { Button, Checkbox, ChipGroup, ErrorBanner, Field, Heading, Muted, Screen } from './ui';
+import { useOpened } from '../lib/opened';
 
 const categories = [
   { value: '', label: '선택 안 함' },
@@ -65,6 +66,7 @@ export function ManualForm({
   onBack?: (draft: ManualDraft) => void;
   draft?: ManualDraft;
 }) {
+  useOpened();
   const reduced = useReducedMotion();
   const form = useManualForm(userId, days, { initialCoord, initialDay, draft });
   const { day, setDay, isPrivate, setPrivate, note, setNote, category, setCategory } = form;

@@ -26,6 +26,7 @@ import { ArrowLeft, ArrowUpRight, History, Search, MapPin, X } from 'lucide-reac
 import { usePalette } from '../lib/theme';
 import { ScreenArea } from './ScreenArea';
 import { Body, Button, ErrorView, Loading, Muted, Subheading } from './ui';
+import { useOpened } from '../lib/opened';
 
 const historyStorage = async () =>
   (await import('@react-native-async-storage/async-storage')).default;
@@ -42,6 +43,7 @@ export function ExploreSearch({
   choose: (result: PlaceSearchResult, term: string) => void;
   close: () => void;
 }) {
+  useOpened();
   const { user } = useAuth();
   const history = useMapSearchHistory(
     user?.user_id ?? null,

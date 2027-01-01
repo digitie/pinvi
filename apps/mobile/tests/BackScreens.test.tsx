@@ -19,11 +19,14 @@ import VerifyScreen from '../app/(auth)/verify-email';
 import JoinScreen from '../app/join/[tripId]/[token]';
 import SharedLinkScreen from '../app/shared/[tripId]';
 import SharedScreen from '../app/shared/[tripId]/[token]';
+import { useRouter } from 'expo-router';
+import { useDiscardPage } from '../lib/useBack';
 import { PushLifecycle } from '../components/PushLifecycle';
 import {
   closeApp,
   DISCARD,
   expectAsks,
+  go,
   history,
   openApp,
   pressBack,
@@ -186,6 +189,7 @@ vi.mock('../lib/api', () => {
           role: 'viewer',
           status: 'available',
         }),
+        acceptJoin: async () => ({ status: 'joined' }),
         listComments: async () => [],
         listSharedComments: async () => [],
         listPage: async () => ({
@@ -520,6 +524,38 @@ it('초대 참여는 확인만 닫는다', async () => {
   expect(shown('참여 확인')).toBe(false);
   expect(history()).toEqual(['/', '/join/t/token']);
   await pressBack();
+  expect(history()).toEqual(['/']);
+});
+
+it('초대에 참여하고 돌아오면 여행 목록에 펼쳐 둔 것부터 닫는다', async () => {
+  open('/', '/trips');
+  await screen.findByText('강릉 여행');
+  await tap('여행 검색');
+  await type('여행 검색어', '강릉');
+  await go((router) => router.push('/join/t/token'));
+  await tap('동행으로 참여');
+  await tap('참여 확인');
+  await waitFor(() => expect(history()).toEqual(['/', '/trips', '/trips/t']));
+  await pressBack();
+  expect(shown('여행 검색어')).toBe(true);
+  await pressBack();
+  expect(shown('여행 검색어')).toBe(false);
+  expect(history()).toEqual(['/', '/trips']);
+});
+
+it('묻지 않고 떠났던 화면에 돌아오면 남은 입력을 다시 묻는다', async () => {
+  function Draft() {
+    const leave = useDiscardPage({ dirty: true });
+    const router = useRouter();
+    return <button onClick={() => leave(() => router.push('/settings'))}>다음</button>;
+  }
+  openApp({ ...pages, trips: Draft }, ['/', '/trips']);
+  await tap('다음');
+  await pressBack();
+  expect(history()).toEqual(['/', '/trips']);
+  await pressBack();
+  expect(shown(DISCARD)).toBe(true);
+  await tap('버리기');
   expect(history()).toEqual(['/']);
 });
 

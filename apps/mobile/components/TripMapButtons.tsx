@@ -1,10 +1,4 @@
-import {
-  MAP_ANIMATION_MS,
-  mapControlClass,
-  mapControl,
-  mapIconSize,
-  mapLocationPosition,
-} from './mapControl';
+import { mapControlClass, mapControl, mapIconSize, mapLocationPosition } from './mapControl';
 import { hasLocationConsent } from '@pinvi/domain';
 import { LocateFixed } from 'lucide-react-native';
 import { type RefObject, useState } from 'react';
@@ -21,15 +15,15 @@ export function TripMapButtons({
   hidden,
   camera,
   mapRef,
-  onMove,
+  awaitLocation,
   onFit,
 }: {
   enabled: boolean;
   hidden: boolean;
   camera: MapCamera | null;
   mapRef: RefObject<VWorldMapHandle | null>;
-  /** 지도를 옮기기 직전에 부른다. */
-  onMove: (to: MapView) => void;
+  /** 위치를 찾기 시작할 때 부른다. 돌려준 함수로 도착한 자리를 넘긴다. */
+  awaitLocation: () => (to: MapView) => void;
   onFit?: () => void;
 }) {
   const { ink } = usePalette();
@@ -39,6 +33,7 @@ export function TripMapButtons({
     const map = mapRef.current;
     if (!map || busy) return;
     setBusy(true);
+    const arrive = awaitLocation();
     try {
       const { api } = await import('../lib/api');
       const consents = await api.user.getConsents();
@@ -56,10 +51,7 @@ export function TripMapButtons({
         high_accuracy: true,
         max_age_ms: 30000,
       });
-      if (mapRef.current !== map) return;
-      const to = { center: [coord.lon, coord.lat] as [number, number], zoom: 15 };
-      onMove(to);
-      map.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
+      arrive({ center: [coord.lon, coord.lat], zoom: 15 });
     } catch {
       if (mapRef.current === map)
         Alert.alert(

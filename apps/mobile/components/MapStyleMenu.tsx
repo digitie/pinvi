@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMapStyle } from '../lib/useMapStyle';
 import { usePalette } from '../lib/theme';
+import { useOpened } from '../lib/opened';
 
 function StyleOptions({ onSelect }: { onSelect: () => void }) {
   const { choice, setChoice } = useMapStyle();
@@ -80,6 +81,7 @@ export function MapStyleButton() {
   const { ink } = usePalette();
   const button = useRef<ComponentRef<typeof Pressable>>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  useOpened(!!anchor);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const close = () => setAnchor(null);

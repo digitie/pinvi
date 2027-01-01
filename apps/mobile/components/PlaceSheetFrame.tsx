@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Modal, PanResponder, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOpened } from '../lib/opened';
 
 interface FrameProps {
   reducedMotion: boolean;
@@ -26,6 +27,7 @@ export function PlaceSheetFrame({
   onClose,
   onBack = onClose,
 }: FrameProps) {
+  useOpened();
   // 뒤로 가기와 아래로 밀기는 크게 펼친 창을 먼저 줄인다. X와 바깥은 바로 닫는다.
   const back = useCallback(() => {
     if (expanded) onExpand(false);

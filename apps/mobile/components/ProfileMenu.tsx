@@ -14,6 +14,7 @@ import { Alert } from '../lib/alert';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
+import { useOpened } from '../lib/opened';
 
 const links = [
   ['/settings', '내 정보', UserRound],
@@ -40,6 +41,7 @@ export function ProfileMenu({ showMapStyle = false }: { showMapStyle?: boolean }
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
+  useOpened(open);
   const onChoose = useCallback(
     (href: MenuItem[0]) => {
       setOpen(false);
