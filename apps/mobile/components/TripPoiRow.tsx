@@ -27,6 +27,7 @@ import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
 import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
 import { PoiWeatherBadge } from './PoiWeatherBadge';
+import { SunTimes } from './SkyLink';
 import { Body, Muted } from './ui';
 
 type PoiRowProps = {
@@ -53,6 +54,8 @@ type PoiRowProps = {
   onPress: (poiId: string) => void;
   registerRow: (poiId: string, node: HostInstance | null) => void;
   weatherTripId?: string | null;
+  /** 방문 날짜. 있으면 이 장소의 그날 일출·일몰을 적는다. */
+  sunDate?: string | null;
   showNote?: boolean;
   /** 있으면 줄 끝에 '정보' 버튼 — 읽기 전용 장소 정보 시트를 연다. */
   onInfo?: (poiId: string) => void;
@@ -74,6 +77,7 @@ export function TripPoiRow({
   onPress,
   registerRow,
   weatherTripId = null,
+  sunDate = null,
   showNote = true,
   onInfo,
 }: PoiRowProps) {
@@ -102,6 +106,7 @@ export function TripPoiRow({
           selected={selected}
           point={point}
           weatherTripId={weatherTripId}
+          sunDate={sunDate}
           showNote={showNote}
         />
       </Pressable>
@@ -129,10 +134,11 @@ function PoiRowContent({
   title,
   point,
   weatherTripId,
+  sunDate,
   showNote,
 }: Pick<
   PoiRowProps,
-  'selected' | 'visit' | 'ordinal' | 'poi' | 'point' | 'weatherTripId' | 'showNote'
+  'selected' | 'visit' | 'ordinal' | 'poi' | 'point' | 'weatherTripId' | 'sunDate' | 'showNote'
 > & {
   title: string;
 }) {
@@ -158,6 +164,7 @@ function PoiRowContent({
           poi={poi}
           point={point}
           weatherTripId={weatherTripId}
+          sunDate={sunDate}
           showNote={showNote}
         />
       </View>
@@ -257,8 +264,12 @@ function PoiDetails({
   poi,
   point,
   weatherTripId,
+  sunDate,
   showNote,
-}: Pick<PoiRowProps, 'selected' | 'visit' | 'poi' | 'point' | 'weatherTripId' | 'showNote'>) {
+}: Pick<
+  PoiRowProps,
+  'selected' | 'visit' | 'poi' | 'point' | 'weatherTripId' | 'sunDate' | 'showNote'
+>) {
   const tone = selected ? 'text-pv-on-selected' : undefined;
   return (
     <>
@@ -274,6 +285,9 @@ function PoiDetails({
       {point && weatherTripId ? (
         // 좌표를 아는 장소만 현재 날씨를 묻는다(공유 캐시·동시 2건, 모르면 아무것도 그리지 않는다).
         <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} selected={selected} />
+      ) : null}
+      {point && sunDate ? (
+        <SunTimes date={sunDate} lat={point.lat} lon={point.lon} selected={selected} />
       ) : null}
       {showNote && poi.user_note ? <Muted className={tone}>{poi.user_note}</Muted> : null}
       {point ? null : <Muted className={tone}>좌표가 없어 지도에 표시하지 않습니다.</Muted>}
