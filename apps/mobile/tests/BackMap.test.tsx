@@ -42,9 +42,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({ default: localStor
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ status: 'authenticated', user: { user_id: 'me' } }),
 }));
-vi.mock('../lib/consents', () => ({
-  useLocationConsent: () => ({ status: 'granted', grant: vi.fn() }),
-}));
+const consent = vi.hoisted(() => ({ status: 'granted', grant: vi.fn(async () => undefined) }));
+vi.mock('../lib/consents', () => ({ useLocationConsent: () => consent }));
 vi.mock('../lib/location', () => ({
   expoLocationAdapter: {
     getPermissionState: async () => 'denied',
@@ -562,5 +561,35 @@ it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 
   expect(compass.remove).toHaveBeenCalledTimes(2);
   expect(screen.getByTestId('map').dataset.heading).toBeUndefined();
   expect(localStorage.getItem('pinvi.map.heading.v1')).toBe('off');
+  act(() => setHeadingOn(false));
+});
+
+it('위치 동의를 취소하거나 위치를 못 찾으면 보는 방향을 켠 것으로 남기지 않는다', async () => {
+  const button = () => screen.getByRole('switch', { name: '보는 방향' });
+  const kept = () => localStorage.getItem('pinvi.map.heading.v1');
+  localStorage.clear();
+  consent.status = 'missing';
+  await open();
+  await tap('보는 방향');
+  await tap('취소');
+  expect(kept()).toBeNull();
+  await tap('보는 방향');
+  await pressBack();
+  expect(shown('동의하고 사용')).toBe(false);
+  expect(kept()).toBeNull();
+  consent.status = 'granted';
+  closeApp();
+  await open();
+  server.location.mockRejectedValueOnce(new Error('권한 없음'));
+  await tap('보는 방향');
+  expect(kept()).toBeNull();
+  expect(button().getAttribute('aria-checked')).toBe('false');
+  server.location.mockResolvedValue({
+    coord: { lon: 127.3, lat: 37.3 },
+    accuracy_m: 5,
+    timestamp: 0,
+  });
+  await tap('보는 방향');
+  await waitFor(() => expect(kept()).toBe('on'));
   act(() => setHeadingOn(false));
 });

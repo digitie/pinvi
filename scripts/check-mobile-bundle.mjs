@@ -84,8 +84,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const modules = readBundle(path.resolve(process.argv[2] ?? 'dist/android'));
   const { problems, packages, views } = findDuplicates(modules, hasNativeCode);
   if (!packages.includes(EXPECTED)) problems.push(`${EXPECTED}가 번들에 보이지 않습니다.`);
+  if (!views)
+    problems.push('네이티브 뷰를 하나도 찾지 못했습니다. 소스맵이나 찾는 식을 확인하세요.');
   if (problems.length) {
-    console.error('네이티브 패키지가 두 벌 묶였습니다.\n- ' + problems.join('\n- '));
+    console.error('네이티브 패키지 검사 실패\n- ' + problems.join('\n- '));
     process.exit(1);
   }
   console.log(`네이티브 패키지 ${packages.length}개, 뷰 ${views}개가 한 벌씩 묶임`);

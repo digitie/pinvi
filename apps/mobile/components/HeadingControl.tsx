@@ -45,12 +45,17 @@ export function HeadingButton({
 }
 
 /** 지도 위의 보는 방향 단추와 그 옆의 짧은 안내. */
-export function HeadingControl(props: {
+export function HeadingControl({
+  quiet = false,
+  ...props
+}: {
   active: boolean;
   disabled?: boolean;
+  /** 안내를 다른 자리에 적는 화면에서는 여기에 적지 않는다. */
+  quiet?: boolean;
   onToggle: () => void;
 }) {
-  const notice = useHeadingNotice(props.active);
+  const notice = useHeadingNotice(props.active && !quiet);
   return (
     <View pointerEvents="box-none" className="flex-row items-center gap-2">
       <View className="rounded-full shadow-md">

@@ -221,6 +221,8 @@ it('센서 값이 오지 않으면 까닭을 알리고, 값이 오면 지운다'
   await tap('보는 방향');
   await waitFor(() => expect(device.watch).toHaveBeenCalled());
   await waitFor(() => expect(turn()).toMatch(/방향 센서가 없는 기기/), { timeout: 4_000 });
+  // 지도 위와 아래 창에 두 번 적지 않는다.
+  expect(screen.getAllByText(/방향 센서가 없는 기기/)).toHaveLength(1);
   await act(async () => device.send({ trueHeading: 10, magHeading: 18, accuracy: 1 }));
   expect(turn()).toMatch(/8자로/);
   await act(async () => device.send({ trueHeading: 10, magHeading: 18, accuracy: 3 }));
@@ -243,6 +245,20 @@ it('지도를 돌리면 그림도 돌리고, 옮긴 지도는 장소로 되돌�
   await tap('장소로 돌아가기');
   expect(mapView().center).toEqual([place.lon, place.lat]);
   expect(shown('장소로 돌아가기')).toBe(false);
+});
+
+it('시각 막대로 고르면 막대만 읽고, 단추로 고르면 바뀐 시각을 읽는다', async () => {
+  await open();
+  const live = () => screen.getByTestId('sky-clock').parentElement!.getAttribute('aria-live');
+  expect(live()).toBe('polite');
+  const bar = screen.getByTestId('sky-time');
+  vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ width: 1440, left: 0 } as DOMRect);
+  fireEvent.mouseDown(bar, { clientX: 10, clientY: 0, pageX: 10 });
+  fireEvent.mouseUp(bar);
+  expect(clock()).not.toBe('07:38');
+  expect(live()).not.toBe('polite');
+  await tap('남중 12:33');
+  expect(live()).toBe('polite');
 });
 
 it('위치를 알 수 없는 주소는 안내하고 돌아간다', async () => {

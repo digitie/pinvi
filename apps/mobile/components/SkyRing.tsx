@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 import { memo, useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { useStore } from 'zustand';
-import { SKY_COLORS, skyClockAt, skyDay, type SkySpot, visibleArcs } from '@pinvi/domain';
+import { SKY_COLORS, skyClockAt, type SkySpot, visibleArcs } from '@pinvi/domain';
 import { useHeading } from '../lib/heading';
 import { myPlaceInRing, type SkyStore } from '../lib/sky';
 import { DATE_LABEL, PILL, SIDE_LABEL, skyLayout, yearEnds } from '../lib/skyLayout';
@@ -42,7 +42,7 @@ export const SkyRing = memo(function SkyRing({
 }) {
   const state = useStore(store);
   const { body, date, band, bearing } = state;
-  const day = useMemo(() => skyDay(body, date, lat, lon), [body, date, lat, lon]);
+  const day = store.dayOf(body, date);
   const year = band && body === 'sun' ? date.slice(0, 4) : null;
   const ends = useMemo(() => (year ? yearEnds(year, lat, lon) : null), [year, lat, lon]);
   const { r, box, center, at, now, here, events, sides, curves, dates } = skyLayout(

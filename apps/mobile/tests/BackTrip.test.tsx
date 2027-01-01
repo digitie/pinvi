@@ -423,13 +423,12 @@ it('장소 상세에서 연 해·달 화면은 뒤로 가기와 X 한 번에 보
 });
 
 it('날짜 줄에서 연 해·달 화면은 뒤로 가기로 펼쳐 둔 일정에 돌아간다', async () => {
-  // 서버는 그날 장소들의 한가운데에서 계산해 분으로 반올림한다.
-  const sun = skyDay('sun', '2027-01-16', (37.8 + 37.77) / 2, (128.9 + 128.95) / 2);
-  const minute = (at: Date) => new Date(Math.round(at.getTime() / 60_000) * 60_000).toISOString();
+  // 서버 값은 장소들의 한가운데로 계산한 것이라, 줄과 화면은 이름을 적은 장소로 다시 계산한다.
+  const sun = skyDay('sun', '2027-01-16', 37.8, 128.9);
   const rise_set = {
     status: 'success',
-    sunrise_at: minute(sun.rise!.at),
-    sunset_at: minute(sun.set!.at),
+    sunrise_at: '2027-01-15T20:00:00Z',
+    sunset_at: '2027-01-16T10:00:00Z',
   };
   server.get.mockResolvedValue({
     ...trip,
@@ -441,7 +440,9 @@ it('날짜 줄에서 연 해·달 화면은 뒤로 가기로 펼쳐 둔 일정�
   await tap('1일차 더보기');
   const times = ['일출 ' + skyClockAt(sun.rise!.at), '일몰 ' + skyClockAt(sun.set!.at)];
   await tap([...times, '경포대 기준', '해와 달 방향 보기'].join(', '));
-  // 줄에서 본 시각과 같은 시각이 보인다.
+  // 이름과 좌표가 같은 장소이고, 줄에서 본 시각과 같은 시각이 보인다.
+  expect(shown('경포대')).toBe(true);
+  await waitFor(() => expect(mapView().center).toEqual([128.9, 37.8]));
   for (const time of times) expect(shown(time)).toBe(true);
   expect(shown('1일차')).toBe(true);
   await pressBack();

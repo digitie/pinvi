@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Text, View } from 'react-native';
 import { useStore } from 'zustand';
-import { clampMinute, skyClock, type SkyDay, trackOf } from '@pinvi/domain';
+import { skyClock, type SkyDay, trackOf } from '@pinvi/domain';
 import { type SkyStore } from '../lib/sky';
 import { usePalette } from '../lib/theme';
 
@@ -34,8 +34,7 @@ export function SkyTimeBar({
   const [held, setHeld] = useState(false);
   const [pan] = useState(() => {
     let from = 0;
-    const move = (x: number) =>
-      store.setState({ minute: clampMinute(Math.round((x / width.current) * LENGTH)) });
+    const move = (x: number) => store.moveBar(Math.round((x / width.current) * LENGTH));
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > Math.abs(dy),
@@ -51,8 +50,7 @@ export function SkyTimeBar({
       onPanResponderTerminate: () => setHeld(false),
     });
   });
-  const step = (by: number) =>
-    store.setState((state) => ({ minute: clampMinute(state.minute + by) }));
+  const step = (by: number) => store.moveBar(store.getState().minute + by);
   return (
     <View className="px-1">
       <View

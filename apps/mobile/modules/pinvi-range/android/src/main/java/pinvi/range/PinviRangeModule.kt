@@ -21,13 +21,23 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class PinviRangeModule : Module() {
+  private var hold: HoldSensor? = null
+
   override fun definition() = ModuleDefinition {
     Name("PinviRange")
 
-    // 나침반 값은 기기의 처음 방향 기준이다. 화면이 돌아간 만큼 더하도록 각도를 알려 준다.
-    Function("displayTurn") {
-      (appContext.currentActivity?.window?.decorView?.display?.rotation ?: 0) * 90
+    // 듣는 곳이 있는 동안만 센서를 켠다.
+    Events(HOLD)
+    OnStartObserving(HOLD) {
+      hold?.stop()
+      hold = appContext.reactContext?.let { context ->
+        HoldSensor(context) { matrix, accuracy ->
+          sendEvent(HOLD, mapOf("matrix" to matrix, "turned" to displayTurn(), "accuracy" to accuracy))
+        }.also { it.start() }
+      }
     }
+    OnStopObserving(HOLD) { stopHold() }
+    OnDestroy { stopHold() }
 
     AsyncFunction("pick") { start: Double?, end: Double?, promise: Promise ->
       val manager = freeManager(promise) ?: return@AsyncFunction
@@ -83,6 +93,14 @@ class PinviRangeModule : Module() {
       picker.showNow(manager, TAG)
     }.runOnQueue(Queues.MAIN)
   }
+
+  private fun stopHold() {
+    hold?.stop()
+    hold = null
+  }
+
+  /** 화면이 기기의 처음 방향에서 시계 반대 방향으로 돌아간 각도(0·90·180·270). */
+  private fun displayTurn() = (appContext.currentActivity?.window?.decorView?.display?.rotation ?: 0) * 90
 
   /** 창을 띄울 수 없거나 이미 떠 있으면 약속을 끝내고 null을 돌려준다. */
   private fun freeManager(promise: Promise): FragmentManager? {
@@ -151,6 +169,7 @@ class PinviRangeModule : Module() {
   }
 
   private companion object {
+    const val HOLD = "onHold"
     const val DAY_MS = 86_400_000L
     const val TAG = "pinvi.range.TripPeriod"
   }

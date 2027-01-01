@@ -1,11 +1,10 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import type { LocationHeadingObject } from 'expo-location';
 import { create } from 'zustand';
 import { hasLocationConsent, magneticDeclination } from '@pinvi/domain';
 import type { UserLocation } from '@pinvi/hooks';
 import type { Coord } from '@pinvi/schemas';
-import { displayTurn } from './displayTurn';
+import type { Facing } from './facingSensor';
 
 type Heading = {
   /** 사람이 켰는가. 기기에 남는다. 처음에는 꺼져 있다. */
@@ -58,7 +57,7 @@ export function useHeadingOn() {
   return useHeading((state) => state.on);
 }
 
-// expo-location은 한 번에 하나만 구독할 수 있다. 여러 화면이 켜도 센서는 여기서 한 번만 켠다.
+// 여러 화면이 켜도 센서는 여기서 한 번만 켠다.
 let users = 0;
 let place: Coord = { lon: 127.8, lat: 36.5 };
 let stop: (() => void) | null = null;
@@ -72,22 +71,19 @@ function start() {
     if (!ended) useHeading.setState({ silent: true });
   };
   const quiet = setTimeout(silent, QUIET_MS);
-  const read = ({ trueHeading, magHeading, accuracy }: LocationHeadingObject) => {
+  const read = ({ north, magnetic, accuracy }: Facing) => {
     if (ended) return;
     clearTimeout(quiet);
-    // 위치를 아직 모르면 자북 값만 온다. 그 자리의 편각을 더해 진북으로 바꾼다.
-    const north =
-      trueHeading >= 0
-        ? trueHeading
-        : magHeading + magneticDeclination(place.lat, place.lon, new Date());
+    // 자북 값만 오면 그 자리의 편각을 더해 진북으로 바꾼다.
+    const heading = north ?? magnetic + magneticDeclination(place.lat, place.lon, new Date());
     useHeading.setState({
-      angle: (Math.round(north + displayTurn()) + 360) % 360,
+      angle: (Math.round(heading) + 360) % 360,
       low: accuracy <= 1 && Date.now() - startedAt > SETTLE_MS,
       silent: false,
     });
   };
-  import('expo-location')
-    .then((Location) => (ended ? undefined : Location.watchHeadingAsync(read)))
+  import('./facingSensor')
+    .then(({ watchFacing }) => (ended ? undefined : watchFacing(read)))
     .then((next) => {
       if (ended) next?.remove();
       else subscription = next;
@@ -153,11 +149,11 @@ export async function quietLocation(): Promise<UserLocation | null> {
 
 /**
  * 지도의 보는 방향. 내 위치 점이 있어야 그리므로, 점이 없을 때 켜면 `locate`로 위치부터 찾는다.
- * `locate`는 "현재 위치로" 단추와 같은 동의·권한 순서를 따른다.
+ * `locate`는 "현재 위치로" 단추와 같은 동의·권한 순서를 따르고 위치를 찾았는지 돌려준다. 못 찾으면 켠 값을 남기지 않는다.
  */
 export function useMapHeading(
   dot: { coord: Coord } | null,
-  locate: () => void,
+  locate: () => Promise<boolean>,
   onFound: (location: UserLocation) => void,
   enabled = true,
 ) {
@@ -178,9 +174,9 @@ export function useMapHeading(
       ended = true;
     };
   }, [missing, onFound]);
-  function toggle() {
-    setHeadingOn(!active);
-    if (!active && !location) locate();
+  async function toggle() {
+    if (active) setHeadingOn(false);
+    else if (location || (await locate())) setHeadingOn(true);
   }
   return { active, toggle, at: useHeadingAt(location) };
 }

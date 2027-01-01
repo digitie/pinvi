@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useIsFocused, useRouter } from 'expo-router';
 import { ChevronRight, Sunrise, Sunset } from 'lucide-react-native';
-import { formatKstTime, koreanDay, skyClockAt, skyDay } from '@pinvi/domain';
+import { koreanDay, skyClockAt, skyDay } from '@pinvi/domain';
 import { skyHref } from '../lib/sky';
 import { usePalette } from '../lib/theme';
 
-/** 일출·일몰 시각과 해·달 화면으로 가는 줄. 서버 시각이 없으면 같은 식으로 기기에서 계산한다. */
+/** 일출·일몰 시각과 해·달 화면으로 가는 줄. 화면과 같은 계산을 써서 시각이 어긋나지 않는다. */
 export function SkyLink({
   lat,
   lon,
@@ -14,8 +14,6 @@ export function SkyLink({
   date,
   arrival,
   tripId,
-  sunrise,
-  sunset,
   reference,
 }: {
   lat: number;
@@ -25,8 +23,6 @@ export function SkyLink({
   date?: string | null;
   arrival?: string | null;
   tripId?: string | null;
-  sunrise?: string | null;
-  sunset?: string | null;
   /** '정동진 기준'처럼 어디 시각인지 적는다. */
   reference?: string | null;
 }) {
@@ -38,24 +34,21 @@ export function SkyLink({
   useEffect(() => {
     if (focused) opening.current = false;
   }, [focused]);
-  const given = !!(sunrise || sunset);
-  const computed = useMemo(
-    () => (given ? null : skyDay('sun', date ?? koreanDay(new Date()), lat, lon)),
-    [given, date, lat, lon],
-  );
+  const shownDate = date ?? koreanDay(new Date());
+  const { rise, set } = useMemo(() => skyDay('sun', shownDate, lat, lon), [shownDate, lat, lon]);
   const times = [
-    { label: '일출', icon: Sunrise, at: sunrise, own: computed?.rise },
-    { label: '일몰', icon: Sunset, at: sunset, own: computed?.set },
-  ].flatMap(({ at, own, ...item }) => {
-    const time = own ? skyClockAt(own.at) : formatKstTime(at);
-    return time ? [{ ...item, text: item.label + ' ' + time }] : [];
-  });
+    { label: '일출', icon: Sunrise, event: rise },
+    { label: '일몰', icon: Sunset, event: set },
+  ].flatMap(({ event, ...item }) =>
+    event ? [{ ...item, text: item.label + ' ' + skyClockAt(event.at) }] : [],
+  );
+  const note = reference ? reference + ' 기준' : date ? null : '오늘';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[
         ...times.map((time) => time.text),
-        ...(reference ? [reference + ' 기준'] : []),
+        ...(note ? [note] : []),
         '해와 달 방향 보기',
       ].join(', ')}
       android_ripple={{ foreground: true }}
@@ -74,7 +67,7 @@ export function SkyLink({
             <Text className="text-sm font-pinvi-semibold text-ink">{text}</Text>
           </View>
         ))}
-        {reference ? <Text className="text-xs text-muted">{reference} 기준</Text> : null}
+        {note ? <Text className="text-xs text-muted">{note}</Text> : null}
       </View>
       <View className="flex-row items-center gap-1">
         <Text className="text-sm font-pinvi-semibold text-pv-accent-text">해·달 방향</Text>

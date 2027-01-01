@@ -137,6 +137,7 @@ function ActiveMapScreen({
   const { user } = useAuth();
   const visit = mapVisit(mapRef, trail);
   const arrive = useRef<((to: MapView) => void) | null>(null);
+  const located = useRef(false);
   const {
     location: found,
     error,
@@ -145,8 +146,10 @@ function ActiveMapScreen({
   } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
     max_age_ms: 30_000,
-    on_success: ({ coord }) =>
-      arrive.current?.({ center: [coord.lon, coord.lat], zoom: MY_LOCATION_ZOOM }),
+    on_success: ({ coord }) => {
+      located.current = true;
+      arrive.current?.({ center: [coord.lon, coord.lat], zoom: MY_LOCATION_ZOOM });
+    },
   });
   const [location, setNearby] = useLocationDot(found, saved.location);
 
@@ -211,9 +214,11 @@ function ActiveMapScreen({
 
   const { granting, onMyLocation } = useMyLocationButton(consent, unmountedRef, () => {
     const arrived = trail.awaitLocation();
-    return () => {
+    return async () => {
       arrive.current = arrived;
-      return refresh();
+      located.current = false;
+      await refresh();
+      return located.current;
     };
   });
   const heading = useMapHeading(location, onMyLocation, setNearby);
@@ -448,34 +453,28 @@ function markerDetail(
 function useMyLocationButton(
   consent: ReturnType<typeof useLocationConsent>,
   unmountedRef: RefObject<boolean>,
-  /** 누른 순간에 부른다. 돌려준 함수가 위치를 찾는다. */
-  begin: () => () => unknown,
+  /** 누른 순간에 부른다. 돌려준 함수가 위치를 찾고, 찾았는지 알린다. */
+  begin: () => () => Promise<boolean>,
 ) {
   const [granting, setGranting] = useState(false);
-  const onMyLocation = () => {
-    if (consent.status === 'granted') {
-      begin()();
-      return;
-    }
-    if (consent.status === 'loading') return;
+  const ask = (resolve: (found: boolean) => void) =>
     Alert.alert(
       '위치정보 이용 동의',
       '내 위치 표시·주변 검색 등 위치 기반 기능을 사용하려면 위치기반서비스 이용약관과 ' +
         '개인위치정보 수집·이용(모두 필수)에 동의해야 합니다.',
       [
-        { text: '취소', style: 'cancel' },
+        { text: '취소', style: 'cancel', onPress: () => resolve(false) },
         {
           text: '동의하고 사용',
           onPress: () => {
-            if (unmountedRef.current) return;
+            if (unmountedRef.current) return resolve(false);
             setGranting(true);
             const find = begin();
             consent
               .grant()
-              .then(() => {
-                if (!unmountedRef.current) return find();
-              })
+              .then(async () => resolve(!unmountedRef.current && (await find())))
               .catch((err: unknown) => {
+                resolve(false);
                 if (!unmountedRef.current) Alert.alert('동의 저장 실패', friendlyErrorText(err));
               })
               .finally(() => {
@@ -484,7 +483,11 @@ function useMyLocationButton(
           },
         },
       ],
+      { onDismiss: () => resolve(false) },
     );
+  const onMyLocation = async () => {
+    if (consent.status === 'granted') return begin()();
+    return consent.status === 'loading' ? false : new Promise<boolean>(ask);
   };
   return { granting, onMyLocation };
 }
@@ -680,7 +683,7 @@ function MapLocationControls({
   consentStatus: ReturnType<typeof useLocationConsent>['status'];
   loading: boolean;
   granting: boolean;
-  onMyLocation: () => void;
+  onMyLocation: () => Promise<boolean>;
   heading: ReturnType<typeof useMapHeading>;
 }) {
   const ink = usePalette().ink;

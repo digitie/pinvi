@@ -193,7 +193,6 @@ export function PlaceSheet(props: PlaceSheetProps) {
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const name = poi.title ?? '장소';
-  const sun = poi.rise_set?.status === 'success' ? poi.rise_set : null;
   const view = useQueryClient().getQueryData<TripView>(queryKeys.trips.detail(tripId));
   const [seen, setSeen] = useState(false);
   const position = useRef({ y: Infinity, offset: 0, height: 0 });
@@ -308,8 +307,6 @@ export function PlaceSheet(props: PlaceSheetProps) {
                 date={props.visitDate}
                 arrival={poi.planned_arrival_at}
                 tripId={tripId}
-                sunrise={sun?.sunrise_at}
-                sunset={sun?.sunset_at}
               />
             </View>
             <PlaceSheetWeather

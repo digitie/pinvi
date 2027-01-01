@@ -49,13 +49,16 @@ export function SkyScreen({ lat, lon, name, date, arrival, tripId }: SkyPlace) {
   const window = useWindowDimensions();
   const [first] = useState(() => firstMoment(date, arrival, lat, lon));
   const [store] = useState(() =>
-    createSky({
-      body: 'sun',
-      date: first.date,
-      minute: first.minute,
-      // 자리를 재기 전에도 대략 맞는 크기로 그린다.
-      size: { width: window.width, height: Math.round(window.height * 0.4) },
-    }),
+    createSky(
+      { lat, lon },
+      {
+        body: 'sun',
+        date: first.date,
+        minute: first.minute,
+        // 자리를 재기 전에도 대략 맞는 크기로 그린다.
+        size: { width: window.width, height: Math.round(window.height * 0.4) },
+      },
+    ),
   );
   const body = useStore(store, (state) => state.body);
   const [showAll, setShowAll] = useState(false);
@@ -98,6 +101,7 @@ export function SkyScreen({ lat, lon, name, date, arrival, tripId }: SkyPlace) {
         top={insets.top}
         heading={
           <HeadingControl
+            quiet
             active={heading.active}
             disabled={heading.busy}
             onToggle={heading.toggle}

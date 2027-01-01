@@ -1,4 +1,4 @@
-import { type ComponentProps, useMemo, useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   CalendarDays,
@@ -24,7 +24,6 @@ import {
   skyClock,
   skyClockAt,
   skyDateLabel,
-  skyDay,
   type SkyDay,
   type SkyReading,
   sunParts,
@@ -70,13 +69,18 @@ export function SkyPanel({
   const body = useStore(store, (state) => state.body);
   const date = useStore(store, (state) => state.date);
   const minute = useStore(store, (state) => state.minute);
-  const day = useMemo(() => skyDay(body, date, lat, lon), [body, date, lat, lon]);
+  const day = store.dayOf(body, date);
+  // 막대를 움직이면 막대가 제 값을 읽으므로 같은 시각을 또 읽지 않는다.
+  const byBar = useStore(store, (state) => state.minute === state.barMinute);
   const now = readSky(body, day, date, minute, lat, lon);
   const arriving = arrival && koreanDay(arrival) === date ? minuteOf(date, arrival) : null;
   return (
     <>
       <DateRow store={store} tripDay={tripDay} large={large} />
-      <View accessibilityLiveRegion="polite" className="flex-row flex-wrap items-baseline gap-x-2">
+      <View
+        accessibilityLiveRegion={byBar ? 'none' : 'polite'}
+        className="flex-row flex-wrap items-baseline gap-x-2"
+      >
         <Text className="font-pinvi-bold text-pv-title text-ink" testID="sky-clock">
           {skyClock(minute)}
         </Text>
@@ -233,7 +237,11 @@ function Turn(props: {
       {turn && !atMe ? (
         <Text className="text-sm text-pv-on-selected">이 장소에 섰을 때 기준입니다.</Text>
       ) : null}
-      {notice ? <Text className="text-sm text-pv-on-selected">{notice}</Text> : null}
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" className="text-sm text-pv-on-selected">
+          {notice}
+        </Text>
+      ) : null}
     </View>
   );
 }

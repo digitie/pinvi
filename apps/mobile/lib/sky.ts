@@ -1,4 +1,4 @@
-import type { SkyBody } from '@pinvi/domain';
+import { clampMinute, type SkyBody, type SkyDay, skyDay } from '@pinvi/domain';
 import type { Coord } from '@pinvi/schemas';
 import { createStore } from 'zustand';
 
@@ -13,6 +13,8 @@ export type SkyState = {
   body: SkyBody;
   date: string;
   minute: number;
+  /** 시각 막대로 마지막에 고른 분 */
+  barMinute: number | null;
   /** 한 해 동안 해가 지나는 띠 */
   band: boolean;
   /** 지도가 시계 방향으로 돌아간 각도 */
@@ -26,15 +28,34 @@ export type SkyState = {
   me: Coord | null;
 };
 /** 시각을 끌 때 지도와 아래 창 전체가 아니라 그 값을 쓰는 그림만 다시 그린다. */
-export const createSky = (initial: Pick<SkyState, 'body' | 'date' | 'minute' | 'size'>) =>
-  createStore<SkyState>(() => ({
+export function createSky(
+  { lat, lon }: Coord,
+  initial: Pick<SkyState, 'body' | 'date' | 'minute' | 'size'>,
+) {
+  const store = createStore<SkyState>(() => ({
     ...initial,
+    barMinute: null,
     band: false,
     bearing: 0,
     inset: TUCK,
     zoom: SKY_ZOOM,
     me: null,
   }));
+  let last: { key: string; day: SkyDay } | undefined;
+  return {
+    ...store,
+    /** 그날의 뜨고 지는 때와 길. 그림과 아래 창이 같은 계산을 나눠 쓴다. */
+    dayOf(body: SkyBody, date: string) {
+      const key = body + date;
+      if (last?.key !== key) last = { key, day: skyDay(body, date, lat, lon) };
+      return last.day;
+    },
+    moveBar(to: number) {
+      const minute = clampMinute(to);
+      store.setState({ minute, barMinute: minute });
+    },
+  };
+}
 export type SkyStore = ReturnType<typeof createSky>;
 
 /** 지도 크기에 맞춘 지평선의 반지름. 아래 창이 커져도 그림이 알아볼 만큼은 남긴다. */
