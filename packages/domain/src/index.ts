@@ -62,5 +62,7 @@ export * from './mapStyle';
 export * from './placeEvidence';
 export * from './airportFlights';
 export * from './sky';
+export * from './facing';
 export * from './skyLabels';
+export * from './skyPlace';
 export * from './skyText';
