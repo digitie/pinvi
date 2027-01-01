@@ -1,7 +1,7 @@
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
 import { EXPLORE_FEATURE, mockRoutes, tripId } from './placeFixtures';
-import { mockSkyTrip, SKY_POI, turnPhone } from './skyFixtures';
+import { mockLocationConsent, mockSkyTrip, SKY_POI, turnPhone } from './skyFixtures';
 import { openDayInfo } from './tripUi';
 
 /* 해·달 화면과 보는 방향(docs/design/sky-view.md). 뒤로 가기는 back-navigation.md의 PW-77~PW-79다. */
@@ -251,6 +251,8 @@ test.describe('해·달 화면', () => {
       await expect(page.getByTestId('sky-turn')).toHaveText('해까지 오른쪽으로 32°');
       await expect(page.getByTestId('sky-heading')).toHaveAttribute('transform', /^rotate\(8[34]/);
 
+      await expect(page.getByTestId('sky-at-place')).toBeVisible();
+
       // 화면이 가려지면 멈추고, 돌아오면 다시 듣는다.
       const hide = (hidden: boolean) =>
         page.evaluate((value) => {
@@ -269,6 +271,35 @@ test.describe('해·달 화면', () => {
       await expect(page.getByTestId('map-heading')).toHaveAttribute('aria-pressed', 'true');
       await page.getByTestId('map-heading').click();
       await expect(page.getByTestId('map-heading')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('내 위치가 장소 둘레에 보이면 그 점에, 멀면 장소에 방향을 그린다', async ({
+      page,
+      context,
+    }) => {
+      await mockLocationConsent(page);
+      await openTrip(page, true);
+      const row = await openPlace(page);
+      await page.getByTestId('map-my-location').click();
+      await expect(page.getByTestId('map-my-location')).toHaveAttribute(
+        'data-follow-ready',
+        'true',
+        {
+          timeout: 20_000,
+        },
+      );
+      await row.click();
+      await page.getByTestId('sky-heading-toggle').click();
+      await turnPhone(page, 92.7);
+      await expect(page.getByTestId('sky-turn')).toBeVisible();
+      await expect(page.getByTestId('heading-cone')).toBeVisible();
+      await expect(page.getByTestId('sky-heading')).toHaveCount(0);
+      await expect(page.getByTestId('sky-at-place')).toHaveCount(0);
+
+      await context.setGeolocation({ latitude: 37.75, longitude: 128.9 });
+      await expect(page.getByTestId('sky-at-place')).toBeVisible();
+      await turnPhone(page, 92.7);
+      await expect(page.getByTestId('sky-heading')).toBeVisible();
     });
 
     test('센서가 답하지 않으면 까닭을 알린다', async ({ page }) => {

@@ -46,6 +46,17 @@ export async function mockSkyTrip(page: Page) {
   await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => SKY_TRIP);
 }
 
+/** 내 위치 단추의 동의를 이미 한 이용자 */
+export const mockLocationConsent = (page: Page) =>
+  json(page, /.*\/users\/me\/consents$/, () =>
+    ['lbs_tos', 'location_collection'].map((consent_type) => ({
+      consent_type,
+      version: 'v1.0',
+      agreed_at: '2026-06-10T00:00:00Z',
+      withdrawn_at: null,
+    })),
+  );
+
 /** 세로로 눕혀 든 휴대폰을 `heading`(자북 기준)으로 돌린다. */
 export function turnPhone(page: Page, heading: number) {
   return page.evaluate((angle) => {

@@ -18,6 +18,8 @@
  * - 화면을 떠나면 측위를 멈춘다. 좌표는 화면 상태로만 들고 저장하거나 보내지 않는다.
  */
 
+import { layersAbove } from '@/lib/goBackTo';
+import { moveMap, viewOf } from '@/lib/mapDestination';
 import { insetOffset } from '@/lib/mapFitPadding';
 import type { LocationErrorCode } from '@pinvi/hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -80,7 +82,7 @@ export interface UseLocationFollowOptions {
   ensureConsent: () => Promise<boolean>;
   source?: WatchPositionSource;
   /** 내 위치로 옮기기 직전. 따라가며 이어지는 이동에는 부르지 않는다. */
-  onLeave?: (to: { center: [number, number]; zoom: number }) => void;
+  onLeave?: (to: { center: [number, number]; zoom: number; offset?: [number, number] }) => void;
 }
 
 export function useLocationFollow({
@@ -116,14 +118,22 @@ export function useLocationFollow({
   }, []);
 
   /**
+   * 첫 위치를 기다리는 동안 창·상세·팝업을 열거나 장소를 바꿨다. 늦게 온 위치는 점만 찍는다 — 지도를 옮기면 그 자리가 이미
+   * 연 것보다 먼저 되돌아간다(2027-01-01). 따라가는 중이면 그대로 둔다.
+   */
+  const holdWhileLocating = useCallback(() => {
+    if (modeRef.current === 'locating') movedWhileLocatingRef.current = true;
+  }, []);
+
+  /**
    * 사용자가 고른 카메라 이동(검색 결과 선택·목록 선택·묶음 펼치기·"여기서 주변 보기")을 **옮기기 직전에** 알린다.
    * 따라가는 중이면 따라가기를 끄고(점은 계속 갱신), 첫 위치를 기다리는 중이면 첫 위치에서 카메라를 옮기지 않게
    * 한다. 화면이 알아서 하는 이동(재맞춤·popup 비키기)에는 부르지 않는다.
    */
   const notifyUserMove = useCallback(() => {
     if (modeRef.current === 'follow') changeMode('tracking');
-    else if (modeRef.current === 'locating') movedWhileLocatingRef.current = true;
-  }, [changeMode]);
+    else holdWhileLocating();
+  }, [changeMode, holdWhileLocating]);
 
   const moveCamera = useCallback(
     (
@@ -134,12 +144,13 @@ export function useLocationFollow({
     ) => {
       if (!map) return;
       setCameraMoving(true);
+      const inset = insetOffset(map.getContainer());
       if (kind === 'fly') {
-        const zoom = Math.max(map.getZoom(), FOLLOW_INITIAL_ZOOM);
-        onLeaveRef.current?.({ center, zoom });
-        map.flyTo({ center, zoom, ...insetOffset(map.getContainer()) });
+        const to = { center, zoom: Math.max(map.getZoom(), FOLLOW_INITIAL_ZOOM), ...inset };
+        onLeaveRef.current?.(to);
+        moveMap(map, 'flyTo', to);
       } else {
-        map.easeTo({ center, duration, ...insetOffset(map.getContainer()) });
+        moveMap(map, 'easeTo', { center, duration, ...inset });
       }
       // maplibre-gl 6.17은 제자리 이동에도 moveend를 낸다. 이 다음 프레임 확인은 moveend를 놓쳐도(다른 moveend
       // 리스너의 예외 등) `ready`가 묶이지 않게 하는 무해한 중복 안전장치다.
@@ -158,12 +169,21 @@ export function useLocationFollow({
   useEffect(() => {
     if (!watching) return undefined;
     let first = true;
+    // 기다리는 동안 연 창은 뒤로 가기 단계가 늘어난 것으로 안다. 동의 창처럼 닫히는 중인 것은 빼고 센다.
+    let opened = layersAbove();
+    const noticeLayers = () => {
+      const now = layersAbove();
+      if (now > opened) holdWhileLocating();
+      opened = Math.min(opened, now);
+    };
+    const layers = setInterval(() => first && noticeLayers(), 100);
     const unwatch = source.watch(
       (coord) => {
         setPosition(coord);
         const map = getMapRef.current();
         setFollowMap(map);
         if (first) {
+          noticeLayers();
           first = false;
           // 기다리는 동안 사용자가 장소를 골라 지도를 옮겼으면 그 이동(검색 flyTo 등)을 끊지 않는다.
           if (movedWhileLocatingRef.current) {
@@ -185,9 +205,10 @@ export function useLocationFollow({
       },
     );
     return () => {
+      clearInterval(layers);
       unwatch();
     };
-  }, [watching, source, changeMode, moveCamera]);
+  }, [watching, source, changeMode, holdWhileLocating, moveCamera]);
 
   // 첫 위치가 지도 로드보다 먼저 오면(버튼을 일찍 누름) 지도를 기다렸다가 붙이고, 따라가는 중이면 그때
   // 위치로 옮긴다 — 그러지 않으면 끌기 감지가 붙지 않아 따라가기가 풀리지 않는다. 그 사이 사용자가 장소를
@@ -267,7 +288,13 @@ export function useLocationFollow({
   const activate = useCallback(async () => {
     if ((modeRef.current === 'tracking' || modeRef.current === 'follow') && position) {
       const map = getMapRef.current();
-      if (map) onLeaveRef.current?.({ center: position, zoom: map.getZoom() });
+      if (map) {
+        onLeaveRef.current?.({
+          center: position,
+          zoom: viewOf(map).zoom,
+          ...insetOffset(map.getContainer()),
+        });
+      }
       changeMode('follow');
       moveCamera(map, 'ease', position, 500);
       return;
@@ -287,6 +314,7 @@ export function useLocationFollow({
     ready,
     activate,
     notifyUserMove,
+    holdWhileLocating,
     isFollowing,
     startWatch,
     stop,

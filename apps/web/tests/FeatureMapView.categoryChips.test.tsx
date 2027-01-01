@@ -85,7 +85,12 @@ vi.mock('@/components/map/MapSearchBox', () => ({
   },
 }));
 vi.mock('@/components/map/MyLocationControl', () => ({
-  useMyLocationControl: () => ({ mode: 'idle', position: null, notifyUserMove: () => {} }),
+  useMyLocationControl: () => ({
+    mode: 'idle',
+    position: null,
+    notifyUserMove: () => {},
+    holdWhileLocating: () => {},
+  }),
   MyLocationControl: () => null,
 }));
 vi.mock('@/components/map/ExploreFeatureMarker', () => ({
@@ -188,8 +193,10 @@ function fakeMap() {
     getZoom: () => h.zoom,
     getCenter: () => ({ lng: 127, lat: 37.5 }),
     isMoving: () => false,
-    // 부를 때마다 다른 자리로 답한다 — 옮겨 갈 곳에 이미 있다고 보지 않게.
-    project: () => ({ x: (shift += 0.001) * 1e6, y: 0 }),
+    project: (to: [number, number] | { lng: number; lat: number }) => {
+      const [lng, lat] = Array.isArray(to) ? to : [to.lng, to.lat];
+      return { x: lng * 1e4, y: -lat * 1e4 };
+    },
     easeTo: vi.fn(({ zoom }: { zoom: number }) => {
       h.zoom = zoom;
       h.onMoveEnd?.({ target: h.map });

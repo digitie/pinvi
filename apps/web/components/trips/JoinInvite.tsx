@@ -3,6 +3,7 @@
 import { useSingleRun } from '@kor-travel/ui/pending';
 import { ROLE_LABEL } from '@pinvi/domain';
 import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
+import { forgetMapSession } from '@/lib/mapSession';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { formatExportTime } from '@/lib/tripExport';
@@ -185,6 +186,7 @@ function useInvite({ tripId, source }: Props) {
       }
       if (switchAccount) {
         await authApi(writes).logout();
+        forgetMapSession();
         if (active.current) {
           if (loaded.saved) {
             setData(undefined);

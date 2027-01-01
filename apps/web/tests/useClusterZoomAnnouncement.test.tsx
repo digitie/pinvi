@@ -1,7 +1,8 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
-import { shiftedCenter, useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
+import { shiftedCenter } from '@/lib/mapDestination';
+import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 
 function setup(bottom = 0) {
   vi.useFakeTimers();

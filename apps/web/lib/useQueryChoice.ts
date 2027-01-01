@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 const listeners = new Set<() => void>();
 function subscribe(onChange: () => void) {
@@ -33,6 +33,21 @@ export function useQueryChoice(key: string, fallback: string) {
     [fallback, key],
   );
   return [value, choose] as const;
+}
+
+/** 입력이 멈춘 뒤에 주소에 쓴다. 글자마다 쓰면 주소 변경 횟수를 제한하는 브라우저에서 막힌다. */
+const TYPING_MS = 400;
+
+/** 주소에 두는 검색어. 화면에는 쓰는 대로 바로 보인다. */
+export function useQueryText(key: string) {
+  const [saved, save] = useQueryChoice(key, '');
+  const [draft, setDraft] = useState<string | null>(null);
+  useEffect(() => {
+    if (draft == null || draft === saved) return undefined;
+    const timer = setTimeout(() => save(draft), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [draft, save, saved]);
+  return [draft ?? saved, setDraft] as const;
 }
 
 /** 주소에 모르는 값이 있으면 `fallback`이다. */

@@ -81,6 +81,7 @@ vi.mock('@/components/map/MyLocationControl', () => ({
     position: null,
     isFollowing: h.isFollowing,
     notifyUserMove: h.notifyUserMove,
+    holdWhileLocating: () => {},
   }),
   MyLocationControl: () => null,
 }));

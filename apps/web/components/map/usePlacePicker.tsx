@@ -14,11 +14,15 @@ export function usePlacePicker<T extends Point>(
   points: readonly T[],
   name: (p: T) => string,
   onSelect: (p: T) => void,
+  /** 지금 고른 장소. */
+  current: Point['id'] | null | undefined,
 ) {
   const grouped = useMemo(() => groupByMapPosition(points, (p) => p.lngLat), [points]);
   const [location, setLocation] = useState<string | null>(null);
   // 목록에서 고른 장소. 그 장소를 닫으면 고르던 목록으로 돌아간다.
   const [picked, setPicked] = useState<{ location: string; id: Point['id'] } | null>(null);
+  // 일정에 넣기, 분류 칩, 묶음, 다른 장소처럼 닫지 않고 사라진 선택은 돌아갈 목록도 버린다.
+  if (picked && picked.id !== current) setPicked(null);
   const choices = location ? grouped.get(location) : undefined;
   if (location && (!choices || choices.length < 2)) setLocation(null);
   const choose = (point: T) => {

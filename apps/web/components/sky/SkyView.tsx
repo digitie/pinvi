@@ -13,8 +13,17 @@ import {
   type SkyBody,
   type SkyDay,
 } from '@pinvi/domain';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+import { moveMap, viewOf } from '@/lib/mapDestination';
 import { fitLeftInset } from '@/lib/mapFitPadding';
 import type { MapTrail } from '@/lib/useMapTrail';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
@@ -26,7 +35,9 @@ import { useSky, type SkyTarget } from './SkyContext';
 const NEAR_ZOOM = 14;
 
 interface SkyViewProps {
-  map: MapLibreMap | null;
+  getMap: () => MapLibreMap | null;
+  /** 지도에 찍힌 내 위치. 위치를 켜지 않았으면 없다. */
+  position: [number, number] | null;
   trail: MapTrail;
   /** 지도를 옮기기 직전. 내 위치 따라가기와 자동 맞춤을 멈춘다. */
   onMove: () => void;
@@ -64,7 +75,8 @@ function measure(map: MapLibreMap, mobile: boolean): SkyArea {
 
 /** 자리를 재고 장소를 그 가운데로 옮긴다. 창이나 아래 창의 크기가 바뀌면 다시 한다. */
 function useSkyArea(
-  { map, trail, onMove }: SkyViewProps,
+  map: MapLibreMap | null,
+  { trail, onMove }: Pick<SkyViewProps, 'trail' | 'onMove'>,
   { lat, lon }: SkyTarget,
   expanded: boolean,
 ) {
@@ -81,13 +93,14 @@ function useSkyArea(
       placed.current = key;
       setArea(next);
       const { clientWidth, clientHeight } = map.getContainer();
-      map.easeTo({
-        center: [lon, lat],
-        zoom: Math.max(map.getZoom(), NEAR_ZOOM),
+      const to = {
+        center: [lon, lat] as const,
+        zoom: Math.max(viewOf(map).zoom, NEAR_ZOOM),
         pitch: 0,
-        offset: [next.x - clientWidth / 2, next.y - clientHeight / 2],
+        offset: [next.x - clientWidth / 2, next.y - clientHeight / 2] as const,
         ...(first ? {} : { duration: 0 }),
-      });
+      };
+      moveMap(map, 'easeTo', to);
     },
     [map, mobile, lat, lon],
   );
@@ -132,10 +145,38 @@ function describe(body: SkyBody, day: SkyDay, when: string, reading: string) {
     .join(' ');
 }
 
+/** 내 위치 점이 그림의 동그라미 안에 보이는가. 그러면 보는 방향을 장소가 아니라 그 점에 그린다. */
+function useNearMe(
+  map: MapLibreMap | null,
+  position: [number, number] | null,
+  { lat, lon }: SkyTarget,
+  r: number,
+) {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      map?.on('zoom', notify);
+      return () => void map?.off('zoom', notify);
+    },
+    [map],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!map || !position) return false;
+      const me = map.project(position);
+      const place = map.project([lon, lat]);
+      return Math.hypot(me.x - place.x, me.y - place.y) <= r;
+    },
+    () => false,
+  );
+}
+
 function OpenSky({
   target,
   days,
   onClose,
+  getMap,
+  position,
   ...props
 }: SkyViewProps & {
   target: SkyTarget;
@@ -143,6 +184,7 @@ function OpenSky({
   onClose: () => void;
 }) {
   const { lat, lon } = target;
+  const [map] = useState(getMap);
   const [first] = useState(() => firstMoment(target.date, target.arrival ?? null, lat, lon));
   const [body, setBody] = useState<SkyBody>('sun');
   const [moment, setMoment] = useState({ date: first.date, minute: first.minute });
@@ -152,14 +194,16 @@ function OpenSky({
   const day = useMemo(() => skyDay(body, date, lat, lon), [body, date, lat, lon]);
   const now = readSky(body, day, date, minute, lat, lon);
   const phase = useMemo(() => moonPhase(momentOf(date, minute)), [date, minute]);
-  const area = useSkyArea(props, target, expanded);
+  const area = useSkyArea(map, props, target, expanded);
+  const atPlace = !useNearMe(map, position, target, area?.r ?? 0);
   return (
     <>
-      {props.map && area && (
+      {map && area && (
         <SkyOverlay
-          map={props.map}
+          map={map}
           area={area}
           name={target.name}
+          atPlace={atPlace}
           lat={lat}
           lon={lon}
           body={body}
@@ -181,6 +225,7 @@ function OpenSky({
         day={day}
         now={now}
         phase={phase}
+        atPlace={atPlace}
         band={band}
         onBand={setBand}
         expanded={expanded}

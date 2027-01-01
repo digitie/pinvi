@@ -12,6 +12,9 @@
  * 패널 밑에 핀이 있을 때만 패널 아래까지 한 번 더 맞춘다(`pinBoxIntersects`).
  */
 
+import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+import { moveMap } from '@/lib/mapDestination';
+
 export const MAP_FIT_PADDING = 64;
 /** 피할 영역(검색 입력 줄·패널) 아래와 핀 머리 사이 간격 — 입력 줄을 감싼 카드의 안쪽 여백·테두리(≈9px)를 넘는다. */
 export const OVERLAY_GAP = 24;
@@ -300,7 +303,10 @@ export function revealFromDetail(
   const room = coveredTop(container, surface, (left + surface.width) / 2);
   // 위와 아래가 다 가려 남은 자리가 거의 없으면(눕힌 작은 화면) 위쪽 줄을 피하는 것은 그만둔다.
   const above = surface.height - covered - room >= 2 * MARKER_EDGE ? room : 0;
-  map.easeTo({ center: lngLat, offset: [left / 2, (above - covered) / 2] });
+  moveMap(map as MapLibreMap, 'easeTo', {
+    center: lngLat,
+    offset: [left / 2, (above - covered) / 2],
+  });
 }
 
 /** 왼쪽 패널과 상세를 뺀 지도의 가운데. 단추로 확대·축소할 때 기준으로 삼아 고른 곳이 화면 밖으로 밀리지 않게 한다. */
@@ -328,7 +334,13 @@ export function revealFocusedMarker(
   if (!map || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
   const marker = target.closest('.maplibregl-marker');
   if (!marker) return;
-  const container = map.getContainer();
+  const { dx, dy } = markerShift(map.getContainer(), marker);
+  // 사용자가 옮긴 것으로 알려 자동 맞춤과 따라가기가 되돌리지 않게 한다.
+  if (dx || dy) map.panBy([dx, dy], { duration: 0 }, { originalEvent: event.nativeEvent });
+}
+
+/** 표식을 드러내려면 지도를 얼마나 밀어야 하는지. 가리지 않았으면 0이다. */
+export function markerShift(container: HTMLElement, marker: Element): { dx: number; dy: number } {
   const surface = container.getBoundingClientRect();
   const rect = marker.getBoundingClientRect();
   const left = fitLeftInset(container);
@@ -336,8 +348,7 @@ export function revealFocusedMarker(
   const limit = bottom ? bottom.top : surface.bottom;
   const dx = left > 0 ? Math.min(0, rect.left - (surface.left + left + MARKER_EDGE)) : 0;
   const dy = Math.max(0, rect.bottom + MARKER_EDGE - limit);
-  // 사용자가 옮긴 것으로 알려 자동 맞춤과 따라가기가 되돌리지 않게 한다.
-  if (dx || dy) map.panBy([dx, dy], { duration: 0 }, { originalEvent: event.nativeEvent });
+  return { dx, dy };
 }
 
 /** 가려지지 않은 영역의 가운데로 옮길 카메라 `offset`. 가려진 곳이 없으면 넣지 않는다. */

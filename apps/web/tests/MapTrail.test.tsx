@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { destinationOf, moveMap } from '@/lib/mapDestination';
 import { useMapTrail } from '@/lib/useMapTrail';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 
@@ -9,6 +10,7 @@ function open() {
   let zoom = 10;
   let start: ((event: { originalEvent?: unknown }) => void) | undefined;
   let moving = false;
+  let arrive: (() => void) | undefined;
   const map = {
     getCenter: () => at,
     getZoom: () => zoom,
@@ -20,6 +22,7 @@ function open() {
     easeTo: vi.fn((to: { center: [number, number]; zoom: number }) => go(...to.center, to.zoom)),
     on: (_: string, listener: typeof start) => (start = listener),
     off: vi.fn(),
+    once: (_: string, listener: () => void) => (arrive = listener),
   };
   const go = (lng: number, lat: number, to = zoom, byHand = false) => {
     start?.(byHand ? { originalEvent: {} } : {});
@@ -28,8 +31,9 @@ function open() {
   };
   const onReturn = vi.fn();
   const getMap = () => map as unknown as MapLibreMap;
-  const { result } = renderHook(() => useMapTrail(getMap, onReturn, getMap()));
+  const { result } = renderHook(() => useMapTrail(getMap, onReturn));
   return {
+    map: getMap(),
     trail: () => result.current,
     run: (action: () => void) => act(action),
     go,
@@ -37,7 +41,19 @@ function open() {
     easeTo: map.easeTo,
     here: () => [at.lng, at.lat, zoom],
     owners: () => result.current.spots.map((spot) => spot.owner),
-    animate: (value: boolean) => (moving = value),
+    /** `to`로 날아가는 중 `at`을 지나고 있다. */
+    fly: (to: [number, number], at: [number, number]) => {
+      map.easeTo.mockImplementationOnce(() => {
+        moving = true;
+        go(...at);
+      });
+      moveMap(getMap(), 'easeTo', { center: to, zoom });
+    },
+    land: (...to: [number, number]) => {
+      go(...to);
+      moving = false;
+      arrive?.();
+    },
   };
 }
 
@@ -55,17 +71,43 @@ it('옮기기 전 자리로 한 단계씩 돌아가고, 돌아가기 직전에 �
   expect(map.owners()).toEqual([]);
 });
 
-it('이미 그 자리이거나 옮기는 도중에 또 옮기면 자리를 더 남기지 않는다', () => {
+it('이미 그 자리면 남기지 않고, 옮기는 도중이면 지나가던 자리 대신 도착할 자리를 남긴다', () => {
   const map = open();
   map.run(() => map.trail().leave({ to: { center: [127.001, 37], zoom: 10 } }));
   expect(map.owners()).toEqual([]);
   map.run(() => map.trail().leave());
-  map.go(127.5, 37);
-  map.animate(true);
-  map.run(() => map.trail().leave());
-  expect(map.owners()).toHaveLength(1);
+  map.run(() => map.fly([129, 37], [128, 37]));
+  // 날아가는 중에 장소를 눌렀다.
+  map.run(() => map.trail().sync({ popup: true, detail: false }));
+  map.run(() => map.land(129, 37));
+  map.go(130, 37);
+  map.run(() => map.trail().close());
+  expect(map.here()).toEqual([129, 37, 10]);
   map.run(() => map.trail().back());
   expect(map.here()).toEqual([127, 37, 10]);
+});
+
+it('손으로 잡아 이동이 끊긴 뒤에는 옛 도착지가 아니라 지금 보는 자리를 남긴다', () => {
+  const map = open();
+  map.run(() => map.fly([129, 37], [128, 37]));
+  map.run(() => map.land(128.5, 37));
+  map.run(() => map.trail().leave());
+  map.go(131, 37);
+  map.run(() => map.trail().back());
+  expect(map.here()).toEqual([128.5, 37, 10]);
+});
+
+it('패널을 비켜 옮기면 이미 그 자리인지를 비킨 도착지로 본다', () => {
+  const map = open();
+  const to = {
+    center: [127, 37] as [number, number],
+    zoom: 10,
+    offset: [200, 0] as [number, number],
+  };
+  const [lng, lat] = destinationOf(map.map, to).center;
+  map.go(lng, lat);
+  map.run(() => map.trail().leave({ to }));
+  expect(map.owners()).toEqual([]);
 });
 
 it('연 채로 다른 장소로 바꾸거나 손으로 옮겼어도 처음 자리로 한 번에 돌아간다', () => {
