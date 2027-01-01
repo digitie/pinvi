@@ -374,7 +374,7 @@ test.describe('해·달 화면', () => {
       await expect(heading).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
       // 한 번 누르면 위치를 찾아 바로 그린다.
       await expect(page.getByTestId('heading-cone')).toHaveCount(0);
-      await page.getByRole('button', { name: '지도', exact: true }).click();
+      await page.getByTestId('trip-view-switch').click();
       await heading.click();
       await expect(heading).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
       await expect(page.getByTestId('heading-cone')).toHaveCount(1);
