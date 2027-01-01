@@ -72,7 +72,10 @@ const PILL =
   'focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-surface-strong px-3.5 py-1.5 text-sm font-semibold text-ink hover:bg-hairline';
 const PICKED = 'aria-pressed:bg-picked aria-pressed:text-on-picked';
 
-/** 시각 막대의 손잡이. 해나 달이 떠 있지 않으면 흐린 색이다. */
+/**
+ * 시각 막대의 손잡이. 해나 달이 떠 있지 않으면 흐린 색이다. 달의 밝은 면(`MoonPicture`)과 밤하늘의 색은 토큰에 없고 이
+ * 그림에서만 쓰므로 여기 둔다.
+ */
 const UP_DOT = { sun: SKY_COLORS.sun.dot, moon: '#f6efd2' };
 const DOWN_DOT = '#cfd6e6';
 
@@ -511,7 +514,7 @@ function MoonFacts({ phase, day }: Pick<SkyPanelProps, 'phase' | 'day'>) {
     <div data-testid="sky-moon">
       {note && <p className="pt-2.5 text-body">{note}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-surface-strong p-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-center gap-1">
           <MoonPicture angle={phase.angle} className="size-14 shrink-0" />
           <b className="text-base">{phase.name}</b>
         </div>

@@ -68,38 +68,59 @@ export function SkyRow({
   const date = place.date ?? koreanDay(new Date());
   const { rise, set } = useMemo(() => skyDay('sun', date, lat, lon), [date, lat, lon]);
   const canOpen = sky != null;
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     // 받지 못했으면 누를 때 다시 받는다.
     if (canOpen) loadOpenSky().catch(() => undefined);
   }, [canOpen]);
   if (!sky || !rise || !set) return null;
+  const open = async (row: HTMLElement) => {
+    setFailed(false);
+    try {
+      await loadOpenSky();
+    } catch {
+      setFailed(true);
+      return;
+    }
+    // 받는 동안 이 줄이 있던 상세나 팝업을 닫았으면 열지 않는다.
+    if (!row.isConnected) return;
+    onOpen?.();
+    sky.open({ ...place, returnFocus: returnFocus ?? (() => row) });
+  };
   return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      data-testid={testId}
-      className="focus-ring mb-3 flex min-h-12 w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-hairline bg-canvas py-1.5 pr-2 pl-3 text-left text-sm text-ink hover:bg-surface-soft"
-      onClick={(event) => {
-        const row = event.currentTarget;
-        onOpen?.();
-        sky.open({ ...place, returnFocus: returnFocus ?? (() => row) });
-      }}
-    >
-      <span className="flex flex-auto flex-wrap gap-x-3">
-        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-          <Sunrise className="size-4.5" aria-hidden="true" />
-          일출 {skyClockAt(rise.at)}
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        data-testid={testId}
+        className="focus-ring mb-3 flex min-h-12 w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-hairline bg-canvas py-1.5 pr-2 pl-3 text-left text-sm text-ink hover:bg-surface-soft"
+        onClick={(event) => void open(event.currentTarget)}
+      >
+        <span className="flex flex-auto flex-wrap gap-x-3">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Sunrise className="size-4.5" aria-hidden="true" />
+            일출 {skyClockAt(rise.at)}
+          </span>
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Sunset className="size-4.5" aria-hidden="true" />
+            일몰 {skyClockAt(set.at)}
+          </span>
+          {note && <span className="min-w-0 break-words text-muted">{note}</span>}
         </span>
-        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-          <Sunset className="size-4.5" aria-hidden="true" />
-          일몰 {skyClockAt(set.at)}
+        <span className="ml-auto inline-flex items-center gap-0.5 font-semibold whitespace-nowrap">
+          해·달 방향
+          <ChevronRight className="size-4.5" aria-hidden="true" />
         </span>
-        {note && <span className="min-w-0 break-words text-muted">{note}</span>}
-      </span>
-      <span className="ml-auto inline-flex items-center gap-0.5 font-semibold whitespace-nowrap">
-        해·달 방향
-        <ChevronRight className="size-4.5" aria-hidden="true" />
-      </span>
-    </button>
+      </button>
+      {failed && (
+        <p
+          role="status"
+          className="-mt-2 mb-3 text-xs text-error-text"
+          data-testid="sky-load-failed"
+        >
+          해·달 화면을 받지 못했습니다. 연결을 확인하고 다시 눌러 주세요.
+        </p>
+      )}
+    </>
   );
 }

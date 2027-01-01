@@ -1,6 +1,6 @@
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
-import { EXPLORE_FEATURE, mockRoutes, tripId } from './placeFixtures';
+import { EXPLORE_FEATURE, json, mockRoutes, tripId } from './placeFixtures';
 import { mockLocationConsent, mockSkyTrip, SKY_POI, turnPhone } from './skyFixtures';
 import { openDayInfo } from './tripUi';
 
@@ -154,6 +154,25 @@ test.describe('해·달 화면', () => {
         await expect(detail).toBeVisible();
       });
 
+      test('화면을 받지 못하면 그 자리에서 알리고 다시 누르면 열린다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await renderedMap(page);
+        const blocked = (url: URL) => /\/_next\/static\/chunks\/.*\.js$/.test(url.pathname);
+        await page.route(blocked, (route) => route.abort());
+        const row = await openPlace(page);
+        await row.click();
+        await expect(page.getByTestId('sky-load-failed')).toBeVisible();
+        await expect(page.getByTestId('place-info-panel')).toBeVisible();
+        await expect(page.locator('.maplibregl-canvas').first()).toBeVisible();
+        await expect.poll(() => above(page)).toBe(1);
+        await page.unroute(blocked);
+        await row.click();
+        await expect(panel(page)).toBeVisible();
+        await page.goBack();
+        await expect(panel(page)).toHaveCount(0);
+        await expect(page.getByTestId('sky-load-failed')).toHaveCount(0);
+      });
+
       test('날짜를 자판으로 쓰는 동안 그림은 앞의 날짜에 머문다', async ({ page }) => {
         await openTrip(page, mobile);
         await (await openPlace(page)).click();
@@ -237,7 +256,14 @@ test.describe('해·달 화면', () => {
         const moon = page.getByTestId('sky-moon');
         await expect(moon).toContainText('상현달');
         await expect(moon).toContainText(/밝은 면\d+%월령\d+\.\d일거리3\d\d,\d{3}km/);
-        await expect(moon).toContainText('다음 보름1월 22일 (금)');
+        await expect(moon).toContainText('다음 보름1월 22일 (금) 21:17');
+        // 이름이 길어도 정보는 달 그림의 옆에 온다.
+        await panel(page).getByRole('slider', { name: '시각' }).fill('1200');
+        await expect(moon).toContainText('차오르는 달');
+        const [picture, facts] = await Promise.all(
+          ['svg', 'dl'].map((part) => moon.locator(part).first().boundingBox()),
+        );
+        expect(facts!.x).toBeGreaterThan(picture!.x + picture!.width);
         await expect(button(page, '한 해 범위')).toHaveCount(0);
         // 월몰이 자정을 넘기는 날
         await expect(moon).toContainText(/이날 뜬 달은 다음 날 \d\d:\d\d에 집니다/);
@@ -388,6 +414,44 @@ test.describe('해·달 화면', () => {
       await heading.click();
       await expect(heading).toHaveAttribute('aria-pressed', 'false');
       await expect(page.getByTestId('heading-cone')).toHaveCount(0);
+    });
+
+    test('탐색 지도에서 새로 고쳐 저절로 잡은 위치에도 부채꼴과 단추가 함께 켜지고 꺼진다', async ({
+      page,
+    }) => {
+      await mockRoutes(page);
+      await mockLocationConsent(page);
+      await page.goto('/map');
+      const heading = page.getByTestId('map-heading');
+      const cone = page.getByTestId('heading-cone');
+      // 들어오며 잡은 위치가 있으면 따로 찾지 않고 그 점에 그린다.
+      await expect(page.getByTestId('map-center-state')).toHaveAttribute('data-resolved', 'true', {
+        timeout: 20_000,
+      });
+      await heading.click();
+      await expect(heading).toHaveAttribute('aria-pressed', 'true');
+      await expect(cone).toHaveCount(1);
+      await page.reload();
+      await expect(cone).toHaveCount(1, { timeout: 20_000 });
+      await expect(heading).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('map-my-location')).toHaveAttribute('data-follow-mode', 'off');
+      await heading.click();
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      await expect(cone).toHaveCount(0);
+    });
+
+    test('위치 동의를 취소하면 켠 값을 남기지 않는다', async ({ page }) => {
+      await json(page, /.*\/users\/me\/consents$/, () => []);
+      await openTrip(page, true);
+      await page.getByTestId('trip-view-switch').click();
+      const heading = page.getByTestId('map-heading');
+      const stored = () => page.evaluate(() => localStorage.getItem('pinvi.map.heading.v1'));
+      await heading.click();
+      const consent = page.getByTestId('location-consent-dialog');
+      await consent.getByRole('button', { name: '취소' }).click();
+      await expect(consent).toHaveCount(0);
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      expect(await stored()).toBe('off');
     });
 
     test('내 위치가 장소 둘레에 보이면 그 점에, 멀면 장소에 방향을 그린다', async ({

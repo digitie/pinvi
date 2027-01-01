@@ -130,11 +130,11 @@ function LocationButton({ state }: { state: MyLocationControlState }) {
  * 내 위치 점에 휴대폰이 보는 쪽을 그린다. 점이 없으면 그릴 곳이 없으므로 꺼진 모습이고, 누르면 위치부터 찾는다. 나침반이
  * 없는 PC에는 두지 않는다.
  */
-function HeadingButton({ state }: { state: MyLocationControlState }) {
-  const on = useHeadingState().on && state.position != null;
+function HeadingButton({ located, locate }: { located: boolean; locate: () => void }) {
+  const on = useHeadingState().on && located;
   const toggle = async () => {
     if (on) turnOffHeading();
-    else if ((await turnOnHeading()) && !state.position) void state.activate();
+    else if ((await turnOnHeading()) && !located) locate();
   };
   return (
     <button
@@ -167,11 +167,19 @@ function HeadingNotice() {
 }
 
 /** 보는 방향은 내 위치 옆에 두어 단추 줄이 위의 검색과 칩까지 올라가지 않게 한다. */
-function OwnButtons({ state }: { state: MyLocationControlState }) {
+function OwnButtons({
+  state,
+  located,
+  onHeadingLocate,
+}: {
+  state: MyLocationControlState;
+  located: boolean;
+  onHeadingLocate: () => void;
+}) {
   const compass = useCompassDevice();
   return (
     <div className="flex gap-2">
-      {compass && <HeadingButton state={state} />}
+      {compass && <HeadingButton located={located} locate={onHeadingLocate} />}
       <LocationButton state={state} />
     </div>
   );
@@ -183,11 +191,14 @@ function OwnButtons({ state }: { state: MyLocationControlState }) {
  */
 export function MyLocationControl({
   state,
+  position = state.position,
   getMap,
   zoom = false,
   hidden = false,
 }: {
   state: MyLocationControlState;
+  /** 지도에 찍은 내 위치. 탐색 지도는 들어올 때 한 번 잡은 위치도 찍는다. */
+  position?: [number, number] | null;
   getMap: () => MapLibreMap | null;
   /** 나침반과 확대·축소. 데스크톱 배치에서만 둔다. 휴대전화는 두 손가락으로 한다. */
   zoom?: boolean;
@@ -201,6 +212,17 @@ export function MyLocationControl({
   // 휴대전화의 해·달 화면에서는 지도 종류만 둔다. 보는 방향은 그 화면 안의 단추로 켠다.
   const skyOpen = useSky()?.target != null && !zoom;
   const own = !hidden && !skyOpen;
+  // 보는 방향을 켜려고 연 동의를 취소하면 켜지 않은 것이다.
+  const forHeading = useRef(false);
+  const locateForHeading = () => {
+    forHeading.current = true;
+    void state.activate();
+  };
+  const cancelConsent = () => {
+    if (forHeading.current) turnOffHeading();
+    forHeading.current = false;
+    state.cancelConsent();
+  };
   if (hidden && !zoom) return null;
   return (
     <>
@@ -228,15 +250,24 @@ export function MyLocationControl({
         <div className="flex flex-col items-end gap-2 [@media(max-height:26rem)]:flex-row">
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
-          {own && <OwnButtons state={state} />}
+          {own && (
+            <OwnButtons
+              state={state}
+              located={position != null}
+              onHeadingLocate={locateForHeading}
+            />
+          )}
         </div>
       </div>
       <LocationConsentDialog
         open={state.consentOpen}
         saving={state.consentSaving}
         error={state.consentError}
-        onAgree={() => void state.agree()}
-        onCancel={state.cancelConsent}
+        onAgree={() => {
+          forHeading.current = false;
+          void state.agree();
+        }}
+        onCancel={cancelConsent}
       />
     </>
   );
