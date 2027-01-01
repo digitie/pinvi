@@ -8,6 +8,7 @@ import { apiClient } from '../lib/api';
 import { useDiscard } from '../lib/useBack';
 import { ScreenArea } from './ScreenArea';
 import { Button, ChipGroup, ErrorBanner, Field, Heading, Muted } from './ui';
+import { useOpened } from '../lib/opened';
 
 export function ExploreSuggestion({
   coord,
@@ -20,6 +21,7 @@ export function ExploreSuggestion({
   /** 접수된 뒤 닫는다. */
   finish?: () => void;
 }) {
+  useOpened();
   const reduced = useReducedMotion();
   const [form, setForm] = useState<NewPlaceForm>({
     kind: 'place',

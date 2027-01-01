@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useOpened } from '../lib/opened';
 
 /** 화면 가운데 뜨는 확인 창의 틀. 글이 길면 안쪽만 민다. */
 export function DialogFrame({
@@ -18,6 +19,7 @@ export function DialogFrame({
   actions: ReactNode;
   children?: ReactNode;
 }) {
+  useOpened();
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onDismiss}>
       <View className="flex-1 items-center justify-center bg-scrim-modal px-6">

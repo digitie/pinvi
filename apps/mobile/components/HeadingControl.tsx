@@ -1,8 +1,8 @@
-import { Compass } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 import { useHeading } from '../lib/heading';
 import { usePalette } from '../lib/theme';
-import { mapControl, mapControlClass, mapIconSize } from './mapControl';
+import { HeadingIcon } from './HeadingIcon';
+import { mapControl, mapControlClass } from './mapControl';
 
 /** 보는 방향이 보이지 않거나 믿기 어려운 까닭. */
 export function useHeadingNotice(active: boolean) {
@@ -39,7 +39,7 @@ export function HeadingButton({
           : mapControlClass
       }
     >
-      <Compass size={mapIconSize} color={active ? onSelected : ink} />
+      <HeadingIcon active={active} color={active ? onSelected : ink} />
     </Pressable>
   );
 }

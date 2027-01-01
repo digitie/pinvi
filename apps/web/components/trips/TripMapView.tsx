@@ -89,6 +89,9 @@ import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
+import { HeadingCone } from '@/components/sky/Heading';
+import { SkyView } from '@/components/sky/SkyView';
+import { useSky } from '@/components/sky/SkyContext';
 import { useMapTrail, useTrailOwners } from '@/lib/useMapTrail';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
@@ -385,7 +388,7 @@ function useTripMapViewModel({
   poiPreview,
   onMarkerContextMenu,
   onAddFeature,
-  onCreatePoiAtCoordinate,
+  onCreatePoiAtCoordinate: createPoiAt,
   className,
   chrome = 'framed',
   showNavigationControls = true,
@@ -403,6 +406,8 @@ function useTripMapViewModel({
   dayFocusRequest = 0,
   visitedStation,
 }: TripMapViewProps) {
+  // 해·달 화면을 보는 동안에는 길게 눌러도 장소를 더하지 않는다.
+  const onCreatePoiAtCoordinate = useSky()?.target ? undefined : createPoiAt;
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayStackRef = useRef<HTMLDivElement | null>(null);
   const fitCleanupRef = useRef<(() => void) | null>(null);
@@ -1102,6 +1107,8 @@ function useTripMapViewModel({
   return {
     renderBranch: 'render0' as const,
     trail,
+    trailMap,
+    beginMarkerMove,
     poiPopupOpen,
     poiDetailOpen,
     apiKey,
@@ -1497,6 +1504,11 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         <TripMapFeatureLegend viewModel={viewModel} />
       </div>
       <TripMapFeatureDetail viewModel={viewModel} />
+      <SkyView
+        map={viewModel.trailMap}
+        trail={viewModel.trail}
+        onMove={viewModel.beginMarkerMove}
+      />
       <TransportDetailDialog
         target={transport.detail}
         onClose={() => {
@@ -2011,5 +2023,14 @@ function TripMapUserLocation({ viewModel }: { viewModel: TripMapViewView0Model }
   const { showMyLocation, myLocation } = viewModel;
   if (!showMyLocation || !myLocation.position) return null;
   // 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다.
-  return <UserLocationMarker lngLat={myLocation.position} zIndex={MARKER_Z_BASE} />;
+  return (
+    <>
+      <HeadingCone lngLat={myLocation.position} getMap={viewModel.getMap} zIndex={MARKER_Z_BASE} />
+      <UserLocationMarker
+        lngLat={myLocation.position}
+        zIndex={MARKER_Z_BASE}
+        className="pinvi-my-place"
+      />
+    </>
+  );
 }

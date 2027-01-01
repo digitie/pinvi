@@ -7,10 +7,11 @@ import type { MapLibreMap } from '@/components/map/vworldPrimitives';
  * - 장소를 누르면 팝업이나 상세(`owner`)가 그때의 자리를 맡는다. 닫을 때 지도도 한 번에 함께 돌아간다. 그 사이 손으로
  *   옮겼어도 같다. 열어 둔 채 다른 장소로 바꿔도 하나로 보아 첫 장소를 누르기 전으로 간다. 팝업에서 연 상세는 그 위의
  *   한 단계다.
+ * - 해·달 화면(`sky`)은 팝업이나 상세 위에 여는 한 단계다. 닫으면 지도도 열기 전으로 돌아간다.
  * - 그 밖에 앱이 옮긴 것(묶음 확대, 내 위치)은 주인 없는 자리다. 뒤로 가기 한 번이고 "이전 위치로" 칩이 같은 일을 한다.
  * - 손으로 옮긴 것, 처음 자리 잡기, 재맞춤, 따라가기의 이어진 이동은 남기지 않는다.
  */
-type Owner = 'popup' | 'detail';
+type Owner = 'popup' | 'detail' | 'sky';
 export type MapSpot = {
   id: number;
   center: [number, number];
@@ -105,6 +106,12 @@ export function useMapTrail(
     [commit, getMap, push],
   );
 
+  /** 해·달 화면이 지도를 옮기기 직전 */
+  const hold = useCallback(() => {
+    const map = getMap();
+    if (map && list.current.at(-1)?.owner !== 'sky') push(map, 'sky');
+  }, [getMap, push]);
+
   const returnTo = useCallback(
     (index: number) => {
       const spot = list.current[index];
@@ -130,11 +137,11 @@ export function useMapTrail(
 
   /** 열려 있는 팝업·상세에 자리를 맞춘다. `close` 없이 사라진 것은 지금 보는 곳이 새 자리다. */
   const sync = useCallback(
-    (open: Record<Owner, boolean>) => {
+    (open: Record<Exclude<Owner, 'sky'>, boolean>) => {
       const map = getMap();
       if (!map) return;
       const owned = (owner: Owner) => list.current.some((spot) => spot.owner === owner);
-      const gone = (owner: Owner) => {
+      const gone = (owner: Exclude<Owner, 'sky'>) => {
         const index = list.current.findIndex((spot) => spot.owner === owner);
         const spot = list.current[index];
         if (open[owner] || !spot) return;
@@ -174,8 +181,8 @@ export function useMapTrail(
   }, [map]);
 
   return useMemo(
-    () => ({ spots, leave, enter, back, close, sync }),
-    [spots, leave, enter, back, close, sync],
+    () => ({ spots, leave, enter, hold, back, close, sync }),
+    [spots, leave, enter, hold, back, close, sync],
   );
 }
 

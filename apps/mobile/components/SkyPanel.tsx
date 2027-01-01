@@ -32,7 +32,8 @@ import {
 } from '@pinvi/domain';
 import { useHeading } from '../lib/heading';
 import { pickDay } from '../lib/pickDay';
-import { type SkyStore } from '../lib/sky';
+import { myPlaceInRing, type SkyStore } from '../lib/sky';
+import { HeadingIcon } from './HeadingIcon';
 import { connectedShape } from '../lib/connectedShape';
 import { usePalette } from '../lib/theme';
 import { useHeadingNotice } from './HeadingControl';
@@ -80,7 +81,7 @@ export function SkyPanel({
         <Text className="text-base font-pinvi-semibold text-ink">{now.phase}</Text>
         <Text className="w-full text-sm font-pinvi-regular text-body">{now.text}</Text>
       </View>
-      {headingOn ? <Turn {...{ body, day, date, minute, now }} /> : null}
+      {headingOn ? <Turn {...{ store, lat, lon, body, day, date, minute, now }} /> : null}
       <SkyTimeBar
         store={store}
         day={day}
@@ -185,6 +186,9 @@ function DateRow({
 
 /** 휴대폰을 얼마나 돌리면 되는가. 방향이 바뀔 때 이 줄만 다시 그린다. */
 function Turn(props: {
+  store: SkyStore;
+  lat: number;
+  lon: number;
   body: 'sun' | 'moon';
   day: SkyDay;
   date: string;
@@ -193,13 +197,21 @@ function Turn(props: {
 }) {
   const angle = useHeading((state) => state.angle);
   const notice = useHeadingNotice(true);
-  const { body, day, date, minute, now } = props;
+  const { onSelected } = usePalette();
+  const { store, lat, lon, body, day, date, minute, now } = props;
+  const atMe = useStore(store, (state) => !!myPlaceInRing(state, { lat, lon }));
   const turn = angle === null ? null : turnAt(body, day, date, minute, now, angle);
   if (!turn && !notice) return null;
   return (
     <View className="gap-1 rounded-pv-option bg-pv-selected px-4 py-3" testID="sky-turn">
       {turn ? (
-        <Text className="text-base font-pinvi-semibold text-pv-on-selected">{turn}</Text>
+        <View className="flex-row items-center gap-2">
+          <HeadingIcon active color={onSelected} />
+          <Text className="flex-1 text-base font-pinvi-semibold text-pv-on-selected">{turn}</Text>
+        </View>
+      ) : null}
+      {turn && !atMe ? (
+        <Text className="text-sm text-pv-on-selected">이 장소에 섰을 때 기준입니다.</Text>
       ) : null}
       {notice ? <Text className="text-sm text-pv-on-selected">{notice}</Text> : null}
     </View>

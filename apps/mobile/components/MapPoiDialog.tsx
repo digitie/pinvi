@@ -13,6 +13,7 @@ import { useDiscard } from '../lib/useBack';
 import { useSteps } from '../lib/useSteps';
 import type { PoiTarget } from './PoiMapSurface';
 import { Button, ErrorView, Heading, Loading, Muted, Screen } from './ui';
+import { useOpened } from '../lib/opened';
 
 type Props = { target: PoiTarget; coord: Coord; close: () => void };
 
@@ -22,6 +23,7 @@ export default function MapPoiDialog({ target, coord, close }: Props) {
 }
 
 function ExplorePoi({ userId, coord, close }: { userId: string; coord: Coord; close: () => void }) {
+  useOpened();
   const reduced = useReducedMotion();
   const { step: tripId, go: choose, back } = useSteps<string | undefined>(undefined);
   const [draft, setDraft] = useState<ManualDraft>();

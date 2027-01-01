@@ -139,7 +139,7 @@ export function useHeadingAt(location: Coord | null): [number, number] | null {
 }
 
 /** 켜 둔 채 지도에 다시 왔을 때의 내 위치. 동의와 권한이 이미 있을 때만 읽고 아무것도 묻지 않는다. */
-async function quietLocation(): Promise<UserLocation | null> {
+export async function quietLocation(): Promise<UserLocation | null> {
   const { api } = await import('./api');
   const consents = await api.user.getConsents();
   if (!hasLocationConsent(consents)) return null;

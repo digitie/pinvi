@@ -13,11 +13,9 @@ import {
   visibleArcs,
 } from '@pinvi/domain';
 import { useHeading } from '../lib/heading';
-import { type SkyStore } from '../lib/sky';
+import { myPlaceInRing, ringRadius, SKY_MARGIN, type SkyStore } from '../lib/sky';
 
 const PILL = { width: 92, height: 28 };
-/** 동그라미 밖에 방위 글자와 시각이 놓일 자리. */
-const MARGIN = 44;
 const RAD = Math.PI / 180;
 
 type Point = [number, number];
@@ -51,10 +49,11 @@ export const SkyRing = memo(function SkyRing({
   lat: number;
   lon: number;
 }) {
-  const { body, date, minute, band, bearing, size } = useStore(store);
+  const state = useStore(store);
+  const { body, date, minute, band, bearing, size } = state;
   const day = useMemo(() => skyDay(body, date, lat, lon), [body, date, lat, lon]);
   const r = ringRadius(size);
-  const box = { width: Math.min(size.width, 2 * (r + PILL.width)), height: 2 * (r + MARGIN) };
+  const box = { width: Math.min(size.width, 2 * (r + PILL.width)), height: 2 * (r + SKY_MARGIN) };
   const center: Point = [box.width / 2, box.height / 2];
   const at = ({ azimuth, altitude }: SkyPosition, radius = r): Point => {
     const turn = (azimuth - bearing) * RAD;
@@ -114,7 +113,12 @@ export const SkyRing = memo(function SkyRing({
             <Path d={circle(here, 12)} fill={colors.dot} stroke="#222222" strokeWidth={2.5} />
           </>
         ) : null}
-        <HeadingFan center={center} r={r} bearing={bearing} />
+        <HeadingFan
+          center={center}
+          r={r}
+          bearing={bearing}
+          me={myPlaceInRing(state, { lat, lon })}
+        />
       </Svg>
       {(['북', '동', '남', '서'] as const).map((name, i) => {
         const [x, y] = at({ azimuth: i * 90, altitude: 0 }, r + 14);
@@ -162,11 +166,6 @@ export const SkyRing = memo(function SkyRing({
 });
 
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
-
-/** 지도 크기에 맞춘 지평선의 반지름. 아래 창이 커져도 그림이 알아볼 만큼은 남긴다. */
-function ringRadius({ width, height }: { width: number; height: number }) {
-  return Math.round(Math.max(60, Math.min(width / 2 - 30, height / 2 - MARGIN, 250)));
-}
 
 function MapLabel({
   x,
@@ -254,20 +253,37 @@ function YearBand({
 }
 
 /** 휴대폰이 향한 쪽. 방향이 바뀌면 이 조각만 다시 그린다. */
-function HeadingFan({ center, r, bearing }: { center: Point; r: number; bearing: number }) {
+function HeadingFan({
+  center: place,
+  r,
+  bearing,
+  me,
+}: {
+  center: Point;
+  r: number;
+  bearing: number;
+  /** 장소에서 내 위치까지. 멀거나 모르면 null이고 장소에 그린다. */
+  me: Point | null;
+}) {
   const angle = useHeading((state) => state.angle);
   if (angle === null) return null;
+  const center: Point = me ? [place[0] + me[0], place[1] + me[1]] : place;
   const end = (side: number): Point => {
     const turn = (angle - bearing + side) * RAD;
     return [center[0] + r * 0.62 * Math.sin(turn), center[1] - r * 0.62 * Math.cos(turn)];
   };
   return (
-    <Path
-      d={`M${text(center)}L${text(end(-26))}A${r * 0.62} ${r * 0.62} 0 0 1 ${text(end(26))}Z`}
-      fill={SKY_COLORS.heading}
-      fillOpacity={0.5}
-      stroke="#ffffff"
-      strokeWidth={2}
-    />
+    <>
+      <Path
+        d={`M${text(center)}L${text(end(-26))}A${r * 0.62} ${r * 0.62} 0 0 1 ${text(end(26))}Z`}
+        fill={SKY_COLORS.heading}
+        fillOpacity={0.5}
+        stroke="#ffffff"
+        strokeWidth={2}
+      />
+      {me ? (
+        <Path d={circle(center, 8)} fill={SKY_COLORS.heading} stroke="#ffffff" strokeWidth={3} />
+      ) : null}
+    </>
   );
 }

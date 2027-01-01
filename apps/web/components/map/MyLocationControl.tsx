@@ -1,5 +1,8 @@
 'use client';
 
+import { useCompassDevice } from '@/components/sky/Heading';
+import { useSky } from '@/components/sky/SkyContext';
+import { HEADING_PROBLEM, toggleHeading, useHeadingState } from '@/lib/deviceHeading';
 import { MAP_BUTTON_CLASS, MapStyleControl } from './MapStyleControl';
 import { publicErrorText } from '@/lib/errorText';
 import { LocationConsentDialog } from '@/components/map/LocationConsentDialog';
@@ -15,7 +18,7 @@ import {
 } from '@/lib/useLocationFollow';
 import { userApi } from '@pinvi/api-client';
 import { locationConsentItems } from '@pinvi/domain';
-import { Compass, LocateFixed, Locate, Minus, Navigation, Plus } from 'lucide-react';
+import { Compass, LocateFixed, Locate, Minus, Navigation, Navigation2, Plus } from 'lucide-react';
 import { createElement, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 
 const MODE_LABEL: Record<LocationFollowMode, string> = {
@@ -117,6 +120,23 @@ function LocationButton({ state }: { state: MyLocationControlState }) {
   );
 }
 
+/** 내 위치 점에 휴대폰이 보는 쪽을 그린다. 점이 없으면 위치부터 찾는다. 나침반이 없는 PC에는 두지 않는다. */
+function HeadingButton({ on, onLocate }: { on: boolean; onLocate: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="보는 방향"
+      title="보는 방향"
+      aria-pressed={on}
+      data-testid="map-heading"
+      className={`${MAP_BUTTON_CLASS} ${on ? 'text-primary' : 'text-ink'}`}
+      onClick={() => void toggleHeading().then((started) => started && onLocate())}
+    >
+      <Navigation2 className="size-5" aria-hidden="true" fill={on ? 'currentColor' : 'none'} />
+    </button>
+  );
+}
+
 /**
  * 지도 오른쪽 아래 단추 묶음 — 지도 종류, 나침반, 확대, 축소, 내 위치를 세로로 쌓는다. 맨 아래가 구글·네이버 지도식 "내 위치" 버튼이다. 누르면 현재 위치로 옮기고 따라가기를 켠다. 지도를 손으로 끌면
  * 따라가기만 꺼지고(아이콘이 빈 과녁으로 바뀐다) 다시 누르면 돌아온다.
@@ -138,6 +158,10 @@ export function MyLocationControl({
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const lift = useLiftAboveObstacle(root);
   useMapLift(root, lift);
+  const compass = useCompassDevice() && !hidden;
+  const heading = useHeadingState();
+  // 휴대전화의 해·달 화면에서는 지도 종류만 둔다. 보는 방향은 그 화면 안의 단추로 켠다.
+  const skyOpen = useSky()?.target != null && !zoom;
   if (hidden && !zoom) return null;
   return (
     <>
@@ -160,11 +184,30 @@ export function MyLocationControl({
             {state.error}
           </p>
         )}
-        {/* 낮은 화면(가로로 든 휴대전화)에서는 위의 칩과 겹치지 않게 옆으로 놓는다. */}
-        <div className="flex flex-col items-center gap-2 [@media(max-height:26rem)]:flex-row">
+        {compass && !skyOpen && heading.problem && (
+          <p
+            role="status"
+            className="pointer-events-auto max-w-[16rem] rounded-sm bg-canvas-veil px-2 py-1 text-xs text-body shadow-card"
+            data-testid="heading-problem"
+          >
+            {HEADING_PROBLEM[heading.problem]}
+          </p>
+        )}
+        {/* 보는 방향은 내 위치 옆에 두어 단추 줄이 위의 검색과 칩까지 올라가지 않게 한다. 낮은 화면(가로로 든 휴대전화)에서는 위의 칩과 겹치지 않게 옆으로 놓는다. */}
+        <div className="flex flex-col items-end gap-2 [@media(max-height:26rem)]:flex-row">
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
-          {!hidden && <LocationButton state={state} />}
+          <div className="flex gap-2">
+            {compass && !skyOpen && (
+              <HeadingButton
+                on={heading.on}
+                onLocate={() => {
+                  if (!state.position) void state.activate();
+                }}
+              />
+            )}
+            {!hidden && !skyOpen && <LocationButton state={state} />}
+          </div>
         </div>
       </div>
       <LocationConsentDialog

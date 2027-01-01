@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { friendlyErrorText, hasLocationConsent, locationConsentItems } from '@pinvi/domain';
 import { Alert } from './alert';
-import { useHeadingOn, useHeadingWatch, setHeadingOn } from './heading';
+import { quietLocation, useHeadingOn, useHeadingWatch, setHeadingOn } from './heading';
+import type { Coord } from '@pinvi/schemas';
 
 const ready = async () => {
   const [{ api }, Location] = await Promise.all([import('./api'), import('expo-location')]);
@@ -27,16 +28,34 @@ const askConsent = () =>
   );
 
 /**
- * 해·달 화면의 보는 방향. 내 위치 점은 그리지 않지만 Android는 위치 권한이 있어야 나침반 값을 준다.
+ * 해·달 화면의 보는 방향. Android는 위치 권한이 있어야 나침반 값을 준다.
  * 켜 둔 값으로 들어왔을 때에는 아무것도 묻지 않고, 사람이 켤 때에만 동의와 권한을 묻는다.
  */
-export function useSkyHeading(focused: boolean, place: { lat: number; lon: number }) {
+export function useSkyHeading(
+  focused: boolean,
+  place: Coord,
+  onLocation: (location: Coord | null) => void,
+) {
   const on = useHeadingOn();
   const [allowed, setAllowed] = useState(false);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   const active = on && allowed;
   useHeadingWatch(active && focused, place);
+  // 장소 가까이 있으면 내 위치에 그린다. 이미 허락한 위치만 읽고 새로 묻지 않는다.
+  useEffect(() => {
+    if (!active || !focused) return;
+    let ended = false;
+    quietLocation()
+      .then((found) => {
+        if (!ended) onLocation(found?.coord ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      ended = true;
+      onLocation(null);
+    };
+  }, [active, focused, onLocation]);
   useEffect(() => {
     mounted.current = true;
     return () => {

@@ -8,10 +8,10 @@ import { useStore } from 'zustand';
 import { queryKeys } from '@pinvi/api-client';
 import { colors } from '@pinvi/design-tokens';
 import { firstMoment, SKY_BODY_NAME, type SkyBody } from '@pinvi/domain';
-import type { TripView } from '@pinvi/schemas';
+import type { Coord, TripView } from '@pinvi/schemas';
 import { nextViewport, type MapCamera } from '../lib/cameraBbox';
 import { useSkyHeading } from '../lib/skyHeading';
-import { createSky } from '../lib/sky';
+import { createSky, SKY_ZOOM } from '../lib/sky';
 import { goBack } from '../lib/useBack';
 import { useVWorldToken } from '../lib/vworldToken';
 import { usePalette } from '../lib/theme';
@@ -25,7 +25,6 @@ import { SkyRing } from './SkyRing';
 import { Button, Loading, Muted } from './ui';
 import type { VWorldMapHandle } from './VWorldMap';
 
-const ZOOM = 14;
 /** 아래 창의 둥근 모서리 밑으로 지도가 이어지는 길이. */
 const TUCK = 24;
 const SHEET_BODY = { gap: 12, paddingBottom: 16 };
@@ -61,7 +60,8 @@ export function SkyScreen({ lat, lon, name, date, arrival, tripId }: SkyPlace) {
   );
   const body = useStore(store, (state) => state.body);
   const [showAll, setShowAll] = useState(false);
-  const heading = useSkyHeading(useIsFocused(), { lat, lon });
+  const showMe = useCallback((me: Coord | null) => store.setState({ me }), [store]);
+  const heading = useSkyHeading(useIsFocused(), { lat, lon }, showMe);
   const close = useCallback(
     () => goBack(() => (router.canGoBack() ? router.back() : router.replace('/map'))),
     [router],
@@ -207,11 +207,14 @@ function SkyMap({
             mapRef={mapRef}
             apiKey={token.data.api_key}
             initialCenter={center}
-            initialZoom={ZOOM}
+            initialZoom={SKY_ZOOM}
             markers={markers}
             drawing={drawing}
             onCameraChanged={(next) => {
-              store.setState({ bearing: (next as { heading?: number }).heading ?? 0 });
+              store.setState({
+                bearing: (next as { heading?: number }).heading ?? 0,
+                zoom: next.zoom,
+              });
               setCamera((previous) => nextViewport(previous, next));
             }}
           />
@@ -219,7 +222,7 @@ function SkyMap({
             <Pressable
               accessibilityRole="button"
               onPress={() =>
-                mapRef.current?.flyTo({ center, zoom: ZOOM, durationMs: MAP_ANIMATION_MS })
+                mapRef.current?.flyTo({ center, zoom: SKY_ZOOM, durationMs: MAP_ANIMATION_MS })
               }
               className="absolute min-h-12 flex-row items-center gap-2 self-center rounded-full bg-pv-raised px-4 shadow-md active:bg-surface-strong"
               style={{ top: top + 8 }}

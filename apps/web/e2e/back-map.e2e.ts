@@ -288,7 +288,7 @@ test.describe('뒤로 가기와 지도', () => {
       return route.fulfill({ status: 500, json: { error: { code: 'X', message: '실패' } } });
     });
     await page.goto(`/trips/${tripId}`);
-    await page.locator('.maplibregl-marker.trip-map-marker').first().click({ timeout: 20_000 });
+    await page.locator('.maplibregl-marker.trip-map-marker').last().click({ timeout: 20_000 });
     const more = page.getByTestId('trip-map-detail-open');
     await expect(more).toBeVisible();
     await (await openTripMenu(page)).getByRole('button', { name: '여행 삭제' }).click();

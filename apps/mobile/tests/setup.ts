@@ -124,6 +124,7 @@ vi.mock('react-native-svg', async () => {
   return {
     default: 'svg',
     Path: 'path',
+    Circle: 'circle',
     SvgUri: (props: { uri: string; fill?: string }) =>
       createElement('span', { 'data-svg-uri': props.uri, 'data-fill': props.fill }),
   };

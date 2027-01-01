@@ -1,7 +1,10 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { MAP_ANIMATION_MS, MAP_SETTLE_MS } from '../components/mapControl';
 import type { VWorldMapHandle } from '../components/VWorldMap.types';
 import type { MapCamera } from './cameraBbox';
+import { watchOpened } from './opened';
+import { movedOnScreen } from './tripMapCamera';
 import { useBack } from './useBack';
 
 export type MapView = Pick<MapCamera, 'center' | 'zoom'>;
@@ -15,15 +18,8 @@ type Leave<T> = {
   closesDetail?: boolean;
 };
 const LIMIT = 20;
-
-/** 이미 그 자리를 보고 있는가. 눌러도 지도가 움직이지 않으면 되돌릴 것도 없다. */
-function sameView(a: MapView, b: MapView) {
-  return (
-    Math.abs(a.center[0] - b.center[0]) < 1e-5 &&
-    Math.abs(a.center[1] - b.center[1]) < 1e-5 &&
-    Math.abs(a.zoom - b.zoom) < 0.01
-  );
-}
+/** 이보다 적게 움직이면(dp) 같은 자리로 본다. 위치는 가만히 있어도 조금씩 달라진다. */
+const SAME_VIEW = 8;
 
 /**
  * 직전 위치 기록. 어떤 이동을 남길지는 `leave`를 부르는 곳이 정한다 — 내 위치, 전체 보기, 묶음 확대,
@@ -38,12 +34,16 @@ export function useMapTrail<T = never>(
   cameraRef: RefObject<MapView | null>,
   restore?: (state: T) => void,
 ) {
+  const size = useWindowDimensions();
   const [spots, setSpots] = useState<MapSpot<T>[]>([]);
   const movedAt = useRef(0);
   // 지금 옮겨 가는 자리. 움직이는 중에 연 상세는 도착할 자리로 돌아간다.
   const flight = useRef<{ to: MapView; until: number } | null>(null);
   const detail = useRef<{ view: MapView | null; depth: number } | null>(null);
 
+  // 이미 그 자리를 보고 있는가. 지도가 움직인 것 같지 않으면 되돌릴 것도 없다.
+  // 가리는 것을 피한 여백은 옮겨 갈 자리의 중심에 이미 들어 있다(`fitCameraToPoints`).
+  const sameView = (now: MapView, to: MapView) => movedOnScreen(now, to, size) < SAME_VIEW;
   function fly(view: MapView) {
     flight.current = { to: view, until: Date.now() + MAP_ANIMATION_MS + MAP_SETTLE_MS };
     mapRef.current?.flyTo({ ...view, durationMs: MAP_ANIMATION_MS });
@@ -66,14 +66,28 @@ export function useMapTrail<T = never>(
       return [...previous, { view: last ? last.view : view, state }].slice(-LIMIT);
     });
   }
-  function back() {
-    const spot = spots.at(-1);
+  /** 내 위치를 찾기 시작할 때 부른다. 돌려준 함수는 도착한 자리로 지도를 옮긴다. */
+  function awaitLocation() {
+    const map = mapRef.current;
+    const changed = watchOpened();
+    return (to: MapView) => {
+      // 그 사이 화면을 떠났거나 다른 창, 상세, 카드를 열었으면 보던 것을 그대로 둔다.
+      if (!mapRef.current || (map && mapRef.current !== map) || changed()) return;
+      leave({ to });
+      fly(to);
+    };
+  }
+  function goTo(at: number) {
+    const spot = spots[at];
     if (!spot) return;
     movedAt.current = 0;
-    setSpots(spots.slice(0, -1));
+    setSpots(spots.slice(0, at));
     if (spot.view) fly(spot.view);
     if (spot.state !== undefined) restore?.(spot.state);
   }
+  const back = () => goTo(spots.length - 1);
+  /** 화면 상태를 함께 남긴 자리까지 한 번에 돌아간다. 그 뒤에 남긴 자리는 버린다. */
+  const undo = () => goTo(spots.map((spot) => spot.state !== undefined).lastIndexOf(true));
   /** `already`는 상세가 이미 열려 있는가. 그러면 처음 누르기 전 자리를 지킨다. */
   function openDetail(already: boolean) {
     if (already && detail.current) return;
@@ -101,5 +115,15 @@ export function useMapTrail<T = never>(
     detail.current = null;
     setSpots((previous) => (previous.length ? [] : previous));
   }, []);
-  return { active: spots.length > 0, leave, back, clear, openDetail, closeDetail, forgetDetail };
+  return {
+    active: spots.length > 0,
+    leave,
+    back,
+    undo,
+    clear,
+    awaitLocation,
+    openDetail,
+    closeDetail,
+    forgetDetail,
+  };
 }

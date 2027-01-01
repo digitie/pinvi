@@ -72,3 +72,23 @@ export const pressMarker = async (name: string | RegExp) => {
 /** 지도 움직임이 끝나기를 기다린다. 끝나기 전의 이동은 한 단계로 묶인다. */
 export const settleMap = () =>
   act(async () => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+
+/** 부를 때마다 끝나지 않은 위치 요청을 하나 만든다. 권한 창을 다녀오는 동안도 이 상태다. */
+export function pendingLocation(request: {
+  mockReturnValueOnce: (value: Promise<unknown>) => unknown;
+}) {
+  let arrive!: (value: unknown) => void;
+  request.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+  return (lon: number, lat: number) =>
+    act(async () => arrive({ coord: { lon, lat }, accuracy_m: 5, timestamp: 1, source: 'gps' }));
+}
+/** 권한 창이나 다른 앱에 가려졌다가 돌아온다. */
+export async function leaveAndReturn() {
+  for (const state of ['hidden', 'visible']) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+  Reflect.deleteProperty(document, 'visibilityState');
+}

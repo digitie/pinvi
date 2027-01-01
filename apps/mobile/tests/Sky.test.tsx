@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { AppState } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SKY_COLORS } from '@pinvi/domain';
 import SkyPage from '../app/(app)/sky';
 import { setHeadingOn, useHeading } from '../lib/heading';
 import { skyHref } from '../lib/sky';
@@ -11,6 +12,7 @@ const device = vi.hoisted(() => ({
   consents: vi.fn(),
   put: vi.fn(),
   permission: { granted: true },
+  me: null as { lat: number; lon: number } | null,
   ask: vi.fn(),
   watch: vi.fn(),
   remove: vi.fn(),
@@ -23,6 +25,15 @@ vi.mock('expo-location', () => ({
   watchHeadingAsync: device.watch,
   getForegroundPermissionsAsync: async () => device.permission,
   requestForegroundPermissionsAsync: device.ask,
+}));
+vi.mock('../lib/location', () => ({
+  expoLocationAdapter: {
+    getPermissionState: async () => 'granted',
+    getCachedPosition: async () => device.me && { coord: device.me },
+    getCurrentPosition: async () => {
+      throw new Error('위치 없음');
+    },
+  },
 }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ status: 'authenticated', user: { user_id: 'me' } }),
@@ -53,6 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   useHeading.setState({ on: false });
+  device.me = null;
   device.permission = { granted: true };
   device.consents.mockResolvedValue(granted);
   device.ask.mockResolvedValue({ granted: true });
@@ -130,15 +142,33 @@ it('보는 방향을 켜면 해까지 돌릴 각도를 알리고, 뒤로 가면 
   await waitFor(() => expect(device.watch).toHaveBeenCalledTimes(1));
   // 뜨는 쪽은 방위 116°쯤이다.
   await act(async () => device.send({ trueHeading: 84, magHeading: 92, accuracy: 3 }));
-  expect(turn()).toMatch(/^해까지 오른쪽으로 3\d°$/);
+  expect(turn()).toMatch(/^해까지 오른쪽으로 3\d°이 장소에 섰을 때 기준입니다\.$/);
   await act(async () => device.send({ trueHeading: 116, magHeading: 124, accuracy: 3 }));
-  expect(turn()).toBe('해가 정면입니다');
+  expect(turn()).toMatch(/^해가 정면입니다/);
   // 위치를 몰라 자북만 오면 편각(서쪽 9°쯤)을 더한다.
   await act(async () => device.send({ trueHeading: -1, magHeading: 100, accuracy: 3 }));
   expect(useHeading.getState().angle).toBe(91);
   await pressBack();
   expect(history()).toEqual(['/']);
   expect(device.remove).toHaveBeenCalledTimes(1);
+});
+
+it('내 위치가 그림 안에 보이면 그 점에 그리고, 멀어지면 장소 기준이라고 적는다', async () => {
+  device.me = { lat: place.lat, lon: place.lon + 0.002 };
+  await open();
+  await dragMap([place.lon, place.lat], 14);
+  await tap('보는 방향');
+  await waitFor(() => expect(device.watch).toHaveBeenCalled());
+  await act(async () => device.send({ trueHeading: 84, magHeading: 92, accuracy: 3 }));
+  const fan = () =>
+    screen.getByTestId('sky-ring').querySelectorAll(`[fill="${SKY_COLORS.heading}"]`).length;
+  await waitFor(() => expect(turn()).toMatch(/^해까지 오른쪽으로 3\d°$/));
+  // 부채꼴과 내 위치 점
+  expect(fan()).toBe(2);
+  // 확대하면 점이 동그라미 밖으로 나간다.
+  await dragMap([place.lon, place.lat], 18);
+  expect(turn()).toMatch(/이 장소에 섰을 때 기준입니다\.$/);
+  expect(fan()).toBe(1);
 });
 
 it('앱이 뒤로 가면 센서를 끄고 돌아오면 다시 켠다', async () => {
