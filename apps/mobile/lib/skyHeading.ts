@@ -1,35 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { friendlyErrorText, hasLocationConsent, locationConsentItems } from '@pinvi/domain';
+import { friendlyErrorText } from '@pinvi/domain';
 import { Alert } from './alert';
 import { quietLocation, useHeadingOn, useHeadingWatch, setHeadingOn } from './heading';
 import type { Coord } from '@pinvi/schemas';
 
-const ready = async () => {
-  const [{ api }, Location] = await Promise.all([import('./api'), import('expo-location')]);
-  const [consents, permission] = await Promise.all([
-    api.user.getConsents(),
-    Location.getForegroundPermissionsAsync(),
-  ]);
-  return { consent: hasLocationConsent(consents), permission: permission.granted };
-};
-
-/** 지도 탭의 "현재 위치로"와 같은 물음이다. */
-const askConsent = () =>
-  new Promise<boolean>((resolve) =>
-    Alert.alert(
-      '위치정보 이용 동의',
-      '보는 방향을 읽으려면 위치기반서비스 이용약관과 개인위치정보 수집·이용(모두 필수)에 동의해야 합니다.',
-      [
-        { text: '취소', style: 'cancel', onPress: () => resolve(false) },
-        { text: '동의하고 사용', onPress: () => resolve(true) },
-      ],
-      { onDismiss: () => resolve(false) },
-    ),
-  );
-
 /**
- * 해·달 화면의 보는 방향. Android는 위치 권한이 있어야 나침반 값을 준다.
- * 켜 둔 값으로 들어왔을 때에는 아무것도 묻지 않고, 사람이 켤 때에만 동의와 권한을 묻는다.
+ * 해·달 화면의 보는 방향. 방향은 장소에 그리므로 위치정보 동의를 묻지 않는다. 내 위치를 이미 읽어도 되면 그 점에 그린다.
+ * 나침반에 권한이 드는 기기에서도 켜 둔 값으로 들어왔을 때에는 묻지 않고, 사람이 켤 때에만 묻는다.
  */
 export function useSkyHeading(
   focused: boolean,
@@ -65,9 +42,10 @@ export function useSkyHeading(
   useEffect(() => {
     if (!on || allowed) return;
     let ended = false;
-    ready()
-      .then((state) => {
-        if (!ended) setAllowed(state.consent && state.permission);
+    import('./facingSensor')
+      .then(({ canWatchFacing }) => canWatchFacing(false))
+      .then((can) => {
+        if (!ended) setAllowed(can);
       })
       .catch(() => {
         // 확인하지 못하면 꺼진 것으로 보인다. 누르면 다시 확인하고 까닭을 알린다.
@@ -79,20 +57,14 @@ export function useSkyHeading(
   }, [on, allowed]);
 
   async function allow() {
-    const [state, { api }] = await Promise.all([ready(), import('./api')]);
-    if (!state.consent) {
-      if (!mounted.current || !(await askConsent())) return false;
-      await api.user.putConsents(locationConsentItems());
-    }
-    if (state.permission) return true;
-    const Location = await import('expo-location');
-    const { granted } = await Location.requestForegroundPermissionsAsync();
-    if (!granted && mounted.current)
+    const { canWatchFacing } = await import('./facingSensor');
+    const can = await canWatchFacing(true);
+    if (!can && mounted.current)
       Alert.alert(
         '보는 방향을 켜지 못했습니다',
-        '위치 권한이 있어야 방향을 읽을 수 있습니다. 휴대폰 설정에서 허용해 주세요.',
+        '이 기기는 위치 권한이 있어야 나침반 값을 줍니다. 휴대폰 설정에서 허용해 주세요.',
       );
-    return granted;
+    return can;
   }
   async function toggle() {
     if (busy) return;

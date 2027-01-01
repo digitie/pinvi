@@ -45,10 +45,15 @@ export function TripMapButtons({
   const [busy, setBusy] = useState(false);
   const found = useCallback((next: UserLocation) => onLocated(next.coord), [onLocated]);
   const dot = useMemo(() => location && { coord: location }, [location]);
-  const heading = useMapHeading(dot, () => locate(), found, enabled);
+  const heading = useMapHeading(
+    dot,
+    () => locate('보는 방향을 내 위치에 그리려면 '),
+    found,
+    enabled,
+  );
   if (!enabled || hidden || !camera) return null;
   /** 내 위치를 찾아 그리로 옮기고, 찾았는지 돌려준다. */
-  async function locate() {
+  async function locate(purpose = '') {
     const map = mapRef.current;
     if (!map || busy) return false;
     setBusy(true);
@@ -60,7 +65,7 @@ export function TripMapButtons({
       if (!hasLocationConsent(consents)) {
         Alert.alert(
           '위치정보 이용 동의',
-          '지도 탭의 현재 위치 버튼에서 위치 이용에 먼저 동의해 주세요.',
+          purpose + '지도 탭의 현재 위치 버튼에서 위치 이용에 먼저 동의해 주세요.',
         );
         return false;
       }
@@ -100,7 +105,7 @@ export function TripMapButtons({
         accessibilityLabel="현재 위치로"
         disabled={busy}
         accessibilityState={{ busy, disabled: busy }}
-        onPress={locate}
+        onPress={() => locate()}
         style={{ ...mapLocationPosition, ...mapControl }}
         className={'absolute ' + mapControlClass}
       >
