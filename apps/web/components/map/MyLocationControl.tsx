@@ -256,9 +256,7 @@ export function MyLocationControl({
         <div className="flex flex-col items-end gap-2 [@media(max-height:26rem)]:flex-row">
           {!hidden && <MapStyleControl />}
           {zoom && <ZoomControls getMap={getMap} />}
-          {own && (
-            <OwnButtons state={state} located={located} onHeadingLocate={locateForHeading} />
-          )}
+          {own && <OwnButtons state={state} located={located} onHeadingLocate={locateForHeading} />}
         </div>
       </div>
       <LocationConsentDialog
