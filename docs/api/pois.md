@@ -289,8 +289,7 @@ viewer는 POI 생성·수정·삭제·정렬을 할 수 없다.
 
 ## 장소 날씨 상세 (`GET /trips/{trip_id}/pois/{poi_id}/weather/detail`, ADR-086)
 
-사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 날씨 칸이 화면에 들어왔을 때, 날짜 칩 팝업, 날짜 날씨의 "+N" 펼침과
-지난 날 시간대별)가 쓴다. PinVi 서버가 kor-travel-weather service 표면에서 직접 읽는다(설계
+사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 날씨 칸이 화면에 들어왔을 때)가 쓴다. PinVi 서버가 kor-travel-weather service 표면에서 직접 읽는다(설계
 [`integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md) §10). 늘 보이는 배지·요약 줄은 위 기본 카드다.
 
 - 권한은 기본 카드와 같다(여행 멤버, 비멤버 403, 없는·삭제된 장소 404).

@@ -781,22 +781,6 @@ export async function openDayMenu(page: Page, dayIndex: number): Promise<Locator
   return content;
 }
 
-/**
- * Opens day `dayIndex`'s ⓘ popover (`trip-day-info`, aria-label `N일차 날씨·일출일몰`) and returns its
- * content (`trip-day-info-popover`: the day TripWeatherSummary labelled `<dayLabel> 날씨` plus
- * `trip-day-rise-set` / `trip-day-rise-set-pending`). Portaled to <body>, so it is NOT inside the day
- * row article.
- */
-export async function openDayInfo(page: Page, dayIndex: number): Promise<Locator> {
-  await openPanel(page);
-  const trigger = page.getByRole('button', { name: `${dayIndex}일차 날씨·일출일몰`, exact: true });
-  const content = page.getByRole('dialog', { name: `${dayIndex}일차 날씨·일출일몰`, exact: true });
-  if (await content.isVisible()) return content;
-  await trigger.click();
-  await expect(content).toBeVisible();
-  return content;
-}
-
 /** Closes whichever ⋯/ⓘ popover is open (Radix dismisses on Escape). */
 export async function closePopover(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
@@ -821,11 +805,12 @@ export async function openTripTab(page: Page, label: TripTab): Promise<void> {
 
 /**
  * Day tab by its label ('1일차' or a renamed title). The accessible name is '12월 25일 (금) 1일차'
- * since 2026-12-12, so match the label at the end ('1일차' never matches '11일차').
+ * since 2026-12-12 and '1월 1일 (금) 1일차 신정' on a public holiday, so match the label as a whole word
+ * ('1일차' never matches '11일차').
  */
 export function dayTab(page: Page, label: string): Locator {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${escaped}$`) });
+  return page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`) });
 }
 
 export async function selectDay(page: Page, dayIndex: number): Promise<void> {

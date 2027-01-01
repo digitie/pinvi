@@ -1,13 +1,13 @@
 # AREA: weather (WX) — PinVi prod live e2e, weather + sunrise/sunset
 # Source of UI text/selectors: PinVi main 620b6046 (2026-11-02). See README.md §Sources.
 # Dates below are RELATIVE to "today (KST)"; specs compute them at runtime (D = today).
-# 2026-12-12 UI: the day weather summary ('날짜 날씨', now labelled '<N>일차 날씨') and the day rise/set
-# (trip-day-rise-set / -pending) render only inside the day ⓘ popover (`trip-day-info` → `trip-day-info-popover`,
-# helper `openDayWeather`); trip detail place rows no longer show a '장소 날씨' line or trip-poi-rise-set
-# (the shared read-only view still does). Trips are capped at 7 days.
+# 2027-01-01 UI: the trip detail has no day weather button. Each place row shows that day's weather
+# (day-weather / day-weather-empty) and its own sunrise/sunset (trip-poi-sun, computed from the coordinate).
+# The text summary ('장소 날씨') and the day rise/set line render only in the shared read-only view.
+# Trips are capped at 7 days.
 
 - id: WX-001
-  title: 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시
+  title: 오늘~모레 여행 1일차 장소 줄에 지금 날씨, API에 현재·예보(초단기/단기)
   priority: P1
   tags: [desktop, mutating, weather]
   preconditions:
@@ -18,16 +18,14 @@
   steps:
     - 여행 목록 → '새 여행' → 제목 '[e2e] WX-001 …', 날짜 D~D+2 → 저장
     - 1일차에 '안동하회마을' 검색 → 첫 결과 추가 → 새로고침
-    - 1일차 탭 선택 → 일자 ⓘ 팝업 열기 → '1일차 날씨' 섹션 확인
+    - 1일차 탭 선택 → 장소 줄 오른쪽의 날씨 확인
   expected:
-    - GET /trips/{id} 의 days[0].weather_by_feature_id[feature] 가 state=found
-    - 1일차 섹션 data-testid=trip-weather-summary, 그룹 '현재' 또는 '예보' 표시(둘 다면 soft 통과)
-    - '날씨 서비스를 일시적으로 사용할 수 없습니다.' 미표시
+    - GET /trips/{id} 의 days[0].weather_by_feature_id[feature] 가 state=found, 오늘 날짜 metric ≥ 1(현재·예보는 soft)
+    - 장소 줄 data-testid=day-weather, 접근성 이름 '지금 <상태> N°'
   cleanup:
     - 생성한 여행 삭제 → 목록에서 사라짐 확인 (afterEach, 실패 시에도)
   automation: scripted
   spec: specs/weather/weather-trip-days.live.spec.ts#WX-001
-  notes: 첫 POI 기준으로 '날짜 날씨'가 뜬다(TripDetail.tsx day.pois[0]).
 
 - id: WX-002
   title: 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시
@@ -39,10 +37,11 @@
     - env: Weather mid forecast dataset loaded
   data_sources: [map:heritage, weather:service]
   steps:
-    - 여행 생성 D+4~D+6, 1일차에 '소수서원' 추가 → 새로고침 → 1일차 탭
+    - 여행 생성 D+4~D+6, 1일차에 '소수서원' 추가 → 새로고침 → 장소 줄 날씨 확인 → 공유 링크를 새 컨텍스트로 열기
   expected:
-    - state=found, '예보' 그룹 표시, 항목에 기온/최저/최고/하늘/강수 중 하나 포함
-    - '현재' 그룹은 없어야 함(관측값은 오늘 날짜에만 슬라이스됨)
+    - 장소 줄 '그날 예보 … 최고/최저' [soft]
+    - "공유 화면 '장소 날씨': state=found, '예보' 그룹 표시, 항목에 기온/최저/최고/하늘/강수 중 하나 포함"
+    - "'현재' 그룹은 없어야 함(관측값은 오늘 날짜에만 슬라이스됨)"
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -58,11 +57,11 @@
     - data: Map has 고씨굴 feature (영월, 동굴/관광지)
   data_sources: [map:attraction, weather:service]
   steps:
-    - 여행 생성 D+15~D+16, 1일차에 '고씨굴' 추가 → 새로고침 → 1일차 탭
+    - 여행 생성 D+15~D+16, 1일차에 '고씨굴' 추가 → 새로고침 → 장소 줄 날씨 확인 → 공유 링크를 새 컨텍스트로 열기
   expected:
     - JSON state no_data, forecast_until(받은 예보의 마지막 KST 날짜) 있음 (unavailable 금지)
-    - UI data-testid=trip-weather-status[data-weather-reason=beyond_forecast] 텍스트 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(N = forecast_until − 오늘), 새로고침 버튼 없음
-  notes: 2026-11-17 결정 3으로 문구가 바뀌었다 — 배포 뒤에만 통과한다.
+    - 여행 상세 장소 줄은 day-weather-empty
+    - 공유 화면 data-testid=trip-weather-status[data-weather-reason=beyond_forecast] 텍스트 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(N = forecast_until − 오늘)
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -70,7 +69,7 @@
   notes: PinVi에는 '예보 범위 밖' 전용 문구가 없다 — no_data 문구가 정본(TripWeatherSummary.tsx).
 
 - id: WX-004
-  title: 지난 날짜 여행은 Weather 세 구간 요약('시간대별')으로 표시
+  title: 지난 날짜 여행 — 공유 화면은 Weather 세 구간 요약('시간대별'), 여행 상세는 날씨 없음
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
@@ -79,9 +78,10 @@
     - env: Weather 서비스 인증 설정 and daily_summaries dataset loaded (14일 보존)
   data_sources: [map:heritage, weather:service]
   steps:
-    - 여행 생성 D-3~D-2, 1일차에 '도산서원' 추가 → 새로고침 → 1일차 탭
+    - 여행 생성 D-3~D-2, 1일차에 '도산서원' 추가 → 새로고침 → 장소 줄 날씨 확인 → 공유 링크를 새 컨텍스트로 열기
   expected:
-    - 관측 표본이 있으면 summary에 '시간대별' 그룹(아침/점심/저녁 '최저~최고°C')
+    - 여행 상세 장소 줄은 day-weather-empty(지난 날은 늘 비운다)
+    - 관측 표본이 있으면 공유 화면 summary에 '시간대별' 그룹(아침/점심/저녁 '최저~최고°C')
     - 표본이 없으면 no_data 문구 허용. 어느 경우든 unavailable 금지
     - 고른 날짜에 상류 표본이 없으면(no_data 문구 + 그 날짜 metric 0건, 일관성은 단언) 실패가 아니라 'upstream gap'으로 skip
   cleanup:
@@ -92,7 +92,7 @@
   # Map#1440 원인은 2026-10-28~11-01 상류 weather 일회성 공백(D-5가 그 구간에 걸림) — 2026-11-07 test.fail 제거, D-3로 이동, 공백은 skip.
 
 - id: WX-005
-  title: 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) '날짜 날씨'는 첫 장소와 일치
+  title: 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) 줄마다 자기 날씨
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
@@ -103,7 +103,7 @@
     - 여행 생성 D~D+1, 1일차에 '서울역' 추가, 이어서 '성산일출봉' 추가 → 새로고침 → 1일차
   expected:
     - 두 POI의 card_key가 다르다(다른 location)
-    - 일자 ⓘ 팝업 '1일차 날씨'가 첫 POI(서울역) 해석(JSON 상태)과 일치 — 장소 행의 '장소 날씨' 줄은 2026-12-12에 없어짐
+    - 두 장소 줄의 날씨 자리가 각자의 해석(JSON 상태)과 일치
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -122,12 +122,12 @@
   expected:
     - 카드 metrics 중 기온(deg_c/℃, T1H/TMP/TMN/TMX/TEMP) 전부 -30~45
     - 습도(REH/HUMIDITY) 0~100, 강수확률(POP/PRECIP_PROB) 0~100
-    - UI 텍스트에 보이는 °C 값도 같은 범위
+    - 장소 줄에 보이는 기온도 같은 범위
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-trip-days.live.spec.ts#WX-006
-  notes: UI는 그룹당 2개 항목만 보여주므로(toGroup slice 2) 범위 검사는 JSON 카드 전체로 한다.
+  notes: 장소 줄은 기온만 보여주므로 범위 검사는 JSON 카드 전체로 한다.
 
 - id: WX-007
   title: 산악(설악산) 장소 날씨 — found/no_data 만 허용, 기온 범위 타당
@@ -140,7 +140,7 @@
   steps:
     - 여행 생성 D~D+1, 1일차 '설악산' 추가 → 새로고침 → 1일차
   expected:
-    - state ∈ {found, no_data}; found면 summary, 기온 -30~45
+    - state ∈ {found, no_data}; 장소 줄의 날씨 자리와 일치; found면 기온 -30~45
     - unavailable 금지
   cleanup:
     - 생성한 여행 삭제
@@ -159,7 +159,7 @@
   steps:
     - 여행 생성 D~D+1, 1일차 '울릉도' 검색 → 이름에 '울릉' 포함 첫 결과 추가 → 새로고침
   expected:
-    - state ∈ {found, no_data}; UI 문구 일치
+    - state ∈ {found, no_data}; 장소 줄의 날씨 자리와 일치
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -167,7 +167,7 @@
   notes: 검색 결과가 없으면 test.skip(사유 기록). 100km 안에 location이 없으면 no_data가 정상.
 
 - id: WX-009
-  title: 날씨 그룹마다 출처(provider) 라벨이 괄호로 표시되고 title에 '출처:'가 있다
+  title: 공유 화면 — 날씨 그룹마다 출처 아이콘 title에 '출처:'가 있다
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
@@ -175,9 +175,9 @@
     - data: Map has 안동하회마을
   data_sources: [map:heritage, weather:service]
   steps:
-    - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → 새로고침 → 1일차
+    - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → 새로고침 → 공유 링크를 새 컨텍스트로 열기 → 1일차
   expected:
-    - summary 각 그룹 끝에 '(기상청)' 등 괄호 라벨, span[title^='출처: ']
+    - "summary 안 trip-weather-source-trigger ≥ 1, title '출처: …'"
     - 라벨은 weatherProviderLabels.ts 표 또는 원문 provider 문자열
   cleanup:
     - 생성한 여행 삭제
@@ -185,7 +185,7 @@
   spec: specs/weather/weather-trip-days.live.spec.ts#WX-009
 
 - id: WX-010
-  title: 새 여행 빈 일자 pending_coord 안내 → 장소 추가 직후 pending_fetch '준비 중'
+  title: 빈 일자에는 일출·일몰이 없고, 장소를 추가하면 그 줄에 바로 보인다
   priority: P1
   tags: [desktop, mobile, mutating, weather]
   preconditions:
@@ -193,17 +193,17 @@
     - data: Map has 고씨굴
   data_sources: [map:attraction, kasi]
   steps:
-    - 여행 생성 D+1~D+2 → 1일차 탭 → 일자 ⓘ 팝업의 일출·일몰 행 확인
-    - 1일차 '고씨굴' 추가 → 새로고침 → 1일차, 2일차 확인
+    - 여행 생성 D+1~D+2 → 1일차 탭
+    - 1일차 '고씨굴' 추가 → 장소 줄 확인 → 새로고침 → 1일차, 2일차 확인
   expected:
-    - 추가 전 1일차 trip-day-rise-set-pending[data-rise-set-status=pending_coord] 텍스트 '좌표가 있는 장소를 추가하면 일출·일몰을 표시합니다'
-    - 추가 후 1일차 pending_fetch '일출·일몰 준비 중' (ETL이 이미 돌았다면 success 행 허용 — 그 경우 NOAA ±5분)
-    - 2일차는 여전히 pending_coord 문구
+    - 추가 전 1일차 trip-poi-sun 0개
+    - 추가 뒤 새로고침 없이 그 줄에 trip-poi-sun '일출 HH:MM 일몰 HH:MM', NOAA ±5분
+    - 2일차는 trip-poi-sun 0개
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-sunrise.live.spec.ts#WX-010
-  notes: 문구는 #615(TripDayHeader.tsx risePendingMessage). ETL은 */20분 주기(schedules.py).
+  notes: 좌표와 날짜로 브라우저가 계산한다(SunTimes.tsx). ETL을 기다리지 않는다.
 
 - id: WX-011
   title: 시드 여행 일출·일몰이 NOAA 계산과 ±5분 (영월·제주·설악산·서울·울릉도)
@@ -215,44 +215,45 @@
   data_sources: [map:attraction, map:park, map:hiking-trail, map:transit, kasi]
   steps:
     - 여행 목록에서 시드 여행 열기 → GET /trips/{id} 캡처
-    - 일자마다 탭 클릭 → 일자 ⓘ 팝업 trip-day-rise-set '일출 HH:MM' '일몰 HH:MM' 파싱
-    - 그 일자 POI 좌표(centroid)로 NOAA 일출/일몰(KST) 계산
+    - 일자마다 탭 클릭 → 장소 줄 trip-poi-sun '일출 HH:MM' '일몰 HH:MM' 파싱
+    - 그 장소 좌표로 NOAA 일출/일몰(KST) 계산
   expected:
-    - status=success 인 일자 ≥ 1 (아니면 시드가 낡음 → 실패)
-    - 각 일자 |UI − NOAA| ≤ 5분 (일출·일몰 각각)
+    - 좌표 있는 장소가 있는 일자 ≥ 1 (아니면 시드가 낡음 → 실패), API rise_set.status=success [soft]
+    - 각 장소 |UI − NOAA| ≤ 5분 (일출·일몰 각각)
   cleanup:
     - 없음(읽기 전용)
   automation: scripted
   spec: specs/weather/weather-sunrise.live.spec.ts#WX-011
-  notes: 기준 좌표는 그 일자 POI centroid(trip_day_rise_set.py resolve_day_reference) — 일자당 1곳이면 그 장소. 시드 없으면 skip(사유 기록).
+  notes: 시드 없으면 skip(사유 기록).
 
 - id: WX-012
-  title: 일출·일몰 '기준' 라벨은 그 일자 가장 먼저 추가된 장소 이름
+  title: API 일자 일출·일몰의 기준(rise_set_reference)은 그 일자 가장 먼저 추가된 장소 이름
   priority: P2
   tags: [desktop, weather]
   preconditions:
     - data: WX-011 시드 여행
   data_sources: [kasi]
   steps:
-    - 시드 여행 열기 → success 일자의 '{name} 기준' 텍스트와 JSON pois(created_at 오름차순) 첫 장소 비교
+    - 시드 여행 열기 → success 일자의 rise_set_reference와 JSON pois(created_at 오름차순) 첫 장소 비교
   expected:
-    - rise_set_reference == 첫 POI 이름, UI에 '{name} 기준' 표시
+    - rise_set_reference == 첫 POI 이름
   cleanup:
     - 없음
   automation: scripted
   spec: specs/weather/weather-sunrise.live.spec.ts#WX-012
+  notes: 화면의 '{name} 기준'은 공유 화면에만 있어 WX-014가 본다.
 
 - id: WX-013
-  title: 날짜 미정 여행은 pending_date 안내 '날짜를 정하면 일출·일몰을 표시합니다'
+  title: 날짜 미정 여행은 장소 줄에 일출·일몰이 없다
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
     - account: test@test.com (user)
   data_sources: [kasi]
   steps:
-    - '새 여행' 폼에서 시작/종료 날짜를 비우고 저장(초안) → 1일차에 장소 추가 → 일출·일몰 행
+    - "'새 여행' 폼에서 시작/종료 날짜를 비우고 저장(초안) → 1일차에 장소 추가 → 장소 줄"
   expected:
-    - trip-day-rise-set-pending[data-rise-set-status=pending_date] 문구
+    - trip-poi-sun 0개, day-weather-empty
   cleanup:
     - 생성한 여행 삭제
   automation: manual
@@ -268,19 +269,20 @@
   data_sources: [map:heritage, weather:service, kasi]
   steps:
     - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가
-    - '공유' 탭 → '링크 만들기' → new-share-url의 '열기' 링크 href 획득
+    - "'공유' 탭 → '링크 만들기' → new-share-url의 '열기' 링크 href 획득"
     - 로그아웃 상태의 새 컨텍스트로 /shared/{tripId}/{token} 열기
   expected:
-    - '공유된 여행 · 읽기 전용' 표시
-    - 1일차: 장소 목록의 '장소 날씨' 섹션 존재(summary/status), 일출·일몰은 '일출·일몰 준비 중'(pending_fetch) 또는 success 행
-    - 2일차 탭: '일출·일몰 정보 없음' (pending_coord 의 readOnly 문구) — 편집 지시 문구 없음
+    - "'공유된 여행 · 읽기 전용' 표시"
+    - "1일차: 장소 목록의 '장소 날씨' 섹션 존재(summary/status), 일출·일몰은 '일출·일몰 준비 중'(pending_fetch) 또는 success 행('{rise_set_reference} 기준')"
+    - "2일차 탭: '일출·일몰 정보 없음' (pending_coord 의 readOnly 문구)"
+    - "'장소 날씨'는 section 요소, 안의 svg는 모두 aria-hidden=true"
   cleanup:
     - 생성한 여행 삭제(공유 링크 포함)
   automation: scripted
   spec: specs/weather/weather-share-mobile.live.spec.ts#WX-014
 
 - id: WX-015
-  title: 모바일(390x844) 일자 날씨 compact 렌더, 가로 스크롤 없음
+  title: 모바일(390x844) 장소 줄의 날씨·일출·일몰, 가로 스크롤 없음
   priority: P2
   tags: [mobile, mutating, weather]
   preconditions:
@@ -290,7 +292,7 @@
   steps:
     - 모바일 프로젝트에서 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → 1일차
   expected:
-    - 일자 ⓘ 팝업의 '1일차 날씨' 섹션 표시(summary 또는 status), 페이지 scrollWidth ≤ viewport+1
+    - 장소 줄에 날씨 자리와 trip-poi-sun, 둘 다 뷰포트 안, 페이지 scrollWidth ≤ viewport+1
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -309,7 +311,7 @@
     - GET /features/{id}/weather 응답 대기
   expected:
     - 응답 200, 팝업에 장소 이름·'상세보기' 버튼
-    - 카드 metrics에 기온이 있으면 팝업에 '현재 기온 N°C' (N: -30~45); 없으면 annotation 기록(실패 아님)
+    - "카드 metrics에 기온이 있으면 팝업에 '현재 기온 N°C' (N: -30~45); 없으면 annotation 기록(실패 아님)"
   cleanup:
     - 없음
   automation: scripted
@@ -327,7 +329,7 @@
   steps:
     - /map → 줌인 버튼 4회(zoom ≥ 8) → GET /weather/markers-in-bounds 대기
   expected:
-    - items>0: feature-map-weather-marker ≥ 1, 클릭 시 '현재 기온 N°C', '출처:'
+    - "items>0: feature-map-weather-marker ≥ 1, 클릭 시 '현재 기온 N°C', '출처:'"
     - zoom<8 또는 플래그 off 면 항상 빈 목록(docs/api/weather.md §2.1)
   cleanup:
     - 없음
@@ -383,7 +385,7 @@
   steps:
     - 여행 생성 D~D+3, 일자마다 1곳 추가 → 새 탭 이동으로 /trips/{id} 로드 시간 측정
   expected:
-    - GET /trips/{id} 응답까지, 그리고 1일차 ⓘ 팝업 '날짜 날씨' 표시까지(팝업 여는 시간 포함) 각각 ms 기록(annotation)
+    - GET /trips/{id} 응답까지, 그리고 1일차 장소 줄의 날씨 자리 표시까지 각각 ms 기록(annotation)
     - expect.soft(< 6000ms)
   cleanup:
     - 생성한 여행 삭제
@@ -403,7 +405,7 @@
     - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → JSON 캡처
   expected:
     - weather_cards[*].is_stale 는 선택한 사실의 지연 신호(boolean), latest_at 존재
-    - state=found 이면 UI는 summary 또는 no_data 문구이지 unavailable 아님
+    - state=found 이면 장소 줄에 day-weather 표시
     - latest_at 이 48시간 이내(soft) — 값 나이를 annotation 기록
   cleanup:
     - 생성한 여행 삭제
@@ -412,7 +414,7 @@
   notes: "#642/#675. Weather freshness.stale은 선택한 사실을 통해 카드 전체에 투영한다. 미확인과 false 신호를 fresh로 단정하지 않는다. 운영 stale 유도는 WX-024, WSL 소유 fixture로 별도 검증한다."
 
 - id: WX-022
-  title: 강등 관찰 — unavailable 이 있으면 문구만 바뀌고 페이지는 깨지지 않는다
+  title: 강등 관찰 — unavailable 이 있어도 날씨 자리만 비고 페이지는 깨지지 않는다
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
@@ -423,7 +425,7 @@
     - 여행 생성 D~D+1, 1일차 고씨굴, 2일차 성산일출봉 → 상태 집계
   expected:
     - pageerror 0건, trip-detail-error 없음
-    - 일자마다 일자 ⓘ 팝업 날짜 날씨 문구가 그 일자 첫 POI의 JSON state와 일치(일자당 장소 1개)
+    - 일자마다 장소 줄의 날씨 자리가 JSON state와 일치
     - expect.soft(unavailable 개수 == 0) — 개수는 annotation
   cleanup:
     - 생성한 여행 삭제
@@ -440,7 +442,7 @@
   steps:
     - (운영자) 한 데이터셋을 not_loaded 로 만든 뒤 WX-001 여행을 연다
   expected:
-    - 그 부분이 빠진 카드 또는 '날씨 서비스를 일시적으로 사용할 수 없습니다.' — 500/빈 화면 없음
+    - 장소 줄의 날씨 자리가 비고, 공유 화면은 '날씨 서비스를 일시적으로 사용할 수 없습니다.' — 500/빈 화면 없음
   cleanup:
     - 데이터셋 재적재
   automation: blocked
@@ -456,14 +458,14 @@
   steps:
     - Weather에서 stale=true 위치를 고른다 → 그 위치 근처 장소로 여행 생성 → 카드 확인
   expected:
-    - summary 표시, unavailable 아님
+    - 장소 줄에 day-weather 표시
   cleanup:
     - 생성한 여행 삭제
   automation: blocked
   notes: 지연 표본은 격리 환경에서 확인한다.
 
 - id: WX-025
-  title: 특보(advisory)가 있으면 날짜 날씨에 등급/이름이 보인다 (조건부)
+  title: 특보(advisory)가 있으면 공유 화면의 장소 날씨에 등급/이름이 보인다 (조건부)
   priority: P3
   tags: [desktop, mutating, weather]
   preconditions:
@@ -471,10 +473,10 @@
     - data: 서울역·성산일출봉(특보 빈도 높은 해안)
   data_sources: [map:transit, map:park, weather:direct]
   steps:
-    - 여행 생성 D~D+1 (서울역·성산일출봉) → JSON 카드에서 forecast_style=advisory metric 탐색
+    - 여행 생성 D~D+1 (서울역·성산일출봉) → JSON 카드에서 forecast_style=advisory metric 탐색 → 있으면 공유 화면 열기
   expected:
-    - advisory 없음: annotation '특보 없음' (통과)
-    - advisory 있음(첫 장소): 일자 ⓘ 팝업 '1일차 날씨' 텍스트에 severity 또는 metric 이름 포함 (soft); 둘째 장소는 UI 미표시라 annotation만
+    - "advisory 없음: annotation '특보 없음' (통과)"
+    - "advisory 있음: 공유 화면 그 장소의 '장소 날씨' 텍스트에 severity 또는 metric 이름 포함 (soft)"
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -491,14 +493,14 @@
   steps:
     - 여행 D~D+1, 1일차 장소 추가 → 일자 편집(TripDayControls)으로 1일차 date 를 D+12 로 변경
   expected:
-    - 1일차 '날짜 날씨' no_data 문구로 바뀜, 일출·일몰 행이 pending_fetch 로 되돌아감(stale 재조회)
+    - 1일차 장소 줄의 날씨가 비고(day-weather-empty), trip-poi-sun이 새 날짜의 시각으로 바뀜
   cleanup:
     - 생성한 여행 삭제
   automation: manual
   notes: 일자 날짜 편집 UI 셀렉터가 이 영역 범위 밖(trip 영역) — 그 영역 헬퍼가 생기면 scripted 전환.
 
 - id: WX-027
-  title: 장소 전부 삭제 시 '날짜 날씨' 섹션이 사라지고 일출·일몰이 pending_coord 로 돌아간다
+  title: 장소 전부 삭제 시 날씨와 일출·일몰도 사라진다
   priority: P3
   tags: [desktop, mutating, weather]
   preconditions:
@@ -508,7 +510,7 @@
   steps:
     - 여행 D~D+1, 1일차 고씨굴 추가 → 새로고침 → 행의 '장소 삭제' → 새로고침
   expected:
-    - 일자 ⓘ 팝업에 '1일차 날씨' 섹션 0개, trip-day-rise-set-pending[data-rise-set-status=pending_coord]
+    - 1일차에 day-weather·day-weather-empty·trip-poi-sun 0개, API rise_set.status=pending_coord
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -523,9 +525,9 @@
     - data: Map has 안동하회마을
   data_sources: [map:heritage, weather:service]
   steps:
-    - 여행 D+7~D+13(7일 상한 — 14일 여행은 이제 422), 1·5·7일차에 '안동하회마을' 추가 → 각 일자 ⓘ 팝업 확인
+    - 여행 D+7~D+13(7일 상한 — 14일 여행은 이제 422), 1·5·7일차에 '안동하회마을' 추가 → 각 일자의 장소 줄 확인
   expected:
-    - 1일차(D+7) summary(예보) [soft], 5·7일차 no_data + forecast_until, '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(2026-11-17 결정 3)
+    - 1일차(D+7) day-weather [soft], 5·7일차 no_data + forecast_until, day-weather-empty
     - 어느 일자도 unavailable 아님
   cleanup:
     - 생성한 여행 삭제
@@ -533,7 +535,7 @@
   spec: specs/weather/weather-trip-days.live.spec.ts#WX-028
 
 - id: WX-029
-  title: 접근성 — 날씨 섹션 aria-label, 아이콘 aria-hidden, 일출·일몰 아이콘 aria-hidden
+  title: 접근성 — 장소 줄 날씨 단추의 이름, 날씨·일출·일몰 아이콘 aria-hidden
   priority: P3
   tags: [desktop, a11y, mutating, weather]
   preconditions:
@@ -543,15 +545,15 @@
   steps:
     - 여행 D~D+1, 1일차 안동하회마을 → 1일차
   expected:
-    - 일자 ⓘ 팝업 안 section[aria-label='1일차 날씨'](장소 행의 '장소 날씨' section은 2026-12-12에 없어짐)
-    - 그 안과 일출·일몰 행의 svg 는 모두 aria-hidden=true
+    - day-weather 접근성 이름 '지금 <상태> N°'
+    - day-weather 안의 svg 1개와 trip-poi-sun 안의 svg 2개는 aria-hidden=true
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-trip-days.live.spec.ts#WX-029
 
 - id: WX-040
-  title: 일출·일몰 즉시 계산(astral) — 장소 추가 뒤 새로고침 한 번에 일자 일출·일몰 표시
+  title: 일출·일몰 즉시 계산 — 장소를 추가하면 장소 줄에 일출·일몰 표시
   priority: P1
   tags: [desktop, mutating, weather]
   preconditions:
@@ -559,16 +561,16 @@
     - data: Map has 고씨굴
   data_sources: [map, pinvi:astral]
   steps:
-    - 여행 D+1 당일 → 1일차 '고씨굴' 추가 → trip view 재조회 → 1일차
+    - 여행 D+1 당일 → 1일차 '고씨굴' 추가 → 장소 줄 확인 → trip view 재조회 → 1일차
   expected:
-    - days[0].rise_set.status=success(ETL 20분 주기를 기다리지 않음), 일자 ⓘ 팝업에 'trip-day-rise-set-pending' 없음
-    - 일자 ⓘ 팝업 trip-day-rise-set 일출·일몰이 NOAA 계산과 ±3분(장소 하나 = centroid), pois[0].rise_set.status=success(장소 행 trip-poi-rise-set은 2026-12-12에 없어짐)
+    - days[0].rise_set.status=success(ETL 20분 주기를 기다리지 않음)
+    - 장소 줄 trip-poi-sun이 새로고침 없이 보이고 NOAA 계산과 ±3분, pois[0].rise_set.status=success
     - days[0].rise_set의 moonrise_at·moonset_at 중 하나 이상, 값은 그 KST 날짜의 사건(0109 달 출몰 astral 이관)
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-sun-astral.live.spec.ts#WX-040
-  notes: 2026-11-16 소유자 요청 18. 배포 뒤에만 통과한다(이전 API는 pending_fetch → ETL 대기, 장소 줄은 없음).
+  notes: 2026-11-16 소유자 요청 18.
 
 - id: WX-041
   title: 장소 목록 이름 옆 그날 날씨(아이콘·오늘은 지금 기온) → 예보 팝업(시간별·일별·출처)
@@ -611,7 +613,7 @@
   spec: specs/weather/weather-poi-badge.live.spec.ts#WX-042
 
 - id: WX-045
-  title: 예보 범위 밖 날짜는 새로고침 없이 '예보는 N일 앞까지만' 안내, refresh API는 200·같은 장소 60초 쿨다운
+  title: 예보 범위 밖 날짜는 장소 줄 날씨가 비고, refresh API는 200·같은 장소 60초 쿨다운
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
@@ -619,13 +621,13 @@
     - data: Map has 고씨굴
   data_sources: [weather:service, pinvi:weather_location_links]
   steps:
-    - 여행 D+30 당일(예보 범위 밖) → 1일차 '고씨굴' 추가 → trip view 재조회 → 1일차 ⓘ 팝업 날짜 날씨
+    - 여행 D+30 당일(예보 범위 밖) → 1일차 '고씨굴' 추가 → trip view 재조회 → 1일차 장소 줄
     - POST /trips/{id}/days/1/weather/refresh {poi_id} 두 번(API 직접)
   expected:
-    - no_data.forecast_until 있음, 날짜 날씨 문구가 '예보는 N일 앞(M월 D일)까지만 제공됩니다.', '날씨 새로고침' 버튼 없음, 그 일자 ⓘ 아이콘이 주황(text-warning-text)
+    - no_data.forecast_until 있음, 장소 줄은 day-weather-empty
     - 첫 응답 200·refreshed+cooldown+no_data=1, 두 번째 cooldown=1·retry_after_seconds>0
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-refresh.live.spec.ts#WX-045
-  notes: 2026-11-16 요청 15 + 2026-11-17 결정 3. 배포 뒤에만 통과한다. 새로고침 버튼(범위 안 빈 날짜)은 live에서 결정적으로 만들 수 없어 단위 시험이 맡는다.
+  notes: 2026-11-16 요청 15. 여행 상세에는 새로고침 단추가 없어 API를 직접 부른다. 안내 문구는 WX-003이 본다.

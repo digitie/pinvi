@@ -55,7 +55,7 @@ export async function closePanelIfMobile(page: Page): Promise<void> {
   await closePanel(page);
 }
 
-/** Select day N in the plan panel (role=tab, aria-label `${n}일차`). */
+/** Day N tab (role=tab, aria-label `<날짜> ${n}일차[ <공휴일 이름>]`). */
 export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   await openPanelIfMobile(page);
   const planTab = page.getByRole('tab', { name: '일정' });
@@ -65,7 +65,7 @@ export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   ) {
     await planTab.first().click();
   }
-  const dayTab = page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${dayIndex}일차$`) });
+  const dayTab = page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${dayIndex}일차(?:\\s|$)`) });
   await expect(dayTab).toBeVisible();
   if ((await dayTab.getAttribute('aria-selected')) !== 'true') await dayTab.click();
   await expect(dayTab).toHaveAttribute('aria-selected', 'true');
@@ -73,7 +73,7 @@ export async function selectDay(page: Page, dayIndex: number): Promise<void> {
 
 /** The day-tab badge text, e.g. '1곳'. */
 export function dayBadge(page: Page, dayIndex: number): Locator {
-  return page.getByRole('tab', { name: `${dayIndex}일차`, exact: true }).locator('span', {
+  return page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${dayIndex}일차(?:\\s|$)`) }).locator('span', {
     hasText: /^\d+곳$/,
   });
 }

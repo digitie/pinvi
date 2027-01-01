@@ -53,15 +53,11 @@ export function SkyRow({
   place,
   note,
   testId,
-  onOpen,
-  returnFocus,
 }: {
   place: SkyPlace;
-  /** '정동진 기준', '오늘' */
+  /** '오늘' 등 */
   note?: string;
   testId: string;
-  onOpen?: () => void;
-  returnFocus?: () => HTMLElement | null;
 }) {
   const sky = useSky();
   const { lat, lon } = place;
@@ -82,10 +78,9 @@ export function SkyRow({
       setFailed(true);
       return;
     }
-    // 받는 동안 이 줄이 있던 상세나 팝업을 닫았으면 열지 않는다.
+    // 받는 동안 이 줄이 있던 상세를 닫았으면 열지 않는다.
     if (!row.isConnected) return;
-    onOpen?.();
-    sky.open({ ...place, returnFocus: returnFocus ?? (() => row) });
+    sky.open({ ...place, returnFocus: () => row });
   };
   return (
     <>

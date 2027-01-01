@@ -7,7 +7,6 @@ import { expect, type Locator, type Page } from '@playwright/test';
  *    → 확인 창(`trip-delete-confirm`)
  *  - trip ⓘ `trip-info` ('여행 정보') → `trip-info-popover`: `trip-realtime-status`, `trip-realtime-reconnect`
  *  - day ⋯ `trip-day-menu` ('N일차 메뉴') → `trip-day-rename`('일자 편집') / `trip-day-delete`('일자 삭제')
- *  - day ⓘ `trip-day-info` ('<dayLabel> 날씨·일출일몰') → `trip-day-info-popover`
  */
 export async function openTripMenu(page: Page): Promise<Locator> {
   const menu = page.getByTestId('trip-actions');
@@ -46,15 +45,6 @@ export async function clickDayRename(page: Page, dayIndex = 1): Promise<void> {
 /** ⋯ day menu → '일자 삭제'. */
 export async function clickDayDelete(page: Page, dayIndex = 1): Promise<void> {
   await (await openDayMenu(page, dayIndex)).getByTestId('trip-day-delete').click();
-}
-
-/** Opens the day ⓘ popover by its trigger label (`<dayLabel> 날씨·일출일몰`, dayLabel = title or `N일차`). */
-export async function openDayInfo(page: Page, dayLabel = '1일차'): Promise<Locator> {
-  const content = page.getByTestId('trip-day-info-popover');
-  if (await content.isVisible()) return content;
-  await page.getByRole('button', { name: `${dayLabel} 날씨·일출일몰`, exact: true }).click();
-  await expect(content).toBeVisible();
-  return content;
 }
 
 /** 고른 날짜의 장소 목록. 다른 날짜의 장소도 같은 모양의 줄로 함께 보인다(2026-12-24). */

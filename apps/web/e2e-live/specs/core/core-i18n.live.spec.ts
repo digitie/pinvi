@@ -3,16 +3,16 @@
  * Verified against packages/domain/src/tripDateLabels.ts (Intl ko-KR {year:numeric, month:short,
  * day:numeric, timeZone:UTC} → "2026년 11월 5일"; formatKstTime hour12:false Asia/Seoul),
  * packages/domain/src/distance.ts (`12.5km` / `950m`), components/trips/TripPoiList.tsx formatTime
- * (hour12 default — see README open question), origin/main TripDayHeader.tsx pending messages.
+ * (hour12 default — see README open question), components/sky/SunTimes.tsx.
  */
 import { expect, test } from '@playwright/test';
 import {
   createTrip,
+  dayTab,
   deleteTrip,
   e2ePrefix,
   isoDate,
   loginAsUser,
-  openDayInfo,
   openTripInfo,
   searchAndAddPlace,
   shot,
@@ -75,28 +75,17 @@ test.describe('CORE i18n/format', () => {
     await expect(await openTripInfo(page)).toContainText(SHORT_RANGE);
     await page.keyboard.press('Escape');
     // day tab date (effective_date) — heading '<M월 D일> (요일)', no year
-    const day1 = page.getByRole('tab', { name: '1일차' });
+    const day1 = dayTab(page, '1일차');
     await expect(day1).toContainText(KO_DATE);
 
-    // sunrise/sunset: filled by the day ETL (20 min cadence) — 24h "일출 HH:MM" when present,
-    // otherwise one of the origin/main pending messages (#615). Never an AM/PM string.
-    // rendered inside the day ⓘ popover since 2026-12-12
-    const dayInfo = await openDayInfo(page, 1);
-    const riseSet = dayInfo.getByTestId('trip-day-rise-set');
-    const pending = dayInfo.getByTestId('trip-day-rise-set-pending');
-    await expect(riseSet.or(pending).first()).toBeVisible({ timeout: 15_000 });
-    if (await riseSet.count()) {
-      const txt = (await riseSet.textContent()) ?? '';
-      expect(txt).toMatch(/일출 ([01]\d|2[0-3]):[0-5]\d/);
-      expect(txt).toMatch(/일몰 ([01]\d|2[0-3]):[0-5]\d/);
-      expect(txt).not.toMatch(/오전|오후|AM|PM/);
-      annotate(testInfo, 'metric', `rise-set: ${txt.trim()}`);
-    } else {
-      await expect(pending).toHaveText(
-        /일출·일몰 준비 중|좌표가 있는 장소를 추가하면|날짜를 정하면/,
-      );
-      annotate(testInfo, 'soft', 'rise/set still pending at test time (ETL 20분 주기)');
-    }
+    // sunrise/sunset per place row (SunTimes.tsx, computed from the coordinate) — 24h "일출 HH:MM", never AM/PM.
+    const sun = page.getByTestId('trip-poi-sun').first();
+    await expect(sun).toBeVisible({ timeout: 15_000 });
+    const txt = (await sun.textContent()) ?? '';
+    expect(txt).toMatch(/일출 ([01]\d|2[0-3]):[0-5]\d/);
+    expect(txt).toMatch(/일몰 ([01]\d|2[0-3]):[0-5]\d/);
+    expect(txt).not.toMatch(/오전|오후|AM|PM/);
+    annotate(testInfo, 'metric', `sun: ${txt.trim()}`);
 
     // 거리(km) 표시는 장소가 3곳부터 열리는 동선 비교 창에 있다 — TRIP-037이 본다.
     // any planned arrival time rendered by TripPoiList must be 24h (none is set here; assert no AM/PM leak)

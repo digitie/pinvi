@@ -3,21 +3,23 @@
  * UI text/selectors cite PinVi main 620b6046:
  *  - apps/web/components/trips/TripWeatherSummary.tsx (status texts, group labels, testids)
  *  - apps/web/components/trips/TripDayHeader.tsx (rise/set testids + #615 pending wording)
- *  - apps/web/components/trips/TripDetail.tsx (day tab role=tab, aria-label `${n}일차`)
- *  - apps/web/components/trips/TripInfoPopovers.tsx (2026-12-12: day weather + rise/set moved into the
- *    day ⓘ popover `trip-day-info-popover`, summary label `${dayLabel} 날씨`)
- *  - apps/web/components/trips/TripPoiList.tsx (trip-poi-list; the `장소 날씨` line now renders only in
- *    the shared read-only view — the trip detail rows keep just the PoiWeatherBadge)
+ *  - apps/web/components/trips/TripDetail.tsx (day tab role=tab, aria-label `<날짜> ${n}일차[ <공휴일 이름>]`)
+ *  - apps/web/components/trips/TripPoiList.tsx (trip-poi-list). Since 2027-01-01 the trip detail has no day
+ *    weather button: each place row shows `day-weather` / `day-weather-empty` (DayWeatherMark.tsx) and its own
+ *    sunrise/sunset `trip-poi-sun` (SunTimes.tsx, computed from the coordinate). The `장소 날씨` text summary
+ *    and `trip-day-rise-set` render only in the shared read-only view — use `withSharedView` for those.
  *  - packages/schemas/src/trip.ts (TripViewDay/weather schema)
  */
-import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page, type Response } from '@playwright/test';
 import {
   apiBaseURL,
+  createShareLink,
+  dayTab,
   deleteAllE2eTrips,
   deleteTrip,
   e2ePrefix,
-  openDayInfo,
   openPanel,
+  openSharedInFreshContext,
   requireEnv,
   waitForRequest,
 } from './live';
@@ -35,14 +37,9 @@ export const TEXT = {
   retired: '장소 상태가 종료되어 날씨를 확인할 수 없습니다.',
   suppressed: '비공개 장소는 날씨를 확인할 수 없습니다.',
   missing: '장소 정보를 찾을 수 없어 날씨를 확인할 수 없습니다.',
-  /** Place weather line — shared read-only view only (removed from trip detail rows 2026-12-12). */
+  /** Place weather line — shared read-only view only (not in trip detail rows). */
   poiLabel: '장소 날씨',
   group: { current: '현재', forecast: '예보', dust: '미세먼지', daily: '시간대별' },
-  risePending: {
-    pending_coord: '좌표가 있는 장소를 추가하면 일출·일몰을 표시합니다',
-    pending_date: '날짜를 정하면 일출·일몰을 표시합니다',
-    pending_fetch: '일출·일몰 준비 중',
-  },
   risePendingReadOnly: { pending_fetch: '일출·일몰 준비 중', other: '일출·일몰 정보 없음' },
   sharedHeader: '공유된 여행 · 읽기 전용',
 } as const;
@@ -231,14 +228,6 @@ export function poiName(poi: WxPoi): string {
   return String(poi.title ?? f.name ?? f.title ?? '장소');
 }
 
-export function centroid(coords: { lon: number; lat: number }[]) {
-  const n = coords.length;
-  return {
-    lon: coords.reduce((s, c) => s + c.lon, 0) / n,
-    lat: coords.reduce((s, c) => s + c.lat, 0) / n,
-  };
-}
-
 export function metricsForDate(card: WxCard, isoDate: string): WxMetric[] {
   const fmt = displayFormatter1;
   return card.metrics.filter((m) => {
@@ -259,36 +248,15 @@ export function numericValues(metrics: WxMetric[], keyRe: RegExp, unitRe?: RegEx
     .map((m) => m.value_number as number);
 }
 
-export function tempsInUiText(text: string): number[] {
-  const out: number[] = [];
-  const re = /(-?\d+(?:\.\d+)?)\s*(?:~\s*(-?\d+(?:\.\d+)?)\s*)?(deg_c|℃|°C)/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    out.push(Number(m[1]));
-    if (m[2] != null) out.push(Number(m[2]));
-  }
-  return out;
-}
-
 // ───────────────────────────── UI locators ─────────────────────────────
 /** Click the day tab and return the surrounding <article> (TripDetail day row; the active body renders inside it). */
 export async function openDay(page: Page, dayIndex: number): Promise<Locator> {
   await openPanel(page); // mobile: day tabs live in the drawer
-  const tab = page.getByRole('tab', { name: `${dayIndex}일차`, exact: true });
+  const tab = dayTab(page, `${dayIndex}일차`);
   await expect(tab).toBeVisible();
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   return tab.locator('xpath=ancestor::article[1]');
-}
-
-/**
- * Selects day `dayIndex` and opens its ⓘ popover (`trip-day-info-popover`, portaled to <body>) — the day
- * weather summary and `trip-day-rise-set(-pending)` render only there since 2026-12-12. Pass the result
- * to `daySection` / `riseSuccess` / `risePending`. Any click outside closes it; call again to reopen.
- */
-export async function openDayWeather(page: Page, dayIndex: number): Promise<Locator> {
-  await openDay(page, dayIndex);
-  return openDayInfo(page, dayIndex);
 }
 
 /** Shared (read-only) view: tabs are plain buttons role=tab with text `${n}일차`; the header is a sibling, not inside an article. */
@@ -299,16 +267,68 @@ export async function openSharedDay(page: Page, dayIndex: number): Promise<void>
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
-/** Day weather summary/status — the `${dayLabel} 날씨` section; scope it to `openDayWeather(...)`. */
-export const DAY_WEATHER_LABEL = /^(?!장소 ).+ 날씨$/;
-export const daySection = (scope: Locator | Page) => scope.getByLabel(DAY_WEATHER_LABEL).first();
 export const poiRow = (scope: Locator | Page, name: string) =>
   scope.getByTestId('trip-poi-list').locator('li').filter({ hasText: name }).first();
 export const poiSection = (row: Locator) => row.getByLabel(TEXT.poiLabel).first();
-export const riseSuccess = (scope: Locator | Page) =>
-  scope.getByTestId('trip-day-rise-set').first();
-export const risePending = (scope: Locator | Page) =>
-  scope.getByTestId('trip-day-rise-set-pending').first();
+/** The row's own sunrise/sunset in the trip detail (absent without a coordinate or a date). */
+export const rowSun = (row: Locator) => row.getByTestId('trip-poi-sun');
+
+/**
+ * The trip detail place row's weather mark ↔ API resolution. Past days and anything but `found` keep the slot
+ * empty; a `found` card may still lack a value for that day, so `found` allows both.
+ */
+export async function expectRowWeather(
+  row: Locator,
+  resolution: WxResolution | undefined,
+  isoDate: string,
+): Promise<'mark' | 'empty'> {
+  expect(resolution, 'weather_by_feature_id 에 이 feature 가 있어야 한다').toBeTruthy();
+  const mark = row.getByTestId('day-weather');
+  const empty = row.getByTestId('day-weather-empty');
+  await expect(row).toBeVisible();
+  if (resolution!.state !== 'found' || isoDate < kstToday()) {
+    await expect(empty, `${resolution!.state} ${isoDate} 는 날씨 자리를 비운다`).toHaveCount(1);
+    await expect(mark).toHaveCount(0);
+    return 'empty';
+  }
+  await expect(mark.or(empty)).toHaveCount(1);
+  if ((await mark.count()) === 0) return 'empty';
+  // 오늘은 지금 기온 `3°`, 앞날은 그날 최고/최저 `8°/-1°`. 값이 없는 쪽은 `-`다.
+  const temp = /(?:-?\d+°|-)/.source;
+  await expect(mark).toHaveAccessibleName(
+    isoDate === kstToday()
+      ? new RegExp(`^지금 .+${temp}$`)
+      : new RegExp(`^그날 예보 .+${temp}/${temp}$`),
+  );
+  return 'mark';
+}
+
+/** `3°` / `8°/-1°` of a row's weather mark → numbers. */
+export async function rowTemps(row: Locator): Promise<number[]> {
+  const text = await row.getByTestId('day-weather').innerText();
+  return [...text.matchAll(/(-?\d+)°/g)].map((m) => Number(m[1]));
+}
+
+/**
+ * Creates a view-only link on the open trip detail page and runs `body` on the shared page in a cookie-less
+ * context. The text weather summary lives only there. The URL holds a token: specs that use this run with
+ * `test.use({ trace: 'off' })`.
+ */
+export async function withSharedView(
+  page: Page,
+  browser: Browser,
+  tripId: string,
+  body: (shared: Page) => Promise<void>,
+): Promise<void> {
+  const link = await createShareLink(page, { visibility: 'view_only' });
+  const fresh = await openSharedInFreshContext(browser, tripId, link.token);
+  try {
+    expect(fresh.apiStatus, 'shared trip view').toBe(200);
+    await body(fresh.page);
+  } finally {
+    await fresh.context.close();
+  }
+}
 
 export type WeatherKind = 'summary' | 'status';
 export async function weatherKind(section: Locator): Promise<WeatherKind> {
@@ -319,7 +339,7 @@ export async function weatherKind(section: Locator): Promise<WeatherKind> {
   throw new Error(`알 수 없는 weather 섹션 testid: ${id}`);
 }
 
-/** UI ↔ JSON consistency for one (day, feature). Never asserts exact values — only state→text mapping. */
+/** Shared view `장소 날씨` ↔ JSON consistency for one (day, feature). Never asserts exact values — only state→text mapping. */
 export async function expectWeatherConsistent(
   section: Locator,
   resolution: WxResolution | undefined,
@@ -344,7 +364,6 @@ export async function expectWeatherConsistent(
     expect(kind, '예보 범위 밖 no_data 는 status 섹션').toBe('status');
     await expect(section).toHaveAttribute('data-weather-reason', 'beyond_forecast');
     await expect(section.locator('p').first()).toHaveText(BEYOND_FORECAST_RE);
-    await expect(section.getByRole('button', { name: '날씨 새로고침' })).toHaveCount(0);
   } else {
     expect(kind, `${resolution!.state} 는 status 섹션`).toBe('status');
     await expect(section).toContainText(STATUS_TEXT[resolution!.state] ?? '');

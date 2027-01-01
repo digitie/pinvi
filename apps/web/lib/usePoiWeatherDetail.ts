@@ -11,8 +11,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 /**
  * 사용자가 **보고 있는** 장소 날씨 상세(ADR-086) — `GET /trips/{trip}/pois/{poi}/weather/detail`.
  *
- * 예보 팝업·장소 정보 패널의 날씨 칸(화면에 들어온 뒤)·날짜 날씨의 "+N" 펼침과 지난 날 시간대별이 쓴다. 늘 보이는 기본 화면(배지·날짜
- * 칩·지도 마커)은 이 훅을 쓰지 않는다 — 계속 기본 카드(`usePoiWeather`·trip view)를 읽는다.
+ * 예보 팝업과 장소 정보 패널의 날씨 칸(화면에 들어온 뒤)이 쓴다. 늘 보이는 기본 화면(배지·지도 마커)은 이 훅을 쓰지 않는다 — 계속 기본 카드(`usePoiWeather`·trip view)를 읽는다.
  *
  * **기능 유무는 trip view의 `weather_detail_available`로 안다** — 그 값을 `WeatherDetailAvailableContext`로 내려 주는
  * 여행 화면 안에서만 부른다. 기본값 false라 꺼진 배포·공유 화면·옛 서버는 상세 요청이 0건이다(지금과 같다).
@@ -27,7 +26,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 export type PoiWeatherDetailLoader = (
   tripId: string,
   poiId: string,
-  opts: { date?: string; signal: AbortSignal },
+  opts: { signal: AbortSignal },
 ) => Promise<FeatureWeatherCard>;
 
 const defaultLoader: PoiWeatherDetailLoader = async (tripId, poiId, opts) =>
@@ -59,8 +58,8 @@ export interface PoiWeatherDetailTarget {
   poiId: string;
 }
 
-function detailKey(target: PoiWeatherDetailTarget | null | undefined, date?: string | null) {
-  return target ? `${target.tripId}|${target.poiId}|${date ?? ''}` : null;
+function detailKey(target: PoiWeatherDetailTarget | null | undefined) {
+  return target ? `${target.tripId}|${target.poiId}` : null;
 }
 
 /** 실패 처리 — 꺼짐은 이 탭에서 기억하고, 그 밖의 실패(503 등)는 조용히 기본 카드로 남는다(다음에 열 때 다시 묻는다). */
@@ -71,17 +70,14 @@ function rememberFailure(err: unknown): void {
 /** 요청 하나 — `loadKey`가 바뀌면 직전 요청을 취소한다. */
 function useDetailRequest(
   loadKey: string | null,
-  request: { key: string; target: PoiWeatherDetailTarget; date?: string | null } | null,
+  request: { key: string; target: PoiWeatherDetailTarget } | null,
   onLoad: (key: string, card: FeatureWeatherCard) => void,
 ): void {
   useEffect(() => {
     if (!loadKey || !request) return;
     const controller = new AbortController();
-    const { key, target, date } = request;
-    loader(target.tripId, target.poiId, {
-      date: date ?? undefined,
-      signal: controller.signal,
-    }).then(
+    const { key, target } = request;
+    loader(target.tripId, target.poiId, { signal: controller.signal }).then(
       (card) => {
         if (controller.signal.aborted) return;
         detailCache.set(key, card);
@@ -100,19 +96,18 @@ function useDetailRequest(
 
 /**
  * `enabled`가 true가 된 뒤에만 부른다(사용자가 열었을 때). `target`이 없거나 꺼진 배포면 요청하지 않고 null이다.
- * `date`(YYYY-MM-DD, KST)가 있으면 그 날짜로 자른 상세다.
  */
 export function usePoiWeatherDetail(
   target: PoiWeatherDetailTarget | null | undefined,
-  { enabled, date }: { enabled: boolean; date?: string | null },
+  { enabled }: { enabled: boolean },
 ): [FeatureWeatherCard | null, () => void] {
-  const key = detailKey(target, date);
+  const key = detailKey(target);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; card: FeatureWeatherCard } | null>(null);
   const active = useContext(WeatherDetailAvailableContext) && enabled && key !== null;
   const cached = active && key ? detailCache.get(key) : undefined;
   const loadKey = active && !cached && !disabled ? `${key}#${attempt}` : null;
-  useDetailRequest(loadKey, key && target ? { key, target, date } : null, (loadedKey, card) =>
+  useDetailRequest(loadKey, key && target ? { key, target } : null, (loadedKey, card) =>
     setLoaded({ key: loadedKey, card }),
   );
 
@@ -148,7 +143,7 @@ export function useOpenedPoiWeather(
 ): OpenedPoiWeather {
   const [loaded, reload] = usePoiWeatherDetail(target, { enabled: opened });
   const basic = 'card' in weather ? weather.card : null;
-  // 값 없는 상세는 기본 카드를 이기지 않는다(TripWeatherSummary와 같은 규칙).
+  // 값 없는 상세는 기본 카드를 이기지 않는다.
   const detail = loaded && loaded.metrics.length > 0 ? loaded : null;
   const usingBasic = detail == null;
   return {
