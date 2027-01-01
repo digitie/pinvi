@@ -21,7 +21,10 @@ export function useLiftAboveObstacle(element: HTMLElement | null): number | null
     const boundary = element.closest('[data-map-fit-boundary]') ?? element.parentElement ?? element;
     let watched: Element | null = null;
     const update = () => {
-      const obstacle = boundary.querySelector(`[${LIFT_OBSTACLE_ATTR}]`);
+      // 해·달 화면은 다른 상세 위에 뜬다. 가려진 상세가 먼저 나와도 해·달 화면을 피한다.
+      const obstacle =
+        boundary.querySelector(`[data-sky-panel][${LIFT_OBSTACLE_ATTR}]`) ??
+        boundary.querySelector(`[${LIFT_OBSTACLE_ATTR}]`);
       if (obstacle !== watched) {
         const previous = watched;
         watched = obstacle;

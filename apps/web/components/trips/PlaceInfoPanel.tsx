@@ -18,6 +18,7 @@ import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge'
 import { stationLines, transportInsight } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
+import { SkyRow, useSky, type SkyPlace } from '@/components/sky/SkyContext';
 import { PoiRiseSetLine } from './TripDayHeader';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
@@ -453,17 +454,21 @@ function IntroductionSections({
 /** 펼쳐 둔 날씨 — 기본 카드를 먼저 그리고, 화면에 들어온 뒤에만 날씨 상세(ADR-086)를 읽는다. */
 function WeatherSection({
   riseSet,
+  sky,
   target,
   weather,
   ready,
   sectionRef,
 }: {
   riseSet: TripViewPoi['rise_set'];
+  /** 해·달 화면을 열 장소. 좌표나 날짜가 없으면 없다. */
+  sky: SkyPlace | null;
   target: { tripId: string; poiId: string };
   weather: ReturnType<typeof usePoiWeather>;
   ready: boolean;
   sectionRef: RefObject<HTMLElement | null>;
 }) {
+  const canOpenSky = useSky() != null;
   const opened = useOpenedPoiWeather(weather, target, useSeen(sectionRef, ready));
   return (
     <section
@@ -473,7 +478,11 @@ function WeatherSection({
       className={`${SECTION_CLASS} outline-hidden`}
       data-testid="place-info-weather"
     >
-      <PoiRiseSetLine riseSet={riseSet} />
+      {canOpenSky && sky ? (
+        <SkyRow place={sky} testId="trip-poi-rise-set" />
+      ) : (
+        <PoiRiseSetLine riseSet={riseSet} />
+      )}
       <WeatherForecastBody
         card={opened.card}
         loading={opened.loading}
@@ -720,6 +729,11 @@ function PlaceInfoContent({
         {enrichment.sections}
         <WeatherSection
           riseSet={poi.rise_set}
+          sky={
+            coord && visitDate
+              ? { ...coord, name, date: visitDate, arrival: poi.planned_arrival_at }
+              : null
+          }
           target={{ tripId, poiId: poi.poi_id }}
           weather={weather}
           ready={!loading}
