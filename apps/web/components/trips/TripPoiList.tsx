@@ -6,6 +6,7 @@ import { TripAttachmentsDisclosure } from '@/components/trips/TripAttachments';
 import { PoiRiseSetLine } from '@/components/trips/TripDayHeader';
 import { TripVisitInfo } from '@/components/trips/TripVisitInfo';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
+import { SunTimes } from '@/components/sky/SunTimes';
 import { DayWeatherMark } from '@/components/weather/DayWeatherMark';
 import { DROP_AFTER_CLASS, DROP_BEFORE_CLASS, PoiGrip } from '@/components/trips/PoiGrip';
 import { PoiRowMenu } from '@/components/trips/PoiRowMenu';
@@ -24,7 +25,6 @@ import type {
   PoiUpdate,
   TripViewPoi,
   TripWeatherCard,
-  TripWeatherRefreshResponse,
   TripWeatherResolution,
 } from '@pinvi/schemas';
 import { AlertTriangle, CloudOff, EyeOff } from 'lucide-react';
@@ -54,12 +54,8 @@ export interface TripPoiListProps {
   showVisitInfo?: boolean;
   isHoliday?: boolean;
   showWeather?: boolean;
-  /** 장소 줄의 일출·일몰 줄. 여행 상세는 일자 ⓘ에서 보므로 끈다(2026-12-12). 기본 true. */
-  showRiseSet?: boolean;
-  /** 예보 범위 밖 안내를 장소 줄마다 보일지. 여행 상세는 일자 ⓘ 한 곳에만 둔다. 기본 true. */
-  showBeyondForecastNotice?: boolean;
-  /** 장소 날씨 요약의 '장소 날씨' 제목을 보일지. 공유 일정에서 사용한다. 기본 true. */
-  showWeatherLabel?: boolean;
+  /** 장소마다 그 날짜의 일출·일몰을 적는다. 시각은 장소 상세와 같은 계산이다. */
+  showSunTimes?: boolean;
   /** 줄 오른쪽에 그 날짜의 날씨를 보인다 — 여행과 함께 받은 장소별 카드. `tripId`가 필요하다. */
   dayWeatherCards?: Readonly<Record<string, TripWeatherCard>>;
   compact?: boolean;
@@ -84,8 +80,6 @@ export interface TripPoiListProps {
   /** 편집 중 POI(외부 제어 — 지도 마커 우클릭 등). 미지정 시 내부 상태. */
   editingPoiId?: string | null;
   onEditToggle?: (poiId: string | null) => void;
-  /** 장소 날씨가 비었을 때 새로고침(요청 15). 없으면 버튼을 그리지 않는다. */
-  onRefreshWeather?: (poiId: string) => Promise<TripWeatherRefreshResponse>;
 }
 
 type AttachmentParts = {
@@ -217,9 +211,7 @@ export function TripPoiList({
   showVisitInfo = false,
   isHoliday = false,
   showWeather = false,
-  showRiseSet = true,
-  showBeyondForecastNotice = true,
-  showWeatherLabel = true,
+  showSunTimes = false,
   dayWeatherCards,
   compact = false,
   editable = false,
@@ -233,7 +225,6 @@ export function TripPoiList({
   savingPoiId = null,
   editingPoiId: editingPoiIdProp,
   onEditToggle,
-  onRefreshWeather,
 }: TripPoiListProps) {
   const [editingInternal, setEditingInternal] = useState<string | null>(null);
   const rowIdPrefix = useId();
@@ -424,6 +415,7 @@ export function TripPoiList({
                   {showVisitInfo && (
                     <TripVisitInfo poi={poi} date={dayDate} isHoliday={isHoliday} />
                   )}
+                  {showSunTimes && <SunTimes date={dayDate} feature={poi.feature} />}
                   {showVisitInfo && cost && <div className="ml-8">{cost}</div>}
                   {editing && onEditPoi && (
                     <PoiEditor
@@ -459,14 +451,9 @@ export function TripPoiList({
                           date={dayDate}
                           label="장소 날씨"
                           compact
-                          showBeyondForecastNotice={showBeyondForecastNotice}
-                          showLabel={showWeatherLabel}
-                          onRefresh={
-                            onRefreshWeather ? () => onRefreshWeather(poi.poi_id) : undefined
-                          }
                         />
                       )}
-                      {showWeather && showRiseSet && <PoiRiseSetLine riseSet={poi.rise_set} />}
+                      {showWeather && <PoiRiseSetLine riseSet={poi.rise_set} />}
                     </div>
                   )}
                 </div>

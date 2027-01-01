@@ -553,7 +553,7 @@ optimize 요청은 `strategy`(`two_opt` 기본, `nearest_neighbor`), `start_poi_
 
 - `POST /trips/{trip_id}/days/{day_index}/weather/refresh` — body `{"poi_id": uuid | null}`(생략 가능)
 
-여행을 볼 수 있는 구성원이 해당 일자 또는 한 POI의 저장 좌표 해석을 갱신한다. 현재 프로세스의 해석 캐시를 비우고 Weather에 직접 요청한다. 새 관측이나 예보를 생성하지 않는다.
+여행을 볼 수 있는 구성원이 해당 일자 또는 한 POI의 저장 좌표 해석을 갱신한다. 현재 프로세스의 해석 캐시를 비우고 Weather에 직접 요청한다. 새 관측이나 예보를 생성하지 않는다. 일자 날씨 단추를 없앤 뒤로(2027-01-01) 웹과 앱 화면에서는 부르지 않는다.
 
 - 대상 키 최대 30개. 같은 날 같은 feature_id에 서로 다른 좌표가 있으면 표시에는 각 POI 키를 사용한다. 같은 좌표끼리는 가장 작은 POI 키로 갱신을 합치며 단건도 일자 전체와 같은 키를 쓴다. 같은 키와 좌표의 성공 시각을 weather_location_links에 남겨 60초간 재시도 간격을 공유한다.
 - 응답은 refreshed·cooldown·no_data·failed·skipped(좌표 없음)·retry_after_seconds다. 이후 여행을 다시 읽는다.

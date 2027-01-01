@@ -26,9 +26,7 @@ import {
 /*
  * 2026-11-29 소유자 요청 — 화면 개선 4건의 브라우저 회귀(PR "날씨·팝업 컴팩트").
  *  1. 장소 정보 항목 버튼은 아이콘만(이름·툴팁·펼침 상태 유지)
- *  2. 일자 헤더 날짜 옆 날씨(아이콘+최고/최저) → 누르면 그 날짜 예보 팝업
- *     (2026-12-12: 칩은 일자 ⓘ 버튼 `trip-day-info`로 바뀌었다 — 팝업에 그 날짜 예보 + 일출·일몰.
- *      선택한 일자도 같은 팝업으로 본다(본문 "날짜 날씨" 요약은 없어졌다).)
+ *  2. 일출·일몰은 장소마다 적고 일자 날씨 단추는 두지 않는다(2027-01-01)
  *  3. 예보는 핵심만 한두 줄, 출처는 아이콘 팝업(출처·갱신 시각·오래된 정보)
  *  4. 지도 마커 팝업 = 상세 미리보기, "상세보기"는 전체 상세 시트, "일정에 추가"는 컴팩트 버튼
  * 이름 접두어 "컴팩트 팝업·날씨"는 `test:e2e:map-canvas` grep이 잡는다(4는 실지도 canvas가 있어야 돈다).
@@ -85,53 +83,72 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     await note.getByRole('button', { name: '메모 접기' }).click();
   });
 
-  test('컴팩트 팝업·날씨 — 일자마다 ⓘ 버튼이 있고, 누르면 그 날짜 예보 팝업(선택 여부와 무관)', async ({
+  for (const width of [390, 1440]) {
+    test(`컴팩트 팝업·날씨 — 일출·일몰은 장소마다, 공휴일 이름은 n일차 옆에 적는다 (${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const [first, second] = [TRIP_VIEW.days[0]!, TRIP_VIEW.days[1]!];
+      const far = { ...POI, poi_id: second.pois[0]!.poi_id, title: '목포자연사박물관' };
+      await mockRoutes(page);
+      await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+        ...TRIP_VIEW,
+        days: [
+          {
+            ...first,
+            holidays: [{ date: DATE, name: '가상의 날', dataset: 'holidays' }],
+            pois: [
+              POI,
+              { ...far, sort_order: '0200', feature: { coord: { lon: 126.42, lat: 34.793 } } },
+            ],
+          },
+          {
+            ...second,
+            pois: [{ ...POI, poi_id: '44444444-4444-4444-8444-444444444446', feature: {} }],
+          },
+        ],
+      }));
+      await page.goto(`/trips/${tripId}`);
+      const days = page.getByTestId('trip-day-row');
+      const sun = days.first().getByTestId('trip-poi-sun');
+      await expect(sun).toHaveCount(2);
+      for (const line of await sun.all())
+        await expect(line).toHaveText(/^일출 05:\d\d일몰 19:\d\d$/);
+      // 장소마다 제 좌표로 계산한다.
+      expect(await sun.first().textContent()).not.toBe(await sun.last().textContent());
+      // 좌표가 없는 장소에는 적지 않는다.
+      await expect(days.last().getByTestId('trip-poi-list')).toBeVisible();
+      await expect(days.last().getByTestId('trip-poi-sun')).toHaveCount(0);
+      // 이름이 길어 줄임표로 잘려도 읽는 이름에는 든다.
+      await expect(days.first().getByTestId('trip-day-holiday')).toHaveText('· 가상의 날');
+      await expect(days.first().getByRole('tab')).toHaveAccessibleName(/1일차 가상의 날$/);
+      await expect(days.last().getByTestId('trip-day-holiday')).toHaveCount(0);
+      // 일자 날씨 단추는 두지 않는다. 날씨는 장소마다 있다.
+      await expect(page.getByRole('button', { name: /날씨·일출일몰/ })).toHaveCount(0);
+      // 글자를 눌러도 장소가 열리거나 줄이 넘치지 않는다.
+      const list = days.first().getByTestId('trip-poi-list');
+      expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('컴팩트 팝업·날씨 — 공유 일정의 예보는 핵심만 한 줄, 출처는 아이콘 팝업(그룹 갱신 시각·오래된 정보)', async ({
     page,
   }) => {
     await mockRoutes(page);
-    await page.goto(`/trips/${tripId}`);
-    // 2026-12-12: 날짜 옆 날씨 칩 대신 일자 ⓘ 버튼 하나 — 예보가 있으면 회색, 없으면 주황.
-    await expect(page.getByTestId('trip-day-weather-chip')).toHaveCount(0);
-    const triggers = page.getByTestId('trip-day-info');
-    await expect(triggers).toHaveCount(2);
-    const day1 = page.getByRole('button', { name: '1일차 날씨·일출일몰', exact: true });
-    const day2 = page.getByRole('button', { name: '2일차 날씨·일출일몰', exact: true });
-    await expect(day1).toBeVisible();
-    // 선택한 1일차 본문에는 날짜 날씨 요약이 더는 없다 — ⓘ 팝업이 유일한 자리다.
-    await expect(page.getByRole('region', { name: '1일차 날씨' })).toHaveCount(0);
-
-    // 키보드로 연다 — 초점이 팝업 안으로 들어가고, Escape로 닫으면 ⓘ 버튼으로 돌아온다.
-    await day2.focus();
-    await page.keyboard.press('Enter');
-    const popover = page.getByTestId('trip-day-info-popover');
-    await expect(popover).toBeVisible();
-    await expect(popover).toHaveAccessibleName('2일차 날씨·일출일몰');
-    await expect(popover).toContainText('최저 2°C');
-    await expect(popover).toContainText('최고 11°C');
-    expect(await popover.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    // 화면 왼쪽 끝에 붙지 않는다(collisionPadding 12).
-    expect((await popover.boundingBox())!.x).toBeGreaterThanOrEqual(11);
-    await page.keyboard.press('Escape');
-    await expect(popover).toHaveCount(0);
-    await expect(day2).toBeFocused();
-  });
-
-  test('컴팩트 팝업·날씨 — 예보는 핵심만 한 줄, 출처는 아이콘 팝업(그룹 갱신 시각·오래된 정보)', async ({
-    page,
-  }) => {
-    await mockRoutes(page);
-    await page.goto(`/trips/${tripId}`);
-    // 날짜 날씨는 일자 ⓘ 팝업 안(2026-12-12).
-    await page.getByRole('button', { name: '1일차 날씨·일출일몰', exact: true }).click();
-    const day = page
-      .getByTestId('trip-day-info-popover')
-      .getByRole('region', { name: '1일차 날씨' });
+    await json(page, /.*\/trips\/[0-9a-f-]{36}\/shared\/[^/]+$/, () => ({
+      visibility: 'view_only',
+      trip: TRIP_VIEW.trip,
+      days: TRIP_VIEW.days,
+      broken_feature_count: 0,
+    }));
+    await page.goto(`/shared/${tripId}/share-token`);
+    const day = page.getByRole('region', { name: '장소 날씨' });
     const group = day.getByTestId('trip-weather-group');
     await expect(group).toContainText('흐림');
     // 출처·부가 지표는 본문에 없다.
     await expect(day).not.toContainText('OpenWeatherMap');
     await expect(day.getByText('습도 78%')).toBeHidden();
-    // ⓘ 팝업(20rem) 안에서도 핵심 지표는 한 줄(24px 줄 — 출처 아이콘·+N 버튼 높이).
+    // 핵심 지표는 한 줄(24px 줄 — 출처 아이콘·+N 버튼 높이).
     expect((await group.boundingBox())!.height).toBeLessThanOrEqual(30);
 
     await group.getByRole('button', { name: /나머지 지표 3개 더 보기/ }).click();
@@ -460,8 +477,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       await mockRoutes(page);
       await page.goto(`/trips/${tripId}`);
       const row = page.getByTestId('trip-day-row').first();
-      const info = row.getByTestId('trip-day-info');
-      await expect(info).toBeVisible();
+      const controls = row.getByTestId('trip-day-controls');
+      await expect(controls).toBeVisible();
       // 버튼의 상자가 아니라 글자가 차지한 자리를 잰다. 겹칠 때는 글자가 줄어든 상자 밖으로 넘친다.
       const gap = async () => {
         const text = await row
@@ -474,7 +491,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
               bottom: Math.max(...rects.map((r) => r.bottom)),
             };
           });
-        const button = (await info.boundingBox())!;
+        const button = (await controls.boundingBox())!;
         return {
           right: text.right,
           beside: button.x - text.right,
@@ -492,8 +509,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       const frame = (await row.boundingBox())!;
       const right = frame.x + frame.width + 1;
       expect(after.right).toBeLessThanOrEqual(right);
-      const controls = (await row.getByTestId('trip-day-controls').boundingBox())!;
-      expect(controls.x + controls.width).toBeLessThanOrEqual(right);
+      const box = (await controls.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(right);
     });
   }
 
@@ -516,6 +533,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
         name.getByText('벨라스테이춘천'),
         row.getByTestId('day-weather'),
         row.getByTestId('trip-poi-menu'),
+        row.getByText(/^일출 /),
+        row.getByText(/^일몰 /),
       ];
       for (const part of parts) await expect(part).toBeVisible();
       const layout = async () => {

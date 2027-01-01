@@ -1,29 +1,13 @@
 'use client';
 
-import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { WeatherSourceInfo } from '@/components/weather/WeatherSourceInfo';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { forecastHorizonMessage, isBeyondForecast } from '@/lib/forecastHorizon';
-import { weatherRefreshMessage } from '@/lib/weatherRefreshMessage';
 import { providerLabel } from '@/lib/weatherProviderLabels';
-import { useMinuteNow } from '@/lib/usePoiWeather';
-import { usePoiWeatherDetail, type PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
-import { publicFixedErrorText } from '@/lib/errorText';
-import { pendingProps } from '@kor-travel/ui/pending';
-import {
-  conditionFromText,
-  conditionLabel,
-  kstDateKey,
-  type WeatherConditionKind,
-} from '@pinvi/domain';
-import type {
-  TripWeatherCard,
-  TripWeatherRefreshResponse,
-  TripWeatherResolution,
-  WeatherMetric,
-} from '@pinvi/schemas';
-import { CloudSun, Droplet, Loader2, RefreshCw, Wind, type LucideIcon } from 'lucide-react';
+import { conditionFromText, conditionLabel, type WeatherConditionKind } from '@pinvi/domain';
+import type { TripWeatherCard, TripWeatherResolution, WeatherMetric } from '@pinvi/schemas';
+import { CloudSun, Droplet, Wind, type LucideIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
 const WEATHER_LABELS: Record<string, string> = {
@@ -411,113 +395,12 @@ function pickMetrics(metrics: WeatherMetric[], date: string) {
   };
 }
 
-/** 요약이 읽는 카드 필드 — trip view 카드(기본)와 weather 직접 상세 카드(ADR-086)가 같은 셰입이다. */
-type SummaryCard = Pick<TripWeatherCard, 'metrics' | 'is_stale'>;
-
-/**
- * 요약이 그릴 카드 — 기본은 trip view 카드이고, 열어서 보는 상세(ADR-086: 팝업 안·"+N" 펼침·지난 날 시간대별)일 때만
- * weather 직접 상세를 읽어 값이 있으면 그것으로 바꾼다. `requestDetail`은 "+N"을 펼칠 때 부른다.
- */
-function useSummaryCard({
-  weather,
-  weatherCards = {},
-  date,
-  detailTarget = null,
-  detailOnMount = false,
-}: Pick<
-  TripWeatherSummaryProps,
-  'weather' | 'weatherCards' | 'date' | 'detailTarget' | 'detailOnMount'
->): { card: SummaryCard | null; requestDetail: () => void } {
-  const now = useMinuteNow();
-  const [expandRequested, setExpandRequested] = useState(false);
-  const isPastDay = date != null && date < kstDateKey(now);
-  const wanted = detailOnMount || expandRequested || isPastDay;
-  const [detail] = usePoiWeatherDetail(detailTarget, {
-    enabled: Boolean(detailTarget && date && wanted),
-    date,
-  });
-  const basic = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
-  const card = detail && detail.metrics.length > 0 ? detail : basic;
-  return { card, requestDetail: () => setExpandRequested(true) };
-}
-
 export interface TripWeatherSummaryProps {
   weather?: TripWeatherResolution | null;
   weatherCards?: Record<string, TripWeatherCard>;
   date?: string | null;
   label?: string;
   compact?: boolean;
-  /**
-   * 날씨가 비었거나(`no_data`) 일시 장애일 때 상태 문구 옆 새로고침 버튼(요청 15). 서버가 날씨 위치 해석을
-   * 새로 하고 호출부가 trip을 다시 읽은 뒤 결과를 돌려준다. 없으면 버튼을 그리지 않는다(공유 화면 등).
-   */
-  onRefresh?: () => Promise<TripWeatherRefreshResponse>;
-  /**
-   * 이 날짜 날씨의 기준 장소(ADR-086). 있으면 사용자가 "+N"을 펼치거나 지난 날의 시간대별(아침/점심/저녁)을 볼 때
-   * kor-travel-weather 직접 상세(`/pois/{poi}/weather/detail?date=`)로 그린다. 오기 전·꺼짐·실패면 기본 카드(trip view)
-   * 그대로다. 없으면(공유 화면 등) 기본 카드만 쓴다.
-   */
-  detailTarget?: PoiWeatherDetailTarget | null;
-  /** 연 팝업 안처럼 처음부터 상세를 읽는다(날짜 칩 팝업). */
-  detailOnMount?: boolean;
-  /**
-   * false면 예보 범위 밖 날짜의 안내("예보는 N일 앞…")를 그리지 않는다 — 장소 줄마다 같은 문장이 반복되지
-   * 않게, 그 안내는 일자 ⓘ 한 곳에만 둔다(2026-12-12). 기본 true.
-   */
-  showBeyondForecastNotice?: boolean;
-  /** false면 제목(`label`)을 화면에서 숨긴다(이름은 aria-label로 남음) — 장소 줄 아래 한 줄 요약용. 기본 true. */
-  showLabel?: boolean;
-}
-
-function WeatherRefreshButton({
-  onRefresh,
-}: {
-  onRefresh: NonNullable<TripWeatherSummaryProps['onRefresh']>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const run = async () => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      setMessage(weatherRefreshMessage(await onRefresh()));
-    } catch (err) {
-      setMessage(
-        publicFixedErrorText(err, '날씨를 새로 고치지 못했습니다. 잠시 뒤 다시 시도하세요.'),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => void run()}
-        {...pendingProps(busy)}
-        aria-label="날씨 새로고침"
-        title="날씨 새로고침"
-        aria-busy={busy}
-        className="inline-flex size-12 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:cursor-wait"
-        data-testid="trip-weather-refresh"
-      >
-        {busy ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-        ) : (
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-        )}
-      </button>
-      {message && (
-        <p
-          role="status"
-          className="basis-full text-xs text-muted"
-          data-testid="trip-weather-refresh-message"
-        >
-          <ErrorText>{message}</ErrorText>
-        </p>
-      )}
-    </>
-  );
 }
 
 const STATUS_TEXT: Record<Exclude<TripWeatherResolution['state'], 'found'>, string> = {
@@ -540,23 +423,17 @@ function TripWeatherStatus({
   date,
   label,
   compact,
-  onRefresh,
 }: {
   weather: TripWeatherResolution;
   hasCard: boolean;
   date: string;
   label: string;
   compact: boolean;
-  onRefresh: TripWeatherSummaryProps['onRefresh'];
 }) {
-  // 예보 범위 밖 날짜는 전용 안내만 보인다 — 다시 물어도 값이 없으므로 새로고침도 두지 않는다(결정 3).
+  // 예보 범위 밖 날짜는 전용 안내만 보인다(결정 3).
   const forecastUntil = weather.state === 'no_data' ? (weather.forecast_until ?? null) : null;
   const beyond = isBeyondForecast(date, forecastUntil) ? forecastUntil : null;
   const statusText = statusTextFor(weather, hasCard, beyond);
-  // 비었거나 일시 장애일 때만 새로고침이 뜻이 있다(종료·비공개·없는 장소는 다시 물어도 같다).
-  const refreshable =
-    !beyond &&
-    (weather.state === 'found' || weather.state === 'no_data' || weather.state === 'unavailable');
   return (
     <section
       className={compact ? 'px-0 py-1' : 'rounded-sm bg-surface-soft px-3 py-2'}
@@ -564,10 +441,7 @@ function TripWeatherStatus({
       data-testid="trip-weather-status"
       data-weather-reason={beyond ? 'beyond_forecast' : undefined}
     >
-      <div className="flex flex-wrap items-center gap-x-1">
-        <p className="text-xs text-muted">{statusText}</p>
-        {refreshable && onRefresh && <WeatherRefreshButton onRefresh={onRefresh} />}
-      </div>
+      <p className="text-xs text-muted">{statusText}</p>
     </section>
   );
 }
@@ -595,15 +469,7 @@ function MetricText({ item }: { item: SummaryItem }) {
   );
 }
 
-function WeatherGroupRow({
-  group,
-  stale,
-  onExpand,
-}: {
-  group: SummaryGroup;
-  stale: boolean;
-  onExpand?: () => void;
-}) {
+function WeatherGroupRow({ group, stale }: { group: SummaryGroup; stale: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const extraId = useId();
   const Icon = group.icon;
@@ -663,10 +529,7 @@ function WeatherGroupRow({
                 ? `${group.label} 나머지 지표 접기`
                 : `${group.label} 나머지 지표 ${group.extra.length}개 더 보기`
             }
-            onClick={() => {
-              if (!expanded) onExpand?.();
-              setExpanded((value) => !value);
-            }}
+            onClick={() => setExpanded((value) => !value)}
             className="focus-ring relative inline-flex min-h-6 items-center rounded-sm px-1 text-sm font-semibold text-muted before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] hover:bg-surface-soft hover:text-ink"
             data-testid="trip-weather-more"
           >
@@ -684,19 +547,8 @@ export function TripWeatherSummary({
   date,
   label = '날씨',
   compact = false,
-  onRefresh,
-  detailTarget = null,
-  detailOnMount = false,
-  showBeyondForecastNotice = true,
-  showLabel = true,
 }: TripWeatherSummaryProps) {
-  const { card, requestDetail } = useSummaryCard({
-    weather,
-    weatherCards,
-    date,
-    detailTarget,
-    detailOnMount,
-  });
+  const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
 
   const groups = useMemo((): SummaryGroup[] => {
     if (!card || !date) return [];
@@ -711,13 +563,6 @@ export function TripWeatherSummary({
 
   if (!date || !weather) return null;
   if (!card || groups.length === 0) {
-    if (
-      !showBeyondForecastNotice &&
-      weather.state === 'no_data' &&
-      isBeyondForecast(date, weather.forecast_until ?? null)
-    ) {
-      return null;
-    }
     return (
       <TripWeatherStatus
         weather={weather}
@@ -725,7 +570,6 @@ export function TripWeatherSummary({
         date={date}
         label={label}
         compact={compact}
-        onRefresh={onRefresh}
       />
     );
   }
@@ -739,15 +583,10 @@ export function TripWeatherSummary({
       data-testid="trip-weather-summary"
       data-stale={card.is_stale ? 'true' : 'false'}
     >
-      {showLabel && <p className="text-xs font-semibold text-muted">{label}</p>}
+      <p className="text-xs font-semibold text-muted">{label}</p>
       <ul className="space-y-0.5">
         {groups.map((group) => (
-          <WeatherGroupRow
-            key={group.key}
-            group={group}
-            stale={card.is_stale}
-            onExpand={requestDetail}
-          />
+          <WeatherGroupRow key={group.key} group={group} stale={card.is_stale} />
         ))}
       </ul>
     </section>

@@ -2,7 +2,6 @@ import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
 import { EXPLORE_FEATURE, json, mockRoutes, tripId } from './placeFixtures';
 import { mockLocationConsent, mockSkyTrip, SKY_POI, turnPhone } from './skyFixtures';
-import { openDayInfo } from './tripUi';
 
 /* 해·달 화면과 보는 방향(docs/design/sky-view.md). 뒤로 가기는 back-navigation.md의 PW-77~PW-87다. */
 const WIDTHS = [
@@ -318,22 +317,6 @@ test.describe('해·달 화면', () => {
           });
           expect(over).toBeLessThanOrEqual(0);
         }
-      });
-
-      test('일자 팝업에서 열면 닫은 뒤 그 일자로 돌아온다', async ({ page }) => {
-        await openTrip(page, mobile);
-        const info = await openDayInfo(page);
-        const row = info.getByTestId('trip-day-rise-set');
-        await expect(row).toContainText('정동진 기준');
-        await row.click();
-        await expect(panel(page)).toBeVisible();
-        await expect(info).toHaveCount(0);
-        if (mobile) await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
-        await expect(overlay(page)).toBeVisible();
-        await page.goBack();
-        await expect(panel(page)).toHaveCount(0);
-        await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
-        await expect(page.getByTestId('trip-day-info').first()).toBeFocused();
       });
 
       test('일정에 없는 장소의 상세에서도 오늘의 해를 본다', async ({ page }) => {

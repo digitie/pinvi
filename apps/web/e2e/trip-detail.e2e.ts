@@ -4,7 +4,6 @@ import { expect, test, type Locator, type Page } from './fixtures';
 import {
   clickDayRename,
   closeMobileTripPanel,
-  openDayInfo,
   openMobileTripPanel,
   realtimeStatus,
   choosePoiMenu,
@@ -552,10 +551,9 @@ test('trip 상세가 공휴일인 일자를 날짜 UI에 표시한다', async ({
 
   await page.goto(`/trips/${tripId}`);
 
-  // 특일 이름은 일자 ⓘ 팝업 맨 위(이름만, 2026-12-12)
-  await page.getByTestId('trip-day-info').first().click();
-  await expect(page.getByTestId('trip-day-holiday')).toHaveText('광복절');
-  await page.keyboard.press('Escape');
+  // 특일 이름은 'n일차' 옆에 적는다.
+  await expect(page.getByTestId('trip-day-holiday').first()).toBeVisible();
+  await expect(page.getByTestId('trip-day-holiday').first()).toHaveText('· 광복절');
 });
 
 test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
@@ -1468,7 +1466,7 @@ test('일자 설정 409 뒤 한 번 더 저장하면 최신 version으로 덮어
   expect(ifMatchHeaders).toEqual(['1', '2']);
 });
 
-test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 맞는 날씨를 보여준다', async ({
+test('Day Plan 안에서 날짜·장소 파일을 보이고, 장소별 날씨 요청은 보내지 않는다', async ({
   page,
 }) => {
   const weatherRequests: URL[] = [];
@@ -1562,12 +1560,6 @@ test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 �
   await expect(plan).toContainText('day-plan.pdf');
   await choosePoiMenu(page, '파일 1개');
   await expect(plan).toContainText('ticket.jpg');
-  // 2026-12-12: the date weather moved from the day body into the day ⓘ popover
-  const dayInfo = await openDayInfo(page, '1일차');
-  await expect(dayInfo).toContainText('현재');
-  await expect(dayInfo).toContainText('예보');
-  await expect(dayInfo).toContainText('미세먼지');
-  await expect(dayInfo).not.toContainText('99℃');
   expect(weatherRequests).toHaveLength(0);
 });
 

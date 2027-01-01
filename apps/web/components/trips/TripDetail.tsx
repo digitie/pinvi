@@ -32,7 +32,7 @@ import { TripPanelHandle } from '@/components/trips/TripPanelHandle';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { TripSharing } from '@/components/trips/TripSharing';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
-import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
+import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 import { SkyProvider } from '@/components/sky/SkyContext';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
 import { LoadFailure } from '@/components/app/LoadFailure';
@@ -67,7 +67,6 @@ import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
   canEditTrip,
-  dayWeatherForPoi,
   placeWeatherCards,
 } from '@pinvi/domain';
 import {
@@ -86,7 +85,6 @@ import {
 import {
   appendRank,
   extractCoord,
-  skyPlaceOfDay,
   isNoopPoiMove,
   paletteHex,
   paletteLabelColor,
@@ -3047,21 +3045,6 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
 }
 
 /**
- * 날씨 새로고침(요청 15) — 서버가 날씨 위치 해석을 새로 한 뒤 trip을 다시 읽어 화면에 반영한다.
- * 날짜 날씨는 그 일자 첫 장소의 날씨라 그 장소만 새로 한다.
- */
-async function refreshTripWeather(
-  tripId: string,
-  dayIndex: number,
-  poiId: string,
-  reload: () => Promise<unknown>,
-) {
-  const result = await tripApi(apiClient).refreshDayWeather(tripId, dayIndex, { poi_id: poiId });
-  if (result.refreshed > 0) await reload();
-  return result;
-}
-
-/**
  * 일정 패널의 장소 옮기기 배선 — 끌어 놓기 상태(일자 사이 포함)와 손잡이 키보드 한 칸 이동.
  * 키보드 이동 뒤에는 옮긴 장소의 손잡이로 초점을 돌려주고, 다른 일자로 넘어가면 그 일자를 펼친다.
  */
@@ -3193,7 +3176,7 @@ function LiftedPoi({
   );
 }
 
-/** 날짜 한 줄 — 지도 표시, 날짜, 날씨 ⓘ, 파일, ⋯. */
+/** 날짜 한 줄 — 지도 표시, 날짜, 파일, ⋯. */
 function TripDayHeading({
   viewModel,
   day,
@@ -3214,7 +3197,6 @@ function TripDayHeading({
     handleAddDay,
     handleDeleteDay,
     handleUpdateDay,
-    reload,
     toggleDayVisibility,
     tripId,
     visibleLayerCount,
@@ -3225,15 +3207,6 @@ function TripDayHeading({
   const dayHolidayNames = Array.from(
     new Set(day.holidays.map((holiday) => holiday.name).filter(Boolean)),
   ).join(', ');
-  // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
-  const firstPoi = day.pois[0];
-  const dayWeather = firstPoi ? dayWeatherForPoi(day.weather_by_feature_id, firstPoi) : null;
-  const refreshDayWeather =
-    viewModel.canEdit && firstPoi
-      ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
-      : undefined;
-  // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
-  const dayWeatherDetailTarget = firstPoi ? { tripId, poiId: firstPoi.poi_id } : null;
   return (
     <TripAttachmentsDisclosure
       key={viewModel.attachmentKeys[day.day_index]}
@@ -3263,14 +3236,18 @@ function TripDayHeading({
                 type="button"
                 role="tab"
                 // 보이는 날짜를 이름에 포함한다(WCAG 2.5.3) — '12월 25일 (금) 3일차'.
-                aria-label={[tripDayHeadingText(day.effective_date ?? day.date), dayLabel]
+                aria-label={[
+                  tripDayHeadingText(day.effective_date ?? day.date),
+                  dayLabel,
+                  dayHolidayNames,
+                ]
                   .filter(Boolean)
                   .join(' ')}
                 aria-selected={active}
                 onClick={() => focusDays(day.day_index)}
                 className="focus-ring min-h-12 min-w-0 flex-auto rounded-sm py-1 text-left text-ink"
               >
-                {/* 큰 날짜(요일)와 n일차. 휴대전화는 두 줄, 데스크톱은 한 줄이다. 특일 이름은 일자 날씨 팝업에(2026-12-12 소유자 요청). */}
+                {/* 큰 날짜(요일)와 n일차. 휴대전화는 두 줄, 데스크톱은 한 줄이다. 특일 이름은 n일차 옆에 적는다. */}
                 {(day.effective_date ?? day.date) ? (
                   <span
                     className={
@@ -3296,6 +3273,12 @@ function TripDayHeading({
                       }
                     >
                       {dayLabel}
+                      {dayHolidayNames && (
+                        <span className="text-error-text" data-testid="trip-day-holiday">
+                          {' · '}
+                          {dayHolidayNames}
+                        </span>
+                      )}
                     </span>
                   </span>
                 ) : (
@@ -3314,19 +3297,7 @@ function TripDayHeading({
                   </span>
                 )}
               </button>
-              {/* 날짜 예보·일출일몰은 ⓘ 팝업으로 — 예보가 없으면 주황(소유자 요청 6). */}
               <div className="ml-auto flex flex-wrap items-center">
-                <TripDayInfoButton
-                  dayLabel={dayLabel}
-                  holidayNames={dayHolidayNames}
-                  day={day}
-                  weather={dayWeather}
-                  weatherCards={day.weather_cards}
-                  date={day.effective_date}
-                  onRefresh={refreshDayWeather}
-                  detailTarget={dayWeatherDetailTarget}
-                  sky={skyPlaceOfDay(day)}
-                />
                 {!viewModel.canEdit && dayFilesTrigger}
                 {viewModel.canEdit && (
                   <TripDayControls
@@ -3477,7 +3448,6 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                   />
 
                   <div className={active ? 'space-y-3 px-3 pb-3' : 'px-3 pb-2'}>
-                    {/* 날짜 날씨·일출일몰은 일자 ⓘ 팝업이 보인다(2026-12-12). 메모는 그대로 펼친다. */}
                     {active && day.note && (
                       <p
                         className="whitespace-pre-wrap break-words text-sm text-body"
@@ -3509,6 +3479,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       showVisitInfo={active}
                       isHoliday={day.holidays.length > 0}
                       dayWeatherCards={viewModel.weatherCardsByPoiId}
+                      showSunTimes
                       compact={mobileWebLayout}
                       editable={dndEnabled}
                       drag={drag}

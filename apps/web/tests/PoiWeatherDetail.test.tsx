@@ -5,7 +5,6 @@ import { ApiError } from '@pinvi/api-client';
 import { formatTemp } from '@pinvi/domain';
 import type { FeatureWeatherCard, TripWeatherCard, WeatherMetric } from '@pinvi/schemas';
 import { DayWeatherMark } from '@/components/weather/DayWeatherMark';
-import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
 import {
   __resetPoiWeatherDetailForTest,
@@ -24,7 +23,6 @@ function On({ children }: { children: React.ReactNode }) {
 }
 
 const NOW = Date.parse('2026-11-16T03:00:00Z'); // 12:00 KST
-const CARD_KEY = 'weather-card:seoul';
 
 function nowcast(temp: number): WeatherMetric {
   return {
@@ -45,28 +43,6 @@ function featureCard(metrics: WeatherMetric[]): FeatureWeatherCard {
     source_styles: [...new Set(metrics.map((m) => m.forecast_style))],
     metrics,
   };
-}
-
-function forecastMetrics(day: string, temp: number, humidity: number): WeatherMetric[] {
-  const at = `${day}T03:00:00Z`;
-  return [
-    {
-      forecast_style: 'short',
-      metric_key: 'TMP',
-      metric_name: '기온',
-      valid_at: at,
-      value_number: temp,
-      unit: '℃',
-    },
-    {
-      forecast_style: 'short',
-      metric_key: 'REH',
-      metric_name: '습도',
-      valid_at: at,
-      value_number: humidity,
-      unit: '%',
-    },
-  ];
 }
 
 function tripCard(metrics: WeatherMetric[]): TripWeatherCard {
@@ -186,99 +162,5 @@ describe('장소 예보 팝업 (DayWeatherMark)', () => {
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
     expect(await screen.findByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
     expect(screen.queryByTestId('weather-empty')).not.toBeInTheDocument();
-  });
-});
-
-describe('날짜 날씨 요약 (TripWeatherSummary)', () => {
-  it('기본 카드로 그리고 "+N"을 누른 뒤에만 그 날짜의 weather 직접 상세를 읽어 바꿔 그린다', async () => {
-    const detail = vi.fn(async () => featureCard(forecastMetrics('2026-11-18', 30, 80)));
-    __resetPoiWeatherDetailForTest(detail);
-    render(
-      <On>
-        <TripWeatherSummary
-          weather={{ state: 'found', card_key: CARD_KEY }}
-          weatherCards={{ [CARD_KEY]: tripCard(forecastMetrics('2026-11-18', 20, 60)) }}
-          date="2026-11-18"
-          detailTarget={{ tripId: 't1', poiId: 'p1' }}
-        />
-      </On>,
-    );
-    const summary = screen.getByTestId('trip-weather-summary');
-    expect(summary).toHaveTextContent('20℃');
-    expect(detail).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('trip-weather-more'));
-    await waitFor(() => expect(summary).toHaveTextContent('30℃'));
-    expect(summary).toHaveTextContent('80%');
-    expect(detail).toHaveBeenCalledWith(
-      't1',
-      'p1',
-      expect.objectContaining({ date: '2026-11-18' }),
-    );
-  });
-
-  it('지난 날은 시간대별(아침/점심/저녁)을 weather 직접 상세로 읽는다', async () => {
-    const slot = (key: string, value: number): WeatherMetric => ({
-      forecast_style: 'daily_summary',
-      metric_key: key,
-      timeline_bucket: 'morning',
-      valid_at: '2026-11-14T20:00:00Z',
-      valid_from: '2026-11-14T20:00:00Z',
-      valid_until: '2026-11-15T02:00:00Z',
-      value_number: value,
-      unit: 'deg_c',
-      provider: 'python-kma-api',
-    });
-    const detail = vi.fn(async () =>
-      featureCard([slot('SLOT_TEMP_MIN', 3), slot('SLOT_TEMP_MAX', 9)]),
-    );
-    __resetPoiWeatherDetailForTest(detail);
-    render(
-      <On>
-        <TripWeatherSummary
-          weather={{ state: 'no_data' }}
-          weatherCards={{}}
-          date="2026-11-15"
-          detailTarget={{ tripId: 't1', poiId: 'p1' }}
-        />
-      </On>,
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('아침'),
-    );
-    expect(detail).toHaveBeenCalledWith(
-      't1',
-      'p1',
-      expect.objectContaining({ date: '2026-11-15' }),
-    );
-  });
-
-  it('꺼진 배포면 지난 날도 상세를 부르지 않는다', async () => {
-    const detail = vi.fn(async () => featureCard([]));
-    __resetPoiWeatherDetailForTest(detail);
-    render(
-      <TripWeatherSummary
-        weather={{ state: 'found', card_key: CARD_KEY }}
-        weatherCards={{ [CARD_KEY]: tripCard(forecastMetrics('2026-11-15', 20, 60)) }}
-        date="2026-11-15"
-        detailTarget={{ tripId: 't1', poiId: 'p1' }}
-      />,
-    );
-    expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('20℃');
-    expect(detail).not.toHaveBeenCalled();
-  });
-
-  it('기준 장소가 없으면(공유 화면 등) 상세를 부르지 않는다', async () => {
-    const detail = vi.fn(async () => featureCard(forecastMetrics('2026-11-18', 30, 80)));
-    __resetPoiWeatherDetailForTest(detail);
-    render(
-      <TripWeatherSummary
-        weather={{ state: 'found', card_key: CARD_KEY }}
-        weatherCards={{ [CARD_KEY]: tripCard(forecastMetrics('2026-11-18', 20, 60)) }}
-        date="2026-11-18"
-      />,
-    );
-    fireEvent.click(screen.getByTestId('trip-weather-more'));
-    expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('60%');
-    expect(detail).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,6 @@ import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
 import { EXPLORE_FEATURE, json, mockRoutes, tripId } from './placeFixtures';
 import { mockLocationConsent, mockSkyTrip, turnPhone } from './skyFixtures';
-import { openDayInfo } from './tripUi';
 
 /*
  * 해·달 화면의 모든 상태에서 뒤로 가기, X, Escape, 아래로 밀기, 앞으로 가기, 새로 고침을 본다.
@@ -227,26 +226,6 @@ test.describe('해·달 화면의 뒤로 가기', () => {
         await returnsTo(page, before);
       });
 
-      test('일자 팝업에서 열면 어떻게 닫아도 그 일자와 지도로 돌아온다', async ({ page }) => {
-        await openTrip(page);
-        const before = await settled(page);
-        for (const close of Object.values(closes)) {
-          await (await openDayInfo(page)).getByTestId('trip-day-rise-set').click();
-          await expect(panel(page)).toBeVisible();
-          // 사라지는 팝업이 남아 있으면 바로 누른 Escape를 가로챈다.
-          expect(await page.getByTestId('trip-day-info-popover').count()).toBe(0);
-          await expect.poll(() => above(page)).toBe(1);
-          await close(page);
-          await expect(panel(page)).toHaveCount(0);
-          await expect(page.getByTestId('trip-day-info-popover')).toHaveCount(0);
-          await expect(page.getByTestId('trip-day-info').first()).toBeFocused();
-          await returnsTo(page, before);
-          await expect.poll(() => above(page)).toBe(0);
-        }
-        await back(page);
-        await expect(page).toHaveURL(/\/trips$/);
-      });
-
       test('탐색 지도의 장소에서 열면 상세, 미리보기, 처음 지도 순서로 돌아간다', async ({
         page,
         context,
@@ -356,22 +335,6 @@ test.describe('해·달 화면의 뒤로 가기', () => {
           await back(page);
           await expect(page.getByTestId('place-info-panel')).toHaveCount(0);
           await returnsTo(page, first);
-        });
-
-        test('연 채 옆 일정의 날씨 팝업에서 다시 열면 그 줄의 장소로 바뀌고 한 번에 닫힌다', async ({
-          page,
-        }) => {
-          const { before } = await openSky(page);
-          await button(page, '다음 날').click();
-          await page.getByRole('button', { name: '2일차 날씨·일출일몰', exact: true }).click();
-          await shown(page, 'trip-day-rise-set').click();
-          await expect(panel(page)).toHaveAccessibleName('해 방향, 안목해변');
-          await expect(page.getByTestId('sky-date')).toHaveText('1월 17일 (일)2일차');
-          await expect.poll(() => above(page)).toBe(2);
-          await back(page);
-          await expect(panel(page)).toHaveCount(0);
-          await expect(page.getByTestId('place-info-panel')).toBeVisible();
-          await returnsTo(page, before);
         });
       }
     });

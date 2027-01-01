@@ -304,7 +304,7 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
       )}
 
       {selectedDay && (
-        <TripDayHeader day={selectedDay} className="mb-3 rounded-sm bg-surface-soft p-3" readOnly />
+        <TripDayHeader day={selectedDay} className="mb-3 rounded-sm bg-surface-soft p-3" />
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
