@@ -1,7 +1,7 @@
 import { colors, spacing } from '@pinvi/design-tokens';
 import { MAP_ANIMATION_MS, MAP_SETTLE_MS, mapControl, mapLocationPosition } from './mapControl';
 import { MapTrailChip } from './MapTrailChip';
-import { useBack } from '../lib/useBack';
+import { useCardBack } from '../lib/useBack';
 import { useKeep } from '../lib/useKeep';
 import { useMapTrail, type MapView } from '../lib/useMapTrail';
 import { TripMapButtons } from './TripMapButtons';
@@ -168,6 +168,7 @@ export function TripMapPanel(props: TripMapPanelProps) {
     props.onSearch?.(search);
   });
   const { preview, close, hide, pick } = useSharedPreview(props, trail);
+  useSheetClosed(!!props.detailOpen, trail);
   // 모든 장소를 다시 담는다(지도 아래 막대 — 지도 위에 두면 출처 표기와 겹친다).
   const fitAll = () => {
     hide();
@@ -214,6 +215,16 @@ export function TripMapPanel(props: TripMapPanelProps) {
   );
 }
 
+/** 장소 시트는 지도 밖에 있다. 닫히면 지도도 장소를 누르기 전으로 돌아간다. */
+function useSheetClosed(open: boolean, trail: Trail) {
+  const wasOpen = useRef(open);
+  const closed = useEffectEvent(() => trail.closeDetail());
+  useEffect(() => {
+    if (wasOpen.current && !open) closed();
+    wasOpen.current = open;
+  }, [open]);
+}
+
 /** 로그인 화면은 마커를 누르면 장소 시트를 연다. 공유 화면만 별도 요약을 둔다. */
 function useSharedPreview(
   { tripId, points, selectedPoiId, focus, collapsed }: TripMapPanelProps,
@@ -233,7 +244,7 @@ function useSharedPreview(
     hide();
     trail.closeDetail();
   };
-  useBack(!!preview, close);
+  useCardBack(!!preview, close);
   function pick(poiId: string) {
     if (tripId) return;
     trail.openDetail(!!preview);
@@ -419,6 +430,9 @@ function TripMapCanvas({
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
             if (id === 'search-result') return;
+            // 공유 화면은 `useSharedPreview`가 기억한다. 묶음은 상세를 열지 않는다.
+            if (id.startsWith('cluster:')) trail.forgetDetail();
+            else if (tripId) trail.openDetail(detailOpen || showDetail);
             setResult(null);
             places.press(id);
             if (id.startsWith(POI_MARKER_PREFIX)) {
@@ -440,7 +454,7 @@ function TripMapCanvas({
         hidden={hidden}
         camera={viewport}
         mapRef={mapRef}
-        onMove={(to) => trail.leave({ to })}
+        awaitLocation={trail.awaitLocation}
         onFit={onFitAll}
       />
       <TripMapSearch
@@ -450,7 +464,10 @@ function TripMapCanvas({
         viewport={viewport}
         item={item}
         tripId={tripId}
-        onClose={trail.back}
+        onClose={() => {
+          setResult(null);
+          trail.undo();
+        }}
         choose={(row, term) => {
           trail.leave({ state: { ...search, term } });
           onSearch?.(null, true);
@@ -477,7 +494,11 @@ function TripMapCanvas({
         places={places}
         tripId={tripId}
         selectedTransport={selectedTransport}
-        onClose={() => setSelectedTransportId(null)}
+        onClose={() => {
+          setSelectedTransportId(null);
+          trail.closeDetail();
+        }}
+        onPlaceClosed={trail.closeDetail}
       />
     </View>
   );
@@ -810,6 +831,7 @@ function TripOverlays({
   tripId,
   selectedTransport,
   onClose,
+  onPlaceClosed,
 }: {
   fullscreen?: boolean;
   transport: TripTransportState | null;
@@ -817,6 +839,7 @@ function TripOverlays({
   tripId: string | null;
   selectedTransport: TransportItem | null;
   onClose: () => void;
+  onPlaceClosed: () => void;
 }) {
   return (
     <>
@@ -834,7 +857,7 @@ function TripOverlays({
         className="absolute bottom-3 left-3 right-3 gap-2"
         style={{ maxHeight: '90%', pointerEvents: 'box-none' }}
       >
-        <ExploreSelection places={places} tripId={tripId} />
+        <ExploreSelection places={places} tripId={tripId} onClosed={onPlaceClosed} />
         {selectedTransport && transport ? (
           <TransportItemCard
             item={selectedTransport}

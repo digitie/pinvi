@@ -21,7 +21,7 @@ import {
   type ExploreSaved,
 } from '../../components/ExplorePlaces';
 import { nextViewport, type MapCamera } from '../../lib/cameraBbox';
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import { LocateFixed } from 'lucide-react-native';
 import { usePalette } from '../../lib/theme';
@@ -63,6 +63,7 @@ import {
   useMobileTransport,
 } from '../../components/TransportLayers';
 import type { Coord, TransportItem, TransportLayer } from '@pinvi/schemas';
+import { watchOpened } from '../../lib/opened';
 
 /**
  * 지도 화면 — VWorld + MapLibre의 플랫폼별 공개 어댑터. VWorld 키는 앱에 번들하지 않고
@@ -132,7 +133,8 @@ function ActiveMapScreen({
   searchAgain: SearchPanel | null;
 }) {
   const { user } = useAuth();
-  const { showLocation, visit } = mapMoves(mapRef, trail);
+  const visit = mapVisit(mapRef, trail);
+  const arrive = useRef<((to: MapView) => void) | null>(null);
   const {
     location: found,
     error,
@@ -141,7 +143,8 @@ function ActiveMapScreen({
   } = useUserLocation(expoLocationAdapter, {
     high_accuracy: true,
     max_age_ms: 30_000,
-    on_success: showLocation,
+    on_success: ({ coord }) =>
+      arrive.current?.({ center: [coord.lon, coord.lat], zoom: MY_LOCATION_ZOOM }),
   });
   const location = found ?? saved.location ?? null;
 
@@ -180,7 +183,7 @@ function ActiveMapScreen({
   const { selectedTransport } = selection;
   const tools = useExploreTools({
     visit,
-    undo: trail.back,
+    undo: trail.undo,
     onDetailClose: trail.closeDetail,
     searchAgain,
     saved: saved.panel,
@@ -204,7 +207,13 @@ function ActiveMapScreen({
     (state) => onKeep({ ...state, search: mobilitySearch.current }),
   );
 
-  const { granting, onMyLocation } = useMyLocationButton(consent, refresh, unmountedRef);
+  const { granting, onMyLocation } = useMyLocationButton(consent, unmountedRef, () => {
+    const arrived = trail.awaitLocation();
+    return () => {
+      arrive.current = arrived;
+      return refresh();
+    };
+  });
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
@@ -344,27 +353,18 @@ function MapControls({
 }
 
 /** 눌러서 지도를 옮긴다. 옮기기 전 자리를 남긴다. */
-function mapMoves(
+function mapVisit(
   mapRef: RefObject<VWorldMapHandle | null>,
   trail: ReturnType<typeof useMapTrail<SearchPanel>>,
 ) {
-  return {
-    // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다.
-    showLocation({ coord }: UserLocation) {
-      const to = { center: [coord.lon, coord.lat] as [number, number], zoom: MY_LOCATION_ZOOM };
-      if (!mapRef.current) return;
-      trail.leave({ to });
-      mapRef.current.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
-    },
-    visit(target: Coord | null, state: SearchPanel) {
-      trail.leave({ state });
-      if (target)
-        mapRef.current?.flyTo({
-          center: [target.lon, target.lat],
-          zoom: 15,
-          durationMs: MAP_ANIMATION_MS,
-        });
-    },
+  return (target: Coord | null, state: SearchPanel) => {
+    trail.leave({ state });
+    if (target)
+      mapRef.current?.flyTo({
+        center: [target.lon, target.lat],
+        zoom: 15,
+        durationMs: MAP_ANIMATION_MS,
+      });
   };
 }
 
@@ -436,13 +436,14 @@ function markerDetail(
 /** 위치 동의를 먼저 확인하고, 동의했으면 내 위치를 찾는다. */
 function useMyLocationButton(
   consent: ReturnType<typeof useLocationConsent>,
-  refresh: () => unknown,
   unmountedRef: RefObject<boolean>,
+  /** 누른 순간에 부른다. 돌려준 함수가 위치를 찾는다. */
+  begin: () => () => unknown,
 ) {
   const [granting, setGranting] = useState(false);
-  const onMyLocation = useCallback(() => {
+  const onMyLocation = () => {
     if (consent.status === 'granted') {
-      refresh();
+      begin()();
       return;
     }
     if (consent.status === 'loading') return;
@@ -457,10 +458,11 @@ function useMyLocationButton(
           onPress: () => {
             if (unmountedRef.current) return;
             setGranting(true);
+            const find = begin();
             consent
               .grant()
               .then(() => {
-                if (!unmountedRef.current) return refresh();
+                if (!unmountedRef.current) return find();
               })
               .catch((err: unknown) => {
                 if (!unmountedRef.current) Alert.alert('동의 저장 실패', friendlyErrorText(err));
@@ -472,7 +474,7 @@ function useMyLocationButton(
         },
       ],
     );
-  }, [consent, refresh, unmountedRef]);
+  };
   return { granting, onMyLocation };
 }
 
@@ -568,13 +570,14 @@ function beginAutoCenter({
   autoCenterStartedRef.current = true;
 
   let resolvedOnce = false;
+  const changed = watchOpened();
 
   const settle = (coord: { lon: number; lat: number } | null) => {
     if (unmountedRef.current) return;
     const outcome = resolveMapCenter({ deviceCoord: coord });
     if (resolvedOnce) {
       // 이미 지도가 떠 있다 — 늦게 온 좌표는 카메라 이동으로 반영한다.
-      if (!interacted.current && outcome.source === 'device') {
+      if (!interacted.current && !changed() && outcome.source === 'device') {
         mapRef.current?.flyTo({
           center: outcome.center,
           zoom: AUTO_CENTER_ZOOM,

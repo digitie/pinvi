@@ -2,6 +2,7 @@ import { Check } from 'lucide-react-native';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from '../lib/theme';
+import { useOpened } from '../lib/opened';
 
 /** 여러 항목 중 하나를 고르는 아래 시트. 누르면 바로 고르고 닫는다. */
 export function OptionSheet<T extends string>({
@@ -17,6 +18,7 @@ export function OptionSheet<T extends string>({
   onSelect: (value: T) => void;
   onClose: () => void;
 }) {
+  useOpened();
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   return (

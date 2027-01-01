@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { Text, View, Pressable, useWindowDimensions } from 'react-native';
 import { usePalette } from '../lib/theme';
-import { useBack } from '../lib/useBack';
+import { useCardBack } from '../lib/useBack';
 import type { MapCamera } from '../lib/cameraBbox';
 export function MapUtilities({
   camera,
@@ -27,7 +27,7 @@ export function MapUtilities({
   const fitLeft = mapStylePosition.left + mapControl.width + 8;
   const { ink } = usePalette();
   const [open, setOpen] = useState(false);
-  useBack(open, () => setOpen(false));
+  useCardBack(open, () => setOpen(false));
   return (
     <>
       {/* 내 위치, 지도 종류, 전체 보기를 묶는 떠 있는 막대의 바탕. */}

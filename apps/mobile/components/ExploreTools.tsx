@@ -17,7 +17,7 @@ import {
   type PlaceSearchResult,
 } from '@pinvi/schemas';
 import { exploreBbox, type MapCamera } from '../lib/cameraBbox';
-import { useBack } from '../lib/useBack';
+import { useCardBack } from '../lib/useBack';
 import { ExploreCard, type ExploreState } from './ExplorePlaces';
 import { ExploreSearch } from './ExploreSearch';
 import { ExploreSuggestion } from './ExploreSuggestion';
@@ -89,8 +89,8 @@ function useExplorePanel({
     close();
     onDetailClose();
   };
-  useBack(panel?.type === 'pick', close);
-  useBack(panel?.type === 'choices' || panel?.type === 'weather', closeDetail);
+  useCardBack(panel?.type === 'pick', close);
+  useCardBack(panel?.type === 'choices' || panel?.type === 'weather', closeDetail);
   return { panel, setPanel, show, close, closeDetail };
 }
 

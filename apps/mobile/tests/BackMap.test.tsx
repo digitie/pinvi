@@ -14,7 +14,14 @@ import {
   tap,
   type,
 } from './backHarness';
-import { dragMap, mapView, pressMarker, settleMap } from './fakeMap';
+import {
+  dragMap,
+  leaveAndReturn,
+  mapView,
+  pendingLocation,
+  pressMarker,
+  settleMap,
+} from './fakeMap';
 
 const server = vi.hoisted(() => ({
   suggest: vi.fn(),
@@ -195,6 +202,139 @@ it('현재 위치와 묶음 확대를 한 단계씩 되돌리고, 손으로 옮�
   expect(shown('이전 위치로')).toBe(false);
   await pressBack();
   expect(history()).toEqual(['/']);
+});
+
+it('위치를 기다리는 동안 무엇이든 열면 늦게 온 위치는 점만 찍는다', async () => {
+  server.weather = true;
+  const opens: [string, () => Promise<void>, string | RegExp][] = [
+    ['장소 상세', () => pressMarker('공원'), '일정에 추가'],
+    ['날씨', () => pressMarker(/서울 날씨/), '서울 날씨'],
+    ['지도 정보', () => tap('지도 정보'), '장소 제안'],
+    [
+      '위치 고르기',
+      async () => {
+        await tap('지도 정보');
+        await tap('장소 제안');
+      },
+      '이 위치 장소 제안',
+    ],
+    ['주차·충전 검색', () => tap('주차·충전 검색'), '전국 주차·충전 검색'],
+    ['장소 검색', () => tap('장소·주소 검색'), '닫기'],
+  ];
+  await open();
+  await settleMap();
+  for (const [name, openIt, label] of opens) {
+    const arrive = pendingLocation(server.location);
+    await tap('현재 위치로');
+    await openIt();
+    await arrive(127.5, 37.5);
+    expect(mapView(), name).toEqual(start);
+    expect(screen.getByLabelText('표시 내 위치'), name).toBeTruthy();
+    expect(shown(label), name).toBe(true);
+    await pressBack();
+    expect(shown(label), name).toBe(false);
+    expect(mapView(), name).toEqual(start);
+    expect(shown('이전 위치로'), name).toBe(false);
+  }
+  expect(history()).toEqual(['/', '/map']);
+});
+
+it('위치를 기다리는 동안 겹친 장소 목록을 열어도 목록만 닫힌다', async () => {
+  await open();
+  await dragMap([127, 37], 18);
+  await settleMap();
+  const arrive = pendingLocation(server.location);
+  await tap('현재 위치로');
+  await pressMarker('솔숲');
+  await arrive(127.5, 37.5);
+  expect(mapView()).toEqual({ center: [127, 37], zoom: 18 });
+  await pressBack();
+  expect(shown('같은 위치의 장소 2곳')).toBe(false);
+  expect(shown('이전 위치로')).toBe(false);
+});
+
+it('검색 결과의 상세는 늦은 위치나 묶음 확대가 있어도 한 번에 닫힌다', async () => {
+  for (const close of [pressBack, () => tap('닫기')]) {
+    await open();
+    await settleMap();
+    const arrive = pendingLocation(server.location);
+    await tap('현재 위치로');
+    await tap('장소·주소 검색');
+    await type('장소·주소 검색', '서울');
+    await tap('서울숲');
+    await waitFor(() => expect(shown('일정에 추가')).toBe(true));
+    await settleMap();
+    const found = mapView();
+    await arrive(127.5, 37.5);
+    expect(mapView()).toEqual(found);
+    await close();
+    expect(shown('일정에 추가')).toBe(false);
+    expect(mapView()).toEqual(start);
+    await waitFor(() => expect(shown('도로명 주소')).toBe(true));
+    closeApp();
+  }
+});
+
+it('검색 결과의 상세를 연 채 묶음을 확대해도 한 번에 검색 결과로 돌아간다', async () => {
+  await open();
+  await settleMap();
+  await tap('장소·주소 검색');
+  await type('장소·주소 검색', '서울');
+  await tap('서울숲');
+  await waitFor(() => expect(shown('일정에 추가')).toBe(true));
+  await dragMap([127, 37], 9);
+  await settleMap();
+  await pressMarker(/^표시 .*(곳|개)/);
+  expect(mapView().zoom).toBeGreaterThan(9);
+  await tap('닫기');
+  expect(shown('일정에 추가')).toBe(false);
+  expect(mapView()).toEqual(start);
+  await waitFor(() => expect(shown('도로명 주소')).toBe(true));
+  await pressBack();
+  expect(shown('이전 위치로')).toBe(false);
+  expect(history()).toEqual(['/', '/map']);
+});
+
+it('지도 정보를 펼친 채 내 위치로 옮겨도 뒤로 가기는 지도 정보부터 닫는다', async () => {
+  await open();
+  await settleMap();
+  await tap('지도 정보');
+  const arrive = pendingLocation(server.location);
+  await tap('현재 위치로');
+  await arrive(127.5, 37.5);
+  expect(mapView().center).toEqual([127.5, 37.5]);
+  await pressBack();
+  expect(shown('장소 제안')).toBe(false);
+  expect(mapView().center).toEqual([127.5, 37.5]);
+  await pressBack();
+  expect(mapView()).toEqual(start);
+});
+
+it('내 위치를 다시 눌러 몇 걸음만 움직이면 단계를 남기지 않는다', async () => {
+  await open();
+  await settleMap();
+  for (const lat of [37.5, 37.50004]) {
+    const arrive = pendingLocation(server.location);
+    await tap('현재 위치로');
+    await arrive(127.5, lat);
+    await settleMap();
+    expect(mapView().center).toEqual([127.5, lat]);
+  }
+  await pressBack();
+  expect(mapView()).toEqual(start);
+  expect(shown('이전 위치로')).toBe(false);
+});
+
+it('권한 창을 다녀온 뒤에도 내 위치로 옮긴다', async () => {
+  await open();
+  await settleMap();
+  const arrive = pendingLocation(server.location);
+  await tap('현재 위치로');
+  await leaveAndReturn();
+  await arrive(127.5, 37.5);
+  expect(mapView().center).toEqual([127.5, 37.5]);
+  await pressBack();
+  expect(mapView()).toEqual(start);
 });
 
 it('검색 결과의 장소와 주소에서 뒤로 가면 검색 결과와 전 위치로 돌아간다', async () => {
