@@ -29,6 +29,11 @@ styledConfig.resolver.resolveRequest = (context, name, platform) => {
     const resolveOriginal = config.resolver.resolveRequest ?? context.resolveRequest;
     return resolveOriginal(context, name, platform);
   }
+  // vworld-map-rn은 require로, 앱은 import로 불러 지도 라이브러리가 두 벌 들어가면
+  // 같은 네이티브 뷰를 두 번 등록해 지도를 여는 순간 앱이 꺼진다. 늘 한 벌만 쓴다.
+  if (name === '@maplibre/maplibre-react-native') {
+    return resolveStyled({ ...context, isESMImport: false }, name, platform);
+  }
   return resolveStyled(context, name, platform);
 };
 
