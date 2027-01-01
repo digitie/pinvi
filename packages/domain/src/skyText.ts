@@ -5,6 +5,7 @@ import {
   skyDay,
   turnLabel,
   turnTo,
+  type MoonPhase,
   type SkyBody,
   type SkyDay,
   type SkyPoint,
@@ -35,9 +36,21 @@ const LAST_MINUTE = 1439;
 export const koreanDay = (at: Date) => new Date(at.getTime() + KST).toISOString().slice(0, 10);
 export const addSkyDays = (date: string, days: number) =>
   koreanDay(new Date(koreanMidnight(date).getTime() + days * DAY));
-/** 그날 0시부터 지난 분. 서버가 일출·일몰을 분으로 반올림하므로 똑같이 한다. */
-export const minuteOf = (date: string, at: Date) =>
-  Math.round((at.getTime() - koreanMidnight(date).getTime()) / 60_000);
+/**
+ * 그날 0시부터 지난 분. 서버가 일출·일몰을 분으로 반올림하므로 똑같이 한다. 자정 직전 30초는 다음 날 0시로 넘기지 않고
+ * 23:59로 둔다.
+ */
+export const minuteOf = (date: string, at: Date) => {
+  const passed = at.getTime() - koreanMidnight(date).getTime();
+  const minute = Math.round(passed / 60_000);
+  return passed < DAY ? Math.min(minute, LAST_MINUTE) : minute;
+};
+/** 날짜를 고를 수 있는 범위 */
+export const SKY_FIRST_DATE = '2000-01-01';
+export const SKY_LAST_DATE = '2099-12-31';
+/** 고를 수 있는 날짜인가. 연도를 다 쓰기 전의 '0002-08-14' 같은 값은 아니다. */
+export const isSkyDate = (date: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= SKY_FIRST_DATE && date <= SKY_LAST_DATE;
 /** 지금의 한국 날짜와 분. 아직 오지 않은 분으로 올리지 않는다. */
 export const skyNow = (now = new Date()) => {
   const at = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
@@ -256,4 +269,68 @@ export function arrivalText(rise: Date, arrival: Date) {
   const before = Math.round(rise.getTime() / 60_000) - Math.round(arrival.getTime() / 60_000);
   if (before === 0) return '일출에 맞춰 도착';
   return `일출 ${skyDuration(Math.abs(before))} ${before > 0 ? '전' : '뒤'}에 도착`;
+}
+
+/** 화면 아래에 늘 적는다. */
+export const SKY_GROUND_NOTE =
+  '평평한 땅을 기준으로 계산합니다. 산이나 건물에 가리면 실제로는 더 늦게 보이고 더 일찍 사라집니다.';
+export const SKY_YEAR_NOTE =
+  '노란 띠는 한 해 동안 해가 지나는 자리입니다. 가운데에 가까울수록 해가 높습니다.';
+/** 보는 방향을 내 위치가 아니라 장소에 그렸을 때 */
+export const SKY_AT_PLACE_NOTE = '이 장소에 섰을 때 기준입니다.';
+/** 나침반 값이 오지 않거나(silent) 정확하지 않을 때(low) */
+export const HEADING_NOTE = {
+  silent: '방향을 아직 읽지 못했습니다. 휴대폰을 조금 돌려도 그대로면 방향 센서가 없는 기기입니다.',
+  low: '방향이 정확하지 않습니다. 휴대폰을 8자로 움직여 주세요.',
+} as const;
+
+/** 지도에 선과 함께 적는 뜨고 지는 때. 달이 그날 지지 않으면 다음 날 지는 쪽을 그린다. */
+export function skyEnds(body: SkyBody, day: SkyDay) {
+  const names = SKY_EVENT_NAME[body];
+  const colors = SKY_COLORS[body];
+  const end = (key: 'rise' | 'set', point: SkyPoint | undefined, when = '') =>
+    point
+      ? [{ ...point, color: colors[key], label: `${names[key]} ${when}${skyClockAt(point.at)}` }]
+      : [];
+  return [
+    ...end('rise', day.rise),
+    ...(day.set ? end('set', day.set) : end('set', day.nextDaySet, '다음 날 ')),
+  ];
+}
+
+/** 눌러서 바로 가는 시각들. 그날 없는 일은 때가 없다. */
+export function skyMoments(body: SkyBody, day: SkyDay): { label: string; at?: Date }[] {
+  const names = SKY_EVENT_NAME[body];
+  return [
+    { label: names.rise, at: day.rise?.at },
+    { label: '남중', at: day.transit?.at },
+    ...(body === 'sun' ? [{ label: '황금 시간', at: day.light?.goldenStart }] : []),
+    { label: names.set, at: day.set?.at },
+  ];
+}
+
+/** '05:10~05:38', '19:47 이후', '12:29' */
+export const skyPartTime = ({ key, from, to }: SkyPart) =>
+  skyClock(from) + (to !== undefined ? '~' + skyClock(to) : key === 'night' ? ' 이후' : '');
+
+/** 달이 그날 뜨거나 지지 않는 까닭을 알린다. 둘 다 있으면 빈 글이다. */
+export const moonDayNote = (day: SkyDay) =>
+  [
+    day.rise ? '' : '이날은 달이 뜨지 않습니다.',
+    day.set ? '' : '이날은 달이 지지 않습니다.',
+    day.nextDaySet ? `이날 뜬 달은 다음 날 ${skyClockAt(day.nextDaySet.at)}에 집니다.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+/** 달의 모양 옆에 적는 것 */
+export function moonFacts(phase: MoonPhase) {
+  const when = (at: Date) => skyDateLabel(koreanDay(at)) + ' ' + skyClockAt(at);
+  return [
+    { label: '밝은 면', value: Math.round(phase.fraction * 100) + '%' },
+    { label: '월령', value: phase.age.toFixed(1) + '일' },
+    { label: '거리', value: Math.round(phase.distanceKm).toLocaleString('ko-KR') + 'km' },
+    { label: '다음 보름', value: when(phase.nextFull) },
+    { label: '다음 삭', value: when(phase.nextNew) },
+  ];
 }

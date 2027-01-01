@@ -132,6 +132,62 @@ test.describe('해·달 화면', () => {
         await expect(overlay(page)).toHaveAttribute('data-bearing', '90');
       });
 
+      test('화면을 늦게 받아도 그동안 장소 상세가 보인다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await renderedMap(page);
+        let waiting: (() => void)[] | null = [];
+        await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => {
+          if (waiting) await new Promise<void>((resolve) => waiting?.push(resolve));
+          await route.fallback();
+        });
+        const detail = page.getByTestId('place-info-panel');
+        await (await openPlace(page)).click();
+        await expect.poll(() => waiting?.length).toBeGreaterThan(0);
+        await expect(panel(page)).toHaveCount(0);
+        await expect(detail).toBeVisible();
+        const held = waiting;
+        waiting = null;
+        held.forEach((go) => go());
+        await expect(panel(page)).toBeVisible();
+        await page.goBack();
+        await expect(panel(page)).toHaveCount(0);
+        await expect(detail).toBeVisible();
+      });
+
+      test('날짜를 자판으로 쓰는 동안 그림은 앞의 날짜에 머문다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await (await openPlace(page)).click();
+        const input = panel(page).getByLabel('날짜 고르기');
+        const shownDate = page.getByTestId('sky-date');
+        await expect(input).toHaveAttribute('max', '2099-12-31');
+        // 브라우저가 정한 칸 순서(월, 일, 연)대로 쓴다.
+        await input.focus();
+        await page.keyboard.type('0814');
+        await expect(shownDate).toContainText('8월 14일');
+        await page.keyboard.type('202');
+        await expect(shownDate).toHaveText(/^8월 14일 \(토\)/);
+        await page.keyboard.type('8');
+        await expect(shownDate).toHaveText('2028년 8월 14일 (월)');
+        await expect(input).toHaveValue('2028-08-14');
+        // 범위 밖은 받지 않고, 떠나면 앞의 날짜로 돌아간다.
+        await input.fill('2150-08-14');
+        await expect(shownDate).toHaveText('2028년 8월 14일 (월)');
+        await input.blur();
+        await expect(input).toHaveValue('2028-08-14');
+        await input.fill('2099-12-31');
+        await expect(button(page, '다음 날')).toBeDisabled();
+      });
+
+      test('시각 막대를 움직이는 동안에는 위의 글을 또 읽지 않는다', async ({ page }) => {
+        await openTrip(page, mobile);
+        await (await openPlace(page)).click();
+        await expect(reading(page)).toHaveAttribute('aria-live', 'polite');
+        await panel(page).getByRole('slider', { name: '시각' }).press('ArrowRight');
+        await expect(reading(page)).toHaveAttribute('aria-live', 'off');
+        await button(page, /^일몰/).click();
+        await expect(reading(page)).toHaveAttribute('aria-live', 'polite');
+      });
+
       test('한 해 범위의 날짜 글자는 해와 방향선, 시각에 가리지 않는다', async ({ page }) => {
         await openTrip(page, mobile);
         await (await openPlace(page)).click();
@@ -261,6 +317,9 @@ test.describe('해·달 화면', () => {
     });
 
     test('해·달 화면에서 켜면 해까지 도는 각도를 알린다', async ({ page }) => {
+      // 지도를 세 번 연다.
+      test.setTimeout(60_000);
+      await mockLocationConsent(page);
       await page.addInitScript(() => {
         const live = new Set<unknown>();
         const sensor = /^deviceorientation/;
@@ -308,10 +367,20 @@ test.describe('해·달 화면', () => {
       await page.goBack();
       await expect(panel(page)).toHaveCount(0);
       expect(await sensors()).toBe(0);
-      // 켠 값은 기기에 남는다.
-      await expect(page.getByTestId('map-heading')).toHaveAttribute('aria-pressed', 'true');
-      await page.getByTestId('map-heading').click();
-      await expect(page.getByTestId('map-heading')).toHaveAttribute('aria-pressed', 'false');
+      // 켠 값은 남지만 내 위치가 없어 지도에 그릴 것이 없으므로 꺼진 모습이다.
+      const heading = page.getByTestId('map-heading');
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      await page.reload();
+      await expect(heading).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
+      // 한 번 누르면 위치를 찾아 바로 그린다.
+      await expect(page.getByTestId('heading-cone')).toHaveCount(0);
+      await page.getByRole('button', { name: '지도', exact: true }).click();
+      await heading.click();
+      await expect(heading).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+      await expect(page.getByTestId('heading-cone')).toHaveCount(1);
+      await heading.click();
+      await expect(heading).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('heading-cone')).toHaveCount(0);
     });
 
     test('내 위치가 장소 둘레에 보이면 그 점에, 멀면 장소에 방향을 그린다', async ({
@@ -348,7 +417,7 @@ test.describe('해·달 화면', () => {
       await openTrip(page, true);
       await (await openPlace(page)).click();
       await page.getByTestId('sky-heading-toggle').click();
-      await expect(panel(page).getByText(/방향을 읽지 못했습니다/)).toBeVisible();
+      await expect(panel(page).getByText(/방향을 아직 읽지 못했습니다/)).toBeVisible();
     });
   });
 

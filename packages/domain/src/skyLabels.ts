@@ -1,3 +1,5 @@
+import { boxAround } from './skyRing';
+
 /** 그림 안의 자리(px) */
 export type SkySpot = [x: number, y: number];
 export type SkyBox = { x: number; y: number; width: number; height: number };
@@ -17,12 +19,6 @@ const ALONG = [
 // 선에 붙은 자리가 없을 때만 조금 떼어 놓는다.
 const EXTRA = [0, 10, 20];
 
-const around = ([x, y]: SkySpot, { width, height }: { width: number; height: number }): SkyBox => ({
-  x: x - width / 2,
-  y: y - height / 2,
-  width,
-  height,
-});
 const overlaps = (a: SkyBox, b: SkyBox, gap = GAP) =>
   a.x < b.x + b.width + gap &&
   b.x < a.x + a.width + gap &&
@@ -94,7 +90,7 @@ function placeInOrder(
       const away = (Math.abs(nx) * size.width + Math.abs(ny) * size.height) / 2 + GAP + extra;
       for (const side of [1, -1]) {
         const spot: SkySpot = [here[0] + nx * away * side, here[1] + ny * away * side];
-        const box = around(spot, size);
+        const box = boxAround(spot, size);
         const inside =
           box.x >= area.x &&
           box.y >= area.y &&

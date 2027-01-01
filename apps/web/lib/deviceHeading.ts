@@ -1,6 +1,6 @@
 'use client';
 
-import { turnTo } from '@pinvi/domain';
+import { compassHeading, HEADING_NOTE, turnTo } from '@pinvi/domain';
 import { useSyncExternalStore } from 'react';
 
 /**
@@ -23,7 +23,6 @@ const EVENTS = ['deviceorientationabsolute', 'deviceorientation'] as const;
 const SILENT_MS = 3000;
 /** iOS가 알려 주는 오차(도). 이보다 크면 여덟 방향도 틀릴 수 있다. */
 const LOW_ACCURACY = 25;
-const RAD = Math.PI / 180;
 const OFF: HeadingState = { on: false, problem: null };
 
 let state: HeadingState | undefined;
@@ -35,8 +34,13 @@ let frame = 0;
 let target: number | null = null;
 let shown: number | null = null;
 
+type OrientationSensor = { requestPermission?: () => Promise<string> } | undefined;
+const sensor = () => window.DeviceOrientationEvent as unknown as OrientationSensor;
+
+/** iOS는 새로 연 페이지마다 누를 때 다시 물어야 값을 준다. 묻기 전에는 켠 값이 남아 있어도 꺼진 것으로 본다. */
 function current(): HeadingState {
   if (state) return state;
+  if (sensor()?.requestPermission) return (state = OFF);
   try {
     state = { on: window.localStorage.getItem(KEY) === 'on', problem: null };
   } catch {
@@ -51,26 +55,6 @@ function update(next: Partial<HeadingState>) {
   if (after.on === before.on && after.problem === before.problem) return;
   state = after;
   stateListeners.forEach((notify) => notify());
-}
-
-/**
- * 화면 위쪽과 뒷면이 향한 쪽을 합해 방위를 구한다. 눕혀 들면 화면 위쪽이, 세워 들면 뒷면(카메라 쪽)이 향한 쪽이 된다.
- * 각도는 W3C Device Orientation의 Z-X'-Y'' 순서이고 `turned`는 화면이 돌아간 각도다.
- */
-export function compassHeading(alpha: number, beta: number, gamma: number, turned: number) {
-  const [a, b, g, t] = [alpha * RAD, beta * RAD, gamma * RAD, turned * RAD];
-  const right = [
-    Math.cos(a) * Math.cos(g) - Math.sin(a) * Math.sin(b) * Math.sin(g),
-    Math.sin(a) * Math.cos(g) + Math.cos(a) * Math.sin(b) * Math.sin(g),
-  ] as const;
-  const top = [-Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b)] as const;
-  const back = [
-    -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g),
-    -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g),
-  ] as const;
-  const east = right[0] * Math.sin(t) + top[0] * Math.cos(t) + back[0];
-  const north = right[1] * Math.sin(t) + top[1] * Math.cos(t) + back[1];
-  return (Math.atan2(east, north) / RAD + 360) % 360;
 }
 
 function onOrientation(event: Event) {
@@ -148,27 +132,26 @@ function store(on: boolean) {
   }
 }
 
-/** 켜고 끈다. iOS는 누른 그 순간에만 권한을 물을 수 있다. 켜졌으면 true다. */
-export async function toggleHeading(): Promise<boolean> {
-  if (current().on) {
-    store(false);
-    update(OFF);
-    refresh();
+/** 켠다. iOS는 누른 그 순간에만 권한을 물을 수 있다. 켜졌으면 true다. */
+export async function turnOnHeading(): Promise<boolean> {
+  if (current().on) return true;
+  const answer = await sensor()
+    ?.requestPermission?.()
+    .catch(() => 'denied');
+  if (answer && answer !== 'granted') {
+    update({ on: false, problem: 'denied' });
     return false;
-  }
-  const sensor = window.DeviceOrientationEvent as
-    (typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }) | undefined;
-  if (sensor?.requestPermission) {
-    const answer = await sensor.requestPermission().catch(() => 'denied');
-    if (answer !== 'granted') {
-      update({ on: false, problem: 'denied' });
-      return false;
-    }
   }
   store(true);
   update({ on: true, problem: null });
   refresh();
   return true;
+}
+
+export function turnOffHeading() {
+  store(false);
+  update(OFF);
+  refresh();
 }
 
 function subscribe(notify: () => void) {
@@ -182,6 +165,5 @@ export function useHeadingState() {
 
 export const HEADING_PROBLEM: Record<HeadingProblem, string> = {
   denied: '방향 센서 권한이 꺼져 있습니다. 브라우저 설정에서 허용해 주세요.',
-  silent: '방향을 읽지 못했습니다. 껐다 켜도 같으면 방향 센서가 없는 기기입니다.',
-  low: '방향이 정확하지 않습니다. 휴대폰을 8자로 움직여 주세요.',
+  ...HEADING_NOTE,
 };
