@@ -230,6 +230,8 @@ test.describe('해·달 화면의 뒤로 가기', () => {
         for (const close of Object.values(closes)) {
           await (await openDayInfo(page)).getByTestId('trip-day-rise-set').click();
           await expect(panel(page)).toBeVisible();
+          // 사라지는 팝업이 남아 있으면 바로 누른 Escape를 가로챈다.
+          expect(await page.getByTestId('trip-day-info-popover').count()).toBe(0);
           await expect.poll(() => above(page)).toBe(1);
           await close(page);
           await expect(panel(page)).toHaveCount(0);
