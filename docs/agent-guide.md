@@ -175,6 +175,8 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 - [ ] Playwright smoke (관리자/로그인/지도 등 critical path)
 - [ ] `apps/web/tests/*.test.mjs` 갱신/추가
 - [ ] 외부 API 직접 호출 없음 확인 (모두 백엔드 경유)
+- [ ] 화면, 창, 메뉴, 지도를 옮기는 단추를 더하거나 바꿨으면 [뒤로 가기 표](design/back-navigation.md)와
+      뒤로 가기 e2e(웹, 앱)를 같은 PR에서 고침
 
 ### 7.5 Dagster ETL 변경 (코드 작성 단계 진입 후)
 
