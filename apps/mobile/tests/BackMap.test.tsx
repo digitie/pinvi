@@ -509,12 +509,22 @@ it('탐색 상세에서 연 해·달 화면은 뒤로 가기 한 번에 보던 �
   await open();
   await dragMap([127.1, 37.2], 15);
   await pressMarker(/공원/);
-  await tap(/해와 달 방향 보기/);
+  // 빠르게 두 번 눌러도 한 겹만 쌓인다.
+  const link = screen.getByRole('button', { name: /해와 달 방향 보기/ });
+  await act(async () => {
+    fireEvent.click(link);
+    fireEvent.click(link);
+  });
   expect(history()).toHaveLength(3);
   expect(shown('해 방향')).toBe(true);
   await pressBack();
   expect(history()).toEqual(['/', '/map']);
   await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  expect(mapView()).toMatchObject({ center: [127.1, 37.2], zoom: 15 });
+  // 돌아온 뒤에는 다시 열 수 있다.
+  await tap(/해와 달 방향 보기/);
+  await tap('해·달 방향 닫기');
+  expect(history()).toEqual(['/', '/map']);
   await pressBack();
   expect(shown(/해와 달 방향 보기/)).toBe(false);
   expect(screen.getByTestId('map')).toBeTruthy();

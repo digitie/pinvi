@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { ChevronRight, Sunrise, Sunset } from 'lucide-react-native';
 import { formatKstTime, koreanDay, skyClockAt, skyDay } from '@pinvi/domain';
 import { skyHref } from '../lib/sky';
@@ -32,6 +32,12 @@ export function SkyLink({
 }) {
   const { ink } = usePalette();
   const router = useRouter();
+  // 빠르게 두 번 눌러도 화면을 하나만 연다.
+  const opening = useRef(false);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused) opening.current = false;
+  }, [focused]);
   const given = !!(sunrise || sunset);
   const computed = useMemo(
     () => (given ? null : skyDay('sun', date ?? koreanDay(new Date()), lat, lon)),
@@ -53,7 +59,11 @@ export function SkyLink({
         '해와 달 방향 보기',
       ].join(', ')}
       android_ripple={{ foreground: true }}
-      onPress={() => router.push(skyHref({ lat, lon, name, date, arrival, tripId }))}
+      onPress={() => {
+        if (opening.current) return;
+        opening.current = true;
+        router.push(skyHref({ lat, lon, name, date, arrival, tripId }));
+      }}
       className="min-h-12 flex-row items-center gap-2 overflow-hidden rounded-pv-option bg-surface-strong px-4 py-2 active:opacity-75"
       testID="sky-link"
     >

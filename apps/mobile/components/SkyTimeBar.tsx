@@ -31,6 +31,7 @@ export function SkyTimeBar({
   const minute = useStore(store, (state) => state.minute);
   const track = useMemo(() => trackOf(body, day, date), [body, day, date]);
   const width = useRef(1);
+  const [held, setHeld] = useState(false);
   const [pan] = useState(() => {
     let from = 0;
     const move = (x: number) =>
@@ -41,10 +42,13 @@ export function SkyTimeBar({
       // 시각을 끄는 동안 아래 창이 함께 밀리지 않게 한다.
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: ({ nativeEvent }) => {
+        setHeld(true);
         from = nativeEvent.locationX;
         move(from);
       },
       onPanResponderMove: (_, { dx }) => move(from + dx),
+      onPanResponderRelease: () => setHeld(false),
+      onPanResponderTerminate: () => setHeld(false),
     });
   });
   const step = (by: number) =>
@@ -106,11 +110,12 @@ export function SkyTimeBar({
           className="absolute rounded-full"
           style={{
             left: percent(minute),
-            marginLeft: -8,
-            width: 16,
+            // 손잡이 4(누르는 동안 2)와 양쪽 틈 6. Material 3 슬라이더의 크기다.
+            marginLeft: held ? -7 : -8,
+            width: held ? 14 : 16,
             height: 44,
             top: 2,
-            padding: 5,
+            paddingHorizontal: 6,
             backgroundColor: canvas,
           }}
         >

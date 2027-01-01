@@ -5,8 +5,8 @@ import { SKY_COLORS } from '@pinvi/domain';
 import SkyPage from '../app/(app)/sky';
 import { setHeadingOn, useHeading } from '../lib/heading';
 import { skyHref } from '../lib/sky';
-import { closeApp, history, openApp, pressBack, shown, tap } from './backHarness';
-import { dragMap, mapView, turnMap } from './fakeMap';
+import { closeApp, history, openApp, pressBack, settleDialogs, shown, tap } from './backHarness';
+import { dragMap, leaveAndReturn, mapView, turnMap } from './fakeMap';
 
 const device = vi.hoisted(() => ({
   consents: vi.fn(),
@@ -14,6 +14,7 @@ const device = vi.hoisted(() => ({
   permission: { granted: true },
   me: null as { lat: number; lon: number } | null,
   ask: vi.fn(),
+  pickDay: vi.fn(),
   watch: vi.fn(),
   remove: vi.fn(),
   send: (_: object) => undefined as void,
@@ -26,6 +27,7 @@ vi.mock('expo-location', () => ({
   getForegroundPermissionsAsync: async () => device.permission,
   requestForegroundPermissionsAsync: device.ask,
 }));
+vi.mock('../lib/pickDay', () => ({ pickDay: device.pickDay }));
 vi.mock('../lib/location', () => ({
   expoLocationAdapter: {
     getPermissionState: async () => 'granted',
@@ -247,5 +249,107 @@ it('위치를 알 수 없는 주소는 안내하고 돌아간다', async () => {
   openApp(pages, ['/', '/sky?lat=x&lon=1']);
   expect(shown(/장소의 위치를 알 수 없어/)).toBe(true);
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '뒤로' })));
+  expect(history()).toEqual(['/']);
+});
+
+it('지도 정보와 지도 종류는 뒤로 가기로 먼저 닫고, X는 펼친 채로도 화면을 나간다', async () => {
+  await open();
+  await dragMap([place.lon, place.lat], 14);
+  await tap('지도 종류');
+  expect(shown('지도 종류 닫기')).toBe(true);
+  await pressBack();
+  expect(shown('지도 종류 닫기')).toBe(false);
+  await tap(/지도 정보/);
+  expect(shown(/공간정보 오픈플랫폼/)).toBe(true);
+  await pressBack();
+  expect(shown(/공간정보 오픈플랫폼/)).toBe(false);
+  expect(history()).toHaveLength(2);
+  await tap(/지도 정보/);
+  await tap('해·달 방향 닫기');
+  expect(history()).toEqual(['/']);
+});
+
+it('달, 한 해 범위, 시간대, 돌린 지도에서도 뒤로 가기 한 번에 나간다', async () => {
+  await open();
+  await tap('한 해 범위');
+  await tap('시간대 모두 보기');
+  await dragMap([place.lon + 0.1, place.lat], 12);
+  await turnMap(90);
+  await tap('장소로 돌아가기');
+  await tap('달');
+  await tap('다음 날');
+  await leaveAndReturn();
+  expect(shown('달 방향')).toBe(true);
+  expect(shown('1월 17일 (일)')).toBe(true);
+  await pressBack();
+  expect(history()).toEqual(['/']);
+});
+
+it('날짜 창을 고르지 않고 닫으면 날짜가 그대로이고, 고르면 바뀐다', async () => {
+  await open();
+  device.pickDay.mockResolvedValueOnce(null);
+  await tap(/^날짜 고르기/);
+  expect(shown('1월 16일 (토)')).toBe(true);
+  device.pickDay.mockResolvedValueOnce('2027-06-21');
+  await tap(/^날짜 고르기/);
+  expect(shown('6월 21일 (월)')).toBe(true);
+  device.pickDay.mockRejectedValueOnce(new Error('창 없음'));
+  await tap(/^날짜 고르기/);
+  expect(shown(/날짜 선택을 열지 못했습니다/)).toBe(true);
+  await pressBack();
+  expect(history()).toEqual(['/']);
+});
+
+it('동의와 권한 안내는 뒤로 가기로 그 창만 닫는다', async () => {
+  device.consents.mockResolvedValue([]);
+  device.permission = { granted: false };
+  device.ask.mockResolvedValue({ granted: false });
+  await open();
+  await tap('보는 방향');
+  expect(shown('위치정보 이용 동의')).toBe(true);
+  settleDialogs();
+  await pressBack();
+  expect(shown('위치정보 이용 동의')).toBe(false);
+  expect(device.put).not.toHaveBeenCalled();
+  expect(compass().getAttribute('aria-disabled')).not.toBe('true');
+  await tap('보는 방향');
+  await tap('동의하고 사용');
+  await waitFor(() => expect(shown(/위치 권한이 있어야/)).toBe(true));
+  settleDialogs();
+  await pressBack();
+  expect(shown(/위치 권한이 있어야/)).toBe(false);
+  expect(history()).toHaveLength(2);
+  await pressBack();
+  expect(history()).toEqual(['/']);
+});
+
+it('앞 화면 없이 열었으면 X는 지도 탭으로 간다', async () => {
+  openApp({ ...pages, map: () => <p>지도 탭</p> }, [skyHref(place)]);
+  await tap('해·달 방향 닫기');
+  expect(history()).toEqual(['/map']);
+});
+
+it('손잡이와 머리글을 아래로 밀면 나가고, 조금 밀면 남는다', async () => {
+  await open();
+  const swipe = async (by: number) => {
+    const target = screen.getByText('해 방향');
+    const at = (y: number) => {
+      const touch = { identifier: 0, target, pageX: 50, pageY: y, clientX: 50, clientY: y };
+      return { touches: [touch], changedTouches: [touch], targetTouches: [touch] };
+    };
+    await act(async () => {
+      fireEvent.touchStart(target, at(300));
+      for (let i = 1; i <= 4; i += 1) {
+        // 빠르기가 아니라 거리로 본다.
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        fireEvent.touchMove(target, at(300 + (by * i) / 4));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      fireEvent.touchEnd(target, { ...at(300 + by), touches: [], targetTouches: [] });
+    });
+  };
+  await swipe(30);
+  expect(history()).toHaveLength(2);
+  await swipe(140);
   expect(history()).toEqual(['/']);
 });

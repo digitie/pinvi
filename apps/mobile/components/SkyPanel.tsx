@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ComponentProps, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   CalendarDays,
@@ -37,6 +37,8 @@ import { HeadingIcon } from './HeadingIcon';
 import { connectedShape } from '../lib/connectedShape';
 import { usePalette } from '../lib/theme';
 import { useHeadingNotice } from './HeadingControl';
+import { RowGroup } from './DisclosureRow';
+import { MorphPressable } from './MorphPressable';
 import { MoonPicture } from './MoonPicture';
 import { SkyTimeBar } from './SkyTimeBar';
 import { Button, Muted } from './ui';
@@ -73,7 +75,7 @@ export function SkyPanel({
   const arriving = arrival && koreanDay(arrival) === date ? minuteOf(date, arrival) : null;
   return (
     <>
-      <DateRow store={store} tripDay={tripDay} />
+      <DateRow store={store} tripDay={tripDay} large={large} />
       <View accessibilityLiveRegion="polite" className="flex-row flex-wrap items-baseline gap-x-2">
         <Text className="font-pinvi-bold text-pv-title text-ink" testID="sky-clock">
           {skyClock(minute)}
@@ -104,14 +106,32 @@ export function SkyPanel({
   );
 }
 
-const TONAL = 'items-center justify-center rounded-full bg-surface-strong active:opacity-75';
+/** 누르는 동안 모서리가 줄어드는 바탕색 단추. */
+function TonalPressable({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof MorphPressable>, 'radius' | 'pressedRadius'>) {
+  return (
+    <MorphPressable
+      accessibilityRole="button"
+      radius={24}
+      pressedRadius={12}
+      {...props}
+      className={
+        'min-h-12 items-center justify-center bg-surface-strong active:opacity-80 ' + className
+      }
+    />
+  );
+}
 
 function DateRow({
   store,
   tripDay,
+  large,
 }: {
   store: SkyStore;
   tripDay: (date: string) => number | null;
+  large: boolean;
 }) {
   const { ink } = usePalette();
   const date = useStore(store, (state) => state.date);
@@ -135,45 +155,45 @@ function DateRow({
   const label = skyDateLabel(date) + (index ? ' ' + index + '일차' : '');
   return (
     <View className="gap-1">
-      <View className="flex-row flex-wrap items-center gap-2">
-        <Pressable
-          accessibilityRole="button"
+      <View className={'flex-row items-center gap-2 ' + (large ? 'flex-wrap' : '')}>
+        <TonalPressable
           accessibilityLabel="전날"
           onPress={() => move(addSkyDays(date, -1))}
-          className={'size-12 ' + TONAL}
+          className="w-12"
         >
           <ChevronLeft size={20} color={ink} />
-        </Pressable>
-        <Pressable
+        </TonalPressable>
+        <TonalPressable
+          containerClassName="grow shrink"
           accessibilityRole={pickDay ? 'button' : 'text'}
           accessibilityLabel={pickDay ? '날짜 고르기, ' + label : label}
           accessibilityState={pickDay ? { expanded: opening } : undefined}
           disabled={!pickDay}
           onPress={choose}
-          className={'min-h-12 grow shrink flex-row gap-2 px-3 py-2 ' + TONAL}
+          className="flex-row gap-2 px-3 py-2"
         >
           <CalendarDays size={18} color={ink} />
-          <Text className="shrink text-sm font-pinvi-semibold text-ink">{skyDateLabel(date)}</Text>
-          {index ? <Text className="text-xs text-muted">{index}일차</Text> : null}
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
+          <View className="shrink flex-row flex-wrap items-baseline justify-center gap-x-2">
+            <Text className="text-sm font-pinvi-semibold text-ink">{skyDateLabel(date)}</Text>
+            {index ? <Text className="text-xs text-muted">{index}일차</Text> : null}
+          </View>
+        </TonalPressable>
+        <TonalPressable
           accessibilityLabel="다음 날"
           onPress={() => move(addSkyDays(date, 1))}
-          className={'size-12 ' + TONAL}
+          className="w-12"
         >
           <ChevronRight size={20} color={ink} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
+        </TonalPressable>
+        <TonalPressable
           accessibilityLabel="지금 시각으로"
           onPress={() => {
             store.setState(skyNow());
           }}
-          className={'min-h-12 px-4 ' + TONAL}
+          className="px-4"
         >
           <Text className="text-sm font-pinvi-semibold text-ink">지금</Text>
-        </Pressable>
+        </TonalPressable>
       </View>
       {failed ? (
         <Text accessibilityLiveRegion="polite" className="text-sm text-error-text">
@@ -341,46 +361,54 @@ function SunMore({
         </Muted>
       ) : null}
       {showAll ? (
-        <View className="overflow-hidden rounded-pv-option bg-surface-soft" testID="sky-parts">
-          {sunParts(day, date).map((part) => {
-            const selected = part.from === minute;
-            const time =
-              skyClock(part.from) +
-              (part.to !== undefined
-                ? '~' + skyClock(part.to)
-                : part.key === 'night'
-                  ? ' 이후'
-                  : '');
-            return (
-              <Pressable
-                key={part.key}
-                accessibilityRole="button"
-                accessibilityLabel={[part.label, time, part.note].filter(Boolean).join(', ')}
-                accessibilityState={{ selected }}
-                onPress={() => store.setState({ minute: part.from })}
-                className={`min-h-12 flex-row items-center gap-3 px-3 py-2 active:opacity-75 ${selected ? 'bg-pv-selected' : ''}`}
-              >
-                <View className="h-8 w-1.5 rounded-full" style={{ backgroundColor: part.color }} />
-                <View className="flex-1">
+        <View testID="sky-parts">
+          <RowGroup>
+            {sunParts(day, date).map((part) => {
+              const selected = part.from === minute;
+              const time =
+                skyClock(part.from) +
+                (part.to !== undefined
+                  ? '~' + skyClock(part.to)
+                  : part.key === 'night'
+                    ? ' 이후'
+                    : '');
+              return (
+                <Pressable
+                  key={part.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={[part.label, time, part.note].filter(Boolean).join(', ')}
+                  accessibilityState={{ selected }}
+                  onPress={() => store.setState({ minute: part.from })}
+                  android_ripple={{ foreground: true }}
+                  className={`min-h-14 flex-row items-center gap-3 overflow-hidden rounded-checkbox px-4 py-2 active:opacity-75 ${selected ? 'bg-pv-selected' : 'bg-surface-soft'}`}
+                >
+                  <View
+                    className="h-8 w-1.5 rounded-full"
+                    style={{ backgroundColor: part.color }}
+                  />
+                  <View className="flex-1">
+                    <Text
+                      className={`text-sm font-pinvi-semibold ${selected ? 'text-pv-on-selected' : 'text-ink'}`}
+                    >
+                      {part.label}
+                    </Text>
+                    {part.note ? (
+                      <Text
+                        className={`text-xs ${selected ? 'text-pv-on-selected' : 'text-muted'}`}
+                      >
+                        {part.note}
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text
                     className={`text-sm font-pinvi-semibold ${selected ? 'text-pv-on-selected' : 'text-ink'}`}
                   >
-                    {part.label}
+                    {time}
                   </Text>
-                  {part.note ? (
-                    <Text className={`text-xs ${selected ? 'text-pv-on-selected' : 'text-muted'}`}>
-                      {part.note}
-                    </Text>
-                  ) : null}
-                </View>
-                <Text
-                  className={`text-sm font-pinvi-semibold ${selected ? 'text-pv-on-selected' : 'text-ink'}`}
-                >
-                  {time}
-                </Text>
-              </Pressable>
-            );
-          })}
+                </Pressable>
+              );
+            })}
+          </RowGroup>
         </View>
       ) : null}
     </>

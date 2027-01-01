@@ -12,12 +12,13 @@ import type { Coord, TripView } from '@pinvi/schemas';
 import { nextViewport, type MapCamera } from '../lib/cameraBbox';
 import { useSkyHeading } from '../lib/skyHeading';
 import { createSky, SKY_ZOOM } from '../lib/sky';
-import { goBack } from '../lib/useBack';
+import { leaveScreen } from '../lib/useBack';
 import { useVWorldToken } from '../lib/vworldToken';
 import { usePalette } from '../lib/theme';
 import { HeadingControl } from './HeadingControl';
 import { MAP_ANIMATION_MS, mapLocationPosition } from './mapControl';
 import { MapSurface } from './MapSurface';
+import { MapTrailChip } from './MapTrailChip';
 import { MapUtilities } from './MapUtilities';
 import { SegmentedChoice } from './SegmentedChoice';
 import { SkyPanel } from './SkyPanel';
@@ -63,7 +64,7 @@ export function SkyScreen({ lat, lon, name, date, arrival, tripId }: SkyPlace) {
   const showMe = useCallback((me: Coord | null) => store.setState({ me }), [store]);
   const heading = useSkyHeading(useIsFocused(), { lat, lon }, showMe);
   const close = useCallback(
-    () => goBack(() => (router.canGoBack() ? router.back() : router.replace('/map'))),
+    () => leaveScreen(() => (router.canGoBack() ? router.back() : router.replace('/map'))),
     [router],
   );
   const closeNow = useRef(close);
@@ -168,7 +169,6 @@ function SkyMap({
   top: number;
   heading: React.ReactNode;
 }) {
-  const { ink } = usePalette();
   const token = useVWorldToken();
   const mapRef = useRef<VWorldMapHandle>(null);
   const [camera, setCamera] = useState<MapCamera | null>(null);
@@ -219,17 +219,15 @@ function SkyMap({
             }}
           />
           {moved ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                mapRef.current?.flyTo({ center, zoom: SKY_ZOOM, durationMs: MAP_ANIMATION_MS })
-              }
-              className="absolute min-h-12 flex-row items-center gap-2 self-center rounded-full bg-pv-raised px-4 shadow-md active:bg-surface-strong"
-              style={{ top: top + 8 }}
-            >
-              <MapPin size={18} color={ink} />
-              <Text className="text-sm font-pinvi-semibold text-ink">장소로 돌아가기</Text>
-            </Pressable>
+            <View className="absolute self-center" style={{ top: top + 8 }}>
+              <MapTrailChip
+                label="장소로 돌아가기"
+                icon={MapPin}
+                onBack={() =>
+                  mapRef.current?.flyTo({ center, zoom: SKY_ZOOM, durationMs: MAP_ANIMATION_MS })
+                }
+              />
+            </View>
           ) : null}
           <View pointerEvents="box-none" className="absolute inset-0" style={{ bottom: TUCK }}>
             {camera ? <MapUtilities camera={camera} /> : null}
