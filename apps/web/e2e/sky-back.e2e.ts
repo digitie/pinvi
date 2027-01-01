@@ -33,16 +33,26 @@ async function camera(page: Page) {
     return [lng, lat, m.getZoom()] as const;
   });
 }
-const returnsTo = (page: Page, [x, y, z]: readonly [number, number, number]) =>
-  expect
+/** 처음 자리 잡기가 끝난 지도. 뒤늦게 온 자료로 한 번 더 맞추기도 한다. */
+async function settled(page: Page) {
+  let last = '';
+  await expect
     .poll(
       async () => {
-        const [lng, lat, zoom] = await camera(page);
-        return Math.abs(lng - x) < 0.001 && Math.abs(lat - y) < 0.001 && Math.abs(zoom - z) < 0.05;
+        const now = (await camera(page)).map((value) => value.toFixed(4)).join();
+        const same = now === last;
+        last = now;
+        return same;
       },
-      { timeout: 20_000 },
+      { intervals: [700], timeout: 20_000 },
     )
     .toBe(true);
+  return camera(page);
+}
+const returnsTo = async (page: Page, before: readonly [number, number, number]) => {
+  const near = before.map((value, i) => expect.closeTo(value, i === 2 ? 1 : 3));
+  await expect.poll(() => camera(page), { timeout: 20_000 }).toEqual(near);
+};
 
 const back = (page: Page) => page.goBack();
 const x = (page: Page) => page.getByTestId('sky-close').click();
@@ -88,7 +98,7 @@ async function openPlace(page: Page) {
 async function openSky(page: Page) {
   await openTrip(page);
   const row = await openPlace(page);
-  const before = await camera(page);
+  const before = await settled(page);
   await expect.poll(() => above(page)).toBe(1);
   await row.click();
   await expect(panel(page)).toBeVisible();
@@ -216,7 +226,7 @@ test.describe('해·달 화면의 뒤로 가기', () => {
 
       test('일자 팝업에서 열면 어떻게 닫아도 그 일자와 지도로 돌아온다', async ({ page }) => {
         await openTrip(page);
-        const before = await camera(page);
+        const before = await settled(page);
         for (const close of Object.values(closes)) {
           await (await openDayInfo(page)).getByTestId('trip-day-rise-set').click();
           await expect(panel(page)).toBeVisible();
@@ -245,14 +255,14 @@ test.describe('해·달 화면의 뒤로 가기', () => {
           `.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
         );
         await expect(marker).toBeVisible({ timeout: 20_000 });
-        const first = await camera(page);
+        const first = await settled(page);
         await marker.click();
         const detail = page.getByRole('button', { name: '상세보기' });
         await expect(detail).toBeVisible();
         await detail.click();
         const row = page.getByTestId('feature-rise-set');
         await expect(row).toBeVisible();
-        const before = await camera(page);
+        const before = await settled(page);
         for (const close of Object.values(closes)) {
           await row.click();
           await expect(panel(page)).toBeVisible();
@@ -308,7 +318,7 @@ test.describe('해·달 화면의 뒤로 가기', () => {
           for (const close of [back, x]) {
             if (!(await panel(page).isVisible())) await row.click();
             await expect.poll(() => above(page)).toBe(2);
-            const place = await camera(page);
+            const place = await settled(page);
             await page.getByTestId('map-my-location').click();
             await expect.poll(() => above(page), { timeout: 20_000 }).toBe(3);
             await close(page);
@@ -327,7 +337,7 @@ test.describe('해·달 화면의 뒤로 가기', () => {
           page,
         }) => {
           await openTrip(page);
-          const first = await camera(page);
+          const first = await settled(page);
           await (await openPlace(page)).click();
           await expect(panel(page)).toBeVisible();
           await page.locator('[data-poi-press]').filter({ hasText: '안목해변' }).click();
