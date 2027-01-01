@@ -2170,7 +2170,9 @@ async function swipeDetail(page: Page, panel: Locator, delta: number) {
 
 test.describe('컴팩트 팝업·날씨 — 비회원 모바일 탐색 지도', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  test('상세를 밀거나 Escape로 닫으면 상세를 연 팝업으로 돌아온다', async ({ page }) => {
+  test('상세를 밀거나 Escape로 닫으면 상세를 연 팝업으로, 팝업을 닫으면 표식으로 초점이 돌아온다', async ({
+    page,
+  }) => {
     canvasOnly();
     await mockRoutes(page);
     await page.route(/\/auth\/(refresh|me)(\?.*)?$/, (route) =>
@@ -2199,14 +2201,15 @@ test.describe('컴팩트 팝업·날씨 — 비회원 모바일 탐색 지도', 
     });
     await swipeDetail(page, panel, 330);
     await expect(panel).toHaveCount(0);
-    await expect(opener).toBeVisible();
+    await expect(opener).toBeFocused();
     await opener.focus();
     await page.keyboard.press('Enter');
     await expect(panel).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
-    await expect(opener).toBeVisible();
+    await expect(opener).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(opener).toHaveCount(0);
+    await expect(marker).toBeFocused();
   });
 });

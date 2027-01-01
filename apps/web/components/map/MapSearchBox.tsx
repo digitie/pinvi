@@ -303,8 +303,11 @@ export function MapSearchBox({
 
   const handlePick = (result: PlaceSearchResult) => {
     const term = inputProps.value;
+    const picked = edit.current;
     history.save(term.trim());
     onSelect(result, () => {
+      // 고른 뒤 새로 쓰던 검색어가 있으면 그것을 남긴다.
+      if (edit.current !== picked) return;
       reset(false, term);
       setResults(results);
       setFolded(false);

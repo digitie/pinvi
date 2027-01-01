@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+import { destinationOf, type MapPosition, moveMap, viewOf } from '@/lib/mapDestination';
 
 /**
  * 앱이 지도를 옮기기 직전에 보던 자리. 지도 위치를 되돌리는 규칙은 모두 이 파일에 둔다(2027-01-01 소유자 결정).
@@ -8,47 +9,35 @@ import type { MapLibreMap } from '@/components/map/vworldPrimitives';
  *   옮겼어도 같다. 열어 둔 채 다른 장소로 바꿔도 하나로 보아 첫 장소를 누르기 전으로 간다. 팝업에서 연 상세는 그 위의
  *   한 단계다.
  * - 그 밖에 앱이 옮긴 것(묶음 확대, 내 위치)은 주인 없는 자리다. 뒤로 가기 한 번이고 "이전 위치로" 칩이 같은 일을 한다.
+ * - 지도가 날아가는 중이면 지나가던 자리 대신 도착할 자리를 남긴다(`viewOf`).
  * - 손으로 옮긴 것, 처음 자리 잡기, 재맞춤, 따라가기의 이어진 이동은 남기지 않는다.
  */
 type Owner = 'popup' | 'detail';
-export type MapSpot = {
+export type MapSpot = MapPosition & {
   id: number;
-  center: [number, number];
-  zoom: number;
   owner: Owner | null;
   /** 돌아갈 때 함께 되살릴 화면(고르던 검색 결과). */
   undo?: () => void;
 };
-type Position = Pick<MapSpot, 'center' | 'zoom'>;
+type Destination = Parameters<typeof destinationOf>[1];
 
 const LIMIT = 20;
 /** 이만큼도 움직이지 않으면 옮긴 것으로 보지 않는다. */
 const SAME_PX = 8;
 
-function near(
-  map: MapLibreMap,
-  a: Position,
-  b: { center: readonly [number, number]; zoom: number },
-) {
+function near(map: MapLibreMap, a: MapPosition, b: MapPosition) {
   if (Math.abs(a.zoom - b.zoom) > 0.05) return false;
   const from = map.project(a.center);
-  const to = map.project([b.center[0], b.center[1]]);
+  const to = map.project(b.center);
   return Math.hypot(from.x - to.x, from.y - to.y) < SAME_PX;
 }
 
-/** `onReturn`은 되돌리기 직전에 부른다. 따라가기와 자동 맞춤이 지도를 다시 당기지 않게 한다. `map`은 불러온 지도다. */
-export function useMapTrail(
-  getMap: () => MapLibreMap | null,
-  onReturn: () => void,
-  map: MapLibreMap | null,
-) {
+/** `onReturn`은 되돌리기 직전에 부른다. 따라가기와 자동 맞춤이 지도를 다시 당기지 않게 한다. */
+export function useMapTrail(getMap: () => MapLibreMap | null, onReturn: () => void) {
   const [spots, setSpots] = useState<readonly MapSpot[]>([]);
   // 한 동작 안에서 이어 부르는 것들이 서로의 결과를 보게 따로 든다.
   const list = useRef<readonly MapSpot[]>([]);
   const next = useRef(0);
-  const byHand = useRef(false);
-  /** 되돌아가는 중인 자리. 도착하기 전에 또 누르면 지나가던 자리 대신 이것을 남긴다. */
-  const arriving = useRef<Position | null>(null);
   const beforeReturn = useRef(onReturn);
   useEffect(() => {
     beforeReturn.current = onReturn;
@@ -60,35 +49,22 @@ export function useMapTrail(
     setSpots(spots);
   }, []);
 
-  const here = useCallback((map: MapLibreMap): Position => {
-    if (arriving.current && map.isMoving() && !byHand.current) return arriving.current;
-    const { lng, lat } = map.getCenter();
-    return { center: [lng, lat], zoom: map.getZoom() };
-  }, []);
-
   const push = useCallback(
     (map: MapLibreMap, owner: Owner | null, undo?: () => void) => {
-      const spot = { ...here(map), id: ++next.current, owner, undo };
-      arriving.current = null;
+      const spot = { ...viewOf(map), id: ++next.current, owner, undo };
       commit([...list.current, spot].slice(-LIMIT));
     },
-    [commit, here],
+    [commit],
   );
 
-  /** 앱이 옮기기 직전. `to`는 옮겨 갈 자리이고, 이미 거기에 있으면 남기지 않는다. */
+  /** 앱이 옮기기 직전. `to`는 옮길 때 쓸 값이고, 이미 거기에 있으면 남기지 않는다. */
   const leave = useCallback(
-    ({
-      to,
-      undo,
-    }: { to?: { center: readonly [number, number]; zoom: number }; undo?: () => void } = {}) => {
+    ({ to, undo }: { to?: Destination; undo?: () => void } = {}) => {
       const map = getMap();
-      if (!map || (to && near(map, here(map), to))) return;
-      // 앞의 이동이 끝나기 전에 또 옮기면 지나가던 자리가 아니라 처음 보던 자리로 돌아간다.
-      const passing = map.isMoving() && !byHand.current && !arriving.current;
-      if (!passing || !list.current.length) push(map, null, undo);
-      arriving.current = null;
+      if (!map || (to && near(map, viewOf(map), destinationOf(map, to)))) return;
+      push(map, null, undo);
     },
-    [getMap, here, push],
+    [getMap, push],
   );
 
   /** 장소를 고르며 바로 지도를 옮기기 직전. 이미 연 장소가 있으면 그것이 맡은 첫 자리를 이어받는다. */
@@ -100,7 +76,6 @@ export function useMapTrail(
       const kept = list.current[first];
       if (kept) commit([...list.current.slice(0, first), { ...kept, owner }]);
       else push(map, owner, undo);
-      arriving.current = null;
     },
     [commit, getMap, push],
   );
@@ -112,14 +87,12 @@ export function useMapTrail(
       commit(list.current.slice(0, index));
       beforeReturn.current();
       const map = getMap();
-      if (map && !near(map, here(map), spot)) {
-        byHand.current = false;
-        arriving.current = spot;
-        map.easeTo({ center: spot.center, zoom: spot.zoom });
+      if (map && !near(map, viewOf(map), spot)) {
+        moveMap(map, 'easeTo', { center: spot.center, zoom: spot.zoom });
       }
       spot.undo?.();
     },
-    [commit, getMap, here],
+    [commit, getMap],
   );
   const back = useCallback(() => returnTo(list.current.length - 1), [returnTo]);
   /** 맨 위의 팝업이나 상세를 닫았다. 지도도 그것을 열기 전으로 돌아간다. */
@@ -160,18 +133,6 @@ export function useMapTrail(
     },
     [commit, getMap, push],
   );
-
-  // 손으로 옮긴 것을 가린다.
-  useEffect(() => {
-    if (!map) return undefined;
-    const onStart = (event: { originalEvent?: unknown }) => {
-      byHand.current = event.originalEvent != null;
-    };
-    map.on('movestart', onStart);
-    return () => {
-      map.off('movestart', onStart);
-    };
-  }, [map]);
 
   return useMemo(
     () => ({ spots, leave, enter, back, close, sync }),

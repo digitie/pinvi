@@ -892,7 +892,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 지도의 미리보기 팝업에서 연 상세. 닫으면 그 팝업으로 돌아간다.
   const [detailFromPreview, setDetailFromPreview] = useState(false);
   // 상세를 닫았다고 지도에 알린다. 상세를 열며 옮긴 지도가 함께 돌아간다.
-  const closePoiOnMap = useRef(() => {});
+  const closePoiOnMap = useRef<(toMap: boolean) => void>(() => {});
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 같은 날짜나 장소를 다시 눌러도 지도를 그 범위로 되돌린다.
   const [dayFocusRequest, setDayFocusRequest] = useState(0);
@@ -1275,7 +1275,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   /** 상세를 닫는다. 열기 직전의 목록, 미리보기 팝업, 지도로 돌아가고 열면서 옮긴 지도도 함께 돌아간다. */
   const closePoiDetail = () => {
-    if (selectedPoiId) closePoiOnMap.current();
+    if (selectedPoiId) closePoiOnMap.current(listOrigin == null);
     if (selectedPoiId && detailFromPreview) {
       setDetailFromPreview(false);
       setPreviewPoiId(selectedPoiId);
