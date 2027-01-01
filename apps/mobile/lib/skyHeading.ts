@@ -45,16 +45,20 @@ export function useSkyHeading(focused: boolean, place: { lat: number; lon: numbe
   }, []);
   useEffect(() => {
     if (!on || allowed) return;
-    ready()
-      .then((state) => {
-        if (mounted.current && state.consent && state.permission) setAllowed(true);
-      })
-      .catch(() => undefined);
+    let ended = false;
+    const restore = async () => {
+      const state = await ready().catch(() => null);
+      // 확인하지 못하면 꺼진 것으로 보인다. 누르면 다시 확인하고 까닭을 알린다.
+      if (!ended && state?.consent && state.permission) setAllowed(true);
+    };
+    void restore();
+    return () => {
+      ended = true;
+    };
   }, [on, allowed]);
 
   async function allow() {
-    const state = await ready();
-    const { api } = await import('./api');
+    const [state, { api }] = await Promise.all([ready(), import('./api')]);
     if (!state.consent) {
       if (!mounted.current || !(await askConsent())) return false;
       await api.user.putConsents(locationConsentItems());

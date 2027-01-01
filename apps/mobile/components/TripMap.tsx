@@ -6,7 +6,7 @@ import {
   mapHeadingBottom,
   mapLocationPosition,
 } from './mapControl';
-import { useHeadingOn } from '../lib/heading';
+import { useHeadingAt } from '../lib/heading';
 import { MapTrailChip } from './MapTrailChip';
 import { useBack } from '../lib/useBack';
 import { useKeep } from '../lib/useKeep';
@@ -59,6 +59,8 @@ const FOCUS_ZOOM = 14;
 /** 모두 담기의 최대 줌 — 장소가 한 곳이거나 몇 m 거리면 `fitBounds`가 최대로 확대하지 않게 한다. */
 const FIT_MAX_ZOOM = 16;
 const POI_MARKER_PREFIX = 'poi:';
+/** 눌러도 열 것이 없는 표시. */
+const UNPRESSABLE: ReadonlySet<string> = new Set(['search-result', 'me']);
 
 function tripPoiMarkerId(poiId: string): string {
   return `${POI_MARKER_PREFIX}${poiId}`;
@@ -386,7 +388,7 @@ function TripMapCanvas({
   );
 
   const [location, setLocation] = useState<Coord | null>(saved?.location ?? null);
-  const headingOn = useHeadingOn();
+  const headingAt = useHeadingAt(location);
 
   useKeep<Omit<CanvasSaved, 'camera'>>(
     { viewport, places: places.saved, result, transportId: selectedTransportId, location },
@@ -420,7 +422,7 @@ function TripMapCanvas({
           initialCenter={initial.center}
           initialZoom={initial.zoom}
           markers={withMyLocation(withSearchResult(markers, result), location)}
-          heading={headingOn && location ? [location.lon, location.lat] : null}
+          heading={headingAt}
           onCameraChanged={(camera) => {
             cameraRef.current = { center: camera.center, zoom: camera.zoom };
             if (tripId) setViewport((previous) => nextViewport(previous, camera));
@@ -430,7 +432,7 @@ function TripMapCanvas({
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
-            if (id === 'search-result' || id === 'me') return;
+            if (UNPRESSABLE.has(id)) return;
             setResult(null);
             places.press(id);
             if (id.startsWith(POI_MARKER_PREFIX)) {

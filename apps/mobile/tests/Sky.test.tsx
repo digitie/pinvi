@@ -42,6 +42,8 @@ const pages = { index: () => <p>홈</p>, sky: SkyPage };
 const open = async (more: object = {}) => {
   openApp(pages, ['/', skyHref({ ...place, date: '2027-01-16', ...more })]);
   await waitFor(() => expect(shown('해 방향')).toBe(true));
+  // 지도 키를 받은 뒤에 지도와 그림이 나온다.
+  await screen.findByTestId('sky-ring');
 };
 const clock = () => screen.getByTestId('sky-clock').textContent;
 const turn = () => screen.queryByTestId('sky-turn')?.textContent ?? null;

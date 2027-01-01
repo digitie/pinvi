@@ -164,7 +164,7 @@ export const SkyRing = memo(function SkyRing({
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
 
 /** 지도 크기에 맞춘 지평선의 반지름. 아래 창이 커져도 그림이 알아볼 만큼은 남긴다. */
-export function ringRadius({ width, height }: { width: number; height: number }) {
+function ringRadius({ width, height }: { width: number; height: number }) {
   return Math.round(Math.max(60, Math.min(width / 2 - 30, height / 2 - MARGIN, 250)));
 }
 
@@ -179,25 +179,28 @@ function MapLabel({
   text: string;
   wide?: boolean;
 }) {
-  const width = wide ? 90 : 28;
+  // 밝은 지도와 어두운 지도 모두에서 읽히게 흰 바탕을 깐다.
+  const width = wide ? 76 : 22;
   return (
-    <Text
-      maxFontSizeMultiplier={1.1}
-      className="absolute text-center font-pinvi-bold"
+    <View
+      className="absolute items-center justify-center rounded-full"
       style={{
-        left: x - width / 2,
-        top: y - 9,
+        // 날짜는 남쪽을 향한 방향선과 '남' 글자를 비켜 오른쪽에 적는다.
+        left: wide ? x + 18 : x - width / 2,
+        top: y - 11,
         width,
-        fontSize: 13,
-        lineHeight: 18,
-        color: '#222222',
-        textShadowColor: '#ffffff',
-        textShadowRadius: 5,
-        textShadowOffset: { width: 0, height: 0 },
+        height: 22,
+        backgroundColor: 'rgba(255,255,255,0.88)',
       }}
     >
-      {label}
-    </Text>
+      <Text
+        maxFontSizeMultiplier={1.1}
+        className="font-pinvi-bold"
+        style={{ fontSize: 13, lineHeight: 18, color: '#222222' }}
+      >
+        {label}
+      </Text>
+    </View>
   );
 }
 
@@ -236,9 +239,9 @@ function YearBand({
         fill="#ffcf24"
         fillOpacity={0.35}
       />
-      {[summer, winter].map((points, i) => (
+      {[summer, winter].map((points) => (
         <Path
-          key={i}
+          key={text(points[0]!)}
           d={line(points)}
           fill="none"
           stroke="#7a5600"

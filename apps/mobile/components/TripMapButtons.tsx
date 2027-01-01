@@ -8,7 +8,7 @@ import {
 } from './mapControl';
 import { hasLocationConsent } from '@pinvi/domain';
 import { LocateFixed } from 'lucide-react-native';
-import { type RefObject, useCallback, useState } from 'react';
+import { type RefObject, useCallback, useMemo, useState } from 'react';
 import { Pressable, ActivityIndicator, View } from 'react-native';
 import type { UserLocation } from '@pinvi/hooks';
 import { Alert } from '../lib/alert';
@@ -45,7 +45,8 @@ export function TripMapButtons({
   const { ink } = usePalette();
   const [busy, setBusy] = useState(false);
   const found = useCallback((next: UserLocation) => onLocated(next.coord), [onLocated]);
-  const heading = useMapHeading(location, () => void locate(), found, enabled);
+  const dot = useMemo(() => location && { coord: location }, [location]);
+  const heading = useMapHeading(dot, () => void locate(), found, enabled);
   if (!enabled || hidden || !camera) return null;
   async function locate() {
     const map = mapRef.current;

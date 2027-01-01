@@ -145,8 +145,7 @@ function ActiveMapScreen({
     max_age_ms: 30_000,
     on_success: showLocation,
   });
-  const [nearby, setNearby] = useState<UserLocation | null>(null);
-  const location = found ?? nearby ?? saved.location ?? null;
+  const [location, setNearby] = useLocationDot(found, saved.location);
 
   // 위치 동의 gate(웹 handleMyLocation 대응) — 동의가 없거나 조회 실패면 OS 권한 요청 전에
   // 동의 안내를 먼저 띄운다. 설정에서 철회하면 같은 query가 갱신돼 다시 잠긴다.
@@ -208,7 +207,7 @@ function ActiveMapScreen({
   );
 
   const { granting, onMyLocation } = useMyLocationButton(consent, refresh, unmountedRef);
-  const heading = useMapHeading(location?.coord ?? null, onMyLocation, setNearby);
+  const heading = useMapHeading(location, onMyLocation, setNearby);
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
@@ -233,7 +232,7 @@ function ActiveMapScreen({
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
             markers={markers}
-            heading={heading.active && location ? [location.coord.lon, location.coord.lat] : null}
+            heading={heading.at}
             onCameraChanged={(next) => {
               cameraRef.current = { center: next.center, zoom: next.zoom };
               setCamera((previous) => nextViewport(previous, next));
@@ -347,6 +346,12 @@ function MapControls({
       ) : null}
     </>
   );
+}
+
+/** 지도에 찍는 내 위치. 단추로 찾은 것, 켜 둔 보는 방향이 찾은 것, 다녀오기 전의 것 순서다. */
+function useLocationDot(found: UserLocation | null, saved: UserLocation | null | undefined) {
+  const [nearby, setNearby] = useState<UserLocation | null>(null);
+  return [found ?? nearby ?? saved ?? null, setNearby] as const;
 }
 
 /** 눌러서 지도를 옮긴다. 옮기기 전 자리를 남긴다. */

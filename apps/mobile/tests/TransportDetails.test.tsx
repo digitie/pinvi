@@ -10,6 +10,8 @@ import { TransportMenus } from '../components/RecommendedMenus';
 import { PlaceTransport } from '../components/TransportInsights';
 import { PlaceDetailCardSchema } from '@pinvi/schemas';
 
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 vi.mock('../lib/accountWeb', () => ({ accountWebOrigin: () => 'https://pinvi.example.test' }));
 const request = vi.hoisted(() => vi.fn());
 vi.mock('react-native-svg', () => ({

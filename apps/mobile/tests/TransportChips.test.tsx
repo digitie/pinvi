@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapCamera } from '../lib/cameraBbox';
 
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 const requests = vi.hoisted(() => ({
   paths: [] as string[],
   rest: 'cluster' as 'cluster' | 'visible' | 'empty' | 'error',

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
+import type { LocationHeadingObject } from 'expo-location';
 import { create } from 'zustand';
 import { hasLocationConsent, magneticDeclination } from '@pinvi/domain';
 import type { UserLocation } from '@pinvi/hooks';
@@ -71,30 +72,27 @@ function start() {
     if (!ended) useHeading.setState({ silent: true });
   };
   const quiet = setTimeout(silent, QUIET_MS);
-  void (async () => {
-    try {
-      const Location = await import('expo-location');
-      if (ended) return;
-      const next = await Location.watchHeadingAsync(({ trueHeading, magHeading, accuracy }) => {
-        if (ended) return;
-        clearTimeout(quiet);
-        // 위치를 아직 모르면 자북 값만 온다. 그 자리의 편각을 더해 진북으로 바꾼다.
-        const north =
-          trueHeading >= 0
-            ? trueHeading
-            : magHeading + magneticDeclination(place.lat, place.lon, new Date());
-        useHeading.setState({
-          angle: (Math.round(north + displayTurn()) + 360) % 360,
-          low: accuracy <= 1 && Date.now() - startedAt > SETTLE_MS,
-          silent: false,
-        });
-      });
-      if (ended) next.remove();
+  const read = ({ trueHeading, magHeading, accuracy }: LocationHeadingObject) => {
+    if (ended) return;
+    clearTimeout(quiet);
+    // 위치를 아직 모르면 자북 값만 온다. 그 자리의 편각을 더해 진북으로 바꾼다.
+    const north =
+      trueHeading >= 0
+        ? trueHeading
+        : magHeading + magneticDeclination(place.lat, place.lon, new Date());
+    useHeading.setState({
+      angle: (Math.round(north + displayTurn()) + 360) % 360,
+      low: accuracy <= 1 && Date.now() - startedAt > SETTLE_MS,
+      silent: false,
+    });
+  };
+  import('expo-location')
+    .then((Location) => (ended ? undefined : Location.watchHeadingAsync(read)))
+    .then((next) => {
+      if (ended) next?.remove();
       else subscription = next;
-    } catch {
-      silent();
-    }
-  })();
+    })
+    .catch(silent);
   return () => {
     ended = true;
     clearTimeout(quiet);
@@ -134,10 +132,17 @@ export function useHeadingWatch(active: boolean, at: Coord | null) {
   }, [active]);
 }
 
+/** 지도에 보는 방향을 그릴 자리. 꺼져 있거나 내 위치를 모르면 null. */
+export function useHeadingAt(location: Coord | null): [number, number] | null {
+  const on = useHeadingOn();
+  return on && location ? [location.lon, location.lat] : null;
+}
+
 /** 켜 둔 채 지도에 다시 왔을 때의 내 위치. 동의와 권한이 이미 있을 때만 읽고 아무것도 묻지 않는다. */
 async function quietLocation(): Promise<UserLocation | null> {
   const { api } = await import('./api');
-  if (!hasLocationConsent(await api.user.getConsents())) return null;
+  const consents = await api.user.getConsents();
+  if (!hasLocationConsent(consents)) return null;
   const { expoLocationAdapter: adapter } = await import('./location');
   if ((await adapter.getPermissionState?.()) !== 'granted') return null;
   return (
@@ -151,11 +156,12 @@ async function quietLocation(): Promise<UserLocation | null> {
  * `locate`는 "현재 위치로" 단추와 같은 동의·권한 순서를 따른다.
  */
 export function useMapHeading(
-  location: Coord | null,
+  dot: { coord: Coord } | null,
   locate: () => void,
   onFound: (location: UserLocation) => void,
   enabled = true,
 ) {
+  const location = dot?.coord ?? null;
   const on = useHeadingOn() && enabled;
   const active = on && !!location;
   useHeadingWatch(active, location);
@@ -176,5 +182,5 @@ export function useMapHeading(
     setHeadingOn(!active);
     if (!active && !location) locate();
   }
-  return { active, toggle };
+  return { active, toggle, at: useHeadingAt(location) };
 }

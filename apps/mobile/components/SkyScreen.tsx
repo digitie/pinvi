@@ -28,6 +28,7 @@ import type { VWorldMapHandle } from './VWorldMap';
 const ZOOM = 14;
 /** 아래 창의 둥근 모서리 밑으로 지도가 이어지는 길이. */
 const TUCK = 24;
+const SHEET_BODY = { gap: 12, paddingBottom: 16 };
 const BODIES = [
   { value: 'sun', label: SKY_BODY_NAME.sun },
   { value: 'moon', label: SKY_BODY_NAME.moon },
@@ -107,7 +108,12 @@ export function SkyScreen({ lat, lon, name, date, arrival, tripId }: SkyPlace) {
       <View
         testID="sky-sheet"
         className="w-full self-center overflow-hidden rounded-t-pv-panel bg-canvas px-4"
-        style={{ maxWidth: 640, marginTop: -TUCK, maxHeight: Math.round(window.height * ratio) }}
+        style={{
+          maxWidth: 640,
+          marginTop: -TUCK,
+          maxHeight: Math.round(window.height * ratio),
+          paddingBottom: insets.bottom,
+        }}
       >
         <View {...pan.panHandlers} className="pb-2">
           <View className="h-6 items-center justify-center">
@@ -133,10 +139,7 @@ export function SkyScreen({ lat, lon, name, date, arrival, tripId }: SkyPlace) {
             </Pressable>
           </View>
         </View>
-        <ScrollView
-          style={{ flexGrow: 0, flexShrink: 1 }}
-          contentContainerStyle={{ gap: 12, paddingBottom: insets.bottom + 16 }}
-        >
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={SHEET_BODY}>
           {large ? bodies : null}
           <SkyPanel
             {...{ store, lat, lon, tripDay, large, showAll }}
@@ -189,7 +192,7 @@ function SkyMap({
       className="flex-1"
       onLayout={({ nativeEvent: { layout } }) => {
         store.setState({
-          size: { width: layout.width, height: layout.height - Math.max(top, TUCK) * 2 + 24 },
+          size: { width: layout.width, height: layout.height - Math.max(top, TUCK) * 2 },
         });
       }}
     >
@@ -225,7 +228,7 @@ function SkyMap({
               <Text className="text-sm font-pinvi-semibold text-ink">장소로 돌아가기</Text>
             </Pressable>
           ) : null}
-          <View pointerEvents="box-none" className="absolute inset-0" style={{ bottom: TUCK - 12 }}>
+          <View pointerEvents="box-none" className="absolute inset-0" style={{ bottom: TUCK }}>
             {camera ? <MapUtilities camera={camera} /> : null}
             <View pointerEvents="box-none" className="absolute right-3" style={mapLocationPosition}>
               {heading}
