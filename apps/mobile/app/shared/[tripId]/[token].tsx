@@ -181,6 +181,7 @@ function SharedDays({
               selected={poi.poi_id === linking.selectedPoiId}
               onPress={linking.selectFromList}
               registerRow={linking.registerRow}
+              sunDate={day.effective_date ?? day.date}
               showNote={false}
             />
           ))}

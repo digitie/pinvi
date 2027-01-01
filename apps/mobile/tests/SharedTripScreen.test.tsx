@@ -1,7 +1,7 @@
 import { useImperativeHandle } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from '../components/VWorldMap.types';
 import { rainyDayCard } from './fixtures/weather';
 
@@ -157,6 +157,17 @@ describe('모바일 공유 화면 지도', () => {
       '운영 여부 확인 필요',
     );
     expect(screen.queryByTestId('trip-poi-unconfirmed-poi-a')).toBeNull();
+  });
+
+  it('날짜가 있으면 좌표를 아는 장소마다 그날의 일출·일몰을 보인다', async () => {
+    const day = SHARED.days[0]!;
+    Object.assign(day, { effective_date: '2026-10-01' });
+    onTestFinished(() => void Object.assign(day, { effective_date: null }));
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    const times = screen.getAllByTestId('sun-times').map((node) => node.textContent);
+    expect(times).toHaveLength(2);
+    for (const text of times) expect(text).toMatch(/^일출 0\d:\d\d · 일몰 1\d:\d\d$/);
   });
 
   it('목록 ↔ 지도: 줄을 누르면 그 장소로, 마커를 누르면 그 줄이 강조된다', async () => {

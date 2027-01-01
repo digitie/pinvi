@@ -6,6 +6,42 @@ import { koreanDay, skyClockAt, skyDay } from '@pinvi/domain';
 import { skyHref } from '../lib/sky';
 import { usePalette } from '../lib/theme';
 
+function useSunTimes(date: string, lat: number, lon: number) {
+  return useMemo(() => {
+    const { rise, set } = skyDay('sun', date, lat, lon);
+    return [
+      { label: '일출', icon: Sunrise, event: rise },
+      { label: '일몰', icon: Sunset, event: set },
+    ].flatMap(({ event, ...item }) =>
+      event ? [{ ...item, text: item.label + ' ' + skyClockAt(event.at) }] : [],
+    );
+  }, [date, lat, lon]);
+}
+
+/** 일정의 장소 줄에 적는 그 장소의 일출·일몰. 장소 상세의 시각과 같은 계산이다. */
+export function SunTimes({
+  date,
+  lat,
+  lon,
+  selected,
+}: {
+  date: string;
+  lat: number;
+  lon: number;
+  selected?: boolean;
+}) {
+  const times = useSunTimes(date, lat, lon);
+  if (!times.length) return null;
+  return (
+    <Text
+      testID="sun-times"
+      className={`text-xs ${selected ? 'text-pv-on-selected' : 'text-muted'}`}
+    >
+      {times.map((time) => time.text).join(' · ')}
+    </Text>
+  );
+}
+
 /** 일출·일몰 시각과 해·달 화면으로 가는 줄. 화면과 같은 계산을 써서 시각이 어긋나지 않는다. */
 export function SkyLink({
   lat,
@@ -14,7 +50,6 @@ export function SkyLink({
   date,
   arrival,
   tripId,
-  reference,
 }: {
   lat: number;
   lon: number;
@@ -23,8 +58,6 @@ export function SkyLink({
   date?: string | null;
   arrival?: string | null;
   tripId?: string | null;
-  /** '정동진 기준'처럼 어디 시각인지 적는다. */
-  reference?: string | null;
 }) {
   const { ink } = usePalette();
   const router = useRouter();
@@ -35,14 +68,8 @@ export function SkyLink({
     if (focused) opening.current = false;
   }, [focused]);
   const shownDate = date ?? koreanDay(new Date());
-  const { rise, set } = useMemo(() => skyDay('sun', shownDate, lat, lon), [shownDate, lat, lon]);
-  const times = [
-    { label: '일출', icon: Sunrise, event: rise },
-    { label: '일몰', icon: Sunset, event: set },
-  ].flatMap(({ event, ...item }) =>
-    event ? [{ ...item, text: item.label + ' ' + skyClockAt(event.at) }] : [],
-  );
-  const note = reference ? reference + ' 기준' : date ? null : '오늘';
+  const times = useSunTimes(shownDate, lat, lon);
+  const note = date ? null : '오늘';
   return (
     <Pressable
       accessibilityRole="button"

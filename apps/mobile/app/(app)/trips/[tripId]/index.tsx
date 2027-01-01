@@ -36,7 +36,6 @@ import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import {
   companionDisplayName,
-  skyPlaceOfDay,
   formatTripDateWithWeekday,
   tripDayTone,
   friendlyErrorText,
@@ -603,7 +602,6 @@ function Itinerary({
           const tone = tripDayTone(date, day.holidays);
           const selected = activeDay === day.day_index;
           const show = expanded === day.day_index;
-          const sky = show ? skyPlaceOfDay(day) : null;
           return (
             <View
               key={day.day_index}
@@ -658,7 +656,7 @@ function Itinerary({
               </View>
               {show && (
                 <View className="gap-2 pb-2">
-                  <TripDayHeader day={day} sky={sky && { ...sky, tripId }} />
+                  <TripDayHeader day={day} />
                   {editable && (
                     <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
                   )}
@@ -683,6 +681,7 @@ function Itinerary({
                   }}
                   registerRow={linking.registerRow}
                   weatherTripId={tripId}
+                  sunDate={date}
                   onInfo={setSheetPoiId}
                 />
               ))}

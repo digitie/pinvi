@@ -422,30 +422,26 @@ it('장소 상세에서 연 해·달 화면은 뒤로 가기와 X 한 번에 보
   }
 });
 
-it('날짜 줄에서 연 해·달 화면은 뒤로 가기로 펼쳐 둔 일정에 돌아간다', async () => {
-  // 서버 값은 장소들의 한가운데로 계산한 것이라, 줄과 화면은 이름을 적은 장소로 다시 계산한다.
+it('일정의 장소마다 그 장소의 일출·일몰이 있고, 정보에서 연 해·달 화면은 그 상세로 돌아간다', async () => {
   const sun = skyDay('sun', '2027-01-16', 37.8, 128.9);
-  const rise_set = {
-    status: 'success',
-    sunrise_at: '2027-01-15T20:00:00Z',
-    sunset_at: '2027-01-16T10:00:00Z',
-  };
   server.get.mockResolvedValue({
     ...trip,
-    days: [
-      { ...trip.days[0], effective_date: '2027-01-16', rise_set, rise_set_reference: '경포대' },
-    ],
+    days: [{ ...trip.days[0], effective_date: '2027-01-16' }],
   });
   await open('/trips', '/trips/t');
-  await tap('1일차 더보기');
   const times = ['일출 ' + skyClockAt(sun.rise!.at), '일몰 ' + skyClockAt(sun.set!.at)];
-  await tap([...times, '경포대 기준', '해와 달 방향 보기'].join(', '));
+  const row = await screen.findByTestId('trip-poi-row-a');
+  expect(row.textContent).toContain(times.join(' · '));
+  // 날짜 쪽에는 두지 않는다.
+  await tap('1일차 더보기');
+  expect(shown(/해와 달 방향 보기/)).toBe(false);
+  await tap('경포대 장소 정보');
+  await tap([...times, '해와 달 방향 보기'].join(', '));
   // 이름과 좌표가 같은 장소이고, 줄에서 본 시각과 같은 시각이 보인다.
-  expect(shown('경포대')).toBe(true);
   await waitFor(() => expect(mapView().center).toEqual([128.9, 37.8]));
   for (const time of times) expect(shown(time)).toBe(true);
   expect(shown('1일차')).toBe(true);
   await pressBack();
   expect(history()).toEqual(['/trips', '/trips/t']);
-  expect(shown(/해와 달 방향 보기/)).toBe(true);
+  expect(shown('장소 편집')).toBe(true);
 });
