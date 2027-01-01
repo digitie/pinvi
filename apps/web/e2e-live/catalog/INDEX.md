@@ -84,7 +84,7 @@ Spec files: 72.
 | TRIP-056 | trip | 빈 상태 — 여행이 없는 계정(user2)에서 '아직 여행이 없습니다.' + '새 여행 만들기' CTA가 폼에 포커스 | P3 | desktop, mobile, a11y, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-056` |
 | TRIP-057 | trip | 두 번째 사용자 격리 — user1의 비공개 여행은 user2 목록에 없고 URL 직접 접근도 거부 | P2 | desktop, mutating, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-057` |
 | TRIP-058 | trip | 휴지통 30일 보존 — 만료 시각 = 삭제 시각 + 30일, 복원 가능, 복원 응답은 기한 해제 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-058` |
-| TRIP-070 | trip | 일자 편집·삭제는 ⋯ 메뉴 안, ⓘ·파일·⋯ 버튼은 이름·24px 이상, 파일 버튼은 ⋯ 옆·목록은 날짜 아래 | P2 | desktop, mutating, a11y | scripted | `specs/trip/trip-list-panel.live.spec.ts#TRIP-070` |
+| TRIP-070 | trip | 일자 편집·삭제는 ⋯ 메뉴 안, 파일·⋯ 버튼은 이름·24px 이상, 파일 버튼은 ⋯ 옆·목록은 날짜 아래 | P2 | desktop, mutating, a11y | scripted | `specs/trip/trip-list-panel.live.spec.ts#TRIP-070` |
 | TRIP-071 | trip | 일자 목록 요일 표시 — 토·일·공휴일 빨강, 공휴일 이름(KASI 특일) | P2 | desktop, mutating | scripted | `specs/weather/weather-sun-astral.live.spec.ts#TRIP-071` |
 | TRIP-072 | trip | 장소를 접힌 다른 일자로 끌어 놓으면 그 일자 맨 끝으로 옮겨지고 새로고침 후에도 유지 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-cross-day.live.spec.ts#TRIP-072` |
 | TRIP-073 | trip | 빈 일자에도 끌어 놓을 수 있다 — 그 일자의 첫 장소가 된다 | P2 | desktop, mutating, search, poi | scripted | `specs/trip/trip-cross-day.live.spec.ts#TRIP-073` |
@@ -201,39 +201,39 @@ Spec files: 72.
 | NEAR-050 | nearby | 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 세 단계 이상 확대해 다시 조회 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050` |
 | NEAR-051 | nearby | 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, Enter로 표식 층 뒤 도착점으로 가며 다음 Tab은 표식이 아니다 | P2 | desktop, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051` |
 | NEAR-053 | nearby | 90일 넘게 유가 자료에 없는 주유소 — 지도·검색에서 빠지고 저장한 곳과 상세에는 '운영 여부 확인 필요' | P2 | desktop, nearby | manual |  |
-| WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
+| WX-001 | weather | 오늘~모레 여행 1일차 장소 줄에 지금 날씨, API에 현재·예보(초단기/단기) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |
-| WX-004 | weather | 지난 날짜 여행은 Weather 세 구간 요약('시간대별')으로 표시 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
-| WX-005 | weather | 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) '날짜 날씨'는 첫 장소와 일치 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-005` |
+| WX-004 | weather | 지난 날짜 여행 — 공유 화면은 Weather 세 구간 요약('시간대별'), 여행 상세는 날씨 없음 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
+| WX-005 | weather | 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) 줄마다 자기 날씨 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-005` |
 | WX-006 | weather | 바다 지역(제주 성산일출봉) 기온·습도·강수확률 값 범위 타당성 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-006` |
 | WX-007 | weather | 산악(설악산) 장소 날씨 — found/no_data 만 허용, 기온 범위 타당 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-007` |
 | WX-008 | weather | 섬(울릉도) 장소 날씨 — 해석 실패 시 no_data, unavailable 아님 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-008` |
-| WX-009 | weather | 날씨 그룹마다 출처(provider) 라벨이 괄호로 표시되고 title에 '출처:'가 있다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-009` |
-| WX-010 | weather | 새 여행 빈 일자 pending_coord 안내 → 장소 추가 직후 pending_fetch '준비 중' | P1 | desktop, mobile, mutating, weather | scripted | `specs/weather/weather-sunrise.live.spec.ts#WX-010` |
+| WX-009 | weather | 공유 화면 — 날씨 그룹마다 출처 아이콘 title에 '출처:'가 있다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-009` |
+| WX-010 | weather | 빈 일자에는 일출·일몰이 없고, 장소를 추가하면 그 줄에 바로 보인다 | P1 | desktop, mobile, mutating, weather | scripted | `specs/weather/weather-sunrise.live.spec.ts#WX-010` |
 | WX-011 | weather | 시드 여행 일출·일몰이 NOAA 계산과 ±5분 (영월·제주·설악산·서울·울릉도) | P1 | desktop, weather | scripted | `specs/weather/weather-sunrise.live.spec.ts#WX-011` |
-| WX-012 | weather | 일출·일몰 '기준' 라벨은 그 일자 가장 먼저 추가된 장소 이름 | P2 | desktop, weather | scripted | `specs/weather/weather-sunrise.live.spec.ts#WX-012` |
-| WX-013 | weather | 날짜 미정 여행은 pending_date 안내 '날짜를 정하면 일출·일몰을 표시합니다' | P2 | desktop, mutating, weather | manual |  |
+| WX-012 | weather | API 일자 일출·일몰의 기준(rise_set_reference)은 그 일자 가장 먼저 추가된 장소 이름 | P2 | desktop, weather | scripted | `specs/weather/weather-sunrise.live.spec.ts#WX-012` |
+| WX-013 | weather | 날짜 미정 여행은 장소 줄에 일출·일몰이 없다 | P2 | desktop, mutating, weather | manual |  |
 | WX-014 | weather | 공유 읽기 전용 뷰 — 중립 일출·일몰 문구와 장소 날씨 표시 | P2 | desktop, mutating, share, weather | scripted | `specs/weather/weather-share-mobile.live.spec.ts#WX-014` |
-| WX-015 | weather | 모바일(390x844) 일자 날씨 compact 렌더, 가로 스크롤 없음 | P2 | mobile, mutating, weather | scripted | `specs/weather/weather-share-mobile.live.spec.ts#WX-015` |
+| WX-015 | weather | 모바일(390x844) 장소 줄의 날씨·일출·일몰, 가로 스크롤 없음 | P2 | mobile, mutating, weather | scripted | `specs/weather/weather-share-mobile.live.spec.ts#WX-015` |
 | WX-016 | weather | 탐색 지도 POI 팝업에 '현재 기온 N°C' (서울역) | P2 | desktop, poi, weather | scripted | `specs/weather/weather-poi-map.live.spec.ts#WX-016` |
 | WX-017 | weather | 탐색 지도 weather marker 레이어(플래그) — 팝업 '현재 기온'·'출처:' | P3 | desktop, weather | blocked |  |
 | WX-018 | weather | 관리자 Weather Values 페이지 읽기 전용 — 표 또는 '값 없음', 오류 없음 | P2 | desktop, admin, weather | scripted | `specs/weather/weather-admin.live.spec.ts#WX-018` |
 | WX-019 | weather | 관리자 Weather Values 새로고침 버튼은 재조회만 한다 | P3 | desktop, admin, weather | scripted | `specs/weather/weather-admin.live.spec.ts#WX-019` |
 | WX-020 | weather | 4일·4장소 여행 상세 로드(날씨 포함) < 6초 (soft) | P2 | desktop, perf, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-020` |
 | WX-021 | weather | 신선도(stale) — Map이 stale로 표시해도 PinVi는 렌더하고 unavailable이 아니다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-021` |
-| WX-022 | weather | 강등 관찰 — unavailable 이 있으면 문구만 바뀌고 페이지는 깨지지 않는다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-022` |
+| WX-022 | weather | 강등 관찰 — unavailable 이 있어도 날씨 자리만 비고 페이지는 깨지지 않는다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-022` |
 | WX-023 | weather | Weather 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음 | P3 | desktop, weather | blocked |  |
 | WX-024 | weather | Weather freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더 | P3 | desktop, weather | blocked |  |
-| WX-025 | weather | 특보(advisory)가 있으면 날짜 날씨에 등급/이름이 보인다 (조건부) | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-025` |
+| WX-025 | weather | 특보(advisory)가 있으면 공유 화면의 장소 날씨에 등급/이름이 보인다 (조건부) | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-025` |
 | WX-026 | weather | 일자 날짜 override 변경 후 날씨·일출이 새 날짜 기준으로 재계산 | P3 | desktop, mutating, weather | manual |  |
-| WX-027 | weather | 장소 전부 삭제 시 '날짜 날씨' 섹션이 사라지고 일출·일몰이 pending_coord 로 돌아간다 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-027` |
+| WX-027 | weather | 장소 전부 삭제 시 날씨와 일출·일몰도 사라진다 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-027` |
 | WX-028 | weather | 7일(상한) 여행 D+7~D+13 — 1일차(D+7) found, 5·7일차(D+11·D+13) no_data, unavailable 없음 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-028` |
-| WX-029 | weather | 접근성 — 날씨 섹션 aria-label, 아이콘 aria-hidden, 일출·일몰 아이콘 aria-hidden | P3 | desktop, a11y, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-029` |
-| WX-040 | weather | 일출·일몰 즉시 계산(astral) — 장소 추가 뒤 새로고침 한 번에 일자 일출·일몰 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-sun-astral.live.spec.ts#WX-040` |
+| WX-029 | weather | 접근성 — 장소 줄 날씨 단추의 이름, 날씨·일출·일몰 아이콘 aria-hidden | P3 | desktop, a11y, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-029` |
+| WX-040 | weather | 일출·일몰 즉시 계산 — 장소를 추가하면 장소 줄에 일출·일몰 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-sun-astral.live.spec.ts#WX-040` |
 | WX-041 | weather | 장소 목록 이름 옆 그날 날씨(아이콘·오늘은 지금 기온) → 예보 팝업(시간별·일별·출처) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-041` |
 | WX-042 | weather | 모바일 — 장소 날씨 배지 탭 → 하단 시트 예보, 행 선택 없음 | P2 | mobile, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-042` |
-| WX-045 | weather | 예보 범위 밖 날짜는 새로고침 없이 '예보는 N일 앞까지만' 안내, refresh API는 200·같은 장소 60초 쿨다운 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-refresh.live.spec.ts#WX-045` |
+| WX-045 | weather | 예보 범위 밖 날짜는 장소 줄 날씨가 비고, refresh API는 200·같은 장소 60초 쿨다운 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-refresh.live.spec.ts#WX-045` |
 | SHR-001 | share | 공유 링크 생성 — 1회성 URL 배너와 목록 상태(활성·무기한) | P1 | desktop, mutating, share | scripted | `specs/share/share-links.live.spec.ts#SHR-001` |
 | SHR-002 | share | 로그아웃 컨텍스트에서 공유 페이지 읽기 전용 렌더링(지도·일자·장소) | P1 | desktop, mutating, share, poi | scripted | `specs/share/share-links.live.spec.ts#SHR-002` |
 | SHR-003 | share | 공유 링크 철회 — 목록 '철회' 상태, 철회된 링크는 404 안내 | P1 | desktop, mutating, share | scripted | `specs/share/share-links.live.spec.ts#SHR-003` |

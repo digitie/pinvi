@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import http from 'node:http';
-import { openDayInfo } from './tripUi';
 import { weatherUpstreamFromEnv, weatherUpstreamRequestOptions } from './weather-proxy-upstream';
 
 const liveEnabled = process.env.PINVI_LIVE_FEATURE_RESOLUTION_E2E === '1';
@@ -100,61 +99,6 @@ function offsetIsoDate(value: string, days: number) {
   const date = new Date(`${value}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
-}
-
-const liveSeoulDateFormatter = new Intl.DateTimeFormat('en', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-function liveMetricDate(
-  metric: TripView['days'][number]['weather_cards'][string]['metrics'][number],
-) {
-  const instant =
-    metric.effective_at ?? metric.valid_at ?? metric.observed_at ?? metric.valid_from ?? null;
-  if (!instant) return null;
-  const value = new Date(instant);
-  if (Number.isNaN(value.getTime())) return null;
-  const parts = Object.fromEntries(
-    liveSeoulDateFormatter.formatToParts(value).map(({ type, value: part }) => [type, part]),
-  );
-  return parts.year && parts.month && parts.day
-    ? `${parts.year}-${parts.month}-${parts.day}`
-    : null;
-}
-
-function isRenderableWeatherMetric(
-  metric: TripView['days'][number]['weather_cards'][string]['metrics'][number],
-  expectedDate: string,
-) {
-  if (liveMetricDate(metric) !== expectedDate) return false;
-  if (metric.value_text == null && metric.value_number == null && metric.severity == null) {
-    return false;
-  }
-  const haystack = [
-    metric.metric_key,
-    metric.metric_name,
-    metric.forecast_style,
-    metric.timeline_bucket,
-    metric.unit,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const current = /observed|nowcast|current/i.test(metric.forecast_style);
-  return (
-    /pm10|pm25|미세|초미세|dust|air.?quality|cai|khai/i.test(haystack) ||
-    (current &&
-      /temp|기온|T1H|TMP|TMN|TMX|sky|하늘|pty|강수|pop|pcp|reh|습도|wsd|바람|weather|날씨/i.test(
-        haystack,
-      )) ||
-    (!current &&
-      (/ultra|short|mid|forecast/i.test(metric.forecast_style) ||
-        /temp|기온|T1H|TMP|TMN|TMX|sky|하늘|pty|강수|pop|pcp|reh|습도|wsd|바람|weather|날씨/i.test(
-          haystack,
-        )))
-  );
 }
 
 type BrowserApiResponse = {
@@ -631,17 +575,10 @@ test.describe('Trip feature resolution live mutating flow', () => {
         ).toHaveCount(day === 1 ? 6 : 1);
       }
       await expect(page.getByText(/라이브러리에서 삭제된 장소/)).toHaveCount(0);
-      // 2026-12-12: 여행 상세의 장소 행은 `장소 날씨` 요약을 보이지만 예보 범위 밖 안내·일출일몰은 일자 ⓘ로
-      // 옮겼다 — 장소별 상태(found/no_data/retired/suppressed/missing)는 아래 API 단언이 보고, 화면은 마지막
-      // 일자 ⓘ 팝업의 날짜 날씨(그 일자 장소는 weather feature 하나뿐)로 본다.
+      // 장소별 상태(found/no_data/retired/suppressed/missing)는 아래 API 단언이 본다. 화면은 마지막 일자의 장소 줄
+      // (그 일자 장소는 weather feature 하나뿐)에 있는 날씨 자리로 본다.
       await expect(poiListItem(page, realWeatherFeature.name)).toBeVisible();
       await expect(poiListItem(page, realNoDataFeature.name)).toBeVisible();
-      const finalDayLabel = `${longTripDayCount}일차`;
-      const finalDayWeather = async () =>
-        (await openDayInfo(page, finalDayLabel)).getByLabel(`${finalDayLabel} 날씨`, {
-          exact: true,
-        });
-
       const weatherBatchCountBeforeDirectRead = proxy.weatherBatchRequests.length;
       const healthy = await readTrip(page, tripId);
       expect(proxy.weatherBatchRequests).toHaveLength(weatherBatchCountBeforeDirectRead + 1);
@@ -684,7 +621,9 @@ test.describe('Trip feature resolution live mutating flow', () => {
       ).toBe(true);
       expect(proxy.singleWeatherRequestCount).toBe(0);
 
-      const finalDayTab = page.getByRole('tab', { name: `${longTripDayCount}일차` });
+      const finalDayTab = page.getByRole('tab', {
+        name: new RegExp(`(?:^|\\s)${longTripDayCount}일차(?:\\s|$)`),
+      });
       await finalDayTab.click();
       const finalDayCard = finalDayTab.locator('xpath=ancestor::article');
       await expect(finalDayCard.getByText(realWeatherFeature.name)).toBeVisible();
@@ -692,35 +631,28 @@ test.describe('Trip feature resolution live mutating flow', () => {
         '여행 날짜가 많아 이 날짜의 날씨는 표시하지 않습니다.',
       );
       await expect(finalDayCard).not.toContainText('날씨 서비스를 일시적으로 사용할 수 없습니다.');
-      const finalWeather = await finalDayWeather();
-      await expect(finalWeather).toBeVisible();
+      const finalMark = finalDayCard.getByTestId('day-weather');
+      const finalEmpty = finalDayCard.getByTestId('day-weather-empty');
       const finalApiDay = healthy.days[longTripDayCount - 1]!;
       const finalResolution = finalApiDay.weather_by_feature_id[weatherFeatureId!];
       if (finalResolution?.state === 'found') {
-        const finalCard = finalApiDay.weather_cards[finalResolution.card_key];
-        expect(finalCard, `${finalDayLabel} card ${finalResolution.card_key} 누락`).toBeDefined();
-        const hasRenderableMetric = finalCard!.metrics.some((metric) =>
-          isRenderableWeatherMetric(metric, offsetIsoDate(weatherDate!, longTripDayCount - 1)),
-        );
-        if (hasRenderableMetric) {
-          await expect(finalWeather).toHaveAttribute('data-testid', 'trip-weather-summary');
-          await expect(finalWeather).toContainText(/현재|예보|미세먼지/);
-        } else {
-          await expect(finalWeather).toHaveAttribute('data-testid', 'trip-weather-status');
-          await expect(finalWeather).toHaveText('이 날짜의 날씨 정보가 없습니다.');
-        }
+        expect(
+          finalApiDay.weather_cards[finalResolution.card_key],
+          `${longTripDayCount}일차 card ${finalResolution.card_key} 누락`,
+        ).toBeDefined();
+        // 카드가 있어도 그 날짜의 값이 없으면 자리를 비운다.
+        await expect(finalMark.or(finalEmpty)).toHaveCount(1);
       } else {
         expect(finalResolution?.state).toBe('no_data');
-        await expect(finalWeather).toHaveAttribute('data-testid', 'trip-weather-status');
-        await expect(finalWeather).toHaveText('이 날짜의 날씨 정보가 없습니다.');
+        await expect(finalEmpty).toHaveCount(1);
       }
 
       const healthyWeatherBatchCount = proxy.weatherBatchRequests.length;
       proxy.setWeatherOutage(true);
       await page.reload();
-      await expect(await finalDayWeather()).toContainText(
-        '날씨 서비스를 일시적으로 사용할 수 없습니다.',
-      );
+      await expect(finalDayCard.getByText(realWeatherFeature.name)).toBeVisible();
+      await expect(finalEmpty).toHaveCount(1);
+      await expect(finalMark).toHaveCount(0);
       expect(proxy.weatherBatchRequests.length).toBeGreaterThan(healthyWeatherBatchCount);
       const weatherOutage = await readTrip(page, tripId);
       expect(weatherOutage.days[0]!.weather_by_feature_id[weatherFeatureId!]?.state).toBe(
@@ -736,10 +668,10 @@ test.describe('Trip feature resolution live mutating flow', () => {
 
       proxy.setWeatherOutage(false);
       await page.reload();
-      const recoveredWeather = await finalDayWeather();
-      await expect(recoveredWeather).toBeVisible();
-      await expect(recoveredWeather).not.toContainText(
-        '날씨 서비스를 일시적으로 사용할 수 없습니다.',
+      await expect(finalDayCard.getByText(realWeatherFeature.name)).toBeVisible();
+      const recovered = await readTrip(page, tripId);
+      expect(['found', 'no_data']).toContain(
+        recovered.days[longTripDayCount - 1]!.weather_by_feature_id[weatherFeatureId!]?.state,
       );
       expect(
         proxy.batchRequests.some((items) =>

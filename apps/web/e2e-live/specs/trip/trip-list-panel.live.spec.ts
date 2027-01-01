@@ -4,7 +4,7 @@
  * Every test creates its own `[e2e]` trip and removes POIs + files + trip in afterEach.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { choosePoiMenu, createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
+import { choosePoiMenu, createTrip, dayTab, deleteTrip, loginAsUser } from '../../helpers/live';
 import {
   attachmentSection,
   createManualPoi,
@@ -32,9 +32,9 @@ async function freshTrip(page: Page, label: string): Promise<string> {
   return trip.id;
 }
 
-/** 일자 탭 버튼과 같은 줄(ⓘ·파일·⋯ 버튼이 있는 줄). */
+/** 일자 탭 버튼과 같은 줄(파일·⋯ 버튼이 있는 줄). */
 function dayHeaderRow(page: Page, dayIndex: number) {
-  return page.getByRole('tab', { name: `${dayIndex}일차`, exact: true }).locator('xpath=..');
+  return dayTab(page, `${dayIndex}일차`).locator('xpath=..');
 }
 
 test.afterEach(async ({ page }) => {
@@ -55,19 +55,19 @@ test.afterEach(async ({ page }) => {
 test.describe('trip list panel (desktop)', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop-only cases');
 
-  test('TRIP-070 일자 편집·삭제는 ⋯ 메뉴 안, ⓘ·파일·⋯ 버튼은 이름이 있으며, 파일 버튼이 ⋯ 옆·목록은 날짜 아래', async ({ page }) => {
+  test('TRIP-070 일자 편집·삭제는 ⋯ 메뉴 안, 파일·⋯ 버튼은 이름이 있으며, 파일 버튼이 ⋯ 옆·목록은 날짜 아래', async ({ page }) => {
     await freshTrip(page, '일자 버튼');
     const row = dayHeaderRow(page, 1);
-    const info = row.getByTestId('trip-day-info');
     const menu = row.getByTestId('trip-day-menu');
     const files = row.getByTestId('trip-attachment-toggle');
-    await expect(info).toHaveAccessibleName('1일차 날씨·일출일몰');
+    // 일자 날씨 단추는 2027-01-01에 없어졌다.
+    await expect(row.getByTestId('trip-day-info')).toHaveCount(0);
     await expect(menu).toHaveAccessibleName('1일차 메뉴');
     await expect(files).toHaveAccessibleName('1일차 파일 목록 열기');
     // 편집·삭제는 2026-12-12부터 ⋯ 메뉴 안에만 있다.
     await expect(row.getByTestId('trip-day-rename')).toHaveCount(0);
     await expect(row.getByTestId('trip-day-delete')).toHaveCount(0);
-    for (const button of [info, menu, files]) {
+    for (const button of [menu, files]) {
       const box = await button.boundingBox();
       // 누름 영역은 WCAG 2.5.8 최소 24px 이상.
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
@@ -91,7 +91,7 @@ test.describe('trip list panel (desktop)', () => {
     const section = attachmentSection(page, '1일차 파일');
     await expect(section).toBeVisible();
     // 펼친 목록은 날짜 줄 바로 아래(일자 행 안)에 있다.
-    const dateLine = page.getByRole('tab', { name: /(?:^|\s)1일차$/ });
+    const dateLine = page.getByRole('tab', { name: /(?:^|\s)1일차(?:\s|$)/ });
     const sectionBox = (await section.boundingBox())!;
     const dateBox = (await dateLine.boundingBox())!;
     expect(sectionBox.y).toBeGreaterThanOrEqual(dateBox.y + dateBox.height - 2);
