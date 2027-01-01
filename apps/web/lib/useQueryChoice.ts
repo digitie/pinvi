@@ -35,7 +35,7 @@ export function useQueryChoice(key: string, fallback: string) {
   return [value, choose] as const;
 }
 
-/** 입력이 멈춘 뒤에 주소에 쓴다. 글자마다 쓰면 주소 변경 횟수를 제한하는 브라우저에서 막힌다. */
+/** 입력이 멈추거나 입력칸을 떠날 때 주소에 쓴다. 글자마다 쓰면 주소 변경 횟수를 제한하는 브라우저에서 막힌다. */
 const TYPING_MS = 400;
 
 /** 주소에 두는 검색어. 화면에는 쓰는 대로 바로 보인다. */
@@ -44,8 +44,22 @@ export function useQueryText(key: string) {
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => {
     if (draft == null || draft === saved) return undefined;
-    const timer = setTimeout(() => save(draft), TYPING_MS);
-    return () => clearTimeout(timer);
+    const { pathname } = window.location;
+    const write = () => {
+      stop();
+      // 이미 다른 화면으로 옮겨 갔으면 그 화면의 주소를 덮지 않는다.
+      if (window.location.pathname === pathname) save(draft);
+    };
+    const timer = setTimeout(write, TYPING_MS);
+    // 링크나 단추를 누르면 입력칸이 먼저 초점을 잃는다. 그때 써야 떠나는 화면의 주소에 남는다.
+    window.addEventListener('focusout', write);
+    window.addEventListener('beforeunload', write);
+    const stop = () => {
+      clearTimeout(timer);
+      window.removeEventListener('focusout', write);
+      window.removeEventListener('beforeunload', write);
+    };
+    return stop;
   }, [draft, save, saved]);
   return [draft ?? saved, setDraft] as const;
 }

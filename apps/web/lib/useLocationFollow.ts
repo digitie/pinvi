@@ -176,7 +176,7 @@ export function useLocationFollow({
       if (now > opened) holdWhileLocating();
       opened = Math.min(opened, now);
     };
-    const layers = setInterval(() => first && noticeLayers(), 100);
+    const layers = setInterval(noticeLayers, 100);
     const unwatch = source.watch(
       (coord) => {
         setPosition(coord);
@@ -184,6 +184,7 @@ export function useLocationFollow({
         setFollowMap(map);
         if (first) {
           noticeLayers();
+          clearInterval(layers);
           first = false;
           // 기다리는 동안 사용자가 장소를 골라 지도를 옮겼으면 그 이동(검색 flyTo 등)을 끊지 않는다.
           if (movedWhileLocatingRef.current) {
