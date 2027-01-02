@@ -354,7 +354,7 @@ function Expired({ busy, onConnect }: { busy: boolean; onConnect: () => void }) 
     <section
       aria-labelledby="car-expired"
       data-testid="car-expired"
-      className="rounded-lg border border-warning-text/30 bg-warning-bg px-5 py-5"
+      className="rounded-lg bg-warning-bg px-5 py-5"
     >
       <h2 id="car-expired" className="text-base font-bold text-ink">
         연결이 끊겼습니다
@@ -374,14 +374,107 @@ function Expired({ busy, onConnect }: { busy: boolean; onConnect: () => void }) 
   );
 }
 
+type Car = ReturnType<typeof useMyCar>;
+
+/** 연결한 차의 카드. */
+function CarList({ car, state }: { car: Car; state: MyCar }) {
+  const now = useNowTick(60_000);
+  const problem = carProblemText(state.problem, state.cars.length > 0);
+  return (
+    <>
+      {problem && (
+        <p className="rounded-sm bg-warning-bg p-3 text-sm break-keep text-warning-text">
+          {problem}
+        </p>
+      )}
+      {state.cars.map((item) => (
+        <CarCard
+          key={item.vehicle_id}
+          car={item}
+          now={now}
+          disabled={car.action !== null}
+          onPrimary={() => void car.update(item.vehicle_id, { is_primary: true })}
+          onFuel={(fuel) => void car.update(item.vehicle_id, { fuel_type: fuel })}
+        />
+      ))}
+      {!state.cars.length && !problem && (
+        <p className="text-sm text-body">블루링크에 등록한 차가 없습니다.</p>
+      )}
+    </>
+  );
+}
+
+/** 연결이 있는 계정의 화면. 끊기 전에는 먼저 묻는다. */
+function Connected({
+  car,
+  state,
+  onDisconnect,
+}: {
+  car: Car;
+  state: MyCar;
+  onDisconnect: () => void;
+}) {
+  const { action } = car;
+  const active = state.state === 'active';
+  return (
+    <div className="max-w-xl space-y-3">
+      {active ? (
+        <CarList car={car} state={state} />
+      ) : (
+        <Expired busy={action === 'connect'} onConnect={() => void car.connect()} />
+      )}
+      <div className="flex gap-2 pt-2">
+        {active && (
+          <button
+            type="button"
+            onClick={() => void car.refresh()}
+            {...pendingProps(action === 'refresh')}
+            className={buttonClassName({ variant: 'secondary', className: 'flex-1' })}
+          >
+            <PendingIcon
+              pending={action === 'refresh'}
+              icon={RefreshCw}
+              className="size-5 shrink-0"
+            />
+            다시 읽기
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={action !== null}
+          onClick={onDisconnect}
+          className={buttonClassName({
+            variant: 'secondary',
+            className: 'flex-1 text-error-text',
+          })}
+        >
+          <Unlink className="size-5" aria-hidden />
+          연결 끊기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CarBody({ car, onDisconnect }: { car: Car; onDisconnect: () => void }) {
+  const { state, loadError } = car;
+  if (loadError) return <LoadFailure message={loadError} onRetry={car.load} />;
+  if (!state)
+    return (
+      <p role="status" className="text-sm text-muted">
+        불러오는 중…
+      </p>
+    );
+  if (state.state === 'not_connected')
+    return <ConnectIntro busy={car.action === 'connect'} onConnect={() => void car.connect()} />;
+  return <Connected car={car} state={state} onDisconnect={onDisconnect} />;
+}
+
 /** 내 차 — 연결 전, 연결 뒤, 값 없음, 연결 만료. 허용하지 않은 계정에는 없는 화면이다. */
 export function MyCarSettings() {
   const car = useMyCar();
-  const now = useNowTick(60_000);
   const [confirming, setConfirming] = useState(false);
   if (car.allowed === false) notFound();
-  const { state, action } = car;
-  const problem = state ? carProblemText(state.problem, state.cars.length > 0) : null;
   return (
     <div className="space-y-5">
       {car.allowed && <h1 className="text-2xl font-bold text-ink">내 차</h1>}
@@ -397,78 +490,14 @@ export function MyCarSettings() {
       <p role="status" className="text-sm text-ink empty:hidden">
         {car.notice}
       </p>
-      {car.loadError ? (
-        <LoadFailure message={car.loadError} onRetry={car.load} />
-      ) : !state ? (
-        <p role="status" className="text-sm text-muted">
-          불러오는 중…
-        </p>
-      ) : state.state === 'not_connected' ? (
-        <ConnectIntro busy={action === 'connect'} onConnect={() => void car.connect()} />
-      ) : (
-        <div className="max-w-xl space-y-3">
-          {state.state === 'expired' ? (
-            <Expired busy={action === 'connect'} onConnect={() => void car.connect()} />
-          ) : (
-            <>
-              {problem && (
-                <p className="rounded-sm bg-warning-bg p-3 text-sm break-keep text-warning-text">
-                  {problem}
-                </p>
-              )}
-              {state.cars.map((item) => (
-                <CarCard
-                  key={item.vehicle_id}
-                  car={item}
-                  now={now}
-                  disabled={action !== null}
-                  onPrimary={() => void car.update(item.vehicle_id, { is_primary: true })}
-                  onFuel={(fuel) => void car.update(item.vehicle_id, { fuel_type: fuel })}
-                />
-              ))}
-              {!state.cars.length && !problem && (
-                <p className="text-sm text-body">블루링크에 등록한 차가 없습니다.</p>
-              )}
-            </>
-          )}
-          <div className="flex gap-2 pt-2">
-            {state.state === 'active' && (
-              <button
-                type="button"
-                onClick={() => void car.refresh()}
-                {...pendingProps(action === 'refresh')}
-                className={buttonClassName({ variant: 'secondary', className: 'flex-1' })}
-              >
-                <PendingIcon
-                  pending={action === 'refresh'}
-                  icon={RefreshCw}
-                  className="size-5 shrink-0"
-                />
-                다시 읽기
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={action !== null}
-              onClick={() => setConfirming(true)}
-              className={buttonClassName({
-                variant: 'secondary',
-                className: 'flex-1 text-error-text',
-              })}
-            >
-              <Unlink className="size-5" aria-hidden />
-              연결 끊기
-            </button>
-          </div>
-        </div>
-      )}
+      <CarBody car={car} onDisconnect={() => setConfirming(true)} />
       <ConfirmDialog
         open={confirming}
         title="연결을 끊을까요?"
         description="현대자동차 연결을 끊고 차 정보를 모두 지웁니다."
         confirmLabel="연결 끊기"
         tone="danger"
-        busy={action === 'disconnect'}
+        busy={car.action === 'disconnect'}
         onCancel={() => setConfirming(false)}
         onConfirm={() => void car.disconnect().then(() => setConfirming(false))}
       />

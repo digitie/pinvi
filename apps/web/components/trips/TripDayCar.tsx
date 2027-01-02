@@ -46,11 +46,11 @@ export function TripDayCar({
       aria-label="내 차"
       data-testid="trip-day-car"
       data-tone={card.tone}
-      className={`flex items-start gap-3 rounded-2xl p-3 ${short ? 'bg-warning-bg' : 'border border-hairline bg-canvas'}`}
+      className={`flex items-start gap-3 rounded-lg p-3 ${short ? 'bg-warning-bg' : 'border border-hairline bg-canvas'}`}
     >
       <span
         aria-hidden
-        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${short ? 'bg-canvas text-warning-text' : 'bg-primary-tint text-cta'}`}
+        className={`flex size-10 shrink-0 items-center justify-center rounded-md ${short ? 'bg-canvas text-warning-text' : 'bg-primary-tint text-cta'}`}
       >
         <Icon className="size-5" />
       </span>
