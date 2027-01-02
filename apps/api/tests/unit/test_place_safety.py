@@ -96,7 +96,8 @@ def test_controls_are_sorted_by_when_and_never_claim_to_be_in_force() -> None:
     assert section.blocks[1].rows[0].line == "12월 1일 ~ 2월 28일"
     assert section.blocks[2].rows[0].line == "기간은 적혀 있지 않음"
     folds = [block.fold for block in section.blocks if block.fold]
-    assert [fold.title for fold in folds] == ["지난 이력 2건"]
+    assert [fold.title for fold in folds] == ["지난 이력 1건"]
+    assert "개방 안내" not in section.model_dump_json()
     assert "통제 중" not in section.model_dump_json()
     assert section.blocks[0].link is not None
 
@@ -129,12 +130,50 @@ def test_only_what_forest_calls_something_else_is_not_a_control() -> None:
     assert lines == {
         "부분개방": "공지 · 12월 20일 올림 · 12월 21일부터 · 끝나는 날은 적혀 있지 않음"
     }
-    # 개방 공지는 지금 것이어도 접어 두고 올린 날만 적는다.
-    fold = next(block.fold for block in section.blocks if block.fold)
-    assert [(row.title, row.line) for row in fold.rows] == [("개방", "개방 공지 · 12월 20일 올림")]
-    alone = control_section([opening], TODAY, on_trail=False)
-    assert alone is not None
-    assert (alone.title, alone.tone) == ("탐방로 통제 이력", "plain")
+    # 개방 공지는 어디에도 보이지 않는다. 접은 이력에도, 공원에만 붙은 공지에도 없다.
+    assert not any(block.fold for block in section.blocks)
+    old = {**opening, "timing": "past"}
+    assert control_section([opening, old], TODAY, on_trail=False) is None
+    assert (
+        park_section("북한산국립공원", [{**opening, "match": "park"}], TODAY, on_trail=True) is None
+    )
+
+
+def test_controls_of_unknown_trails_do_not_read_as_a_closed_park() -> None:
+    parts = [_control(f"구간 {i}", match="trail_unknown") for i in range(3)]
+    section = control_section([*parts, _control("공지", match="park")], TODAY, on_trail=False)
+    assert section is not None
+    assert section.title == "탐방로 통제 공지 4건"
+    assert section.summary == "구간 확인 필요 · 끝나지 않았을 수 있음 4"
+    assert "공원 전체를 통제한다는 뜻이 아닙니다" in (section.blocks[0].note or "")
+    assert [row.tag for row in section.blocks[1].rows] == ["어느 탐방로인지 확인하지 못함"] * 3 + [
+        None
+    ]
+    around = park_section("북한산국립공원", parts, TODAY, on_trail=True)
+    assert around is not None
+    assert "공원 전체를 통제한다는 뜻이 아닙니다" in (around.blocks[1].note or "")
+    # 구간을 모르는 것이 없으면 적지 않는다.
+    whole = control_section([_control("공지", match="park")], TODAY, on_trail=False)
+    assert whole is not None
+    assert "공원 전체" not in whole.model_dump_json()
+
+
+async def test_a_park_on_the_trip_says_some_sections_have_notices() -> None:
+    async def sign_of(**over: Any) -> Any:
+        answer = _listed_answer(**{"place_id": PARK, "match": "trail_unknown", **over})
+        safety = _safety(lambda _: httpx.Response(200, json=answer))
+        await safety.refresh_controls()
+        return safety.control_sign(
+            _visit("공원", place=_place(contract_row("ExportPlace", **_park())))
+        )
+
+    sign = await sign_of()
+    assert (sign.text, sign.tone) == ("탐방로 통제 공지 있음 · 구간 확인 필요", "warn")
+    # 공원 안의 탐방로에 붙은 것도 같은 말이다.
+    assert (await sign_of(place_id=TRAIL, match="name")).text == sign.text
+    plan = await sign_of(timing="planned", starts_on=TODAY.isoformat())
+    assert plan.text == "1월 3일 탐방로 통제 계획 · 구간 확인 필요"
+    assert await sign_of(match="park", notice_group="other") is None
 
 
 def test_park_notices_say_the_trail_is_not_known() -> None:

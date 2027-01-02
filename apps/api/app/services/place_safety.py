@@ -360,7 +360,9 @@ class PlaceSafety:
         if listed is None:
             unread = self._controls_failed and (is_park or place.dataset == TRAILS)
             return UNREAD_SIGN if unread else None
-        own = control_sign(listed.of(place.place_id, is_park=is_park), visit.day, today)
+        own = control_sign(
+            listed.of(place.place_id, is_park=is_park), visit.day, today, is_park=is_park
+        )
         number = _park_number(place)
         if own or is_park or number is None:
             return own

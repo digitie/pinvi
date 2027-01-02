@@ -37,6 +37,10 @@ _HALLASAN_LINK: Final = InfoLink(
     url="https://www.jeju.go.kr/hallasan/info/info/realtime.htm",
 )
 UNKNOWN_TRAIL: Final = "어느 탐방로인지 확인하지 못함"
+#: 국립공원에 붙은 통제는 구간만 적힌 것이 많다. 공원 전체의 통제로 읽히지 않게 한다.
+PART_NOTE: Final = (
+    "어느 탐방로인지 확인하지 못한 공지는 적힌 구간의 것이고, 공원 전체를 통제한다는 뜻이 아닙니다."
+)
 #: 탐방로에 잇지 못해 국립공원에 붙은 것.
 PARK_MATCHES: Final = frozenset({"trail_unknown", "park"})
 #: 지난 이력을 펼쳤을 때 보이는 줄의 상한. 탐방로 하나에 십 년 치가 붙기도 한다.
@@ -102,13 +106,6 @@ def period_line(values: Mapping[str, Any], today: date) -> str:
     return _dates_in_korean(period, today)
 
 
-def _other_line(values: Mapping[str, Any], today: date) -> str:
-    """통제가 아닌 공지는 올린 날만 적는다. "부터"를 붙이면 지금도 열려 있다는 말로 읽힌다."""
-    posted = (clean(values.get("period_text")) or "").split("·")[0].strip()
-    kind = " ".join(filter(None, (clean(values.get("category")), _NOTICE)))
-    return _dates_in_korean(f"{kind} · {posted} 올림" if posted else kind, today)
-
-
 def _row(item: Item, today: date, *, on_trail: bool) -> InfoRow:
     """탐방로의 상세에서는 사유가 제목이고, 공원에서는 구간 이름이 제목이다."""
     when = period_line(item.values, today)
@@ -129,9 +126,7 @@ class _Controls:
 
     #: 끝나지 않았을 수 있는 통제. 때를 모르는 것도 든다.
     open: Mapping[str, Sequence[Item]]
-    #: 지난 통제와, 통제가 아닌 공지. 개방 공지는 최근 것이어도 접어 둔다. 그 뒤의 통제는 접혀 있는데 개방만 펼쳐지면 지금 열린 것으로
-    #: 읽힌다. 짝의 둘째 값은 통제인지다.
-    history: Sequence[tuple[Item, bool]]
+    history: Sequence[Item]
 
 
 def _read(supplements: Iterable[Mapping[str, Any]]) -> _Controls:
@@ -140,11 +135,13 @@ def _read(supplements: Iterable[Mapping[str, Any]]) -> _Controls:
     # `forest_items`는 이름이 없는 줄을 뺀다. 구분은 줄마다 다시 읽는다.
     groups = [row.get("notice_group") for row in rows if clean(row.get("name"))]
     opened: dict[str, list[Item]] = {timing: [] for timing in _OPEN}
-    history: list[tuple[Item, bool]] = []
+    history: list[Item] = []
     for item, group in zip(found, groups, strict=True):
-        control = is_control(group)
-        if not control or item.timing == "past":
-            history.append((item, control))
+        if not is_control(group):
+            # 개방 공지는 보이지 않는다. 그 뒤의 통제가 접혀 있으면 지금 열린 것으로 읽힌다.
+            continue
+        if item.timing == "past":
+            history.append(item)
         else:
             # 모르는 때는 날짜를 알 수 없는 것으로 본다. 지난 것으로 숨기지 않는다.
             opened[item.timing if item.timing in opened else "unknown"].append(item)
@@ -156,11 +153,15 @@ def _notices(manager: str | None) -> InfoLink:
     return _HALLASAN_LINK if manager == "jeju" else _KNPS_LINK
 
 
-def _check(manager: str | None) -> InfoBlock:
+def _part_note(items: Iterable[Item]) -> str:
+    return f"{PART_NOTE} " if any(item.match == "trail_unknown" for item in items) else ""
+
+
+def _check(manager: str | None, before: str) -> InfoBlock:
     link = _notices(manager)
     where = link.label.removesuffix(" 보기")
     return InfoBlock(
-        note=f"지금 통제하는지는 이 자료로 알 수 없습니다. 가기 전에 {where}를 확인하세요.",
+        note=f"{before}지금 통제하는지는 이 자료로 알 수 없습니다. 가기 전에 {where}를 확인하세요.",
         link=link,
     )
 
@@ -186,12 +187,8 @@ def control_section(
         unknown = item.match == "trail_unknown"
         return shown.model_copy(update={"tag": UNKNOWN_TRAIL}) if unknown else shown
 
-    def past_row(item: Item, control: bool) -> InfoRow:
-        if control:
-            return _row(item, today, on_trail=on_trail)
-        return InfoRow(title=item.name, line=_other_line(item.values, today))
-
-    blocks = [_check(manager)]
+    part = _part_note(item for items in found.open.values() for item in items)
+    blocks = [_check(manager, part)]
     blocks += [
         InfoBlock(head=f"{_HEADS[timing]} {len(items)}", rows=[row(item) for item in items])
         for timing, items in found.open.items()
@@ -203,17 +200,19 @@ def control_section(
             InfoBlock(
                 fold=InfoFold(
                     title=f"{past}{hidden}",
-                    rows=[past_row(*entry) for entry in history[:PAST_ROWS]],
+                    rows=[_row(item, today, on_trail=on_trail) for item in history[:PAST_ROWS]],
                 )
             )
         )
-    first = next((items[0] for items in found.open.values() if items), None) or history[0][0]
+    first = next((items[0] for items in found.open.values() if items), None) or history[0]
     blocks.append(InfoBlock(source=first.source))
     if count:
         title = f"탐방로 통제 공지 {count}건"
         summary = " · ".join(
             f"{_SUMMARY[timing]} {len(items)}" for timing, items in found.open.items() if items
         )
+        if part:
+            summary = f"구간 확인 필요 · {summary}"
     else:
         # 지난 것뿐이면 경고하지 않는다.
         title, summary = "탐방로 통제 이력", past
@@ -247,7 +246,7 @@ def park_section(
         blocks=[
             InfoBlock(rows=[_row(item, today, on_trail=False) for item in items]),
             InfoBlock(
-                note=f"{what}에 해당하는지 알 수 없습니다. 가기 전에 확인하세요.",
+                note=f"{_part_note(items)}{what}에 해당하는지 알 수 없습니다. 가기 전에 확인하세요.",
                 link=_notices(manager),
             ),
             InfoBlock(source=items[0].source),
@@ -287,9 +286,13 @@ class OpenControls:
 
 
 def control_sign(
-    items: Iterable[TrailControl], visit: date | None, today: date
+    items: Iterable[TrailControl], visit: date | None, today: date, *, is_park: bool = False
 ) -> SafetySign | None:
-    """가는 날에 해당할 수 있는 통제가 있는가. 날짜를 모르면 해당할 수 있다고 본다."""
+    """가는 날에 해당할 수 있는 통제가 있는가. 날짜를 모르면 해당할 수 있다고 본다.
+
+    국립공원(`is_park`)이면 공원 안 어느 구간의 것이다. 공원 전체의 통제로 읽히지 않게 적는다.
+    """
+    what, check = ("탐방로 통제", "구간 확인 필요") if is_park else ("통제", "출발 전 확인")
     if visit is not None and visit < today:
         return None
     planned = False
@@ -300,11 +303,11 @@ def control_sign(
             started = visit is not None and item.starts_on is not None and item.starts_on <= visit
             planned = planned or started
             continue
-        return SafetySign(kind="trail_control", text="통제 공지 있음 · 출발 전 확인", tone="warn")
+        return SafetySign(kind="trail_control", text=f"{what} 공지 있음 · {check}", tone="warn")
     if planned and visit is not None:
         return SafetySign(
             kind="trail_control",
-            text=f"{visit.month}월 {visit.day}일 통제 계획 · 출발 전 확인",
+            text=f"{visit.month}월 {visit.day}일 {what} 계획 · {check}",
             tone="warn",
         )
     return None
