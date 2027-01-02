@@ -76,7 +76,14 @@ import { invitePath, validSegment, roleLabels, tripAccess } from '../../../../li
 import { LeaveTrip } from '../../../../components/LeaveTrip';
 import { useReducedMotion } from 'react-native-reanimated';
 import { usePalette } from '../../../../lib/theme';
-import { resumedTrip, useResumeDone, useTripSeen, type TripSeen } from '../../../../lib/lastSeen';
+import {
+  resumedAt,
+  resumedTrip,
+  tripPath,
+  useResumeDone,
+  useTripSeen,
+  type TripSeen,
+} from '../../../../lib/lastSeen';
 import { TelegramTripTargets } from '../../../../components/TelegramTripTargets';
 import { PlaceSheet } from '../../../../components/PlaceSheet';
 
@@ -121,6 +128,7 @@ function TripDetail({ tripId }: { tripId: string }) {
   });
   // 화면만 새로 만들어졌으면 보던 일정을 두고 뒤에서 다시 읽는다.
   const [last] = useState(() => resumedTrip(tripId));
+  const [resumedFrom] = useState(() => (resumedAt(tripPath(tripId)) ? Date.now() : 0));
   useResumeDone();
 
   if (tripQuery.isLoading || (!last && tripQuery.isFetching && !tripQuery.isFetchedAfterMount)) {
@@ -131,7 +139,10 @@ function TripDetail({ tripId }: { tripId: string }) {
       </ScreenArea>
     );
   }
-  if (tripReadBlocked(tripQuery.error) || !tripQuery.data) {
+  const blocked = tripReadBlocked(tripQuery.error);
+  // 저절로 연 여행이 그 사이 없어졌거나 볼 수 없게 됐으면 알리지 않고 홈으로 간다.
+  if (blocked && tripQuery.dataUpdatedAt < resumedFrom) return <Redirect href="/" />;
+  if (blocked || !tripQuery.data) {
     return (
       <ScreenArea>
         <BackBar />

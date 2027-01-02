@@ -77,6 +77,7 @@ vi.mock('expo-router', async () => ({
   useIsFocused: () => true,
   useLocalSearchParams: () => ({ tripId: 'trip-1' }),
   useRouter: () => ({ push: pushTripRoute }),
+  Redirect: ({ href }: { href: string }) => <p>{'이동 ' + href}</p>,
 }));
 
 const emptyWeather = (path: string): unknown => ({
@@ -520,6 +521,26 @@ it('Android가 화면만 새로 만들면 로딩 없이 보던 탭과 장소를 
   expect(screen.queryByTestId('place-sheet')).toBeNull();
   lastSeen.forgetSeen();
 });
+
+it.each([404, 403])(
+  '저절로 연 여행을 볼 수 없으면(%i) 홈으로 가고, 눌러서 연 여행이면 알린다',
+  async (status) => {
+    const { api } = await import('../lib/api');
+    const get = vi
+      .spyOn(api.trips, 'get')
+      .mockRejectedValue(new ApiError('UNAVAILABLE', '볼 수 없음', status));
+    renderHook(() => lastSeen.useSeenPath(lastSeen.tripPath('trip-1'), true)).unmount();
+    expect(lastSeen.resumePath('pinvi:///')).toBe('/trips/trip-1');
+    const first = renderScreen();
+    expect(await screen.findByText('이동 /')).toBeTruthy();
+    first.unmount();
+    renderScreen();
+    expect(await screen.findByText('다시 시도')).toBeTruthy();
+    expect(screen.queryByText('이동 /')).toBeNull();
+    get.mockRestore();
+    lastSeen.forgetSeen();
+  },
+);
 
 it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보내기를 독립적으로 실행한다', async () => {
   renderScreen();
