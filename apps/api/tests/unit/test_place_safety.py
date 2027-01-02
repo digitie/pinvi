@@ -1,0 +1,575 @@
+"""출발 전 확인 — 통제는 단정하지 않고, 읽지 못한 것을 "없음"으로 보이지 않고, 일정은 장소마다 원천을 부르지 않는다."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date, datetime, timedelta
+from typing import Any
+from unittest.mock import AsyncMock, patch
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import HTTPException
+
+from app.api.v1 import features as features_api
+from app.clients.kor_travel_forest import KorTravelForestUnavailable, TrailControl, TrailControls
+from app.clients.kor_travel_map import KorTravelMapClient
+from app.clients.kor_travel_weather import KorTravelWeatherError, KorTravelWeatherNotFound
+from app.clients.weather_wildfire import WildfireRisk
+from app.core.time import KST
+from app.schemas.feature import FeatureWeatherCard
+from app.services import alert_freshness
+from app.services.alert_freshness import AlertFreshness, check_card
+from app.services.category_labels import CategoryLabels
+from app.services.direct_places import DirectPlaces
+from app.services.forest_places import ForestPlaces
+from app.services.fuel_unobserved import UnobservedFuelStations
+from app.services.place_safety import PlaceSafety, SigunguCodes, Visit, code_of, is_safety_target
+from app.services.trail_controls import OpenControls, control_section, control_sign, park_section
+from app.services.wildfire import WildfireOutlooks, outlook_of, wildfire_section, wildfire_sign
+from tests.unit.test_forest_places import (
+    FOREST,
+    TRAIL,
+    _client,
+    _Forest,
+    _Map,
+    _map_feature,
+    _place,
+    _raw,
+    _trail,
+)
+
+TODAY = date(2027, 1, 3)
+NOW = datetime(2027, 1, 3, 9, 0, tzinfo=KST)
+PARK = "01a161cc-0000-7000-8000-000000000077"
+
+
+def _control(name: str = "대남문~대성문", **over: Any) -> dict[str, Any]:
+    values = {"record_type": "통제 이력", "period_text": "2026-12-01 ~ 2027-02-28"}
+    return {
+        "dataset": "knps_trail_controls",
+        "name": name,
+        "attribution": "국립공원공단 탐방로 통제",
+        "collected_at": "2027-01-02T00:00:00Z",
+        "match": "trail",
+        "timing": "current",
+        "notice_group": "control",
+        **over,
+        "attributes": {**values, **over.get("attributes", {})},
+    }
+
+
+# ── 통제 ──────────────────────────────────────────────────────────────────────
+
+
+def test_controls_are_sorted_by_when_and_never_claim_to_be_in_force() -> None:
+    section = control_section(
+        [
+            _control(attributes={"reason": "낙석 위험"}),
+            _control(timing="unknown", attributes={"period_text": None}),
+            _control(timing="planned"),
+            _control(timing="past"),
+            _control("개방 안내", notice_group="other", timing="current"),
+        ],
+        TODAY,
+        on_trail=True,
+    )
+    assert section is not None
+    assert (section.title, section.tone) == ("탐방로 통제 공지 3건", "warn")
+    assert section.summary == "끝나지 않았을 수 있음 1 · 날짜 모름 1 · 계획 1"
+    assert [block.head for block in section.blocks if block.head] == [
+        "아직 끝나지 않았을 수 있음 1",
+        "날짜를 알 수 없음 1",
+        "앞으로의 계획 1",
+        "그 밖의 공지 1",
+    ]
+    assert section.blocks[1].rows[0].title == "낙석 위험"
+    assert section.blocks[1].rows[0].line == "12월 1일 ~ 2월 28일"
+    assert section.blocks[2].rows[0].line == "기간은 적혀 있지 않음"
+    folds = [block.fold for block in section.blocks if block.fold]
+    assert [fold.title for fold in folds] == ["지난 이력 1건"]
+    assert "통제 중" not in section.model_dump_json()
+    assert section.blocks[0].link is not None
+
+
+def test_only_past_controls_are_not_a_warning() -> None:
+    section = control_section([_control(timing="past")] * 30, TODAY, on_trail=True)
+    assert section is not None
+    assert (section.title, section.tone) == ("탐방로 통제 이력", "plain")
+    fold = next(block.fold for block in section.blocks if block.fold)
+    assert (fold.title, len(fold.rows)) == ("지난 이력 30건, 최근 20건", 20)
+
+
+def test_a_timing_we_do_not_know_is_not_hidden_as_past() -> None:
+    section = control_section([_control(timing="someday")], TODAY, on_trail=True)
+    assert section is not None
+    assert section.summary == "날짜 모름 1"
+
+
+def test_old_forest_tells_openings_by_category() -> None:
+    notice = {"record_type": "공지", "period_text": "2026-12-20 · 적용 시작 2026-12-21"}
+    opening = _control("개방", notice_group=None, attributes={**notice, "category": "개방"})
+    closing = _control("통제", notice_group=None, attributes={**notice, "category": "통제"})
+    section = control_section([opening, closing], TODAY, on_trail=False)
+    assert section is not None
+    assert section.title == "탐방로 통제 공지 1건"
+    lines = {row.title: row.line for block in section.blocks for row in block.rows}
+    assert lines == {
+        "통제": "공지 · 12월 20일 올림 · 12월 21일부터 · 끝나는 날은 적혀 있지 않음",
+        "개방": "공지 · 12월 20일 올림 · 12월 21일부터",
+    }
+
+
+def test_park_notices_say_the_trail_is_not_known() -> None:
+    rows = [_control("둘레길 통제", match="trail_unknown"), _control(match="trail")]
+    section = park_section("북한산국립공원", rows, TODAY, on_trail=True)
+    assert section is not None
+    assert section.title == "북한산국립공원 공지 1건"
+    assert section.summary == "어느 탐방로인지 확인하지 못함"
+    past = [_control(match="trail_unknown", timing="past")]
+    assert park_section("북한산국립공원", past, TODAY, on_trail=True) is None
+    assert control_section([], TODAY, on_trail=True) is None
+
+
+def _listed(**over: Any) -> TrailControl:
+    row = {"place_id": TRAIL, "park_place_id": PARK, "match": "trail", "timing": "current"}
+    return TrailControl.model_validate({"name": "통제", "notice_group": "control", **row, **over})
+
+
+def test_signs_follow_the_day_of_the_visit() -> None:
+    visit = date(2027, 1, 10)
+    assert control_sign([_listed()], visit, TODAY) is not None
+    assert control_sign([_listed()], None, TODAY) is not None
+    assert control_sign([_listed(ends_on="2027-01-09")], visit, TODAY) is None
+    assert control_sign([_listed()], TODAY - timedelta(days=1), TODAY) is None
+    assert control_sign([], visit, TODAY) is None
+    planned = _listed(timing="planned", starts_on="2027-01-08")
+    sign = control_sign([planned], visit, TODAY)
+    assert sign is not None
+    assert sign.text == "1월 10일 통제 계획 · 출발 전 확인"
+    assert control_sign([planned], date(2027, 1, 7), TODAY) is None
+    assert control_sign([planned], None, TODAY) is None
+
+
+def test_a_notice_without_a_trail_is_only_on_the_park() -> None:
+    controls = OpenControls(
+        TrailControls(
+            items=[
+                _listed(),
+                _listed(place_id=PARK, park_place_id=None, match="trail_unknown"),
+                _listed(notice_group="other"),
+                _listed(timing="past"),
+            ]
+        )
+    )
+    assert len(controls.of(UUID(TRAIL), is_park=False)) == 1
+    assert len(controls.of(UUID(PARK), is_park=True)) == 2
+    assert controls.of(UUID(PARK), is_park=False) == ()
+
+
+# ── 산불위험예보 ──────────────────────────────────────────────────────────────
+
+
+def _risk(analysis: datetime = NOW - timedelta(hours=3), **over: Any) -> WildfireRisk:
+    def entry(hours: int, level: str) -> dict[str, Any]:
+        return {"target_at": (NOW + timedelta(hours=hours)).isoformat(), "leading_class": level}
+
+    return WildfireRisk.model_validate(
+        {
+            "status": "known",
+            "region": {"name": "고성군", "sido_name": "강원특별자치도"},
+            "analysis_at": analysis.isoformat(),
+            "collected_at": NOW.isoformat(),
+            "current": entry(0, "somewhat_high"),
+            "forecast": [entry(3, "high"), entry(24, "very_high"), entry(48, "low")],
+            "source": {"provider": "산림청 국립산림과학원"},
+            **over,
+        }
+    )
+
+
+class _Weather:
+    def __init__(self, answer: Any) -> None:
+        self.answer, self.asked = answer, []
+
+    async def wildfire_risk(self, *, sigungu_code: str, **_: Any) -> WildfireRisk:
+        self.asked.append(sigungu_code)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def _outlooks(weather: _Weather, clock: list[float] | None = None) -> WildfireOutlooks:
+    at = clock or [0.0]
+    return WildfireOutlooks(weather, clock=lambda: at[0], now=lambda: NOW)  # type: ignore[arg-type]
+
+
+def test_the_outlook_is_the_highest_class_of_each_day() -> None:
+    outlook = outlook_of(_risk())
+    assert outlook is not None
+    section = wildfire_section(outlook, TODAY)
+    assert section is not None
+    assert (section.title, section.tone) == ("산불위험예보 높음", "plain")
+    assert section.summary == "강원특별자치도 고성군 · 1월 3일 06:00 분석"
+    days = section.blocks[0].days
+    assert [(day.label, day.value, day.strong) for day in days] == [
+        ("내일 1월 4일", "매우높음", True),
+        ("1월 5일", "낮음", False),
+    ]
+
+
+def test_only_high_days_get_a_sign_on_the_trip() -> None:
+    outlook = outlook_of(_risk())
+    assert outlook is not None
+    signs = [wildfire_sign(outlook, TODAY + timedelta(days=i)) for i in range(4)]
+    assert [(sign.text, sign.tone) if sign else None for sign in signs] == [
+        ("산불위험예보 높음", "plain"),
+        ("산불위험예보 매우높음", "warn"),
+        None,
+        None,
+    ]
+
+
+@pytest.mark.parametrize("over", [{"status": "unknown"}, {"region": None}, {"analysis_at": None}])
+def test_an_unknown_risk_has_no_outlook(over: dict[str, Any]) -> None:
+    assert outlook_of(_risk(**over)) is None
+
+
+async def test_outlooks_are_kept_and_old_ones_hidden() -> None:
+    weather = _Weather(_risk())
+    outlooks = _outlooks(weather)
+    first, second = await asyncio.gather(outlooks.of("51820"), outlooks.of("51820"))
+    assert first is not None
+    assert first == second == await outlooks.of("51820")
+    assert weather.asked == ["51820"]
+    old = _Weather(_risk(NOW - timedelta(hours=18, minutes=1)))
+    assert await _outlooks(old).of("51820") is None
+    edge = _Weather(_risk(NOW - timedelta(hours=18)))
+    assert await _outlooks(edge).of("51820") is not None
+
+
+async def test_a_failure_keeps_the_earlier_outlook_and_an_old_weather_is_left_alone() -> None:
+    clock = [0.0]
+    weather = _Weather(_risk())
+    outlooks = _outlooks(weather, clock)
+    await outlooks.of("51820")
+    clock[0], weather.answer = 2000.0, KorTravelWeatherError("느림")
+    assert await outlooks.of("51820") is not None
+    absent = _Weather(KorTravelWeatherNotFound("없음", status_code=404))
+    outlooks = _outlooks(absent)
+    assert [await outlooks.of(code) for code in ("51820", "51830")] == [None, None]
+    assert absent.asked == ["51820"]
+
+
+# ── 시군구와 대상 ─────────────────────────────────────────────────────────────
+
+
+class _Geo:
+    def __init__(self, *rows: dict[str, Any]) -> None:
+        self.rows, self.asked = list(rows), 0
+
+    async def regions_within_radius(self, **_: Any) -> dict[str, Any]:
+        self.asked += 1
+        return {"sigungu": self.rows}
+
+
+async def test_near_points_share_one_region_answer() -> None:
+    geo = _Geo({"code": "51820", "relation": "contains"})
+    codes = SigunguCodes(geo)  # type: ignore[arg-type]
+    points = [(128.46001, 38.38001), (128.46002, 38.38002)]
+    assert [await codes.at(point) for point in points] == ["51820", "51820"]
+    assert geo.asked == 1
+
+
+def test_the_region_holding_the_point_comes_first() -> None:
+    near, holding = {"code": "51830"}, {"code": "5182000000", "relation": "contains"}
+    assert code_of({"sigungu": [near, holding]}) == "51820"
+    assert code_of({"sigungu": [near]}) == "51830"
+    for body in ({}, {"sigungu": None}, {"sigungu": [{"code": "x"}]}):
+        assert code_of(body) is None
+
+
+def test_targets_are_woods_and_mountains() -> None:
+    assert is_safety_target({}, _place(_trail()))
+    assert not is_safety_target({}, _place(_raw(dataset="knps_restrooms")))
+    assert is_safety_target({"kind": "place", "category": "01020101"}, None)
+    assert not is_safety_target({"kind": "place", "category": "02010000"}, None)
+    assert not is_safety_target({"kind": "place", "category": None}, None)
+
+
+# ── 상세와 일정 ───────────────────────────────────────────────────────────────
+
+
+def _safety(handler: Any, *, weather: Any = None, geo: Any = None) -> PlaceSafety:
+    safety = PlaceSafety(
+        forest=ForestPlaces(_client(handler)), weather=weather, geo=geo, today=lambda: TODAY
+    )
+    if safety._wildfire:
+        safety._wildfire._now = lambda: NOW
+    return safety
+
+
+def _details(request: httpx.Request) -> httpx.Response:
+    path = request.url.path
+    if path.endswith("/trail-controls"):
+        return httpx.Response(200, json={"items": [_listed().model_dump(mode="json")]})
+    if path.endswith("/containing"):
+        area = _raw(PARK, dataset="knps_protected_areas", kind="area", name="북한산국립공원")
+        area["attributes"] = {"area_kind": "national_park"}
+        return httpx.Response(200, json={"items": [area], "truncated": False})
+    if path.endswith(PARK):
+        park = _raw(PARK, dataset="knps_protected_areas", kind="area", name="북한산국립공원")
+        return httpx.Response(200, json={**park, "supplements": [_control(match="trail_unknown")]})
+    return httpx.Response(200, json={**_trail(), "supplements": [_control()]})
+
+
+async def test_a_trail_shows_its_own_controls_then_the_park_then_the_forecast() -> None:
+    safety = _safety(
+        _details, weather=_Weather(_risk()), geo=_Geo({"code": "51820", "relation": "contains"})
+    )
+    found = await safety.sections(place=_place(_trail()), point=(127.0, 37.6))
+    assert [section.id for section in found] == ["trail-controls", "park-controls", "wildfire"]
+    await safety.aclose()
+
+
+async def test_a_map_mountain_shows_only_the_forecast() -> None:
+    safety = _safety(
+        _details, weather=_Weather(_risk()), geo=_Geo({"code": "51820", "relation": "contains"})
+    )
+    assert [s.id for s in await safety.sections(place=None, point=(127.0, 37.6))] == ["wildfire"]
+    assert await safety.sections(place=None, point=None) == []
+
+
+async def test_unread_controls_are_an_error_not_an_empty_list() -> None:
+    safety = _safety(lambda _: httpx.Response(502))
+    with pytest.raises(KorTravelForestUnavailable):
+        await safety.sections(place=_place(_trail()), point=(127.0, 37.6))
+
+
+def _visit(key: str, **over: Any) -> Visit:
+    values = {"place": _place(_trail()), "category": None, "point": (127.0, 37.6), "day": TODAY}
+    return Visit(key=key, **{**values, **over})
+
+
+async def test_trip_signs_read_each_region_once() -> None:
+    weather = _Weather(_risk())
+    geo = _Geo({"code": "51820", "relation": "contains"})
+    safety = _safety(_details, weather=weather, geo=geo)
+    visits = [
+        *(_visit(f"trail-{i}") for i in range(20)),
+        _visit("식당", place=None, category="02010000"),
+        _visit("지난 날", day=TODAY - timedelta(days=1)),
+        _visit("먼 날", day=TODAY + timedelta(days=30)),
+        _visit("날짜 없음", day=None),
+        _visit("좌표 없음", point=None),
+    ]
+    found: dict[str, Any] = {}
+    await safety.fire_signs(visits, found)
+    assert set(found) == {f"trail-{i}" for i in range(20)}
+    assert (weather.asked, geo.asked) == (["51820"], 1)
+
+
+async def test_trip_control_signs_come_from_the_list_read_in_the_background() -> None:
+    safety = _safety(_details)
+    assert safety.control_sign(_visit("a")) is None
+    assert await safety.refresh_controls() == 300.0
+    assert safety.control_sign(_visit("a")) is not None
+    assert safety.control_sign(_visit("a", place=_place(_raw(FOREST)))) is None
+    assert safety.control_sign(_visit("a", place=None)) is None
+
+
+async def test_an_old_forest_without_the_control_list_is_asked_rarely() -> None:
+    safety = _safety(lambda _: httpx.Response(404))
+    assert await safety.refresh_controls() == 1800.0
+    # 목록이 없다고 다른 조회까지 멈추지 않는다.
+    assert safety.control_sign(_visit("a")) is None
+    down = _safety(lambda _: httpx.Response(502))
+    assert await down.refresh_controls() == 60.0
+
+
+# ── 기상특보 확인 안 됨 ───────────────────────────────────────────────────────
+
+CARD = FeatureWeatherCard.model_validate(
+    {
+        "feature_id": "f",
+        "asof": None,
+        "source_styles": ["observed", "advisory"],
+        "metrics": [
+            {"metric_key": "T1H", "metric_name": "기온", "forecast_style": "observed"},
+            {
+                "metric_key": "alert",
+                "metric_name": "특보",
+                "forecast_style": "advisory",
+                "value_text": "한파주의보",
+            },
+        ],
+    }
+)
+
+
+class _Alerts:
+    def __init__(self, last: datetime | None) -> None:
+        self.last, self.fails = last, False
+
+    async def alert_events(self, **_: Any) -> Any:
+        if self.fails:
+            raise KorTravelWeatherError("느림")
+        return type("Page", (), {"last_success_at": self.last})()
+
+
+def _freshness(last: datetime | None) -> tuple[AlertFreshness, _Alerts]:
+    alerts = _Alerts(last)
+    return AlertFreshness(alerts, now=lambda: NOW), alerts  # type: ignore[arg-type]
+
+
+async def test_a_broken_alert_feed_hides_alerts_and_names_the_last_ones() -> None:
+    last = NOW - timedelta(minutes=30)
+    freshness, _alerts = _freshness(last)
+    assert freshness.broken_since() is None  # 아직 읽지 않았다.
+    assert await freshness.refresh()
+    card = check_card(CARD, freshness)
+    assert card.alert_check is not None
+    assert card.alert_check.last_success_at == last
+    assert card.alert_check.last_alerts == ["한파주의보"]
+    assert [metric.forecast_style for metric in card.metrics] == ["observed"]
+    other_day = check_card(CARD, freshness, shows_alerts=False)
+    assert other_day.alert_check is None
+    assert len(other_day.metrics) == 1
+
+
+async def test_a_running_feed_leaves_the_card_alone() -> None:
+    freshness, alerts = _freshness(NOW - timedelta(minutes=29))
+    await freshness.refresh()
+    assert check_card(CARD, freshness) is CARD
+    assert check_card(CARD, None) is CARD
+    # 읽지 못하면 앞서 읽은 시각으로 판단한다.
+    alerts.fails = True
+    assert not await freshness.refresh()
+    assert freshness.broken_since() is None
+    assert alert_freshness.alert_names([]) == []
+
+
+# ── 조회 경로 ─────────────────────────────────────────────────────────────────
+
+
+async def _ask(safety: PlaceSafety | None, handler: Any, feature: Any = None) -> Any:
+    answer = await features_api.get_feature_safety(
+        TRAIL,
+        "user",
+        _Map(feature),  # type: ignore[arg-type]
+        DirectPlaces(ForestPlaces(_client(handler))),
+        safety,
+    )
+    assert answer.data is not None
+    return answer.data
+
+
+async def test_the_route_reads_the_forest_place_then_the_sections() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            return _Forest(_trail())(request)
+        return _details(request)
+
+    found = await _ask(_safety(handler), handler)
+    assert [section.id for section in found.sections] == ["trail-controls", "park-controls"]
+    assert (await _ask(None, handler)).sections == []
+
+
+async def test_the_route_says_it_could_not_read_instead_of_nothing_to_check() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            return _Forest(_trail())(request)
+        return httpx.Response(502)
+
+    with pytest.raises(HTTPException) as info:
+        await _ask(_safety(handler), handler)
+    assert info.value.status_code == 503
+    assert info.value.detail["code"] == "SAFETY_UNAVAILABLE"  # type: ignore[index]
+
+
+async def test_the_route_knows_a_place_that_does_not_exist() -> None:
+    with pytest.raises(HTTPException) as info:
+        await _ask(_safety(_Forest()), _Forest())
+    assert info.value.status_code == 404
+    down = _Forest(status=502)
+    with pytest.raises(HTTPException) as info:
+        await _ask(_safety(down), down)
+    assert info.value.status_code == 503
+
+
+async def _card(handler: Any, feature: Any, safety: PlaceSafety | None) -> dict[str, Any]:
+    with patch.object(
+        features_api,
+        "get_category_labels",
+        AsyncMock(return_value=CategoryLabels({"01020000": "산"})),
+    ):
+        answer = await features_api.get_feature_detail_card(
+            TRAIL,
+            "user",
+            _Map(feature),  # type: ignore[arg-type]
+            None,
+            None,
+            None,
+            DirectPlaces(ForestPlaces(_client(handler))),
+            UnobservedFuelStations(),
+            None,
+            safety,
+        )
+    assert answer.data is not None
+    return answer.data.model_dump(mode="json")
+
+
+async def test_the_card_carries_what_forest_attached() -> None:
+    course = {
+        "dataset": "knps_visit_courses",
+        "name": "백운대코스",
+        "attribution": "국립공원공단",
+        "attributes": {"distance_km": 3.4},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            return _Forest(_trail())(request)
+        return httpx.Response(200, json={**_trail(), "supplements": [course]})
+
+    card = await _card(handler, None, _safety(handler))
+    assert card["safety_available"] is True
+    assert [section["id"] for section in card["info_sections"]] == ["courses"]
+    assert card["degraded_providers"] == []
+
+
+async def test_a_card_whose_extras_could_not_be_read_opens_and_says_so() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            return _Forest(_trail())(request)
+        return httpx.Response(502)
+
+    card = await _card(handler, None, _safety(handler))
+    assert card["name"] == "백운대코스"
+    assert card["degraded_providers"] == ["place_info"]
+    assert "info_sections" not in card
+
+
+async def test_an_ordinary_place_has_no_new_keys() -> None:
+    cafe = _map_feature(feature_id=TRAIL, category="02010000", name="식당")
+    card = await _card(_Forest(), cafe, _safety(_Forest()))
+    new = {"safety_available", "picks", "info_sections", "article", "heritage_zones_available"}
+    assert new.isdisjoint(card)
+
+
+async def test_heritage_zones_come_from_map() -> None:
+    shape = {"type": "MultiPolygon", "coordinates": [[[[127.0, 37.0], [127.1, 37.0]]]]}
+    sent: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request.url.path)
+        row = {"title": "경복궁", "details": {"is_buffer": True}, "geometry": shape}
+        return httpx.Response(200, json={"data": {"items": [row, None]}, "meta": {}})
+
+    http = httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(handler))
+    client = KorTravelMapClient(http, service_token="fixture")
+    answer = await features_api.get_feature_heritage_zones(TRAIL, "user", client)
+    assert answer.data is not None
+    assert [(zone.title, zone.zone) for zone in answer.data.zones] == [("경복궁", "buffer")]
+    assert sent == [f"/v1/features/{TRAIL}/boundaries"]

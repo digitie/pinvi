@@ -316,6 +316,12 @@ class TestPublicStatusFieldRemoved:
             "containing_areas",
             "closed_on",
             "landslide_notice_available",
+            "safety_available",
+            "picks",
+            "info_sections",
+            "article",
+            "heritage_zones_available",
+            "park_id",
         }
 
     @pytest.mark.parametrize("model", _DETAIL_CARD_ARMS)

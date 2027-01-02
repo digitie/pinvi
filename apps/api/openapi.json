@@ -12144,6 +12144,28 @@
         "title": "AirportTransportRef",
         "type": "object"
       },
+      "AlertCheck": {
+        "description": "기상특보 수집이 끊겼다. 지금 어떤 특보가 있는지 모른다.",
+        "properties": {
+          "last_alerts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Last Alerts",
+            "type": "array"
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "title": "Last Success At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "last_success_at"
+        ],
+        "title": "AlertCheck",
+        "type": "object"
+      },
       "AttachmentCreate": {
         "properties": {
           "bucket": {
@@ -15286,52 +15308,6 @@
         "title": "EmailQueueEntry",
         "type": "object"
       },
-      "EncyclopediaReference": {
-        "properties": {
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "eid": {
-            "title": "Eid",
-            "type": "string"
-          },
-          "field": {
-            "title": "Field",
-            "type": "string"
-          },
-          "headword": {
-            "title": "Headword",
-            "type": "string"
-          },
-          "keywords": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Keywords",
-            "type": "array"
-          },
-          "media_title": {
-            "title": "Media Title",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "eid",
-          "headword",
-          "field",
-          "url",
-          "description",
-          "keywords",
-          "media_title"
-        ],
-        "title": "EncyclopediaReference",
-        "type": "object"
-      },
       "EnvelopeMeta": {
         "properties": {
           "cursor": {
@@ -16370,6 +16346,18 @@
         "title": "Envelope[FeatureRequestResponse]",
         "type": "object"
       },
+      "Envelope_FeatureSafety_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FeatureSafety"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[FeatureSafety]",
+        "type": "object"
+      },
       "Envelope_FeatureWeatherCard_": {
         "properties": {
           "data": {
@@ -16452,6 +16440,18 @@
           "data"
         ],
         "title": "Envelope[GeoCandidateList]",
+        "type": "object"
+      },
+      "Envelope_HeritageZones_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HeritageZones"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[HeritageZones]",
         "type": "object"
       },
       "Envelope_History_": {
@@ -17691,6 +17691,16 @@
             ],
             "title": "Address Line"
           },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceArticle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "anyOf": [
               {
@@ -17780,6 +17790,11 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "heritage_zones_available": {
+            "default": false,
+            "title": "Heritage Zones Available",
+            "type": "boolean"
+          },
           "homepage_url": {
             "anyOf": [
               {
@@ -17790,6 +17805,13 @@
               }
             ],
             "title": "Homepage Url"
+          },
+          "info_sections": {
+            "items": {
+              "$ref": "#/components/schemas/InfoSection"
+            },
+            "title": "Info Sections",
+            "type": "array"
           },
           "introduction": {
             "anyOf": [
@@ -17834,6 +17856,29 @@
             },
             "title": "Official Collections",
             "type": "array"
+          },
+          "park_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Park Id"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/PlacePick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "safety_available": {
+            "default": false,
+            "title": "Safety Available",
+            "type": "boolean"
           },
           "start_date": {
             "anyOf": [
@@ -18463,6 +18508,23 @@
         "title": "FeatureRequestResponse",
         "type": "object"
       },
+      "FeatureSafety": {
+        "description": "상세 맨 위 \"출발 전 확인\".",
+        "properties": {
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/InfoSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections"
+        ],
+        "title": "FeatureSafety",
+        "type": "object"
+      },
       "FeatureSummary": {
         "description": "마커/목록 표시용 (in-bounds items / nearby / search 응답).\n\nkor_travel_map `FeatureSummary`/`NearbyFeatureSummary` 투영. kor_travel_map는 평면 `lon`/`lat`,\n`name`을 주고 `lon`/`lat`/`marker_*`는 nullable. nearby 응답에만 `distance_m`이 채워진다.",
         "properties": {
@@ -18585,6 +18647,16 @@
       "FeatureWeatherCard": {
         "description": "weather 응답 — `GET /features/{id}/weather` (`kor-travel-weather` 사실 투영, T-362/T-365).\n\n구 `kor_travel_map` 셰입을 그대로 유지한 채 소스만 이관했다(ADR-068) — 평탄\n`metrics` 목록 + `source_styles`를 주고, 프런트는 `forecast_style`별로 그룹핑해\n카드를 구성한다(provider 변환을 Pinvi가 직접 작성하지 않음).",
         "properties": {
+          "alert_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "asof": {
             "anyOf": [
               {
@@ -20018,6 +20090,16 @@
             ],
             "title": "Address Line"
           },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceArticle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "anyOf": [
               {
@@ -20096,6 +20178,11 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "heritage_zones_available": {
+            "default": false,
+            "title": "Heritage Zones Available",
+            "type": "boolean"
+          },
           "homepage_url": {
             "anyOf": [
               {
@@ -20106,6 +20193,13 @@
               }
             ],
             "title": "Homepage Url"
+          },
+          "info_sections": {
+            "items": {
+              "$ref": "#/components/schemas/InfoSection"
+            },
+            "title": "Info Sections",
+            "type": "array"
           },
           "kind": {
             "enum": [
@@ -20143,6 +20237,29 @@
             },
             "title": "Official Collections",
             "type": "array"
+          },
+          "park_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Park Id"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/PlacePick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "safety_available": {
+            "default": false,
+            "title": "Safety Available",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20247,6 +20364,49 @@
           }
         },
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HeritageZone": {
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/ZoneGeometry"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "zone": {
+            "enum": [
+              "designated",
+              "buffer"
+            ],
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "zone",
+          "geometry"
+        ],
+        "title": "HeritageZone",
+        "type": "object"
+      },
+      "HeritageZones": {
+        "description": "국가유산 지정·보호구역의 선. 참고용이며 법적 효력이 없다.",
+        "properties": {
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/HeritageZone"
+            },
+            "title": "Zones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "zones"
+        ],
+        "title": "HeritageZones",
         "type": "object"
       },
       "HighwayIncidentItem": {
@@ -20724,6 +20884,321 @@
           "items"
         ],
         "title": "InboundListData",
+        "type": "object"
+      },
+      "InfoBar": {
+        "description": "서로 견주기만 하는 막대. 숫자는 보이지 않는다.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mark"
+          },
+          "strong": {
+            "default": false,
+            "title": "Strong",
+            "type": "boolean"
+          },
+          "value": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "InfoBar",
+        "type": "object"
+      },
+      "InfoBlock": {
+        "description": "묶음 하나. 있는 것만 적은 순서로 그린다.",
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/InfoBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/InfoDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/InfoFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "fold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfoFold"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfoLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/InfoRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "InfoBlock",
+        "type": "object"
+      },
+      "InfoDay": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "strong": {
+            "default": false,
+            "title": "Strong",
+            "type": "boolean"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "InfoDay",
+        "type": "object"
+      },
+      "InfoFact": {
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "InfoFact",
+        "type": "object"
+      },
+      "InfoFold": {
+        "description": "접어 두는 줄. 지난 이력이나 목록의 나머지다.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/InfoRow"
+            },
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "rows"
+        ],
+        "title": "InfoFold",
+        "type": "object"
+      },
+      "InfoLink": {
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2048,
+            "pattern": "^https?://",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "InfoLink",
+        "type": "object"
+      },
+      "InfoRow": {
+        "properties": {
+          "aside": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aside"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "InfoRow",
+        "type": "object"
+      },
+      "InfoSection": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/InfoBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone",
+            "default": "plain"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "blocks"
+        ],
+        "title": "InfoSection",
         "type": "object"
       },
       "IntroductionSupplement": {
@@ -22310,6 +22785,16 @@
             ],
             "title": "Address Line"
           },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceArticle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "body": {
             "anyOf": [
               {
@@ -22410,6 +22895,11 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "heritage_zones_available": {
+            "default": false,
+            "title": "Heritage Zones Available",
+            "type": "boolean"
+          },
           "homepage_url": {
             "anyOf": [
               {
@@ -22420,6 +22910,13 @@
               }
             ],
             "title": "Homepage Url"
+          },
+          "info_sections": {
+            "items": {
+              "$ref": "#/components/schemas/InfoSection"
+            },
+            "title": "Info Sections",
+            "type": "array"
           },
           "kind": {
             "const": "notice",
@@ -22454,6 +22951,29 @@
             },
             "title": "Official Collections",
             "type": "array"
+          },
+          "park_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Park Id"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/PlacePick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "safety_available": {
+            "default": false,
+            "title": "Safety Available",
+            "type": "boolean"
           },
           "start_date": {
             "anyOf": [
@@ -31877,6 +32397,57 @@
         "title": "Period",
         "type": "object"
       },
+      "PlaceArticle": {
+        "description": "한국민족문화대백과사전의 글. 있으면 위키백과 대신 보인다.",
+        "properties": {
+          "citation": {
+            "minLength": 1,
+            "title": "Citation",
+            "type": "string"
+          },
+          "headword": {
+            "minLength": 1,
+            "title": "Headword",
+            "type": "string"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meta"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "headword",
+          "text",
+          "citation"
+        ],
+        "title": "PlaceArticle",
+        "type": "object"
+      },
       "PlaceCoord": {
         "properties": {
           "lat": {
@@ -31912,6 +32483,16 @@
             "default": false,
             "title": "Airport Insights Available",
             "type": "boolean"
+          },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceArticle"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "business_hours": {
             "anyOf": [
@@ -31989,16 +32570,6 @@
             "title": "Degraded Providers",
             "type": "array"
           },
-          "enckc": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EncyclopediaReference"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "enrichment": {
             "items": {
               "$ref": "#/components/schemas/ExternalEnrichment"
@@ -32042,6 +32613,11 @@
             "title": "Heritage Record",
             "type": "boolean"
           },
+          "heritage_zones_available": {
+            "default": false,
+            "title": "Heritage Zones Available",
+            "type": "boolean"
+          },
           "homepage_url": {
             "anyOf": [
               {
@@ -32062,6 +32638,13 @@
                 "type": "null"
               }
             ]
+          },
+          "info_sections": {
+            "items": {
+              "$ref": "#/components/schemas/InfoSection"
+            },
+            "title": "Info Sections",
+            "type": "array"
           },
           "introduction": {
             "anyOf": [
@@ -32155,6 +32738,17 @@
             "title": "Operation Unconfirmed",
             "type": "boolean"
           },
+          "park_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Park Id"
+          },
           "parking_lot": {
             "anyOf": [
               {
@@ -32176,9 +32770,21 @@
             ],
             "title": "Phone"
           },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/PlacePick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
           "rest_area_insights_available": {
             "default": false,
             "title": "Rest Area Insights Available",
+            "type": "boolean"
+          },
+          "safety_available": {
+            "default": false,
+            "title": "Safety Available",
             "type": "boolean"
           },
           "shelter": {
@@ -32405,6 +33011,27 @@
           "refreshing"
         ],
         "title": "PlaceInfo",
+        "type": "object"
+      },
+      "PlacePick": {
+        "description": "선정된 사실 한 줄(100대 명산, 백년가게).",
+        "properties": {
+          "line": {
+            "minLength": 1,
+            "title": "Line",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "line"
+        ],
+        "title": "PlacePick",
         "type": "object"
       },
       "PlaceReport": {
@@ -33684,6 +34311,16 @@
             ],
             "title": "Address Line"
           },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceArticle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "category": {
             "anyOf": [
               {
@@ -33762,6 +34399,11 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "heritage_zones_available": {
+            "default": false,
+            "title": "Heritage Zones Available",
+            "type": "boolean"
+          },
           "homepage_url": {
             "anyOf": [
               {
@@ -33772,6 +34414,13 @@
               }
             ],
             "title": "Homepage Url"
+          },
+          "info_sections": {
+            "items": {
+              "$ref": "#/components/schemas/InfoSection"
+            },
+            "title": "Info Sections",
+            "type": "array"
           },
           "items": {
             "items": {
@@ -33813,6 +34462,29 @@
             },
             "title": "Official Collections",
             "type": "array"
+          },
+          "park_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Park Id"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/PlacePick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "safety_available": {
+            "default": false,
+            "title": "Safety Available",
+            "type": "boolean"
           },
           "unit": {
             "anyOf": [
@@ -36494,6 +37166,34 @@
         "title": "RustfsObjectList",
         "type": "object"
       },
+      "SafetySign": {
+        "description": "여행 일정의 장소 줄에 붙는 표시.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "trail_control",
+              "wildfire"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone",
+            "default": "plain"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "SafetySign",
+        "type": "object"
+      },
       "ShareLinkCreate": {
         "properties": {
           "expires_at": {
@@ -37913,6 +38613,13 @@
         ],
         "title": "TelegramTargetResponse",
         "type": "object"
+      },
+      "Tone": {
+        "enum": [
+          "warn",
+          "plain"
+        ],
+        "type": "string"
       },
       "TransportAddress": {
         "properties": {
@@ -39715,6 +40422,16 @@
       },
       "TripSharedView": {
         "properties": {
+          "alert_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "broken_feature_count": {
             "title": "Broken Feature Count",
             "type": "integer"
@@ -39891,6 +40608,16 @@
       },
       "TripView": {
         "properties": {
+          "alert_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "broken_feature_count": {
             "title": "Broken Feature Count",
             "type": "integer"
@@ -40259,6 +40986,13 @@
                 "type": "null"
               }
             ]
+          },
+          "safety_signs": {
+            "items": {
+              "$ref": "#/components/schemas/SafetySign"
+            },
+            "title": "Safety Signs",
+            "type": "array"
           },
           "same_feature_ids": {
             "items": {
@@ -41469,6 +42203,26 @@
           "oldest_known_at"
         ],
         "title": "WeatherRetentionSample",
+        "type": "object"
+      },
+      "ZoneGeometry": {
+        "properties": {
+          "coordinates": {
+            "items": {},
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "MultiPolygon",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "ZoneGeometry",
         "type": "object"
       }
     },
@@ -56812,7 +57566,7 @@
     },
     "/features/in-bounds": {
       "get": {
-        "description": "viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.\n\n필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다\nMap `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다\n(`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).\n공중화장실은 `category_groups`로 그 분류를 고를 때만 나온다.\n`unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.\n\n장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).\n여객선 항구도 같은 방식으로 transport 값을 쓴다. `unclustered_category_groups`로 고르면 넓은 화면에서도 하나씩 나온다.\n원천이 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.",
+        "description": "viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.\n\n필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다\nMap `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다\n(`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).\n공중화장실은 `category_groups`로 그 분류를 고를 때만 나온다.\n`unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.\n\n장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).\n여객선 항구도 같은 방식으로 transport 값을 쓴다. `unclustered_category_groups`로 고르면 넓은 화면에서도 하나씩 나온다.\n`forest_groups`는 forest에서만 읽는다. 줌 12까지는 서버가 가까운 곳끼리 묶어 `clusters`에 더한다.\n원천이 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.",
         "operationId": "features_in_bounds_features_in_bounds_get",
         "parameters": [
           {
@@ -56967,6 +57721,35 @@
               ],
               "description": "추천여행지 원천. 여러 개를 고르면 합집합으로 조회한다.",
               "title": "Recommendations"
+            }
+          },
+          {
+            "description": "지도 단추 '숲·산'의 묶음(반복). 다른 선택과 OR로 합친다. 이것만 보내면 숲·산 장소만 나온다.",
+            "in": "query",
+            "name": "forest_groups",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "trail",
+                      "forest",
+                      "park",
+                      "view",
+                      "facility"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "지도 단추 '숲·산'의 묶음(반복). 다른 선택과 OR로 합친다. 이것만 보내면 숲·산 장소만 나온다.",
+              "title": "Forest Groups"
             }
           },
           {
@@ -57490,6 +58273,59 @@
         ]
       }
     },
+    "/features/{feature_id}/heritage-zones": {
+      "get": {
+        "description": "국가유산 지정·보호구역의 선. 참고용이며 법적 효력이 없다.",
+        "operationId": "get_feature_heritage_zones_features__feature_id__heritage_zones_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Feature Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_HeritageZones_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Get Feature Heritage Zones",
+        "tags": [
+          "features"
+        ]
+      }
+    },
     "/features/{feature_id}/landslide-notice": {
       "get": {
         "description": "장소의 시군구에 발효 중인 산사태 예보. 상세 카드의 `landslide_notice_available`이 true일 때만 부른다.\n\n예보는 서버가 따로 읽어 둔 것이다. 발효 중인 것이 전국에 하나도 없으면 장소도 지역도 묻지 않는다.\n장소의 시군구를 정하지 못하면 오류가 아니라 `unknown`이다.",
@@ -57541,6 +58377,62 @@
           }
         ],
         "summary": "Get Landslide Notice",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/features/{feature_id}/safety": {
+      "get": {
+        "description": "출발 전에 확인할 것 — 탐방로 통제 공지와 산불위험예보. 상세 카드의 `safety_available`이 true일 때만 부른다.\n\n빈 목록은 붙은 자료가 없다는 뜻이지 안전하다는 뜻이 아니다. 통제 자료를 읽지 못하면 빈 목록 대신 503이다.",
+        "operationId": "get_feature_safety_features__feature_id__safety_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Feature Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_FeatureSafety_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "통제 자료를 지금 읽을 수 없음"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Get Feature Safety",
         "tags": [
           "features"
         ]

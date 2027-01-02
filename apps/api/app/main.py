@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -55,7 +54,6 @@ from app.middleware.security_headers import (
 from app.services.cache_target_sync_worker import cache_target_sync_worker_lifespan
 from app.services.email_deliverability import email_config_warnings
 from app.services.email_service import email_outbox_worker_lifespan
-from app.services.encyclopedia import load_index
 from app.services.feature_reference_reconciliation_worker import (
     feature_reference_reconciliation_worker_lifespan,
 )
@@ -66,6 +64,7 @@ from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
 from app.services.ops_console_bridge import ops_dagster_lifespan
 from app.services.ops_console_live import ops_live_lifespan
+from app.services.place_safety import place_safety_lifespan
 from app.services.poi_research import poi_research_lifespan
 from app.services.push_outbox import push_lifespan
 from app.services.retention_scheduler import retention_schedule_worker_lifespan
@@ -141,11 +140,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         kor_travel_forest_client_lifespan(app),
         # forest와 geo client가 열린 뒤에 둔다. 기본은 꺼져 있다.
         landslide_notices_lifespan(app),
+        # forest, weather, geo client가 열린 뒤에 둔다. 통제 목록과 특보 수집 시각을 뒤에서 읽는다.
+        place_safety_lifespan(app),
         kakao_local_client_lifespan(app),
         naver_local_client_lifespan(app),
         _background_workers(app),
     ):
-        app.state.enckc = await asyncio.to_thread(load_index)
         yield
     log.info("pinvi.api.stop")
 

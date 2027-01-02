@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.models.poi import TripDayPoi
 from app.schemas.feature import FeatureWeatherCard
+from app.services.alert_freshness import AlertFreshness
 from app.services.weather_card import build_feature_weather_card
 
 
@@ -47,6 +48,7 @@ async def build_poi_weather_card(
     *,
     poi: TripDayPoi,
     weather_client: KorTravelWeatherDetailClient,
+    alerts: AlertFreshness | None = None,
 ) -> FeatureWeatherCard:
     """POI 좌표의 현재 날씨·예보·특보 카드. 좌표가 없으면 빈 카드(`metrics=[]`)다."""
     key = poi_weather_key(poi)
@@ -61,4 +63,5 @@ async def build_poi_weather_card(
         lon=lon,
         asof=None,
         weather_client=weather_client,
+        alerts=alerts,
     )

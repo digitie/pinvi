@@ -43,6 +43,7 @@ from pydantic import ValidationError
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.clients.kor_travel_weather_detail import SERVICE_TOKEN_HEADER
 from app.clients.weather_alert_events import RegionalAlertEvents
+from app.clients.weather_wildfire import WildfireRisk
 from app.core.config import Settings, settings
 from app.core.time import parse_iso_datetime
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
@@ -1133,6 +1134,27 @@ class KorTravelWeatherClient:
         ):
             raise KorTravelWeatherContractError("특보 발표 응답 범위가 일치하지 않습니다.")
         return result
+
+    async def wildfire_risk(
+        self, *, sigungu_code: str, read_timeout_seconds: float | None = None
+    ) -> WildfireRisk:
+        """시군구의 산불위험예보. 이 조회가 없는 옛 weather는 `KorTravelWeatherNotFound`다."""
+        if not re.fullmatch(r"[0-9]{5}", sigungu_code):
+            raise ValueError("시군구 코드는 다섯 자리여야 합니다.")
+        path = "/v1/weather/wildfire-risk"
+        resp = await self._send(
+            "GET",
+            path,
+            endpoint="wildfire_risk",
+            params={"bjd_code": sigungu_code},
+            read_timeout_seconds=read_timeout_seconds,
+        )
+        try:
+            return WildfireRisk.model_validate(self._unwrap_data(resp, path=path))
+        except ValidationError:
+            raise KorTravelWeatherContractError(
+                "산불위험예보 응답 계약이 올바르지 않습니다."
+            ) from None
 
     async def resolve(
         self,

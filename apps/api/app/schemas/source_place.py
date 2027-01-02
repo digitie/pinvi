@@ -37,6 +37,8 @@ class SourcePlace(BaseModel):
 
     place_id: UUID
     dataset: str
+    #: 한 자료 안의 갈래(원천의 데이터셋 번호).
+    subset: str | None = None
     kind: Literal["place", "route", "area", "notice"]
     category: str
     name: str = Field(min_length=1)
@@ -48,6 +50,9 @@ class SourcePlace(BaseModel):
     homepage_url: str | None = None
     operating_status: str | None = None
     attributes: dict[str, Any] = Field(default_factory=dict)
+    attribution: str | None = None
+    #: 자료가 말하는 날.
+    reference_date: str | None = None
     changed_at: datetime | None = None
     #: 원천에서 사라진 때. 저장한 여행에서는 마지막 이름과 위치로 계속 열린다.
     retired_at: datetime | None = None

@@ -867,7 +867,6 @@ async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
     labels = AsyncMock(return_value=CategoryLabels({"03060100": "야영장"}))
     with patch.object(features_api, "get_category_labels", labels):
         response = await features_api.get_feature_detail_card(
-            SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())),  # type: ignore[arg-type]
             feature_id,
             "user-1",
             client,  # type: ignore[arg-type]
@@ -876,6 +875,7 @@ async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
             None,
             DirectPlaces(ForestPlaces(_client(forest))),
             UnobservedFuelStations(),
+            None,
             None,
         )
     return response.data
@@ -1251,7 +1251,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
     ):
         answers = {
             "상세": await features_api.get_feature_detail_card(
-                request, OTHER, "user-1", client, None, None, None, direct, unobserved, None
+                OTHER, "user-1", client, None, None, None, direct, unobserved, None, None
             ),
             "지도": await view(None),
             "추천": await view(["tourism100", "forest"]),
@@ -1352,7 +1352,7 @@ async def test_requests_stay_within_the_contract() -> None:
 
     # 장소 하나의 선과 산사태 예보는 `test_landslide_notices.py`, 추천 명단은 `test_curation_forest_items.py`가 본다.
     others = {
-        f"{_PATHS}/{{place_id}}",
+        f"{_PATHS}/{{place_id}}",  # `test_place_safety.py`도 본다.
         f"{_PATHS}/lists/{{list_id}}",
         "/v1/service/exports/source-features/{dataset}",
     }

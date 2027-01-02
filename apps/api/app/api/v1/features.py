@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kakao_local import KakaoLocalClient, KakaoLocalClientDep
-from app.clients.kor_travel_forest import ForestPlace
+from app.clients.kor_travel_forest import ForestPlace, KorTravelForestUnavailable
 from app.clients.kor_travel_map import (
     KorTravelMapBadRequest,
     KorTravelMapClient,
@@ -83,13 +83,13 @@ from app.schemas.feature import (
 )
 from app.schemas.landslide import LandslideNoticeResponse
 from app.schemas.map_recommendations import Recommendation
+from app.schemas.place_info import FeatureSafety, HeritageZones
 from app.services.category_labels import (
     EMPTY_CATEGORY_LABELS,
     CategoryLabels,
     get_category_labels,
 )
 from app.services.direct_places import DirectPlaces, OptionalDirectPlacesDep, map_datasets
-from app.services.encyclopedia import attach_reference
 from app.services.feature_detail import (
     apply_transport_availability,
     best_match_enrichment,
@@ -106,11 +106,16 @@ from app.services.feature_selection import (
     unclustered_groups,
 )
 from app.services.ferry_ports import FERRY_PORTS_DATASET
+from app.services.forest_groups import ITEMS_ZOOM as WOODS_ITEMS_ZOOM
+from app.services.forest_groups import ForestGroup
+from app.services.forest_groups import cluster as cluster_woods
 from app.services.forest_places import (
     KRFOREST_DATASETS,
+    NOTHING,
     SEARCH_DATASETS,
     TWINS,
     Found,
+    SamePlaces,
     merge_areas,
     merge_items,
     read_feature,
@@ -120,6 +125,8 @@ from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsD
 from app.services.landslide_notices import OptionalLandslideNoticesDep, is_target
 from app.services.map_recommendations import PROVIDERS, forest_picks, official_places
 from app.services.notice_plan_highlights import haversine_m
+from app.services.place_info import build_place_info, heritage_zones
+from app.services.place_safety import OptionalPlaceSafetyDep, is_safety_target
 from app.services.place_sigungu import Place
 from app.services.restrooms import is_restroom, without_restrooms
 from app.services.same_places import attach_same_places
@@ -133,6 +140,8 @@ router = APIRouter(prefix="/features", tags=["features"])
 log = structlog.get_logger("feature_detail_card")
 # 상세 카드 3초 UI 예산에서 인증·직렬화·전송 여유를 남긴 handler 전체 대기 상한이다.
 _DETAIL_CARD_BUDGET_SECONDS = 2.5
+#: 출발 전 확인은 상세와 따로 그린다. 원천 셋을 차례로 묻는 가장 긴 길도 이 안에 끝낸다.
+_SAFETY_BUDGET_SECONDS = 6.0
 
 
 @contextmanager
@@ -294,7 +303,7 @@ def _summary_from_kor_travel_map(
         name=dto.get("name") or dto.get("title") or "",
         coord=_coord_from_kor_travel_map(dto),
         category=dto.get("category"),
-        category_label=labels.label(dto.get("category")),
+        category_label=dto.get("category_label") or labels.label(dto.get("category")),
         marker_color=dto.get("marker_color") or "P-13",
         marker_icon=dto.get("marker_icon") or "marker",
         distance_m=float(distance) if distance is not None else None,
@@ -560,6 +569,14 @@ async def _forest_recommendations(
     )
 
 
+async def _forest_group_places(
+    forest: DirectPlaces | None, box: BBox, groups: list[ForestGroup] | None
+) -> Found | None:
+    if not groups:
+        return Found()
+    return await forest.in_groups(_edges(box), groups) if forest else None
+
+
 @router.get("/in-bounds", response_model=Envelope[FeaturesInBoundsResponse])
 async def features_in_bounds(
     _current_user: CurrentUserId,
@@ -606,6 +623,15 @@ async def features_in_bounds(
         list[Recommendation] | None,
         Query(description="추천여행지 원천. 여러 개를 고르면 합집합으로 조회한다.", max_length=8),
     ] = None,
+    forest_groups: Annotated[
+        list[ForestGroup] | None,
+        Query(
+            description=(
+                "지도 단추 '숲·산'의 묶음(반복). 다른 선택과 OR로 합친다. 이것만 보내면 숲·산 장소만 나온다."
+            ),
+            max_length=10,
+        ),
+    ] = None,
     cluster_unit: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=2000)] = 500,
     include_geometry: Annotated[bool, Query()] = False,
@@ -620,6 +646,7 @@ async def features_in_bounds(
 
     장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).
     여객선 항구도 같은 방식으로 transport 값을 쓴다. `unclustered_category_groups`로 고르면 넓은 화면에서도 하나씩 나온다.
+    `forest_groups`는 forest에서만 읽는다. 줌 12까지는 서버가 가까운 곳끼리 묶어 `clusters`에 더한다.
     원천이 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.
     """
     if category is not None:
@@ -654,6 +681,7 @@ async def features_in_bounds(
                 "message": "경로·영역은 줌 14 이상에서 조회합니다.",
             },
         )
+    only_woods = bool(forest_groups) and not (kinds or category_groups or recommendations)
     bbox_obj = parse_bbox(bbox)
     if include_geometry and (
         bbox_obj.lng_max - bbox_obj.lng_min > GEOMETRY_MAX_SPAN_DEG
@@ -674,9 +702,10 @@ async def features_in_bounds(
     max_items = min(limit, GEOMETRY_MAX_ITEMS) if include_geometry else limit
     with _map_kor_travel_map_errors(forward_details=True):
         providers = [PROVIDERS[k] for k in recommendations or () if k in PROVIDERS]
-        (official, more_official), picks = await asyncio.gather(
+        (official, more_official), picks, grouped = await asyncio.gather(
             official_places(client, bbox_obj, recommendations, selection),
             _forest_recommendations(forest, bbox_obj, recommendations, selection),
+            _forest_group_places(forest, bbox_obj, forest_groups),
         )
         around = Found()
         if picks.listed:
@@ -732,8 +761,8 @@ async def features_in_bounds(
         data: dict[str, Any] = {}
         single: FeatureSelection | None = None
         ours: list[dict[str, Any]] = picks.woods or []
-        missed = picks.missed
-        if providers or not recommendations:
+        missed = picks.missed or grouped is None or grouped.missed
+        if not only_woods and (providers or not recommendations):
             clustered: FeatureSelection | None = selection
             if cluster_unit is not None or map_zoom < _ITEMS_ZOOM:
                 clustered, single = split_unclustered(selection, single_groups)
@@ -770,7 +799,11 @@ async def features_in_bounds(
                 }
             )
             data["items"] = list(merged.values())
-        ours = [*picks.listed, *ours]
+        woods = grouped.items if grouped else []
+        wood_clusters: list[dict[str, Any]] = []
+        if zoom < WOODS_ITEMS_ZOOM:
+            woods, wood_clusters = cluster_woods(woods, zoom)
+        ours = [*picks.listed, *ours, *woods]
         if ours:
             theirs = [item for item in data.get("items", []) if isinstance(item, dict)]
             kept, added = merge_items(theirs, ours)
@@ -801,6 +834,7 @@ async def features_in_bounds(
             items.append(_summary_from_kor_travel_map(singleton, labels))
         else:
             clusters.append(_cluster_from_kor_travel_map(cluster))
+    clusters += map(_cluster_from_kor_travel_map, wood_clusters)
     trimmed = len(items) > max_items
     if trimmed and not official and not ours and single is None:
         # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
@@ -818,7 +852,14 @@ async def features_in_bounds(
             clusters=clusters,
             cluster_unit=data.get("cluster_unit"),
             truncated=any(
-                (data.get("truncated"), trimmed, more_official, picks.truncated, around.truncated)
+                (
+                    data.get("truncated"),
+                    trimmed,
+                    more_official,
+                    picks.truncated,
+                    around.truncated,
+                    grouped is not None and grouped.truncated,
+                )
             ),
             degraded_sources=["features"] if missed else [],
             zoom=zoom,
@@ -1151,9 +1192,25 @@ async def _attach_containing_areas(
     card.containing_areas = areas
 
 
+def _attach_place_info(card: FeatureDetailCard, dto: dict[str, Any], same: SamePlaces) -> None:
+    """Map과 forest가 붙여 준 다른 기관의 자료. 같은 곳의 다른 Map 장소에 붙은 것도 함께 보인다."""
+    info = build_place_info(
+        [dto, *same.features],
+        place=same.place,
+        supplements=same.supplements,
+        today=datetime.now(KST).date(),
+    )
+    card.picks = info.picks
+    card.info_sections = info.sections
+    card.article = info.article
+    card.heritage_zones_available = info.has_heritage_zones
+    card.park_id = info.park_id
+    if same.supplements_missed:
+        card.degraded_providers.append("place_info")
+
+
 @router.get("/{feature_id}/detail-card", response_model=Envelope[FeatureDetailCard])
 async def get_feature_detail_card(
-    request: Request,
     feature_id: Annotated[str, Path(min_length=1, max_length=200)],
     _current_user: CurrentUserId,
     client: KorTravelMapHttpClientDep,
@@ -1163,6 +1220,7 @@ async def get_feature_detail_card(
     forest: OptionalDirectPlacesDep,
     unobserved: UnobservedFuelStationsDep,
     landslides: OptionalLandslideNoticesDep,
+    safety: OptionalPlaceSafetyDep,
     providers: Annotated[str | None, Query()] = None,
 ) -> Envelope[FeatureDetailCard]:
     """단일 대기 예산으로 정본 상세를 읽고 늦은 선택 정보는 부분 카드로 표시한다.
@@ -1183,7 +1241,12 @@ async def get_feature_detail_card(
             try:
                 async with asyncio.timeout(_DETAIL_CARD_BUDGET_SECONDS):
                     with _detail_card_stage(durations, stage):
-                        dto, same = await read_feature_with_same_places(client, forest, feature_id)
+                        dto, same = await read_feature_with_same_places(
+                            client,
+                            forest,
+                            feature_id,
+                            details=safety.details if safety else None,
+                        )
                     if dto is None:
                         raise HTTPException(
                             status_code=status.HTTP_404_NOT_FOUND,
@@ -1236,8 +1299,9 @@ async def get_feature_detail_card(
                     card.degraded_providers.extend(p for p in requested if p not in completed)
         assert card is not None
         card.landslide_notice_available = landslides is not None and is_target(dto)
+        card.safety_available = safety is not None and is_safety_target(dto, same.place)
+        _attach_place_info(card, dto, same)
         if isinstance(card, PlaceDetailCard):
-            attach_reference(card, getattr(request.app.state, "enckc", None))
             ref = card.transport_ref
             card.operation_unconfirmed = isinstance(
                 ref, FuelStationTransportRef
@@ -1329,6 +1393,66 @@ async def get_landslide_notice(
     )
 
 
+@router.get(
+    "/{feature_id}/safety",
+    response_model=Envelope[FeatureSafety],
+    responses={503: {"description": "통제 자료를 지금 읽을 수 없음"}},
+)
+async def get_feature_safety(
+    feature_id: Annotated[str, Path(min_length=1, max_length=200)],
+    _current_user: CurrentUserId,
+    client: KorTravelMapHttpClientDep,
+    forest: OptionalDirectPlacesDep,
+    safety: OptionalPlaceSafetyDep,
+) -> Envelope[FeatureSafety]:
+    """출발 전에 확인할 것 — 탐방로 통제 공지와 산불위험예보. 상세 카드의 `safety_available`이 true일 때만 부른다.
+
+    빈 목록은 붙은 자료가 없다는 뜻이지 안전하다는 뜻이 아니다. 통제 자료를 읽지 못하면 빈 목록 대신 503이다.
+    """
+    if safety is None:
+        return Envelope.of(FeatureSafety(sections=[]))
+    with _map_kor_travel_map_errors():
+        found = await forest.lookup([feature_id]) if forest else NOTHING
+        place = found.places.get(feature_id)
+        if place is not None:
+            point = _point(place.longitude, place.latitude)
+        else:
+            if feature_id in found.unsure:
+                raise KorTravelMapUnavailable("어느 원천의 장소인지 확인하지 못했습니다.")
+            dto = await client.get_feature(feature_id)
+            if dto is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail={"code": "RESOURCE_NOT_FOUND", "message": "Feature not found."},
+                )
+            point = _point(dto.get("lon"), dto.get("lat"))
+    try:
+        async with asyncio.timeout(_SAFETY_BUDGET_SECONDS):
+            sections = await safety.sections(place=place, point=point)
+    except (KorTravelForestUnavailable, TimeoutError) as exc:
+        log.warning("feature_safety.failed", code=getattr(exc, "code", "UPSTREAM_TIMEOUT"))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "SAFETY_UNAVAILABLE",
+                "message": "출발 전 확인할 정보를 읽지 못했습니다.",
+            },
+        ) from exc
+    return Envelope.of(FeatureSafety(sections=sections))
+
+
+@router.get("/{feature_id}/heritage-zones", response_model=Envelope[HeritageZones])
+async def get_feature_heritage_zones(
+    feature_id: Annotated[str, Path(min_length=1, max_length=200)],
+    _current_user: CurrentUserId,
+    client: KorTravelMapHttpClientDep,
+) -> Envelope[HeritageZones]:
+    """국가유산 지정·보호구역의 선. 참고용이며 법적 효력이 없다."""
+    with _map_kor_travel_map_errors():
+        rows = await client.get_feature_boundaries(feature_id)
+    return Envelope.of(heritage_zones(rows))
+
+
 def _point(lon: float | None, lat: float | None) -> tuple[float, float] | None:
     return (lon, lat) if lon is not None and lat is not None else None
 
@@ -1339,6 +1463,7 @@ async def get_feature_weather(
     _current_user: CurrentUserId,
     db: DbSession,
     weather_client: OptionalKorTravelWeatherDetailClientDep,
+    safety: OptionalPlaceSafetyDep,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
     lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
     asof: Annotated[
@@ -1365,6 +1490,7 @@ async def get_feature_weather(
         lon=lon,
         asof=normalized_asof,
         weather_client=weather_client,
+        alerts=safety.alerts if safety else None,
     )
     return Envelope.of(card)
 
