@@ -37,8 +37,6 @@ differs=(
   # cache-target 마감 명령은 아는 번호에서만 돈다. 되돌린 동안 쓰지 않는다.
   "$it/test_cache_target_causal_canary.py::test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence"
   "$it/test_cache_target_causal_canary.py::test_final_boundary_audit_rejects_all_mutation"
-  "$it/test_cache_target_causal_canary.py::test_crash_after_success_replay_rejects_current_state_drift[backlog]"
-  "$it/test_cache_target_causal_canary.py::test_crash_after_success_replay_rejects_current_state_drift[snapshot-identity]"
   "$it/test_place_ai_questions.py::test_question_migration_round_trip"
 )
 target=("$it/test_previous_image.py" "$it/test_etl_sql_smoke.py")
