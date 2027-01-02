@@ -51,6 +51,7 @@ vi.mock('../lib/api', () => ({
               },
             ],
             clusters: [],
+            forest_truncated: params.has('forest_groups'),
           };
         }
         return {
@@ -363,6 +364,22 @@ it('보이는 휴게소로 한 번만 확대하고 실제로 좁아진 범위에
     expect(requests.paths.some((p) => p.includes('zoom=9') && p.includes('06040100'))).toBe(true),
   );
   expect(map.flyTo).toHaveBeenCalledOnce();
+});
+
+it('지도가 움직여도 연 상세와 "일부" 표시는 사라지지 않는다', async () => {
+  requests.rest = 'visible';
+  const move = renderHarness(CAMERA);
+  fireEvent.click(screen.getByText('숲·산'));
+  await screen.findAllByText('숲·산 · 일부');
+  fireEvent.click(await screen.findByRole('button', { name: '솔빛휴게소' }));
+  const sent = requests.paths.length;
+  // 그 장소가 없는 자리로 옮긴다. 옮기는 동안에도, 새 답이 온 뒤에도 상세는 열려 있다.
+  move({ ...CAMERA, bounds: { sw: [126.9, 37.4], ne: [127, 37.6] } });
+  expect(screen.getAllByText('숲·산 · 일부').length).toBeGreaterThan(0);
+  expect(screen.getByText('선택한 장소 솔빛휴게소')).toBeTruthy();
+  await waitFor(() => expect(requests.paths.length).toBeGreaterThan(sent));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '솔빛휴게소' })).toBeNull());
+  expect(screen.getByText('선택한 장소 솔빛휴게소')).toBeTruthy();
 });
 
 it('분류가 불명확한 묶음 대신 원래 범위를 조회하고 휴게소 묶음을 누를 때만 확대한다', async () => {

@@ -5,10 +5,11 @@ import {
   Marker,
   RouteLine,
   VWorldMapView,
+  useMapSelector,
   type MapLibreMap,
   type VWorldLayerType,
 } from 'vworld-map-web';
-import { HERITAGE_ZONE_LINES, zoneLabelAt } from '@pinvi/domain';
+import { HERITAGE_ZONE_LINES, zoneLabel, type ZoneKind, type ZoneLines } from '@pinvi/domain';
 import type { MarkerItem, VWorldMapType } from 'vworld-map-core';
 import { usesCustomPin, type PlatformVWorldMapProps } from './VWorldMap.types';
 import { useHeritageZones } from '../lib/heritageZones';
@@ -42,9 +43,18 @@ const { casing, designated, buffer } = HERITAGE_ZONE_LINES;
 /** 그릴 때마다 새 배열을 주면 `RouteLine`이 선을 지우고 다시 얹는다. */
 const BUFFER_DASH = [...buffer.dash];
 
+function ZoneName({ zone, data }: { zone: ZoneKind; data: ZoneLines }) {
+  const { at, anchor, minZoom } = zoneLabel(zone, data);
+  return useMapSelector(({ zoom }) => zoom >= minZoom) ? (
+    <Marker lngLat={at} anchor={anchor} className="pointer-events-none">
+      <ZoneLabel zone={zone} />
+    </Marker>
+  ) : null;
+}
+
 /** 앱의 `HeritageZoneLayer`와 같은 선. */
 function HeritageZones() {
-  const lines = useHeritageZones((state) => state.lines);
+  const lines = useHeritageZones((state) => state.shown?.lines);
   return (
     <>
       {lines?.buffer ? (
@@ -62,9 +72,7 @@ function HeritageZones() {
             width={buffer.width}
             dashArray={BUFFER_DASH}
           />
-          <Marker lngLat={zoneLabelAt(lines.buffer)} anchor="top" className="pointer-events-none">
-            <ZoneLabel zone="buffer" />
-          </Marker>
+          <ZoneName zone="buffer" data={lines.buffer} />
         </>
       ) : null}
       {lines?.designated ? (
@@ -81,13 +89,7 @@ function HeritageZones() {
             color={designated.color}
             width={designated.width}
           />
-          <Marker
-            lngLat={zoneLabelAt(lines.designated)}
-            anchor="top"
-            className="pointer-events-none"
-          >
-            <ZoneLabel zone="designated" />
-          </Marker>
+          <ZoneName zone="designated" data={lines.designated} />
         </>
       ) : null}
     </>

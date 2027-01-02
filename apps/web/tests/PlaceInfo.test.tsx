@@ -61,13 +61,30 @@ it('물어볼 것이 없는 장소는 부르지 않고 아무것도 그리지 �
 it('읽지 못하면 없는 것으로 보이지 않게 알리고, 꺼진 기능이면 조용하다', async () => {
   safety.mockRejectedValueOnce(new Error('끊김'));
   const { unmount } = render(<SafetyNotices card={card(true)} alertCheck={null} />);
-  expect(await screen.findByRole('status')).toHaveTextContent('확인하지 못했습니다');
+  expect(screen.getByRole('status')).toHaveTextContent('출발 전 확인을 불러오는 중');
+  expect(await screen.findByText(/통제와 산불위험예보를 확인하지 못했습니다/)).toBeVisible();
+  // 다시 시도하면 그 자리에서 다시 읽는다.
+  safety.mockResolvedValueOnce({ sections: [controls] });
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  await screen.findByRole('button', { name: /탐방로 통제 공지 2건/ });
+  expect(screen.queryByText(/확인하지 못했습니다/)).toBeNull();
   unmount();
   safety.mockRejectedValueOnce(new ApiError('NOT_FOUND', '없음', 404));
   const { container } = render(<SafetyNotices card={card(true)} alertCheck={null} />);
-  await vi.waitFor(() => expect(safety).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(safety).toHaveBeenCalledTimes(3));
   await settle();
   expect(container).toBeEmptyDOMElement();
+});
+
+it('산불위험예보만 읽지 못했으면 통제 공지를 보인 채 그렇다고 적는다', async () => {
+  safety.mockResolvedValue({ sections: [controls], wildfire_unread: true });
+  render(<SafetyNotices card={card(true)} alertCheck={null} />);
+  await screen.findByRole('button', { name: /탐방로 통제 공지 2건/ });
+  expect(screen.getByText('산불위험예보를 확인하지 못했습니다.')).toBeVisible();
+  safety.mockResolvedValue({ sections: [controls], wildfire_unread: false });
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  await vi.waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  expect(screen.getByRole('button', { name: /탐방로 통제 공지 2건/ })).toBeVisible();
 });
 
 it('자료 칸은 막대, 이름과 값, 출처를 그린다', async () => {

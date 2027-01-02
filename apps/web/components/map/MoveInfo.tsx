@@ -38,7 +38,9 @@ import type {
   FerryNotice,
   FerryRoute,
   FerryRouteStop,
+  FerrySupplementResponse,
 } from '@pinvi/schemas';
+import { VirtualTable, type VirtualTableProps } from '@kor-travel/ui/virtual-table';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
@@ -121,9 +123,48 @@ function Cell({
   );
 }
 
+type NowRow = { key: string; name: string; sub: string; value: string };
+
+/** 접어 둔 출국장이나 구간 전체. */
+function AllRows({ rows, gates, stale }: { rows: NowRow[]; gates: boolean; stale: boolean }) {
+  const [all, setAll] = useState(false);
+  if (rows.length === 0) return null;
+  return (
+    <>
+      {all && (
+        <ul
+          className="divide-y divide-hairline text-sm"
+          aria-label={gates ? '출국장별 대기' : '구간별 시간'}
+        >
+          {rows.map((row) => (
+            <li key={row.key} className="flex flex-wrap justify-between gap-x-3 py-2">
+              <span className="min-w-0 text-ink">
+                {row.name}
+                {row.sub && <span className="block text-xs text-muted">{row.sub}</span>}
+              </span>
+              <span
+                className={`ml-auto tabular-nums ${stale ? 'text-muted' : 'font-semibold text-ink'}`}
+              >
+                {row.value}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        type="button"
+        className={DETAIL_ACTION_CLASS}
+        aria-expanded={all}
+        onClick={() => setAll(!all)}
+      >
+        {all ? '접기' : gates ? `출국장 ${rows.length}곳 모두 보기` : '구간별로 보기'}
+      </button>
+    </>
+  );
+}
+
 /** 공항 상세 맨 위의 출발 수속. 보일 값이 없으면 자리를 만들지 않는다. */
 export function AirportNow({ data, nowMs }: { data: AirportDepartureResponse; nowMs: number }) {
-  const [all, setAll] = useState(false);
   const view = departureView(data, nowMs);
   if (!view) return null;
   const gates = view.kind === 'gates';
@@ -161,36 +202,7 @@ export function AirportNow({ data, nowMs }: { data: AirportDepartureResponse; no
             : view.cells.map((cell) => <Cell key={cell.label} {...cell} />)}
         </div>
       )}
-      {all && (
-        <ul
-          className="divide-y divide-hairline text-sm"
-          aria-label={gates ? '출국장별 대기' : '구간별 시간'}
-        >
-          {rows.map((row) => (
-            <li key={row.key} className="flex flex-wrap justify-between gap-x-3 py-2">
-              <span className="min-w-0 text-ink">
-                {row.name}
-                {row.sub && <span className="block text-xs text-muted">{row.sub}</span>}
-              </span>
-              <span
-                className={`ml-auto tabular-nums ${stale ? 'text-muted' : 'font-semibold text-ink'}`}
-              >
-                {row.value}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {rows.length > 0 && (
-        <button
-          type="button"
-          className={DETAIL_ACTION_CLASS}
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-        >
-          {all ? '접기' : gates ? `출국장 ${rows.length}곳 모두 보기` : '구간별로 보기'}
-        </button>
-      )}
+      <AllRows rows={rows} gates={gates} stale={stale} />
       <p className={MUTED}>{note.filter(Boolean).join(' ')}</p>
     </section>
   );
@@ -322,6 +334,22 @@ function Stops({ stops, here }: { stops: readonly FerryRouteStop[]; here: string
   );
 }
 
+type MonthRow = ReturnType<typeof monthRows>[number];
+const MONTH_COLUMNS: VirtualTableProps<MonthRow>['columns'] = (
+  [
+    ['month', '달'],
+    ['planned', '계획'],
+    ['operated', '운항'],
+    ['weather', '기상특보 취소'],
+  ] as const
+).map(([id, header]) => ({
+  id,
+  header,
+  enableSorting: false,
+  meta: id === 'month' ? { rowHeader: true } : { align: 'right' },
+  cell: ({ row }) => row.original[id],
+}));
+
 /** 달마다 계획과 운항한 편. 받은 달이 없으면 줄이 없다. */
 function Months({ route }: { route: FerryRoute }) {
   const [open, setOpen] = useState(false);
@@ -346,26 +374,14 @@ function Months({ route }: { route: FerryRoute }) {
       </button>
       {open && (
         <div id={id} className="space-y-2">
-          <table className="w-full text-right text-sm break-keep tabular-nums">
-            <thead className="text-xs text-muted">
-              <tr>
-                <th className="py-1 text-left font-normal">달</th>
-                <th className="font-normal">계획</th>
-                <th className="font-normal">운항</th>
-                <th className="font-normal">기상특보 취소</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-hairline text-ink">
-              {rows.map((row) => (
-                <tr key={row.month}>
-                  <th className="py-1.5 text-left font-normal">{row.month}</th>
-                  <td>{row.planned}</td>
-                  <td className="font-semibold">{row.operated}</td>
-                  <td>{row.weather}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <VirtualTable
+            ariaLabel={`${routeName(route)} 달마다 계획과 운항(최근 달부터)`}
+            data={rows}
+            getRowId={(row) => row.month}
+            virtualized={false}
+            wrapCells
+            columns={MONTH_COLUMNS}
+          />
           <p className={MUTED}>{MOVE_TEXT.monthNote}</p>
         </div>
       )}
@@ -419,6 +435,44 @@ function RouteList({ routes, here }: { routes: readonly FerryRoute[]; here: stri
   );
 }
 
+/** 최근 1년 안에 다닌 항로를 먼저 보이고, 지금 다니는지 모르는 항로는 접어 둔다. */
+function FerryRoutes({
+  data,
+  board: { known, unknown },
+}: {
+  data: FerrySupplementResponse;
+  board: ReturnType<typeof routeBoard>;
+}) {
+  const [all, setAll] = useState(false);
+  const sure = known.length > 0;
+  return (
+    <Fold
+      label="들르는 항구"
+      value={sure ? `최근 1년 안에 다닌 항로 ${known.length}개` : `항로 ${unknown.length}개`}
+      initial
+    >
+      <RouteList routes={sure ? known : unknown} here={data.port_name} />
+      {sure && unknown.length > 0 && (
+        <>
+          <button
+            type="button"
+            className={DETAIL_ACTION_CLASS}
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            {all ? '접기' : `지금 다니는지 모르는 항로 ${unknown.length}개`}
+          </button>
+          {all && <RouteList routes={unknown} here={data.port_name} />}
+        </>
+      )}
+      <p className={MUTED}>
+        {sure ? MOVE_TEXT.routeNote : MOVE_TEXT.routeUnknownNote}{' '}
+        {collectedFrom(data.collected_at.routes, '한국해양교통안전공단')}
+      </p>
+    </Fold>
+  );
+}
+
 /** 시간표 아래의 공식 안내, 들르는 항구, 항구 시설. 받지 못한 것은 줄을 만들지 않는다. */
 export function FerryMore({
   portKey,
@@ -428,13 +482,12 @@ export function FerryMore({
   notices: readonly FerryNotice[];
 }) {
   const data = useFerrySupplement(apiClient, portKey);
-  const { known, unknown } = routeBoard(data?.routes ?? []);
+  const board = routeBoard(data?.routes ?? []);
+  const sailed = board.known.length + board.unknown.length > 0;
   const facilities = facilityRows(data?.facilities ?? []);
   const asOf = facilityDate(data?.facilities ?? []);
-  const [all, setAll] = useState(false);
   const links = notices.filter(({ url }) => url);
-  if (links.length + known.length + unknown.length + facilities.length === 0) return null;
-  const here = data?.port_name ?? '';
+  if (!sailed && links.length + facilities.length === 0) return null;
   return (
     <div data-testid="ferry-more">
       {links.map((notice) => (
@@ -452,36 +505,7 @@ export function FerryMore({
           <ExternalLink className="size-4 shrink-0 text-muted" aria-hidden="true" />
         </a>
       ))}
-      {data && known.length + unknown.length > 0 && (
-        <Fold
-          label="들르는 항구"
-          value={
-            known.length > 0
-              ? `최근 1년 안에 다닌 항로 ${known.length}개`
-              : `항로 ${unknown.length}개`
-          }
-          initial
-        >
-          <RouteList routes={known.length > 0 ? known : unknown} here={here} />
-          {known.length > 0 && unknown.length > 0 && (
-            <>
-              <button
-                type="button"
-                className={DETAIL_ACTION_CLASS}
-                aria-expanded={all}
-                onClick={() => setAll(!all)}
-              >
-                {all ? '접기' : `지금 다니는지 모르는 항로 ${unknown.length}개`}
-              </button>
-              {all && <RouteList routes={unknown} here={here} />}
-            </>
-          )}
-          <p className={MUTED}>
-            {known.length > 0 ? MOVE_TEXT.routeNote : MOVE_TEXT.routeUnknownNote}{' '}
-            {collectedFrom(data.collected_at.routes, '한국해양교통안전공단')}
-          </p>
-        </Fold>
-      )}
+      {data && sailed && <FerryRoutes data={data} board={board} />}
       {facilities.length > 0 && (
         <Fold label="항구 시설" value={asOf ? `${longDate(asOf)} 기준` : undefined}>
           {facilities.map(({ key, facts }) => (

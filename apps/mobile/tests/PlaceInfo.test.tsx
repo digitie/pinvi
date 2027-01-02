@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   AlertCheckNotice,
+  HeritageZonesOnMap,
   InfoSections,
   LandslideNotice,
   PlaceEncyclopedia,
@@ -38,6 +39,19 @@ const controls: InfoSection = {
 const card = (flags: Partial<FeatureDetailCard>) =>
   ({ kind: 'place', feature_id: 'f1', ...flags }) as FeatureDetailCard;
 const alertCheck = { last_success_at: '2027-01-01T21:10:00Z', last_alerts: ['강풍주의보'] };
+const RING = {
+  type: 'MultiPolygon',
+  coordinates: [
+    [
+      [
+        [126.97, 37.57],
+        [126.98, 37.57],
+        [126.98, 37.58],
+        [126.97, 37.57],
+      ],
+    ],
+  ],
+};
 const off = new ApiError('NOT_FOUND', '없음', 404);
 /** 답이 화면에 반영될 때까지. 없어야 할 것을 확인하기 전에 기다린다. */
 const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
@@ -62,13 +76,45 @@ it('물어볼 것이 없으면 부르지 않고, 읽지 못하면 알리고, 꺼
   unmount();
   request.mockRejectedValueOnce(new Error('끊김'));
   const second = show(<SafetyNotices card={card({ safety_available: true })} alertCheck={null} />);
-  expect(await screen.findByLabelText(/확인하지 못했습니다/)).toBeTruthy();
+  expect(screen.getByLabelText('출발 전 확인을 불러오는 중')).toBeTruthy();
+  expect(await screen.findByLabelText(/통제와 산불위험예보를 확인하지 못했습니다/)).toBeTruthy();
+  // 다시 시도하면 그 자리에서 다시 읽는다.
+  request.mockResolvedValueOnce({ sections: [controls] });
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  expect(await screen.findByRole('button', { name: /탐방로 통제 공지 2건/ })).toBeTruthy();
+  expect(screen.queryByLabelText(/확인하지 못했습니다/)).toBeNull();
   second.unmount();
   request.mockRejectedValueOnce(off);
   show(<SafetyNotices card={card({ safety_available: true })} alertCheck={null} />);
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
   await settle();
   expect(screen.queryByTestId('safety-notices')).toBeNull();
+});
+
+it('산불위험예보를 읽지 못한 답은 알리고, 다시 열 때 그대로 쓰지 않는다', async () => {
+  const client = new QueryClient();
+  const open = () =>
+    render(
+      <QueryClientProvider client={client}>
+        <SafetyNotices card={card({ safety_available: true })} alertCheck={null} />
+      </QueryClientProvider>,
+    );
+  request.mockResolvedValueOnce({ sections: [controls], wildfire_unread: true });
+  const first = open();
+  expect(await screen.findByLabelText('산불위험예보를 확인하지 못했습니다.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /탐방로 통제 공지 2건/ })).toBeTruthy();
+  first.unmount();
+  request.mockResolvedValueOnce({ sections: [controls], wildfire_unread: false });
+  const second = open();
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(screen.queryByLabelText(/확인하지 못했습니다|불러오는 중/)).toBeNull(),
+  );
+  second.unmount();
+  // 모두 읽은 답은 5분 동안 다시 묻지 않는다.
+  open();
+  await settle();
+  expect(request).toHaveBeenCalledTimes(2);
 });
 
 it('산사태 예보는 발령을 보이고, 발효 중인 것이 없으면 그리지 않고, 모르면 모른다고 적는다', async () => {
@@ -96,16 +142,9 @@ it('산사태 예보는 발령을 보이고, 발효 중인 것이 없으면 그�
 });
 
 it('국가유산 구역의 선은 상세를 바꾸거나 닫으면 지운다', async () => {
-  const ring = [
-    [126.97, 37.57],
-    [126.98, 37.57],
-    [126.98, 37.58],
-    [126.97, 37.57],
-  ];
-  const geometry = { type: 'MultiPolygon', coordinates: [[ring]] };
-  request.mockResolvedValue({ zones: [{ title: '경복궁', zone: 'designated', geometry }] });
+  request.mockResolvedValue({ zones: [{ title: '경복궁', zone: 'designated', geometry: RING }] });
   const client = new QueryClient();
-  const lines = () => useHeritageZones.getState().lines;
+  const lines = () => useHeritageZones.getState().shown?.lines ?? null;
   const palace = card({ heritage_zones_available: true });
   const { rerender, unmount } = renderHook(({ shown }) => useShowHeritageZones(shown), {
     initialProps: { shown: palace },
@@ -122,6 +161,42 @@ it('국가유산 구역의 선은 상세를 바꾸거나 닫으면 지운다', a
   expect(lines()?.designated).toBeTruthy();
   unmount();
   expect(lines()).toBeNull();
+});
+
+it('선에 대한 말은 지도가 떠 있을 때만 하고, 그리지 못했으면 다시 시도할 수 있다', async () => {
+  const fit = vi.fn();
+  const section = { id: 'heritage-zones', title: '국가유산 구역', tone: 'plain' as const };
+  const zones = { zones: [{ title: '경복궁', zone: 'designated', geometry: RING }] };
+  const LEGAL = /참고용이며 법적 효력이 없습니다/;
+  const FAILED = '구역을 지도에 표시하지 못했습니다.';
+  const open = () => {
+    const view = show(
+      <>
+        <HeritageZonesOnMap card={card({ heritage_zones_available: true })} />
+        <InfoSections sections={[{ ...section, blocks: [block] }]} />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '국가유산 구역' }));
+    return view;
+  };
+  request.mockResolvedValueOnce(zones);
+  const list = open(); // 일정 목록에서 열면 지도가 없다.
+  await settle();
+  expect(screen.queryByLabelText(LEGAL)).toBeNull();
+  list.unmount();
+
+  useHeritageZones.setState({ map: { fit } });
+  request.mockRejectedValueOnce(new Error('끊김')).mockResolvedValueOnce(zones);
+  const onMap = open();
+  expect(await screen.findByLabelText(FAILED)).toBeTruthy();
+  expect(screen.queryByLabelText(LEGAL)).toBeNull();
+  expect(fit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  expect(await screen.findByLabelText(LEGAL)).toBeTruthy();
+  expect(screen.queryByLabelText(FAILED)).toBeNull();
+  expect(fit).toHaveBeenCalledOnce();
+  onMap.unmount();
+  useHeritageZones.setState({ map: null });
 });
 
 it('선정, 백과사전, 일정 표시는 있을 때만 그린다', () => {

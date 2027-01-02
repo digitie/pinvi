@@ -10,6 +10,11 @@ export function kstDayClock(iso: string): string {
   return `${month}월 ${day}일 ${kstClock(iso)}`;
 }
 
+/** "출발 전 확인"을 읽는 중이거나 읽지 못했을 때의 말. */
+export const SAFETY_LOADING_TEXT = '출발 전 확인을 불러오는 중';
+export const SAFETY_FAILED_TEXT = '탐방로 통제와 산불위험예보를 확인하지 못했습니다.';
+export const WILDFIRE_UNREAD_TEXT = '산불위험예보를 확인하지 못했습니다.';
+
 export const ALERT_CHECK_TITLE = '기상특보 확인 안 됨';
 
 /** 접힌 줄에도 마지막으로 확인한 특보 이름을 보인다. */

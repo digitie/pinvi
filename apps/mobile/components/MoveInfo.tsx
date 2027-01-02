@@ -34,6 +34,7 @@ import type {
   FerryNotice,
   FerryRoute,
   FerryRouteStop,
+  FerrySupplementResponse,
 } from '@pinvi/schemas';
 import { ExternalLink } from 'lucide-react-native';
 import { useState } from 'react';
@@ -358,6 +359,45 @@ function NoticeRow({ notice }: { notice: FerryNotice }) {
   );
 }
 
+/** 최근 1년 안에 다닌 항로를 먼저 보이고, 지금 다니는지 모르는 항로는 접어 둔다. */
+function FerryRoutes({
+  data,
+  board: { known, unknown },
+}: {
+  data: FerrySupplementResponse;
+  board: ReturnType<typeof routeBoard>;
+}) {
+  const [open, setOpen] = useState(true);
+  const [all, setAll] = useState(false);
+  const sure = known.length > 0;
+  return (
+    <DisclosureRow
+      label="들르는 항구"
+      value={sure ? `최근 1년 안에 다닌 항로 ${known.length}개` : `항로 ${unknown.length}개`}
+      expanded={open}
+      onPress={() => setOpen(!open)}
+    >
+      <RouteList routes={sure ? known : unknown} here={data.port_name} />
+      {sure && unknown.length > 0 ? (
+        <>
+          <Button
+            variant="ghost"
+            expanded={all}
+            label={all ? '접기' : `지금 다니는지 모르는 항로 ${unknown.length}개`}
+            onPress={() => setAll(!all)}
+          />
+          {all ? <RouteList routes={unknown} here={data.port_name} /> : null}
+        </>
+      ) : null}
+      <Muted>
+        {(sure ? MOVE_TEXT.routeNote : MOVE_TEXT.routeUnknownNote) +
+          ' ' +
+          collectedFrom(data.collected_at.routes, '한국해양교통안전공단')}
+      </Muted>
+    </DisclosureRow>
+  );
+}
+
 /** 시간표 아래의 공식 안내, 들르는 항구, 항구 시설. 받지 못한 것은 줄을 만들지 않는다. */
 export function FerryMore({
   portKey,
@@ -367,50 +407,19 @@ export function FerryMore({
   notices: readonly FerryNotice[];
 }) {
   const data = useFerrySupplement(apiClient, portKey);
-  const { known, unknown } = routeBoard(data?.routes ?? []);
+  const board = routeBoard(data?.routes ?? []);
+  const sailed = board.known.length + board.unknown.length > 0;
   const facilities = facilityRows(data?.facilities ?? []);
   const asOf = facilityDate(data?.facilities ?? []);
-  const [routesOpen, setRoutesOpen] = useState(true);
   const [facilityOpen, setFacilityOpen] = useState(false);
-  const [all, setAll] = useState(false);
   const links = notices.filter(({ url }) => url);
-  if (links.length + known.length + unknown.length + facilities.length === 0) return null;
-  const here = data?.port_name ?? '';
+  if (!sailed && links.length + facilities.length === 0) return null;
   return (
     <RowGroup>
       {links.map((notice) => (
         <NoticeRow key={notice.url} notice={notice} />
       ))}
-      {data && known.length + unknown.length > 0 ? (
-        <DisclosureRow
-          label="들르는 항구"
-          value={
-            known.length > 0
-              ? `최근 1년 안에 다닌 항로 ${known.length}개`
-              : `항로 ${unknown.length}개`
-          }
-          expanded={routesOpen}
-          onPress={() => setRoutesOpen(!routesOpen)}
-        >
-          <RouteList routes={known.length > 0 ? known : unknown} here={here} />
-          {known.length > 0 && unknown.length > 0 ? (
-            <>
-              <Button
-                variant="ghost"
-                expanded={all}
-                label={all ? '접기' : `지금 다니는지 모르는 항로 ${unknown.length}개`}
-                onPress={() => setAll(!all)}
-              />
-              {all ? <RouteList routes={unknown} here={here} /> : null}
-            </>
-          ) : null}
-          <Muted>
-            {(known.length > 0 ? MOVE_TEXT.routeNote : MOVE_TEXT.routeUnknownNote) +
-              ' ' +
-              collectedFrom(data.collected_at.routes, '한국해양교통안전공단')}
-          </Muted>
-        </DisclosureRow>
-      ) : null}
+      {data && sailed ? <FerryRoutes data={data} board={board} /> : null}
       {facilities.length > 0 ? (
         <DisclosureRow
           label="항구 시설"

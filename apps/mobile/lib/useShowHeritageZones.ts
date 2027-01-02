@@ -6,10 +6,10 @@ import type { FeatureDetailCard } from '@pinvi/schemas';
 import { apiClient } from './api';
 import { useHeritageZones } from './heritageZones';
 
-/** 상세를 연 동안 그 장소의 국가유산 구역을 지도에 그린다. 읽지 못하면 선만 없다. */
+/** 상세를 연 동안 그 장소의 국가유산 구역을 지도에 그리고, 지도가 떠 있으면 구역이 보이게 옮긴다. */
 export function useShowHeritageZones(card: FeatureDetailCard | null | undefined) {
   const id = card?.heritage_zones_available ? card.feature_id : null;
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ['feature', 'heritage-zones', id],
     queryFn: ({ signal }) => featureApi(apiClient).heritageZones(id!, { signal }),
     enabled: id !== null,
@@ -17,12 +17,14 @@ export function useShowHeritageZones(card: FeatureDetailCard | null | undefined)
     retry: false,
   });
   useEffect(() => {
-    if (id === null || !data) return;
+    if (id === null || (!data && !isError)) return;
     const owner = Symbol(id);
-    useHeritageZones.setState({ owner, lines: heritageZoneLines(data) });
+    const lines = data ? heritageZoneLines(data) : null;
+    useHeritageZones.setState({ shown: { owner, lines, retry: () => void refetch() } });
+    if (lines) useHeritageZones.getState().map?.fit(lines);
     return () => {
-      if (useHeritageZones.getState().owner === owner)
-        useHeritageZones.setState({ owner: null, lines: null });
+      if (useHeritageZones.getState().shown?.owner === owner)
+        useHeritageZones.setState({ shown: null });
     };
-  }, [id, data]);
+  }, [id, data, isError, refetch]);
 }

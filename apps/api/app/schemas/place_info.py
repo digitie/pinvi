@@ -100,6 +100,8 @@ class FeatureSafety(BaseModel):
     """상세 맨 위 "출발 전 확인"."""
 
     sections: list[InfoSection]
+    #: 산불위험예보를 이번에 읽지 못했다. 예보가 없거나 이 기능이 꺼져 있으면 false다.
+    wildfire_unread: bool = False
 
 
 class AlertCheck(BaseModel):

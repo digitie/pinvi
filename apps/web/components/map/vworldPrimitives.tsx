@@ -8,6 +8,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@kor-travel/ui/map-engine.css';
 import dynamic from 'next/dynamic';
+import type { ComponentProps } from 'react';
 import { useTravelerLayer } from '@/lib/useMapStyle';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { MapStatusOverlay, mapStatusFallback, useMapBasemap } from '@kor-travel/ui/map-engine';
@@ -117,6 +118,10 @@ const DynamicMarker = dynamic<MarkerProps>(
   { ssr: false },
 );
 
+const DynamicAtZoom = dynamic(() => import('./AtZoom').then((module) => module.AtZoom), {
+  ssr: false,
+});
+
 const DynamicPinMarker = dynamic<PinMarkerProps>(
   () => import('vworld-map-web').then((module) => module.PinMarker),
   { ssr: false },
@@ -219,6 +224,11 @@ export function MakiMarker(props: MakiMarkerProps) {
 /** children을 그대로 그리는 기본 마커(원형 장소 마커처럼 모양을 앱이 정할 때). */
 export function Marker(props: MarkerProps) {
   return <DynamicMarker {...props} />;
+}
+
+/** 이만큼 확대했을 때만 그린다. 지도 안에서만 쓴다. */
+export function AtZoom(props: ComponentProps<typeof DynamicAtZoom>) {
+  return <DynamicAtZoom {...props} />;
 }
 
 export function RouteLine(props: RouteLineProps) {

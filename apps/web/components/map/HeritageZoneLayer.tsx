@@ -1,8 +1,8 @@
 'use client';
 
-import { Marker, RouteLine } from '@/components/map/vworldPrimitives';
+import { AtZoom, Marker, RouteLine } from '@/components/map/vworldPrimitives';
 import { useHeritageZoneLines } from '@/lib/heritageZones';
-import { HERITAGE_ZONE_LINES, zoneLabelAt } from '@pinvi/domain';
+import { HERITAGE_ZONE_LINES, zoneLabel } from '@pinvi/domain';
 
 const { casing, designated, buffer } = HERITAGE_ZONE_LINES;
 /** 그릴 때마다 새 배열을 주면 `RouteLine`이 선을 지우고 다시 얹는다. */
@@ -21,6 +21,7 @@ export function HeritageZoneLayer() {
     const data = lines[zone];
     if (!data) return null;
     const style = STYLES[zone];
+    const { at, anchor, minZoom } = zoneLabel(zone, data);
     return [
       <RouteLine
         key={`${zone}-casing`}
@@ -37,19 +38,16 @@ export function HeritageZoneLayer() {
         width={style.width}
         dashArray={style.dash}
       />,
-      <Marker
-        key={`${zone}-label`}
-        lngLat={zoneLabelAt(data)}
-        anchor="top"
-        className="pointer-events-none"
-      >
-        <span
-          className="block whitespace-nowrap pt-0.5 text-xs font-bold"
-          style={{ color: style.color, textShadow: LABEL_HALO }}
-        >
-          {style.title}
-        </span>
-      </Marker>,
+      <AtZoom key={`${zone}-label`} min={minZoom}>
+        <Marker lngLat={at} anchor={anchor} className="pointer-events-none">
+          <span
+            className="block whitespace-nowrap py-0.5 text-xs font-bold"
+            style={{ color: style.color, textShadow: LABEL_HALO }}
+          >
+            {style.title}
+          </span>
+        </Marker>
+      </AtZoom>,
     ];
   });
 }

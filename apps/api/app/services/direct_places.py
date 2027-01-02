@@ -29,6 +29,8 @@ MAP_DATASETS: Final = (*PLACE_DATASETS, FERRY_PORTS_DATASET)
 
 #: 지도 한 화면이 "숲·산"을 동시에 묻는 수.
 GROUPS_AT_ONCE: Final = 3
+#: "숲·산"을 기다리는 시간. 넘으면 그때까지 온 것만 보인다. 함께 고른 다른 분류를 늦추지 않는다.
+GROUPS_SECONDS: Final = 2.0
 
 
 def map_datasets(*, restrooms: bool) -> tuple[str, ...]:
@@ -110,13 +112,19 @@ class DirectPlaces:
             async with slots:
                 return await forest.in_bounds(box, datasets=datasets, lane="groups")
 
-        answers = await asyncio.gather(*(ask(datasets) for _group, datasets in asked))
+        if not asked:
+            return Found()
+        tasks = [asyncio.create_task(ask(datasets)) for _group, datasets in asked]
+        try:
+            await asyncio.wait(tasks, timeout=GROUPS_SECONDS)
+        finally:
+            late = [task for task in tasks if task.cancel()]
         found = [
             (group, part)
-            for (group, _datasets), part in zip(asked, answers, strict=True)
-            if part is not None
+            for (group, _datasets), task in zip(asked, tasks, strict=True)
+            if task not in late and (part := task.result()) is not None
         ]
-        if asked and not found:
+        if not found:
             return None
         return Found(
             [

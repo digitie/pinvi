@@ -2,6 +2,7 @@
 
 import { ExternalLink } from '@/components/map/DetailLinks';
 import { DefaultInfoIcon, INFO_ICONS, PickIcon, SIGN_ICONS } from '@/components/map/placeInfoIcons';
+import { useHeritageZoneNote } from '@/lib/heritageZones';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { useFeatureSafety } from '@/lib/useFeatureSafety';
 import {
@@ -11,6 +12,11 @@ import {
   alertCheckSection,
   infoTextNeedsCollapse,
   kstDate,
+  SAFETY_FAILED_TEXT,
+  SAFETY_LOADING_TEXT,
+  WILDFIRE_UNREAD_TEXT,
+  ZONES_FAILED_TEXT,
+  zoneLegend,
 } from '@pinvi/domain';
 import type {
   AlertCheck,
@@ -207,11 +213,41 @@ export function InfoDisclosure({ section }: { section: InfoSection }) {
         />
       </button>
       <div id={id} hidden={!open} className="space-y-3 pb-3 pl-[min(2rem,10%)]">
-        {section.blocks.map((block, index) => (
-          <Block key={index} block={block} />
-        ))}
+        {section.id === 'heritage-zones' && <ZoneNote />}
+        {withOccurrenceKeys(section.blocks, (block) => JSON.stringify(block)).map(
+          ({ item, key }) => (
+            <Block key={key} block={item} />
+          ),
+        )}
       </div>
     </li>
+  );
+}
+
+/** 읽지 못했다는 말과 다시 시도 단추. */
+function FailedNote({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted" role="status">
+      <span className="break-keep">{text}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="focus-ring inline-flex min-h-12 items-center rounded-sm font-semibold text-ink underline underline-offset-2"
+      >
+        다시 시도
+      </button>
+    </p>
+  );
+}
+
+/** 지도에 그린 구역의 뜻. 그렸는지에 따라 달라 서버가 아니라 화면이 적는다. */
+function ZoneNote() {
+  const note = useHeritageZoneNote();
+  if (!note) return null;
+  return note.lines ? (
+    <p className="break-keep text-xs text-muted">{zoneLegend(note.lines)}</p>
+  ) : (
+    <FailedNote text={ZONES_FAILED_TEXT} onRetry={note.retry} />
   );
 }
 
@@ -225,19 +261,28 @@ export function SafetyNotices({
   alertCheck: AlertCheck | null | undefined;
   className?: string;
 }) {
-  const { safety, failed } = useFeatureSafety(card?.safety_available ? card.feature_id : null);
+  const { safety, failed, loading, retry } = useFeatureSafety(
+    card?.safety_available ? card.feature_id : null,
+  );
   const sections = [
     ...(alertCheck ? [alertCheckSection(alertCheck)] : []),
     ...(safety?.sections ?? []),
   ];
-  if (!sections.length && !failed) return null;
+  const unread = failed
+    ? SAFETY_FAILED_TEXT
+    : safety?.wildfire_unread
+      ? WILDFIRE_UNREAD_TEXT
+      : null;
+  if (!sections.length && !unread && !loading) return null;
   return (
     <section
       aria-label="출발 전 확인"
       className={`rounded-sm bg-surface-soft px-3 pt-2 ${className}`}
       data-testid="safety-notices"
     >
-      <h3 className="text-sm font-semibold text-ink">출발 전 확인</h3>
+      {(sections.length > 0 || unread) && (
+        <h3 className="text-sm font-semibold text-ink">출발 전 확인</h3>
+      )}
       {sections.length > 0 && (
         <ul className="divide-y divide-hairline">
           {sections.map((section) => (
@@ -245,10 +290,12 @@ export function SafetyNotices({
           ))}
         </ul>
       )}
-      {failed && (
-        <p className="break-keep py-2 text-xs text-muted" role="status">
-          탐방로 통제와 산불위험예보를 확인하지 못했습니다.
+      {loading ? (
+        <p className="break-keep pb-2 text-xs text-muted" role="status">
+          {SAFETY_LOADING_TEXT}
         </p>
+      ) : (
+        unread && <FailedNote text={unread} onRetry={retry} />
       )}
     </section>
   );

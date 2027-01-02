@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Iterable, Mappi
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from http import HTTPStatus
 from typing import Annotated, Any, Final
 from uuid import UUID
 
@@ -29,14 +30,21 @@ from app.clients.kor_travel_forest import (
 from app.clients.kor_travel_geo import KorTravelGeoClient, KorTravelGeoError
 from app.clients.kor_travel_weather import KorTravelWeatherClient
 from app.core.time import KST
-from app.schemas.place_info import InfoSection, SafetySign
+from app.schemas.place_info import FeatureSafety, InfoSection, SafetySign
 from app.schemas.source_place import SourcePlace
 from app.services.alert_freshness import AlertFreshness
 from app.services.forest_details import ForestDetails
 from app.services.forest_places import RESTROOM_DATASET, ForestPlaces, place_number
 from app.services.landslide_notices import is_target
 from app.services.trail_controls import OpenControls, control_section, control_sign, park_section
-from app.services.wildfire import WildfireOutlooks, wildfire_section, wildfire_sign
+from app.services.wildfire import (
+    UNREAD,
+    Outlook,
+    Unread,
+    WildfireOutlooks,
+    wildfire_section,
+    wildfire_sign,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +67,7 @@ _NEAR_KM: Final = 0.5
 _CODES_MAX: Final = 5_000
 #: 줄을 선 조회의 상한. 열고 바로 닫은 여행의 조회가 쌓여 다른 상세를 기다리게 하지 않는다. 넘친 곳은 다음에 열 때 찾는다.
 _CODES_WAITING: Final = 30
-#: 상세가 산불위험예보를 기다리는 시간. 넘으면 그 칸만 없이 통제 공지를 보인다.
+#: 상세가 산불위험예보를 기다리는 시간. 넘으면 확인하지 못했다고 알리고 통제 공지를 보인다.
 FIRE_SECONDS: Final = 4.0
 
 type Point = tuple[float, float]
@@ -99,10 +107,11 @@ class SigunguCodes:
     def __init__(self, geo: KorTravelGeoClient) -> None:
         self._geo = geo
         self._kept: OrderedDict[Point, str] = OrderedDict()
-        self._tasks: dict[Point, asyncio.Task[str | None]] = {}
+        self._tasks: dict[Point, asyncio.Task[str | Unread | None]] = {}
         self._slots = asyncio.Semaphore(_GEO_CONCURRENCY)
 
-    async def at(self, point: Point) -> str | None:
+    async def at(self, point: Point) -> str | Unread | None:
+        """시군구 밖이면 None, 찾지 못했으면 `UNREAD`."""
         # 약 100m로 줄여 가까운 장소가 한 답을 함께 쓴다.
         key = (round(point[0], 3), round(point[1], 3))
         if (kept := self._kept.get(key)) is not None:
@@ -110,13 +119,13 @@ class SigunguCodes:
         task = self._tasks.get(key)
         if task is None:
             if len(self._tasks) >= _CODES_WAITING:
-                return None
+                return UNREAD
             task = asyncio.create_task(self._ask(key))
             self._tasks[key] = task
             task.add_done_callback(lambda _done: self._tasks.pop(key, None))
         return await asyncio.shield(task)
 
-    async def _ask(self, point: Point) -> str | None:
+    async def _ask(self, point: Point) -> str | Unread | None:
         try:
             async with self._slots:
                 body = await self._geo.regions_within_radius(
@@ -130,7 +139,7 @@ class SigunguCodes:
                 )
             code = code_of(body)
         except KorTravelGeoError:
-            return None
+            return UNREAD
         if code is not None:
             self._kept[point] = code
             while len(self._kept) > _CODES_MAX:
@@ -196,7 +205,8 @@ class PlaceSafety:
         try:
             listed = await client.trail_controls()
         except KorTravelForestUnavailable as exc:
-            absent = exc.code == "UPSTREAM_DISABLED"
+            # 이 주소가 직접 404로 답한 때만 없는 것이다. 403이나 다른 조회 때문에 잠시 묻지 않은 것은 장애다.
+            absent = exc.status == HTTPStatus.NOT_FOUND
             # 한 번이라도 읽은 뒤의 404는 사라진 것이 아니라 장애로 본다. 없다고 답한 forest가 잠깐 멈춰도 여전히 없는 것이다.
             if absent and self._controls_offered is None:
                 self._controls_offered = False
@@ -227,9 +237,7 @@ class PlaceSafety:
 
     # ── 상세 ──
 
-    async def sections(
-        self, *, place: SourcePlace | None, point: Point | None
-    ) -> list[InfoSection]:
+    async def sections(self, *, place: SourcePlace | None, point: Point | None) -> FeatureSafety:
         """통제 공지, 공원에만 붙은 공지, 산불위험예보. 통제 자료를 읽지 못하면 `KorTravelForestUnavailable`."""
         until = time.monotonic() + FIRE_SECONDS
         fire = asyncio.create_task(self._fire_section(point))
@@ -237,8 +245,10 @@ class PlaceSafety:
             woods = place if isinstance(place, ForestPlace) else None
             controls = await self._control_sections(woods) if woods else []
             done, _late = await asyncio.wait({fire}, timeout=max(0.0, until - time.monotonic()))
-            last = fire.result() if done else None
-            return [*controls, *([last] if last else [])]
+            last = fire.result() if done else UNREAD
+            if isinstance(last, Unread):
+                return FeatureSafety(sections=controls, wildfire_unread=True)
+            return FeatureSafety(sections=[*controls, *([last] if last else [])])
         finally:
             fire.cancel()
 
@@ -285,12 +295,15 @@ class PlaceSafety:
             )
         return await self.details.get(number) if number else None
 
-    async def _fire_section(self, point: Point | None) -> InfoSection | None:
-        if point is None or self._codes is None or self._wildfire is None:
+    async def _fire_section(self, point: Point | None) -> InfoSection | Unread | None:
+        outlook = await self._outlook(point) if point else None
+        return wildfire_section(outlook, self._today()) if isinstance(outlook, Outlook) else outlook
+
+    async def _outlook(self, point: Point) -> Outlook | Unread | None:
+        if self._codes is None or self._wildfire is None:
             return None
         code = await self._codes.at(point)
-        outlook = await self._wildfire.of(code) if code else None
-        return wildfire_section(outlook, self._today()) if outlook else None
+        return await self._wildfire.of(code) if isinstance(code, str) else code
 
     # ── 일정 ──
 
@@ -299,9 +312,6 @@ class PlaceSafety:
 
         시간이 모자라 취소해도 그때까지 찾은 것이 남고, 읽던 것은 끝까지 읽어 다음 조회가 쓴다.
         """
-        codes, wildfire = self._codes, self._wildfire
-        if codes is None or wildfire is None:
-            return
         today = self._today()
         near = [
             (visit, visit.point, visit.day)
@@ -313,9 +323,8 @@ class PlaceSafety:
         ]
 
         async def one(visit: Visit, point: Point, day: date) -> None:
-            code = await codes.at(point)
-            outlook = await wildfire.of(code) if code else None
-            if outlook and (sign := wildfire_sign(outlook, day)):
+            outlook = await self._outlook(point)
+            if isinstance(outlook, Outlook) and (sign := wildfire_sign(outlook, day)):
                 found[visit.key] = sign
 
         await asyncio.gather(*(one(*row) for row in near))

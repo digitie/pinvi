@@ -27,7 +27,7 @@ export interface FeatureDetailModalControllerProps {
   featureId: string | null;
   /** detail-card 로드 전/이름 부재 시 표시할 제목(마커 title). */
   fallbackTitle?: string;
-  /** 장소(place)가 아닌 종류도 날씨를 보인다. */
+  /** 행사처럼 장소(place)가 아닌 종류도 날씨를 보인다. 출발 전에 확인할 장소는 이 값과 상관없이 보인다. */
   weatherForAnyKind?: boolean;
   /** 옆 역으로 옮겨 간 길(`useStationTrail(featureId)`). */
   trail: StationTrail;
@@ -135,11 +135,16 @@ export function FeatureDetailContent({
   );
 }
 
-/** 미리보기의 선택이 풀려도 남게 상세가 직접 읽는다. 5분 캐시라 미리보기가 읽은 것을 그대로 쓴다. */
+/**
+ * 미리보기의 선택이 풀려도 남게 상세가 직접 읽는다. 5분 캐시라 미리보기가 읽은 것을 그대로 쓴다.
+ *
+ * 탐방로처럼 장소가 아니어도 출발 전에 확인할 곳이면 묻는다. 여는 화면이 값을 넘기지 않아도 기상특보가 빠지지 않는다.
+ */
 function useDetailWeather(
   featureId: string,
   card: ReturnType<typeof useFeatureDetailCard>['card'],
   anyKind: boolean,
 ) {
-  return useFeatureWeather(anyKind || card?.kind === 'place' ? featureId : null, card?.coord);
+  const wanted = anyKind || card?.kind === 'place' || card?.safety_available;
+  return useFeatureWeather(wanted ? featureId : null, card?.coord);
 }

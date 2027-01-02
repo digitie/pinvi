@@ -703,10 +703,11 @@ async def features_in_bounds(
     max_items = min(limit, GEOMETRY_MAX_ITEMS) if include_geometry else limit
     with _map_kor_travel_map_errors(forward_details=True):
         providers = [PROVIDERS[k] for k in recommendations or () if k in PROVIDERS]
-        (official, more_official), picks, grouped = await asyncio.gather(
+        # Map과 함께 묻는다. 기다리는 시간은 `in_groups`가 자르므로 Map이 실패해도 곧 끝난다.
+        asked_woods = asyncio.create_task(_forest_group_places(forest, bbox_obj, forest_groups))
+        (official, more_official), picks = await asyncio.gather(
             official_places(client, bbox_obj, recommendations, selection),
             _forest_recommendations(forest, bbox_obj, recommendations, selection),
-            _forest_group_places(forest, bbox_obj, forest_groups),
         )
         around = Found()
         if picks.listed:
@@ -762,7 +763,7 @@ async def features_in_bounds(
         data: dict[str, Any] = {}
         single: FeatureSelection | None = None
         ours: list[dict[str, Any]] = picks.woods or []
-        missed = picks.missed or grouped is None or grouped.missed
+        missed = picks.missed
         if not only_woods and (providers or not recommendations):
             clustered: FeatureSelection | None = selection
             if cluster_unit is not None or map_zoom < _ITEMS_ZOOM:
@@ -800,6 +801,8 @@ async def features_in_bounds(
                 }
             )
             data["items"] = list(merged.values())
+        grouped = await asked_woods
+        missed = missed or grouped is None or grouped.missed
         woods = grouped.items if grouped else []
         wood_clusters: list[dict[str, Any]] = []
         if zoom < WOODS_ITEMS_ZOOM:
@@ -1441,7 +1444,7 @@ async def get_feature_safety(
             point = _point(dto.get("lon"), dto.get("lat"))
     try:
         async with asyncio.timeout(_SAFETY_BUDGET_SECONDS):
-            sections = await safety.sections(place=place, point=point)
+            found_safety = await safety.sections(place=place, point=point)
     except (KorTravelForestUnavailable, TimeoutError) as exc:
         log.warning("feature_safety.failed", code=getattr(exc, "code", "UPSTREAM_TIMEOUT"))
         raise HTTPException(
@@ -1451,7 +1454,7 @@ async def get_feature_safety(
                 "message": "출발 전 확인할 정보를 읽지 못했습니다.",
             },
         ) from exc
-    return Envelope.of(FeatureSafety(sections=sections))
+    return Envelope.of(found_safety)
 
 
 @router.get("/{feature_id}/heritage-zones", response_model=Envelope[HeritageZones])

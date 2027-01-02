@@ -20,9 +20,9 @@ import { PlaceSources } from './PlaceSources';
 import type { AirportFlightsResponse } from '@pinvi/schemas';
 import type { FeatureSourceInfo } from '../lib/featureIntroduction';
 import { TransportMenus } from './RecommendedMenus';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError, transportApi } from '@pinvi/api-client';
 import { apiClient } from '../lib/api';
 import { Body, Button, Muted } from './ui';
@@ -36,9 +36,33 @@ export function AirportInsights({ iata }: { iata: string }) {
 const absent = (query: { error: unknown }) =>
   query.error instanceof ApiError && query.error.status === 404;
 
+/** 고른 단추의 내용. 읽는 중이거나 읽지 못했으면 그렇다고 적는다. */
+function TabBody<T>({
+  name,
+  query,
+  children,
+}: {
+  name: string;
+  query: UseQueryResult<T>;
+  children: (data: NonNullable<T>) => ReactNode;
+}) {
+  return (
+    <>
+      {query.isPending ? <Muted>불러오는 중</Muted> : null}
+      {query.isError ? (
+        <>
+          <Muted>{name} 정보를 잠시 불러올 수 없습니다.</Muted>
+          <Button label="다시 시도" variant="secondary" onPress={() => void query.refetch()} />
+        </>
+      ) : null}
+      {query.data ? children(query.data) : null}
+    </>
+  );
+}
+
 /** 맨 위에 출발 수속, 그 아래에 단추. 출발 수속과 공항버스는 받지 못했으면 자리를 만들지 않는다. */
 function AirportTabs({ iata }: { iata: string }) {
-  const [picked, setOpen] = useState<'parking' | 'flights' | 'buses' | null>('flights');
+  const [picked, setOpen] = useState<'parking' | 'flights' | 'buses' | null>();
   const now = useMinuteNow();
   const departure = useAirportDeparture(apiClient, iata, now);
   const buses = useAirportBuses(apiClient, iata);
@@ -60,8 +84,9 @@ function AirportTabs({ iata }: { iata: string }) {
     ...(absent(parking) ? [] : [['parking', '주차장'] as const]),
     ...(buses ? [['buses', '공항버스'] as const] : []),
   ];
-  const open = tabs.find(([key]) => key === picked)?.[0] ?? null;
-  const active = open === 'parking' ? parking : flights;
+  // 운항 자료가 없는 공항은 첫 단추를 연다. 직접 접었으면(`null`) 접은 대로 둔다.
+  const [open] =
+    picked === null ? [null] : (tabs.find(([key]) => key === picked) ?? tabs[0] ?? [null]);
   return (
     <View className="gap-3">
       {departure ? <AirportNow data={departure} /> : null}
@@ -89,19 +114,16 @@ function AirportTabs({ iata }: { iata: string }) {
           );
         })}
       </View>
-      {open && open !== 'buses' && active.isPending ? <Muted>불러오는 중</Muted> : null}
-      {open && open !== 'buses' && active.isError ? (
-        <>
-          <Muted>{open === 'flights' ? '운항' : '주차장'} 정보를 잠시 불러올 수 없습니다.</Muted>
-          <Button label="다시 시도" variant="secondary" onPress={() => void active.refetch()} />
-        </>
-      ) : null}
       {open === 'buses' && buses ? <AirportBuses data={buses} /> : null}
-      {open === 'parking' && parking.data ? (
-        <AirportParking key={iata} data={parking.data} />
+      {open === 'parking' ? (
+        <TabBody name="주차장" query={parking}>
+          {(data) => <AirportParking key={iata} data={data} />}
+        </TabBody>
       ) : null}
-      {open === 'flights' && flights.data ? (
-        <FlightsList key={iata + today} data={flights.data} />
+      {open === 'flights' ? (
+        <TabBody name="운항" query={flights}>
+          {(data) => <FlightsList key={iata + today} data={data} />}
+        </TabBody>
       ) : null}
     </View>
   );

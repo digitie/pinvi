@@ -211,35 +211,40 @@ function placeMarkers(
   return markers;
 }
 
-/** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
-export function useExplorePlaces(options: ExploreOptions) {
-  const { saved, onMove } = options;
-  const { bbox, zoom, liveZoom, zoomForCategory, zoomToPoint } = useExploreCamera(options);
-  const [featureId, setFeatureId] = useState<string | null>(saved?.featureId ?? null);
-  const [all, setAll] = useState(saved?.all ?? options.startWithAll);
-  const [selected, setLabels] = useState<string[]>(saved?.selected ?? []);
-  const setSelected: typeof setLabels = (next) => {
-    setAll(false);
-    setLabels(next);
-  };
-  const selectAll = () => {
-    setAll(true);
-    setLabels([]);
-  };
+/** 마지막으로 있던 값. `stillFits`가 거짓이면 버린다. */
+function useKept<T>(value: T | undefined, stillFits: (kept: T) => boolean = () => true) {
+  const [kept, setKept] = useState(value);
+  if (value !== undefined && value !== kept) setKept(value);
+  return value ?? (kept !== undefined && stillFits(kept) ? kept : undefined);
+}
+
+/** 고른 칩. 분류, 추천여행지, 숲·산 묶음을 지도 조회의 조건으로 바꾼다. */
+function exploreChoices(selected: readonly string[], zoom: number | null) {
   const selectedSet = new Set(selected);
   const active = chips.filter((c) => selectedSet.has(c.label));
   const kinds = active.flatMap((c) => ('kind' in c ? [c.kind] : []));
   const includesPlaces = kinds.includes('place');
-  const categoryGroups = exploreCategoryCodes(includesPlaces, ({ label }) =>
-    selectedSet.has(label),
-  );
-  const recommendations = RECOMMENDATIONS.filter((r) => selectedSet.has(r.id)).map((r) => r.id);
   const forest = FOREST_GROUPS.filter((g) => selectedSet.has(forestChoice(g.id))).map((g) => g.id);
-  const forestGroups = zoom == null ? [] : forestGroupsAtZoom(forest, zoom);
-  const show =
-    !!bbox &&
-    zoom != null &&
-    (all || active.length > 0 || recommendations.length > 0 || forestGroups.length > 0);
+  const conditions = {
+    kinds,
+    categoryGroups: exploreCategoryCodes(includesPlaces, ({ label }) => selectedSet.has(label)),
+    recommendations: RECOMMENDATIONS.filter((r) => selectedSet.has(r.id)).map((r) => r.id),
+    forestGroups: zoom == null ? [] : forestGroupsAtZoom(forest, zoom),
+  };
+  const any =
+    active.length + conditions.recommendations.length + conditions.forestGroups.length > 0;
+  return { selectedSet, includesPlaces, forest, conditions, any };
+}
+
+/** 지금 보는 범위의 장소. `show`가 거짓이면 묻지 않는다. */
+function useBoundsQuery(
+  bbox: string | null,
+  zoom: number | null,
+  conditions: ReturnType<typeof exploreChoices>['conditions'],
+  wanted: boolean,
+) {
+  const { kinds, categoryGroups, recommendations, forestGroups } = conditions;
+  const show = !!bbox && zoom != null && wanted;
   const query = useQuery({
     queryKey: [
       'features',
@@ -256,10 +261,7 @@ export function useExplorePlaces(options: ExploreOptions) {
         {
           bbox: bbox!,
           zoom: zoom!,
-          kinds,
-          categoryGroups,
-          recommendations,
-          forestGroups,
+          ...conditions,
           limit: recommendations.length ? 2000 : 100,
         },
         { signal },
@@ -268,8 +270,45 @@ export function useExplorePlaces(options: ExploreOptions) {
     staleTime: 60000,
     retry: false,
   });
-  const items = show ? (query.data?.items ?? []) : [];
-  const clusters = show ? (query.data?.clusters ?? []) : [];
+  return {
+    show,
+    data: show ? query.data : undefined,
+    fetching: show && query.isFetching,
+    failed: show && query.isError,
+    retry: query.refetch,
+  };
+}
+
+/** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
+export function useExplorePlaces(options: ExploreOptions) {
+  const { saved, onMove } = options;
+  const { bbox, zoom, liveZoom, zoomForCategory, zoomToPoint } = useExploreCamera(options);
+  const [featureId, setFeatureId] = useState<string | null>(saved?.featureId ?? null);
+  const [all, setAll] = useState(saved?.all ?? options.startWithAll);
+  const [selected, setLabels] = useState<string[]>(saved?.selected ?? []);
+  const setSelected: typeof setLabels = (next) => {
+    setAll(false);
+    setLabels(next);
+  };
+  const selectAll = () => {
+    setAll(true);
+    setLabels([]);
+  };
+  const { selectedSet, includesPlaces, forest, conditions, any } = exploreChoices(selected, zoom);
+  const { show, data, fetching, failed, retry } = useBoundsQuery(
+    bbox,
+    zoom,
+    conditions,
+    all || any,
+  );
+  const items = data?.items ?? [];
+  // 지도를 옮기는 동안에는 답이 없다. 연 상세와 "일부" 표시가 사라졌다 나오지 않게 마지막 것을 붙든다.
+  const feature = useKept(
+    items.find((item) => item.feature_id === featureId),
+    (kept) => kept.feature_id === featureId,
+  );
+  const truncated = useKept(data?.forest_truncated);
+  const clusters = data?.clusters ?? [];
   // 네이티브에서 늦게 전달한 탭은 마커가 사라지기 전의 콜백으로 들어올 수 있다.
   const activeClusters = useRef(clusters);
   useLayoutEffect(() => {
@@ -279,13 +318,13 @@ export function useExplorePlaces(options: ExploreOptions) {
   const markers = placeMarkers(items, clusters, featureId);
   return {
     saved: { all, selected, featureId } satisfies ExploreSaved,
-    feature: items.find((item) => item.feature_id === featureId),
+    feature,
     closeFeature: () => setFeatureId(null),
     zoomForCategory: (code: string) => {
       if (!isRestAreaCategory(code)) return zoomForCategory();
       const bounds = options.current?.bounds;
       // 이동 중이거나 현재 범위에 확실한 휴게소가 없으면 먼저 같은 범위를 조회한다.
-      if (!bounds || !show || query.isError) return;
+      if (!bounds || !show || failed) return;
       const target = visibleRestAreaTarget(
         items.flatMap(({ coord, category }) =>
           coord ? [{ lngLat: [coord.lon, coord.lat] as const, category }] : [],
@@ -306,17 +345,13 @@ export function useExplorePlaces(options: ExploreOptions) {
     selected,
     selectedSet,
     setSelected,
-    forestLabel: forestChipLabel(
-      forest,
-      Math.round(liveZoom),
-      show && !!query.data?.forest_truncated,
-    ),
+    forestLabel: forestChipLabel(forest, Math.round(liveZoom), !!truncated),
     all,
     selectAll,
     includesPlaces,
-    fetching: show && query.isFetching,
-    failed: show && query.isError,
-    retry: query.refetch,
+    fetching,
+    failed,
+    retry,
   };
 }
 export type ExploreState = ReturnType<typeof useExplorePlaces>;

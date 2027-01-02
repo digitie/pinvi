@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.api.v1 import features as features_api
+from app.services import direct_places
 from app.services.direct_places import GROUPS_AT_ONCE, DirectPlaces
 from app.services.forest_groups import GROUP_DATASETS, ForestGroup, cluster
 from app.services.forest_places import (
@@ -212,6 +213,48 @@ async def test_one_view_asks_a_few_at_a_time() -> None:
     assert found is not None
     assert not found.missed
     assert most[0] == GROUPS_AT_ONCE
+
+
+async def test_a_slow_forest_shows_what_came_and_does_not_hold_the_map(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(direct_places, "GROUPS_SECONDS", 0.05)
+
+    class Uneven:
+        slow = ("knps_trails",)
+
+        async def in_bounds(self, *_: Any, datasets: Any, **__: Any) -> Found:
+            if set(self.slow) & set(datasets):
+                await asyncio.sleep(60)
+            return Found()
+
+    places = Uneven()
+    direct = DirectPlaces(places)  # type: ignore[arg-type]
+    async with asyncio.timeout(5):
+        found = await direct.in_groups(BOX, ["trail", "view"])
+        assert found is not None
+        assert found.missed
+        places.slow = tuple(name for part in GROUP_DATASETS["trail"] for name in part)
+        assert await direct.in_groups(BOX, ["trail"]) is None
+
+
+async def test_the_map_is_asked_while_forest_is_answering(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = asyncio.Event()
+    ask_map = _Map.features_in_bounds
+
+    async def after_map(*_: Any) -> Found:
+        await asked.wait()
+        return Found()
+
+    async def watched(self: _Map, **query: Any) -> Any:
+        asked.set()
+        return await ask_map(self, **query)
+
+    monkeypatch.setattr(DirectPlaces, "in_groups", after_map)
+    monkeypatch.setattr(_Map, "features_in_bounds", watched)
+    async with asyncio.timeout(5):
+        data, _asked = await _bounds(_Forest(), ["trail"], kinds=["place"])
+    assert data.degraded_sources == []
 
 
 async def test_a_forest_that_is_down_is_told_apart_from_no_places() -> None:

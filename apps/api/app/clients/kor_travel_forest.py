@@ -64,7 +64,7 @@ class KorTravelForestUnavailable(Exception):
     def __init__(self, message: str, *, code: str, status: int | None = None) -> None:
         super().__init__(message)
         self.code = code
-        #: forest가 답한 상태. 답이 없었으면 None.
+        #: forest가 이 요청에 답한 상태. 답이 없었거나 묻지 않았으면 None.
         self.status = status
 
 
@@ -286,7 +286,7 @@ class KorTravelForestClient:
         )
 
     async def trail_controls(self) -> TrailControls:
-        """지난 이력을 뺀 전국의 통제 자료. 이 조회가 없는 옛 forest는 `UPSTREAM_DISABLED`로 실패한다."""
+        """지난 이력을 뺀 전국의 통제 자료. 이 조회가 없는 옛 forest면 `status`가 404인 실패다."""
         return await self._get(
             "/v1/service/exports/trail-controls",
             {},
@@ -362,7 +362,11 @@ class KorTravelForestClient:
             logger.warning(
                 "kor_travel_forest.access_refused", extra={"status": response.status_code}
             )
-            raise KorTravelForestUnavailable("forest 조회가 꺼져 있음", code="UPSTREAM_DISABLED")
+            raise KorTravelForestUnavailable(
+                "forest 조회가 꺼져 있음",
+                code="UPSTREAM_DISABLED",
+                status=response.status_code,
+            )
         if response.status_code != status.HTTP_200_OK:
             raise KorTravelForestUnavailable(
                 f"forest 응답 {response.status_code}",

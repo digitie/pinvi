@@ -8,9 +8,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from enum import Enum
 from typing import Final
 
 from app.clients.kor_travel_weather import (
@@ -26,8 +27,8 @@ from app.services.place_info import korean_day
 logger = logging.getLogger(__name__)
 
 TTL_SECONDS: Final = 1800.0
-#: 읽지 못한 시군구를 다시 묻기까지.
-FAILED_TTL_SECONDS: Final = 60.0
+#: 읽지 못한 시군구를 다시 묻기까지. "다시 시도"를 누른 사람이 오래 기다리지 않게 짧다.
+FAILED_TTL_SECONDS: Final = 15.0
 #: 이 조회가 없는 옛 weather에 다시 묻기까지. 그동안 모든 시군구를 묻지 않는다.
 ABSENT_SECONDS: Final = 600.0
 #: 분석한 지 이만큼 지난 예보는 보이지 않는다(소유자 결정 2027-01-02, forest가 오래된 값으로 보는 기준).
@@ -47,6 +48,35 @@ _ORDER: Final[tuple[RiskClass, ...]] = ("low", "somewhat_high", "high", "very_hi
 _HALF: Final = 50.0
 #: 일정에 붙이는 단계(소유자 결정 2027-01-02).
 _SIGNED: Final = frozenset({"high", "very_high"})
+#: 단계가 높음보다 낮아도 더 위험한 곳이 이만큼(%) 넓으면 "일부 지역"으로 알린다.
+PART_PERCENT: Final = 20.0
+
+
+class Unread(Enum):
+    """읽지 못했다. 값이 없는 것(None)과 다르다."""
+
+    UNREAD = "unread"
+
+
+UNREAD: Final = Unread.UNREAD
+
+
+@dataclass(frozen=True, slots=True)
+class DayRisk:
+    #: 하루 가운데 가장 높은 때의 단계.
+    level: RiskClass
+    #: 단계는 높음보다 낮지만 시군구 안에 꽤 넓게 있는 더 위험한 단계.
+    part: RiskClass | None = None
+
+    @property
+    def text(self) -> str:
+        if self.part:
+            return f"일부 지역 산불위험 {NAMES[self.part]}"
+        return f"산불위험예보 {NAMES[self.level]}"
+
+    @property
+    def worst(self) -> RiskClass:
+        return self.part or self.level
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +85,7 @@ class Outlook:
     analysis_at: datetime
     collected_at: datetime | None
     agency: str
-    #: 날마다 가장 높은 때의 단계.
-    days: Mapping[date, RiskClass]
+    days: Mapping[date, DayRisk]
 
 
 def level_of(entry: WildfireEntry) -> RiskClass:
@@ -73,19 +102,43 @@ def level_of(entry: WildfireEntry) -> RiskClass:
     return entry.leading_class
 
 
+def part_of(entry: WildfireEntry) -> RiskClass | None:
+    """시군구의 일부라도 `PART_PERCENT` 이상이 높음이나 매우높음이면 그 단계."""
+    percent = entry.class_percent
+    if percent.very_high >= PART_PERCENT:
+        return "very_high"
+    return "high" if percent.high + percent.very_high >= PART_PERCENT else None
+
+
 def outlook_of(risk: WildfireRisk) -> Outlook | None:
     """값이 없거나 언제 분석했는지 모르면 None."""
     if risk.status != "known" or risk.region is None or risk.analysis_at is None:
         return None
-    days: dict[date, RiskClass] = {}
+    entries: dict[date, list[WildfireEntry]] = {}
     for entry in (*([risk.current] if risk.current else []), *risk.forecast):
-        day = entry.target_at.astimezone(KST).date()
-        days[day] = max(days.get(day, "low"), level_of(entry), key=_ORDER.index)
-    if not days:
+        entries.setdefault(entry.target_at.astimezone(KST).date(), []).append(entry)
+    if not entries:
         return None
+    days = {day: _day_risk(found) for day, found in sorted(entries.items())}
     region = " ".join(filter(None, (risk.region.sido_name, risk.region.name)))
     agency = risk.source.provider if risk.source else "산림청 국립산림과학원"
-    return Outlook(region, risk.analysis_at, risk.collected_at, agency, dict(sorted(days.items())))
+    return Outlook(region, risk.analysis_at, risk.collected_at, agency, days)
+
+
+def _day_risk(entries: Sequence[WildfireEntry]) -> DayRisk:
+    level = max(map(level_of, entries), key=_ORDER.index)
+    if level in _SIGNED:
+        return DayRisk(level)
+    parts = [part for entry in entries if (part := part_of(entry))]
+    return DayRisk(level, max(parts, key=_ORDER.index, default=None))
+
+
+@dataclass(frozen=True, slots=True)
+class _Kept:
+    until: float
+    outlook: Outlook | None
+    #: 이 답은 읽지 못해 앞서 읽은 것을 이어 쓴 것이다.
+    failed: bool = False
 
 
 class WildfireOutlooks:
@@ -99,15 +152,15 @@ class WildfireOutlooks:
         self._client = client
         self._clock = clock
         self._now = now
-        self._kept: dict[str, tuple[float, Outlook | None]] = {}
-        self._tasks: dict[str, asyncio.Task[Outlook | None]] = {}
+        self._kept: dict[str, _Kept] = {}
+        self._tasks: dict[str, asyncio.Task[_Kept]] = {}
         self._slots = asyncio.Semaphore(_CONCURRENCY)
         self._absent_until = 0.0
 
-    async def of(self, sigungu_code: str) -> Outlook | None:
-        """지금 보일 수 있는 예보. 읽지 못했거나 오래됐으면 None."""
+    async def of(self, sigungu_code: str) -> Outlook | Unread | None:
+        """지금 보일 수 있는 예보. 없거나 오래됐거나 이 조회가 없는 weather면 None, 읽지 못했으면 `UNREAD`."""
         kept = self._kept.get(sigungu_code)
-        if kept is None or kept[0] <= self._clock():
+        if kept is None or kept.until <= self._clock():
             if self._clock() < self._absent_until:
                 return None
             task = self._tasks.get(sigungu_code)
@@ -116,14 +169,13 @@ class WildfireOutlooks:
                 self._tasks[sigungu_code] = task
                 task.add_done_callback(lambda _done: self._tasks.pop(sigungu_code, None))
             # 요청이 먼저 끝나도 끝까지 읽어 다음 요청이 쓴다.
-            found = await asyncio.shield(task)
-        else:
-            found = kept[1]
+            kept = await asyncio.shield(task)
+        found = kept.outlook
         if found is None or self._now() - found.analysis_at > MAX_AGE:
-            return None
+            return UNREAD if kept.failed else None
         return found
 
-    async def _read(self, code: str) -> Outlook | None:
+    async def _read(self, code: str) -> _Kept:
         try:
             async with self._slots, asyncio.timeout(_TIMEOUT_SECONDS):
                 risk = await self._client.wildfire_risk(
@@ -132,16 +184,16 @@ class WildfireOutlooks:
         except KorTravelWeatherNotFound:
             self._absent_until = self._clock() + ABSENT_SECONDS
             logger.info("wildfire.not_served")
-            return None
+            return _Kept(0.0, None)
         except (KorTravelWeatherError, TimeoutError) as exc:
             logger.warning("wildfire.read_failed", extra={"failure_type": type(exc).__name__})
             # 잠깐 읽지 못했으면 앞서 읽은 예보를 쓴다. 오래된 것은 위에서 가린다.
-            earlier = self._kept.get(code, (0.0, None))[1]
-            self._kept[code] = (self._clock() + FAILED_TTL_SECONDS, earlier)
-            return earlier
-        found = outlook_of(risk)
-        self._kept[code] = (self._clock() + TTL_SECONDS, found)
-        return found
+            earlier = self._kept.get(code)
+            until = self._clock() + FAILED_TTL_SECONDS
+            self._kept[code] = _Kept(until, earlier.outlook if earlier else None, failed=True)
+            return self._kept[code]
+        self._kept[code] = _Kept(self._clock() + TTL_SECONDS, outlook_of(risk))
+        return self._kept[code]
 
     async def aclose(self) -> None:
         tasks = list(self._tasks.values())
@@ -151,35 +203,41 @@ class WildfireOutlooks:
 
 
 def wildfire_section(outlook: Outlook, today: date) -> InfoSection | None:
-    days = [(day, NAMES[level], level) for day, level in outlook.days.items() if day >= today]
+    days = [(day, risk) for day, risk in outlook.days.items() if day >= today]
     if not days:
         return None
-    first, level_name, level = days[0]
-    title = f"산불위험예보 {level_name}"
-    if first != today:
-        title = f"산불위험예보 {korean_day(first, today)} {level_name}"
+    first, risk = days[0]
+    title = risk.text if first == today else f"{korean_day(first, today)} {risk.text}"
     analysis = outlook.analysis_at.astimezone(KST)
     received = outlook.collected_at.astimezone(KST) if outlook.collected_at else None
     later = [
         InfoDay(
             label=("내일 " if day == today + timedelta(days=1) else "")
             + f"{day.month}월 {day.day}일",
-            value=name,
-            strong=grade == "very_high",
+            value=NAMES[later_risk.level]
+            + (f" · 일부 {NAMES[later_risk.part]}" if later_risk.part else ""),
+            strong=later_risk.worst == "very_high",
         )
-        for day, name, grade in days[1:]
+        for day, later_risk in days[1:]
     ]
+    # 제목이 일부 지역의 것이면 시군구의 단계는 여기에 적는다.
+    whole = f"산불위험예보 {NAMES[risk.level]} · " if risk.part else ""
     return InfoSection(
         id="wildfire",
         title=title,
-        summary=f"{outlook.region} · {analysis.month}월 {analysis.day}일 {analysis:%H:%M} 분석",
-        tone="warn" if level == "very_high" else "plain",
+        summary=f"{whole}{outlook.region} · {analysis.month}월 {analysis.day}일 {analysis:%H:%M} 분석",
+        tone="warn" if risk.worst == "very_high" else "plain",
         blocks=[
             *([InfoBlock(head="앞으로의 예보", days=later)] if later else []),
             InfoBlock(
                 note=(
                     "시군구의 넓은 곳이 해당하는 단계이고, 하루 가운데 가장 높은 때의 것입니다. "
-                    "더 위험한 곳이 있을 수 있습니다. 산에 들어갈 수 있는지는 따로 확인하세요."
+                    + (
+                        f"높음 이상인 곳이 {PART_PERCENT:.0f}% 이상이면 일부 지역으로 적습니다. "
+                        if any(row.part for _, row in days)
+                        else "더 위험한 곳이 있을 수 있습니다. "
+                    )
+                    + "산에 들어갈 수 있는지는 따로 확인하세요."
                 )
             ),
             InfoBlock(
@@ -195,12 +253,12 @@ def wildfire_section(outlook: Outlook, today: date) -> InfoSection | None:
 
 
 def wildfire_sign(outlook: Outlook, visit: date) -> SafetySign | None:
-    """가는 날의 예보가 "높음" 이상일 때만 붙인다."""
-    level = outlook.days.get(visit)
-    if level not in _SIGNED:
+    """가는 날의 예보가 "높음" 이상이거나 그런 곳이 일부라도 넓을 때만 붙인다."""
+    risk = outlook.days.get(visit)
+    if risk is None or risk.worst not in _SIGNED:
         return None
     return SafetySign(
         kind="wildfire",
-        text=f"산불위험예보 {NAMES[level]}",
-        tone="warn" if level == "very_high" else "plain",
+        text=risk.text,
+        tone="warn" if risk.worst == "very_high" else "plain",
     )

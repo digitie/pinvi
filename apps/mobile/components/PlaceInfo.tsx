@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, featureApi } from '@pinvi/api-client';
+import { featureApi } from '@pinvi/api-client';
 import {
   ALERT_CHECK_TITLE,
   alertCheckDay,
@@ -7,6 +7,9 @@ import {
   alertCheckSection,
   infoTextNeedsCollapse,
   kstDate,
+  SAFETY_LOADING_TEXT,
+  ZONES_FAILED_TEXT,
+  zoneLegend,
   LANDSLIDE_NOTES,
   LANDSLIDE_SITE_URL,
   landslideTimeLine,
@@ -35,6 +38,8 @@ import {
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { apiClient } from '../lib/api';
+import { useHeritageZones } from '../lib/heritageZones';
+import { isOff, useFeatureSafety } from '../lib/useFeatureSafety';
 import { useShowHeritageZones } from '../lib/useShowHeritageZones';
 import { usePalette } from '../lib/theme';
 import { FactLink } from './MapPlaceFacts';
@@ -211,9 +216,12 @@ export function InfoDisclosure({
       </Pressable>
       {open ? (
         <View className="gap-3 px-4 pb-4">
-          {section.blocks.map((block, index) => (
-            <Block key={index} block={block} />
-          ))}
+          {section.id === 'heritage-zones' ? <ZoneNote /> : null}
+          {withOccurrenceKeys(section.blocks, (block) => JSON.stringify(block)).map(
+            ({ item, key }) => (
+              <Block key={key} block={item} />
+            ),
+          )}
         </View>
       ) : null}
     </View>
@@ -235,14 +243,39 @@ function Disclosures({ sections }: { sections: InfoSection[] }) {
   );
 }
 
+/** 읽지 못했다는 말과 다시 시도 단추. */
+function FailedNote({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-3">
+      <Sentence className="shrink text-xs text-muted">{text}</Sentence>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="다시 시도"
+        onPress={onRetry}
+        className="min-h-12 min-w-12 justify-center"
+      >
+        <Text className="text-sm font-pinvi-semibold text-ink underline">다시 시도</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 지도에 그린 구역의 뜻. 일정 목록에서 열어 지도가 없거나 아직 읽는 중이면 아무 말도 하지 않는다. */
+function ZoneNote() {
+  const note = useHeritageZones(({ shown, map }) => (map ? shown : null));
+  if (!note) return null;
+  return note.lines ? (
+    <Sentence className="text-xs text-muted">{zoneLegend(note.lines)}</Sentence>
+  ) : (
+    <FailedNote text={ZONES_FAILED_TEXT} onRetry={note.retry} />
+  );
+}
+
 /** 상세를 연 동안 국가유산 구역을 지도에 그린다. 화면에는 아무것도 없다. */
 export function HeritageZonesOnMap({ card }: { card: FeatureDetailCard | null | undefined }) {
   useShowHeritageZones(card);
   return null;
 }
-
-/** 꺼진 기능과 없는 장소는 404다. 확인하지 못한 것과 가른다. */
-const isOff = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 /** 상세의 맨 위. 알릴 것이 없으면 아무것도 그리지 않는다. */
 export function SafetyNotices({
@@ -252,30 +285,22 @@ export function SafetyNotices({
   card: FeatureDetailCard | null | undefined;
   alertCheck: AlertCheck | null | undefined;
 }) {
-  const id = card?.safety_available ? card.feature_id : null;
-  const query = useQuery({
-    queryKey: ['feature', 'safety', id],
-    queryFn: ({ signal }) => featureApi(apiClient).safety(id!, { signal }),
-    enabled: id !== null,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const sections = [
-    ...(alertCheck ? [alertCheckSection(alertCheck)] : []),
-    ...(query.data?.sections ?? []),
-  ];
-  const failed = query.isError && !isOff(query.error);
-  if (!sections.length && !failed) return null;
+  const safety = useFeatureSafety(card?.safety_available ? card.feature_id : null);
+  const { unread, loading, retry } = safety;
+  const sections = [...(alertCheck ? [alertCheckSection(alertCheck)] : []), ...safety.sections];
+  if (!sections.length && !unread && !loading) return null;
   return (
     <View testID="safety-notices" className="gap-2">
-      <Text accessibilityRole="header" className="text-base font-pinvi-semibold text-ink">
-        출발 전 확인
-      </Text>
+      {sections.length || unread ? (
+        <Text accessibilityRole="header" className="text-base font-pinvi-semibold text-ink">
+          출발 전 확인
+        </Text>
+      ) : null}
       <Disclosures sections={sections} />
-      {failed ? (
-        <Sentence className="text-xs text-muted">
-          탐방로 통제와 산불위험예보를 확인하지 못했습니다.
-        </Sentence>
+      {loading ? (
+        <Sentence className="text-xs text-muted">{SAFETY_LOADING_TEXT}</Sentence>
+      ) : unread ? (
+        <FailedNote text={unread} onRetry={retry} />
       ) : null}
     </View>
   );
@@ -335,15 +360,19 @@ export function LandslideNotice({ card }: { card: FeatureDetailCard | null | und
 /** 선정된 사실 한 줄씩(100대 명산, 백년가게). */
 export function PlacePicks({ picks }: { picks: PlacePick[] | undefined }) {
   const { ink } = usePalette();
-  return picks?.map((pick) => (
-    <View key={pick.title} className="-my-1 min-h-12 flex-row items-center gap-2">
-      <PickIcon color={ink} size={18} />
-      <View className="flex-1">
-        <Text className="font-pinvi-semibold text-ink">{pick.title}</Text>
-        <Sentence className="text-xs text-muted">{pick.line}</Sentence>
-      </View>
-    </View>
-  ));
+  return (
+    <>
+      {picks?.map((pick) => (
+        <View key={pick.title} className="-my-1 min-h-12 flex-row items-center gap-2">
+          <PickIcon color={ink} size={18} />
+          <View className="flex-1">
+            <Text className="font-pinvi-semibold text-ink">{pick.title}</Text>
+            <Sentence className="text-xs text-muted">{pick.line}</Sentence>
+          </View>
+        </View>
+      ))}
+    </>
+  );
 }
 
 /** 이용 안내 아래의 접힌 자료. */

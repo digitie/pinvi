@@ -247,22 +247,11 @@ function VisitGuideSection({
   );
 }
 
-function FeatureDetailCardBodyView0Part0({
-  viewModel,
-}: {
-  viewModel: FeatureDetailCardBodyView0Model;
-}) {
-  const { testId, card } = viewModel;
-  const introduction = cardIntroduction(card);
-  const article = card.kind === 'place' ? card.article : null;
+/** 문을 닫은 곳이라는 안내와 일부를 읽지 못했다는 안내. */
+function CardNotices({ card, testId }: { card: FeatureDetailCard; testId: string }) {
   const closed = closedPlaceNotice(card.closed_on);
   return (
-    <div
-      className="space-y-3"
-      data-testid={testId}
-      data-kind={card.kind}
-      data-feature-id={card.feature_id}
-    >
+    <>
       {closed && (
         <p
           className="flex items-start gap-1 text-sm text-ink"
@@ -283,6 +272,26 @@ function FeatureDetailCardBodyView0Part0({
           일부 상세 정보를 불러오지 못했습니다.
         </p>
       )}
+    </>
+  );
+}
+
+function FeatureDetailCardBodyView0Part0({
+  viewModel,
+}: {
+  viewModel: FeatureDetailCardBodyView0Model;
+}) {
+  const { testId, card } = viewModel;
+  const introduction = cardIntroduction(card);
+  const article = card.kind === 'place' ? card.article : null;
+  return (
+    <div
+      className="space-y-3"
+      data-testid={testId}
+      data-kind={card.kind}
+      data-feature-id={card.feature_id}
+    >
+      <CardNotices card={card} testId={testId} />
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
       <CardActions
         card={card}

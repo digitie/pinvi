@@ -541,6 +541,7 @@ function PickerDialog<T extends string>({
   onClose: () => void;
   testId: string;
 }) {
+  const chosen = new Set(draft);
   return (
     <FeatureDetailModal open title={title} onClose={onClose} unsaved={unsaved} testId={testId}>
       <p className="text-sm text-muted">{help}</p>
@@ -550,9 +551,9 @@ function PickerDialog<T extends string>({
             <input
               type="checkbox"
               className="checkbox"
-              checked={draft.includes(id)}
+              checked={chosen.has(id)}
               onChange={() =>
-                onDraft(draft.includes(id) ? draft.filter((k) => k !== id) : [...draft, id])
+                onDraft(chosen.has(id) ? draft.filter((k) => k !== id) : [...draft, id])
               }
             />
             <span className="text-base font-semibold text-ink">
@@ -582,8 +583,10 @@ function PickerDialog<T extends string>({
   );
 }
 
-const sameIds = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
+function sameIds(a: readonly string[], b: readonly string[]) {
+  const others = new Set(b);
+  return a.length === b.length && a.every((id) => others.has(id));
+}
 
 /** 숲·산 — 다섯 묶음에서 고른다. 처음 열면 편의시설만 빼고 골라져 있다. */
 function ForestPicker({

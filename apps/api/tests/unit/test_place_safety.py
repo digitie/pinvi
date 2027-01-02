@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from app.api.v1 import features as features_api
 from app.clients.kor_travel_forest import KorTravelForestUnavailable, TrailControl, TrailControls
+from app.clients.kor_travel_geo import KorTravelGeoError
 from app.clients.kor_travel_map import KorTravelMapClient
 from app.clients.kor_travel_weather import KorTravelWeatherError, KorTravelWeatherNotFound
 from app.clients.weather_wildfire import WildfireRisk
@@ -27,7 +28,14 @@ from app.services.forest_places import ForestPlaces
 from app.services.fuel_unobserved import UnobservedFuelStations
 from app.services.place_safety import PlaceSafety, SigunguCodes, Visit, code_of, is_safety_target
 from app.services.trail_controls import OpenControls, control_section, control_sign, park_section
-from app.services.wildfire import WildfireOutlooks, outlook_of, wildfire_section, wildfire_sign
+from app.services.wildfire import (
+    UNREAD,
+    DayRisk,
+    WildfireOutlooks,
+    outlook_of,
+    wildfire_section,
+    wildfire_sign,
+)
 from tests.unit.test_forest_places import (
     FOREST,
     TRAIL,
@@ -183,16 +191,26 @@ def _percent(**over: float) -> dict[str, float]:
 
 
 @pytest.mark.parametrize(
-    ("percent", "leading", "level"),
+    ("percent", "leading", "level", "part"),
     [
         # 가장 넓은 등급은 낮음이지만 절반이 넘는 곳이 높음 이상이다.
-        ({"low": 40, "somewhat_high": 5, "high": 25, "very_high": 30}, "low", "high"),
-        ({"low": 60, "high": 40}, "low", "low"),
-        ({"low": 30, "somewhat_high": 30, "very_high": 40}, "very_high", "very_high"),
+        ({"low": 40, "somewhat_high": 5, "high": 25, "very_high": 30}, "low", "high", None),
+        ({"low": 30, "somewhat_high": 30, "very_high": 40}, "very_high", "very_high", None),
+        # 단계는 낮아도 높음 이상인 곳이 20% 이상이면 일부 지역으로 알린다.
+        ({"low": 60, "high": 40}, "low", "low", "high"),
+        ({"low": 51, "very_high": 49}, "low", "low", "very_high"),
+        ({"low": 60, "high": 20, "very_high": 20}, "low", "low", "very_high"),
+        (
+            {"somewhat_high": 80, "high": 1, "very_high": 19},
+            "somewhat_high",
+            "somewhat_high",
+            "high",
+        ),
+        ({"low": 80.1, "high": 0.9, "very_high": 19}, "low", "low", None),
     ],
 )
 def test_a_split_region_is_not_shown_as_its_lowest_part(
-    percent: dict[str, float], leading: str, level: str
+    percent: dict[str, float], leading: Any, level: Any, part: Any
 ) -> None:
     current = {
         "target_at": NOW.isoformat(),
@@ -201,7 +219,7 @@ def test_a_split_region_is_not_shown_as_its_lowest_part(
     }
     outlook = outlook_of(_risk(current=current, forecast=[]))
     assert outlook is not None
-    assert list(outlook.days.values()) == [level]
+    assert list(outlook.days.values()) == [DayRisk(level, part)]
 
 
 def _risk(analysis: datetime = NOW - timedelta(hours=3), **over: Any) -> WildfireRisk:
@@ -265,6 +283,39 @@ def test_only_high_days_get_a_sign_on_the_trip() -> None:
     ]
 
 
+def test_a_wide_dangerous_part_is_told_even_when_the_level_is_low() -> None:
+    def entry(hours: int, **percent: float) -> dict[str, Any]:
+        at = (NOW + timedelta(hours=hours)).isoformat()
+        return {"target_at": at, "leading_class": "low", "class_percent": _percent(**percent)}
+
+    outlook = outlook_of(
+        _risk(
+            current=entry(0, low=100),
+            forecast=[
+                entry(3, low=70, high=30),
+                entry(24, low=75, very_high=25),
+                entry(48, low=85, high=15),
+            ],
+        )
+    )
+    assert outlook is not None
+    section = wildfire_section(outlook, TODAY)
+    assert section is not None
+    assert (section.title, section.tone) == ("일부 지역 산불위험 높음", "plain")
+    assert section.summary == ("산불위험예보 낮음 · 강원특별자치도 고성군 · 1월 3일 06:00 분석")
+    assert [(day.value, day.strong) for day in section.blocks[0].days] == [
+        ("낮음 · 일부 매우높음", True),
+        ("낮음", False),
+    ]
+    assert "20% 이상" in (section.blocks[1].note or "")
+    signs = [wildfire_sign(outlook, TODAY + timedelta(days=i)) for i in range(3)]
+    assert [(sign.text, sign.tone) if sign else None for sign in signs] == [
+        ("일부 지역 산불위험 높음", "plain"),
+        ("일부 지역 산불위험 매우높음", "warn"),
+        None,
+    ]
+
+
 @pytest.mark.parametrize("over", [{"status": "unknown"}, {"region": None}, {"analysis_at": None}])
 def test_an_unknown_risk_has_no_outlook(over: dict[str, Any]) -> None:
     assert outlook_of(_risk(**over)) is None
@@ -274,7 +325,7 @@ async def test_outlooks_are_kept_and_old_ones_hidden() -> None:
     weather = _Weather(_risk())
     outlooks = _outlooks(weather)
     first, second = await asyncio.gather(outlooks.of("51820"), outlooks.of("51820"))
-    assert first is not None
+    assert first not in (None, UNREAD)
     assert first == second == await outlooks.of("51820")
     assert weather.asked == ["51820"]
     old = _Weather(_risk(NOW - timedelta(hours=18, minutes=1)))
@@ -288,8 +339,19 @@ async def test_a_failure_keeps_the_earlier_outlook_and_an_old_weather_is_left_al
     weather = _Weather(_risk())
     outlooks = _outlooks(weather, clock)
     await outlooks.of("51820")
+    earlier = await outlooks.of("51820")
     clock[0], weather.answer = 2000.0, KorTravelWeatherError("느림")
-    assert await outlooks.of("51820") is not None
+    assert await outlooks.of("51820") == earlier
+    # 이어 쓰던 예보가 오래되면 없는 것이 아니라 읽지 못한 것이다.
+    outlooks._now = lambda: NOW + timedelta(hours=16)
+    assert await outlooks.of("51820") is UNREAD
+    down = _Weather(KorTravelWeatherError("느림"))
+    outlooks = _outlooks(down, clock)
+    assert [await outlooks.of("51820") for _ in range(2)] == [UNREAD, UNREAD]
+    assert down.asked == ["51820"]
+    clock[0] += 15.0
+    down.answer = _risk()
+    assert await outlooks.of("51820") == earlier
     absent = _Weather(KorTravelWeatherNotFound("없음", status_code=404))
     outlooks = _outlooks(absent)
     assert [await outlooks.of(code) for code in ("51820", "51830")] == [None, None]
@@ -300,11 +362,13 @@ async def test_a_failure_keeps_the_earlier_outlook_and_an_old_weather_is_left_al
 
 
 class _Geo:
-    def __init__(self, *rows: dict[str, Any]) -> None:
+    def __init__(self, *rows: dict[str, Any] | Exception) -> None:
         self.rows, self.asked = list(rows), 0
 
     async def regions_within_radius(self, **_: Any) -> dict[str, Any]:
         self.asked += 1
+        if self.rows and isinstance(self.rows[0], Exception):
+            raise self.rows[0]
         return {"sigungu": self.rows}
 
 
@@ -363,7 +427,12 @@ async def test_a_trail_shows_its_own_controls_then_the_park_then_the_forecast() 
         _details, weather=_Weather(_risk()), geo=_Geo({"code": "51820", "relation": "contains"})
     )
     found = await safety.sections(place=_place(_trail()), point=(127.0, 37.6))
-    assert [section.id for section in found] == ["trail-controls", "park-controls", "wildfire"]
+    assert [section.id for section in found.sections] == [
+        "trail-controls",
+        "park-controls",
+        "wildfire",
+    ]
+    assert not found.wildfire_unread
     await safety.aclose()
 
 
@@ -371,8 +440,35 @@ async def test_a_map_mountain_shows_only_the_forecast() -> None:
     safety = _safety(
         _details, weather=_Weather(_risk()), geo=_Geo({"code": "51820", "relation": "contains"})
     )
-    assert [s.id for s in await safety.sections(place=None, point=(127.0, 37.6))] == ["wildfire"]
-    assert await safety.sections(place=None, point=None) == []
+    found = await safety.sections(place=None, point=(127.0, 37.6))
+    assert [section.id for section in found.sections] == ["wildfire"]
+    nowhere = await safety.sections(place=None, point=None)
+    assert (nowhere.sections, nowhere.wildfire_unread) == ([], False)
+
+
+@pytest.mark.parametrize(
+    ("weather", "geo", "unread"),
+    [
+        (_Weather(KorTravelWeatherError("느림")), _Geo({"code": "51820"}), True),
+        (_Weather(_risk()), _Geo(KorTravelGeoError("느림")), True),
+        # 이 조회가 아직 없거나, 이어지지 않았거나, 시군구 밖이거나, 값이 오래됐으면 말하지 않는다.
+        (
+            _Weather(KorTravelWeatherNotFound("없음", status_code=404)),
+            _Geo({"code": "51820"}),
+            False,
+        ),
+        (None, _Geo({"code": "51820"}), False),
+        (_Weather(_risk()), None, False),
+        (_Weather(_risk()), _Geo(), False),
+        (_Weather(_risk(NOW - timedelta(hours=19))), _Geo({"code": "51820"}), False),
+    ],
+)
+async def test_an_unread_forecast_is_told_apart_from_none(
+    weather: Any, geo: Any, unread: bool
+) -> None:
+    safety = _safety(_details, weather=weather, geo=geo)
+    found = await safety.sections(place=None, point=(127.0, 37.6))
+    assert (found.sections, found.wildfire_unread) == ([], unread)
 
 
 async def test_unread_controls_are_an_error_not_an_empty_list() -> None:
@@ -425,6 +521,19 @@ async def test_an_old_forest_without_the_control_list_is_asked_rarely() -> None:
     assert safety.control_sign(_visit("a")) is None
     assert await safety.refresh_controls() == 600.0
     assert safety.control_sign(_visit("a")) is None
+
+
+async def test_only_a_404_of_its_own_means_the_list_does_not_exist() -> None:
+    # 403은 권한 장애다. 처음 답이 403이어도 "목록이 없는 forest"로 기억하지 않는다.
+    refused = _safety(lambda _: httpx.Response(403))
+    assert await refused.refresh_controls() == 60.0
+    assert refused.control_sign(_visit("a")) is not None
+    # 다른 조회의 404로 잠시 묻지 않는 동안에도 마찬가지다.
+    latched = _safety(lambda _: httpx.Response(404))
+    assert latched._forest is not None
+    await latched._forest.search("백운대", limit=5)
+    assert await latched.refresh_controls() == 60.0
+    assert latched.control_sign(_visit("a")) is not None
 
 
 async def test_a_control_list_that_stops_answering_is_not_shown_as_no_controls() -> None:
@@ -480,7 +589,8 @@ async def test_slow_forecasts_do_not_hide_controls(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(place_safety, "FIRE_SECONDS", 0.05)
     safety = _safety(_details, weather=_Weather(_risk()), geo=Stuck())
     found = await safety.sections(place=_place(_trail()), point=(127.0, 37.6))
-    assert [section.id for section in found] == ["trail-controls", "park-controls"]
+    assert [section.id for section in found.sections] == ["trail-controls", "park-controls"]
+    assert found.wildfire_unread
     await safety.aclose()
 
 
@@ -499,7 +609,7 @@ async def test_abandoned_trips_do_not_pile_up_region_questions() -> None:
         task.cancel()
     await asyncio.gather(*asked, return_exceptions=True)
     assert len(codes._tasks) == 30
-    assert await codes.at((128.0, 38.0)) is None
+    assert await codes.at((128.0, 38.0)) is UNREAD
     await codes.aclose()
 
 

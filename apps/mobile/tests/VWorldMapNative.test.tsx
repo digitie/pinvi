@@ -116,15 +116,23 @@ describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
     };
     render(<VWorldMapView apiKey="k" initialCenter={[127, 37.5]} initialZoom={12} />);
     expect(screen.queryAllByTestId('zone-line')).toHaveLength(0);
-    act(() => useHeritageZones.setState({ lines: { designated: line, buffer: line } }));
+    const lines = { designated: line, buffer: line };
+    act(() =>
+      useHeritageZones.setState({ shown: { owner: Symbol(), lines, retry: () => undefined } }),
+    );
     expect(screen.getAllByTestId('zone-line')).toHaveLength(4);
     const text = (zone: string) => screen.getByTestId(`heritage-${zone}-source`).textContent;
     expect(text('buffer')).toContain('line-dasharray');
     expect(text('designated')).not.toContain('dasharray');
-    // 이름은 구역의 가장 남쪽에 적는다.
-    for (const name of ['지정구역', '보호구역'])
-      expect(screen.getByText(name).closest('button')?.dataset.lnglat).toBe('127.1,37.5');
-    act(() => useHeritageZones.setState({ lines: null }));
+    // 이름은 지정구역이 남쪽 아래, 보호구역이 북쪽 위다.
+    const name = (text: string) => screen.queryByText(text)?.closest('button')?.dataset;
+    expect(name('지정구역')).toMatchObject({ lnglat: '127.1,37.5', anchor: 'top' });
+    expect(name('보호구역')).toMatchObject({ lnglat: '127,37.6', anchor: 'bottom' });
+    // 구역이 작게 보이면 이름만 숨긴다.
+    act(() => rn.props?.onCameraChanged?.({ center: [127, 37.5], zoom: 8 }));
+    expect(name('지정구역')).toBeUndefined();
+    expect(screen.getAllByTestId('zone-line')).toHaveLength(4);
+    act(() => useHeritageZones.setState({ shown: null }));
     expect(screen.queryAllByTestId('zone-line')).toHaveLength(0);
   });
 

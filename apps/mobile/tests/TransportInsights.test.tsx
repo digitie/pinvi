@@ -141,9 +141,10 @@ it('이 공항에 없는 자료는 단추를 만들지 않고, 잠깐 읽지 못
     );
   const { unmount } = show();
   await waitFor(() => expect(screen.queryByText('오늘 운항')).toBeNull());
-  expect(screen.queryByText('다시 시도')).toBeNull();
-  fireEvent.click(screen.getByText('주차장'));
+  // 운항 자료가 없으면 첫 단추인 주차장을 연다. 직접 접으면 접은 대로 둔다.
   await screen.findByText('주차장 정보를 잠시 불러올 수 없습니다.');
+  fireEvent.click(screen.getByText('주차장'));
+  expect(screen.queryByText('다시 시도')).toBeNull();
   unmount();
   request.mockImplementation(fail(503, 404));
   show();

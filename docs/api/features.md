@@ -88,7 +88,7 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 Map이나 Forest의 부가 자료를 읽지 못하면 나머지를 보이고 `degraded_providers`에 `place_info`를 넣는다.
 
 `GET /features/{feature_id}/safety`는 `sections[]`를 준다. 모양은 `info_sections`와 같다. 탐방로 통제 공지, 공원에만 붙은 공지, 산불위험예보가 이 순서로
-나온다. 알릴 것이 없으면 빈 목록이다. 통제 공지를 읽지 못하면 503 `SAFETY_UNAVAILABLE`이다. 산불위험예보만 읽지 못하거나 4초 안에 오지 않으면 그 칸이 없을 뿐이다. 카드는 이 조회를 기다리지 않는다.
+나온다. 알릴 것이 없으면 빈 목록이다. 통제 공지를 읽지 못하면 503 `SAFETY_UNAVAILABLE`이다. 산불위험예보만 읽지 못하거나 4초 안에 오지 않으면 그 칸 없이 `wildfire_unread`가 `true`다. 예보가 없거나 이 기능이 꺼져 있으면 `false`다. 카드는 이 조회를 기다리지 않는다.
 
 `GET /features/{feature_id}/heritage-zones`는 `zones[]`(`title`, `zone`=`designated`·`buffer`, `geometry`=MultiPolygon)를 준다. 지정·보호구역의 참고용 경계다.
 

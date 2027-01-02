@@ -19048,6 +19048,11 @@
             },
             "title": "Sections",
             "type": "array"
+          },
+          "wildfire_unread": {
+            "default": false,
+            "title": "Wildfire Unread",
+            "type": "boolean"
           }
         },
         "required": [

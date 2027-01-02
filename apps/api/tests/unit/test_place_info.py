@@ -161,7 +161,8 @@ def test_heritage_zones_are_announced_and_drawn() -> None:
     assert info.has_heritage_zones
     (section,) = info.sections
     assert [row.title for row in section.blocks[0].rows] == ["지정구역", "보호구역"]
-    assert "법적 효력이 없습니다" in (section.blocks[1].note or "")
+    # 지도에 그렸는지는 화면만 안다.
+    assert "선" not in section.model_dump_json()
 
     shape = {"type": "MultiPolygon", "coordinates": [[[[127.0, 37.0], [127.1, 37.0]]]]}
     zones = heritage_zones(

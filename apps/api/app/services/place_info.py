@@ -432,8 +432,8 @@ def _heritage_zones(items: Items, _today: date) -> InfoSection | None:
     rows = [
         InfoRow(title=title, line=line)
         for is_buffer, title, line in (
-            (False, "지정구역", "국가유산으로 지정한 땅 · 빨간 선"),
-            (True, "보호구역", "둘레를 지키려고 정한 땅 · 검은 점선"),
+            (False, "지정구역", "국가유산으로 지정한 땅"),
+            (True, "보호구역", "둘레를 지키려고 정한 땅"),
         )
         if is_buffer in buffers
     ]
@@ -443,12 +443,8 @@ def _heritage_zones(items: Items, _today: date) -> InfoSection | None:
         "heritage-zones",
         "국가유산 구역",
         "과 ".join(row.title for row in rows),
-        [
-            InfoBlock(rows=rows),
-            InfoBlock(
-                note="지도의 선은 참고용이며 법적 효력이 없습니다. 선이 보이지 않으면 불러오지 못한 것입니다."
-            ),
-        ],
+        # 선에 대한 말은 지도에 그렸는지 아는 화면이 적는다.
+        [InfoBlock(rows=rows)],
         found[0].source,
     )
 

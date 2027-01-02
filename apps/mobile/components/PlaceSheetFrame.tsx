@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Animated, Modal, PanResponder, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOpened } from '../lib/opened';
+import { placeSheetSize } from '../lib/placeSheetSize';
 
 interface FrameProps {
   reducedMotion: boolean;
-  summaryRatio?: number;
   name: string;
   header: ReactNode;
   children: ReactNode;
@@ -18,7 +18,6 @@ interface FrameProps {
 
 export function PlaceSheetFrame({
   reducedMotion,
-  summaryRatio = 0.54,
   name,
   header,
   children,
@@ -35,11 +34,7 @@ export function PlaceSheetFrame({
   }, [expanded, onExpand, onBack]);
   const { height: viewport } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const full = Math.max(1, viewport - Math.max(64, insets.top + 8));
-  const summary = Math.min(
-    full,
-    Math.max(300, Math.round(viewport * summaryRatio) + insets.bottom),
-  );
+  const { full, summary } = placeSheetSize(viewport, insets);
   const target = expanded ? full : summary;
   const [height] = useState(() => new Animated.Value(target));
   const settle = useCallback(() => {

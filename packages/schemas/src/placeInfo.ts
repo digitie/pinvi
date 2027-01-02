@@ -76,7 +76,11 @@ export const PlaceArticleSchema = z.object({
 export type PlaceArticle = z.infer<typeof PlaceArticleSchema>;
 
 /** `GET /features/{id}/safety` — 상세 맨 위 "출발 전 확인". 어긋난 칸을 조용히 빼면 없는 것처럼 보이므로 통째로 오류다. */
-export const FeatureSafetySchema = z.object({ sections: z.array(InfoSectionSchema) });
+export const FeatureSafetySchema = z.object({
+  sections: z.array(InfoSectionSchema),
+  /** 산불위험예보를 이번에 읽지 못했다. 예보가 없거나 이 기능이 꺼져 있으면 `false`다. */
+  wildfire_unread: z.boolean().default(false),
+});
 export type FeatureSafety = z.infer<typeof FeatureSafetySchema>;
 
 /** 기상특보 수집이 끊겼다. 지금 어떤 특보가 있는지 모른다. */

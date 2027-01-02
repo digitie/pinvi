@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 export function ZoneLabel({ zone }: { zone: 'designated' | 'buffer' }) {
   const { title, color } = HERITAGE_ZONE_LINES[zone];
   return (
-    <View pointerEvents="none" className="pt-0.5">
+    <View pointerEvents="none" className="py-0.5">
       <Text
         className="text-xs font-pinvi-semibold"
         style={{
