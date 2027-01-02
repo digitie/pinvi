@@ -11,6 +11,7 @@ type InBoundsParams = {
   excludeCategoryGroups?: readonly string[];
   unclusteredCategoryGroups?: readonly string[];
   recommendations?: readonly string[];
+  forestGroups?: readonly string[];
   kinds?: string[];
   categoryGroups?: readonly string[];
 };
@@ -161,6 +162,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
           ...(params.recommendations ? { recommendations: params.recommendations } : {}),
           ...(params.kinds ? { kinds: [...params.kinds] } : {}),
           ...(params.categoryGroups?.length ? { categoryGroups: [...params.categoryGroups] } : {}),
+          ...(params.forestGroups ? { forestGroups: [...params.forestGroups] } : {}),
         });
         return {
           items: h.items,
@@ -444,6 +446,35 @@ describe('FeatureMapView 분류 칩 — 아무것도 고르지 않음', () => {
     expect(await apply('선택 지우기')).toEqual([]);
     expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
     expect(chip('map-recommendations')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('숲·산은 편의시설만 빼고 골라져 있고, 적용하면 전체를 풀고 다른 분류와 함께 묻는다', async () => {
+    await renderSettled();
+    const apply = (name: string) => tap(screen.getByRole('button', { name }));
+    await tap(chip('map-forest'));
+    expect(screen.getByRole('checkbox', { name: /편의시설/ })).not.toBeChecked();
+    const forestGroups = ['trail', 'forest', 'park', 'view'];
+    expect(await apply('지도에 적용')).toEqual([{ forestGroups }]);
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
+    expect(chip('map-forest')).toHaveAttribute('aria-pressed', 'true');
+    expect(await tap(group(RESTAURANT))).toEqual([{ categoryGroups: [RESTAURANT], forestGroups }]);
+
+    await tap(chip('map-forest'));
+    await tap(screen.getByRole('button', { name: '초기화' }));
+    expect(await apply('선택 지우기')).toEqual([{ categoryGroups: [RESTAURANT] }]);
+    expect(chip('map-forest')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('고른 숲·산 묶음이 이 확대에서 모두 숨으면 묻지 않고 확대하라고 알린다', async () => {
+    h.zoom = 9;
+    await renderSettled();
+    await tap(chip('map-forest'));
+    for (const name of [/숲·정원/, /국립공원 ·/, /볼거리/])
+      await tap(screen.getByRole('checkbox', { name }));
+    expect(await tap(screen.getByRole('button', { name: '지도에 적용' }))).toEqual([]);
+    expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
+      '지도를 확대하면 고른 숲·산 장소가 보입니다',
+    );
   });
 });
 

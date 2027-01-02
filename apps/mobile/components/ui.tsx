@@ -101,10 +101,19 @@ const keepWords = (text: string) => text.replace(/\S+/g, (word) => Array.from(wo
  * 안내 문장. 좁은 화면에서 낱말 단위로 줄을 바꾸고, 화면 읽기에는 원문을 준다. Android의 React Native에는 한글을
  * 낱말 단위로 넘기는 설정이 없다.
  */
-export function Sentence({ children, className }: { children: string; className?: string }) {
+export function Sentence({
+  children,
+  className,
+  numberOfLines,
+}: {
+  children: string;
+  className?: string;
+  numberOfLines?: number | undefined;
+}) {
   return (
     <Text
       accessibilityLabel={children}
+      numberOfLines={numberOfLines}
       className={`text-sm font-pinvi-regular text-body ${className ?? ''}`}
     >
       {keepWords(children)}

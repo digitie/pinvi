@@ -497,6 +497,28 @@ it('추천여행지는 체크 즉시 조회하고 연속 선택과 해제, 초�
   fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(screen.getByRole('button', { name: '장소' }).getAttribute('aria-pressed')).toBe('true');
 });
+it('숲·산은 누르면 편의시설만 빼고 켜지고, 고른 것이 모두 숨는 확대이면 묻지 않는다', async () => {
+  const move = renderHarness({ ...CAMERA, zoom: 14 });
+  const forest = () =>
+    new URLSearchParams(
+      requests.paths
+        .filter((p) => p.startsWith('/features/in-bounds'))
+        .at(-1)
+        ?.split('?')[1],
+    ).getAll('forest_groups');
+  fireEvent.click(await screen.findByRole('button', { name: '숲·산' }));
+  await waitFor(() => expect(forest()).toEqual(['trail', 'forest', 'park', 'view']));
+  expect(screen.getByRole('button', { name: '전체' }).getAttribute('aria-pressed')).toBe('false');
+  for (const name of [/숲·정원/, /안내소/, /볼거리/])
+    fireEvent.click(screen.getByRole('checkbox', { name }));
+  await waitFor(() => expect(forest()).toEqual(['trail']));
+  const asked = requests.paths.length;
+  move({ ...CAMERA, zoom: 8 });
+  expect(await screen.findByText('숲·산 · 확대')).toBeTruthy();
+  expect(requests.paths).toHaveLength(asked);
+  fireEvent.click(screen.getByText('초기화'));
+  expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+});
 it('지연된 추천 조회는 목록을 닫아도 진행 중 표시가 남고 응답 완료 시 사라진다', async () => {
   renderHarness(CAMERA);
   let finish!: () => void;

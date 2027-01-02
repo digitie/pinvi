@@ -587,7 +587,7 @@ export function FeaturePopupCard({
               {overview}
             </button>
           )}
-          {card?.kind === 'place' && <PlaceSources card={card} category={category} preview />}
+          {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
           <VisitBasics card={card} now={at} />
           <LoadState card={card} loading={loading} error={error} />
         </div>

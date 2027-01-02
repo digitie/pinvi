@@ -9,6 +9,12 @@ import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
 import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { DETAIL_ACTION_CLASS, PlaceActions } from '@/components/map/PlaceDetailParts';
+import {
+  InfoSections,
+  PlaceEncyclopedia,
+  PlacePicks,
+  SafetyNotices,
+} from '@/components/map/PlaceInfo';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
@@ -406,6 +412,7 @@ function IntroductionSections({
 }) {
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   const introduction = cardIntroduction(card);
+  const article = card?.kind === 'place' ? card.article : null;
   const layout = introductionLayout(introduction, cardWikipedia(card), failedImageUrls);
   // 영업 정보가 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
   const visitGuides = guides
@@ -430,6 +437,7 @@ function IntroductionSections({
           </div>
         </section>
       )}
+      {!introduction?.overview && <PlaceEncyclopedia article={article} />}
       {(visitGuides.length > 0 || extraGuide) && (
         <section aria-label="이용 안내" className={SECTION_CLASS} data-testid="place-info-guide">
           <h3 className="mb-1.5 text-sm font-semibold text-ink">이용 안내</h3>
@@ -446,6 +454,9 @@ function IntroductionSections({
           </div>
         </section>
       )}
+      <InfoSections sections={card?.info_sections} />
+      {card && <ParkLots parkId={card.park_id} address={card.address_line} />}
+      {introduction?.overview && <PlaceEncyclopedia article={article} />}
       {layout.wikipediaSeparate && (
         <section aria-label="위키백과" className={SECTION_CLASS} data-testid="place-info-wikipedia">
           <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} testId="place-info-wiki" />
@@ -699,6 +710,7 @@ function PlaceInfoContent({
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
         <LandslideNotice card={card} />
+        <SafetyNotices card={card} alertCheck={weatherCard?.alert_check} />
         <PlaceTimetables card={card} testId="place-info" actions={actions} trail={trail} />
         {insight && (
           <section aria-label={insight.title} data-testid="place-info-transport">
@@ -706,6 +718,7 @@ function PlaceInfoContent({
           </section>
         )}
         {card && <RecommendationEvidence card={card} />}
+        <PlacePicks picks={card?.picks} />
         <div className={`space-y-2 ${SECTION_CLASS}`}>
           <PlaceFacts
             note={poi.user_note?.trim()}
@@ -733,7 +746,6 @@ function PlaceInfoContent({
           />
           {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
         </div>
-        {card && <ParkLots parkId={card.park_id} address={card.address_line} />}
         <IntroductionSections
           card={card}
           details={details}

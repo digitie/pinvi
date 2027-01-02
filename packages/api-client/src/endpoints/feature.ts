@@ -4,9 +4,11 @@ import {
   FeatureDetailSchema,
   FeatureRequestCreateSchema,
   FeatureRequestResponseSchema,
+  FeatureSafetySchema,
   FeatureSummarySchema,
   FeatureWeatherCardSchema,
   FeaturesInBoundsResponseSchema,
+  HeritageZonesSchema,
   LandslideNoticeResponseSchema,
 } from '@pinvi/schemas';
 import { z } from 'zod';
@@ -35,6 +37,8 @@ export const featureApi = (client: ApiClient) => ({
       /** 묶음으로 세지 않고 `items`로 하나씩 받을 장소 분류(`unclustered_category_groups`). */
       unclusteredCategoryGroups?: readonly string[];
       recommendations?: readonly string[];
+      /** 숲·산 묶음(`FOREST_GROUPS`의 id). `kinds`·`categoryGroups`와 OR로 합친다. */
+      forestGroups?: readonly string[];
       clusterUnit?: string;
       limit?: number;
       includeGeometry?: boolean;
@@ -49,6 +53,7 @@ export const featureApi = (client: ApiClient) => ({
     if (params.includeGeometry) qs.set('include_geometry', 'true');
     if (params.kinds) for (const k of params.kinds) qs.append('kinds', k);
     for (const id of params.recommendations ?? []) qs.append('recommendations', id);
+    for (const id of params.forestGroups ?? []) qs.append('forest_groups', id);
     if (params.categoryGroups)
       for (const g of params.categoryGroups) qs.append('category_groups', g);
     for (const g of params.excludeCategoryGroups ?? []) qs.append('exclude_category_groups', g);
@@ -151,6 +156,22 @@ export const featureApi = (client: ApiClient) => ({
     client.request(`/features/${featureId}/landslide-notice`, {
       method: 'GET',
       schema: LandslideNoticeResponseSchema,
+      signal: opts?.signal,
+    }),
+
+  /** "출발 전 확인". 상세 카드의 `safety_available`이 true일 때만 부른다. */
+  safety: (featureId: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/features/${featureId}/safety`, {
+      method: 'GET',
+      schema: FeatureSafetySchema,
+      signal: opts?.signal,
+    }),
+
+  /** 국가유산 지정·보호구역의 선. 상세 카드의 `heritage_zones_available`이 true일 때만 부른다. */
+  heritageZones: (featureId: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/features/${featureId}/heritage-zones`, {
+      method: 'GET',
+      schema: HeritageZonesSchema,
       signal: opts?.signal,
     }),
 

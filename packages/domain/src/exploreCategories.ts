@@ -1,3 +1,5 @@
+import { forestGroupsAtZoom, type ForestGroup } from './forestGroups';
+
 /** 서버는 줌 12부터 개별 장소를 주고 웹은 12까지 인접 마커를 다시 묶는다. */
 export const INDIVIDUAL_MARKER_ZOOM = 13;
 
@@ -122,6 +124,8 @@ export function visibleRestAreaTarget(
 
 export interface ExploreZoomSelection {
   categoryGroups: string[];
+  /** 숲·산 묶음. 고르지 않았거나 모두 숨으면 없다. */
+  forestGroups?: ForestGroup[];
   /** 지금 확대에서 숨기는 분류 — 장소 전체를 조회할 때 결과와 묶음 개수에서 뺀다. */
   excludeCategoryGroups: string[];
   /** 서버가 묶음으로 세지 않고 하나씩 줄 분류. */
@@ -132,7 +136,11 @@ export interface ExploreZoomSelection {
 
 /** 고른 kind·분류를 지금 확대의 조회 조건으로 바꾼다. 고른 분류가 모두 숨는 확대이면 조회할 것이 없어 `null`이다. */
 export function exploreSelectionAtZoom(
-  selection: { kinds: readonly string[]; categoryGroups: readonly string[] },
+  selection: {
+    kinds: readonly string[];
+    categoryGroups: readonly string[];
+    forestGroups?: readonly string[];
+  },
   zoom: number,
 ): ExploreZoomSelection | null {
   const { kinds } = selection;
@@ -140,21 +148,26 @@ export function exploreSelectionAtZoom(
     ({ codes }) => [...codes],
   );
   const categoryGroups = selection.categoryGroups.filter((code) => !hidden.includes(code));
-  // 둘 다 비면 서버는 전체로 읽는다 — 숨긴 분류만 골랐다면 보내지 않는다.
-  if (selection.categoryGroups.length > 0 && kinds.length + categoryGroups.length === 0)
-    return null;
-  const includesPlaces =
-    kinds.includes('place') || (kinds.length === 0 && categoryGroups.length === 0);
+  const forestGroups = forestGroupsAtZoom(selection.forestGroups ?? [], zoom);
+  const chosen = selection.categoryGroups.length + (selection.forestGroups?.length ?? 0) > 0;
+  const shown = kinds.length + categoryGroups.length + forestGroups.length > 0;
+  // 모두 비면 서버는 전체로 읽는다 — 숨긴 것만 골랐다면 보내지 않는다.
+  if (chosen && !shown) return null;
+  const includesPlaces = kinds.includes('place') || !shown;
   const unclusteredCategoryGroups = ZOOM_GATED.filter(({ minZoom }) => zoom >= minZoom)
     .flatMap(({ codes }): string[] => [...codes])
     .filter((code) => includesPlaces || categoryGroups.includes(code));
   const clustered = categoryGroups.filter((code) => !unclusteredCategoryGroups.includes(code));
   return {
     categoryGroups,
+    ...(forestGroups.length ? { forestGroups } : {}),
     excludeCategoryGroups: includesPlaces ? [...hidden] : [],
     unclusteredCategoryGroups,
     restAreaClusters:
-      kinds.length === 0 && clustered.length > 0 && clustered.every(isRestAreaCategory),
+      kinds.length === 0 &&
+      !forestGroups.length &&
+      clustered.length > 0 &&
+      clustered.every(isRestAreaCategory),
   };
 }
 

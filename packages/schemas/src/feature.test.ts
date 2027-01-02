@@ -297,18 +297,22 @@ describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버
   });
 });
 
-it('백과사전 근거를 보존하고 다른 도메인은 버린다', () => {
-  const enckc = {
-    eid: 'E0024933',
-    headword: '불국사',
-    field: '건축',
-    url: 'https://encykorea.aks.ac.kr/Article/E0024933',
-    keywords: ['경주'],
-    media_title: '불국사',
-    description: '사찰',
-  };
-  const parse = (url: string) =>
-    FeatureDetailCardSchema.parse({ ...placeCard(), enckc: { ...enckc, url } });
-  expect(parse(enckc.url)).toMatchObject({ enckc });
-  expect(parse('https://example.org')).toMatchObject({ enckc: null });
+it('새 자료 가운데 어긋난 칸만 빼고 나머지 상세는 보인다', () => {
+  const section = { id: 'courses', title: '탐방코스', blocks: [{ rows: [{ title: '백운대' }] }] };
+  const article = { headword: '불국사', text: '절이다.', citation: '한국학중앙연구원' };
+  const parsed = FeatureDetailCardSchema.parse({
+    ...placeCard(),
+    picks: [{ title: '백년가게', line: '중소벤처기업부 선정' }, { title: 3 }],
+    info_sections: [section, { id: 'broken' }],
+    article,
+    park_id: 'bukhansan',
+  });
+  expect(parsed).toMatchObject({ picks: [{ title: '백년가게' }], article, park_id: 'bukhansan' });
+  expect(parsed.info_sections).toHaveLength(1);
+  // 생략한 묶음 칸은 빈 목록으로 읽는다.
+  expect(parsed.info_sections?.[0]).toMatchObject({ tone: 'plain', blocks: [{ facts: [] }] });
+  // 옛 서버에는 칸이 없다.
+  expect(FeatureDetailCardSchema.parse(placeCard()).info_sections).toBeUndefined();
+  const broken = FeatureDetailCardSchema.parse({ ...placeCard(), article: { headword: '' } });
+  expect(broken.kind === 'place' && broken.article).toBeNull();
 });

@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { SkyRow } from '@/components/sky/SkyContext';
 import { DetailPanel, MapDetailContent } from '@/components/map/DetailPanel';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
+import { SafetyNotices } from '@/components/map/PlaceInfo';
 import { LandslideNotice } from '@/components/map/LandslideNotice';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 
@@ -97,6 +98,7 @@ export function FeatureDetailContent({
       error={error && card == null ? error : undefined}
     >
       <LandslideNotice card={card} className="mb-3" />
+      <SafetyNotices card={card} alertCheck={weather?.alert_check} className="mb-3" />
       {card && (
         <FeatureDetailCardBody
           card={card}

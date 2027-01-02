@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { exploreZoomInText, isUnclusteredCategory } from '@pinvi/domain';
+import {
+  exploreZoomInText,
+  forestZoomInText,
+  isUnclusteredCategory,
+  type ForestGroup,
+} from '@pinvi/domain';
 
 import { readRecommendations, saveRecommendations } from '@/lib/mapRecommendations';
 import {
@@ -14,6 +19,7 @@ import {
   exploreFilterQueryKey,
   exploreGroupLabels,
   sameExploreFilter,
+  selectForestGroups,
   toggleExploreGroup,
   toggleExploreKind,
   type ExploreCategoryGroup,
@@ -191,6 +197,18 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
     },
     [announce, apply, mapZoom, showHint],
   );
+  const selectForest = useCallback(
+    (ids: readonly ForestGroup[]) => {
+      const current = filtersRef.current;
+      // 고른 것이 없던 창을 비워서 닫으면 보고 있던 지도를 비우지 않는다.
+      if (!ids.length && !current.forest?.length) return null;
+      const query = switchKind(selectForestGroups(current, ids));
+      const zoomIn = mapZoom != null ? forestZoomInText(ids, mapZoom) : null;
+      if (zoomIn) showHint(zoomIn);
+      return query;
+    },
+    [mapZoom, showHint, switchKind],
+  );
   const selectAll = useCallback(() => switchKind(ALL_EXPLORE_FILTER), [switchKind]);
   const selectNone = useCallback(() => switchKind(EMPTY_EXPLORE_FILTER), [switchKind]);
 
@@ -205,6 +223,7 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
     /** 각 토글은 실효 쿼리가 바뀌었으면 그 쿼리를, 아니면 `null`을 돌려준다(호출자가 다시 조회·popup 정리). */
     toggleKind,
     toggleGroup,
+    selectForest,
     selectRecommendations,
     restoreRecommendations,
     savedRecommendations,
