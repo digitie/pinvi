@@ -6,6 +6,7 @@
 import { resumePath, takeLink } from '../lib/lastSeen';
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
+  if (!initial) takeLink(path);
   if (/^pinvi:\/{2,3}oauth\/?(?:[?#]|$)/i.test(path)) {
     return initial ? (resumePath(path) ?? '/login') : '';
   }
@@ -13,9 +14,5 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
   // 계정으로만 한 번 쓸 수 있다.
   const car = /^pinvi:\/{2,3}car\/?(?=[?#]|$)/i.exec(path);
   if (car) return initial ? (resumePath(path) ?? '/settings/car' + path.slice(car[0].length)) : '';
-  if (!initial) {
-    takeLink(path);
-    return path;
-  }
-  return resumePath(path) ?? path;
+  return initial ? (resumePath(path) ?? path) : path;
 }

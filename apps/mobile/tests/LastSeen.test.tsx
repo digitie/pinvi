@@ -97,6 +97,9 @@ it('로그인이나 차 연결을 마친 주소는 화면이 새로 만들어져
     expect(app.start(link)).toBe(page);
     app.show('/map');
     expect(app.start(link)).toBe('/map');
+    // 쓰는 중에 받은 것도 같다.
+    expect(app.link(link + '2')).toBe('');
+    expect(app.start(link + '2')).toBe('/map');
   }
 });
 
