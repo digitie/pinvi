@@ -107,7 +107,7 @@ function Cell({
 }) {
   const { stale } = seen;
   return (
-    <div className="min-w-0 space-y-0.5 bg-canvas p-3 break-keep last:odd:col-span-2">
+    <div className="min-w-0 space-y-0.5 bg-canvas p-3 break-keep">
       <p className="text-xs text-muted">{label}</p>
       <p className={stale ? 'text-base text-muted' : 'text-xl font-bold text-ink tabular-nums'}>
         {value}
@@ -147,7 +147,7 @@ export function AirportNow({ data, nowMs }: { data: AirportDepartureResponse; no
         {gates ? '출국장 대기' : '국내선 출발 수속'}
       </h3>
       {(!gates || view.shortest.length > 0) && (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))] gap-px overflow-hidden rounded-md border border-hairline bg-hairline">
           {gates
             ? view.shortest.map((gate) => (
                 <Cell

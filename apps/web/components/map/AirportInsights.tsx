@@ -44,7 +44,7 @@ export function AirportInsights({ iata, testId }: { iata: string; testId: string
         <div
           role="group"
           aria-label="공항 정보"
-          className="flex gap-2 border-t border-hairline pt-3"
+          className="flex flex-wrap gap-2 border-t border-hairline pt-3"
           data-testid={`${testId}-tabs`}
         >
           {tabs.map(([key, label]) => (
@@ -53,7 +53,7 @@ export function AirportInsights({ iata, testId }: { iata: string; testId: string
               type="button"
               aria-pressed={tab === key}
               onClick={() => setPicked(key)}
-              className="focus-ring min-h-12 min-w-0 flex-1 rounded-sm border border-hairline bg-canvas px-1 text-sm font-semibold break-keep text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-on-primary"
+              className="focus-ring min-h-12 min-w-fit flex-1 rounded-sm border border-hairline bg-canvas px-2 text-sm font-semibold whitespace-nowrap text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-on-primary"
             >
               {label}
             </button>
