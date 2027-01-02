@@ -11,7 +11,7 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CAR_BATTERY_LOW,
   CAR_FUEL_LABELS,
@@ -40,7 +40,7 @@ import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { carErrorText, connectCar, finishCarLink } from '../../../lib/carLink';
 import { confirmDestructive } from '../../../lib/confirm';
-import { useCarQuery, useCarStore, useMinute } from '../../../lib/myCar';
+import { useCarQuery, useCarStore, useMinute, type CarKey } from '../../../lib/myCar';
 import { showSnackbar } from '../../../lib/snackbar';
 import { usePalette } from '../../../lib/theme';
 
@@ -298,7 +298,11 @@ type Change = { id: string; body: { is_primary: true } | { fuel_type: CarFuelTyp
 /** 내 차 상태와 동작. 동작은 한 번에 하나만 한다. */
 function useMyCar(enabled: boolean) {
   const query = useCarQuery({ enabled });
-  const { save, ...store } = useCarStore();
+  const client = useQueryClient();
+  const { takeSlot, ...store } = useCarStore();
+  const save = async (key: CarKey, next: MyCar) => {
+    if (await takeSlot(key)) client.setQueryData(key, next);
+  };
   const link = useMutation({
     ...store,
     gcTime: 0,

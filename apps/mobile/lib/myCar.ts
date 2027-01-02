@@ -7,7 +7,7 @@ import { api } from './api';
 import { useAuth } from './auth';
 
 /** 사람마다 칸이 다르다. 계정을 바꿔도 앞 사람의 차가 보이지 않는다. */
-type CarKey = readonly ['my-car', string | undefined];
+export type CarKey = readonly ['my-car', string | undefined];
 const useCarKey = (): CarKey => ['my-car', useAuth().user?.user_id];
 
 /** 1분마다 바뀌는 지금. "오늘"과 "어제"가 날이 바뀌면 따라간다. */
@@ -52,12 +52,12 @@ export function useCarStore() {
       if (startedBy && error instanceof ApiError && [404, 429].includes(error.status))
         void client.invalidateQueries({ queryKey: startedBy, exact: true });
     },
-    save: async (startedBy: CarKey, next: MyCar) => {
+    /** 답을 넣을 칸이 있는가. 그 사이 로그아웃했으면 없다. 먼저 시작한 읽기가 답을 덮지 않게 멈춘다. */
+    takeSlot: async (startedBy: CarKey): Promise<boolean> => {
       const filter = { queryKey: startedBy, exact: true };
-      // 그 사이 로그아웃했으면 칸이 없다.
-      if (!client.getQueryCache().find(filter)) return;
+      if (!client.getQueryCache().find(filter)) return false;
       await client.cancelQueries(filter);
-      client.setQueryData(startedBy, next);
+      return true;
     },
   };
 }

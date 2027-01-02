@@ -300,7 +300,10 @@ for (const { name, ...viewport } of WIDTHS) {
     });
 
     test('값이 없으면 없다고, 경고등이 안 오면 확인 안 됨이라고 적는다', async ({ page }) => {
-      const unknown = Object.fromEntries(Object.keys(OFF).map((key) => [key, null]));
+      const unknown = {
+        ...Object.fromEntries(Object.keys(OFF).map((key) => [key, null])),
+        incomplete: false,
+      };
       await mockCar(page, active({ ...GAS, is_primary: true, range: null, warnings: unknown }));
       await page.goto('/settings/car');
       await expect(page.getByText('주행 가능 거리 없음')).toBeVisible();

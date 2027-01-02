@@ -276,9 +276,10 @@ it('대표 차와 기름 종류를 바꾸고, 고르는 창은 뒤로 가기로 
 });
 
 it('값이 없으면 없다고, 안 온 경고등은 확인 안 됨이라고 적는다', async () => {
-  const unknown = Object.fromEntries(
-    Object.keys(OFF).map((key) => [key, null]),
-  ) as unknown as typeof ev.warnings;
+  const unknown = {
+    ...Object.fromEntries(Object.keys(OFF).map((key) => [key, null])),
+    incomplete: false,
+  } as unknown as typeof ev.warnings;
   server.car.get.mockResolvedValue(
     active({ ...gas, is_primary: true, range: null, warnings: unknown }),
   );
