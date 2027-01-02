@@ -390,6 +390,8 @@ def problem_body(status: int, code: str) -> dict[str, Any]:
         "detail": code,
         "code": code,
         "instance": "/v1/service/transport/status",
+        "request_id": "req-1",
+        "errors": [],
     }
 
 

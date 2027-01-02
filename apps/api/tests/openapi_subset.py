@@ -19,7 +19,8 @@ def json_types(root: dict[str, Any], schema: dict[str, Any]) -> set[str]:
             out |= json_types(root, branch)
         return out
     if "const" in schema:
-        return {type(schema["const"]).__name__.replace("str", "string")}
+        name = type(schema["const"]).__name__
+        return {{"str": "string", "bool": "boolean"}.get(name, name)}
     kind = schema.get("type")
     if kind is None:
         return {"string", "number", "integer", "boolean", "object", "array", "null"}

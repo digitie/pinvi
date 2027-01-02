@@ -252,4 +252,4 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - **결항**: 시간표에 붙어 오는 운항예보(`forecast_status`, `forecast_reason`)를 쓴다. transport가 예보와 확실히 이은 편에만 값이 있다. 옛 transport는 이 값을 주지 않고, 그때 화면은 어느 배에도 결항을 표시하지 않는다. PinVi가 먼저 배포돼도 된다.
 - **막혔을 때**: 마지막 목록을 계속 쓴다. 다시 뜬 뒤 한 번도 읽지 못했으면 Map에 묻고, Map도 모르는 번호는 "없음"이 아니라 "확인하지 못함"이다. transport가 이 경로(404)나 `feature_id`를 아직 주지 않으면 장애로 보지 않고 항구도 Map의 것을 그대로 쓴다.
 
-계약 사본(`transport-state-v1.json`)의 항구 두 경로는 transport #476의 `b9ff4265`에서 옮겼다. 병합된 뒤 최종 커밋과 다시 대조한다. 시간표의 예보 필드는 transport #481의 `18316cdd`에서 옮겼다.
+계약 사본(`transport-state-v1.json`)은 transport `280dbc45`의 명세로 다시 만들었다. 항구는 목록, 시간표, 보충 정보(`supplement`) 세 경로다.
