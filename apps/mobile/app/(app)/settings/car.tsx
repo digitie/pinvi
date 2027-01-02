@@ -349,7 +349,7 @@ function useMyCar(enabled: boolean) {
 
 /** 현대자동차 쪽 연결이 남았을 수 있으면 놓치지 않게 창으로 알린다. */
 const tell = (revoked: boolean, text: string) =>
-  revoked ? showSnackbar({ text }) : Alert.alert('현대자동차 쪽 연결을 끊지 못했습니다', text);
+  revoked ? showSnackbar({ text }) : Alert.alert('끊지 못한 연결이 있습니다', text);
 
 function MyCarScreen() {
   const router = useRouter();

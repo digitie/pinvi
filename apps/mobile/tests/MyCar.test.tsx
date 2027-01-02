@@ -512,7 +512,7 @@ it('다시 연결할 때 앞 연결을 끊지 못했으면 그렇다고 알린�
 
 it('운영 주소에서는 고른 기름 종류로 Fuel을 연다', async () => {
   server.web = 'https://pinvi.example.com';
-  const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   server.car.get.mockResolvedValue(
     active({ ...gas, is_primary: true, fuel_type: 'diesel', range: { km: 40, at: AT } }),
   );
