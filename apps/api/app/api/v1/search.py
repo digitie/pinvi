@@ -22,7 +22,6 @@ from sqlalchemy import or_, select
 from app.clients.kakao_local import KakaoLocalClientDep, KakaoLocalError
 from app.clients.kor_travel_geo import KorTravelGeoClientDep, KorTravelGeoError
 from app.clients.kor_travel_map import (
-    MAP_SEARCH_MAX_PAGE_SIZE,
     KorTravelMapError,
     KorTravelMapHttpClientDep,
 )
@@ -50,7 +49,7 @@ from app.services.place_search import (
     my_poi_to_result,
     naver_item_to_result,
 )
-from app.services.transport_place_overlap import overfetch_limit
+from app.services.restrooms import search_map
 
 router = APIRouter(tags=["search"])
 
@@ -201,14 +200,10 @@ async def unified_search(
         # 검색에서 서울 식당 "안동장"(유사도만)이 안동하회마을(이름 일치)보다 먼저 나왔다(live e2e SRCH-002).
         async def _from_map() -> list[dict[str, Any]] | None:
             try:
-                data = await kor_travel_map.search_features(
-                    q=q,
-                    # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
-                    page_size=(
-                        overfetch_limit(limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
-                        if unobserved.current()
-                        else limit
-                    ),
+                data = await search_map(
+                    kor_travel_map,
+                    q,
+                    limit=limit,
                     min_lon=bias.lng_min if bias is not None else None,
                     min_lat=bias.lat_min if bias is not None else None,
                     max_lon=bias.lng_max if bias is not None else None,

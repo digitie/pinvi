@@ -23,6 +23,7 @@ from app.clients.kor_travel_map import (
 )
 
 FUEL = "06020000"
+RESTROOM = "place:05060000"
 
 
 class _FakeClient:
@@ -72,7 +73,7 @@ async def test_default_request_sends_three_kinds_with_per_kind_fuel_exclude() ->
     call = client.calls[0]
     # price는 기본에서 뺐다(2026-12-02 — Map PG 유가 feature 퇴역, 휴게소 유가는 휴게소 장소 상세).
     assert call["match"] == ["place", "event", "notice"]
-    assert call["exclude"] == [f"{k}:{FUEL}" for k in ("place", "event", "notice")]
+    assert call["exclude"] == [*(f"{k}:{FUEL}" for k in ("place", "event", "notice")), RESTROOM]
     # 옛 AND 계열은 보내지 않는다.
     assert "kinds" not in call and "category" not in call
 
@@ -82,7 +83,7 @@ async def test_category_groups_go_to_place_selectors() -> None:
     await _call(client, kinds=["event"], category_groups=["02010000", "02020000"])
     call = client.calls[0]
     assert call["match"] == ["event", "place:02010000", "place:02020000"]
-    assert call["exclude"] == [f"event:{FUEL}", f"place:{FUEL}"]
+    assert call["exclude"] == [f"event:{FUEL}", f"place:{FUEL}", RESTROOM]
 
 
 async def test_route_kind_gets_its_own_fuel_exclude() -> None:

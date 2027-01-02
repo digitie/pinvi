@@ -120,8 +120,10 @@ Cookie: pinvi_access=...
 - `exclude_category_groups`: 결과에서 뺄 장소 분류 반복 파라미터(8자리 코드, 하위 분류 전체). 고른 것보다 우선하고
   묶음 개수에도 들지 않는다. 웹은 낮은 확대에서 역·공항·여객선터미널을 뺄 때 쓴다.
 - `unclustered_category_groups`: 묶음에 넣지 않고 하나씩 받을 장소 분류 반복 파라미터. 묶음으로 답할 때만 효과가 있다 — 그 분류를 묶음에서
-  빼고 개별 항목으로 한 번 더 조회해 `items`에 합친다. 웹은 공항과 여객선터미널에 쓴다. 두 파라미터는 중복 제거 뒤 합쳐 9개 이하다(넘으면 422
-  `details={"max_items":9,"received":n}`).
+  빼고 개별 항목으로 한 번 더 조회해 `items`에 합친다. 웹은 공항과 여객선터미널에 쓴다. 두 파라미터는 중복 제거 뒤 합쳐 8개 이하다(넘으면 422
+  `details={"max_items":8,"received":n}`).
+- **공중화장실**(`05060000`)은 `category_groups`로 그 분류를 고를 때만 온다. 전체, `kinds=place`, 편의시설(`05000000`), 추천에는 들지 않고 묶음
+  개수에서도 빠진다. `kinds=place&category_groups=05060000`은 장소와 화장실을 함께 준다.
 - 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 3 kind(`place·event·notice`). 아니면 `kinds ∪ (place 중 각 그룹)`.
   `price`는 2026-12-02에 기본에서 뺐다 — Map migration 419가 PG 유가 price feature를 모두 퇴역시켰다(휴게소 유가는 휴게소 장소
   상세, `docs/api/transport.md`). `kinds=price`를 직접 보내면 그대로 전달한다(빈 결과).
@@ -293,7 +295,7 @@ Cookie: pinvi_access=...
 kor-travel-map 호출: `GET /v1/features/nearby`. 기준 feature(등록된 POI cache target)가
 있으면 `GET /v1/features/nearby/by-target`를 우선한다(admin flow 등록 필요 — 후순위).
 
-주유소 장소·교통 notice는 in-bounds와 같은 규칙으로 뺀다(위 §2.1 "transport 레이어 항목 제외").
+주유소 장소·교통 notice는 in-bounds와 같은 규칙으로 뺀다(위 §2.1 "transport 레이어 항목 제외"). 공중화장실은 `category=05060000`일 때만 준다.
 
 ### 2.5 `POST /features/requests`
 

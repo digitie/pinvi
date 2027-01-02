@@ -92,7 +92,10 @@ class FakeBluelink:
         at = "20270102081200"
         body: dict[str, Any] = {
             "dte": {"timestamp": at, "value": self.range_km, "unit": 1},
-            "odometer": {"odometers": [{"timestamp": at, "value": 24180.4, "unit": 1}]},
+            # 누적 거리의 시각만 UTC로 온다.
+            "odometer": {
+                "odometers": [{"timestamp": "20270101231200", "value": 24180.4, "unit": 1}]
+            },
             "battery": {"soc": 42, "timestamp": at},
             "charging": {"batteryPlugin": 0, "batteryCharge": False, "timestamp": at},
         }.get(name, {"status": False} if EV in path else {"msgId": "m"})

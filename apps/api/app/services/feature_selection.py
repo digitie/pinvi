@@ -8,6 +8,8 @@
 - 주유소 계층(`06020000`)은 **실효 kind마다** `exclude=<kind>:06020000`으로 뺀다. 어떤 kind가 `0602`를 쓰는지에
   대한 데이터 가정에 기대지 않는다. kind가 일곱 가지뿐이라 exclude는 최대 7개로 Map 상한(16) 안이다.
   `category_groups=06020000`을 보내도 예외 규칙 없이 빈 결과다 — 주유소는 transport 레이어로만 본다.
+- 공중화장실(`05060000`)은 그 분류를 골랐을 때만 보인다(소유자 결정 2027-01-02). 고르지 않았으면 `exclude=place:05060000`을
+  보낸다. 장소 전체나 편의시설(`05000000`)을 고른 것은 화장실을 고른 것이 아니다.
 - `exclude_category_groups`는 화면이 지금 보이지 않는 장소 분류(낮은 확대의 역·공항)다. 주유소처럼 `exclude=place:<코드>`로
   빼므로 묶음 개수에서도 빠진다. `unclustered_category_groups`는 묶음으로 세지 않고 하나씩 받을 분류다(`split_unclustered`).
 - 형식(8자리 숫자)과 개수(kinds + groups 중복 제거 뒤 16 이하)만 여기서 먼저 본다. 카탈로그 존재·깊이 0은 Map이
@@ -30,13 +32,15 @@ from kortravelcommon.feature.category import PlaceCategoryCode
 DEFAULT_IN_BOUNDS_KINDS: Final[tuple[str, ...]] = ("place", "event", "notice")
 #: Map 카탈로그 `06020000`(주유) — 이 계층은 transport 레이어가 그린다(ADR-076 D6).
 FUEL_STATION_CATEGORY: Final[str] = PlaceCategoryCode.TRANSPORT_FUEL.value
+#: Map 카탈로그 `05060000`(화장실) — 골랐을 때만 보인다.
+RESTROOM_CATEGORY: Final[str] = PlaceCategoryCode.CONVENIENCE_TOILET.value
 #: 분류 그룹이 거는 kind.
 CATEGORY_GROUP_KIND: Final[str] = "place"
 #: Map `match`/`exclude` 각각의 상한(중복 제거 뒤). PinVi는 kinds + groups에 같은 상한을 먼저 건다.
 MAX_SELECTORS: Final[int] = 16
 #: 화면이 뺄 수 있는 분류(`exclude_category_groups` + `unclustered_category_groups`) 상한 — Map `exclude` 상한에서 주유소
-#: 제외가 쓰는 자리(kind 일곱)를 뺀 값이다.
-MAX_EXCLUDED_GROUPS: Final[int] = MAX_SELECTORS - 7
+#: 제외가 쓰는 자리(kind 일곱)와 화장실 제외 하나를 뺀 값이다.
+MAX_EXCLUDED_GROUPS: Final[int] = MAX_SELECTORS - 7 - 1
 
 _CATEGORY_GROUP_PATTERN = re.compile(r"[0-9]{8}")
 
@@ -158,5 +162,7 @@ def build_in_bounds_selection(
     selection = FeatureSelection(match=match, exclude=())
     exclude = tuple(f"{kind}:{FUEL_STATION_CATEGORY}" for kind in selection.effective_kinds)
     if CATEGORY_GROUP_KIND in selection.effective_kinds:
+        if not any(group.startswith(RESTROOM_CATEGORY[:4]) for group in groups):
+            excluded = (RESTROOM_CATEGORY, *excluded)
         exclude = _unique((*exclude, *(f"{CATEGORY_GROUP_KIND}:{group}" for group in excluded)))
     return FeatureSelection(match=match, exclude=exclude)

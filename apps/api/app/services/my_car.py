@@ -31,6 +31,7 @@ from app.clients.bluelink import (
     BluelinkError,
     BluelinkLoginError,
     BluelinkNoDataError,
+    BluelinkNotRegisteredError,
     BluelinkRefusedError,
     BluelinkUnsupportedError,
     Car,
@@ -485,6 +486,9 @@ async def _read_car(
     한 항목이 늦거나 실패해도 이미 받은 것은 돌려준다. 받지 못한 항목의 이름은 `unread`에 적는다.
     """
     no_consent = False
+    #: 답하지 못한 까닭의 번호. 토큰, 차 ID, 응답 문구는 남기지 않는다.
+    codes: set[str] = set()
+    not_registered = False
 
     async def call[T](request: Callable[[], Awaitable[T]]) -> tuple[bool, T | None]:
         """(답을 받았는가, 값). 값이 없다는 답도 답이다."""
@@ -499,7 +503,10 @@ async def _read_car(
             return False, None
         except BluelinkLoginError:
             raise
-        except BluelinkError, TimeoutError:
+        except (BluelinkError, TimeoutError) as exc:
+            nonlocal not_registered
+            not_registered |= isinstance(exc, BluelinkNotRegisteredError)
+            codes.add(getattr(exc, "code", "") or type(exc).__name__)
             return False, None
 
     columns: dict[str, Any] = {}
@@ -555,7 +562,9 @@ async def _read_car(
             group.create_task(charging())
         for name in WARNING_PATHS:
             group.create_task(warning(name))
-    columns["warnings"] = warnings
+    if codes:
+        logger.warning("car_items_unread", codes=sorted(codes))
+    columns["warnings"] = warnings | {"not_registered": not_registered}
     columns["unread"] = sorted(unread)
     return None if no_consent else _CarValues(car, columns)
 
@@ -693,7 +702,9 @@ async def _read(db: AsyncSession, *, user_id: uuid.UUID) -> None:
         values, no_consent = [], True
     except (BluelinkError, TimeoutError) as exc:
         await db.rollback()
-        logger.warning("car_read_failed", error=type(exc).__name__)
+        logger.warning(
+            "car_read_failed", error=type(exc).__name__, code=getattr(exc, "code", "") or None
+        )
         refused = isinstance(exc, BluelinkRefusedError)
         changes: dict[str, Any] = {
             "problem": "refused" if refused else "unavailable",
@@ -756,6 +767,7 @@ def _vehicle_response(vehicle: CarVehicle, reading: CarReading) -> CarVehicleRes
                 else None
             ),
             "warnings": CarWarnings.model_validate(reading.warnings),
+            "not_registered": bool(reading.warnings.get("not_registered")),
             "unread": reading.unread,
         }
     )

@@ -16,6 +16,7 @@ from app.services.ferry_ports import FERRY_PORTS_DATASET, FerryPorts
 from app.services.forest_places import (
     NOTHING,
     PLACE_DATASETS,
+    RESTROOM_DATASET,
     ForestPlaces,
     Found,
     Lookup,
@@ -24,6 +25,11 @@ from app.services.forest_places import (
 
 #: 지도의 장소로 하나씩 보여 주는 자료.
 MAP_DATASETS: Final = (*PLACE_DATASETS, FERRY_PORTS_DATASET)
+
+
+def map_datasets(*, restrooms: bool) -> tuple[str, ...]:
+    """화장실을 고르지 않았으면 화장실 자료를 묻지 않는다. 숨길 것이 원천의 상한을 채우지 않게 한다."""
+    return tuple(name for name in MAP_DATASETS if restrooms or name != RESTROOM_DATASET)
 
 
 class DirectPlaces:

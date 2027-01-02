@@ -87,8 +87,11 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
       setChipStatus(null);
       // 장소를 켜고 끌 때 고른 분류가 있으면 그 변화를 알린다(눌림 모양은 그대로라 눈으로는 포함 표시만 바뀐다).
       const placeOn = next.kinds.has('place');
-      if (placeOn !== previous.kinds.has('place') && next.groups.size > 0) {
-        const labels = exploreGroupLabels(next.groups);
+      const labels =
+        placeOn === previous.kinds.has('place')
+          ? ''
+          : exploreGroupLabels(next.groups, (group) => !placeOn || group.partOfPlaces);
+      if (labels) {
         announce(
           placeOn
             ? `장소를 켰습니다 — ${labels}도 장소에 포함됩니다`

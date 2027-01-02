@@ -88,7 +88,7 @@ from app.services.category_labels import (
     CategoryLabels,
     get_category_labels,
 )
-from app.services.direct_places import DirectPlaces, OptionalDirectPlacesDep
+from app.services.direct_places import DirectPlaces, OptionalDirectPlacesDep, map_datasets
 from app.services.encyclopedia import attach_reference
 from app.services.feature_detail import (
     apply_transport_availability,
@@ -97,6 +97,7 @@ from app.services.feature_detail import (
 )
 from app.services.feature_request import find_active_suggestion_by_external_ref
 from app.services.feature_selection import (
+    RESTROOM_CATEGORY,
     FeatureSelection,
     FeatureSelectionError,
     build_in_bounds_selection,
@@ -120,6 +121,7 @@ from app.services.landslide_notices import OptionalLandslideNoticesDep, is_targe
 from app.services.map_recommendations import PROVIDERS, forest_picks, official_places
 from app.services.notice_plan_highlights import haversine_m
 from app.services.place_sigungu import Place
+from app.services.restrooms import is_restroom, without_restrooms
 from app.services.same_places import attach_same_places
 from app.services.transport_place_overlap import (
     overfetch_limit,
@@ -580,7 +582,7 @@ async def features_in_bounds(
         Query(
             description=(
                 "결과와 묶음 개수에서 뺄 장소 분류(8자리 코드, 반복). 화면이 낮은 확대에서 숨기는 "
-                "역·공항에 쓴다. unclustered_category_groups와 합쳐 9개까지."
+                "역·공항에 쓴다. unclustered_category_groups와 합쳐 8개까지."
             )
         ),
     ] = None,
@@ -613,6 +615,7 @@ async def features_in_bounds(
     필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다
     Map `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다
     (`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).
+    공중화장실은 `category_groups`로 그 분류를 고를 때만 나온다.
     `unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.
 
     장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).
@@ -712,7 +715,12 @@ async def features_in_bounds(
                 or "place" not in selection.effective_kinds
             ):
                 return Found()
-            return await forest.in_bounds(_edges(bbox_obj))
+            return await forest.in_bounds(
+                _edges(bbox_obj),
+                datasets=map_datasets(
+                    restrooms=selects(selection, "place", RESTROOM_CATEGORY),
+                ),
+            )
 
         async def ports_alone() -> Found | None:
             """묶음 응답에서 하나씩 보여 주는 항구."""
@@ -832,7 +840,10 @@ async def _forest_nearby(
         return []
     high = radius_m / 111_000
     wide = high / max(0.1, math.cos(math.radians(lat)))
-    found = await forest.in_bounds((lon - wide, lat - high, lon + wide, lat + high))
+    found = await forest.in_bounds(
+        (lon - wide, lat - high, lon + wide, lat + high),
+        datasets=map_datasets(restrooms=is_restroom(category)),
+    )
     near = [
         {**item, "distance_m": haversine_m(lon, lat, item["lon"], item["lat"])}
         for item in (found.items if found else [])
@@ -878,6 +889,9 @@ async def features_nearby(
         )
     kept, added = merge_items([x for x in data.get("items", []) if isinstance(x, dict)], ours)
     found = [*kept, *added]
+    if not is_restroom(category):
+        # 여유분보다 화장실이 많은 곳에서는 `limit`보다 적게 줄 수 있다.
+        found = without_restrooms(found)
     if forest is not None:
         found = [item for item in found if not forest.hides(item.get("feature_id"))]
     if ours:

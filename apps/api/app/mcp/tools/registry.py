@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_forest import MAX_SEARCH
-from app.clients.kor_travel_map import MAP_SEARCH_MAX_PAGE_SIZE, KorTravelMapClient
+from app.clients.kor_travel_map import KorTravelMapClient
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
@@ -31,7 +31,7 @@ from app.services.fuel_unobserved import (
     UnobservedFuelStations,
     get_unobserved_fuel_stations,
 )
-from app.services.transport_place_overlap import overfetch_limit
+from app.services.restrooms import search_map
 from app.services.trip import (
     TripBucket,
     TripListCursor,
@@ -355,15 +355,11 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
             if args.kind in (None, item["kind"]) and (not bbox or _inside(item, bbox))
         ]
 
-    reading = client.search_features(
-        q=args.q,
+    reading = search_map(
+        client,
+        args.q,
+        limit=args.limit,
         kinds=kinds,
-        # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
-        page_size=(
-            overfetch_limit(args.limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
-            if unobserved.current()
-            else args.limit
-        ),
         min_lon=bbox.get("min_lon"),
         min_lat=bbox.get("min_lat"),
         max_lon=bbox.get("max_lon"),

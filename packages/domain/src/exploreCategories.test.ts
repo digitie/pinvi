@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   AIRPORT_MIN_ZOOM,
+  EXPLORE_CATEGORIES,
   FERRY_MIN_ZOOM,
   STATION_MIN_ZOOM,
   exploreCategoryCodes,
   exploreSelectionAtZoom,
   exploreZoomInText,
+  isChosenOnlyCategory,
+  isPartOfPlaces,
   isRestAreaCategory,
   visibleRestAreaTarget,
   isStationCategory,
@@ -24,11 +27,27 @@ it('탐색 분류는 선택 순서와 무관하게 역 두 종류와 고속도�
     '06050000',
     '06060000',
     '06040100',
+    '05060000',
   ]);
   const labels = new Set(['휴게소', '역']);
   const selected = ({ label }: { label: string }) => labels.has(label);
   expect(exploreCategoryCodes(true, selected)).toEqual([]);
   expect(exploreCategoryCodes(false, selected)).toEqual(['06030300', '06030200', '06040100']);
+});
+
+it('화장실은 장소 전체에 들지 않아 직접 골라야 조회한다', () => {
+  expect(exploreCategoryCodes(true, () => true)).toEqual(['05060000']);
+  expect(exploreCategoryCodes(true, ({ label }) => label === '관광지')).toEqual([]);
+  expect(EXPLORE_CATEGORIES.filter((group) => !isPartOfPlaces(group)).map((g) => g.label)).toEqual([
+    '화장실',
+  ]);
+  expect(['05060000', '05060100', '05070000', '01000000', null].map(isChosenOnlyCategory)).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+  ]);
 });
 
 it('기차역과 지하철역만 역이다', () => {

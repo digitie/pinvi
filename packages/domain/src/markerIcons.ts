@@ -125,6 +125,8 @@ export const MARKER_ICON_GLYPHS = {
   'rest-area': 'Hamburger',
   ferry: 'Ship',
   hospital: 'Hospital',
+  // 고르기 목록 밖 — Map 카테고리 05060000(화장실)의 maki. 지도 칩 '화장실'과 같은 그림.
+  toilet: 'Toilet',
 } as const satisfies Record<string, string>;
 
 /** 마커 아이콘으로 쓰는 lucide 그림 이름. */

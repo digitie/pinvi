@@ -23,18 +23,26 @@ export const EXPLORE_CATEGORIES = [
   // 섬마다 항구가 있어 붙어 보인다 — 화면에서 가까운 것끼리 숫자로 묶는다.
   { label: '여객선', codes: ['06060000'], minZoom: FERRY_MIN_ZOOM, groupsOnMap: true },
   { label: '휴게소', codes: ['06040100'] },
+  // 장소 전체를 켜도 들지 않는다(서버 `feature_selection.py`가 뺀다). 직접 골라야 보인다.
+  { label: '화장실', codes: ['05060000'], onlyWhenChosen: true },
 ] as const;
 
 type ExploreCategory = (typeof EXPLORE_CATEGORIES)[number];
 type ExploreCategoryCode = ExploreCategory['codes'][number];
+
+/** 장소 전체에 드는 분류인가. 화장실처럼 직접 골라야 보이는 분류는 들지 않는다. */
+export function isPartOfPlaces(group: ExploreCategory): boolean {
+  return !('onlyWhenChosen' in group);
+}
 
 /** 웹은 대표 코드, 모바일은 라벨로 선택을 보관한다. 장소 전체를 켜도 선택은 유지한다. */
 export function exploreCategoryCodes(
   includesPlaces: boolean,
   selected: (group: ExploreCategory) => boolean,
 ): ExploreCategoryCode[] {
-  if (includesPlaces) return [];
-  return EXPLORE_CATEGORIES.filter(selected).flatMap(({ codes }) => [...codes]);
+  return EXPLORE_CATEGORIES.filter(
+    (group) => !(includesPlaces && isPartOfPlaces(group)) && selected(group),
+  ).flatMap(({ codes }) => [...codes]);
 }
 
 const ZOOM_GATED = EXPLORE_CATEGORIES.flatMap((category) =>
@@ -44,6 +52,14 @@ const ZOOM_GATED = EXPLORE_CATEGORIES.flatMap((category) =>
 /** 분류 코드가 그 묶음(8자리 코드의 하위 전체)에 드는가. */
 function inCategoryGroup(category: string | null | undefined, group: string): boolean {
   return category != null && category.startsWith(group.replace(/(?:00)+$/, ''));
+}
+
+/** 직접 골라야 보이는 장소(공중화장실)인가. */
+export function isChosenOnlyCategory(category: string | null | undefined): boolean {
+  return EXPLORE_CATEGORIES.some(
+    (group) =>
+      !isPartOfPlaces(group) && group.codes.some((code) => inCategoryGroup(category, code)),
+  );
 }
 
 /** 어느 확대부터 하나씩 받는 장소(역·공항·여객선터미널)인가. */

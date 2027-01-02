@@ -2,6 +2,8 @@ import {
   CATEGORY_MARKER,
   EXPLORE_CATEGORIES,
   exploreCategoryCodes,
+  isChosenOnlyCategory,
+  isPartOfPlaces,
   KIND_MARKER,
   type MarkerColorKey,
 } from '@pinvi/domain';
@@ -16,6 +18,7 @@ import {
   PartyPopper,
   Plane,
   Ship,
+  Toilet,
   TrainFront,
   UtensilsCrossed,
   type LucideIcon,
@@ -67,6 +70,8 @@ export const EXPLORE_KIND_FILTERS = [
  * - 아이콘: 역·공항·휴게소는 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`, 휴게소는 전용 키 `rest-area`)을 앱이 그리는 lucide
  *   그림과 같다(`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane, ferry → Ship, rest-area → Hamburger(Map `fast-food`를 분류로 바꿈 — 패스트푸드 음식점과 가른다) —
  *   마커와 칩이 같은 그림이다).
+ * - '화장실'(소유자 결정 2027-01-02)은 직접 골랐을 때만 보인다. '전체'와 '장소'에는 들지 않아, 장소를 켠 채로도 따로 켜고 끈다.
+ *   색은 Map이 그 마커에 주는 색(`tourism_places` P-09)이다.
  * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)", '휴게소'는 "휴게소(고속도로)"로 무엇이
  *   드는지 알린다 — 보이는 라벨을 앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).
  */
@@ -114,6 +119,11 @@ const CATEGORY_PRESENTATION = {
     paletteKey: null,
     color: 'P-06',
   },
+  화장실: {
+    icon: Toilet,
+    paletteKey: null,
+    color: 'P-09',
+  },
 } as const satisfies Record<
   (typeof EXPLORE_CATEGORIES)[number]['label'],
   {
@@ -128,11 +138,13 @@ function category(code: (typeof EXPLORE_CATEGORIES)[number]['codes'][number]) {
   return { code, prefix: code.replace(/(?:00)+$/, '') };
 }
 
-export const EXPLORE_CATEGORY_GROUPS = EXPLORE_CATEGORIES.map(({ label, codes }) => ({
-  code: codes[0],
-  categories: [category(codes[0]), ...codes.slice(1).map(category)] as const,
-  label,
-  ...CATEGORY_PRESENTATION[label],
+export const EXPLORE_CATEGORY_GROUPS = EXPLORE_CATEGORIES.map((group) => ({
+  code: group.codes[0],
+  categories: [category(group.codes[0]), ...group.codes.slice(1).map(category)] as const,
+  label: group.label,
+  /** '장소'를 켜면 함께 보이는가. */
+  partOfPlaces: isPartOfPlaces(group),
+  ...CATEGORY_PRESENTATION[group.label],
 }));
 
 /** 분류 칩의 키(대표 코드) — 상태 G의 원소. */
@@ -141,7 +153,7 @@ export type ExploreCategoryGroup = (typeof EXPLORE_CATEGORY_GROUPS)[number]['cod
 export type ExploreCategoryCode =
   (typeof EXPLORE_CATEGORY_GROUPS)[number]['categories'][number]['code'];
 
-/** "장소에 포함" 설명 — 장소가 켜져 있을 때 분류 칩 7개가 `aria-describedby`로 가리킨다. */
+/** "장소에 포함" 설명 — 장소가 켜져 있을 때 장소에 드는 분류 칩이 `aria-describedby`로 가리킨다. */
 export const CATEGORY_GROUP_INCLUDED_DESCRIPTION =
   '장소에 포함 — 장소를 끄면 고른 분류만 볼 수 있습니다';
 
@@ -259,23 +271,29 @@ export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
   );
 }
 
-/** 장소가 켜져 있으면 분류 칩은 "장소에 포함" 상태다(토글할 수 없다, 고른 분류는 눌린 채 남는다). */
-export function isCategoryGroupIncluded(state: ExploreFilterState): boolean {
-  return state.kinds.has('place');
+/** 장소가 켜져 있으면 장소에 드는 분류 칩은 "장소에 포함" 상태다(토글할 수 없다, 고른 분류는 눌린 채 남는다). */
+export function isCategoryGroupIncluded(
+  state: ExploreFilterState,
+  group: ExploreCategoryGroup,
+): boolean {
+  return (
+    state.kinds.has('place') &&
+    EXPLORE_CATEGORY_GROUPS.some(({ code, partOfPlaces }) => code === group && partOfPlaces)
+  );
 }
 
 /**
- * 상태 → 실효 쿼리. 고른 것이 없으면 `empty`다. 장소가 켜져 있으면 분류는 보내지 않고(장소가 모든 분류를 포함한다), kind 4개가 모두 켜져 있으면 kind를
- * 생략한다(= 서버 기본). 그 경우 장소도 켜져 있으므로 분류도 없다 — 쿼리가 '전체'와 같다.
+ * 상태 → 실효 쿼리. 고른 것이 없으면 `empty`다. 장소가 켜져 있으면 장소에 드는 분류는 보내지 않는다. kind가 모두 켜져 있고 보낼 분류도 없으면 kind를
+ * 생략한다(= 서버 기본) — 쿼리가 '전체'와 같다. 화장실은 장소에 들지 않으므로 함께 고르면 kind와 분류를 모두 보낸다.
  */
 export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuery {
   if (isExploreFilterEmpty(state)) return { empty: true, kinds: [], categoryGroups: [] };
   const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => state.kinds.has(kind));
-  const categoryGroups = exploreCategoryCodes(isCategoryGroupIncluded(state), ({ codes }) =>
+  const categoryGroups = exploreCategoryCodes(state.kinds.has('place'), ({ codes }) =>
     state.groups.has(codes[0]),
   );
   return {
-    kinds: kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds,
+    kinds: kinds.length === EXPLORE_KIND_FILTERS.length && !categoryGroups.length ? [] : kinds,
     categoryGroups,
     ...(state.recommendations?.length ? { recommendations: state.recommendations } : {}),
   };
@@ -300,14 +318,14 @@ export function toggleExploreKind(
 }
 
 /**
- * 분류 칩 하나를 누름 — 장소가 꺼져 있으면 '전체'를 풀고 G에서 토글한다. 장소가 켜져 있으면 **같은 상태 객체**를 돌려준다(죽은 탭 —
+ * 분류 칩 하나를 누름 — '전체'를 풀고 G에서 토글한다. 장소가 켜져 있고 그 분류가 장소에 들면 **같은 상태 객체**를 돌려준다(죽은 탭 —
  * 호출자가 보이는 안내를 낸다).
  */
 export function toggleExploreGroup(
   state: ExploreFilterState,
   group: ExploreCategoryGroup,
 ): ExploreFilterState {
-  if (isCategoryGroupIncluded(state)) return state;
+  if (isCategoryGroupIncluded(state, group)) return state;
   const groups = new Set(state.groups);
   if (groups.has(group)) groups.delete(group);
   else groups.add(group);
@@ -327,8 +345,11 @@ export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState):
 }
 
 /** 분류 칩 라벨(칩 순서, 가운뎃점으로 잇는다) — 장소 칩 토글 알림에 쓴다. */
-export function exploreGroupLabels(groups: ReadonlySet<ExploreCategoryGroup>): string {
-  return EXPLORE_CATEGORY_GROUPS.filter((g) => groups.has(g.code))
+export function exploreGroupLabels(
+  groups: ReadonlySet<ExploreCategoryGroup>,
+  only: (group: (typeof EXPLORE_CATEGORY_GROUPS)[number]) => boolean,
+): string {
+  return EXPLORE_CATEGORY_GROUPS.filter((g) => groups.has(g.code) && only(g))
     .map((g) => g.label)
     .join('·');
 }
@@ -341,15 +362,18 @@ const CATEGORY_PREFIX_BY_CODE: ReadonlyMap<string, string> = new Map(
 /**
  * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린
  * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ * 화장실만은 '전체'와 '장소'에도 들지 않으므로 그 분류를 골랐을 때만 맞는다.
  */
 export function explorePointMatchesQuery(
   point: { featureKind?: string | null; category?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
   if (query.empty || query.recommendations?.length) return false;
-  if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
   const kind = point.featureKind ?? null;
-  if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
+  if (kind !== 'place' || !isChosenOnlyCategory(point.category)) {
+    if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
+    if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
+  }
   if (kind !== 'place' || !point.category) return false;
   const category = point.category;
   return query.categoryGroups.some((code) => {

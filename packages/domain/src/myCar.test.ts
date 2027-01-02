@@ -39,6 +39,7 @@ const car = (over: Partial<CarVehicle> = {}): CarVehicle => ({
   charging: null,
   warnings: off,
   unread: [],
+  not_registered: false,
   ...over,
 });
 const mine = (...cars: CarVehicle[]): MyCar => ({
@@ -155,6 +156,27 @@ describe('읽지 못한 값', () => {
     expect(carReadInFull({ ...mine(car()), problem: 'unavailable' })).toBe(false);
     expect(carReadInFull({ ...mine(car()), state: 'expired' })).toBe(false);
     expect(carReadInFull(mine(car()))).toBe(true);
+    // 콘솔에 등록하지 않은 차가 섞여 있어도 나머지를 다 읽었으면 읽은 것이다.
+    const unlisted = car({ not_registered: true, unread: ['range', 'odometer'] });
+    expect(carReadInFull(mine(car(), unlisted))).toBe(true);
+    expect(carReadInFull(mine(lost('range'), unlisted))).toBe(false);
+    expect(carReadInFull(mine(unlisted))).toBe(false);
+  });
+
+  it('콘솔에 등록하지 않은 차는 다시 읽으라고만 하지 않고 등록하라고 알린다', () => {
+    const missing = car({ range: null, unread: ['range', 'odometer'], not_registered: true });
+    expect(carNoRangeText(missing)).toEqual({
+      title: '콘솔에 등록하지 않은 차입니다',
+      text: '현대자동차 개발자 콘솔에 이 차를 등록한 뒤 다시 읽어 주세요.',
+    });
+    const notice = '현대자동차 개발자 콘솔에 등록하지 않은 차는 값을 읽을 수 없습니다.';
+    expect(carListText(mine(car(), missing))?.text).toBe(notice);
+    expect(carListText(mine(missing, lost('range')))?.text).toBe(
+      `${notice} 다른 차에도 읽지 못한 값이 있습니다.`,
+    );
+    expect(carDayCard(mine(missing), day('2027-01-02'), [], NOW)?.title).toBe(
+      '콘솔에 등록하지 않은 차입니다',
+    );
   });
 });
 
@@ -204,6 +226,9 @@ describe('여행 일정의 차 카드', () => {
       lines: ['시험 차, 이날 장소 사이 직선거리 325km', '오늘 08:12 기준'],
       action: null,
     });
+    // 거리가 꼭 같으면 모자란 것이 아니다.
+    const same = { km: dayStraightKm(day(null, SEOUL, BUSAN))!, at: null };
+    expect(card(mine(car({ range: same })), day('2027-01-02', SEOUL, BUSAN))?.tone).toBe('plain');
     expect(card(mine(car()), day('2027-01-02', SEOUL))?.lines[0]).toBe('시험 차');
     expect(card(mine(car({ range: null })), day('2027-01-02', SEOUL, BUSAN))).toEqual({
       tone: 'unknown',
@@ -250,6 +275,13 @@ describe('여행 일정의 차 카드', () => {
     );
   });
 
+  it('1km가 안 되는 거리를 0km로 적지 않는다', () => {
+    const near = at(126.979, 37.567);
+    expect(card(mine(car()), day('2027-01-02', SEOUL, near))?.lines[0]).toBe(
+      '시험 차, 이날 장소 사이 직선거리 1km 미만',
+    );
+  });
+
   it('연결하지 않았거나 만료됐으면 보이지 않는다', () => {
     const today = day('2027-01-02', SEOUL, BUSAN);
     expect(card(null, today)).toBeNull();
@@ -276,6 +308,7 @@ describe('여행 일정의 차 카드', () => {
       // 세종은 시·군·구가 없다.
       ['세종특별자치시 한누리대로 1', '세종특별자치시'],
       ['세종 조치원읍 예시로 1', '세종특별자치시'],
+      ['세종특별자치시 세종시 예시로 1', '세종특별자치시'],
       ['경기도 예시로 1', '경기도'],
       ['Somewhere 1', ''],
     ] as const)
@@ -297,7 +330,14 @@ describe('여행 일정의 차 카드', () => {
       'https://fuel.example.com/?latitude=35.1796&longitude=129.0756',
     );
     expect(carFuelUrl(origin, day(null, SEOUL, {}), 'diesel')).toBeNull();
-    expect(carFuelUrl('http://localhost:12805', today, 'diesel')).toBeNull();
-    expect(carFuelUrl('', today, 'diesel')).toBeNull();
+    // 이름이 pinvi로 시작하는 https 주소에만 짝이 되는 Fuel이 있다.
+    for (const other of [
+      'http://localhost:12805',
+      'http://pinvi.example.com',
+      'https://example.com',
+      'https://admin.pinvi.example.com',
+      '',
+    ])
+      expect(carFuelUrl(other, today, 'diesel')).toBeNull();
   });
 });

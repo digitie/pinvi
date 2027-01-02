@@ -655,6 +655,28 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(screen.queryByTestId('mock-popup')).toBeNull();
   });
 
+  it('화장실을 끄면 조회에 실패해도 화장실의 마커와 popup이 남지 않는다', async () => {
+    const toilet = {
+      ...RESTAURANT_FEATURE,
+      feature_id: 'f-toilet',
+      name: '공중화장실',
+      category: '05060000',
+    };
+    h.items = [toilet];
+    await renderSettled();
+    for (const off of ['all', 'chip']) {
+      h.fail = null;
+      if (off === 'chip') for (const k of ['place', 'event', 'notice']) await tap(kind(k));
+      await tap(group('05060000'));
+      fireEvent.click(await screen.findByRole('button', { name: '마커 공중화장실' }));
+      expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+      h.fail = new Error('boom');
+      await tap(off === 'all' ? kind('all') : group('05060000'));
+      expect(screen.queryByTestId('mock-popup')).toBeNull();
+      expect(screen.queryByRole('button', { name: '마커 공중화장실' })).toBeNull();
+    }
+  });
+
   it('빈 결과여도 분류 선택을 유지하고 전체로 돌아올 수 있다', async () => {
     await renderSettled();
     await tap(kind('notice'));

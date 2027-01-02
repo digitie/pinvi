@@ -236,7 +236,7 @@ Transport `GET /v1/service/transport/fuel-stations/unobserved`가 90일 넘게 �
 - 404, 503, 시간 초과, 형식 오류는 판정 불가다. 직전 목록을 마지막 성공에서 24시간까지만 쓴다. 그 뒤에는 모두 보인다.
 - Map 장소에는 유가 자료의 키가 없어 Map 상세의 `transport_ref.natural_key`로 확인한다. 이름이 목록에 있는 곳은 기다려 확인하고, 분류가 주유소인 나머지는
   배경에서 확인해 다음 조회부터 뺀다. 확인하지 못하면 숨기지 않는다. 한 번에 20곳까지 묻는다.
-- 통합 검색과 MCP 검색은 숨길 주유소가 있으면 Map에 여유분을 더 청해 `limit`을 채운다.
+- 통합 검색과 MCP 검색은 Map에 여유분을 더 청해 `limit`을 채운다.
 
 설계는 [`docs/execplan/fuel-station-unobserved.md`](../execplan/fuel-station-unobserved.md)에 있다.
 

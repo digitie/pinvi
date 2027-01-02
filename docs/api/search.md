@@ -60,8 +60,10 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
 - **오래 관측되지 않은 주유소**: 90일 넘게 유가 자료에 나오지 않은 주유소는 feature 결과에서 뺀다. 내 POI는 빼지 않고
   `operation_unconfirmed`를 싣는다. Kakao·Naver 결과는 이을 키가 없어 그대로다. [`docs/api/transport.md`](transport.md)
   "오래 관측되지 않은 주유소".
+- **공중화장실**: 검색어에 "화장실"이 있을 때만 feature 결과에 든다(띄어쓰기 무시). 넉넉히 받아 뺀 뒤에도 `limit`에 못 미치면 Map을
+  한 번만 크게(200건) 다시 부른다. 내 POI는 빼지 않는다.
 - **지역 편향(`bbox`)**: `bbox`가 오면 한국 범위로 좁혀 Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로
-  그대로 넘기고(`page_size=limit`), **Map이 준 순서를 바꾸지 않는다**. Map은 bbox를 필터가 아니라 **일치 단계 안의
+  그대로 넘기고(`page_size`는 `limit`에 뺄 몫을 더한 값), **Map이 준 순서를 바꾸지 않는다**. Map은 bbox를 필터가 아니라 **일치 단계 안의
   가중**으로 쓴다 — 범위 밖 이름 일치는 범위 안의 trigram 유사도만 행보다 늘 앞이고, 같은 단계 안에서만 범위 안이
   앞선다(Map `test_bbox_never_lifts_a_similarity_only_row_over_a_name_match`, Map #1500). 한국과 겹치지 않는 범위는
   무시한다. 예전(#615~2026-11-16)에는 bbox 없이 전국 40건을 받아 범위 안 행을 목록 절반까지 클라이언트에서 앞으로

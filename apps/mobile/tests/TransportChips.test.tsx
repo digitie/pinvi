@@ -295,6 +295,20 @@ it('휴게소 다음 역을 선택해도 칩 순서로 요청하고 장소 전�
   expect(lastQuery().has('category_groups')).toBe(false);
 });
 
+it('화장실은 장소를 켠 채로도 따로 골라 함께 조회한다', async () => {
+  renderHarness(CAMERA);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const lastQuery = () =>
+    requests.paths.filter((path) => path.startsWith('/features/in-bounds')).at(-1) ?? '';
+  await screen.findByText('경복궁,12곳');
+  expect(lastQuery()).not.toContain('05060000');
+  click('장소');
+  await waitFor(() => expect(lastQuery()).toContain('kinds=place'));
+  expect(lastQuery()).not.toContain('05060000');
+  click('화장실');
+  await waitFor(() => expect(lastQuery()).toContain('kinds=place&category_groups=05060000'));
+});
+
 it.each([
   ['음식점', 12.75],
   ['역', 10],

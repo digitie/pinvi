@@ -15,9 +15,14 @@ describe('마커 아이콘 그림 이름(웹·모바일 공용)', () => {
     expect(MARKER_ICON_OPTIONS.filter((option) => markerGlyphName(option.icon) == null)).toEqual(
       [],
     );
-    // 묶인 그림 = 고르기 목록 + 목록 밖 카테고리 이름(지하철역 rail-metro) + PinVi 전용 키(고속도로 휴게소 rest-area)뿐이다.
+    // 묶인 그림 = 고르기 목록 + 목록 밖 카테고리 이름(지하철역 rail-metro, 화장실 toilet) + PinVi 전용 키(고속도로 휴게소 rest-area)뿐이다.
     expect(Object.keys(MARKER_ICON_GLYPHS).sort()).toEqual(
-      [...MARKER_ICON_OPTIONS.map((option) => option.icon), 'rail-metro', 'rest-area'].sort(),
+      [
+        ...MARKER_ICON_OPTIONS.map((option) => option.icon),
+        'rail-metro',
+        'rest-area',
+        'toilet',
+      ].sort(),
     );
   });
 

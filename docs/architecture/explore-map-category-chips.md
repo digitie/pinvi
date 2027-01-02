@@ -14,8 +14,8 @@
 
 | 단계 | 위치 | 동작 |
 |---|---|---|
-| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 3개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 8개(`EXPLORE_CATEGORY_GROUPS`) |
-| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 14개(2026-12-02 '휴게소' 더함·'휴게소 유가' 뺌, §9) |
+| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 3개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 9개(`EXPLORE_CATEGORY_GROUPS`) |
+| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소][화장실] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 15개(2026-12-02 '휴게소' 더함·'휴게소 유가' 뺌, §9) |
 | 칩 상태·상태 줄 | `apps/web/lib/useExploreFilterChips.ts` | 상태 {K, G}·실효 쿼리 ref·죽은 탭/장소 토글 알림 — 탐색·여행 지도 공용 훅 |
 | 조회 | `apps/web/components/map/FeatureMapView.tsx` | `featureApi.inBounds({bbox, zoom, kinds, categoryGroups})` |
 | 여행 지도 | `apps/web/components/trips/TripMapView.tsx` | 같은 칩 줄·훅(2026-12-01). 지도 feature 레이어(`showFeatures`) 조회만 거르고(`limit: 300` + 같은 파라미터) 여행 장소 핀은 거르지 않는다. 교통 칩은 같은 `useTransportLayers` 토글, 켠 레이어 상태는 `MapLayerStatusCard`(옛 체크박스 패널 `MapLayerControls` 삭제) |
@@ -71,7 +71,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 - **추천 복원**: 저장된 추천은 아직 아무 칩도 건드리지 않았을 때만 적용한다. 늦게 온 복원은 비운 상태나 교통만 켠 상태를 덮지 않는다.
   적용한 추천을 모두 풀면 아무것도 고르지 않은 상태가 되고, 적용한 적이 없으면 보던 선택을 그대로 둔다.
 - 모바일 앱의 칩도 같은 규칙이다. 탐색 지도는 '전체'로, 여행 지도는 아무것도 고르지 않은 상태로 시작한다(여행 장소가 먼저다).
-- **"장소에 포함" 표시**(place ∈ K일 때 분류 칩 6개): 모두 `aria-disabled="true"`, `aria-describedby` 설명("장소에 포함 —
+- **"장소에 포함" 표시**(place ∈ K일 때 화장실을 뺀 분류 칩): 모두 `aria-disabled="true"`, `aria-describedby` 설명("장소에 포함 —
   장소를 끄면 고른 분류만 볼 수 있습니다"), 포함 표시(체크). G에 든 칩은 `aria-pressed="true"`와 눌린 모양(ink 채움, 흰 원 위
   아이콘)을 **유지**한다 — 화면 밖 눌린 칩 단서(`useScrollCue`의 `[aria-pressed="true"]`)가 계속 동작하고, 장소를 끄면 무엇이
   돌아오는지 보인다. G에 없는 칩은 `aria-pressed="false"`에 포함 채움(`surface-strong`)이다. `disabled`가 아니라
@@ -86,7 +86,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   다를 때만 조회한다. 예: kind 4개가 모두 눌린 상태에서 '전체'를 누르면 칩 모양은 바뀌고 새 요청은 0건이다.
 - **1차의 "kind 4개를 모두 고르면 '전체'로 접는다" 규칙은 없앴다**(그 규칙은 소유자 결정이 아니라 2026-11-30 리뷰 항목이었다).
   kind 4개가 모두 켜지면 칩은 눌린 채 남고, 쿼리만 기본값과 같게 정규화한다.
-- 분류 칩 6개는 장소 칩 바로 뒤에 **중첩 `role="group"`**("장소 세부 분류")으로 묶고, 양쪽 구분선과 안쪽 여백으로 부모·자식
+- 분류 칩은 장소 칩 바로 뒤에 **중첩 `role="group"`**("장소 세부 분류")으로 묶고, 양쪽 구분선과 안쪽 여백으로 부모·자식
   관계를 보인다.
 
 **고정 시퀀스**(vitest `FeatureMapView.categoryChips.test.tsx`와 canvas e2e `map-explore.e2e.ts` 모두):
@@ -120,8 +120,10 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | API에 `kinds=place&category_groups=02010000` 직접 | 그대로 전달 | `place`,`place:02010000` | place | 합집합 = 장소 − 주유소 |
 | API에 `category_groups=06020000` 직접 | 그대로 전달 | `place:06020000` | place | **빈 결과**(예외 규칙 없음) |
 | 전체, 확대 10 | `exclude_category_groups=06030300&…=06030200&unclustered_category_groups=06050000&…=06060000` | 기본 | 기본 + `place:06030300`,`place:06030200` | 전체 − 역. 공항과 여객선터미널은 묶지 않고 따로 준다(§2.4) |
+| {장소, 화장실} | `kinds=place&category_groups=05060000` | `place`,`place:05060000` | place | 장소 ∪ 화장실 − 주유소 |
 | kind 3개 모두 | (없음)으로 정규화 | 기본 | 기본 | = 전체(칩은 눌린 채) |
 
+- 장소가 실효인 선택은 화장실을 고르지 않는 한 `place:05060000`도 뺀다(표에서는 생략했다, 맨 아래 절).
 - 식음 Tier1에만 해당하는 `02000000`은 음식점·카페 어느 칩에도 들지 않는다. '장소'를 고르면 보인다.
 - 알려진 한계: MCST `01000000` 행 일부(펜션·식당)는 '관광지'에 나온다. 저장된 분류의 품질 문제다(Map 데이터 품질 후속 후보).
 - 검색창(통합 `GET /search`)과 nearby는 칩을 따르지 않는다. 칩은 지도 레이어 필터다.
@@ -141,7 +143,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   `items`에 합친다(§3.1). 웹도 역과 공항 마커는 클라이언트 묶음 층 밖에 그린다. 여객선터미널은
   섬마다 있어 붙어 보이므로 묶음 층에 넣는다(`groupsOnMap`). 누르면 확대하는 동작은 다른 묶음과 같다.
 - 이름이 다른 역·공항·여객선터미널의 원이나 이름과 겹치면 이름만 숨긴다(`apps/web/lib/markerLabelOverlap.ts`). 원은 늘 남는다.
-- **개별 선택** — 웹 탐색·여행 지도에서 휴게소·여객선·관광지·음식점·카페·숙박을 직접 켜면 보이는 지도 중심을 유지하며 줌 13까지 한 번 확대한다. 이미 더 확대했거나 분류를 끌 때, 전체·장소에 포함돼 조회가 바뀌지 않을 때는 움직이지 않는다. 묶음을 누르면 해당 지점에서 최소 줌 13까지 이동한다. 이후 직접 축소하면 다시 묶는다. 기준은 `@pinvi/domain`의 `INDIVIDUAL_MARKER_ZOOM`이다.
+- **개별 선택** — 웹 탐색·여행 지도에서 휴게소·여객선·관광지·음식점·카페·숙박·화장실을 직접 켜면 보이는 지도 중심을 유지하며 줌 13까지 한 번 확대한다. 이미 더 확대했거나 분류를 끌 때, 전체·장소에 포함돼 조회가 바뀌지 않을 때는 움직이지 않는다. 묶음을 누르면 해당 지점에서 최소 줌 13까지 이동한다. 이후 직접 축소하면 다시 묶는다. 기준은 `@pinvi/domain`의 `INDIVIDUAL_MARKER_ZOOM`이다.
 - **확대 안내**: 숨는 확대에서 역·공항 칩을 **눌러 켤 때만** "지도를 확대하면 역이 보입니다"를 §2.2의 상태 줄(`map-chip-status`)에
   잠깐 띄운다. 누른 칩만 알리고 4.5초 뒤 스스로 내려간다. 축소해서 숨을 때, 지도를 움직일 때, 칩을 끌 때, 화면을 처음 열 때는
   띄우지 않는다. 장소가 켜져 있으면 "장소에 포함" 안내만 뜬다(소유자 결정, 2026-12-22).
@@ -154,8 +156,8 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 ### 3.1 파라미터와 번역
 
 - `kinds`(반복, 그대로)와 `category_groups`(반복, 8자리 분류 코드 — 그 하위 분류 전체)를 받는다.
-- `exclude_category_groups`(반복)는 고른 것에서 뺄 장소 분류다. 묶음 개수에도 들지 않는다. 아래 파라미터와 합쳐 9개까지다 — Map `exclude` 상한 16에서
-  주유소 제외 몫(kind 7개)을 뺀 수다.
+- `exclude_category_groups`(반복)는 고른 것에서 뺄 장소 분류다. 묶음 개수에도 들지 않는다. 아래 파라미터와 합쳐 8개까지다 — Map `exclude` 상한 16에서
+  주유소 제외 몫(kind 7개)과 화장실 제외 하나를 뺀 수다.
 - `unclustered_category_groups`(반복)는 묶음에 넣지 않고 하나씩 받을 장소 분류다. 묶음으로 답하는 확대(12보다 낮음)에서만 효과가
   있다 — 그 분류를 묶음 조회의 `exclude`에 넣고, 같은 범위를 개별 항목으로 한 번 더 조회해 `items`에 합친다. Map 계약 변경은 없다.
 - 의미: 둘 다 비면 기본 4 kind다. 아니면 `kinds ∪ (place ∩ 각 그룹)`이다.
@@ -165,7 +167,8 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   match     = kinds + ["place:" + g for g in category_groups]     (둘 다 비면 DEFAULT 4 kind)
   실효 kind  = match에 나온 kind의 집합
   exclude   = [k + ":06020000" for k in 실효 kind]                  (최대 7개)
-            + ["place:" + g for g in exclude_category_groups]         (place가 실효일 때, 최대 9개)
+            + ["place:" + g for g in exclude_category_groups]         (place가 실효일 때, 최대 8개)
+            + ["place:05060000"]                                      (place가 실효이고 화장실을 고르지 않았을 때)
   ```
 
   - **주유소 제외는 실효 kind마다 보낸다.** 어떤 kind가 `0602`를 쓰는지에 대한 데이터 가정에 기대지 않는다. kind는 일곱
@@ -232,7 +235,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
     정류장 `06030100`·택시 승강장 `06030400`까지 끌어오므로 쓰지 않는다. 칩 키(`code`, 상태 G의 원소·`data-testid`
     `map-group-chip-{code}`)는 늘 대표 코드 `categories[0].code`다 — 코드 하나짜리 칩은 키가 곧 그 코드라 이전 칩과 상태·test
     id가 같다. 쿼리는 고른 칩의 코드를 칩 순서·칩 안 순서로 펼쳐 보낸다(`06030300`, `06030200`). **PinVi API·Map은 칩을 모른다**
-    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 2개 + 코드 9개 = 11이라 서버 상한 16 안이다
+    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 2개 + 코드 10개 = 12라 서버 상한 16 안이다
     (`MAX_EXPLORE_QUERY_SELECTORS`, vitest 고정).
   - 역·공항·휴게소 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소는 `krex.REST_AREA_MARKER_COLOR`
     = P-06. Map은 휴게소에 maki `fast-food`를 주지만 패스트푸드·분식 음식점 `02010600`·`02010900`도 같은 이름이라, `resolveMarkerStyle`이
@@ -253,11 +256,11 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   `EMPTY_EXPLORE_FILTER`가 아무것도 고르지 않은 상태다.
 - **쿼리**(`exploreFilterQuery`): 실효 선택을 칩 순서로 고정한다. 장소가 켜져 있으면 groups는 보내지 않고, kind 3개가 모두 켜져
   있으면 파라미터를 생략한다(= 전체). kind 칩은 3개다(2026-12-02 '휴게소 유가' 뺌 — §9). 캐시 키는 `${zoom}:${bbox}:k=${kinds}|g=${groups}`로 kind와 group을 구분한다.
-- **배치**: 13개 칩이 한 줄이고 데스크톱(46rem)도 가로 스크롤이다. 기존 흐림 마스크와 '화면 밖 눌린 칩 점'을 그대로 쓴다.
+- **배치**: 칩이 모두 한 줄이고 데스크톱(46rem)도 가로 스크롤이다. 기존 흐림 마스크와 '화면 밖 눌린 칩 점'을 그대로 쓴다.
 - **popup**: 선택에 출처(`ExploreMapPoint.source: 'layer' | 'search'`)를 기록한다. 지도 마커는 `layer`, 검색 결과
   (`explorePointFromSearch`)는 `search`다. 칩을 바꿨을 때 **layer 출처 선택만** 검사해서 새 실효 쿼리에 맞지 않으면 닫는다(맞음 =
   kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린 분류 코드 중 하나의 prefix로 시작 — `explorePointMatchesQuery`). search 출처 popup은 칩으로
-  닫지 않는다. '전체'로 바꾼 경우와 truncated 응답은 닫는 근거가 아니다.
+  닫지 않는다. '전체'로 바꾼 경우와 truncated 응답은 닫는 근거가 아니다. 다만 화장실은 '전체'에 들지 않으므로 그 분류를 끄면 닫는다.
 - 탐색·여행 지도는 빈 결과 안내와 추천 0건 표시를 생략한다. 칩 상태는 URL에 싣지 않는다(1차 유지).
 - **모바일**: 모바일 앱 지도도 같은 칩과 `kinds`/`category_groups`를 쓴다(`apps/mobile/components/ExplorePlaces.tsx`).
 
@@ -270,10 +273,10 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | API unit | `tests/unit/test_kor_travel_map_feature_match_echo.py` | 실제 client 해석 경로(`httpx.MockTransport`)로 echo 없음·null·타입 오류·집합 불일치 → 예외 + ERROR 로그 + 503 `FEATURE_FILTER_UNVERIFIED`, 순서만 다른 echo 통과, 반복 불일치에도 회로 닫힘, Map 422 `details` 전달 |
 | API integration | `tests/integration/test_features_api.py` | "주유소는 어떤 요청에도 in-bounds에 없다"(Map 의미를 흉내 낸 fake), `max_items == limit`, `PARAMETER_REMOVED`, Map 422 `details`, 실제 client로 echo 불일치 → 503 |
 | 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — PR-2a(#833) 재vendor 스냅샷 위에서 green |
-| vitest | `tests/MapFilterChips.test.tsx` | 14개 칩·중첩 group, 역·공항(코드 펼치기·칩 키 = 대표 코드·선택 값 상한 11 ≤ 16·역 popup 판정은 버스 정류장 제외·아이콘 = 마커 그림), 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
+| vitest | `tests/MapFilterChips.test.tsx` | 15개 칩·중첩 group, 역·공항(코드 펼치기·칩 키 = 대표 코드·선택 값 상한 12 ≤ 16·역 popup 판정은 버스 정류장 제외·아이콘 = 마커 그림), 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
 | vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑥의 정확한 요청 순서, 빈 상태(교통만·늦은 추천 복원·추천 모두 풀기 포함), 낮은 확대의 역·공항, 휴게소 묶음(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 역·공항 코드 펼침 순서, 죽은 탭 재알림, popup 출처, 빈 결과 안내 미표시 |
 | vitest | `tests/apiClientInBoundsQuery.test.ts` | `category_groups` 반복 파라미터, 캐시(query) 키가 kinds와 groups를 구분 |
-| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 14개 칩 모두 도달·단서(키보드 Tab 포함) |
+| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 15개 칩 모두 도달·단서(키보드 Tab 포함) |
 | e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑥(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 역은 확대한 뒤 두 코드를 보내고 버스 정류장을 섞지 않음, 휴게소 묶음 아이콘, 여객선터미널의 숫자 묶음, 검색 출처 popup 유지 |
 | live | `e2e-live/specs/search/explore-map.live.spec.ts` SRCH-056 | 운영 Map이 역·공항 코드를 200으로 받고 그 분류 장소만 준다(읽기 전용) |
 
@@ -373,3 +376,20 @@ live NEAR-002)는 그대로다 — 교통 레이어 체크박스·`rest_area` �
 `passport-2` 판본으로 구분한다. 등대 스탬프와 수목원·정원 스탬프도 Map 공개 목록으로만 구성한다.
 공식 목록은 공개 공급자와 소속을 확인하고 같은 장소 식별자를 합친다. 한 지점에 여러 장소가 있으면 좌표로 하나를 버리지 않고 목록에서 고른다.
 Map의 공개 소속이 없으면 공식 선택 결과는 비어 있다. 국가유산 등록 자료에는 소장 유물이 포함될 수 있다.
+
+## 공중화장실은 골랐을 때만 (2027-01-02, 소유자 결정)
+
+공중화장실은 수가 많아 평소 지도와 검색을 덮는다. 그래서 찾을 때만 보인다. 서버가 거르므로 옛 앱에도 그대로 적용된다.
+
+| 자리 | 화장실이 보이는 때 | 거르는 곳 |
+|---|---|---|
+| 지도(`in-bounds`), 추천 | `category_groups`에 화장실(`05060000`)이 있을 때 | Map `exclude` — 묶음 개수에도 들지 않는다 |
+| 둘레(`nearby`) | `category`로 화장실을 고를 때 | `services/restrooms.py` |
+| 통합 검색, MCP 검색 | 검색어에 "화장실"이 있을 때(띄어쓰기 무시) | `services/restrooms.py` |
+
+- 국립공원 화장실도 같은 분류라 함께 적용된다. 고르지 않았으면 forest에도 화장실 자료를 묻지 않는다.
+- Map 검색에는 제외 조건이 없어 `limit`보다 20건 이상 넉넉히 받아 뺀다. 그래도 몫에 못 미치면 한 번만 200건으로 다시 받는다.
+- 둘레 조회는 다시 받지 않는다. 화장실이 여유분보다 많은 곳에서는 `limit`보다 적게 줄 수 있다. 지금 이 조회를 쓰는 화면은 없다.
+- 여행에 저장한 화장실과 번호로 여는 상세는 거르지 않는다.
+- '화장실' 칩은 '전체'와 '장소'에 들지 않는다. 장소를 켠 채로도 따로 켜고 끄며 "장소에 포함" 표시를 달지 않는다. kind가 모두 켜져 있어도
+  화장실을 고르면 kind를 생략하지 않는다 — 생략하면 서버가 화장실만 고른 것으로 읽는다.
