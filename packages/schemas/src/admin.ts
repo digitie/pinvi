@@ -335,6 +335,7 @@ export const AdminRecordRetentionSummarySchema = z.object({
   withdrawn_comments: z.number().int().default(0),
   withdrawn_telegram_targets: z.number().int().default(0),
   withdrawn_mcp_tokens: z.number().int().default(0),
+  withdrawn_car_connections: z.number().int().default(0),
   expired_email_queue: z.number().int().default(0),
   email_token_payloads: z.number().int().default(0),
   expired_consent_events: z.number().int().default(0),

@@ -294,6 +294,7 @@ class AdminRecordRetentionSummary(BaseModel):
     withdrawn_comments: int = 0
     withdrawn_telegram_targets: int = 0
     withdrawn_mcp_tokens: int = 0
+    withdrawn_car_connections: int = 0
     expired_email_queue: int = 0
     email_token_payloads: int = 0
     expired_consent_events: int = 0

@@ -188,6 +188,7 @@ _RECORD_TO_RESULT = {
     "withdrawn_comments": ("withdrawn_content", "comments_anonymized"),
     "withdrawn_share_links": ("withdrawn_content", "share_links_revoked"),
     "withdrawn_mcp_tokens": ("withdrawn_content", "mcp_tokens_revoked"),
+    "withdrawn_car_connections": ("withdrawn_content", "car_connections_deleted"),
     "expired_email_queue": ("records", "email_queue_deleted"),
     "email_token_payloads": ("records", "email_token_links_removed"),
     "expired_consent_events": ("records", "consent_events_deleted"),

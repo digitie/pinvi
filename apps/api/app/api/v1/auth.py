@@ -41,6 +41,7 @@ from app.services.auth_session import (
     refresh_user_session,
     revoke_user_session,
 )
+from app.services.my_car import car_allowed
 from app.services.user_registration import (
     EmailAlreadyUsedError,
     EmailNotVerifiedError,
@@ -439,4 +440,5 @@ def _to_auth_user(
         email_verified_at=user.email_verified_at,
         has_password=bool(user.password_hash),
         oauth_identities=oauth_identities or [],
+        my_car=True if car_allowed(user) else None,
     )

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 
 from app.api.request_url import public_api_base_url
@@ -87,6 +87,7 @@ from app.services.moderation import (
     list_user_content_reports,
     to_content_report_record,
 )
+from app.services.my_car import revoke_tokens
 from app.services.rustfs_admin import delete_object
 from app.services.rustfs_storage import (
     FileTooLargeError,
@@ -190,9 +191,10 @@ async def delete_me(
     response: Response,
     current_user_id: CurrentUserId,
     db: DbSession,
+    background: BackgroundTasks,
 ) -> Response:
     try:
-        await self_delete_user(db, user_id=uuid.UUID(current_user_id))
+        result = await self_delete_user(db, user_id=uuid.UUID(current_user_id))
     except AdminUserPermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -204,6 +206,7 @@ async def delete_me(
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     await db.commit()
+    background.add_task(revoke_tokens, result.car_tokens)
     clear_session_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response

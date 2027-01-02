@@ -8311,6 +8311,11 @@
             "title": "Total Candidates",
             "type": "integer"
           },
+          "withdrawn_car_connections": {
+            "default": 0,
+            "title": "Withdrawn Car Connections",
+            "type": "integer"
+          },
           "withdrawn_comments": {
             "default": 0,
             "title": "Withdrawn Comments",
@@ -12825,6 +12830,18 @@
             "title": "Has Password",
             "type": "boolean"
           },
+          "my_car": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Car"
+          },
           "nickname": {
             "anyOf": [
               {
@@ -13420,6 +13437,358 @@
           "last_error"
         ],
         "title": "CacheTargetSyncStatus",
+        "type": "object"
+      },
+      "CarBattery": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "percent",
+          "at"
+        ],
+        "title": "CarBattery",
+        "type": "object"
+      },
+      "CarCharging": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "state": {
+            "enum": [
+              "unplugged",
+              "plugged",
+              "charging"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "at"
+        ],
+        "title": "CarCharging",
+        "type": "object"
+      },
+      "CarCompleteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "connect": {
+            "maxLength": 128,
+            "minLength": 20,
+            "title": "Connect",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connect"
+        ],
+        "title": "CarCompleteRequest",
+        "type": "object"
+      },
+      "CarConnectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "return_to": {
+            "default": "web",
+            "enum": [
+              "web",
+              "app"
+            ],
+            "title": "Return To",
+            "type": "string"
+          }
+        },
+        "title": "CarConnectRequest",
+        "type": "object"
+      },
+      "CarConnectResponse": {
+        "properties": {
+          "authorize_url": {
+            "title": "Authorize Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorize_url"
+        ],
+        "title": "CarConnectResponse",
+        "type": "object"
+      },
+      "CarDistance": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "km": {
+            "title": "Km",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "km",
+          "at"
+        ],
+        "title": "CarDistance",
+        "type": "object"
+      },
+      "CarVehicleResponse": {
+        "properties": {
+          "battery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarBattery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "charging": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCharging"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fuel_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "gasoline",
+                  "premium_gasoline",
+                  "diesel",
+                  "lpg"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Type"
+          },
+          "is_primary": {
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "ev",
+              "gas",
+              "hybrid",
+              "phev",
+              "hydrogen",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "odometer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarDistance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarDistance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vehicle_id": {
+            "format": "uuid",
+            "title": "Vehicle Id",
+            "type": "string"
+          },
+          "warnings": {
+            "$ref": "#/components/schemas/CarWarnings"
+          }
+        },
+        "required": [
+          "vehicle_id",
+          "name",
+          "kind",
+          "is_primary",
+          "fuel_type",
+          "range",
+          "odometer",
+          "battery",
+          "charging",
+          "warnings"
+        ],
+        "title": "CarVehicleResponse",
+        "type": "object"
+      },
+      "CarVehicleUpdateRequest": {
+        "additionalProperties": false,
+        "description": "대표 차로 정하거나 기름 종류를 고른다. 대표 차를 거두는 요청은 없다.",
+        "properties": {
+          "fuel_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "gasoline",
+                  "premium_gasoline",
+                  "diesel",
+                  "lpg"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Type"
+          },
+          "is_primary": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Primary"
+          }
+        },
+        "title": "CarVehicleUpdateRequest",
+        "type": "object"
+      },
+      "CarWarnings": {
+        "description": "true 켜짐, false 꺼짐, null 확인 안 됨.",
+        "properties": {
+          "brake_oil": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brake Oil"
+          },
+          "engine_oil": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Oil"
+          },
+          "lamp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lamp"
+          },
+          "low_fuel": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Fuel"
+          },
+          "smart_key_battery": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smart Key Battery"
+          },
+          "tire_pressure": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tire Pressure"
+          },
+          "washer_fluid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Washer Fluid"
+          }
+        },
+        "title": "CarWarnings",
         "type": "object"
       },
       "Change": {
@@ -15746,6 +16115,18 @@
         "title": "Envelope[CacheTargetSyncStatus]",
         "type": "object"
       },
+      "Envelope_CarConnectResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CarConnectResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[CarConnectResponse]",
+        "type": "object"
+      },
       "Envelope_ContentReportListResponse_": {
         "properties": {
           "data": {
@@ -16152,6 +16533,18 @@
           "data"
         ],
         "title": "Envelope[MobileVWorldTokenResponse]",
+        "type": "object"
+      },
+      "Envelope_MyCarResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MyCarResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[MyCarResponse]",
         "type": "object"
       },
       "Envelope_NativeGoogleStartResponse_": {
@@ -21681,6 +22074,58 @@
           "ttl_seconds"
         ],
         "title": "MobileVWorldTokenResponse",
+        "type": "object"
+      },
+      "MyCarResponse": {
+        "properties": {
+          "cars": {
+            "items": {
+              "$ref": "#/components/schemas/CarVehicleResponse"
+            },
+            "title": "Cars",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unavailable",
+                  "consent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "state": {
+            "enum": [
+              "not_connected",
+              "active",
+              "expired"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "MyCarResponse",
         "type": "object"
       },
       "NativeGoogleExchangeRequest": {
@@ -55367,6 +55812,65 @@
         ]
       }
     },
+    "/auth/bluelink/callback": {
+      "get": {
+        "description": "현대자동차가 돌려보내는 곳. 토큰은 연결을 시작한 사용자가 돌아온 뒤에 받는다.",
+        "operationId": "bluelink_callback_auth_bluelink_callback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bluelink Callback",
+        "tags": [
+          "my-car"
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "operationId": "login_auth_login_post",
@@ -65634,6 +66138,273 @@
         "summary": "Create My Avatar Upload Url",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/users/me/car": {
+      "delete": {
+        "operationId": "disconnect_my_car_users_me_car_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Disconnect My Car",
+        "tags": [
+          "my-car"
+        ]
+      },
+      "get": {
+        "operationId": "get_my_car_users_me_car_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MyCarResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Get My Car",
+        "tags": [
+          "my-car"
+        ]
+      }
+    },
+    "/users/me/car/complete": {
+      "post": {
+        "operationId": "complete_my_car_users_me_car_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CarCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MyCarResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Complete My Car",
+        "tags": [
+          "my-car"
+        ]
+      }
+    },
+    "/users/me/car/connect": {
+      "post": {
+        "operationId": "connect_my_car_users_me_car_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CarConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_CarConnectResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Connect My Car",
+        "tags": [
+          "my-car"
+        ]
+      }
+    },
+    "/users/me/car/refresh": {
+      "post": {
+        "operationId": "refresh_my_car_users_me_car_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MyCarResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Refresh My Car",
+        "tags": [
+          "my-car"
+        ]
+      }
+    },
+    "/users/me/car/vehicles/{vehicle_id}": {
+      "patch": {
+        "operationId": "update_my_car_vehicle_users_me_car_vehicles__vehicle_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vehicle Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CarVehicleUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MyCarResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "UserSession": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "summary": "Update My Car Vehicle",
+        "tags": [
+          "my-car"
         ]
       }
     },

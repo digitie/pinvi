@@ -93,7 +93,7 @@ AUTH_LOW_PATHS: Final[set[str]] = {
 #: 틀린 비밀번호를 이메일별로 세는 bucket 이름. 경로 정책이 아니라 `api/login_attempts.py`가 쓴다.
 LOGIN_FAILURE_LIMIT_NAME: Final = "login_failure"
 OAUTH_LIMIT_PATH_RE: Final[re.Pattern[str]] = re.compile(
-    r"^/(?:auth/oauth/(providers|[^/]+/(start|callback))|mobile/auth/oauth/google/native/(start|exchange))$"
+    r"^/(?:auth/(?:oauth/(providers|[^/]+/(start|callback))|bluelink/callback)|mobile/auth/oauth/google/native/(start|exchange))$"
 )
 TRIP_EXPORT_PATH_RE: Final[re.Pattern[str]] = re.compile(r"^/trips/[^/]+/exports/")
 SHARED_TRIP_PATH_RE: Final[re.Pattern[str]] = re.compile(

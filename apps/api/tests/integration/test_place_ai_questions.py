@@ -2,7 +2,9 @@
 
 import asyncio
 from typing import Any
+from unittest.mock import AsyncMock
 
+import pytest
 from sqlalchemy import select
 
 from app.models.audit import AdminAuditLog
@@ -113,22 +115,30 @@ async def test_concurrent_first_publication(client: Any, session_factory: Any) -
     assert sorted(r.status_code for r in results) == [200, 409]
 
 
-async def test_question_migration_round_trip(session_factory: Any) -> None:
+async def test_question_migration_round_trip(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from alembic.config import Config
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
     from alembic.script import ScriptDirectory
     from sqlalchemy import Connection, inspect, text
 
+    from app.services import cache_target_final_boundary as boundary
     from tests.integration import test_cache_target_causal_canary as canary
+
+    # 0125 당시에 생성된 감사 기록을 재현한다.
+    monkeypatch.setattr(boundary, "_schema_revision", AsyncMock(return_value="20261229_0125"))
 
     await canary.test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence(
         session_factory
     )
 
     def round_trip(conn: Connection) -> None:
-        script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("20261229_0125")
-        assert script is not None
+        scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+        script = scripts.get_revision("20261229_0125")
+        latest = scripts.get_revision("20270102_0126")
+        assert script is not None and latest is not None
         audit = text(
             "SELECT transaction_id, schema_revision, evidence_sha256 FROM app.ktm_cache_target_boundary_audits"
         )
@@ -139,11 +149,13 @@ async def test_question_migration_round_trip(session_factory: Any) -> None:
             return {c["name"]: c for c in inspect(conn).get_columns("trip_day_pois", schema="app")}
 
         with Operations.context(MigrationContext.configure(conn)):
+            latest.module.downgrade()
             script.module.downgrade()
             assert conn.execute(audit).one() == original
             assert not inspect(conn).has_table("place_ai_question_revisions", schema="app")
             assert "is_private" not in columns()
             script.module.upgrade()
+            latest.module.upgrade()
             assert conn.execute(audit).one() == original
             assert inspect(conn).has_table("place_ai_question_revisions", schema="app")
             assert (

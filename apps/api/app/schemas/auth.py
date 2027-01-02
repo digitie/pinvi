@@ -140,3 +140,5 @@ class AuthUser(BaseModel):
     email_verified_at: datetime | None
     has_password: bool
     oauth_identities: list[AuthUserOAuthIdentity] = Field(default_factory=list)
+    # 내 차를 쓸 수 있는 계정에만 싣는다. 그 밖의 계정 응답에는 이 항목이 없다.
+    my_car: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
