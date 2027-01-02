@@ -10,7 +10,7 @@ import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools, type Panel, type SearchPanel } from '../../components/ExploreTools';
 import { useMapSelection, type MapSelectionSaved } from '../../components/useMapSelection';
 import { MapTrailChip } from '../../components/MapTrailChip';
-import { resumedAt, useResumeDone } from '../../lib/lastSeen';
+import { keepMapView, resumedMapView, useResumeDone } from '../../lib/lastSeen';
 import { useKeep } from '../../lib/useKeep';
 import { useMapHeading } from '../../lib/heading';
 import { useMapTrail, type MapView } from '../../lib/useMapTrail';
@@ -88,18 +88,12 @@ const AUTO_CENTER_TIMEOUT_MS = 3_000;
  */
 let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null } | null = null;
 
-/** 화면만 새로 만들어질 때 되살릴 값. 좌표가 있으므로 메모리에만 둔다. */
-let kept: { owner: string | undefined; saved: MapSaved } | null = null;
-
 export default function MapScreen() {
   // 탭이 스택에 남아도 지도와 위치·교통 조회 구독은 함께 해제한다.
   // 보던 위치·분류·카드는 메모리에만 두었다가 돌아오면 그대로 되살린다.
   const focused = useIsFocused();
   const mapRef = useRef<VWorldMapHandle>(null);
-  const owner = useAuth().user?.user_id;
-  const [saved, setSaved] = useState<Partial<MapSaved>>(() =>
-    resumedAt('/map') && kept?.owner === owner ? (kept?.saved ?? {}) : {},
-  );
+  const [saved, setSaved] = useState<Partial<MapSaved>>(() => resumedMapView<MapSaved>() ?? {});
   useResumeDone();
   const [searchAgain, setSearchAgain] = useState<SearchPanel | null>(null);
   const cameraRef = useRef<MapView | null>(null);
@@ -111,7 +105,7 @@ export default function MapScreen() {
       trail={trail}
       saved={saved}
       onKeep={(next) => {
-        kept = { owner, saved: next };
+        keepMapView(next);
         setSaved(next);
       }}
       searchAgain={searchAgain}
@@ -240,11 +234,12 @@ function ActiveMapScreen({
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
-  if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
+  // 다시 받지 못했어도 받아 둔 키가 있으면 보던 지도를 둔다.
+  if (tokenQuery.isLoadingError || tokenQuery.data?.api_key === '') {
     return <MapUnavailable onRetry={() => tokenQuery.refetch()} />;
   }
 
-  const ready = tokenQuery.isSuccess && autoCenter.resolved;
+  const ready = !!tokenQuery.data && autoCenter.resolved;
   const markers = withTools(
     exploreMarkers(places, transport, selectedTransport, location),
     tools,

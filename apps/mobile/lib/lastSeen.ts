@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { AppState, BackHandler } from 'react-native';
+import { AppState, BackHandler, Platform } from 'react-native';
 
 /**
  * 보던 화면 — Android가 뒤에 있는 앱이나 화면을 정리했다가 다시 만들 때 그 자리에서 연다.
@@ -29,29 +29,32 @@ const PLAIN = /^(?:pinvi:)?\/*$/i;
 const storage = async () => (await import('@react-native-async-storage/async-storage')).default;
 
 let seen: Seen | null = null;
-/** 지금 열려 있는 여행이 펼친 것을 알려 준다. */
-let openTrip: (() => TripSeen) | null = null;
+/** 열려 있는 여행이 저마다 펼친 것을 알려 준다. 여행 위에 다른 여행을 열 수 있다. */
+const openTrips = new Map<string, () => TripSeen>();
 /** 이번에 되살린 것. 그 화면이 한 번 쓰고 나면 비운다. */
 let resumed: Seen | null = null;
+/** 지도에서 보던 것. 좌표가 있으므로 메모리에만 둔다. */
+let mapView: unknown;
 /** 되살린 화면 아래에는 쌓인 화면이 없다. 거기서 뒤로 가면 홈으로 간다. */
 let bottom = false;
-/** 마지막에 받은 링크. 화면만 새로 만들어지면 Android가 같은 링크를 또 준다. */
-let taken: string | null = null;
+/** 이미 연 링크. 화면만 새로 만들어지면 Android가 앱을 켠 링크를 또 준다. */
+const taken = new Set<string>();
 
 // 가장 먼저 등록해 가장 나중에 불린다. 아무도 뒤로 가기를 받지 않아 앱을 나갈 때다.
-BackHandler.addEventListener('hardwareBackPress', () => {
-  if (bottom && seen && seen.path !== '/') {
-    bottom = false;
-    router.replace('/');
-    return true;
-  }
-  taken = null;
-  return false;
-});
+if (Platform.OS === 'android')
+  BackHandler.addEventListener('hardwareBackPress', () => {
+    if (bottom && seen && seen.path !== '/') {
+      bottom = false;
+      router.replace('/');
+      return true;
+    }
+    taken.clear();
+    return false;
+  });
 
 AppState.addEventListener('change', (state) => {
   if (state !== 'background' || !seen) return;
-  if (openTrip) seen.trip = openTrip();
+  seen.trip = openTrips.get(seen.path)?.() ?? seen.trip;
   const text = JSON.stringify({ at: Date.now(), seen });
   void storage()
     .then((store) => store.setItem(KEY, text))
@@ -81,8 +84,9 @@ function resume(last: Seen | null): string {
 /** 앱이나 화면이 새로 시작할 때 열 주소. 링크로 열었으면 `null`이고 링크가 먼저다. */
 export function resumePath(link: string): string | Promise<string> | null {
   const plain = PLAIN.test(link);
-  if (!plain && (link !== taken || !seen)) {
-    taken = link;
+  if (!plain && (!taken.has(link) || !seen)) {
+    taken.add(link);
+    bottom = false;
     return null;
   }
   if (seen) return resume(seen);
@@ -96,12 +100,14 @@ export function resumePath(link: string): string | Promise<string> | null {
 
 /** 쓰는 중에 받은 링크를 기억한다. */
 export function takeLink(link: string) {
-  taken = link;
+  taken.add(link);
 }
 
 /** 로그아웃하거나 로그인이 끝나면 앞 사람이 보던 자리를 지운다. */
 export function forgetSeen() {
-  seen = resumed = openTrip = null;
+  seen = resumed = null;
+  openTrips.clear();
+  mapView = undefined;
   bottom = false;
   void storage()
     .then((store) => store.removeItem(KEY))
@@ -125,6 +131,12 @@ export function useResumeDone() {
   }, []);
 }
 
+/** 로그아웃하면서 내려가는 지도는 적지 않는다. */
+export function keepMapView(view: unknown) {
+  if (seen) mapView = view;
+}
+export const resumedMapView = <T>() => (resumedAt('/map') ? (mapView as T | undefined) : undefined);
+
 export const tripPath = (tripId: string) => `/trips/${tripId}`;
 export const resumedTrip = (tripId: string) =>
   resumedAt(tripPath(tripId)) ? resumed?.trip : undefined;
@@ -136,12 +148,13 @@ export function useTripSeen(tripId: string, value: () => TripSeen) {
     latest.current = value;
   });
   useEffect(() => {
+    const path = tripPath(tripId);
     const current = () => latest.current();
-    openTrip = current;
+    openTrips.set(path, current);
     return () => {
-      if (openTrip !== current) return;
-      openTrip = null;
-      if (seen?.path === tripPath(tripId)) seen.trip = current();
+      if (openTrips.get(path) !== current) return;
+      openTrips.delete(path);
+      if (seen?.path === path) seen.trip = current();
     };
   }, [tripId]);
 }

@@ -116,10 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // 401(refresh까지 실패) 시 전역 핸들러 → 세션 정리.
   useEffect(() => {
-    setUnauthorizedHandler(() => {
-      clearSession();
-    });
-    return () => setUnauthorizedHandler(null);
+    const expired = () => clearSession();
+    setUnauthorizedHandler(expired);
+    return () => setUnauthorizedHandler(null, expired);
   }, [clearSession]);
 
   // 부팅 복구.
@@ -177,10 +176,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const adoptSession = useCallback(
     async (result: MobileAuthResult) => {
-      if (user && user.user_id !== result.user.user_id) {
+      if (user?.user_id !== result.user.user_id) {
         const start = getSessionRevision();
-        await disconnect(user.user_id);
+        if (user) await disconnect(user.user_id);
         if (start !== getSessionRevision()) return;
+        // 로그인이 끝난 뒤 늦게 온 답이 남았을 수 있어 처음 로그인할 때도 비운다.
         queryClient.clear();
         forgetSeen();
       }

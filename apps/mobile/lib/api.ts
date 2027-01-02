@@ -30,9 +30,15 @@ const fetchWithoutCookies: typeof fetch = (input, init) =>
 
 let onUnauthorized: (() => void) | null = null;
 
-/** AuthProvider가 401(refresh 실패) 시 로그아웃/리다이렉트 핸들러를 등록한다. */
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
-  onUnauthorized = handler;
+/**
+ * AuthProvider가 401(refresh 실패) 시 로그아웃/리다이렉트 핸들러를 등록한다.
+ * 지울 때는 `own`을 넘긴다. 화면이 새로 만들어진 뒤 늦게 내려가는 옛 화면이 새 핸들러를 지우지 않는다.
+ */
+export function setUnauthorizedHandler(
+  handler: (() => void) | null,
+  own: (() => void) | null = onUnauthorized,
+): void {
+  if (own === onUnauthorized) onUnauthorized = handler;
 }
 
 // 동시 요청이 401을 동시에 만나도 refresh는 한 번만 — 진행 중 promise를 공유한다.

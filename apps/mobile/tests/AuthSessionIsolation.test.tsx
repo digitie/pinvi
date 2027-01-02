@@ -269,8 +269,9 @@ const paths = () => fetcher.mock.calls.map(([url]) => new URL(String(url)).pathn
 it('화면만 새로 만들어지면 로그인을 다시 묻지 않고, 평소 요청의 401로 끝난 것을 안다', async () => {
   const first = await signedIn();
   first.client.setQueryData(['trips'], ['보던 여행']);
-  first.unmount();
+  // 새 화면이 먼저 뜨고 옛 화면이 나중에 내려가도 401을 받는다.
   const app = mount(first.client);
+  first.unmount();
   expect(app.auth).toMatchObject({ status: 'authenticated', user: a.user });
   expect(app.client.getQueryData(['trips'])).toEqual(['보던 여행']);
   await act(async () => {});

@@ -419,13 +419,14 @@ function TripMapCanvas({
     selectedPoiId,
     ordinals,
   });
-  if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
+  // 다시 받지 못했어도 받아 둔 키가 있으면 보던 지도를 둔다.
+  if (tokenQuery.isLoadingError || tokenQuery.data?.api_key === '') {
     return <MapUnavailable height={height} onRetry={() => tokenQuery.refetch()} />;
   }
 
   return (
     <View style={{ height }} testID="trip-map">
-      {tokenQuery.isSuccess ? (
+      {tokenQuery.data ? (
         <PoiMapSurface
           target={poiTarget}
           mapRef={mapRef}

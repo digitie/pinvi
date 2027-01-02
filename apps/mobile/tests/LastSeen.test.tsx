@@ -11,6 +11,7 @@ const device = vi.hoisted(() => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: localStorage }));
 vi.mock('expo-router', () => ({ router: { replace: device.replace } }));
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
   AppState: { addEventListener: (_: string, fn: (state: string) => void) => device.app.push(fn) },
   BackHandler: { addEventListener: (_: string, fn: () => boolean) => device.back.push(fn) },
 }));
@@ -37,7 +38,8 @@ async function launch() {
       for (const fn of device.app) fn('background');
       await vi.waitFor(() => expect(localStorage.length).toBe(1));
     },
-    back: () => device.back.some((fn) => fn()),
+    // 나중에 등록한 것부터 부른다.
+    back: () => [...device.back].reverse().some((fn) => fn()),
   };
 }
 beforeEach(() => {
@@ -80,7 +82,37 @@ it('화면만 새로 만들어지면 기다리지 않고 보던 화면을 연다
   // 쓰는 중에 받은 링크도 지난 링크다. 새 링크는 먼저 연다.
   expect(app.link(LINK)).toBe(LINK);
   expect(app.start(LINK)).toBe('/map');
+  // 다른 링크를 더 받은 뒤에도 Android는 앱을 켠 링크를 준다.
+  app.link('pinvi://sky');
+  expect(app.start(LINK)).toBe('/map');
   expect(app.start('pinvi://files')).toBe('pinvi://files');
+});
+
+it('로그인이나 차 연결을 마친 주소는 화면이 새로 만들어져도 다시 쓰지 않는다', async () => {
+  for (const [link, page] of [
+    ['pinvi://oauth?code=used', '/login'],
+    ['pinvi://car?code=used', '/settings/car?code=used'],
+  ] as const) {
+    const app = await launch();
+    expect(app.start(link)).toBe(page);
+    app.show('/map');
+    expect(app.start(link)).toBe('/map');
+  }
+});
+
+it('여행 위에 다른 여행을 열었다 닫아도 펼친 것이 섞이거나 사라지지 않는다', async () => {
+  const app = await launch();
+  const saved = () => JSON.parse(localStorage.getItem(localStorage.key(0)!)!).seen;
+  const first = renderHook(() => app.useTripSeen('a', () => open));
+  // 위에 연 여행이 아직 읽는 중이다.
+  app.show('/trips/b');
+  await app.leave();
+  expect(saved()).toEqual({ path: '/trips/b' });
+  renderHook(() => app.useTripSeen('b', () => ({ ...open, day: 9 }))).unmount();
+  app.show('/trips/a');
+  await app.leave();
+  await vi.waitFor(() => expect(saved()).toEqual({ path: '/trips/a', trip: open }));
+  first.unmount();
 });
 
 it('되살린 화면에서 뒤로 가면 홈이고, 앱을 나갔다가 같은 링크를 누르면 다시 연다', async () => {
@@ -119,7 +151,16 @@ it('주소의 매개변수, 입력하던 화면, 로그인하지 않은 화면�
 it('로그아웃하면 기기와 메모리에서 지우고, 깨진 값은 읽지 않는다', async () => {
   let app = await launch();
   app.show('/map');
+  app.keepMapView({ camera: '보던 곳' });
+  await app.start();
+  expect(app.resumedMapView()).toEqual({ camera: '보던 곳' });
   await app.leave();
+  act(() => app.forgetSeen());
+  // 로그아웃하면서 내려가는 지도도 적지 않는다.
+  app.keepMapView({ camera: '보던 곳' });
+  app.show('/map');
+  await app.start();
+  expect(app.resumedMapView()).toBeUndefined();
   act(() => app.forgetSeen());
   await vi.waitFor(() => expect(localStorage.length).toBe(0));
   expect(await app.start()).toBe('/');

@@ -134,7 +134,10 @@ it('여행 장소가 없어도 안내를 덮지 않고 지도 로딩과 실패 �
   route.focused = true;
   rerender(<TripMapPanel {...ready.props} />);
   expect(screen.getByTestId('canvas')).toBeTruthy();
-  rerender(panel({ isError: true }));
+  // 키를 다시 받지 못해도 보던 지도는 둔다.
+  rerender(panel({ ...ready.props.vworldToken, isSuccess: false, isError: true }));
+  expect(screen.getByTestId('canvas')).toBeTruthy();
+  rerender(panel({ isError: true, isLoadingError: true }));
   fireEvent.click(screen.getByText('다시 시도'));
   expect(refetch).toHaveBeenCalledOnce();
 });
