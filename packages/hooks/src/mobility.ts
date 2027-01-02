@@ -319,12 +319,14 @@ export function parkingFacts(p: Parking | null, base?: Place['parking_lot']) {
       p?.free_minutes != null && p.free_minutes > 0 && p.free_minutes + '분 무료',
     ),
     // 0은 만차인지 알 수 없다. 받은 적이 없거나 오래된 값이면 줄을 만들지 않는다.
-    p?.availability_collected_at &&
-      expiresAt(p) > Date.now() &&
-      join(
-        p.available_spaces ? '남은 자리 ' + p.available_spaces + '면' : '남은 자리를 알 수 없어요',
-        stamp(p.availability_collected_at).slice(11, 16) + ' 수집',
-      ),
+    p?.availability_collected_at && expiresAt(p) > Date.now()
+      ? join(
+          p.available_spaces
+            ? '남은 자리 ' + p.available_spaces + '면'
+            : '남은 자리를 알 수 없어요',
+          stamp(p.availability_collected_at).slice(11, 16) + ' 수집',
+        )
+      : null,
   ].filter(Boolean);
 }
 export function shelterFacts(s: Place['shelter']) {

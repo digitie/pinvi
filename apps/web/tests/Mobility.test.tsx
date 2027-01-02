@@ -117,6 +117,31 @@ it('충전소와 충전기별 출력·상태·갱신 시각을 구분한다', ()
   ]);
 });
 
+it('유람선·도선은 오가는 곳과 거리를 적고 좌표 없이 보인다', () => {
+  const page = {
+    dataset: 'small-ferry',
+    collected_at: '2026-01-02T01:11:00Z',
+    items: [
+      {
+        provider_id: '9',
+        name: '솔빛나루 도선',
+        departure_name: '솔빛나루',
+        arrival_name: '건너마을',
+        departure_address: '강원 속초시',
+        distance_km: 0.4,
+        reference_date: null,
+      },
+    ],
+  } as MobilityPage;
+  expect(resultRows(page)[0]).toMatchObject({
+    name: '솔빛나루 도선',
+    category: '유람선·도선',
+    address: '강원 속초시',
+    coord: null,
+    facts: ['솔빛나루 → 건너마을 · 0.4km'],
+  });
+});
+
 it.each(['next', 'poll'])('수집 시점 변경 시 첫 쪽으로 돌아가 알린다 (%s)', async (trigger) => {
   const first = { dataset: 'parking-live', items: [], collected_at: 'a', has_more: true };
   const refreshed = { ...first, collected_at: 'b' };

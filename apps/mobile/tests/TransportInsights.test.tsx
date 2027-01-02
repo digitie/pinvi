@@ -8,29 +8,33 @@ vi.mock('@pinvi/hooks', async (importOriginal) => ({
   useMinuteNow: () => Date.parse('2026-12-20T14:30:00Z'),
 }));
 const request = vi.hoisted(() =>
-  vi.fn(async (): Promise<unknown> => ({
-    stale: true,
-    totals: { lot_count: 0, available_spaces: null, total_spaces: null },
-    typical_now: { comparison: 'insufficient' },
-    weekday_hour_available: false,
-    lots: [
-      {
-        parking_lot_name: '국내선',
-        available_spaces: 0,
-        total_spaces: 250,
-        comparison: 'insufficient',
-        occupied_spaces: 250,
-        observed_at: '2026-12-20T10:00:00+09:00',
-        fresh: false,
-      },
-    ],
-  })),
+  vi.fn(async (path: string, ..._rest: unknown[]): Promise<unknown> => {
+    if (path.endsWith('/flights'))
+      return { iata_code: 'GMP', local_date: '2026-12-20', sample: false, items: [] };
+    return {
+      stale: true,
+      totals: { lot_count: 0, available_spaces: null, total_spaces: null },
+      typical_now: { comparison: 'insufficient' },
+      weekday_hour_available: false,
+      lots: [
+        {
+          parking_lot_name: '국내선',
+          available_spaces: 0,
+          total_spaces: 250,
+          comparison: 'insufficient',
+          occupied_spaces: 250,
+          observed_at: '2026-12-20T10:00:00+09:00',
+          fresh: false,
+        },
+      ],
+    };
+  }),
 );
 /** 덧붙이는 칸의 답. 정하지 않으면 이 공항에는 없는 자료다. */
 const extra = vi.hoisted(() => vi.fn(async (_path: string): Promise<unknown> => Promise.reject()));
 vi.mock('../lib/api', () => ({
   apiClient: {
-    request: (path: string, ...rest: []) =>
+    request: (path: string, ...rest: unknown[]) =>
       /\/(departure|buses)$/.test(path) ? extra(path) : request(path, ...rest),
   },
 }));

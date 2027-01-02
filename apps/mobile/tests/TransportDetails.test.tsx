@@ -25,7 +25,7 @@ vi.mock('react-native-svg', () => ({
 const supplement = vi.hoisted(() => vi.fn(async (): Promise<unknown> => Promise.reject()));
 vi.mock('../lib/api', () => ({
   apiClient: {
-    request: (path: string, ...rest: []) =>
+    request: (path: string, ...rest: unknown[]) =>
       path.includes('/ferry-ports/supplement') ? supplement() : request(path, ...rest),
   },
 }));
@@ -305,7 +305,7 @@ it('들르는 항구와 시설을 접어 보이고 차량 대수와 안내 링�
   });
   mount(place(port));
   expect(await screen.findByLabelText(/들르는 항구 · 최근 1년 안에 다닌 항로 1개/)).toBeTruthy();
-  expect(screen.getByText(/소이작/).textContent).toContain('(올 때만)');
+  expect(screen.getByText(/소이작/).parentElement!.textContent).toContain('(올 때만)');
   fireEvent.click(screen.getByText('달마다 보기'));
   expect(screen.getByText('2026년 11월')).toBeTruthy();
   expect(screen.queryByText('항구 시설')).toBeNull();
