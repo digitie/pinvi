@@ -389,7 +389,6 @@ export function TripPoiList({
                             {departure && <span>{departure} 출발</span>}
                           </span>
                         )}
-                        <SafetySigns signs={poi.safety_signs} />
                         {!showVisitInfo && poi.operation_unconfirmed && (
                           <span className="mt-1 flex">
                             <OperationUnconfirmedBadge testId="trip-visit-unconfirmed" />
@@ -414,6 +413,7 @@ export function TripPoiList({
                     )}
                     {(editable || showInlineAttachments) && rowMenu(fileCount, toggle)}
                   </div>
+                  <SafetySigns signs={poi.safety_signs} />
                   {showVisitInfo && (
                     <TripVisitInfo poi={poi} date={dayDate} isHoliday={isHoliday} />
                   )}

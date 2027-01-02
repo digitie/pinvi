@@ -361,24 +361,24 @@ export function PlaceEncyclopedia({ article }: { article: PlaceArticle | null | 
   );
 }
 
-/** 여행 일정의 장소 줄에 붙는 표시. */
+/** 여행 일정의 장소 줄 아래에 붙는 표시. 이름 옆 칸은 글자를 키우면 좁아서 줄 전체의 폭을 쓴다. */
 export function SafetySigns({ signs }: { signs: SafetySign[] | undefined }) {
   if (!signs?.length) return null;
   return (
-    <span className="mt-1 flex flex-col gap-1" data-testid="safety-signs">
+    <div className="mb-1 ml-8 space-y-1" data-testid="safety-signs">
       {signs.map((sign) => {
         const Icon = SIGN_ICONS[sign.kind] ?? DefaultInfoIcon;
         return (
-          <span
+          <p
             key={sign.kind}
             className={`flex items-start gap-1 text-xs font-semibold ${sign.tone === 'warn' ? 'text-warning-text' : 'text-body'}`}
           >
             <Icon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-            <span className="break-keep">{sign.text}</span>
-          </span>
+            <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{sign.text}</span>
+          </p>
         );
       })}
-    </span>
+    </div>
   );
 }
 

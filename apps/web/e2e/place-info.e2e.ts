@@ -64,6 +64,8 @@ const CARD = {
   },
 };
 
+const SIGN = '산불위험예보 높음 · 일부 지역 매우높음';
+
 async function openPlace(page: Page, { fontSize = '', down = false } = {}) {
   await mockRoutes(page);
   await json(page, /\/trips\/[0-9a-f-]{36}$/, () => ({
@@ -76,7 +78,7 @@ async function openPlace(page: Page, { fontSize = '', down = false } = {}) {
             ...POI,
             feature_id: ID,
             title: NAME,
-            safety_signs: [{ kind: 'wildfire', text: '산불위험예보 높음', tone: 'warn' }],
+            safety_signs: [{ kind: 'wildfire', text: SIGN, tone: 'warn' }],
           },
         ],
       },
@@ -97,7 +99,10 @@ async function openPlace(page: Page, { fontSize = '', down = false } = {}) {
     await page.evaluate((size) => (document.documentElement.style.fontSize = size), fontSize);
   }
   const row = page.getByRole('button', { name: new RegExp(NAME) }).first();
-  await expect(page.getByText('산불위험예보 높음').first()).toBeAttached();
+  const sign = page.getByTestId('safety-signs').first();
+  await expect(sign).toHaveText(SIGN);
+  // 글자를 키워도 일정의 표시가 줄 밖으로 나가지 않는다.
+  expect(await sign.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
   // 장소마다 따로 묻지 않는다. 일정의 표시는 여행 응답에 들어 있다.
   expect(asked).toEqual([]);
   await row.click();
