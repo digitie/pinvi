@@ -2,7 +2,8 @@
 
 ### Map #1755와의 회전 계약 (2027-01-02)
 
-Map 커밋 `dc10bd2ae371e7acfac81abb1717acc280153e6e`에서 #1755로 옮기며 사용자·관리자 명세를 갱신했다.
+Map 커밋 `dc10bd2ae371e7acfac81abb1717acc280153e6e`에서 `5b7fff5dbdb3f2fc7da5e843fc6e099d8515472c`(#1755)로
+옮기며 사용자·관리자 명세를 갱신했다.
 서비스 명세와 두 공통 검증 예시는 바이트가 같다. 지운 필드와 경로는 없고 더한 것만 있다.
 
 - 장소 상세 응답의 `supplements`와 `GET /v1/features/{feature_id}/boundaries`

@@ -16,7 +16,7 @@ from app.core.config import (
 _SNAPSHOT = (
     Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-service.json"
 )
-_MAP_SOURCE_REVISION = "dc10bd2ae371e7acfac81abb1717acc280153e6e"
+_MAP_SOURCE_REVISION = "5b7fff5dbdb3f2fc7da5e843fc6e099d8515472c"
 _SNAPSHOT_SHA256 = "a4cfd62950681493a33f11c48e2af5210d74365f05c3951b4043181d92e7dfae"
 _PATH = "/v1/service/feature-requests"
 

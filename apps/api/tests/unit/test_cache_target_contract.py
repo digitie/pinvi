@@ -22,7 +22,7 @@ from app.core.cache_target_contract import (
 )
 
 _GOLDEN = Path(__file__).resolve().parent.parent / "contract" / "cache-target-source-v1-golden.json"
-_UPSTREAM_MAP_COMMIT = "dc10bd2ae371e7acfac81abb1717acc280153e6e"
+_UPSTREAM_MAP_COMMIT = "5b7fff5dbdb3f2fc7da5e843fc6e099d8515472c"
 _GOLDEN_SHA256 = "4408ea19ab4853e91ff2c3e2d62920369f01f35e5b262955ab354909702b94a5"
 
 
