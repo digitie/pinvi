@@ -73,6 +73,8 @@ _CLIENT_PATHS = [
     "/v1/features/{feature_id}",
     # 상세 카드의 "○○국립공원 안"(`api/v1/features.py::_attach_containing_areas`).
     "/v1/features/{feature_id}/containing-areas",
+    # 국가유산 지정·보호구역의 선(`api/v1/features.py::get_feature_heritage_zones`).
+    "/v1/features/{feature_id}/boundaries",
     # 역 상세의 앞뒤 역을 장소로 잇는다(`api/v1/transport.py::_attach_station_places`).
     "/v1/features/rail-stations",
     "/v1/features/batch",  # service profile (_SERVICE_PROFILE_PATHS)
@@ -153,6 +155,7 @@ _CLIENT_QUERY_PARAMETERS: dict[str, set[str]] = {
     },
     "/v1/features/{feature_id}": set(),
     "/v1/features/{feature_id}/containing-areas": {"area_kind", "page_size"},
+    "/v1/features/{feature_id}/boundaries": set(),
     "/v1/features/rail-stations": {"identity_key"},
     # service profile POST 1경로 — 입력은 전부 body이고 query는 없다. 빈 집합이 "query로
     # 새는 필터가 없다"를 고정한다.
@@ -302,6 +305,35 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
         "area_kind": {"type": "string", "required": True, "nullable": False},
         # 표시 이름(`category_label`)으로 바꿔 싣는다 — 코드 자체는 PinVi 응답에 내보내지 않는다.
         "category": {"type": "string", "required": True, "nullable": False},
+    },
+    # `services/place_info.py::heritage_zones`. `details`의 `is_buffer`는 자료마다 모양이 다른 칸이라 계약에 없다.
+    "PlaceBoundariesData": {
+        "items": {
+            "type": "array",
+            "items_ref": "PlaceBoundaryItem",
+            "required": True,
+            "nullable": False,
+        },
+    },
+    "PlaceBoundaryItem": {
+        "title": {"type": "string", "required": True, "nullable": False},
+        "details": {"type": "object", "required": True, "nullable": False},
+        "geometry": {"type": "object", "required": True, "nullable": False},
+    },
+    # `services/place_info.py::map_items` — 상세에 붙는 다른 기관의 자료.
+    "PlaceSupplementGroup": {
+        "dataset_key": {"type": "string", "required": True, "nullable": False},
+        "source_name": {"type": "string", "required": True, "nullable": False},
+        "items": {
+            "type": "array",
+            "items_ref": "PlaceSupplementItem",
+            "required": True,
+            "nullable": False,
+        },
+    },
+    "PlaceSupplementItem": {
+        "title": {"type": "string", "required": True, "nullable": False},
+        "details": {"type": "object", "required": True, "nullable": False},
     },
     # `clients/kor_travel_map.py::rail_station_places` → `schemas/transport.RailStationPlace`.
     "RailStationPlacesData": {
@@ -1025,6 +1057,7 @@ _ENDPOINT_DATA_SCHEMAS: dict[tuple[str, str], str] = {
     ("get", "/v1/features/search"): "FeatureSearchData",
     ("get", "/v1/features/{feature_id}"): "FeatureDetailResponse",
     ("get", "/v1/features/{feature_id}/containing-areas"): "ContainingAreasData",
+    ("get", "/v1/features/{feature_id}/boundaries"): "PlaceBoundariesData",
     ("get", "/v1/features/rail-stations"): "RailStationPlacesData",
     ("post", "/v1/features/batch"): "FeatureBatchData",
     ("get", "/v1/categories"): "CategoriesData",
@@ -1232,6 +1265,7 @@ async def test_client_never_sends_a_query_the_snapshot_does_not_declare() -> Non
                 "f1", area_kinds=["national_park"], page_size=10
             ),
         ),
+        ("/v1/features/{feature_id}/boundaries", lambda c: c.get_feature_boundaries("f1")),
         ("/v1/features/rail-stations", lambda c: c.rail_station_places(["k"])),
         (
             "/v1/features/batch",

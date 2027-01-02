@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import date as Date
+from datetime import datetime
 from typing import Annotated, Final
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -27,10 +28,13 @@ from app.clients.kor_travel_weather_detail import (
     OptionalKorTravelWeatherDetailClientDep,
 )
 from app.core.deps import CurrentUserId, DbSession
+from app.core.time import KST
 from app.db.session import release_read_connection
 from app.models.poi import TripDayPoi
 from app.schemas.envelope import Envelope
 from app.schemas.feature import FeatureWeatherCard
+from app.services.alert_freshness import check_card
+from app.services.place_safety import OptionalPlaceSafetyDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.poi_weather import build_poi_weather_card, poi_coord, poi_weather_key
 from app.services.trip import TripNotFoundError, TripPermissionError, get_trip_access
@@ -65,6 +69,7 @@ async def get_poi_weather(
     current_user_id: CurrentUserId,
     db: DbSession,
     weather_client: OptionalKorTravelWeatherDetailClientDep,
+    safety: OptionalPlaceSafetyDep,
 ) -> Envelope[FeatureWeatherCard]:
     poi = await _readable_poi(db, trip_id=trip_id, poi_id=poi_id, user_id=current_user_id)
     if weather_client is None:
@@ -79,6 +84,7 @@ async def get_poi_weather(
         db,
         poi=poi,
         weather_client=weather_client,
+        alerts=safety.alerts if safety else None,
     )
     return Envelope.of(card)
 
@@ -115,6 +121,7 @@ async def get_poi_weather_detail(
     current_user_id: CurrentUserId,
     db: DbSession,
     detail_client: OptionalKorTravelWeatherDetailClientDep,
+    safety: OptionalPlaceSafetyDep,
     date: Annotated[
         Date | None, Query(description="대상 KST 날짜. 없으면 지금(관측 + 3일 예보 + 특보).")
     ] = None,
@@ -147,4 +154,7 @@ async def get_poi_weather_detail(
         )
     except KorTravelWeatherDetailUnavailable as exc:
         raise weather_detail_unavailable(exc) from exc
-    return Envelope.of(card)
+    shows_alerts = date is None or date == datetime.now(KST).date()
+    return Envelope.of(
+        check_card(card, safety.alerts if safety else None, shows_alerts=shows_alerts)
+    )

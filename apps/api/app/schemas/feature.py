@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, computed_field, model_validator
 from app.core.coord_range import SERVICE_AREA_LAT_MAX
 from app.core.coord_source import CoordSource
 from app.schemas.mobility import ShelterInfo
+from app.schemas.place_info import AlertCheck, InfoSection, PlaceArticle, PlacePick
 
 FeatureKind = Literal[
     "place",
@@ -300,6 +301,19 @@ class DetailCardBase(BaseModel):
     closed_on: Date | None = Field(default=None, exclude_if=lambda value: value is None)
     # 산사태 예보를 물어볼 장소인가. 웹은 true일 때만 `/features/{id}/landslide-notice`를 부른다.
     landslide_notice_available: bool = Field(default=False, exclude_if=lambda value: not value)
+    # 출발 전에 확인할 것을 물어볼 장소인가. 웹은 true일 때만 `/features/{id}/safety`를 부른다.
+    safety_available: bool = Field(default=False, exclude_if=lambda value: not value)
+    # 다른 기관의 자료(`docs/design/new-source-data.md`). 서버가 칸과 문구를 만들고 화면은 그대로 그린다.
+    picks: list[PlacePick] = Field(default_factory=list, exclude_if=lambda value: not value)
+    info_sections: list[InfoSection] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    # 한국민족문화대백과사전의 글. 있으면 위키백과 대신 보인다.
+    article: PlaceArticle | None = Field(default=None, exclude_if=lambda value: value is None)
+    # 국가유산 지정·보호구역이 있다. 웹은 true일 때만 `/features/{id}/heritage-zones`를 부른다.
+    heritage_zones_available: bool = Field(default=False, exclude_if=lambda value: not value)
+    # 국립공원의 번호(`jirisan`). 주차장처럼 공원에 붙는 다른 자료를 찾는 데 쓴다.
+    park_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 KoglType = Literal[0, 1, 2, 3, 4]
@@ -577,16 +591,6 @@ class PlaceHoursSummary(BaseModel):
     source_text: list[str]
 
 
-class EncyclopediaReference(BaseModel):
-    eid: str
-    headword: str
-    field: str
-    url: str
-    description: str
-    keywords: list[str]
-    media_title: str
-
-
 class ParkingInfo(BaseModel):
     capacity: int | None = Field(None, ge=0)
     classification: str | None = None
@@ -599,9 +603,6 @@ class PlaceDetailCard(DetailCardBase):
         default=None, exclude_if=lambda value: value is None
     )
     shelter: ShelterInfo | None = Field(default=None, exclude_if=lambda value: value is None)
-    enckc: EncyclopediaReference | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
     videos: list[PlaceVideo] = Field(default_factory=list)
     heritage_record: bool = False
     kind: Literal["place"] = "place"
@@ -724,6 +725,8 @@ class FeatureWeatherCard(BaseModel):
     is_stale: bool = False
     source_styles: list[str] = Field(default_factory=list)
     metrics: list[WeatherMetric] = Field(default_factory=list)
+    # 특보 수집이 끊겼을 때만 있다. 이때 `metrics`에는 특보가 없다.
+    alert_check: AlertCheck | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FeatureWeatherFound(BaseModel):

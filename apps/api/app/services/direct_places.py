@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import Depends, Request
 
 from app.services.ferry_ports import FERRY_PORTS_DATASET, FerryPorts
+from app.services.forest_groups import GROUP_DATASETS, ForestGroup, in_group
 from app.services.forest_places import (
     NOTHING,
     PLACE_DATASETS,
@@ -83,6 +84,31 @@ class DirectPlaces:
             [item for part in found for item in part.items],
             truncated=any(part.truncated for part in found),
             missed=len(found) < len(answers),
+        )
+
+    async def in_groups(
+        self, box: tuple[float, float, float, float], groups: Iterable[ForestGroup]
+    ) -> Found | None:
+        """지도 단추 "숲·산"에서 고른 묶음의 장소. 하나도 읽지 못했으면 None.
+
+        묶음마다 따로 묻는다. 수가 많은 묶음이 원천의 상한을 다 채워 다른 묶음이 빠지지 않게 한다.
+        """
+        if self._forest is None:
+            return None
+        chosen = list(dict.fromkeys(groups))
+        answers = await asyncio.gather(
+            *(
+                self._forest.in_bounds(box, datasets=GROUP_DATASETS[group], lane="groups")
+                for group in chosen
+            )
+        )
+        found = [(group, part) for group, part in zip(chosen, answers, strict=True) if part]
+        if chosen and not found:
+            return None
+        return Found(
+            [item for group, part in found for item in part.items if in_group(item, group)],
+            truncated=any(part.truncated for _group, part in found),
+            missed=len(found) < len(chosen),
         )
 
     async def areas_containing(

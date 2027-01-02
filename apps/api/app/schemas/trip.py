@@ -26,6 +26,7 @@ from app.schemas.feature import (
     FeatureWeatherUnavailable,
     WeatherMetric,
 )
+from app.schemas.place_info import AlertCheck, SafetySign
 from app.schemas.poi import PoiRiseSetResponse
 from app.schemas.storage import AttachmentResponse
 
@@ -274,6 +275,8 @@ class TripViewPoi(BaseModel):
     ]
     # 90일 넘게 유가 자료에 나오지 않은 주유소. 확인하지 못한 장소도 false다(다음 조회에 바뀔 수 있다).
     operation_unconfirmed: bool = False
+    # 가는 날에 확인할 것(통제 공지, 산불위험예보). 없으면 칸도 없다.
+    safety_signs: list[SafetySign] = Field(default_factory=list, exclude_if=lambda value: not value)
     # 첨부 파일 수. 첨부를 볼 수 없는 화면(공유 링크)에는 null이다.
     attachment_count: int | None = None
     user_note: str | None
@@ -385,6 +388,8 @@ class TripView(BaseModel):
     #: ADR-086 — 이 서버가 열어서 보는 장소 날씨 상세(`/pois/{poi}/weather/detail`)를 줄 수 있는가(weather service
     #: token 설정). false면 웹은 상세를 부르지 않는다(꺼진 배포 = 지금과 같다). 공유 화면에는 없다(상세는 멤버 전용).
     weather_detail_available: bool = False
+    #: 특보 수집이 끊겼고 오늘이나 내일의 일정이 있을 때만 있다.
+    alert_check: AlertCheck | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class TripSharedView(BaseModel):
@@ -392,6 +397,7 @@ class TripSharedView(BaseModel):
     trip: TripResponse
     days: list[TripViewDay]
     broken_feature_count: int
+    alert_check: AlertCheck | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class TripDayOptimizeRequest(BaseModel):

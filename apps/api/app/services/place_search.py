@@ -119,7 +119,7 @@ def feature_item_to_result(
         feature_id=feature_id,
         address=_clean(item.get("address")),
         category=category,
-        category_label=labels.label(category),
+        category_label=_clean(item.get("category_label")) or labels.label(category),
         marker_color=_clean(item.get("marker_color")),
         marker_icon=_clean(item.get("marker_icon")),
         kind=_feature_kind(item.get("kind")),
