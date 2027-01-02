@@ -195,7 +195,7 @@ def _percent(**over: float) -> dict[str, float]:
     ("percent", "leading", "level", "part"),
     [
         # 가장 넓은 등급은 낮음이지만 절반이 넘는 곳이 높음 이상이다.
-        ({"low": 40, "somewhat_high": 5, "high": 25, "very_high": 30}, "low", "high", None),
+        ({"low": 40, "somewhat_high": 5, "high": 25, "very_high": 30}, "low", "high", "very_high"),
         ({"low": 30, "somewhat_high": 30, "very_high": 40}, "very_high", "very_high", None),
         # 단계는 낮아도 높음 이상인 곳이 20% 이상이면 일부 지역으로 알린다.
         ({"low": 60, "high": 40}, "low", "low", "high"),
@@ -208,6 +208,15 @@ def _percent(**over: float) -> dict[str, float]:
             "high",
         ),
         ({"low": 80.1, "high": 0.9, "very_high": 19}, "low", "low", None),
+        # 정확히 20%면 알린다. 높음과 매우높음을 합쳐야 20%면 높음이다.
+        ({"low": 80, "high": 20}, "low", "low", "high"),
+        ({"low": 80, "very_high": 20}, "low", "low", "very_high"),
+        ({"low": 80, "high": 10, "very_high": 10}, "low", "low", "high"),
+        # 단계가 높음이면 매우높음만 따로 본다. 둘을 합친 것은 더 높은 단계가 아니다.
+        ({"high": 80, "very_high": 20}, "high", "high", "very_high"),
+        ({"high": 80.1, "very_high": 19.9}, "high", "high", None),
+        # 다소높음은 아무리 넓어도 알리지 않는다.
+        ({"low": 55, "somewhat_high": 45}, "low", "low", None),
     ],
 )
 def test_a_split_region_is_not_shown_as_its_lowest_part(
@@ -315,6 +324,33 @@ def test_a_wide_dangerous_part_is_told_even_when_the_level_is_low() -> None:
         ("일부 지역 산불위험 매우높음", "warn"),
         None,
     ]
+
+
+def test_a_very_dangerous_part_is_told_beside_a_high_level() -> None:
+    def entry(hours: int, leading: str, **percent: float) -> dict[str, Any]:
+        at = (NOW + timedelta(hours=hours)).isoformat()
+        return {"target_at": at, "leading_class": leading, "class_percent": _percent(**percent)}
+
+    outlook = outlook_of(
+        _risk(
+            # 오후에 단계가 높음이 된다. 아침의 "일부 높음"은 그보다 높지 않아 따로 알리지 않는다.
+            current=entry(0, "low", low=75, high=25),
+            forecast=[
+                entry(3, "high", high=100),
+                entry(24, "high", high=75, very_high=25),
+            ],
+        )
+    )
+    assert outlook is not None
+    assert list(outlook.days.values()) == [DayRisk("high"), DayRisk("high", "very_high")]
+    section = wildfire_section(outlook, TODAY + timedelta(days=1))
+    assert section is not None
+    assert section.title == "일부 지역 산불위험 매우높음"
+    assert section.summary.startswith("산불위험예보 높음 · ")
+    assert section.tone == "warn"
+    sign = wildfire_sign(outlook, TODAY + timedelta(days=1))
+    assert sign is not None
+    assert (sign.text, sign.tone) == ("산불위험예보 높음 · 일부 지역 매우높음", "warn")
 
 
 @pytest.mark.parametrize("over", [{"status": "unknown"}, {"region": None}, {"analysis_at": None}])

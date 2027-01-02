@@ -48,7 +48,7 @@ _ORDER: Final[tuple[RiskClass, ...]] = ("low", "somewhat_high", "high", "very_hi
 _HALF: Final = 50.0
 #: 일정에 붙이는 단계(소유자 결정 2027-01-02).
 _SIGNED: Final = frozenset({"high", "very_high"})
-#: 단계가 높음보다 낮아도 더 위험한 곳이 이만큼(%) 넓으면 "일부 지역"으로 알린다.
+#: 시군구의 단계보다 위험하고 높음 이상인 곳이 이만큼(%) 넓으면 "일부 지역"으로 알린다.
 PART_PERCENT: Final = 20.0
 
 
@@ -65,7 +65,7 @@ UNREAD: Final = Unread.UNREAD
 class DayRisk:
     #: 하루 가운데 가장 높은 때의 단계.
     level: RiskClass
-    #: 단계는 높음보다 낮지만 시군구 안에 꽤 넓게 있는 더 위험한 단계.
+    #: 시군구 안에 꽤 넓게 있는, `level`보다 위험한 단계. 높음이나 매우높음이다.
     part: RiskClass | None = None
 
     @property
@@ -103,7 +103,7 @@ def level_of(entry: WildfireEntry) -> RiskClass:
 
 
 def part_of(entry: WildfireEntry) -> RiskClass | None:
-    """시군구의 일부라도 `PART_PERCENT` 이상이 높음이나 매우높음이면 그 단계."""
+    """`PART_PERCENT` 이상이 그 단계 이상인 것 가운데 가장 높은 것. 높음보다 낮으면 None."""
     percent = entry.class_percent
     if percent.very_high >= PART_PERCENT:
         return "very_high"
@@ -127,10 +127,9 @@ def outlook_of(risk: WildfireRisk) -> Outlook | None:
 
 def _day_risk(entries: Sequence[WildfireEntry]) -> DayRisk:
     level = max(map(level_of, entries), key=_ORDER.index)
-    if level in _SIGNED:
-        return DayRisk(level)
-    parts = [part for entry in entries if (part := part_of(entry))]
-    return DayRisk(level, max(parts, key=_ORDER.index, default=None))
+    part = max(filter(None, map(part_of, entries)), key=_ORDER.index, default=None)
+    higher = part is not None and _ORDER.index(part) > _ORDER.index(level)
+    return DayRisk(level, part if higher else None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,7 +232,7 @@ def wildfire_section(outlook: Outlook, today: date) -> InfoSection | None:
                 note=(
                     "시군구의 넓은 곳이 해당하는 단계이고, 하루 가운데 가장 높은 때의 것입니다. "
                     + (
-                        f"높음 이상인 곳이 {PART_PERCENT:.0f}% 이상이면 일부 지역으로 적습니다. "
+                        f"그보다 위험하고 높음 이상인 곳이 {PART_PERCENT:.0f}% 이상이면 일부 지역으로 적습니다. "
                         if any(row.part for _, row in days)
                         else "더 위험한 곳이 있을 수 있습니다. "
                     )
@@ -257,8 +256,12 @@ def wildfire_sign(outlook: Outlook, visit: date) -> SafetySign | None:
     risk = outlook.days.get(visit)
     if risk is None or risk.worst not in _SIGNED:
         return None
+    text = risk.text
+    if risk.part and risk.level in _SIGNED:
+        # 일정에는 둘째 줄이 없다. 시군구 전체도 높음이라는 것을 함께 적는다.
+        text = f"산불위험예보 {NAMES[risk.level]} · 일부 지역 {NAMES[risk.part]}"
     return SafetySign(
         kind="wildfire",
-        text=risk.text,
+        text=text,
         tone="warn" if risk.worst == "very_high" else "plain",
     )
