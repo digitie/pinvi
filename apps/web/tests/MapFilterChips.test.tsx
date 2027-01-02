@@ -527,6 +527,11 @@ describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
     expect(
       explorePointMatchesQuery(toilet, exploreFilterQuery(filters(['place'], ['05060000']))),
     ).toBe(true);
+    // '전체'로 바꾸거나, 종류를 모두 켠 채 화장실만 끈 때.
+    expect(explorePointMatchesQuery(toilet, exploreFilterQuery(ALL_EXPLORE_FILTER))).toBe(false);
+    const kinds = exploreFilterQuery(filters(['place', 'event', 'notice']));
+    expect(explorePointMatchesQuery(toilet, kinds)).toBe(false);
+    expect(explorePointMatchesQuery(place('02010100'), kinds)).toBe(true);
   });
 
   it("'전체'(기본 쿼리)는 닫는 근거가 아니다", () => {

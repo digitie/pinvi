@@ -156,6 +156,11 @@ describe('읽지 못한 값', () => {
     expect(carReadInFull({ ...mine(car()), problem: 'unavailable' })).toBe(false);
     expect(carReadInFull({ ...mine(car()), state: 'expired' })).toBe(false);
     expect(carReadInFull(mine(car()))).toBe(true);
+    // 콘솔에 등록하지 않은 차가 섞여 있어도 나머지를 다 읽었으면 읽은 것이다.
+    const unlisted = car({ not_registered: true, unread: ['range', 'odometer'] });
+    expect(carReadInFull(mine(car(), unlisted))).toBe(true);
+    expect(carReadInFull(mine(lost('range'), unlisted))).toBe(false);
+    expect(carReadInFull(mine(unlisted))).toBe(false);
   });
 
   it('콘솔에 등록하지 않은 차는 다시 읽으라고만 하지 않고 등록하라고 알린다', () => {

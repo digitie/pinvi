@@ -99,12 +99,19 @@ export function carNoRangeText(car: Pick<CarVehicle, 'unread' | 'not_registered'
       };
 }
 
-/** 마지막 읽기에서 모든 값의 답을 받았는가. "다시 읽었습니다"는 이때만 알린다. */
-export const carReadInFull = ({ state, problem, reading, cars }: MyCar) =>
-  state === 'active' &&
-  !problem &&
-  !reading &&
-  cars.every((car) => !car.unread.length && !car.warnings.incomplete);
+/**
+ * 마지막 읽기에서 모든 값의 답을 받았는가. "다시 읽었습니다"는 이때만 알린다. 콘솔에 등록하지 않은 차는 따로 안내하므로 나머지 차만 본다.
+ */
+export function carReadInFull({ state, problem, reading, cars }: MyCar) {
+  const known = cars.filter((car) => !car.not_registered);
+  return (
+    state === 'active' &&
+    !problem &&
+    !reading &&
+    (known.length > 0 || cars.length === 0) &&
+    known.every((car) => !car.unread.length && !car.warnings.incomplete)
+  );
+}
 
 /** 연결하지 않은 상태. 끊은 뒤 화면에 넣는다. */
 export const CAR_NOT_CONNECTED: MyCar = {

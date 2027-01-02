@@ -361,21 +361,19 @@ const CATEGORY_PREFIX_BY_CODE: ReadonlyMap<string, string> = new Map(
 
 /**
  * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린
- * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 화장실은 그 분류를 골랐을 때만 맞는다. 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ * 화장실만은 '전체'와 '장소'에도 들지 않으므로 그 분류를 골랐을 때만 맞는다.
  */
 export function explorePointMatchesQuery(
   point: { featureKind?: string | null; category?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
   if (query.empty || query.recommendations?.length) return false;
-  if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
   const kind = point.featureKind ?? null;
-  if (
-    kind != null &&
-    (query.kinds as readonly string[]).includes(kind) &&
-    !(kind === 'place' && isChosenOnlyCategory(point.category))
-  )
-    return true;
+  if (kind !== 'place' || !isChosenOnlyCategory(point.category)) {
+    if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
+    if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
+  }
   if (kind !== 'place' || !point.category) return false;
   const category = point.category;
   return query.categoryGroups.some((code) => {

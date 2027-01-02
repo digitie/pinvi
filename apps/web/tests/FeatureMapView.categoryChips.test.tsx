@@ -789,6 +789,19 @@ describe('FeatureMapView 분류 칩 — popup 출처 규칙(§5.4)', () => {
     expect(screen.queryByTestId('mock-popup')).toBeNull();
   });
 
+  it("'전체'를 누르거나 종류를 모두 켠 채 화장실을 끄면 화장실 popup을 닫는다", async () => {
+    h.items = [{ ...restaurant, name: '공중화장실', category: '05060000' }];
+    await renderSettled();
+    for (const off of ['all', 'chip']) {
+      if (off === 'chip') for (const k of ['place', 'event', 'notice'] as const) await tap(kind(k));
+      await tap(group('05060000'));
+      fireEvent.click(await screen.findByRole('button', { name: '마커 공중화장실' }));
+      expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+      await tap(off === 'all' ? kind('all') : group('05060000'));
+      expect(screen.queryByTestId('mock-popup')).toBeNull();
+    }
+  });
+
   it('검색으로 고른 장소는 칩을 바꿔도 남는다', async () => {
     await renderSettled();
     act(() =>

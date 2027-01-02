@@ -664,7 +664,8 @@ async def test_unified_search_forwards_bbox_to_map_and_keeps_map_order(
         ]
         # Map 순서 그대로 — 화면(서울) 안 행 둘이 앞으로 당겨지지 않는다.
         assert features == ["hahoe", "seoul-food", "seoul-food-2"]
-        # 한 번, bbox를 Map 파라미터로, 후보를 넉넉히 받지 않고 limit만큼.
+        # 한 번, bbox를 Map 파라미터로. 화장실과 숨길 주유소를 뺄 몫(20건)을 더 받되 순서는 바꾸지
+        # 않는다.
         assert len(fake_map.calls) == 1
         call = fake_map.calls[0]
         assert (call["min_lon"], call["min_lat"], call["max_lon"], call["max_lat"]) == (
@@ -673,7 +674,7 @@ async def test_unified_search_forwards_bbox_to_map_and_keeps_map_order(
             127.2,
             37.7,
         )
-        assert call["page_size"] == 8
+        assert call["page_size"] == 28
         assert call["q"] == "안동하회마을"
 
         # bbox가 없으면 Map에도 bbox를 보내지 않는다.
@@ -681,7 +682,7 @@ async def test_unified_search_forwards_bbox_to_map_and_keeps_map_order(
         assert plain.status_code == 200, plain.text
         last = fake_map.calls[-1]
         assert last["min_lon"] is None and last["max_lat"] is None
-        assert last["page_size"] == 5
+        assert last["page_size"] == 25
     finally:
         _clear_search_clients()
 
@@ -711,7 +712,7 @@ async def test_unified_search_bbox_is_validated_and_ignored_when_outside_korea(
             "/search?q=하회&limit=8&bbox=135,44,136,45", cookies=auth_cookies(user_id)
         )
         assert outside.status_code == 200, outside.text
-        assert fake_map.calls[-1]["page_size"] == 8
+        assert fake_map.calls[-1]["page_size"] == 28
         assert fake_map.calls[-1]["min_lon"] is None
         # 한국 밖으로 넘친 화면은 범위 안으로 좁혀 Map에 넘긴다.
         wide = await client.get(
@@ -719,7 +720,7 @@ async def test_unified_search_bbox_is_validated_and_ignored_when_outside_korea(
         )
         assert wide.status_code == 200, wide.text
         call = fake_map.calls[-1]
-        assert call["page_size"] == 8
+        assert call["page_size"] == 28
         assert (call["min_lon"], call["min_lat"], call["max_lon"], call["max_lat"]) == (
             124.0,
             33.0,
