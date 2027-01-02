@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   cached: vi.fn(),
 }));
 vi.mock('../lib/config', () => ({ mobileConfig: { apiBaseUrl: 'https://pinvi.example' } }));
+vi.mock('expo-router', () => ({ router: {} }));
 vi.mock('../lib/pendingInvite', () => ({
   readPendingInvite: async () => null,
   savePendingInvite: vi.fn(),
@@ -72,14 +73,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function mount() {
-  const client = new QueryClient();
+function mount(client = new QueryClient()) {
   let auth!: ReturnType<typeof useAuth>;
   function Probe() {
     auth = useAuth();
     return null;
   }
-  render(
+  const view = render(
     <QueryClientProvider client={client}>
       <AuthProvider>
         <Probe />
@@ -88,6 +88,7 @@ function mount() {
   );
   return {
     client,
+    unmount: view.unmount,
     get auth() {
       return auth;
     },
@@ -261,4 +262,39 @@ it('시작 시 내 정보 본문을 기다리는 동안 새로 로그인하면 �
   expect(state.cached).not.toHaveBeenCalled();
   expect(app.auth.user).toEqual(b.user);
   expect(state.clear).not.toHaveBeenCalled();
+});
+
+const paths = () => fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname);
+
+it('화면만 새로 만들어지면 로그인을 다시 묻지 않고, 평소 요청의 401로 끝난 것을 안다', async () => {
+  const first = await signedIn();
+  first.client.setQueryData(['trips'], ['보던 여행']);
+  first.unmount();
+  const app = mount(first.client);
+  expect(app.auth).toMatchObject({ status: 'authenticated', user: a.user });
+  expect(app.client.getQueryData(['trips'])).toEqual(['보던 여행']);
+  await act(async () => {});
+  expect(paths()).toEqual([]);
+
+  fetcher.mockImplementation(async () => new Response(null, { status: 401 }));
+  await act(async () => {
+    await api.trips.list({}).catch(() => {});
+  });
+  expect(app.auth).toMatchObject({ status: 'unauthenticated', user: null });
+  expect(app.client.getQueryData(['trips'])).toBeUndefined();
+  app.unmount();
+  expect(mount(first.client).auth.status).toBe('loading');
+});
+
+it('저장된 정보로 연 것은 화면이 새로 만들어지면 서버에 다시 묻는다', async () => {
+  state.access = 'a';
+  state.cached.mockResolvedValue(a.user);
+  fetcher.mockRejectedValueOnce(new TypeError('연결 실패'));
+  const first = mount();
+  await waitFor(() => expect(first.auth.offline).toBe(true));
+  first.unmount();
+  fetcher.mockResolvedValueOnce(Response.json({ data: a.user }));
+  const app = mount(first.client);
+  await waitFor(() => expect(app.auth).toMatchObject({ status: 'authenticated', offline: false }));
+  expect(paths()).toEqual(['/auth/me', '/auth/me']);
 });

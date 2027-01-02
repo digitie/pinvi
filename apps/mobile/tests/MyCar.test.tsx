@@ -264,7 +264,8 @@ it('브라우저를 닫으면 그대로 두고, 취소하고 돌아오면 까닭
 });
 
 it('앱이 꺼졌다 돌아오면 내 차 화면이 이어서 한 번만 마친다', async () => {
-  const path = (url: string, initial: boolean) => redirectSystemPath({ path: url, initial });
+  const path = (url: string, initial: boolean) =>
+    redirectSystemPath({ path: url, initial }) as string;
   expect(path('pinvi://car?connect=once', false)).toBe('');
   expect(path('pinvi:///car?connect_error=denied', true)).toBe(
     '/settings/car?connect_error=denied',

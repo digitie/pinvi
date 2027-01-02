@@ -10,6 +10,7 @@ import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools, type Panel, type SearchPanel } from '../../components/ExploreTools';
 import { useMapSelection, type MapSelectionSaved } from '../../components/useMapSelection';
 import { MapTrailChip } from '../../components/MapTrailChip';
+import { resumedAt, useResumeDone } from '../../lib/lastSeen';
 import { useKeep } from '../../lib/useKeep';
 import { useMapHeading } from '../../lib/heading';
 import { useMapTrail, type MapView } from '../../lib/useMapTrail';
@@ -87,12 +88,19 @@ const AUTO_CENTER_TIMEOUT_MS = 3_000;
  */
 let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null } | null = null;
 
+/** 화면만 새로 만들어질 때 되살릴 값. 좌표가 있으므로 메모리에만 둔다. */
+let kept: { owner: string | undefined; saved: MapSaved } | null = null;
+
 export default function MapScreen() {
   // 탭이 스택에 남아도 지도와 위치·교통 조회 구독은 함께 해제한다.
   // 보던 위치·분류·카드는 메모리에만 두었다가 돌아오면 그대로 되살린다.
   const focused = useIsFocused();
   const mapRef = useRef<VWorldMapHandle>(null);
-  const [saved, setSaved] = useState<Partial<MapSaved>>({});
+  const owner = useAuth().user?.user_id;
+  const [saved, setSaved] = useState<Partial<MapSaved>>(() =>
+    resumedAt('/map') && kept?.owner === owner ? (kept?.saved ?? {}) : {},
+  );
+  useResumeDone();
   const [searchAgain, setSearchAgain] = useState<SearchPanel | null>(null);
   const cameraRef = useRef<MapView | null>(null);
   const trail = useMapTrail<SearchPanel>(mapRef, cameraRef, setSearchAgain);
@@ -102,7 +110,10 @@ export default function MapScreen() {
       cameraRef={cameraRef}
       trail={trail}
       saved={saved}
-      onKeep={setSaved}
+      onKeep={(next) => {
+        kept = { owner, saved: next };
+        setSaved(next);
+      }}
       searchAgain={searchAgain}
     />
   ) : null;

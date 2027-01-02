@@ -8,6 +8,7 @@ import { Redirect, Stack, usePathname, useGlobalSearchParams } from 'expo-router
 import { ScreenArea } from '../../components/ScreenArea';
 import { invitePath, validSegment } from '../../lib/invites';
 import { useAuth } from '../../lib/auth';
+import { useSeenPath } from '../../lib/lastSeen';
 import { Loading } from '../../components/ui';
 
 /**
@@ -21,6 +22,7 @@ export default function AppLayout() {
   const path = usePathname();
   const tripId = /^\/trips\/([^/]+)$/.exec(path)?.[1];
   const { status, user } = useAuth();
+  useSeenPath(path, status === 'authenticated');
 
   if (status === 'loading') {
     return (

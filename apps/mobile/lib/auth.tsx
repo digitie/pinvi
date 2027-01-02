@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { forgetSeen } from './lastSeen';
 import { readPendingInvite, savePendingInvite } from './pendingInvite';
 import type { InviteLink } from './invites';
 import type { AuthUser } from '@pinvi/schemas';
@@ -66,6 +67,9 @@ async function readAtStartup<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** 로그인한 사람. 화면만 새로 만들어지면 읽은 자료(`queryClient`)와 함께 남아 다시 묻지 않는다. */
+const signedIn = new WeakMap<QueryClient, AuthUser>();
+
 /**
  * 모바일 인증 컨텍스트 — SecureStore 토큰 + `/mobile/auth/*` + `createAuthStore`.
  * 부팅 시 저장된 access 토큰으로 `/auth/me`를 시도한다(refresh 1회는 api.ts
@@ -79,13 +83,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setInvite(link);
     await savePendingInvite(link);
   }, []);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [status, setStatus] = useState<AuthStatus>('loading');
+  const [user, setUser] = useState(() => signedIn.get(queryClient) ?? null);
+  const [status, setStatus] = useState<AuthStatus>(user ? 'authenticated' : 'loading');
   const [offline, setOffline] = useState(false);
   const setStoreAuth = useAuthStore((s) => s.setAuth);
   const clearStoreAuth = useAuthStore((s) => s.clear);
   const applyUser = useCallback(
     (next: AuthUser) => {
+      signedIn.set(queryClient, next);
       setUser(next);
       setStatus('authenticated');
       setOffline(false);
@@ -93,12 +98,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 오프라인 부팅 복구용으로 최신 프로필을 캐시한다(#202).
       void saveCachedUser(next);
     },
-    [setStoreAuth],
+    [queryClient, setStoreAuth],
   );
 
   const clearSession = useCallback(() => {
     // useState setter는 identity가 안정적이라 ref 없이 직접 써도 stale-closure가 없다.
+    signedIn.delete(queryClient);
     queryClient.clear();
+    forgetSeen();
     setUser(null);
     setStatus('unauthenticated');
     setOffline(false);
@@ -125,11 +132,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (revision !== getSessionRevision()) return;
         setInvite(saved);
+        // 화면만 새로 만들어졌다. 로그인이 끝난 것은 평소 요청이 받는 401로 안다.
+        if (signedIn.has(queryClient)) return;
         // 토큰을 읽지 못한 상태에서는 캐시만으로 로그인하지 않는다.
         const token = await readAtStartup(getAccessToken);
         if (!active) return;
         if (revision !== getSessionRevision()) return;
         if (!token) {
+          forgetSeen();
           if (active) setStatus('unauthenticated');
           return;
         }
@@ -151,6 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (revision !== getSessionRevision()) return;
         if (cached) {
           applyUser(cached);
+          // 저장된 정보로 연 것은 서버가 확인하지 않았다. 화면이 새로 만들어지면 다시 묻는다.
+          signedIn.delete(queryClient);
           setOffline(true);
         } else {
           // 캐시가 없어 앱을 띄울 순 없지만, 토큰은 보존해 이후 재시도로 복구한다.
@@ -161,7 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [applyUser, clearSession]);
+  }, [applyUser, clearSession, queryClient]);
 
   const adoptSession = useCallback(
     async (result: MobileAuthResult) => {
@@ -170,6 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await disconnect(user.user_id);
         if (start !== getSessionRevision()) return;
         queryClient.clear();
+        forgetSeen();
       }
       const revision = await persistSession(result);
       if (revision === getSessionRevision()) applyUser(result.user);
