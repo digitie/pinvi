@@ -145,8 +145,11 @@ function TripDetail({ tripId }: { tripId: string }) {
     );
   }
 
-  return <TripContent tripId={tripId} view={tripQuery.data} last={last} />;
+  return <TripContent tripId={tripId} view={tripQuery.data} last={last ?? START} />;
 }
+
+/** 새로 들어온 여행에서 처음 보이는 것. */
+const START: TripSeen = { tab: '일정', day: null, map: false, poi: null, y: 0 };
 
 type FindForCar = (
   day: TripView['days'][number],
@@ -187,7 +190,7 @@ function AddPlaceFab({
 }
 
 /** 여행 위에 여는 지도·도구·검색. 뒤로 가기는 마지막에 연 것부터 닫는다. */
-function useTripPanels(mapAtStart = false) {
+function useTripPanels(mapAtStart: boolean) {
   const [mapOpen, setMapOpen] = useState(mapAtStart);
   const [tools, setTools] = useState(false);
   const [search, setSearch] = useState<TripSearch | null>(null);
@@ -206,17 +209,9 @@ function useTripPanels(mapAtStart = false) {
   return { mapOpen, setMapOpen, tools, setTools, search, openMap, onSearch };
 }
 
-function TripContent({
-  tripId,
-  view,
-  last,
-}: {
-  tripId: string;
-  view: TripView;
-  last: TripSeen | undefined;
-}) {
+function TripContent({ tripId, view, last }: { tripId: string; view: TripView; last: TripSeen }) {
   const { mapOpen, setMapOpen, tools, setTools, search, openMap, onSearch } = useTripPanels(
-    last?.map,
+    last.map,
   );
   const [expanded, setExpanded] = useState<number | null>(null);
   const focused = useIsFocused();
@@ -224,7 +219,7 @@ function TripContent({
   const windowSize = useWindowDimensions();
 
   const days = view.days;
-  const [dayIndex, setDayIndex] = useState<number | null>(last?.day ?? null);
+  const [dayIndex, setDayIndex] = useState<number | null>(last.day);
   const { chosen, points, savedFeatures, ordinals, dayWeatherCards, transport } = useTripMapData(
     days,
     dayIndex,
@@ -233,7 +228,7 @@ function TripContent({
   const allPoints = useMemo(() => tripDaysToMapPoints(days), [days]);
   const linking = useTripMapLinking(allPoints);
   // 장소 정보 시트 — 지도 마커나 목록 줄의 '정보' 버튼으로 연다.
-  const [sheetPoiId, setSheetPoiId] = useState<string | null>(last?.poi ?? null);
+  const [sheetPoiId, setSheetPoiId] = useState<string | null>(last.poi);
   const sheet = findSheetPlace(days, sheetPoiId);
   const vworldToken = useVWorldToken();
   const [chargerRegion, setChargerRegion] = useState<string | null>(null);
@@ -962,9 +957,9 @@ function useTripTabs(
   view: TripView,
   scrollRef: ReturnType<typeof useTripMapLinking>['scrollRef'],
   setTools: (open: boolean) => void,
-  last?: TripSeen,
+  last: TripSeen,
 ) {
-  const [tab, setTab] = useState(last?.tab ?? '일정');
+  const [tab, setTab] = useState(last.tab);
   const { user, status } = useAuth();
   const access = tripAccess(view, user?.user_id);
   const { owner, mine } = access;
@@ -974,11 +969,11 @@ function useTripTabs(
   const active = tabs.includes(tab) ? tab : '일정';
   const [fileDay, setFileDay] = useState<number | null>(null);
   // 한 번 연 탭은 감추기만 한다. 적던 글과 올리던 파일이 남는다.
-  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set(last && [last.tab]));
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set([last.tab]));
   // 날짜 줄의 파일 단추로 옮긴 경우에만 보던 일정 위치를 기억한다.
   const [planY, setPlanY] = useState<number | null>(null);
-  const y = useRef(last?.y ?? 0);
-  const restoreY = useRef<number | null>(last?.y || null);
+  const y = useRef(last.y);
+  const restoreY = useRef<number | null>(last.y || null);
   function show(label: string, day: number | null) {
     setFileDay(day);
     setTools(false);
