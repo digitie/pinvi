@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -37,6 +38,7 @@ interface AuthContextValue {
   refreshUser: () => Promise<void>;
 }
 
+const SIGNED_OUT = { user: null, status: 'unauthenticated', offline: false } as const;
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
@@ -67,8 +69,34 @@ async function readAtStartup<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** 로그인한 사람. 화면만 새로 만들어지면 읽은 자료(`queryClient`)와 함께 남아 다시 묻지 않는다. */
-const signedIn = new WeakMap<QueryClient, AuthUser>();
+type Session = Pick<AuthContextValue, 'user' | 'status' | 'offline'>;
+/**
+ * 로그인 상태. 읽은 자료(`queryClient`)와 함께 화면 밖에 둔다. 화면이 새로 만들어져도 다시 묻지 않고,
+ * 그 사이 끝난 로그인과 로그아웃이 새 화면에도 보인다.
+ */
+function createSession() {
+  let now: Session = { user: null, status: 'loading', offline: false };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => now,
+    set(next: Session) {
+      now = next;
+      listeners.forEach((notify) => notify());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+const sessions = new WeakMap<QueryClient, ReturnType<typeof createSession>>();
+function sessionOf(client: QueryClient) {
+  const session = sessions.get(client) ?? createSession();
+  sessions.set(client, session);
+  return session;
+}
 
 /**
  * 모바일 인증 컨텍스트 — SecureStore 토큰 + `/mobile/auth/*` + `createAuthStore`.
@@ -83,36 +111,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setInvite(link);
     await savePendingInvite(link);
   }, []);
-  const [user, setUser] = useState(() => signedIn.get(queryClient) ?? null);
-  const [status, setStatus] = useState<AuthStatus>(user ? 'authenticated' : 'loading');
-  const [offline, setOffline] = useState(false);
+  const session = sessionOf(queryClient);
+  const { user, status, offline } = useSyncExternalStore(session.subscribe, session.get);
   const setStoreAuth = useAuthStore((s) => s.setAuth);
   const clearStoreAuth = useAuthStore((s) => s.clear);
   const applyUser = useCallback(
-    (next: AuthUser) => {
-      signedIn.set(queryClient, next);
-      setUser(next);
-      setStatus('authenticated');
-      setOffline(false);
+    (next: AuthUser, saved = false) => {
+      session.set({ user: next, status: 'authenticated', offline: saved });
       setStoreAuth(next.user_id);
       // 오프라인 부팅 복구용으로 최신 프로필을 캐시한다(#202).
       void saveCachedUser(next);
     },
-    [queryClient, setStoreAuth],
+    [session, setStoreAuth],
   );
 
   const clearSession = useCallback(() => {
-    // useState setter는 identity가 안정적이라 ref 없이 직접 써도 stale-closure가 없다.
-    signedIn.delete(queryClient);
     queryClient.clear();
     forgetSeen();
-    setUser(null);
-    setStatus('unauthenticated');
-    setOffline(false);
+    session.set(SIGNED_OUT);
     clearStoreAuth();
     // 확정 인증 실패 경로만 여기 도달 → 캐시도 비운다.
     void clearCachedUser();
-  }, [clearStoreAuth, queryClient]);
+  }, [clearStoreAuth, queryClient, session]);
 
   // 401(refresh까지 실패) 시 전역 핸들러 → 세션 정리.
   useEffect(() => {
@@ -132,14 +152,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (revision !== getSessionRevision()) return;
         setInvite(saved);
         // 화면만 새로 만들어졌다. 로그인이 끝난 것은 평소 요청이 받는 401로 안다.
-        if (signedIn.has(queryClient)) return;
+        // 저장된 정보로 연 것은 서버가 확인하지 않았으므로 다시 묻는다.
+        const now = session.get();
+        if (now.user && !now.offline) return;
         // 토큰을 읽지 못한 상태에서는 캐시만으로 로그인하지 않는다.
         const token = await readAtStartup(getAccessToken);
         if (!active) return;
         if (revision !== getSessionRevision()) return;
         if (!token) {
           forgetSeen();
-          if (active) setStatus('unauthenticated');
+          session.set(SIGNED_OUT);
           return;
         }
         // me()가 401을 만나면 api.ts refreshingFetcher가 refresh 1회를 투명하게
@@ -159,23 +181,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (revision !== getSessionRevision()) return;
         if (cached) {
-          applyUser(cached);
-          // 저장된 정보로 연 것은 서버가 확인하지 않았다. 화면이 새로 만들어지면 다시 묻는다.
-          signedIn.delete(queryClient);
-          setOffline(true);
+          applyUser(cached, true);
         } else {
           // 캐시가 없어 앱을 띄울 순 없지만, 토큰은 보존해 이후 재시도로 복구한다.
-          setStatus('unauthenticated');
+          session.set(SIGNED_OUT);
         }
       }
     })();
     return () => {
       active = false;
     };
-  }, [applyUser, clearSession, queryClient]);
+  }, [applyUser, clearSession, session]);
 
   const adoptSession = useCallback(
     async (result: MobileAuthResult) => {
+      const { user } = session.get();
       if (user?.user_id !== result.user.user_id) {
         const start = getSessionRevision();
         if (user) await disconnect(user.user_id);
@@ -187,7 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const revision = await persistSession(result);
       if (revision === getSessionRevision()) applyUser(result.user);
     },
-    [applyUser, user, queryClient],
+    [applyUser, session, queryClient],
   );
 
   const login = useCallback(
@@ -202,19 +222,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const start = getSessionRevision();
+    const { user } = session.get();
     if (user) await disconnect(user.user_id);
     if (start !== getSessionRevision()) return;
     const revision = await endSession();
     if (revision === getSessionRevision()) clearSession();
-  }, [clearSession, user]);
+  }, [clearSession, session]);
 
   const refreshUser = useCallback(async () => {
     const revision = getSessionRevision();
     try {
       const me = await api.auth.me();
       if (revision === getSessionRevision()) applyUser(me);
-    } catch {
-      if (revision === getSessionRevision()) clearSession();
+    } catch (error) {
+      if (revision === getSessionRevision() && isAuthFailure(error)) clearSession();
     }
   }, [applyUser, clearSession]);
 

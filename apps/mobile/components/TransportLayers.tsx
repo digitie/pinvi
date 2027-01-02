@@ -243,8 +243,9 @@ export function TransportItemCard({
 }) {
   const result = state.results.find((r) => r.layer === item.layer);
   const freshness = result?.freshness;
-  // 카드를 연 시각 — react-query 캐시에서 꺼낸 결과도 받은 뒤 흐른 시간을 더해 센다.
+  // react-query 캐시에서 꺼낸 결과도 받은 뒤 흐른 시간을 더해 센다. 카드를 연 채 다른 앱에 다녀와도 따라간다.
   const [openedAt] = useState(() => Date.now());
+  const now = Math.max(openedAt, useMinuteNow());
   const subtitle = subtitleOf(item);
   return (
     <TransportCard
@@ -260,12 +261,10 @@ export function TransportItemCard({
       coord={item.layer === 'fuel_station' || item.layer === 'rest_area' ? null : item.coord}
       onClose={onClose}
     >
-      <TransportDetails item={item} subtitle={subtitle} openedAt={openedAt} />
+      <TransportDetails item={item} subtitle={subtitle} nowMs={now} />
       {freshness && state.receivedAt ? (
         <Muted>
-          {transportFreshnessLabel(
-            transportFreshnessAgeSeconds(freshness, state.receivedAt, openedAt),
-          )}
+          {transportFreshnessLabel(transportFreshnessAgeSeconds(freshness, state.receivedAt, now))}
           {freshness.stale ? ' · 오래된 정보' : ''}
         </Muted>
       ) : null}
@@ -285,11 +284,11 @@ export function TransportItemCard({
 function TransportDetails({
   item,
   subtitle,
-  openedAt,
+  nowMs,
 }: {
   item: TransportItem;
   subtitle: string | null;
-  openedAt: number;
+  nowMs: number;
 }) {
   return (
     <>
@@ -317,7 +316,7 @@ function TransportDetails({
           actions={<MapActions fuel title={item.name} coord={item.coord} address={subtitle} />}
         />
       ) : (
-        <FuelInfo item={item} nowMs={openedAt} />
+        <FuelInfo item={item} nowMs={nowMs} />
       )}
     </>
   );

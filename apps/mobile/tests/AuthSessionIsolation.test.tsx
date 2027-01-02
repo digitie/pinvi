@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuthUserSchema } from '@pinvi/schemas';
 import { accountProfileApi } from '@pinvi/domain';
 import { api, apiClient } from '../lib/api';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { resumePath, saveSeen, useSeenPath } from '../lib/lastSeen';
 
 const state = vi.hoisted(() => ({
   access: null as string | null,
@@ -15,6 +16,7 @@ const state = vi.hoisted(() => ({
   remove: vi.fn(),
   cached: vi.fn(),
 }));
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: localStorage }));
 vi.mock('../lib/config', () => ({ mobileConfig: { apiBaseUrl: 'https://pinvi.example' } }));
 vi.mock('../lib/pendingInvite', () => ({
   readPendingInvite: async () => null,
@@ -67,6 +69,7 @@ const a = session('a'),
 const fetcher = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
   state.access = state.refresh = null;
   vi.stubGlobal('fetch', fetcher);
 });
@@ -283,7 +286,7 @@ it('화면만 새로 만들어지면 로그인을 다시 묻지 않고, 평소 �
   expect(app.auth).toMatchObject({ status: 'unauthenticated', user: null });
   expect(app.client.getQueryData(['trips'])).toBeUndefined();
   app.unmount();
-  expect(mount(first.client).auth.status).toBe('loading');
+  expect(mount(first.client).auth.status).toBe('unauthenticated');
 });
 
 it('저장된 정보로 연 것은 화면이 새로 만들어지면 서버에 다시 묻는다', async () => {
@@ -298,3 +301,85 @@ it('저장된 정보로 연 것은 화면이 새로 만들어지면 서버에 �
   await waitFor(() => expect(app.auth).toMatchObject({ status: 'authenticated', offline: false }));
   expect(paths()).toEqual(['/auth/me', '/auth/me']);
 });
+
+it('로그아웃하는 동안 화면이 새로 만들어져도 새 화면이 로그아웃된다', async () => {
+  const first = await signedIn();
+  let answer!: (value: Response) => void;
+  fetcher.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const pending = first.auth.logout();
+  await waitFor(() => expect(fetcher).toHaveBeenCalled());
+  const app = mount(first.client);
+  first.unmount();
+  expect(app.auth.status).toBe('authenticated');
+  await act(async () => {
+    answer(new Response(null, { status: 204 }));
+    await pending;
+  });
+  expect(app.auth).toMatchObject({ status: 'unauthenticated', user: null });
+  expect(state.access).toBeNull();
+});
+
+it('로그인하는 동안 화면이 새로 만들어져도 새 화면이 로그인된다', async () => {
+  const first = mount();
+  await waitFor(() => expect(first.auth.status).toBe('unauthenticated'));
+  const body = delayedBody();
+  const pending = first.auth.login({
+    email: a.user.email,
+    password: 'example-password',
+    remember_me: false,
+  });
+  await body.started;
+  const app = mount(first.client);
+  first.unmount();
+  await act(async () => {
+    body.resolve(a);
+    await pending;
+  });
+  expect(app.auth).toMatchObject({ status: 'authenticated', user: a.user });
+});
+
+it('로그인을 갱신하다 서버가 답하지 못하면 로그인을 끝내지 않는다', async () => {
+  const app = await signedIn();
+  fetcher
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await act(async () => {
+    await api.trips.list({}).catch(() => {});
+  });
+  expect(paths()).toEqual(['/trips', '/mobile/auth/refresh']);
+  expect(app.auth.status).toBe('authenticated');
+  fetcher
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockRejectedValueOnce(new TypeError('연결 실패'));
+  await act(() => app.auth.refreshUser());
+  expect(app.auth.status).toBe('authenticated');
+  expect(state.access).toBe('a');
+});
+
+it.each(['로그아웃', '만료', '다른 계정 로그인'])(
+  '%s 뒤에는 보던 자리가 기기에도 메모리에도 없다',
+  async (how) => {
+    const app = await signedIn();
+    renderHook(() => useSeenPath('/map', true)).unmount();
+    saveSeen();
+    await waitFor(() => expect(localStorage.length).toBe(1));
+    expect(resumePath('pinvi:///')).toBe('/map');
+    await act(async () => {
+      if (how === '다른 계정 로그인') return app.auth.adoptSession(b);
+      fetcher.mockImplementation(
+        async () => new Response(null, { status: how === '만료' ? 401 : 204 }),
+      );
+      if (how === '로그아웃') return app.auth.logout();
+      await api.trips.list({}).catch(() => {});
+    });
+    await waitFor(() => expect(localStorage.length).toBe(0));
+    expect(await resumePath('pinvi:///')).toBe('/');
+    saveSeen();
+    await act(async () => {});
+    expect(localStorage.getItem('pinvi.last_seen.v1') ?? '').not.toContain('/map');
+  },
+);

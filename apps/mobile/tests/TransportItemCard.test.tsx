@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mixedFood, restAreaFood, unmatchedFood } from './fixtures/restAreaFood';
 import type { TransportItem } from '@pinvi/schemas';
@@ -87,6 +87,25 @@ describe('TransportItemCard — 주유소', () => {
     expect(screen.queryByTestId('transport-fuel-price-K015')).toBeNull();
     expect(screen.queryByText(/판매 안 함/)).toBeNull();
     expect(screen.getByText('편의시설 · 셀프 · 편의점')).toBeTruthy();
+  });
+
+  it('카드를 열어 둔 채 오래 지나면 그 사이 오래된 가격도 오래됨으로 바뀐다', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-23T12:00:00+09:00'));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TransportItemCard
+          item={FUEL}
+          state={{ results: [], receivedAt: null }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    const price = () => screen.getByTestId('transport-fuel-price-B027').textContent;
+    expect(price()).not.toContain('오래됨');
+    vi.setSystemTime(new Date('2026-11-02T12:00:00+09:00'));
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(price()).toContain('오래됨');
   });
 
   it('판매 중인 유종이 없으면 안내 한 줄', () => {

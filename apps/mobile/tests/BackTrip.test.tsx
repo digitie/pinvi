@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import TripDetailScreen from '../app/(app)/trips/[tripId]';
 import TripEditScreen from '../app/(app)/trips/[tripId]/edit';
@@ -7,6 +7,7 @@ import DayWeatherScreen from '../app/(app)/trips/[tripId]/weather/[day_index]';
 import NewTripScreen from '../app/(app)/trips/new';
 import { skyClockAt, skyDay } from '@pinvi/domain';
 import SkyPage from '../app/(app)/sky';
+import { resumePath, useSeenPath } from '../lib/lastSeen';
 import {
   closeApp,
   DISCARD,
@@ -206,6 +207,13 @@ it('불러오는 중과 오류 화면에도 뒤로 단추가 있다', async () =
   await screen.findByText('다시 시도');
   await tap('뒤로');
   expect(history()).toEqual(['/trips']);
+  closeApp();
+  // 되살린 화면이면 휴대폰의 뒤로 가기와 같이 홈이다.
+  renderHook(() => useSeenPath('/trips/t', true)).unmount();
+  openApp({ ...pages, index: () => null }, [resumePath('pinvi:///') as string]);
+  await screen.findByText('다시 시도');
+  await tap('뒤로');
+  expect(history()).toEqual(['/']);
 });
 
 it('여행 지도 검색 결과에서 뒤로 가면 검색과 전 위치로 차례로 돌아간다', async () => {

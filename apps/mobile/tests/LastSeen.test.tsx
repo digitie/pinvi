@@ -34,6 +34,9 @@ async function launch() {
     show(path: string, signedIn = true) {
       renderHook(() => seen.useSeenPath(path, signedIn)).unmount();
     },
+    visit(path: string, params = {}) {
+      renderHook(() => seen.useSeenLink(path, params)).unmount();
+    },
     async leave() {
       for (const fn of device.app) fn('background');
       await vi.waitFor(() => expect(localStorage.length).toBe(1));
@@ -60,6 +63,8 @@ it('처음 켜면 홈이고, 꺼졌다 30분 안에 다시 켜지면 보던 여�
 
   app = await launch();
   expect(await app.start()).toBe(TRIP);
+  // 읽는 즉시 지운다.
+  expect(localStorage.length).toBe(0);
   expect(app.resumedTrip(TRIP.slice(7))).toEqual(open);
   expect(app.resumedTrip('other')).toBeUndefined();
   // 한 번 쓰고 나면, 나갔다 다시 들어온 여행은 처음부터 연다.
@@ -71,36 +76,58 @@ it('처음 켜면 홈이고, 꺼졌다 30분 안에 다시 켜지면 보던 여�
   expect(await app.start()).toBe('/');
 });
 
-it('화면만 새로 만들어지면 기다리지 않고 보던 화면을 연다. 지난 링크가 또 와도 같다', async () => {
+it('화면만 새로 만들어지면 기다리지 않고 보던 화면을 연다. 새로 누른 링크는 전에 연 것이어도 먼저다', async () => {
   const app = await launch();
   expect(app.start(LINK)).toBe(LINK);
   app.show('/trips/22222222-2222-4222-8222-222222222222');
   app.show('/map');
-  expect(app.start(LINK)).toBe('/map');
-  expect(app.resumedAt('/map')).toBe(true);
+  // 이미 연 링크는 `withLatestLink`가 지우고 평범한 주소를 준다.
   expect(app.start()).toBe('/map');
-  // 쓰는 중에 받은 링크도 지난 링크다. 새 링크는 먼저 연다.
+  expect(app.resumedAt('/map')).toBe(true);
   expect(app.link(LINK)).toBe(LINK);
-  expect(app.start(LINK)).toBe('/map');
-  // 다른 링크를 더 받은 뒤에도 Android는 앱을 켠 링크를 준다.
-  app.link('pinvi://sky');
-  expect(app.start(LINK)).toBe('/map');
-  expect(app.start('pinvi://files')).toBe('pinvi://files');
+  for (const link of [LINK, 'pinvi://files']) expect(app.start(link)).toBe(link);
+  // 브라우저에서 돌아온 값도 이어서 마치는 화면이 받는다.
+  expect(app.start('pinvi://oauth?code=new')).toBe('/login');
+  expect(app.start('pinvi://car?connect=new')).toBe('/settings/car?connect=new');
 });
 
-it('로그인이나 차 연결을 마친 주소는 화면이 새로 만들어져도 다시 쓰지 않는다', async () => {
-  for (const [link, page] of [
-    ['pinvi://oauth?code=used', '/login'],
-    ['pinvi://car?code=used', '/settings/car?code=used'],
-  ] as const) {
+it('초대와 공유 화면은 화면이 새로 만들어져도 그대로 열고, 기기에는 적지 않는다', async () => {
+  for (const path of [
+    '/join/trip/secret-1',
+    '/join-email/trip/secret-2',
+    '/shared/trip/secret-3',
+  ]) {
     const app = await launch();
-    expect(app.start(link)).toBe(page);
+    await app.start('pinvi:/' + path);
     app.show('/map');
-    expect(app.start(link)).toBe('/map');
-    // 쓰는 중에 받은 것도 같다.
-    expect(app.link(link + '2')).toBe('');
-    expect(app.start(link + '2')).toBe('/map');
+    app.visit(path);
+    expect(app.start()).toBe(path);
+    // 아래에 쌓인 화면이 없으므로 뒤로 가면 홈이다.
+    expect(app.back()).toBe(true);
+    expect(device.replace).toHaveBeenLastCalledWith('/');
+    await app.leave();
+    expect(JSON.stringify(localStorage)).not.toContain('secret');
+    app.visit('/map');
+    expect(app.start()).toBe('/map');
+    // 링크로 열었다가 뒤로 가서 앱을 나갔으면 다음에 열지 않는다.
+    app.start('pinvi:/' + path);
+    app.visit(path);
+    expect(app.back()).toBe(false);
+    expect(app.start()).toBe('/map');
   }
+});
+
+it('로그인하거나 메일을 확인하는 화면도 이어 가되, 한 번 쓰는 값은 남기지 않는다', async () => {
+  const app = await launch();
+  const weather = { weatherPath: '/trips/a/weather/1', date: '2027-01-02' };
+  app.visit('/login', weather);
+  expect(app.start()).toBe('/login?weatherPath=%2Ftrips%2Fa%2Fweather%2F1&date=2027-01-02');
+  expect(app.back()).toBe(false);
+  const mail = { email: 'guest@example.com', token: 'secret-value' };
+  app.visit('/verify-email', mail);
+  expect(app.start()).toBe('/verify-email?email=guest%40example.com');
+  app.visit('/login');
+  expect(await app.start()).toBe('/');
 });
 
 it('여행 위에 다른 여행을 열었다 닫아도 펼친 것이 섞이거나 사라지지 않는다', async () => {
@@ -118,7 +145,7 @@ it('여행 위에 다른 여행을 열었다 닫아도 펼친 것이 섞이거�
   first.unmount();
 });
 
-it('되살린 화면에서 뒤로 가면 홈이고, 앱을 나갔다가 같은 링크를 누르면 다시 연다', async () => {
+it('되살린 화면에서 뒤로 가면 홈이고, 링크로 연 화면에서는 앱을 나간다', async () => {
   let app = await launch();
   await app.start(LINK);
   app.show('/map');

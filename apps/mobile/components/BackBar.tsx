@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { leaveSeen } from '../lib/lastSeen';
 import { goBack } from '../lib/useBack';
 import { usePalette } from '../lib/theme';
 
@@ -16,7 +17,9 @@ export function BackBar({ children }: { children?: ReactNode }) {
         accessibilityLabel="뒤로"
         className="size-12 items-center justify-center active:opacity-50"
         onPress={() =>
-          goBack(() => (router.canGoBack() ? router.back() : router.replace('/trips')))
+          goBack(() =>
+            router.canGoBack() ? router.back() : router.replace(leaveSeen() ? '/' : '/trips'),
+          )
         }
       >
         <ArrowLeft size={24} color={ink} />

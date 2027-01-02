@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
  * 보던 화면 — Android가 뒤에 있는 앱이나 화면을 정리했다가 다시 만들 때 그 자리에서 연다.
  * 기기에는 화면 주소와 여행에서 펼친 것만 적는다. 주소의 매개변수와 지도 좌표는 적지 않는다
  * (`docs/architecture/user-location.md` §7). 로그아웃하거나 로그인이 끝나면 지운다.
+ * 초대와 공유 화면은 주소에 토큰이 있어 메모리에만 둔다.
  */
 export type TripSeen = {
   tab: string;
@@ -23,10 +24,14 @@ const READ_MS = 1_000;
 /** 따로 열 수 있는 화면만 적는다. 입력하던 화면은 그 앞 화면으로 돌아온다. */
 const PAGE = /^\/(?:map|files|sky|notice-plans|settings|trips(?:\/(?!new$|trash$)[^/]+)?)?$/;
 const PLAIN = /^(?:pinvi:)?\/*$/i;
+/** 로그인하지 않아도 여는 화면. 기기에는 적지 않는다. */
+const LINK = /^\/(?:join|join-email|shared)\/[^/]+\/[^/]+$/;
 
 const storage = async () => (await import('@react-native-async-storage/async-storage')).default;
 
 let seen: Seen | null = null;
+/** 지금 보고 있는 초대나 공유 화면, 또는 이어서 쓸 값이 있는 로그인·인증 화면. */
+let link: string | null = null;
 /** 열려 있는 여행이 저마다 펼친 것을 알려 준다. 여행 위에 다른 여행을 열 수 있다. */
 const openTrips = new Map<string, () => TripSeen>();
 /** 이번에 되살린 것. 그 화면이 한 번 쓰고 나면 비운다. */
@@ -35,14 +40,12 @@ let resumed: Seen | null = null;
 let mapView: unknown;
 /** 되살린 화면 아래에는 쌓인 화면이 없다. 거기서 뒤로 가면 홈으로 간다. */
 let bottom = false;
-/** 이미 연 링크. 화면만 새로 만들어지면 Android가 앱을 켠 링크를 또 준다. */
-const taken = new Set<string>();
 
-/** 아무도 뒤로 가기를 받지 않아 앱을 나갈 때 부른다. 먼저 홈으로 가야 하면 참이다. */
+/** 뒤로 갈 화면이 없을 때 부른다. 되살린 화면이라 앱을 나가지 않고 홈으로 가야 하면 참이다. */
 export function leaveSeen() {
-  const home = bottom && seen !== null && seen.path !== '/';
+  const home = bottom && (link !== null || (seen !== null && seen.path !== '/'));
   bottom = false;
-  if (!home) taken.clear();
+  if (!home) link = null;
   return home;
 }
 
@@ -58,12 +61,14 @@ export function saveSeen() {
 
 async function read(): Promise<Seen | null> {
   try {
-    const saved = JSON.parse((await (await storage()).getItem(KEY)) ?? 'null') as {
-      at: number;
-      seen: Seen;
-    } | null;
-    const age = Date.now() - (saved?.at ?? NaN);
-    return saved && age >= 0 && age < LIFE_MS && PAGE.test(saved.seen.path) ? saved.seen : null;
+    const store = await storage();
+    const text = await store.getItem(KEY);
+    if (!text) return null;
+    // 읽는 즉시 지운다. 되살린 화면이 오류로 앱을 꺼도 다음에는 홈으로 연다.
+    await store.removeItem(KEY);
+    const saved = JSON.parse(text) as { at: number; seen: Seen };
+    const age = Date.now() - saved.at;
+    return age >= 0 && age < LIFE_MS && PAGE.test(saved.seen.path) ? saved.seen : null;
   } catch {
     return null;
   }
@@ -77,12 +82,14 @@ function resume(last: Seen | null): string {
 }
 
 /** 앱이나 화면이 새로 시작할 때 열 주소. 링크로 열었으면 `null`이고 링크가 먼저다. */
-export function resumePath(link: string): string | Promise<string> | null {
-  const plain = PLAIN.test(link);
-  if (!plain && (!taken.has(link) || !seen)) {
-    taken.add(link);
+export function resumePath(opened: string): string | Promise<string> | null {
+  if (!PLAIN.test(opened)) {
     bottom = false;
     return null;
+  }
+  if (link) {
+    bottom = LINK.test(link);
+    return link;
   }
   if (seen) return resume(seen);
   return Promise.race([
@@ -91,11 +98,6 @@ export function resumePath(link: string): string | Promise<string> | null {
       setTimeout(() => done(null), READ_MS);
     }),
   ]).then(resume);
-}
-
-/** 쓰는 중에 받은 링크를 기억한다. */
-export function takeLink(link: string) {
-  taken.add(link);
 }
 
 /** 로그아웃하거나 로그인이 끝나면 앞 사람이 보던 자리를 지운다. */
@@ -116,6 +118,22 @@ export function useSeenPath(path: string, signedIn: boolean) {
     seen = { path };
     resumed = null;
   }, [path, signedIn]);
+}
+
+/** 로그인과 상관없이 모든 화면에서 부른다. 그 화면을 떠나면 잊는다. 메일 인증의 일회용 값은 남기지 않는다. */
+export function useSeenLink(
+  path: string,
+  params: { weatherPath?: string; date?: string; email?: string; dispatched?: string },
+) {
+  const query = ['/login', '/verify-email'].includes(path)
+    ? (['weatherPath', 'date', 'email', 'dispatched'] as const)
+        .flatMap((key) => (params[key] ? [key + '=' + encodeURIComponent(params[key])] : []))
+        .join('&')
+    : '';
+  const now = LINK.test(path) ? path : query ? path + '?' + query : null;
+  useEffect(() => {
+    link = now;
+  }, [now]);
 }
 
 /** `path`를 이번에 되살렸는가. 그리는 중에 읽고, 다시 들어올 때는 거짓이 되게 화면이 뜬 뒤 비운다. */

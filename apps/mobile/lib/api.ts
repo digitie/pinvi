@@ -91,22 +91,15 @@ export async function refreshSession(): Promise<boolean> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refresh }),
       });
-      if (!res.ok) {
-        return false;
-      }
-      const json: unknown = await res.json();
+      // 서버가 토큰을 거절했을 때만 로그인이 끝난 것이다. 그 밖의 실패는 이 요청만 실패로 두고 다음에 다시 갱신한다.
+      if ([400, 401, 422].includes(res.status)) return false;
+      if (!res.ok) throw new Error('로그인을 갱신하지 못했습니다.');
+      const json = (await res.json()) as { data?: unknown } | null;
       clearTimeout(timeout);
-      const parsed = MobileAuthResponseSchema.safeParse((json as { data?: unknown }).data ?? json);
-      if (!parsed.success) {
-        return false;
-      }
+      const { access_token, refresh_token } = MobileAuthResponseSchema.parse(json?.data ?? json);
       if (revision !== sessionRevision) return false;
-      await writeSession(() => setTokens(parsed.data.access_token, parsed.data.refresh_token));
+      await writeSession(() => setTokens(access_token, refresh_token));
       return true;
-    } catch (error) {
-      // 시간 초과를 인증 거부로 오인해 저장된 세션을 지우지 않는다.
-      if (controller.signal.aborted) throw error;
-      return false;
     } finally {
       clearTimeout(timeout);
     }

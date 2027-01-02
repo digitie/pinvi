@@ -6,13 +6,22 @@ import { api } from './api';
 
 const REDIRECT_URL = 'pinvi://car';
 
-/** 현대자동차에서 돌아온 주소의 값으로 연결을 마친다. */
+/** 마지막으로 마친 연결. 한 번만 쓸 수 있는 값이다. */
+let finished: { connect: string; answer: Promise<unknown> } | undefined;
+
+/**
+ * 현대자동차에서 돌아온 주소의 값으로 연결을 마친다. 브라우저에 있는 동안 Android가 화면을 정리하면 같은 값이
+ * 기다리던 곳과 새 화면에 함께 온다. 나중에 온 쪽은 같은 답을 기다렸다가 null을 받고, 실패면 함께 알린다.
+ */
 export async function finishCarLink(link: {
   connect?: string | null;
   error?: string | null;
-}): Promise<CarConnected> {
+}): Promise<CarConnected | null> {
   if (link.error || !link.connect) throw new Error(carConnectErrorText(link.error ?? 'expired'));
-  return api.car.complete(link.connect);
+  if (finished?.connect === link.connect) return finished.answer.then(() => null);
+  const answer = api.car.complete(link.connect);
+  finished = { connect: link.connect, answer };
+  return answer;
 }
 
 /** 브라우저에서 현대자동차 로그인을 열고 연결을 마친다. 사용자가 닫으면 null. */

@@ -5,7 +5,7 @@
 // 아이콘이나 최근 앱에서 열면 보던 화면으로 돌아간다(`lib/lastSeen.ts`).
 import { router } from 'expo-router';
 import { AppState, BackHandler, Platform } from 'react-native';
-import { leaveSeen, resumePath, saveSeen, takeLink } from '../lib/lastSeen';
+import { leaveSeen, resumePath, saveSeen } from '../lib/lastSeen';
 
 AppState.addEventListener('change', (state) => {
   if (state === 'background') saveSeen();
@@ -19,7 +19,6 @@ if (Platform.OS === 'android')
   });
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
-  if (!initial) takeLink(path);
   if (/^pinvi:\/{2,3}oauth\/?(?:[?#]|$)/i.test(path)) {
     return initial ? (resumePath(path) ?? '/login') : '';
   }
