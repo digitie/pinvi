@@ -72,6 +72,29 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 `notices[]`는 높은 것부터이고 `kind`와 `issuer`는 원본 이름 그대로다. `as_of`는 산림청 자료를 마지막으로 받은 시각이다. `PINVI_LANDSLIDE_NOTICE_ENABLED`가
 꺼져 있으면 카드에 `landslide_notice_available`이 없고 이 경로는 404 `LANDSLIDE_NOTICE_DISABLED`다.
 
+## 다른 기관의 자료와 출발 전 확인 (2027-01-03)
+
+규칙과 문구는 [설계](../design/new-source-data.md)에 있다. 아래 칸은 모두 선택이고, 내용이 없으면 응답에 나오지 않는다.
+
+| 카드의 칸 | 뜻 |
+| --- | --- |
+| `picks[]` | 선정된 사실 한 줄(`title`, `line`) |
+| `info_sections[]` | 접는 자료. 서버가 제목, 접었을 때의 한 줄, 묶음을 만든다 |
+| `article` | 한국민족문화대백과사전 글. 있으면 `introduction_supplements`의 위키백과는 비운다 |
+| `park_id` | 이 장소가 국립공원이면 그 공원의 번호. 주차장 안내가 쓴다 |
+| `safety_available` | `true`일 때만 `/safety`를 부른다 |
+| `heritage_zones_available` | `true`일 때만 `/heritage-zones`를 부른다 |
+
+Map이나 Forest의 부가 자료를 읽지 못하면 나머지를 보이고 `degraded_providers`에 `place_info`를 넣는다.
+
+`GET /features/{feature_id}/safety`는 `sections[]`를 준다. 모양은 `info_sections`와 같다. 탐방로 통제 공지, 공원에만 붙은 공지, 산불위험예보가 이 순서로
+나온다. 알릴 것이 없으면 빈 목록이다. 통제 공지를 읽지 못하면 503 `SAFETY_UNAVAILABLE`이다. 산불위험예보만 읽지 못하면 그 칸이 없을 뿐이다. 카드는 이 조회를 기다리지 않는다.
+
+`GET /features/{feature_id}/heritage-zones`는 `zones[]`(`title`, `zone`=`designated`·`buffer`, `geometry`=MultiPolygon)를 준다. 지정·보호구역의 참고용 경계다.
+
+날씨 응답(`/features/{id}/weather`, 일정 장소의 날씨)의 `alert_check`는 기상특보 수집이 끊겼을 때만 있다. `last_success_at`은 마지막으로 받은
+시각이고 `last_alerts[]`는 그때의 특보 이름이다. 이때 `metrics`에는 특보가 없다.
+
 ## 상세 카드의 transport 조회 키 (2026-12-02, ADR-086)
 
 place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·지하철역·여객선터미널만, Map #1602)를 typed로 싣고, 서버가 정한
@@ -132,6 +155,8 @@ Cookie: pinvi_access=...
   미분류 `00000000`은 Map이 판정하고 그 422 `details`의 선택자 키(예: `{"unknown_categories":["02019900"]}`)만 싣는다.
 - `category`(**없앤 파라미터**): 선언은 남아 있지만 값을 보내면 422 `PARAMETER_REMOVED` — `category_groups`를 쓴다. 적중은
   `pinvi_api_removed_parameter_hits_total{route,parameter}`로 세고, 14일 연속 0건이면 선언을 지운다.
+- `forest_groups`: 지도 단추 "숲·산"에서 고른 묶음 반복 파라미터. `trail`, `forest`, `park`, `view`, `facility`다. 다른 선택과 더해지고, 이것만 보내면 Map을 부르지 않는다. 줌 13부터
+  하나씩, 그보다 넓으면 서버가 화면 64px 칸으로 묶어 `clusters`로 준다. 고르지 않으면 이 묶음에만 있는 자료(경관자원, 조망점 등)는 지도에 나오지 않는다.
 - `cluster_unit`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items` 그대로)
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.

@@ -68,6 +68,7 @@ import { queryKeys } from '@pinvi/api-client';
 import { MapEvidence } from './MapPlaceFacts';
 import { MapActions } from './MapDetailSheet';
 import {
+  HeritageZonesOnMap,
   InfoSections,
   LandslideNotice,
   PlaceEncyclopedia,
@@ -258,6 +259,7 @@ export function PlaceSheet(props: PlaceSheetProps) {
         onScrollEndDrag={onScrollSettled}
         onMomentumScrollEnd={onScrollSettled}
       >
+        <HeritageZonesOnMap card={info.detail} />
         <LandslideNotice card={info.detail} />
         <SafetyNotices
           card={info.detail}

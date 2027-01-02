@@ -18,6 +18,7 @@ import type {
   MarkerProps,
   PinMarkerProps,
   PopupProps,
+  RouteLineProps,
   UserLocationMarkerProps,
   VWorldMapErrorState,
   VWorldMapViewProps,
@@ -121,6 +122,11 @@ const DynamicPinMarker = dynamic<PinMarkerProps>(
   { ssr: false },
 );
 
+const DynamicRouteLine = dynamic<RouteLineProps>(
+  () => import('vworld-map-web').then((module) => module.RouteLine),
+  { ssr: false },
+);
+
 const VWorldPopup = dynamic<PopupProps>(
   () => import('vworld-map-web').then((module) => module.Popup),
   { ssr: false },
@@ -213,6 +219,10 @@ export function MakiMarker(props: MakiMarkerProps) {
 /** children을 그대로 그리는 기본 마커(원형 장소 마커처럼 모양을 앱이 정할 때). */
 export function Marker(props: MarkerProps) {
   return <DynamicMarker {...props} />;
+}
+
+export function RouteLine(props: RouteLineProps) {
+  return <DynamicRouteLine {...props} />;
 }
 
 export function PinMarker(props: PinMarkerProps) {

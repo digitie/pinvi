@@ -1,6 +1,6 @@
 """`kor-travel-weather` OpenAPI 계약 드리프트 게이트 (T-360/P1, ADR-068).
 
-공개 경로 6개의 필드와 쿼리 상한을 서비스 상세와 같은 명세에서 확인한다.
+공개 경로 7개의 필드와 쿼리 상한을 서비스 상세와 같은 명세에서 확인한다.
 
 1. **필드 이름 드리프트** — decoder의 required/optional field set이 스냅샷의
    `required`/`properties`와 정확히 일치하는지(양방향)를 검증한다. 어긋나면 이 게이트가
@@ -15,7 +15,8 @@ kor-travel-weather.md`) 본 테스트를 돌린다. 실패하면 client/decoder�
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from typing import Any, get_args
 
 from app.clients.kor_travel_weather import (
     _LOCATION_FIELDS,
@@ -28,10 +29,18 @@ from app.clients.kor_travel_weather import (
     _WEATHER_VALUE_REQUIRED,
     KorTravelWeatherClient,
 )
+from app.clients.weather_wildfire import (
+    RiskClass,
+    WildfireEntry,
+    WildfireRegion,
+    WildfireRisk,
+    WildfireSource,
+)
 from tests.unit._kor_travel_weather_snapshot import load_snapshot as _load_snapshot
 
 _CLIENT_PATHS = [
     "/v1/weather/alert-events",
+    "/v1/weather/wildfire-risk",
     "/v1/weather/resolve",
     "/v1/weather/markers",
     "/v1/weather/locations/{location_id}/latest",
@@ -158,3 +167,19 @@ def test_client_does_not_construct_its_own_credentials() -> None:
     source = inspect.getsource(KorTravelWeatherClient)
     assert "headers=" not in source
     assert "Authorization" not in source
+
+
+def test_wildfire_risk_fields_match_the_client() -> None:
+    """PinVi가 읽는 칸이 계약에 있고 등급 이름이 같다. PinVi가 안 쓰는 칸은 보지 않는다."""
+    spec = _load_snapshot()
+    for name, model in {
+        "WildfireRiskOut": WildfireRisk,
+        "WildfireRiskEntryOut": WildfireEntry,
+        "WildfireRegionOut": WildfireRegion,
+        "SourceOut": WildfireSource,
+    }.items():
+        assert set(model.model_fields) <= set(_schema(spec, name)["properties"])
+    grades = _schema(spec, "WildfireRiskEntryOut")["properties"]["leading_class"]["enum"]
+    assert set(grades) == set(get_args(RiskClass))
+    assert "known" in _schema(spec, "WildfireRiskOut")["properties"]["status"]["enum"]
+    assert re.fullmatch(_param(spec, "/v1/weather/wildfire-risk", "bjd_code")["pattern"], "11110")

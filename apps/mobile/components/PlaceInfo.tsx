@@ -31,6 +31,7 @@ import {
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { apiClient } from '../lib/api';
+import { useShowHeritageZones } from '../lib/useShowHeritageZones';
 import { usePalette } from '../lib/theme';
 import { FactLink } from './MapPlaceFacts';
 import { infoIcon, PickIcon, signIcon } from './placeInfoIcons';
@@ -228,6 +229,12 @@ function Disclosures({ sections }: { sections: InfoSection[] }) {
       ))}
     </View>
   );
+}
+
+/** 상세를 연 동안 국가유산 구역을 지도에 그린다. 화면에는 아무것도 없다. */
+export function HeritageZonesOnMap({ card }: { card: FeatureDetailCard | null | undefined }) {
+  useShowHeritageZones(card);
+  return null;
 }
 
 /** 꺼진 기능과 없는 장소는 404다. 확인하지 못한 것과 가른다. */

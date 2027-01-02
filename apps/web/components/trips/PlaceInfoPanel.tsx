@@ -34,6 +34,7 @@ import type { StationTrail } from '@/lib/useStationTrail';
 import { tripCategoryLabel } from './tripCategoryLabel';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
+import { useShowHeritageZones } from '@/lib/heritageZones';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import {
   useKakaoPhone,
@@ -643,6 +644,7 @@ function PlaceInfoContent({
   const details = state.data;
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
   const { card, loading } = useFeatureDetailCard(poi.feature_id);
+  useShowHeritageZones(card);
   const hours = useCardHours(card);
   const guides = cardVisitGuides(card);
   const enrichment = usePlaceEnrichment({

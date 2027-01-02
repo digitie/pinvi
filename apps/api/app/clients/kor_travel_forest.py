@@ -86,10 +86,6 @@ class TrailControl(BaseModel):
     match: str
     timing: str
     notice_group: str | None = None
-    record_type: str | None = None
-    category: str | None = None
-    name: str
-    period_text: str | None = None
     starts_on: date | None = None
     ends_on: date | None = None
 

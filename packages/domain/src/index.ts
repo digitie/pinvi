@@ -68,4 +68,5 @@ export * from './skyText';
 export * from './myCar';
 export * from './placeInfo';
 export * from './forestGroups';
+export * from './heritageZones';
 export * from './landslide';

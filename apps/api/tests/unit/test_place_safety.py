@@ -107,16 +107,16 @@ def test_a_timing_we_do_not_know_is_not_hidden_as_past() -> None:
     assert section.summary == "날짜 모름 1"
 
 
-def test_old_forest_tells_openings_by_category() -> None:
+def test_only_what_forest_calls_something_else_is_not_a_control() -> None:
     notice = {"record_type": "공지", "period_text": "2026-12-20 · 적용 시작 2026-12-21"}
-    opening = _control("개방", notice_group=None, attributes={**notice, "category": "개방"})
-    closing = _control("통제", notice_group=None, attributes={**notice, "category": "통제"})
-    section = control_section([opening, closing], TODAY, on_trail=False)
+    opening = _control("개방", notice_group="other", attributes={**notice, "category": "개방"})
+    partly = _control("부분개방", notice_group=None, attributes={**notice, "category": "개방"})
+    section = control_section([opening, partly], TODAY, on_trail=False)
     assert section is not None
     assert section.title == "탐방로 통제 공지 1건"
     lines = {row.title: row.line for block in section.blocks for row in block.rows}
     assert lines == {
-        "통제": "공지 · 12월 20일 올림 · 12월 21일부터 · 끝나는 날은 적혀 있지 않음",
+        "부분개방": "공지 · 12월 20일 올림 · 12월 21일부터 · 끝나는 날은 적혀 있지 않음",
         "개방": "공지 · 12월 20일 올림 · 12월 21일부터",
     }
 
@@ -134,7 +134,7 @@ def test_park_notices_say_the_trail_is_not_known() -> None:
 
 def _listed(**over: Any) -> TrailControl:
     row = {"place_id": TRAIL, "park_place_id": PARK, "match": "trail", "timing": "current"}
-    return TrailControl.model_validate({"name": "통제", "notice_group": "control", **row, **over})
+    return TrailControl.model_validate({"notice_group": "control", **row, **over})
 
 
 def test_signs_follow_the_day_of_the_visit() -> None:

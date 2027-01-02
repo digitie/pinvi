@@ -4,6 +4,7 @@ import { featureCategory } from '@/lib/mobility';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
+import { useShowHeritageZones } from '@/lib/heritageZones';
 import { useDetailSteps, type DetailSteps } from '@/lib/useDetailSteps';
 import type { StationTrail } from '@/lib/useStationTrail';
 import { StationLineMark } from '@/components/map/StationTimetables';
@@ -78,6 +79,7 @@ export function FeatureDetailContent({
   const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
   const weather = useDetailWeather(featureId, card, weatherForAnyKind);
+  useShowHeritageZones(card);
   const { weatherRef, weatherButtonRef, openWeather, closeWeather } = steps;
   return (
     <MapDetailContent

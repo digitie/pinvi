@@ -334,6 +334,34 @@ test.describe('뒤로 가기와 지도', () => {
         await expect(chip(page)).toHaveCount(0);
       });
 
+      test('숲·산 고르는 창은 창만 닫히고, 바꾼 선택은 버리기 전에 묻는다', async ({ page }) => {
+        await openExplore(page);
+        const seen = await camera(page);
+        const picker = page.getByTestId('map-forest-picker');
+        const open = async () => {
+          await page.getByTestId('map-forest').click();
+          await expect(picker).toBeVisible();
+        };
+        await open();
+        await back(page, 1);
+        await expect(picker).toHaveCount(0);
+        await expect(page.getByTestId('map-forest')).toHaveAttribute('aria-pressed', 'false');
+
+        await open();
+        await picker.getByRole('checkbox', { name: /편의시설/ }).check();
+        await page.keyboard.press('Escape');
+        await page.getByTestId('discard-confirm').getByRole('button', { name: '계속 쓰기' }).click();
+        await expect(picker.getByRole('checkbox', { name: /편의시설/ })).toBeChecked();
+
+        // 적용하면 창의 기록이 남지 않는다. 고른 것은 뒤로 가기로 되돌리지 않고 앞 페이지로 나간다.
+        await picker.getByRole('button', { name: '지도에 적용' }).click();
+        await expect(picker).toHaveCount(0);
+        await expect(page.getByTestId('map-forest')).toHaveAttribute('aria-pressed', 'true');
+        expect(same(await camera(page), seen)).toBe(true);
+        await back(page, 0);
+        await expect(page).toHaveURL(/\/legal\/terms$/);
+      });
+
       test('장소 팝업은 Escape로 닫히고, 다른 화면에 갔다 오면 보던 지도다', async ({ page }) => {
         await openExplore(page);
         await marker(page).click();

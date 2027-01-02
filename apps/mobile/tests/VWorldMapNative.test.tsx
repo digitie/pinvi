@@ -35,15 +35,20 @@ vi.mock('vworld-map-rn', () => ({
 }));
 
 vi.mock('@maplibre/maplibre-react-native', () => ({
-  GeoJSONSource: ({ data, children }: { data: object; children?: ReactNode }) => (
-    <div data-testid="heading-source" data-json={JSON.stringify(data)}>
+  GeoJSONSource: ({ id, data, children }: { id: string; data: object; children?: ReactNode }) => (
+    <div data-testid={id.replace('pinvi-', '')} data-json={JSON.stringify(data)}>
       {children}
     </div>
   ),
-  Layer: ({ type }: { type: string }) => <i data-testid="heading-layer" data-type={type} />,
+  Layer: ({ type, paint }: { type: string; paint: object }) => (
+    <i data-testid={type === 'line' ? 'zone-line' : 'heading-layer'} data-type={type}>
+      {JSON.stringify(paint)}
+    </i>
+  ),
 }));
 
 const { useHeading } = await import('../lib/heading');
+const { useHeritageZones } = await import('../lib/heritageZones');
 const { VWorldMapView } = await import('../components/VWorldMap.native');
 
 beforeEach(() => {
@@ -92,6 +97,23 @@ describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
     expect(rn.props).toBe(before);
     expect(screen.getByText('하늘 그림').closest('button')?.dataset.lnglat).toBe('127.2,37.7');
     act(() => useHeading.setState({ angle: null }));
+  });
+
+  it('국가유산 구역은 상세가 알려 준 동안만 그리고, 보호구역은 점선이다', () => {
+    const line = {
+      type: 'Feature' as const,
+      properties: {},
+      geometry: { type: 'MultiLineString' as const, coordinates: [] },
+    };
+    render(<VWorldMapView apiKey="k" initialCenter={[127, 37.5]} initialZoom={12} />);
+    expect(screen.queryAllByTestId('zone-line')).toHaveLength(0);
+    act(() => useHeritageZones.setState({ lines: { designated: line, buffer: line } }));
+    expect(screen.getAllByTestId('zone-line')).toHaveLength(4);
+    const text = (zone: string) => screen.getByTestId(`heritage-${zone}-source`).textContent;
+    expect(text('buffer')).toContain('line-dasharray');
+    expect(text('designated')).not.toContain('dasharray');
+    act(() => useHeritageZones.setState({ lines: null }));
+    expect(screen.queryAllByTestId('zone-line')).toHaveLength(0);
   });
 
   it('기본 마커는 패키지 markers로, 이름·작은 원 마커는 패키지 Marker 자식으로 그린다', () => {

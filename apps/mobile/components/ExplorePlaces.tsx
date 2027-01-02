@@ -60,6 +60,7 @@ import { SkyLink } from './SkyLink';
 import { PlaceTransport } from './TransportInsights';
 
 import {
+  HeritageZonesOnMap,
   InfoSections,
   LandslideNotice,
   PlaceEncyclopedia,
@@ -629,6 +630,7 @@ export function ExploreCard({
         ) : null
       }
     >
+      <HeritageZonesOnMap card={info.detail} />
       <LandslideNotice card={info.detail} />
       <SafetyNotices card={info.detail} alertCheck={weather.data?.alert_check} />
       {info.closure ? (

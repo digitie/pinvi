@@ -88,6 +88,7 @@ import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
+import { HeritageZoneLayer } from '@/components/map/HeritageZoneLayer';
 import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
 import { HeadingCone } from '@/components/sky/Heading';
 import { SkyView } from '@/components/sky/SkyView';
@@ -1429,6 +1430,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           className={`h-full ${mapMinHeightClassName}`}
           unsupportedTileFallback={{ label: 'VWorld tile' }}
         >
+          <HeritageZoneLayer />
           <ClusterLayer
             points={clusteredPois}
             radius={28}

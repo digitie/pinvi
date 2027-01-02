@@ -2,6 +2,7 @@
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { publicErrorText } from '@/lib/errorText';
+import { AlertCheckNotice } from '@/components/map/PlaceInfo';
 import { SharedTripEditor } from '@/components/trips/SharedTripEditor';
 import { TripComments } from '@/components/trips/TripComments';
 import { TripDayHeader } from '@/components/trips/TripDayHeader';
@@ -324,6 +325,7 @@ function SharedTripContentView2({ viewModel }: { viewModel: SharedTripContentVie
           />
         </section>
         <aside aria-label="장소 목록">
+          <AlertCheckNotice check={view.alert_check} />
           <TripPoiList
             pois={selectedDay?.pois ?? []}
             selectedPoiId={selectedPoiId}

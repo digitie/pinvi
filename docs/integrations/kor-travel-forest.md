@@ -37,8 +37,9 @@
 | `/v1/service/exports/places`                                             | 지도에서 장소를 하나씩 보여 주는 확대(줌 14부터), 추천여행지 보기, `/features/nearby`, 추천 여행의 주변 추천 |
 | `/v1/service/exports/places/containing`                                  | 상세의 "국립공원 안" 표시                                                                                    |
 | `/v1/service/exports/places/lists/{list_id}`                             | 추천 여행 가져오기와 새로고침(관리자)                                                                        |
-| `/v1/service/exports/places/{place_id}`                                  | 산사태 예보가 있을 때 등산로의 선                                                                            |
+| `/v1/service/exports/places/{place_id}`                                  | 산사태 예보가 있을 때 등산로의 선. 상세의 접는 자료와 통제 공지(`supplements`, 5분 기억)                     |
 | `/v1/service/exports/source-features/krforest_landslide_forecast_issues` | 산사태 예보. 서버가 5분마다 읽는다                                                                           |
+| `/v1/service/exports/trail-controls`                                     | 끝나지 않은 통제 공지. 서버가 5분마다 읽어 여행 일정에 표시한다. 없는 forest(404)면 30분 뒤 다시 묻는다      |
 
 `apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 일곱 경로와 모델만 옮긴 것이다. forest 계약이 바뀌면 다시 옮기고
 `tests/unit/test_forest_places.py`, `tests/unit/test_landslide_notices.py`, `tests/unit/test_curation_forest_items.py`를 돌린다.
@@ -103,7 +104,10 @@ forest 명단을 읽지 않던 이미지로 되돌려도 DB는 그대로 둔다.
 
 날씨는 장소 번호가 아니라 좌표로 묻는다. forest 장소도 상세, 지도의 작은 카드, 저장된 여행에서 그대로 나온다.
 
-숲길 지점과 전국 주요 봉우리 코스는 forest에 있어도 화면에 내지 않는다. 화면에 내는 자료 이름은 `forest_places.py`에 적혀 있다.
+숲길 지점과 전국 주요 봉우리 코스는 forest에 있어도 화면에 내지 않는다. 화면에 내는 자료 이름은 `forest_places.py`에 적혀 있다. 경관자원, 조망점, 봉우리처럼 수가 많은 자료는 지도에서
+"숲·산"을 고를 때와 검색에만 나온다(`forest_groups.py`).
+
+새 자료 이름을 모르는 옛 forest는 그 이름이 든 조회를 422로 거절한다. 그러면 10분 동안 전부터 있던 자료만 묻는다. forest와 PinVi 가운데 어느 쪽을 먼저 배포해도 지도와 검색이 이어진다.
 
 ## 4. forest가 느리거나 멈출 때
 

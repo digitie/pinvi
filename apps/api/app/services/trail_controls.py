@@ -47,11 +47,12 @@ _SUMMARY: Final = {"current": "끝나지 않았을 수 있음", "unknown": "날�
 _NOTICE: Final = "공지"
 
 
-def is_control(notice_group: str | None, record_type: object, category: object) -> bool:
-    """통제가 아닌 공지(개방 안내)를 통제로 세지 않는다. `notice_group`이 없는 옛 forest는 공지의 종류로 가른다."""
-    if notice_group is not None:
-        return notice_group == "control"
-    return not (record_type == _NOTICE and category == "개방")
+def is_control(notice_group: object) -> bool:
+    """forest가 통제가 아니라고 한 것만 뺀다. 모르는 값은 통제로 본다.
+
+    공지의 분류로 가르지 않는다. 분류가 "개방"인 부분 개방 안내는 나머지가 아직 닫혀 있다는 뜻이다.
+    """
+    return notice_group != "other"
 
 
 # ── 기간의 말 ─────────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ def _dates_in_korean(text: str, today: date) -> str:
     return _DATE.sub(replace, text)
 
 
-def period_line(values: Mapping[str, Any], today: date) -> str:
+def period_line(values: Mapping[str, Any], today: date, *, control: bool = True) -> str:
     """적힌 기간을 그대로 옮긴다. 적혀 있지 않은 것은 적혀 있지 않다고 쓴다."""
     period = clean(values.get("period_text")) or ""
     if values.get("record_type") == _NOTICE:
@@ -78,7 +79,6 @@ def period_line(values: Mapping[str, Any], today: date) -> str:
             next((part.removeprefix(name).strip() for part in rest if part.startswith(name)), None)
             for name in ("적용 시작", "적용 종료")
         )
-        opening = values.get("category") == "개방"
         if end:
             when = f"{begin or '시작하는 날은 적혀 있지 않음'} ~ {end}"
         elif begin and "~" in begin:
@@ -89,7 +89,7 @@ def period_line(values: Mapping[str, Any], today: date) -> str:
                     None,
                     (
                         f"{begin}부터" if begin else None,
-                        None if opening else "끝나는 날은 적혀 있지 않음",
+                        "끝나는 날은 적혀 있지 않음" if control else None,
                     ),
                 )
             )
@@ -104,9 +104,9 @@ def period_line(values: Mapping[str, Any], today: date) -> str:
     return _dates_in_korean(period, today)
 
 
-def _row(item: Item, today: date, *, on_trail: bool) -> InfoRow:
+def _row(item: Item, today: date, *, on_trail: bool, control: bool = True) -> InfoRow:
     """탐방로의 상세에서는 사유가 제목이고, 공원에서는 구간 이름이 제목이다."""
-    when = period_line(item.values, today)
+    when = period_line(item.values, today, control=control)
     reason = clean(item.values.get("reason"))
     if item.values.get("record_type") == _NOTICE:
         return InfoRow(title=item.name, line=when)
@@ -143,12 +143,7 @@ def _read(supplements: Iterable[Mapping[str, Any]]) -> _Controls:
     controls: list[Item] = []
     others: list[Item] = []
     for item, group in zip(found, groups, strict=True):
-        control = is_control(
-            group if isinstance(group, str) else None,
-            item.values.get("record_type"),
-            item.values.get("category"),
-        )
-        (controls if control else others).append(item)
+        (controls if is_control(group) else others).append(item)
     return _Controls(tuple(controls), tuple(others))
 
 
@@ -170,8 +165,8 @@ def control_section(
     if not count and not past and not others:
         return None
 
-    def row(item: Item) -> InfoRow:
-        shown = _row(item, today, on_trail=on_trail)
+    def row(item: Item, *, control: bool = True) -> InfoRow:
+        shown = _row(item, today, on_trail=on_trail, control=control)
         unknown = item.match == "trail_unknown"
         return shown.model_copy(update={"tag": UNKNOWN_TRAIL}) if unknown else shown
 
@@ -183,7 +178,10 @@ def control_section(
     ]
     if others:
         blocks.append(
-            InfoBlock(head=f"그 밖의 공지 {len(others)}", rows=[row(item) for item in others])
+            InfoBlock(
+                head=f"그 밖의 공지 {len(others)}",
+                rows=[row(item, control=False) for item in others],
+            )
         )
     if past:
         shown = [_row(item, today, on_trail=on_trail) for item in past[:PAST_ROWS]]
@@ -253,9 +251,7 @@ class OpenControls:
         self._by_trail: dict[UUID, list[TrailControl]] = {}
         self._by_park: dict[UUID, list[TrailControl]] = {}
         for item in listed.items:
-            if item.timing == "past" or not is_control(
-                item.notice_group, item.record_type, item.category
-            ):
+            if item.timing == "past" or not is_control(item.notice_group):
                 continue
             if item.match != "trail_unknown":
                 self._by_trail.setdefault(item.place_id, []).append(item)

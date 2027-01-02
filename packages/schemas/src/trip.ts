@@ -381,6 +381,7 @@ export const TripSharedViewSchema = z.object({
   trip: TripResponseSchema,
   days: z.array(TripViewDaySchema),
   broken_feature_count: z.number().int().nonnegative(),
+  alert_check: AlertCheckSchema.nullish().catch(null),
 });
 export type TripSharedView = z.infer<typeof TripSharedViewSchema>;
 

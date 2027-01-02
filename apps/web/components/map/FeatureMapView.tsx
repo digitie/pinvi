@@ -87,6 +87,7 @@ import { viewportSearchBias } from '@/lib/searchBias';
 import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
+import { HeritageZoneLayer } from '@/components/map/HeritageZoneLayer';
 import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
 import { HeadingCone } from '@/components/sky/Heading';
 import { SkyView } from '@/components/sky/SkyView';
@@ -1180,6 +1181,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               className="h-full w-full"
               unsupportedTileFallback={{ label: 'VWorld tile' }}
             >
+              <HeritageZoneLayer />
               {/* 장소 묶음 — 라이브러리 기본 확대 대신 같은 확대 길(따라가기 해제 + 개별 마커까지 확대, #860). */}
               <ClusterLayer
                 points={clusteredPoints}

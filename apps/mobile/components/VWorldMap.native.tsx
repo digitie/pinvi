@@ -3,6 +3,7 @@ import { createStore } from 'zustand';
 import { colors } from '@pinvi/design-tokens';
 import { Marker, VWorldMapView as NativeVWorldMapView } from 'vworld-map-rn';
 import { HeadingLayer } from './HeadingLayer';
+import { HeritageZoneLayer } from './HeritageZoneLayer';
 import { MapPin } from './MapPin';
 import { mapPinPlacement } from './mapPinLayout';
 import {
@@ -38,6 +39,7 @@ export function VWorldMapView({
         onCameraChanged?.(camera);
       }}
     >
+      <HeritageZoneLayer />
       {heading ? <HeadingLayer coordinate={heading} zoom={zoom} /> : null}
       {drawing ? (
         <Marker id="drawing" lngLat={drawing.coordinate} zIndex={0}>
