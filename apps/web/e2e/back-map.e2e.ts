@@ -697,7 +697,7 @@ test.describe('뒤로 가기와 지도', () => {
       has_more: false,
     }));
     await page.reload();
-    await page.getByRole('button', { name: '주차·충전 검색' }).click();
+    await page.getByRole('button', { name: '주차·충전·뱃길 검색' }).click();
     const row = page.getByRole('button', { name: /시험 주차장/ });
     const detail = page.getByRole('button', { name: '목록으로' });
     for (const leave of [

@@ -222,7 +222,7 @@ it('전체와 주유소 해제 후 캐시가 돌아와도 상세는 닫히고 �
     expect(screen.queryByText('솔빛 주유소')).toBeNull();
   }
   fireEvent.click(screen.getByText('주유소 마커'));
-  fireEvent.click(screen.getByText('주차·충전 검색'));
+  fireEvent.click(screen.getByText('주차·충전·뱃길 검색'));
   expect(screen.queryByText('솔빛 주유소')).toBeNull();
   expect(screen.getByText('검색 카드')).toBeTruthy();
   fireEvent.click(all);

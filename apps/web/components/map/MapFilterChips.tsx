@@ -363,7 +363,7 @@ export function MapFilterChips({
                 <span
                   className={`${CHIP_PILL_CLASS} bg-canvas text-ink group-hover:bg-surface-soft`}
                 >
-                  주차·충전 검색
+                  주차·충전·뱃길 검색
                 </span>
               </button>
             )}

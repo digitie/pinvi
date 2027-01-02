@@ -781,7 +781,7 @@ describe('FeatureMapView 분류 칩 — popup 출처 규칙(§5.4)', () => {
       expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
       const fly = (h.map as ReturnType<typeof fakeMap>).flyTo;
       fly.mockClear();
-      await tap(screen.getByRole('button', { name: '주차·충전 검색' }));
+      await tap(screen.getByRole('button', { name: '주차·충전·뱃길 검색' }));
       expect(await screen.findByText('검색 결과가 없습니다.')).toBeInTheDocument();
       expect(h.closeTransport).toHaveBeenCalled();
       expect(screen.queryByTestId('mock-popup')).toBeNull();

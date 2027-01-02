@@ -216,7 +216,7 @@ it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
   },
 );
 
-it('주차·충전 검색에서 현재 고른 종류 하나만 선택 상태를 노출한다', () => {
+it('주차·충전·뱃길 검색에서 현재 고른 종류 하나만 선택 상태를 노출한다', () => {
   request.mockReset().mockReturnValue(new Promise(() => {}));
   render(<SearchResults onClose={vi.fn()} />);
   const selected = () =>

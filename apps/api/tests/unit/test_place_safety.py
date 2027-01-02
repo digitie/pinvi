@@ -414,10 +414,20 @@ async def test_trip_control_signs_come_from_the_list_read_in_the_background() ->
 
 
 async def test_an_old_forest_without_the_control_list_is_asked_rarely() -> None:
-    safety = _safety(lambda _: httpx.Response(404))
+    # 없는 경로에 forest가 실제로 주는 답이다.
+    missing = httpx.Response(404, json={"status": 404, "code": "ROUTE_NOT_FOUND"})
+    answers = [missing, httpx.Response(502), missing]
+    safety = _safety(lambda _: answers.pop(0))
     assert await safety.refresh_controls() == 600.0
-    # 목록이 없다고 다른 조회까지 멈추지 않는다.
     assert safety.control_sign(_visit("a")) is None
+    # 없다고 답한 forest가 잠깐 멈춰도 일정마다 "확인하지 못함"을 붙이지 않는다.
+    assert await safety.refresh_controls() == 60.0
+    assert safety.control_sign(_visit("a")) is None
+    assert await safety.refresh_controls() == 600.0
+    assert safety.control_sign(_visit("a")) is None
+
+
+async def test_a_control_list_that_stops_answering_is_not_shown_as_no_controls() -> None:
     down = _safety(lambda _: httpx.Response(502))
     assert await down.refresh_controls() == 60.0
     # 읽지 못한 것을 "통제 없음"으로 보이지 않는다.
@@ -426,6 +436,20 @@ async def test_an_old_forest_without_the_control_list_is_asked_rarely() -> None:
     assert sign.text == "통제 공지를 확인하지 못함 · 출발 전 확인"
     assert down.control_sign(_visit("a", day=TODAY - timedelta(days=1))) is None
     assert down.control_sign(_visit("a", place=_place(_raw(FOREST)))) is None
+    # 읽어 본 적이 있는 목록이 404가 되면 장애다. 받아 둔 목록이 너무 오래되면 그렇다고 적는다.
+    now = [0.0]
+    safety = _safety(_details)
+    safety._clock = lambda: now[0]
+    await safety.refresh_controls()
+    assert safety._forest is not None
+    gone = _safety(lambda _: httpx.Response(404))
+    safety._forest = gone._forest
+    await safety.refresh_controls()
+    kept = safety.control_sign(_visit("a"))
+    assert kept is not None
+    assert kept.text == "통제 공지 있음 · 출발 전 확인"
+    now[0] = 86_401.0
+    assert safety.control_sign(_visit("a")) == sign
 
 
 async def test_a_park_wide_notice_marks_its_trails_without_claiming_them() -> None:

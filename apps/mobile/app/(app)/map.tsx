@@ -181,7 +181,7 @@ function ActiveMapScreen({
   });
   const selection = useMapSelection(transport, shelters, places, saved.selection);
   const mobilitySearch = useRef<SearchSaved | undefined>(undefined);
-  // 돌아왔을 때 열려 있던 주차·충전 검색만 이어서 보인다. 새로 열면 처음부터 시작한다.
+  // 돌아왔을 때 열려 있던 주차·충전·뱃길 검색만 이어서 보인다. 새로 열면 처음부터 시작한다.
   const [savedSearch, setSavedSearch] = useState(
     saved.selection?.searching ? saved.search : undefined,
   );

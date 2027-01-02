@@ -182,8 +182,10 @@ class PlaceSafety:
         self._wildfire = WildfireOutlooks(weather, clock=clock) if weather else None
         self.alerts = AlertFreshness(weather) if weather else None
         self._controls: tuple[float, OpenControls] | None = None
-        #: 목록이 있는 forest인데 마지막 조회가 실패했다.
+        #: 마지막 조회가 잠깐의 장애로 실패했다. 이 조회가 아직 없는 forest는 여기에 들지 않는다.
         self._controls_failed = False
+        #: 이 조회가 있는 forest인가. 아직 모르면 None.
+        self._controls_offered: bool | None = None
 
     # ── 뒤에서 읽는 통제 목록 ──
 
@@ -195,13 +197,16 @@ class PlaceSafety:
             listed = await client.trail_controls()
         except KorTravelForestUnavailable as exc:
             absent = exc.code == "UPSTREAM_DISABLED"
-            self._controls_failed = not absent
+            # 한 번이라도 읽은 뒤의 404는 사라진 것이 아니라 장애로 본다. 없다고 답한 forest가 잠깐 멈춰도 여전히 없는 것이다.
+            if absent and self._controls_offered is None:
+                self._controls_offered = False
+            self._controls_failed = self._controls_offered is not False
             (logger.info if absent else logger.warning)(
                 "trail_controls.read_failed", extra={"code": exc.code}
             )
             return CONTROLS_ABSENT_SECONDS if absent else CONTROLS_RETRY_SECONDS
         self._controls = (self._clock(), OpenControls(listed))
-        self._controls_failed = False
+        self._controls_failed, self._controls_offered = False, True
         logger.info("trail_controls.read", extra={"rows": len(listed.items)})
         return CONTROLS_REFRESH_SECONDS
 

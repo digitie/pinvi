@@ -94,7 +94,7 @@ test('교통 정보가 켜져 있으면 레이어 토글이 보이고 적재 전
   const chips = page.getByTestId('map-filter-chips');
   await expect(chips).toBeVisible();
   const layerChips = chips.getByRole('group', { name: '지도 레이어 표시' }).getByRole('button');
-  await expect(layerChips).toHaveText(['졸음쉼터', '주차·충전 검색', '주유소', '교통 돌발']);
+  await expect(layerChips).toHaveText(['졸음쉼터', '주차·충전·뱃길 검색', '주유소', '교통 돌발']);
   await expect(page.getByTestId('transport-layer-toggle-airport')).toHaveCount(0);
   await expect(page.getByTestId('transport-layer-toggle-rest_area')).toHaveCount(0);
   // 켠 레이어가 없으면 상태 카드도 없다.
@@ -149,7 +149,7 @@ test('390px에서 졸음쉼터를 전환하고 주차 검색을 닫으면 검색
   await expect(shelter).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByText('화면 안에 졸음쉼터가 없습니다')).toHaveCount(0);
 
-  const open = chips.getByRole('button', { name: '주차·충전 검색' });
+  const open = chips.getByRole('button', { name: '주차·충전·뱃길 검색' });
   await open.click();
   const dialog = page.getByRole('dialog', { name: '전국 주차·충전·뱃길 검색' });
   await expect(dialog.getByText('검색 결과가 없습니다.')).toBeVisible();
