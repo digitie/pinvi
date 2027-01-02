@@ -1,6 +1,6 @@
 import { HeritageZonesSchema } from '@pinvi/schemas';
 import { describe, expect, it } from 'vitest';
-import { heritageZoneLines } from './heritageZones';
+import { heritageZoneLines, zoneLabelAt } from './heritageZones';
 
 const square = (at: number) => [
   [at, 37],
@@ -30,6 +30,7 @@ describe('heritageZoneLines', () => {
       [128, 37],
     ]);
     expect(buffer?.geometry.coordinates).toHaveLength(1);
+    expect(zoneLabelAt(buffer!)).toEqual([129, 37]);
   });
 
   it('없는 종류는 그리지 않는다', () => {

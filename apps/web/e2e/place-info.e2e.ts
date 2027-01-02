@@ -106,10 +106,11 @@ async function openPlace(page: Page, { fontSize = '', down = false } = {}) {
   return { body, asked };
 }
 
-test('출발 전 확인, 선정, 접는 자료, 백과사전의 순서로 놓인다', async ({ page }) => {
+test('출발 전 확인, 선정, 백과사전, 접는 자료의 순서로 놓인다', async ({ page }) => {
   const { body, asked } = await openPlace(page);
   const tops = [];
-  for (const id of ['safety-notices', 'place-picks', 'info-section-stays', 'place-encyclopedia']) {
+  // 소개문이 없는 장소라 백과사전이 소개문 자리에 온다.
+  for (const id of ['safety-notices', 'place-picks', 'place-encyclopedia', 'info-section-stays']) {
     tops.push((await body.getByTestId(id).boundingBox())!.y);
   }
   expect(tops).toEqual([...tops].sort((a, b) => a - b));

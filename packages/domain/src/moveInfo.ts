@@ -195,7 +195,7 @@ export function routeBoard(routes: readonly FerryRoute[]) {
   };
 }
 const sailings = (count: number | null) => (count === null ? '모름' : String(count));
-/** 달마다의 계획과 운항. `202612` → "2026년 12월". 둘 다 모르는 달은 뺀다. */
+/** 달마다의 계획과 운항. `202612` → "2026년 12월". 계획이나 운항을 모르는 달은 뺀다. */
 export const monthRows = (route: FerryRoute) =>
   route.monthly
     .filter((row) => row.planned_sailings !== null && row.operated_sailings !== null)

@@ -437,6 +437,7 @@ function useTripMapViewModel({
   const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
   // 지금 묶음이 휴게소만 센 것인가(묶음 응답에는 종류가 없다).
   const [restAreaClusters, setRestAreaClusters] = useState(false);
+  const [forestTruncated, setForestTruncated] = useState(false);
   // 지금 확대 — 역·공항 칩 안내에 쓴다.
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const { selectedFeature, setSelectedFeature } = useTripFeatureSelection({
@@ -491,9 +492,10 @@ function useTripMapViewModel({
     toggleGroup,
     selectRecommendations,
     selectForest,
+    forestLabel,
     selectAll,
     selectNone,
-  } = useExploreFilterChips(mapZoom);
+  } = useExploreFilterChips(mapZoom, forestTruncated);
   // 지도 feature 조회 상태(칩 줄 아래 한 줄) — 탐색 지도의 불러오는 중·오류 줄과 같은 모양.
   const [featuresLoading, setFeaturesLoading] = useState(false);
   const [featuresError, setFeaturesError] = useState<string | null>(null);
@@ -555,6 +557,7 @@ function useTripMapViewModel({
         setFeatures(data.items);
         setFeatureClusters(data.clusters);
         setRestAreaClusters(onlyRestAreas);
+        setForestTruncated(!!data.forest_truncated);
         if (zoomToken) settleClusterZoom(zoomToken);
         setFeaturesError(partialFeaturesMessage(data));
       } catch (err) {
@@ -827,7 +830,14 @@ function useTripMapViewModel({
       if (query == null) return;
       clearClusterZoom();
       const matches = (feature: FeatureSummary) =>
-        explorePointMatchesQuery({ featureKind: feature.kind, category: feature.category }, query);
+        explorePointMatchesQuery(
+          {
+            featureKind: feature.kind,
+            category: feature.category,
+            forestGroup: feature.forest_group,
+          },
+          query,
+        );
       // 여행 지도의 feature popup은 늘 지도 마커에서 고른 것이다 — 새 선택에 맞지 않으면 닫는다('전체'는 닫는 근거가
       // 아니다). 여행 장소 선택은 칩과 상관없다.
       setSelectedFeature((current) => (current && !matches(current) ? null : current));
@@ -1177,6 +1187,7 @@ function useTripMapViewModel({
     selectNoPlaces,
     selectRecommendations,
     selectForest,
+    forestLabel,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1723,6 +1734,7 @@ function TripMapViewView0Part0({
     selectNoPlaces,
     selectRecommendations,
     selectForest,
+    forestLabel,
     handleFilterQueryChange,
     savedRecommendations,
   } = viewModel;
@@ -1771,6 +1783,7 @@ function TripMapViewView0Part0({
               savedRecommendations={savedRecommendations}
               onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
               onForestGroups={(ids) => handleFilterQueryChange(selectForest(ids))}
+              forestLabel={forestLabel}
               transport={transport}
               categories={showFeatures}
             />

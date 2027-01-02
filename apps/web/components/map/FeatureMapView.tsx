@@ -255,6 +255,7 @@ function useFeatureMapViewModel({
   >(new Map());
 
   const [points, setPoints] = useState<MapPoint[]>([]);
+  const [forestTruncated, setForestTruncated] = useState(false);
   // 마지막으로 조회한 확대 — 역·공항 칩 안내와 이름 겹침에 쓴다.
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const [weatherPoints, setWeatherPoints] = useState<WeatherMapPoint[]>([]);
@@ -329,9 +330,10 @@ function useFeatureMapViewModel({
     toggleGroup,
     selectRecommendations,
     selectForest,
+    forestLabel,
     selectAll,
     selectNone,
-  } = useExploreFilterChips(mapZoom);
+  } = useExploreFilterChips(mapZoom, forestTruncated);
 
   const { shelters, setShelterBounds, searchingMobility, setSearchingMobility } =
     useMobilitySelection(transport.visible, [
@@ -389,6 +391,7 @@ function useFeatureMapViewModel({
       if (cached) {
         const cachedPoints = toExplorePoints(cached, restAreaClusters);
         setPoints(cachedPoints);
+        setForestTruncated(!!cached.forest_truncated);
         if (zoomToken) settleClusterZoom(zoomToken);
         setError(null);
         setLoading(false);
@@ -416,6 +419,7 @@ function useFeatureMapViewModel({
         if (!data.degraded_sources?.length) rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data, restAreaClusters);
         setPoints(nextPoints);
+        setForestTruncated(!!data.forest_truncated);
         if (zoomToken) settleClusterZoom(zoomToken);
         setError(partialFeaturesMessage(data));
         setViewportSource('network');
@@ -940,6 +944,7 @@ function useFeatureMapViewModel({
     selectNoPlaces,
     selectRecommendations,
     selectForest,
+    forestLabel,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1424,6 +1429,7 @@ function FeatureMapViewView0Part0({
     selectNoPlaces,
     selectRecommendations,
     selectForest,
+    forestLabel,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1482,6 +1488,7 @@ function FeatureMapViewView0Part0({
             savedRecommendations={savedRecommendations}
             onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
             onForestGroups={(ids) => handleFilterQueryChange(selectForest(ids))}
+            forestLabel={forestLabel}
             transport={transport}
             onToggleLayer={viewModel.toggleLayer}
             className={viewModel.mobileLayout ? 'mt-0.5' : ''}

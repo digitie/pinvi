@@ -388,13 +388,15 @@ const CATEGORY_PREFIX_BY_CODE: ReadonlyMap<string, string> = new Map(
 /**
  * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린
  * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ * 숲·산으로 찾은 장소는 그 묶음이 아직 골라져 있으면 맞는다.
  * 화장실만은 '전체'와 '장소'에도 들지 않으므로 그 분류를 골랐을 때만 맞는다.
  */
 export function explorePointMatchesQuery(
-  point: { featureKind?: string | null; category?: string | null },
+  point: { featureKind?: string | null; category?: string | null; forestGroup?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
   if (query.empty || query.recommendations?.length) return false;
+  if (query.forestGroups?.some((group) => group === point.forestGroup)) return true;
   const kind = point.featureKind ?? null;
   if (kind !== 'place' || !isChosenOnlyCategory(point.category)) {
     if (!query.kinds.length && !query.categoryGroups.length && !query.forestGroups?.length)

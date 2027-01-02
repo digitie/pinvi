@@ -23,7 +23,7 @@ import { TransportMenus } from './RecommendedMenus';
 import { useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { transportApi } from '@pinvi/api-client';
+import { ApiError, transportApi } from '@pinvi/api-client';
 import { apiClient } from '../lib/api';
 import { Body, Button, Muted } from './ui';
 
@@ -32,34 +32,36 @@ export function AirportInsights({ iata }: { iata: string }) {
   return <AirportTabs iata={iata} />;
 }
 
+/** 이 공항에 그 자료가 없으면 404다. 단추도 만들지 않는다. */
+const absent = (query: { error: unknown }) =>
+  query.error instanceof ApiError && query.error.status === 404;
+
 /** 맨 위에 출발 수속, 그 아래에 단추. 출발 수속과 공항버스는 받지 못했으면 자리를 만들지 않는다. */
 function AirportTabs({ iata }: { iata: string }) {
   const [picked, setOpen] = useState<'parking' | 'flights' | 'buses' | null>('flights');
   const now = useMinuteNow();
   const departure = useAirportDeparture(apiClient, iata, now);
   const buses = useAirportBuses(apiClient, iata);
-  const open = picked === 'buses' && !buses ? null : picked;
-  const parking = useQuery({
-    queryKey: ['transport', 'parking', iata],
-    queryFn: ({ signal }) => transportApi(apiClient).airportParking(iata, { signal }),
-    enabled: open === 'parking',
-    retry: false,
-    staleTime: 60000,
-  });
   const today = kstDate(now);
   const flights = useQuery({
     queryKey: ['transport', 'flights', iata, today],
     queryFn: ({ signal }) => transportApi(apiClient).airportFlights(iata, { signal }),
-    enabled: open === 'flights',
     retry: false,
     staleTime: 60000,
   });
-  const active = open === 'parking' ? parking : flights;
+  const parking = useQuery({
+    queryKey: ['transport', 'parking', iata],
+    queryFn: ({ signal }) => transportApi(apiClient).airportParking(iata, { signal }),
+    retry: false,
+    staleTime: 60000,
+  });
   const tabs = [
-    ['flights', '오늘 운항'],
-    ['parking', '주차장'],
+    ...(absent(flights) ? [] : [['flights', '오늘 운항'] as const]),
+    ...(absent(parking) ? [] : [['parking', '주차장'] as const]),
     ...(buses ? [['buses', '공항버스'] as const] : []),
-  ] as const;
+  ];
+  const open = tabs.find(([key]) => key === picked)?.[0] ?? null;
+  const active = open === 'parking' ? parking : flights;
   return (
     <View className="gap-3">
       {departure ? <AirportNow data={departure} /> : null}
@@ -89,7 +91,10 @@ function AirportTabs({ iata }: { iata: string }) {
       </View>
       {open && open !== 'buses' && active.isPending ? <Muted>불러오는 중</Muted> : null}
       {open && open !== 'buses' && active.isError ? (
-        <Button label="다시 시도" variant="secondary" onPress={() => void active.refetch()} />
+        <>
+          <Muted>{open === 'flights' ? '운항' : '주차장'} 정보를 잠시 불러올 수 없습니다.</Muted>
+          <Button label="다시 시도" variant="secondary" onPress={() => void active.refetch()} />
+        </>
       ) : null}
       {open === 'buses' && buses ? <AirportBuses data={buses} /> : null}
       {open === 'parking' && parking.data ? (

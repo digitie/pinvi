@@ -19,6 +19,14 @@ export function alertCheckLine({ last_success_at, last_alerts }: AlertCheck): st
     .join(' · ');
 }
 
+type Day = { day_index: number; date?: string | null; effective_date?: string | null };
+
+/** 특보 안내를 붙일 날. 오늘, 없으면 그 뒤의 첫 날이다. 이미 지난 날 아래에 두면 오늘 일정을 보는 사람이 놓친다. */
+export function alertCheckDay(days: readonly Day[], today: string): number | null {
+  const date = (day: Day) => day.effective_date ?? day.date;
+  return (days.find((day) => (date(day) ?? '') >= today) ?? days[0])?.day_index ?? null;
+}
+
 /** 상세의 "기상특보 확인 안 됨" 칸. 다른 칸과 같은 모양으로 그린다. */
 export function alertCheckSection(check: AlertCheck): InfoSection {
   const names = check.last_alerts.join(', ');

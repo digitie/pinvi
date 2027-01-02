@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import {
   exploreZoomInText,
+  forestChipLabel,
   forestZoomInText,
   isUnclusteredCategory,
   type ForestGroup,
@@ -53,7 +54,7 @@ export interface ChipStatus {
  * 장소가 켜진 채 분류 칩을 누르면(죽은 탭) 보이는 안내를 내고, 그 안내는 잠시 뒤 스스로 내려간다. 역·공항 칩을 켰는데 지금
  * 확대(`mapZoom`)에서 보이지 않을 때와 지도 화면의 한 번짜리 안내(`showHint`)도 같은 방식이다.
  */
-export function useExploreFilterChips(mapZoom: number | null = null) {
+export function useExploreFilterChips(mapZoom: number | null = null, forestTruncated = false) {
   const [filters, setFilters] = useState<ExploreFilterState>(ALL_EXPLORE_FILTER);
   // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
   const filtersRef = useRef<ExploreFilterState>(ALL_EXPLORE_FILTER);
@@ -214,6 +215,7 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
 
   return {
     filters,
+    forestLabel: forestChipLabel(filters.forest ?? [], mapZoom, forestTruncated),
     /** 최신 실효 쿼리 — in-bounds 조회가 읽는다. */
     queryRef,
     chipStatus,

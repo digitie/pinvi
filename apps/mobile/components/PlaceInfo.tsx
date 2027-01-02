@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError, featureApi } from '@pinvi/api-client';
 import {
   ALERT_CHECK_TITLE,
+  alertCheckDay,
   alertCheckLine,
   alertCheckSection,
   infoTextNeedsCollapse,
+  kstDate,
   LANDSLIDE_NOTES,
   LANDSLIDE_SITE_URL,
   landslideTimeLine,
@@ -20,7 +22,9 @@ import type {
   PlaceArticle,
   PlacePick,
   SafetySign,
+  TripView,
 } from '@pinvi/schemas';
+import { useMinuteNow } from '@pinvi/hooks';
 import {
   ChevronDown,
   ChevronUp,
@@ -402,7 +406,32 @@ export function SafetySigns({
   );
 }
 
-/** 여행 일정의 첫 날짜 아래 한 줄. 장소마다 되풀이하지 않는다. */
+/** 여행 일정에서 오늘(없으면 그 뒤의 첫 날) 아래에만 보인다. 장소마다 되풀이하지 않는다. */
+export function DayAlertCheck({
+  check,
+  ...rest
+}: {
+  check: AlertCheck | null | undefined;
+  days: TripView['days'];
+  dayIndex: number;
+}) {
+  return check ? <DayAlertCheckToday check={check} {...rest} /> : null;
+}
+
+function DayAlertCheckToday({
+  check,
+  days,
+  dayIndex,
+}: {
+  check: AlertCheck;
+  days: TripView['days'];
+  dayIndex: number;
+}) {
+  const today = kstDate(useMinuteNow());
+  return alertCheckDay(days, today) === dayIndex ? <AlertCheckNotice check={check} /> : null;
+}
+
+/** 특보를 확인하지 못했다는 한 줄. */
 export function AlertCheckNotice({ check }: { check: AlertCheck | null | undefined }) {
   const { warning } = usePalette();
   if (!check) return null;

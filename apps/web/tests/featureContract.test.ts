@@ -44,6 +44,7 @@ describe('feature 공개 계약 — status 제거', () => {
         'geometry',
         'route',
         'same_feature_ids',
+        'forest_group',
       ].sort(),
     );
   });

@@ -48,6 +48,16 @@ export function forestGroupsAtZoom(groups: readonly string[], zoom: number): For
   );
 }
 
+/** 지도 단추의 이름. 고른 것이 모두 숨었거나 많아서 일부만 보이면 그렇다고 적는다. */
+export function forestChipLabel(
+  groups: readonly string[],
+  zoom: number | null,
+  truncated: boolean,
+): string {
+  if (zoom != null && forestZoomInText(groups, zoom)) return '숲·산 · 확대';
+  return groups.length && truncated ? '숲·산 · 일부' : '숲·산';
+}
+
 /** 고른 묶음이 지금 확대에서 모두 숨을 때의 안내. 하나라도 보이면 `null`이다. */
 export function forestZoomInText(groups: readonly string[], zoom: number): string | null {
   return groups.length && !forestGroupsAtZoom(groups, zoom).length

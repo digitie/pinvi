@@ -8,12 +8,13 @@ import {
   type MapLibreMap,
   type VWorldLayerType,
 } from 'vworld-map-web';
-import { HERITAGE_ZONE_LINES } from '@pinvi/domain';
+import { HERITAGE_ZONE_LINES, zoneLabelAt } from '@pinvi/domain';
 import type { MarkerItem, VWorldMapType } from 'vworld-map-core';
 import { usesCustomPin, type PlatformVWorldMapProps } from './VWorldMap.types';
 import { useHeritageZones } from '../lib/heritageZones';
 import { toMapLibrePadding } from '../lib/mapPadding';
 import { MapPin } from './MapPin';
+import { ZoneLabel } from './ZoneLabel';
 import { mapPinPlacement } from './mapPinLayout';
 import { Muted } from './ui';
 
@@ -37,10 +38,13 @@ function markerCircle(marker: MarkerItem): ViewStyle {
   };
 }
 
+const { casing, designated, buffer } = HERITAGE_ZONE_LINES;
+/** 그릴 때마다 새 배열을 주면 `RouteLine`이 선을 지우고 다시 얹는다. */
+const BUFFER_DASH = [...buffer.dash];
+
 /** 앱의 `HeritageZoneLayer`와 같은 선. */
 function HeritageZones() {
   const lines = useHeritageZones((state) => state.lines);
-  const { casing, designated, buffer } = HERITAGE_ZONE_LINES;
   return (
     <>
       {lines?.buffer ? (
@@ -56,8 +60,11 @@ function HeritageZones() {
             data={lines.buffer}
             color={buffer.color}
             width={buffer.width}
-            dashArray={[...buffer.dash]}
+            dashArray={BUFFER_DASH}
           />
+          <Marker lngLat={zoneLabelAt(lines.buffer)} anchor="top" className="pointer-events-none">
+            <ZoneLabel zone="buffer" />
+          </Marker>
         </>
       ) : null}
       {lines?.designated ? (
@@ -74,6 +81,13 @@ function HeritageZones() {
             color={designated.color}
             width={designated.width}
           />
+          <Marker
+            lngLat={zoneLabelAt(lines.designated)}
+            anchor="top"
+            className="pointer-events-none"
+          >
+            <ZoneLabel zone="designated" />
+          </Marker>
         </>
       ) : null}
     </>

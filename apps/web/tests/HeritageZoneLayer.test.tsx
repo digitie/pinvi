@@ -1,17 +1,26 @@
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import { render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HeritageZoneLayer } from '../components/map/HeritageZoneLayer';
 import { useShowHeritageZones } from '../lib/heritageZones';
 
 const heritageZones = vi.hoisted(() => vi.fn());
+/** 지도에 넘긴 점선 배열. 그릴 때마다 새 배열이면 선을 지우고 다시 얹는다. */
+const dashes = vi.hoisted(() => new Set<number[]>());
 vi.mock('@pinvi/api-client', async (original) => ({
   ...(await original<typeof import('@pinvi/api-client')>()),
   featureApi: () => ({ heritageZones }),
 }));
 vi.mock('@/components/map/vworldPrimitives', () => ({
-  RouteLine: ({ id, color, dashArray }: { id: string; color: string; dashArray?: number[] }) => (
-    <i data-testid="line" data-id={id} data-color={color} data-dash={dashArray?.join()} />
+  RouteLine: ({ id, color, dashArray }: { id: string; color: string; dashArray?: number[] }) => {
+    if (dashArray) dashes.add(dashArray);
+    return <i data-testid="line" data-id={id} data-color={color} data-dash={dashArray?.join()} />;
+  },
+  Marker: ({ lngLat, children }: { lngLat: number[]; children: ReactNode }) => (
+    <b data-testid="label" data-at={lngLat.join()}>
+      {children}
+    </b>
   ),
 }));
 
@@ -53,6 +62,15 @@ it('상세를 연 동안만 지정구역과 보호구역의 선을 그린다', a
     .getAllByTestId('line')
     .find(({ dataset }) => dataset.id === 'pinvi-heritage-buffer');
   expect(buffer?.dataset.dash).toBe('2,3');
+  const labels = screen
+    .getAllByTestId('label')
+    .map(({ textContent, dataset }) => [textContent, dataset.at]);
+  expect(labels).toEqual([
+    ['보호구역', '126.97,37.57'],
+    ['지정구역', '126.97,37.57'],
+  ]);
+  rerender(view(card('palace')));
+  expect(dashes.size).toBe(1);
   rerender(view(null));
   expect(ids()).toEqual([]);
 });

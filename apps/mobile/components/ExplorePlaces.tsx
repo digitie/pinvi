@@ -37,6 +37,7 @@ import {
   DEFAULT_FOREST_GROUPS,
   EXPLORE_CATEGORIES,
   FOREST_GROUPS,
+  forestChipLabel,
   forestGroupsAtZoom,
   INDIVIDUAL_MARKER_ZOOM,
   exploreCategoryCodes,
@@ -175,7 +176,7 @@ function useExploreCamera({ mapRef, initialZoom, current, settled }: ExploreOpti
     onMove?.(to);
     map.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
   }
-  return { bbox, zoom, zoomForCategory, zoomToPoint };
+  return { bbox, zoom, liveZoom, zoomForCategory, zoomToPoint };
 }
 
 function placeMarkers(
@@ -213,7 +214,7 @@ function placeMarkers(
 /** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
 export function useExplorePlaces(options: ExploreOptions) {
   const { saved, onMove } = options;
-  const { bbox, zoom, zoomForCategory, zoomToPoint } = useExploreCamera(options);
+  const { bbox, zoom, liveZoom, zoomForCategory, zoomToPoint } = useExploreCamera(options);
   const [featureId, setFeatureId] = useState<string | null>(saved?.featureId ?? null);
   const [all, setAll] = useState(saved?.all ?? options.startWithAll);
   const [selected, setLabels] = useState<string[]>(saved?.selected ?? []);
@@ -305,8 +306,11 @@ export function useExplorePlaces(options: ExploreOptions) {
     selected,
     selectedSet,
     setSelected,
-    /** 숲·산에서 고른 것이 지금 확대에서 모두 숨는다. */
-    forestHidden: zoom != null && forest.length > 0 && !forestGroups.length,
+    forestLabel: forestChipLabel(
+      forest,
+      Math.round(liveZoom),
+      show && !!query.data?.forest_truncated,
+    ),
     all,
     selectAll,
     includesPlaces,
@@ -353,7 +357,14 @@ function RecommendationChip({ state }: { state: ExploreState }) {
           <Choices
             options={RECOMMENDATIONS}
             selected={state.selectedSet}
-            onToggle={(id) => state.setSelected((prev) => toggled(prev, id))}
+            onToggle={(id) =>
+              state.setSelected((prev) =>
+                toggled(
+                  prev.filter((v) => !isForestChoice(v)),
+                  id,
+                ),
+              )
+            }
             onReset={() =>
               state.setSelected((prev) =>
                 prev.filter((value) => !RECOMMENDATIONS.some((r) => r.id === value)),
@@ -417,6 +428,8 @@ function Choices({
 }
 
 const FOREST_CHOICES = FOREST_GROUPS.map((g) => ({ ...g, id: forestChoice(g.id) }));
+/** 웹처럼 추천여행지와 숲·산은 하나만 켠다. 둘 다 지도에 보일 장소를 통째로 정한다. */
+const isRecommendation = (value: string) => RECOMMENDATIONS.some(({ id }) => id === value);
 const isForestChoice = (value: string) => FOREST_CHOICES.some(({ id }) => id === value);
 
 /** 숲·산. 처음 누르면 편의시설만 빼고 모두 켜고 고르는 창을 연다. */
@@ -430,13 +443,16 @@ function ForestChip({ state }: { state: ExploreState }) {
         selected={on}
         onPress={() => {
           if (!on)
-            state.setSelected((prev) => [...prev, ...DEFAULT_FOREST_GROUPS.map(forestChoice)]);
+            state.setSelected((prev) => [
+              ...prev.filter((v) => !isRecommendation(v)),
+              ...DEFAULT_FOREST_GROUPS.map(forestChoice),
+            ]);
           setOpen(true);
         }}
       >
         <TreePine size={18} color={on ? onSelected : ink} />
         <Text className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-selected' : 'text-ink'}`}>
-          {state.forestHidden ? '숲·산 · 확대' : '숲·산'}
+          {state.forestLabel}
         </Text>
       </MapChipButton>
       {open && (
@@ -445,7 +461,14 @@ function ForestChip({ state }: { state: ExploreState }) {
           <Choices
             options={FOREST_CHOICES}
             selected={state.selectedSet}
-            onToggle={(id) => state.setSelected((prev) => toggled(prev, id))}
+            onToggle={(id) =>
+              state.setSelected((prev) =>
+                toggled(
+                  prev.filter((v) => !isRecommendation(v)),
+                  id,
+                ),
+              )
+            }
             onReset={() => state.setSelected((prev) => prev.filter((v) => !isForestChoice(v)))}
           />
         </MapDetailSheet>
@@ -588,7 +611,8 @@ export function ExploreCard({
     queryKey: ['feature', 'weather', item.feature_id, item.coord],
     queryFn: ({ signal }) =>
       featureApi(apiClient).weather(item.feature_id, { coord: item.coord }, { signal }),
-    enabled: item.kind === 'place' && !!item.coord,
+    // 탐방로처럼 장소가 아닌 것도 기상특보를 확인해야 한다.
+    enabled: (item.kind === 'place' || !!info.detail?.safety_available) && !!item.coord,
     staleTime: 300000,
     retry: false,
   });

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { ApiError } from '@pinvi/api-client';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
 import { AirportInsights } from '../components/TransportInsights';
 
@@ -38,7 +39,7 @@ vi.mock('../lib/api', () => ({
       /\/(departure|buses)$/.test(path) ? extra(path) : request(path, ...rest),
   },
 }));
-it('공항 주차를 고를 때만 조회하고 남은 자리 0과 오래된 관측을 표시한다', async () => {
+it('공항 주차는 고를 때 펼치고 남은 자리 0과 오래된 관측을 표시한다', async () => {
   const client = new QueryClient();
   const panel = (iata: string) => (
     <QueryClientProvider client={client}>
@@ -49,10 +50,7 @@ it('공항 주차를 고를 때만 조회하고 남은 자리 0과 오래된 관
   expect(screen.queryByText('주차장')).toBeNull();
   expect(request).not.toHaveBeenCalled();
   rerender(panel('GMP'));
-  expect(request).not.toHaveBeenCalledWith(
-    '/transport/airports/iata/GMP/parking',
-    expect.anything(),
-  );
+  expect(screen.queryByText(/국내선 · 여유/)).toBeNull();
   fireEvent.click(screen.getByText('주차장'));
   await screen.findByText('국내선 · 여유 0 / 250면');
   expect(screen.getByText(/오래된 정보/)).toBeTruthy();
@@ -127,7 +125,31 @@ it('방향 변경은 같은 응답을 쓰고 지연으로 자정을 넘긴 편�
   fireEvent.click(screen.getByRole('button', { name: '도착' }));
   expect(screen.queryByText(/AA1/)).toBeNull();
   expect(screen.getByText('00:10 (+1일) · AB2')).toBeTruthy();
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls.filter(([path]) => path.endsWith('/flights'))).toHaveLength(1);
+});
+
+it('이 공항에 없는 자료는 단추를 만들지 않고, 잠깐 읽지 못한 것은 무엇인지 적는다', async () => {
+  const fail = (flights: number, parking: number) => async (path: string) => {
+    throw new ApiError('FAILED', '실패', path.endsWith('/flights') ? flights : parking);
+  };
+  request.mockImplementation(fail(404, 503));
+  const show = () =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AirportInsights iata="GMP" />
+      </QueryClientProvider>,
+    );
+  const { unmount } = show();
+  await waitFor(() => expect(screen.queryByText('오늘 운항')).toBeNull());
+  expect(screen.queryByText('다시 시도')).toBeNull();
+  fireEvent.click(screen.getByText('주차장'));
+  await screen.findByText('주차장 정보를 잠시 불러올 수 없습니다.');
+  unmount();
+  request.mockImplementation(fail(503, 404));
+  show();
+  await screen.findByText('운항 정보를 잠시 불러올 수 없습니다.');
+  await waitFor(() => expect(screen.queryByText('주차장')).toBeNull());
+  expect(screen.getByText('다시 시도')).toBeTruthy();
 });
 
 it('출발 수속을 맨 위에 두고 공항버스는 고를 때 펼친다', async () => {

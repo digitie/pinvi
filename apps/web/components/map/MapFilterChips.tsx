@@ -173,6 +173,8 @@ export interface MapFilterChipsProps {
   onRecommendations?: (ids: readonly Recommendation[]) => void;
   /** 숲·산에서 고른 묶음을 적용함. 생략하면 그 칩이 없다. */
   onForestGroups?: (ids: readonly ForestGroup[]) => void;
+  /** 단추의 이름(`forestChipLabel`). */
+  forestLabel?: string;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
   /** 교통 칩을 눌렀을 때. 생략하면 `transport.toggle`만 부른다. */
@@ -218,6 +220,7 @@ export function MapFilterChips({
   savedRecommendations,
   onRecommendations,
   onForestGroups,
+  forestLabel,
   transport,
   onToggleLayer = transport?.toggle,
   categories = true,
@@ -311,6 +314,7 @@ export function MapFilterChips({
                 {onForestGroups && (
                   <ForestPicker
                     selected={filters.forest}
+                    label={forestLabel}
                     onApply={(ids) => {
                       if (shelters?.active) shelters.toggle();
                       onForestGroups(ids);
@@ -584,9 +588,11 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 /** 숲·산 — 다섯 묶음에서 고른다. 처음 열면 편의시설만 빼고 골라져 있다. */
 function ForestPicker({
   selected = [],
+  label = '숲·산',
   onApply,
 }: {
   selected: readonly ForestGroup[] | undefined;
+  label: string | undefined;
   onApply: (ids: readonly ForestGroup[]) => void;
 }) {
   const [draft, setDraft] = useState<readonly ForestGroup[] | null>(null);
@@ -596,7 +602,7 @@ function ForestPicker({
       <FilterChip
         icon={TreePine}
         color="P-05"
-        label="숲·산"
+        label={label}
         pressed={selected.length > 0}
         testId="map-forest"
         onToggle={() => setDraft(start)}

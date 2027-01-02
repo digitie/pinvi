@@ -486,6 +486,17 @@ describe('칩 상태 전이(§2.2)', () => {
 });
 
 describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
+  it('숲·산으로 찾은 장소는 그 묶음이 골라져 있을 때 맞는다', () => {
+    const peak = { featureKind: 'place', category: '01020100', forestGroup: 'trail' };
+    const query = {
+      ...exploreFilterQuery(filters([], ['02010000'])),
+      forestGroups: ['trail' as const],
+    };
+    expect(explorePointMatchesQuery(peak, query)).toBe(true);
+    expect(explorePointMatchesQuery(peak, { ...query, forestGroups: ['park'] })).toBe(false);
+    expect(explorePointMatchesQuery({ ...peak, forestGroup: null }, query)).toBe(false);
+  });
+
   const place = (category: string) => ({ featureKind: 'place', category });
   it('kind ∈ K 이거나, 장소이고 category가 실효 분류 prefix로 시작하면 맞다', () => {
     const query = exploreFilterQuery(filters(['event'], ['02010000']));

@@ -92,6 +92,7 @@ const SHARED = {
     },
   ],
   broken_feature_count: 0,
+  alert_check: { last_success_at: '2027-01-01T21:10:00Z', last_alerts: ['강풍주의보'] },
 };
 
 vi.mock('../lib/api', () => ({
@@ -142,6 +143,10 @@ describe('모바일 공유 화면 지도', () => {
         condition: 'rain',
       }),
     );
+    // 특보를 확인하지 못했으면 공유 화면에서도 알린다.
+    expect(
+      screen.getByTestId('alert-check-notice').textContent?.replaceAll('\u2060', ''),
+    ).toContain('강풍주의보');
     // 로그인 키·교통·장소별 날씨는 부르지 않는다(공유 화면에는 교통 칩이 없다 — NEAR-027).
     expect(server.paths).toEqual(['/mobile/shared/trip-1/tok-1/vworld/token']);
     expect(screen.queryByRole('button', { name: '주유소' })).toBeNull();

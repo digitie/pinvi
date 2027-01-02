@@ -103,7 +103,16 @@ describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
     const line = {
       type: 'Feature' as const,
       properties: {},
-      geometry: { type: 'MultiLineString' as const, coordinates: [] },
+      geometry: {
+        type: 'MultiLineString' as const,
+        coordinates: [
+          [
+            [127, 37.6],
+            [127.1, 37.5],
+            [127, 37.6],
+          ] as [number, number][],
+        ],
+      },
     };
     render(<VWorldMapView apiKey="k" initialCenter={[127, 37.5]} initialZoom={12} />);
     expect(screen.queryAllByTestId('zone-line')).toHaveLength(0);
@@ -112,6 +121,9 @@ describe('VWorldMap.native — vworld-map-rn 어댑터', () => {
     const text = (zone: string) => screen.getByTestId(`heritage-${zone}-source`).textContent;
     expect(text('buffer')).toContain('line-dasharray');
     expect(text('designated')).not.toContain('dasharray');
+    // 이름은 구역의 가장 남쪽에 적는다.
+    for (const name of ['지정구역', '보호구역'])
+      expect(screen.getByText(name).closest('button')?.dataset.lnglat).toBe('127.1,37.5');
     act(() => useHeritageZones.setState({ lines: null }));
     expect(screen.queryAllByTestId('zone-line')).toHaveLength(0);
   });

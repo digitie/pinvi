@@ -6,9 +6,11 @@ import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { useFeatureSafety } from '@/lib/useFeatureSafety';
 import {
   ALERT_CHECK_TITLE,
+  alertCheckDay,
   alertCheckLine,
   alertCheckSection,
   infoTextNeedsCollapse,
+  kstDate,
 } from '@pinvi/domain';
 import type {
   AlertCheck,
@@ -19,7 +21,9 @@ import type {
   PlaceArticle,
   PlacePick,
   SafetySign,
+  TripView,
 } from '@pinvi/schemas';
+import { useMinuteNow } from '@pinvi/hooks';
 import { ChevronDown, CircleQuestionMark, ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 
@@ -331,7 +335,32 @@ export function SafetySigns({ signs }: { signs: SafetySign[] | undefined }) {
   );
 }
 
-/** 여행 일정의 첫 날짜 아래 한 줄. 장소마다 되풀이하지 않는다. */
+/** 여행 일정에서 오늘(없으면 그 뒤의 첫 날) 아래에만 보인다. 장소마다 되풀이하지 않는다. */
+export function DayAlertCheck({
+  check,
+  ...rest
+}: {
+  check: AlertCheck | null | undefined;
+  days: TripView['days'];
+  dayIndex: number;
+}) {
+  return check ? <DayAlertCheckToday check={check} {...rest} /> : null;
+}
+
+function DayAlertCheckToday({
+  check,
+  days,
+  dayIndex,
+}: {
+  check: AlertCheck;
+  days: TripView['days'];
+  dayIndex: number;
+}) {
+  const today = kstDate(useMinuteNow());
+  return alertCheckDay(days, today) === dayIndex ? <AlertCheckNotice check={check} /> : null;
+}
+
+/** 특보를 확인하지 못했다는 한 줄. */
 export function AlertCheckNotice({ check }: { check: AlertCheck | null | undefined }) {
   if (!check) return null;
   return (

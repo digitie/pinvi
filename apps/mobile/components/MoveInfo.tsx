@@ -264,7 +264,16 @@ function Months({ route }: { route: FerryRoute }) {
       {open ? (
         <>
           {[head, ...rows].map((row) => (
-            <View key={row.month} className="flex-row gap-2 py-1">
+            <View
+              key={row.month}
+              accessible
+              accessibilityLabel={
+                row === head
+                  ? '달, 계획, 운항, 기상특보 취소'
+                  : `${row.month}, 계획 ${row.planned}, 운항 ${row.operated}, 기상특보 취소 ${row.weather}`
+              }
+              className="flex-row gap-2 py-1"
+            >
               <Body className="flex-[1.5]">{row.month}</Body>
               <Body className="flex-1 text-right">{row.planned}</Body>
               <Body className="flex-1 text-right text-ink">{row.operated}</Body>

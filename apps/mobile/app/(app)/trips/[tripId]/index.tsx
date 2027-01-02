@@ -68,7 +68,7 @@ import { TripDayCar } from '../../../../components/TripDayCar';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
 import { TripMapPanel, type TripSearch } from '../../../../components/TripMap';
 import { usePoiDrag, type PoiDrag } from '../../../../lib/usePoiDrag';
-import { AlertCheckNotice } from '../../../../components/PlaceInfo';
+import { DayAlertCheck } from '../../../../components/PlaceInfo';
 import { PoiDragPreview, TripPoiRow } from '../../../../components/TripPoiRow';
 import { OwnerSharing } from '../../../../components/OwnerSharing';
 import { TripComments } from '../../../../components/TripComments';
@@ -721,7 +721,7 @@ function Itinerary({
                   onFind={(target) => onFindForCar(day, target, primaryCar(car)?.fuel_type ?? null)}
                 />
               )}
-              {day === visibleDays[0] && <AlertCheckNotice check={alertCheck} />}
+              <DayAlertCheck check={alertCheck} days={visibleDays} dayIndex={day.day_index} />
               {!day.pois.length && <Muted>이 날의 장소가 없습니다.</Muted>}
               {day.pois.map((poi, index) => (
                 <TripPoiRow

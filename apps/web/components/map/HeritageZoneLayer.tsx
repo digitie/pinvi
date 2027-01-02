@@ -1,18 +1,26 @@
 'use client';
 
-import { RouteLine } from '@/components/map/vworldPrimitives';
+import { Marker, RouteLine } from '@/components/map/vworldPrimitives';
 import { useHeritageZoneLines } from '@/lib/heritageZones';
-import { HERITAGE_ZONE_LINES } from '@pinvi/domain';
+import { HERITAGE_ZONE_LINES, zoneLabelAt } from '@pinvi/domain';
+
+const { casing, designated, buffer } = HERITAGE_ZONE_LINES;
+/** 그릴 때마다 새 배열을 주면 `RouteLine`이 선을 지우고 다시 얹는다. */
+const STYLES = {
+  buffer: { ...buffer, dash: [...buffer.dash] },
+  designated: { ...designated, dash: undefined },
+};
+
+const LABEL_HALO = '0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff';
 
 /** 국가유산 지정구역(빨간 선)과 보호구역(검은 점선). 상세를 연 동안만 있다. */
 export function HeritageZoneLayer() {
   const lines = useHeritageZoneLines();
   if (!lines) return null;
-  const { casing, ...styles } = HERITAGE_ZONE_LINES;
   return (['buffer', 'designated'] as const).map((zone) => {
     const data = lines[zone];
     if (!data) return null;
-    const style = styles[zone];
+    const style = STYLES[zone];
     return [
       <RouteLine
         key={`${zone}-casing`}
@@ -27,8 +35,21 @@ export function HeritageZoneLayer() {
         data={data}
         color={style.color}
         width={style.width}
-        dashArray={'dash' in style ? [...style.dash] : undefined}
+        dashArray={style.dash}
       />,
+      <Marker
+        key={`${zone}-label`}
+        lngLat={zoneLabelAt(data)}
+        anchor="top"
+        className="pointer-events-none"
+      >
+        <span
+          className="block whitespace-nowrap pt-0.5 text-xs font-bold"
+          style={{ color: style.color, textShadow: LABEL_HALO }}
+        >
+          {style.title}
+        </span>
+      </Marker>,
     ];
   });
 }

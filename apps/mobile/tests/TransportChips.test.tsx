@@ -497,6 +497,24 @@ it('추천여행지는 체크 즉시 조회하고 연속 선택과 해제, 초�
   fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(screen.getByRole('button', { name: '장소' }).getAttribute('aria-pressed')).toBe('true');
 });
+it('추천여행지와 숲·산은 하나를 켜면 다른 하나가 풀린다', async () => {
+  renderHarness({ ...CAMERA, zoom: 14 });
+  const last = () => {
+    const path = requests.paths.filter((p) => p.startsWith('/features/in-bounds')).at(-1);
+    const asked = new URLSearchParams(path?.split('?')[1]);
+    return [asked.getAll('recommendations'), asked.getAll('forest_groups').length];
+  };
+  fireEvent.click(await screen.findByText('추천여행지'));
+  fireEvent.click(screen.getByText('숲 여행'));
+  await waitFor(() => expect(last()).toEqual([['forest'], 0]));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  fireEvent.click(screen.getByRole('button', { name: '숲·산' }));
+  await waitFor(() => expect(last()).toEqual([[], 4]));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  fireEvent.click(screen.getByText('추천여행지'));
+  fireEvent.click(screen.getByText('한국관광 100선'));
+  await waitFor(() => expect(last()).toEqual([['tourism100'], 0]));
+});
 it('숲·산은 누르면 편의시설만 빼고 켜지고, 고른 것이 모두 숨는 확대이면 묻지 않는다', async () => {
   const move = renderHarness({ ...CAMERA, zoom: 14 });
   const forest = () =>

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { exploreSelectionAtZoom } from './exploreCategories';
-import { forestGroupIds, forestGroupsAtZoom, forestZoomInText } from './forestGroups';
+import {
+  forestChipLabel,
+  forestGroupIds,
+  forestGroupsAtZoom,
+  forestZoomInText,
+} from './forestGroups';
 
 describe('숲·산 묶음', () => {
   it('아는 이름만 정한 순서로 고른다', () => {
@@ -18,6 +23,13 @@ describe('숲·산 묶음', () => {
     expect(forestZoomInText(['trail'], 9)).toBe('지도를 확대하면 고른 숲·산 장소가 보입니다');
     expect(forestZoomInText(['trail', 'park'], 9)).toBeNull();
     expect(forestZoomInText([], 9)).toBeNull();
+  });
+
+  it('단추에는 숨었는지, 일부만 보이는지를 적는다', () => {
+    expect(forestChipLabel(['trail'], 9, true)).toBe('숲·산 · 확대');
+    expect(forestChipLabel(['trail'], 10, true)).toBe('숲·산 · 일부');
+    expect(forestChipLabel(['trail'], 10, false)).toBe('숲·산');
+    expect(forestChipLabel([], null, true)).toBe('숲·산');
   });
 
   it('숲·산만 고르면 장소 전체로 넓히지 않는다', () => {

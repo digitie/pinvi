@@ -1,6 +1,8 @@
 import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
-import { HERITAGE_ZONE_LINES, type ZoneLines } from '@pinvi/domain';
+import { HERITAGE_ZONE_LINES, zoneLabelAt, type ZoneLines } from '@pinvi/domain';
+import { Marker } from 'vworld-map-rn';
 import { useHeritageZones } from '../lib/heritageZones';
+import { ZoneLabel } from './ZoneLabel';
 
 const line = (color: string, width: number, dash?: readonly number[]) =>
   ({
@@ -27,11 +29,16 @@ const STYLES = {
 function Zone({ zone, data }: { zone: keyof typeof STYLES; data: ZoneLines }) {
   const id = 'pinvi-heritage-' + zone;
   return (
-    <GeoJSONSource id={id + '-source'} data={data}>
-      {STYLES[zone].map((style, index) => (
-        <Layer key={index} id={`${id}-${index}`} type="line" {...style} />
-      ))}
-    </GeoJSONSource>
+    <>
+      <GeoJSONSource id={id + '-source'} data={data}>
+        {STYLES[zone].map((style, index) => (
+          <Layer key={index} id={`${id}-${index}`} type="line" {...style} />
+        ))}
+      </GeoJSONSource>
+      <Marker id={id + '-label'} lngLat={zoneLabelAt(data)} anchor="top" zIndex={0}>
+        <ZoneLabel zone={zone} />
+      </Marker>
+    </>
   );
 }
 
