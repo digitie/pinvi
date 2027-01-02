@@ -45,6 +45,7 @@ export * from './stationAmenities';
 export * from './stationNeighbors';
 export * from './stationTimetable';
 export * from './ferryTimetable';
+export * from './moveInfo';
 export * from './fuelPriceTrend';
 export * from './fuelDistribution';
 export * from './occurrenceKeys';

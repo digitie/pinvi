@@ -74,6 +74,8 @@ _FUEL_DISTRIBUTION_PATH: Final = (
 _FUEL_HISTORY_PATH: Final = "/v1/service/exports/fuel-stations/{station_key}/price-history"
 _AIRPORT_FLIGHTS_PATH: Final = "/v1/service/exports/airports/{iata}/flights"
 _AIRPORT_PARKING_PATH: Final = "/v1/service/exports/airports/{iata}/parking"
+_AIRPORT_DEPARTURE_PATH: Final = "/v1/service/exports/airports/{iata}/departure"
+_AIRPORT_BUSES_PATH: Final = "/v1/service/exports/airports/{iata}/buses"
 _RAIL_TIMETABLE_PATH: Final = "/v1/service/exports/rail-stations/{identity_key}/timetable"
 _RAIL_DETAIL_PATH: Final = "/v1/service/exports/rail-stations/{identity_key}/detail"
 
@@ -92,6 +94,8 @@ HISTORY_READ_TIMEOUT_SECONDS: Final = 10.0
 AIRPORT_READ_TIMEOUT_SECONDS: Final = 30.0
 #: 역 시간표·역 상세 read timeout — transport 권장 10초(역 1곳 인덱스 조회, 평소 수십 ms).
 TIMETABLE_READ_TIMEOUT_SECONDS: Final = 10.0
+#: 저장된 값만 읽는 보조 자료(출발 수속, 공항버스, 주차장의 남은 자리, 항구의 항로와 시설). 늦으면 그 칸 없이 나머지를 보인다.
+EXTRA_READ_TIMEOUT_SECONDS: Final = 3.0
 #: 30일 x 유종 몇 개는 보통 한 페이지다. 넘치면 `has_more`로 잘렸음을 알린다(다음 페이지는 읽지 않는다).
 HISTORY_PAGE_LIMIT: Final = 1000
 _MAX_CONCURRENCY: Final = 4
@@ -102,6 +106,8 @@ _SLOT_WAIT_SECONDS: Final = 1.5
 _CACHE_TTL_SECONDS: Final = 300.0
 FLIGHTS_CACHE_TTL_SECONDS: Final = 60.0
 PARKING_CACHE_TTL_SECONDS: Final = 120.0
+#: 수집 간격이 5분이고 15분이 지나면 오래된 값이다.
+DEPARTURE_CACHE_TTL_SECONDS: Final = 60.0
 TIMETABLE_CACHE_TTL_SECONDS: Final = 60.0
 STATION_DETAIL_CACHE_TTL_SECONDS: Final = 3600.0
 _CACHE_MAX_ENTRIES: Final = 512
@@ -193,13 +199,17 @@ Lane = Literal[
     "fuel",
     "flights",
     "parking",
+    "airport_departure",
+    "airport_buses",
     "rail",
     "rail_detail",
     "mobility",
+    "mobility_extra",
     "state",
     "fuel_unobserved",
     "ferry_ports",
     "ferry_timetable",
+    "ferry_supplement",
 ]
 
 
@@ -243,12 +253,17 @@ class KorTravelTransportClient:
             "fuel": _LaneGuard(max_concurrent_requests, clock),
             "flights": _LaneGuard(detail_lane_concurrency, clock),
             "parking": _LaneGuard(detail_lane_concurrency, clock),
+            "airport_departure": _LaneGuard(detail_lane_concurrency, clock),
+            "airport_buses": _LaneGuard(detail_lane_concurrency, clock),
             "mobility": _LaneGuard(detail_lane_concurrency, clock),
+            # 늦거나 끊겨도 주차장·충전소 검색의 자리와 회로를 건드리지 않는다.
+            "mobility_extra": _LaneGuard(detail_lane_concurrency, clock),
             "state": _LaneGuard(state_concurrency, clock),
             # 몇 시간마다 읽는 큰 목록 하나 — 이것이 실패해도 지도 상태 조회의 회로는 열리지 않는다.
             "fuel_unobserved": _LaneGuard(1, clock),
             "ferry_ports": _LaneGuard(1, clock),
             "ferry_timetable": _LaneGuard(detail_lane_concurrency, clock),
+            "ferry_supplement": _LaneGuard(detail_lane_concurrency, clock),
             "rail": _LaneGuard(detail_lane_concurrency, clock),
             "rail_detail": _LaneGuard(detail_lane_concurrency, clock),
         }
@@ -484,6 +499,45 @@ class KorTravelTransportClient:
             read_timeout=AIRPORT_READ_TIMEOUT_SECONDS,
             lane="mobility",
         )
+
+    async def mobility_extra(self, dataset: str, *, q: str) -> dict[str, Any]:
+        """다른 화면에 덧붙이는 자료. 검색 글자에 걸리는 행을 한 쪽(1,000개)까지 짧게 기다려 받는다."""
+        key = ("mobility-extra", dataset, q)
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        body = await self._get_export(
+            f"/v1/service/exports/mobility/{_path_segment(dataset)}",
+            params={"limit": 1000, "offset": 0, "q": q},
+            read_timeout=EXTRA_READ_TIMEOUT_SECONDS,
+            lane="mobility_extra",
+        )
+        self._cache.put(key, body)
+        return body
+
+    async def airport_departure(self, iata: str) -> dict[str, Any]:
+        """국내선 혼잡도와 구간별 시간, 인천공항 출국장 대기. 값마다 기준 시각이 있다."""
+        return await self._airport_extra(
+            _AIRPORT_DEPARTURE_PATH, iata, "airport_departure", DEPARTURE_CACHE_TTL_SECONDS
+        )
+
+    async def airport_buses(self, iata: str) -> dict[str, Any]:
+        """공항버스 노선. 시각과 간격은 제공기관의 글 그대로다."""
+        return await self._airport_extra(_AIRPORT_BUSES_PATH, iata, "airport_buses", None)
+
+    async def _airport_extra(
+        self, path: str, iata: str, lane: Lane, ttl_seconds: float | None
+    ) -> dict[str, Any]:
+        code = _checked_iata(iata)
+        key = (lane, code)
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        body = await self._get_export(
+            path.format(iata=code), read_timeout=EXTRA_READ_TIMEOUT_SECONDS, lane=lane
+        )
+        self._cache.put(key, body, ttl_seconds=ttl_seconds)
+        return body
 
     async def airport_parking(self, iata: str) -> dict[str, Any]:
         """주차장별 현황·합계·평소 대비·요일·시간대 패턴. 본문 = ``{meta, airport_code, airport_name, totals, lots,

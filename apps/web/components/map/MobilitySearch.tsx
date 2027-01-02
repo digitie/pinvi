@@ -129,7 +129,7 @@ export function MobilitySearch({
   return (
     <FeatureDetailModal
       open
-      title={selected?.name ?? '전국 주차·충전 검색'}
+      title={selected?.name ?? '전국 주차·충전·뱃길 검색'}
       onClose={close}
       testId="mobility-detail"
     >

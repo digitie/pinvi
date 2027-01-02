@@ -57,6 +57,7 @@ import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { Button } from './ui';
 import { Forecast } from './PlaceExtras';
 import { SkyLink } from './SkyLink';
+import { ParkLots } from './MoveInfo';
 import { PlaceTransport } from './TransportInsights';
 
 import {
@@ -558,6 +559,9 @@ function ExploreFacts({
       {!service ? <PlaceTransport info={info} name={item.name} /> : null}
       <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
       <InfoSections sections={info.detail?.info_sections} />
+      {info.detail ? (
+        <ParkLots parkId={info.detail.park_id} address={info.detail.address_line} />
+      ) : null}
       {info.introduction?.overview ? <PlaceEncyclopedia article={info.place?.article} /> : null}
       {info.introduction && info.wikipedia ? (
         <WikipediaIntroduction wikipedia={info.wikipedia} />

@@ -107,6 +107,12 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 | --- | --- |
 | `GET /transport/airports/iata/{iata}/flights` | `GET /v1/service/exports/airports/{IATA}/flights`(날짜·방향 생략 = 오늘, 전체) |
 | `GET /transport/airports/iata/{iata}/parking` | `GET /v1/service/exports/airports/{IATA}/parking` |
+| `GET /transport/airports/iata/{iata}/departure` | `GET /v1/service/exports/airports/{IATA}/departure` |
+| `GET /transport/airports/iata/{iata}/buses` | `GET /v1/service/exports/airports/{IATA}/buses` |
+| `GET /transport/ferry-ports/supplement?port_key=` | `GET /v1/service/transport/ferry-ports/{port_key}/supplement` |
+| `GET /transport/national-parks/parking?park_id=` | `GET /v1/service/exports/mobility/park-parking?q={park_id}`(번호가 똑같은 것만) |
+
+위의 아래쪽 네 경로와 남은 자리(`parking-spaces`)는 저장된 값만 읽는다. 읽기 상한은 3초이고 회로도 따로다. 늦거나 끊기면 그 칸 없이 나머지를 보인다.
 
 `/airports/iata/…`는 상태 feature_id 경로(`/airports/{feature_id}`, 교통 레이어 상세)와 섞이지 않게 둔 이름이다(주유소 `opinet/`과 같은
 방식). IATA는 `^[A-Za-z]{3}$`(422)이고 client가 다시 검사해 대문자로 보낸다.

@@ -660,6 +660,85 @@ class AirportParkingResponse(BaseModel):
     weekday_hour: AirportParkingWeekdayHour | None = None
 
 
+class AirportObserved(_Upstream):
+    """기준 시각이 있는 값. 오래됐는지는 화면이 지금 시각으로 다시 센다."""
+
+    #: 제공기관이 적은 시각. 없으면 받은 시각을 쓴다.
+    observed_at: AwareDatetime | None
+    collected_at: AwareDatetime | None
+    is_stale: bool
+
+
+class AirportCongestionSection(_Upstream):
+    name: str
+    label: str | None
+
+
+class AirportCongestion(AirportObserved):
+    #: 원활 · 보통 · 혼잡 · 매우 혼잡.
+    overall_label: str | None
+    sections: list[AirportCongestionSection]
+
+
+class AirportProcessSection(_Upstream):
+    name: str
+    seconds: int | None
+
+
+class AirportProcessTime(AirportObserved):
+    #: false면 공항이 쉬는 시간이다.
+    operating: bool | None
+    #: 체크인부터 탑승까지. 탑승에서 출발까지는 들어 있지 않다.
+    total_seconds: int | None
+    sections: list[AirportProcessSection]
+
+
+class AirportDepartureGate(AirportObserved):
+    terminal: Literal["T1", "T2"]
+    gate_id: str
+    name: str
+    wait_minutes: int | None
+    #: 제공기관이 "60분 넘음"으로 주었다.
+    wait_over_limit: bool
+    operating_hours: str | None
+    smart_pass_only: bool
+
+
+class AirportDepartureResponse(_Upstream):
+    """`GET /transport/airports/iata/{iata}/departure` — 국내선 다섯 공항의 혼잡도와 걸리는 시간, 인천공항 출국장 대기."""
+
+    airport_code: str
+    congestion: AirportCongestion | None
+    process_time: AirportProcessTime | None
+    departure_gates: list[AirportDepartureGate]
+
+
+class AirportBus(_Upstream):
+    provider_id: str
+    name: str
+    category: str | None
+    boarding_location: str | None
+    route: str | None
+    #: 제공기관이 운행 중지라고 적었다. 오래된 안내일 수 있다.
+    suspended: bool
+    cash_fare: int | None
+    card_fare: int | None
+    first_time: str | None
+    last_time: str | None
+    #: 간격이나 중단 안내. 제공기관의 글 그대로다.
+    interval: str | None
+    contact: str | None
+
+
+class AirportBusesResponse(_Upstream):
+    """`GET /transport/airports/iata/{iata}/buses`."""
+
+    airport_code: str
+    provider: str
+    collected_at: AwareDatetime
+    items: list[AirportBus]
+
+
 class RailDeparture(_Upstream):
     """시간표 한 행. 시각은 transport 원문(``HHMMSS`` 또는 ``HH:MM``)을 ``HH:MM``으로 맞춘 값이다."""
 
@@ -710,6 +789,15 @@ class RailStationTimetableResponse(BaseModel):
     groups: list[RailDestinationGroup] = Field(default_factory=list)
 
 
+def _web_url(value: Any) -> str | None:
+    """화면이 그대로 여는 주소라 웹 주소만 받는다."""
+    text = value.strip() if isinstance(value, str) else ""
+    return text if text.startswith(("https://", "http://")) else None
+
+
+WebUrl = Annotated[str | None, BeforeValidator(_web_url)]
+
+
 class FerryDestination(_Upstream):
     #: 원천 이름의 밑줄("하조_창유")은 띄어쓰기로 바꾼다.
     port_name: Annotated[str, AfterValidator(lambda name: " ".join(name.replace("_", " ").split()))]
@@ -730,7 +818,7 @@ def _forecast_reason(value: Any) -> str | None:
     return text[:_FERRY_REASON_MAX] or None
 
 
-def _time_or_none(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+def _or_none(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
     try:
         return handler(value)
     except ValidationError:
@@ -747,12 +835,24 @@ class FerryDeparture(_Upstream):
     forecast_status: Annotated[FerryForecastStatus, BeforeValidator(_known_forecast)] = "unknown"
     #: 결항 사유 원문. ``not_operating``일 때만 있고, 원천이 주지 않으면 null이다.
     forecast_reason: Annotated[str | None, BeforeValidator(_forecast_reason)] = None
+    #: 면허에 적힌 차량 적재 대수. 그날 남은 자리가 아니다. 0은 차량을 싣지 않는 배, null은 모르는 것이다.
+    vehicle_capacity: Annotated[int | None, Field(ge=0), WrapValidator(_or_none)] = None
+    #: 울릉도·독도 편의 예약 사이트.
+    booking_url: WebUrl = None
 
     @model_validator(mode="after")
     def _reason_only_when_cancelled(self) -> FerryDeparture:
         if self.forecast_status != "not_operating":
             self.forecast_reason = None
         return self
+
+
+class FerryNotice(_Upstream):
+    title: str
+    provider: str
+    url: WebUrl
+    #: 안내 페이지를 확인한 날.
+    checked_on: date
 
 
 class FerryTimetableResponse(_Upstream):
@@ -769,8 +869,71 @@ class FerryTimetableResponse(_Upstream):
     stale: bool
     source_name: str | None
     #: 그날의 운항예보를 받은 시각. 예보가 없거나 옛 transport면 null이다.
-    forecast_collected_at: Annotated[AwareDatetime | None, WrapValidator(_time_or_none)] = None
+    forecast_collected_at: Annotated[AwareDatetime | None, WrapValidator(_or_none)] = None
+    #: 이 항구의 편에 해당하는 공식 안내. 옛 transport면 비어 있다.
+    notices: Annotated[list[FerryNotice] | None, WrapValidator(_or_none)] = None
     departures: list[FerryDeparture]
+
+
+class FerryRouteStop(_Upstream):
+    port_name: Annotated[str, AfterValidator(lambda name: " ".join(name.replace("_", " ").split()))]
+    #: 갈 때와 올 때 서는가. 원천이 적지 않으면 null이다.
+    stops_forward: bool | None
+    stops_reverse: bool | None
+
+
+class FerryMonthly(_Upstream):
+    #: ``YYYYMM``.
+    month: str = Field(pattern=r"^\d{6}$")
+    planned_sailings: int | None
+    operated_sailings: int | None
+    #: null은 세지 않은 달이다. 취소가 없었다는 뜻이 아니다.
+    weather_cancellations: int | None
+
+
+class FerryService(_Upstream):
+    name: str | None
+    #: 들르는 순서대로다.
+    stops: list[FerryRouteStop]
+
+
+class FerryRoute(_Upstream):
+    licensed_route_code: str
+    licensed_route_name: str | None
+    #: 최근 열두 달에 다닌 기록이 있으면 true. null은 모른다는 뜻이고 쉬는 항로가 아니다.
+    recently_operated: bool | None
+    monthly: list[FerryMonthly]
+    services: list[FerryService]
+
+
+class FerryFacility(_Upstream):
+    provider_id: str
+    reference_date: date | None
+    name: str
+    route_name: str
+    facility_type: str | None
+    facility_capacity: int | None
+    ticket_office: str | None
+    berth_type: str | None
+
+
+class FerrySupplementTimes(_Upstream):
+    routes: AwareDatetime | None
+    route_monthly: AwareDatetime | None
+
+
+class FerrySupplementResponse(_Upstream):
+    """`GET /transport/ferry-ports/supplement?port_key=` — 항구에 들르는 항로의 순서, 월별 운항, 항구 시설.
+
+    통계와 기준 자료다. 오늘 다니는지는 시간표로 본다.
+    """
+
+    port_key: str
+    #: 항로가 부르는 이 항구의 이름과 견줄 이름.
+    port_name: str
+    routes: list[FerryRoute]
+    facilities: list[FerryFacility]
+    collected_at: FerrySupplementTimes
 
 
 RailRouteStatus = Literal["stored", "not_collected", "no_data", "not_listed", "unlinked"]

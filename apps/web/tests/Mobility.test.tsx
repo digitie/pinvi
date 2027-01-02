@@ -26,9 +26,9 @@ const lot: Parking = {
   longitude: null,
 };
 
-it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0을 구분한다', async () => {
+it('일치한 주차장만 수집 시각과 남은 자리를 표시하고, 0을 만차로 적지 않는다', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  vi.setSystemTime(new Date('2026-01-01T16:41:50Z'));
   const subscribedAtCommit = vi.fn();
   const subscriptions = vi.spyOn(document, 'addEventListener');
   request.mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], has_more: false });
@@ -37,7 +37,7 @@ it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0�
       id="parking"
       onRender={() => {
         // The first commit showing a count must already handle a resume event.
-        if (screen.queryByText(/만차/)) {
+        if (screen.queryByText(/남은 자리/)) {
           subscribedAtCommit(
             subscriptions.mock.calls.some(([event]) => event === 'visibilitychange'),
           );
@@ -56,16 +56,17 @@ it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0�
       />
     </Profiler>,
   );
-  expect(await screen.findByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(await screen.findByText('남은 자리를 알 수 없어요 · 00:12 수집')).toBeTruthy();
   expect(subscribedAtCommit).toHaveBeenNthCalledWith(1, true);
   expect(screen.getByText('총 200면 · 요금 1,000원 · 30분 무료')).toBeTruthy();
-  vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
+  vi.setSystemTime(new Date('2026-01-01T16:42:01Z'));
   act(() => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  expect(screen.getByText(/여유 정보 없음/)).toBeTruthy();
-  expect(screen.queryByText(/만차/)).toBeNull();
-  expect(parkingFacts({ ...lot, available_spaces: null }).join()).toContain('여유 정보 없음');
+  expect(screen.queryByText(/남은 자리/)).toBeNull();
+  expect(
+    parkingFacts({ ...lot, available_spaces: null, availability_collected_at: null }).join(),
+  ).not.toContain('남은 자리');
 });
 it('졸음쉼터 시설의 0과 false를 보존하고 없는 출처를 그리지 않는다', () => {
   const { container, rerender } = render(<PlaceSources card={{ name: '장소' } as Place} />);
@@ -116,6 +117,31 @@ it('충전소와 충전기별 출력·상태·갱신 시각을 구분한다', ()
   ]);
 });
 
+it('유람선·도선은 오가는 곳과 거리를 적고 좌표 없이 보인다', () => {
+  const page = {
+    dataset: 'small-ferry',
+    collected_at: '2026-01-02T01:11:00Z',
+    items: [
+      {
+        provider_id: '9',
+        name: '솔빛나루 도선',
+        departure_name: '솔빛나루',
+        arrival_name: '건너마을',
+        departure_address: '강원 속초시',
+        distance_km: 0.4,
+        reference_date: null,
+      },
+    ],
+  } as MobilityPage;
+  expect(resultRows(page)[0]).toMatchObject({
+    name: '솔빛나루 도선',
+    category: '유람선·도선',
+    address: '강원 속초시',
+    coord: null,
+    facts: ['솔빛나루 → 건너마을 · 0.4km'],
+  });
+});
+
 it.each(['next', 'poll'])('수집 시점 변경 시 첫 쪽으로 돌아가 알린다 (%s)', async (trigger) => {
   const first = { dataset: 'parking-live', items: [], collected_at: 'a', has_more: true };
   const refreshed = { ...first, collected_at: 'b' };
@@ -150,9 +176,9 @@ it.each(['next', 'poll'])('수집 시점 변경 시 첫 쪽으로 돌아가 알�
   }
 });
 
-it('다음 조회 전에도 각 주차장의 수집 10분 시점에 여유를 숨긴다', async () => {
+it('다음 조회 전에도 각 주차장의 수집 90분 시점에 남은 자리를 숨긴다', async () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  vi.setSystemTime(new Date('2026-01-01T16:41:50Z'));
   const items = [
     { ...lot, available_spaces: 2 },
     { ...lot, provider_id: '2', availability_collected_at: '2026-01-02T00:12:05+09:00' },
@@ -168,12 +194,12 @@ it('다음 조회 전에도 각 주차장의 수집 10분 시점에 여유를 �
       .flatMap((row) => row.facts)
       .join();
   await act(async () => vi.advanceTimersByTimeAsync(9999));
-  expect(facts()).toContain('여유 2면');
+  expect(facts()).toContain('남은 자리 2면');
   await act(async () => vi.advanceTimersByTimeAsync(1));
   expect(result.current.page?.items[0]).toMatchObject({ available_spaces: null });
-  expect(facts()).toContain('만차');
+  expect(facts()).toContain('남은 자리를 알 수 없어요');
   await act(async () => vi.advanceTimersByTimeAsync(5000));
-  expect(facts()).not.toContain('만차');
+  expect(facts()).not.toContain('남은 자리');
   expect(request).toHaveBeenCalledTimes(2);
   unmount();
 });
@@ -182,16 +208,16 @@ it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
   '오래되거나 시각이 없는 여유는 표시하지 않는다 (%s)',
   (at) => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-01-01T15:22:10Z'));
+    vi.setSystemTime(new Date('2026-01-01T16:42:10Z'));
     expect(
       parkingFacts({ ...lot, availability_collected_at: at, available_spaces: 2 }).join(),
-    ).toContain('여유 정보 없음');
+    ).not.toContain('남은 자리');
   },
 );
 
 it('상세는 최신 목록에서 찾고 주차 여유 만료와 페이지 전환을 반영한다', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  vi.setSystemTime(new Date('2026-01-01T16:41:50Z'));
   const page = {
     dataset: 'parking',
     items: [lot],
@@ -202,13 +228,13 @@ it('상세는 최신 목록에서 찾고 주차 여유 만료와 페이지 전�
   const { result, unmount } = renderHook(() => useSearch());
   await waitFor(() => expect(result.current.results).toHaveLength(1));
   act(() => result.current.selectResult('parking:1'));
-  expect(result.current.selected?.facts.join()).toContain('만차');
+  expect(result.current.selected?.facts.join()).toContain('남은 자리를 알 수 없어요');
   expect(result.current.selected?.coord).toBeNull();
-  vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
+  vi.setSystemTime(new Date('2026-01-01T16:42:01Z'));
   act(() => {
     window.dispatchEvent(new Event('pageshow'));
   });
-  expect(result.current.selected?.facts.join()).toContain('여유 정보 없음');
+  expect(result.current.selected?.facts.join()).not.toContain('남은 자리');
   act(() => result.current.move(20));
   expect(result.current.selected).toBeUndefined();
   unmount();
@@ -285,9 +311,9 @@ it('졸음쉼터의 지도 이동과 닫기를 주유소 상세와 같은 영역
   expect(close).toHaveBeenCalledOnce();
 });
 
-it('주차 여유 목록에서 총량보다 만차·여유와 시각을 먼저 보이고 만료 시 숨긴다', async () => {
+it('주차 여유 목록에서 총량보다 남은 자리와 시각을 먼저 보이고 만료 시 숨긴다', async () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  vi.setSystemTime(new Date('2026-01-01T16:41:50Z'));
   const collected_at = '2026-01-01T15:12:00Z';
   request
     .mockReset()
@@ -301,11 +327,10 @@ it('주차 여유 목록에서 총량보다 만차·여유와 시각을 먼저 �
   await act(async () => {
     fireEvent.click(screen.getByText('주차 여유'));
   });
-  expect(screen.getByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
-  expect(screen.getByText('여유 42면 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(screen.getByText('남은 자리를 알 수 없어요 · 00:12 수집')).toBeTruthy();
+  expect(screen.getByText('남은 자리 42면 · 00:12 수집')).toBeTruthy();
   await act(async () => vi.advanceTimersByTimeAsync(10000));
-  expect(screen.queryByText(/만차|여유 42면/)).toBeNull();
-  expect(screen.getAllByText(/여유 정보 없음/)).toHaveLength(2);
+  expect(screen.queryByText(/남은 자리/)).toBeNull();
   unmount();
 });
 

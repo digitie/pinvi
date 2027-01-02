@@ -1,4 +1,5 @@
-import { useMinuteNow } from '@pinvi/hooks';
+import { useAirportBuses, useAirportDeparture, useMinuteNow } from '@pinvi/hooks';
+import { AirportBuses, AirportNow } from './MoveInfo';
 import { SegmentedChoice } from './SegmentedChoice';
 import {
   flightBoard,
@@ -27,7 +28,17 @@ import { apiClient } from '../lib/api';
 import { Body, Button, Muted } from './ui';
 
 export function AirportInsights({ iata }: { iata: string }) {
-  const [open, setOpen] = useState<'parking' | 'flights' | null>(null);
+  if (!/^[A-Za-z]{3}$/.test(iata)) return null;
+  return <AirportTabs iata={iata} />;
+}
+
+/** 맨 위에 출발 수속, 그 아래에 단추. 출발 수속과 공항버스는 받지 못했으면 자리를 만들지 않는다. */
+function AirportTabs({ iata }: { iata: string }) {
+  const [picked, setOpen] = useState<'parking' | 'flights' | 'buses' | null>('flights');
+  const now = useMinuteNow();
+  const departure = useAirportDeparture(apiClient, iata, now);
+  const buses = useAirportBuses(apiClient, iata);
+  const open = picked === 'buses' && !buses ? null : picked;
   const parking = useQuery({
     queryKey: ['transport', 'parking', iata],
     queryFn: ({ signal }) => transportApi(apiClient).airportParking(iata, { signal }),
@@ -35,7 +46,7 @@ export function AirportInsights({ iata }: { iata: string }) {
     retry: false,
     staleTime: 60000,
   });
-  const today = kstDate(useMinuteNow());
+  const today = kstDate(now);
   const flights = useQuery({
     queryKey: ['transport', 'flights', iata, today],
     queryFn: ({ signal }) => transportApi(apiClient).airportFlights(iata, { signal }),
@@ -43,17 +54,17 @@ export function AirportInsights({ iata }: { iata: string }) {
     retry: false,
     staleTime: 60000,
   });
-  if (!/^[A-Za-z]{3}$/.test(iata)) return null;
   const active = open === 'parking' ? parking : flights;
+  const tabs = [
+    ['flights', '오늘 운항'],
+    ['parking', '주차장'],
+    ...(buses ? [['buses', '공항버스'] as const] : []),
+  ] as const;
   return (
-    <View className="gap-2">
-      <View className="flex-row gap-pv-seam">
-        {(
-          [
-            ['parking', '공항 주차장', 0],
-            ['flights', '오늘 운항', 1],
-          ] as const
-        ).map(([key, label, index]) => {
+    <View className="gap-3">
+      {departure ? <AirportNow data={departure} /> : null}
+      <View className="flex-row flex-wrap gap-pv-seam">
+        {tabs.map(([key, label], index) => {
           const on = open === key;
           return (
             <Pressable
@@ -65,10 +76,10 @@ export function AirportInsights({ iata }: { iata: string }) {
               aria-pressed={Platform.OS === 'web' ? on : undefined}
               android_ripple={{ foreground: true }}
               onPress={() => setOpen(on ? null : key)}
-              className={`min-h-12 flex-1 items-center justify-center overflow-hidden px-3 active:opacity-75 ${on ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(on, index, 1)}`}
+              className={`min-h-12 grow items-center justify-center overflow-hidden px-2 active:opacity-75 ${on ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(on, index, tabs.length - 1)}`}
             >
               <Text
-                className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-accent' : 'text-ink'}`}
+                className={`text-center text-sm font-pinvi-semibold ${on ? 'text-pv-on-accent' : 'text-ink'}`}
               >
                 {label}
               </Text>
@@ -76,10 +87,11 @@ export function AirportInsights({ iata }: { iata: string }) {
           );
         })}
       </View>
-      {open && active.isPending ? <Muted>불러오는 중</Muted> : null}
-      {open && active.isError ? (
+      {open && open !== 'buses' && active.isPending ? <Muted>불러오는 중</Muted> : null}
+      {open && open !== 'buses' && active.isError ? (
         <Button label="다시 시도" variant="secondary" onPress={() => void active.refetch()} />
       ) : null}
+      {open === 'buses' && buses ? <AirportBuses data={buses} /> : null}
       {open === 'parking' && parking.data ? (
         <AirportParking key={iata} data={parking.data} />
       ) : null}

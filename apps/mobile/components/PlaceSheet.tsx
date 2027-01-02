@@ -20,6 +20,7 @@ import {
 import { useAiPlaceInfo } from './AiPlaceInfo';
 import { SkyLink } from './SkyLink';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
+import { ParkLots } from './MoveInfo';
 import { PlaceTransport } from './TransportInsights';
 import { useCallback, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
@@ -826,6 +827,9 @@ function Introductions({
         </View>
       )}
       <InfoSections sections={info.detail?.info_sections} />
+      {info.detail ? (
+        <ParkLots parkId={info.detail.park_id} address={info.detail.address_line} />
+      ) : null}
       {introduction?.overview && <PlaceEncyclopedia article={info.place?.article} />}
       {wikipediaSection && (
         <View testID="place-sheet-wikipedia" className="border-t border-hairline pt-3">

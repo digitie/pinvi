@@ -13,6 +13,7 @@ import {
   kstClock,
   kstDate,
   laterLabel,
+  vesselNote,
   waitLabel,
   withOccurrenceKeys,
   type FerryIsland,
@@ -20,6 +21,7 @@ import {
 import { useFerryTimetable } from '@pinvi/hooks';
 import type { FerryTimetableResponse, FerryDeparture } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
+import { FerryMore, VesselExtra } from './MoveInfo';
 import { TransportResult } from './TransportResult';
 import { Body, Button, ChipGroup, Muted, Subheading } from './ui';
 
@@ -102,6 +104,7 @@ function Sailing({ boat, now }: { boat: FerryDeparture; now: number }) {
           </Body>
         ),
       )}
+      <VesselExtra departure={boat} />
       {ports.length > 4 ? (
         <Button
           variant="ghost"
@@ -118,6 +121,7 @@ function Day({ data, now }: { data: FerryTimetableResponse; now: number }) {
   if (data.status === 'not_collected')
     return <Muted>이날 시간표를 아직 받지 못했어요. 선사에 확인해 주세요.</Muted>;
   if (!data.departures.length) return <Muted>이날은 등록된 배편이 없어요.</Muted>;
+  const note = vesselNote(data.departures);
   return (
     <>
       {data.stale ? <Muted>오래된 정보 · {ferryCollectedLabel(data, now)}</Muted> : null}
@@ -126,6 +130,7 @@ function Day({ data, now }: { data: FerryTimetableResponse; now: number }) {
       ).map(({ item, key }) => (
         <Sailing key={key} boat={item} now={now} />
       ))}
+      {note ? <Muted>{note}</Muted> : null}
     </>
   );
 }
@@ -197,6 +202,7 @@ export function FerryInsights({ portKey }: { portKey: string }) {
           </>
         )}
       </TransportResult>
+      <FerryMore portKey={portKey} notices={(state?.state === 'ok' && state.data.notices) || []} />
     </View>
   );
 }

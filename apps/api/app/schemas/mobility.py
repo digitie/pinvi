@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-Dataset = Literal["parking", "parking-live", "ev", "shelters"]
+Dataset = Literal["parking", "parking-live", "ev", "shelters", "small-ferry"]
 
 
 class Site(BaseModel):
@@ -58,6 +58,34 @@ class Shelter(Site, ShelterInfo):
     lot_address: str | None = None
 
 
+class SmallFerry(Site):
+    """유람선과 도선 항로. 자료에 좌표가 없다."""
+
+    departure_name: str | None = None
+    arrival_name: str | None = None
+    departure_address: str | None = None
+    distance_km: float | None = Field(None, ge=0, allow_inf_nan=False)
+    reference_date: str | None = None
+
+
+class ParkLot(BaseModel):
+    """국립공원 주차장. 자료에 좌표와 남은 자리가 없다."""
+
+    provider_id: str = Field(min_length=1)
+    name: str
+    address: str | None = None
+    capacity: int | None = Field(None, ge=0)
+    large_spaces: int | None = Field(None, ge=0)
+    small_spaces: int | None = Field(None, ge=0)
+
+
+class ParkLots(BaseModel):
+    park_id: str
+    park_name: str | None = None
+    reference_date: str | None = None
+    items: list[ParkLot]
+
+
 class Page(BaseModel):
     collected_at: AwareDatetime
     has_more: bool
@@ -78,4 +106,9 @@ class ShelterPage(Page):
     items: list[Shelter]
 
 
-MobilityPage = ParkingPage | StationPage | ShelterPage
+class SmallFerryPage(Page):
+    dataset: Literal["small-ferry"]
+    items: list[SmallFerry]
+
+
+MobilityPage = ParkingPage | StationPage | ShelterPage | SmallFerryPage

@@ -12,6 +12,8 @@ import type {
 
 const airportFlights = vi.fn();
 const airportParking = vi.fn();
+const airportDeparture = vi.fn();
+const airportBuses = vi.fn();
 const railStationTimetable = vi.fn();
 const railStationDetail = vi.fn();
 vi.mock('@/lib/api', () => ({ apiClient: {} }));
@@ -22,6 +24,8 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
     transportApi: () => ({
       airportFlights,
       airportParking,
+      airportDeparture,
+      airportBuses,
       railStationTimetable,
       railStationDetail,
     }),
@@ -34,6 +38,7 @@ import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 import { useStationTrail, type StationTrail } from '@/lib/useStationTrail';
 
 const ID = 'feature-detail-card-body';
+const pickTab = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 /** 2026-12-02(수) 10:00 KST. */
 const NOW = Date.parse('2026-12-02T01:00:00Z');
 
@@ -266,6 +271,8 @@ function timetable(
 beforeEach(() => {
   airportFlights.mockReset();
   airportParking.mockReset();
+  airportDeparture.mockReset().mockRejectedValue(new ApiError('X', 'x', 404));
+  airportBuses.mockReset().mockRejectedValue(new ApiError('X', 'x', 404));
   railStationTimetable.mockReset();
   railStationDetail.mockReset();
   railStationDetail.mockResolvedValue(neighbors(null, null));
@@ -373,6 +380,7 @@ describe('공항 — 오늘 운항', () => {
     expect(error).toHaveTextContent('운항 정보를 잠시 불러올 수 없습니다');
     expect(within(error).getByRole('button')).toBeDisabled();
     expect(within(error).getByRole('button')).toHaveTextContent('30초 후');
+    pickTab('주차장');
     expect(await screen.findByTestId(`${ID}-airport-parking-lots`)).toBeInTheDocument();
   });
 
@@ -384,7 +392,93 @@ describe('공항 — 오늘 운항', () => {
     render(<FeatureDetailCardBody card={card()} />);
     await screen.findByTestId(`${ID}-airport-parking-lots`);
     await waitFor(() => expect(screen.queryByTestId(`${ID}-airport-flights`)).toBeNull());
+    expect(screen.queryByRole('button', { name: '오늘 운항' })).toBeNull();
     expect(screen.queryByRole('heading', { name: '오늘 운항' })).toBeNull();
+  });
+});
+
+describe('공항 — 출발 수속과 공항버스', () => {
+  const card = () => placeCard({ transport_ref: AIRPORT_REF, airport_insights_available: true });
+  const at = (minutes: number) => ({
+    observed_at: new Date(NOW - minutes * 60_000).toISOString(),
+    collected_at: new Date(NOW - minutes * 60_000).toISOString(),
+    is_stale: false,
+  });
+  const departure = {
+    airport_code: 'GMP',
+    congestion: {
+      ...at(5),
+      overall_label: '보통',
+      sections: [{ name: '신분확인~보안검색', label: '혼잡' }],
+    },
+    process_time: {
+      ...at(34),
+      operating: true,
+      total_seconds: 1500,
+      sections: [
+        { name: '신분확인~보안검색', seconds: 540 },
+        { name: '탑승~출발', seconds: 900 },
+      ],
+    },
+    departure_gates: [],
+  };
+  const bus = {
+    provider_id: '1',
+    name: '6000',
+    category: '시내',
+    boarding_location: '1층 6번',
+    route: '공항 → 솔빛역',
+    suspended: false,
+    cash_fare: null,
+    card_fare: 1500,
+    first_time: '05:00',
+    last_time: '24:10',
+    interval: '20~30분',
+    contact: null,
+  };
+
+  it('출발 수속을 맨 위에 두고 15분이 지난 값은 흐리게 적는다', async () => {
+    airportFlights.mockResolvedValue(flights());
+    airportParking.mockResolvedValue(parking());
+    airportDeparture.mockResolvedValue(departure);
+    render(<FeatureDetailCardBody card={card()} />);
+    const now = await screen.findByTestId('airport-now');
+    expect(now).toHaveTextContent('혼잡도보통09:55 기준');
+    expect(now).toHaveTextContent('체크인부터 탑승까지약 25분34분 전 값');
+    expect(within(now).getByText('약 25분')).toHaveClass('text-muted');
+    expect(within(now).getByText('보통')).toHaveClass('text-ink');
+    fireEvent.click(within(now).getByRole('button', { name: '구간별로 보기' }));
+    expect(now).toHaveTextContent('신분 확인 → 보안 검색혼잡 · 약 9분');
+    expect(now).not.toHaveTextContent('탑승~출발');
+    expect(screen.queryByRole('button', { name: '공항버스' })).toBeNull();
+  });
+
+  it('공항버스는 찾을 수 있고 운행 중지 노선은 따로 접는다', async () => {
+    airportFlights.mockResolvedValue(flights());
+    airportParking.mockResolvedValue(parking());
+    airportBuses.mockResolvedValue({
+      airport_code: 'GMP',
+      provider: '한국공항공사',
+      collected_at: new Date(NOW).toISOString(),
+      items: [
+        bus,
+        { ...bus, provider_id: '2', name: '6001', route: '공항 → 달빛역' },
+        { ...bus, provider_id: '3', name: '7000', suspended: true, interval: '잠정 중단' },
+      ],
+    });
+    render(<FeatureDetailCardBody card={card()} />);
+    fireEvent.click(await screen.findByRole('button', { name: '공항버스' }));
+    const panel = screen.getByTestId('airport-buses');
+    expect(panel).toHaveTextContent('12월 2일 수집 · 출처: 한국공항공사');
+    fireEvent.click(within(panel).getByRole('button', { name: /6000/ }));
+    expect(panel).toHaveTextContent('요금카드 1,500원');
+    fireEvent.change(within(panel).getByRole('textbox'), { target: { value: '달빛' } });
+    expect(within(panel).queryByRole('button', { name: /6000/ })).toBeNull();
+    expect(within(panel).getByRole('button', { name: /6001/ })).toBeInTheDocument();
+    fireEvent.change(within(panel).getByRole('textbox'), { target: { value: '없는 곳' } });
+    expect(panel).toHaveTextContent('맞는 노선이 없어요.');
+    fireEvent.click(within(panel).getByRole('button', { name: /운행 중지로 안내된 노선 1개/ }));
+    expect(panel).toHaveTextContent('안내 원문: 잠정 중단');
   });
 });
 
@@ -395,7 +489,9 @@ describe('공항 — 주차장 현황·통계', () => {
     airportFlights.mockResolvedValue(flights());
     airportParking.mockResolvedValue(parking());
     render(<FeatureDetailCardBody card={card()} />);
+    pickTab('주차장');
     const section = await screen.findByTestId(`${ID}-airport-parking`);
+    await within(section).findByTestId(`${ID}-airport-parking-lots`);
     expect(within(section).getByRole('heading', { name: '주차장 현황' })).toBeInTheDocument();
     expect(screen.getByTestId(`${ID}-airport-parking-totals`)).toHaveTextContent(
       '주차장 2곳 여유 310 / 전체 2,400면',
@@ -445,6 +541,7 @@ describe('공항 — 주차장 현황·통계', () => {
       }),
     );
     render(<FeatureDetailCardBody card={card()} />);
+    pickTab('주차장');
     await screen.findByTestId(`${ID}-airport-parking-lots`);
     expect(screen.queryByTestId(`${ID}-airport-parking-pattern`)).toBeNull();
     expect(screen.queryByTestId(`${ID}-airport-parking-typical-now`)).toBeNull();

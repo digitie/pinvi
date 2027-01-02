@@ -18,6 +18,7 @@ import {
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
+import { ParkLots } from '@/components/map/MoveInfo';
 import { PlaceTimetables } from '@/components/map/PlaceTimetables';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
@@ -302,10 +303,13 @@ function HoursDisclosure({
           className="focus-ring flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-sm text-left text-sm text-ink"
           data-testid="place-info-hours-toggle"
         >
-          <span className="w-16 shrink-0 text-muted">운영 시간</span>
-          <span className="min-w-0 flex-1">
-            <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
-            {headline && <span data-testid="place-info-today-hours">{headline}</span>}
+          {/* 글자를 키워 나란히 들어가지 않으면 값이 이름 아래 줄로 내려간다. */}
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+            <span className="w-16 shrink-0 text-muted">운영 시간</span>
+            <span className="min-w-24 flex-1 break-keep">
+              <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
+              {headline && <span data-testid="place-info-today-hours">{headline}</span>}
+            </span>
           </span>
           <ChevronDown
             className={`size-5 shrink-0 text-muted ${open ? 'rotate-180' : ''}`}
@@ -452,6 +456,7 @@ function IntroductionSections({
         </section>
       )}
       <InfoSections sections={card?.info_sections} />
+      {card && <ParkLots parkId={card.park_id} address={card.address_line} />}
       {introduction?.overview && <PlaceEncyclopedia article={article} />}
       {layout.wikipediaSeparate && (
         <section aria-label="위키백과" className={SECTION_CLASS} data-testid="place-info-wikipedia">

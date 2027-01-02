@@ -1,6 +1,7 @@
 'use client';
 
 import { featureCategory } from '@/lib/mobility';
+import { ParkLots } from '@/components/map/MoveInfo';
 import { InfoSections, PlaceEncyclopedia, PlacePicks } from '@/components/map/PlaceInfo';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
@@ -323,6 +324,7 @@ function FeatureDetailCardBodyView0Part0({
       {/* 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물) — 출처 문장 그대로, 값이 없으면 블록이 없다. */}
       <VisitGuideSection card={card} testId={testId} />
       <InfoSections sections={card.info_sections} />
+      <ParkLots parkId={card.park_id} address={card.address_line} />
       {introduction?.overview && <PlaceEncyclopedia article={article} />}
 
       {/* 원천 소개문이 있을 때의 위키백과 — 원천 소개와 섞지 않는 별도 칸(출처·CC BY-SA 링크 포함). */}

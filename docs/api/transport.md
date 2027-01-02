@@ -302,6 +302,37 @@ true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 인증�
 `comparison`은 `busier`·`usual`·`quieter`·`insufficient`(비교할 주차장 없음 — `label` null). `weekday_hour` 칸 값은 **주차장 관측 하나당**
 평균 여유 면(공항 합계 아님). 오류: 404 `AIRPORT_PARKING_UNAVAILABLE`(`airport_not_found`·`no_parking_data`), 503(`query_timeout`·`busy`·…).
 
+### `GET /transport/airports/iata/{iata}/departure`
+
+출발 수속의 지금 상태다. 국내선 다섯 공항(김포·김해·제주·청주·대구)은 혼잡도와 체크인부터 탑승까지 걸리는 시간, 인천은 출국장마다의 대기다. 저장된 값만
+3초까지 기다려 읽는다.
+
+- `congestion`, `process_time`: 값마다 `observed_at`(없으면 `collected_at`)이 기준이다. `total_seconds`에는 탑승에서 출발까지가 들어 있지 않다.
+- `departure_gates`: `wait_minutes`는 null일 수 있고, `wait_over_limit`은 원천이 "60분 넘음"으로 준 것이다.
+- 화면은 기준 시각에서 15분이 지나면 흐리게, 1시간이 지나면 그 값을 숨긴다. 남은 값이 없거나 오류이면 칸을 만들지 않는다.
+- 오류: 404 `AIRPORT_DEPARTURE_UNAVAILABLE`(`departure_unsupported`), 503(`no_history`는 아직 수집 전).
+
+### `GET /transport/airports/iata/{iata}/buses`
+
+공항버스 노선이다. `first_time`, `last_time`, `interval`은 제공기관의 글 그대로라 오래된 안내가 섞여 있다. `suspended`는 운행 중지로 안내된 노선이고, 지금도
+쉬는지는 알 수 없다. 요금이 null이면 모른다는 뜻이다. 노선이 없으면 404 `AIRPORT_BUSES_UNAVAILABLE`(`no_buses`)이고 화면에는 공항버스 단추가 없다.
+
+### `GET /transport/ferry-ports/supplement?port_key=`
+
+항구에 들르는 항로의 순서, 월별 계획과 운항, 항구 시설이다. 오늘 다니는지는 시간표로 본다.
+
+- `routes[].recently_operated`: true는 최근 열두 달에 다닌 기록이 있는 항로다. null은 모른다는 뜻이고 쉬는 항로가 아니다.
+- `routes[].services[].stops`는 들르는 순서다. 시간표의 배 한 편과 이어지지 않는다.
+- `routes[].monthly`는 최근 달부터다. 자료가 없으면 비어 있고 화면도 그 줄을 만들지 않는다. `weather_cancellations: null`은 세지 않은 달이다. 계획과 운항의 차이가
+  모두 결항은 아니므로 "결항률"로 적지 않는다.
+- `facilities[].reference_date`를 화면에 함께 적는다.
+- 오류: 404 `FERRY_SUPPLEMENT_UNAVAILABLE`, 503 `TRANSPORT_EXPORT_UNAVAILABLE`. 어느 쪽이든 시간표는 그대로 보인다.
+
+### `GET /transport/national-parks/parking?park_id=`
+
+국립공원 하나의 주차장이다. `park_id`는 국립공원공단의 공원 번호이고, 번호가 똑같은 주차장만 준다. 이름이나 주소로 잇지 않는다. 없으면 `items`가 비어 있다.
+자료에 좌표, 요금, 남은 자리가 없다.
+
 ### `GET /transport/ferry-ports/timetable?port_key=&date=`
 
 여객선 항구 하나의 하루 **계획** 출발편. 결항은 그날 아침에 받은 운항예보로만 알고, 실시간이나 실제 운항 결과가 아니다. `port_key`는 카드의 `transport_ref.port_key`이고, `date`는 오늘(한국)부터
@@ -313,13 +344,16 @@ true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 인증�
   "forecast_collected_at": "2026-12-22T22:07:00Z",
   "departures": [ { "departure_time": "2026-12-23T08:30:00+09:00", "vessel_name": "…",
                     "forecast_status": "not_operating", "forecast_reason": "풍랑주의보",
-                    "destinations": [ { "port_name": "대청도", "fare_krw": 64500 } ] } ] } }
+                    "vehicle_capacity": 42, "booking_url": null,
+                    "destinations": [ { "port_name": "대청도", "fare_krw": 64500 } ] } ],
+  "notices": [ { "title": "…", "provider": "인천광역시", "url": "https://…", "checked_on": "2027-01-02" } ] } }
 ```
 
 - `status`: `no_departures`는 그날 등록된 출발편이 없음, `not_collected`는 아직 받지 못함이다. 화면은 둘을 다르게 적는다.
 - `destinations`는 이름순이고 들르는 순서가 아니다. `fare_krw: null`은 요금을 모른다는 뜻이다.
 - `forecast_status`: `not_operating`은 예보가 결항이라고 한 편, `operating`은 운항이라고 한 편, `unknown`은 모르는 편이다. **`unknown`과 `operating`은 화면에서
   다르게 표시하지 않는다.** `forecast_reason`은 결항 사유 원문이고 없을 수 있다. transport가 이 값을 주지 않거나 모르는 값을 주면 `unknown`과 null이며, 시간표는 그대로 준다.
+- `vehicle_capacity`는 면허에 적힌 차량 적재 대수다. 그날 남은 자리가 아니다. 0은 차량을 싣지 않는 배, null은 모르는 것이다. `booking_url`은 울릉도·독도 편에만 있다.
 - `forecast_collected_at`은 그날의 운항예보를 받은 시각이다. 예보는 아침에 그날 것만 받으므로 다른 날은 null이다.
 - 화면은 결항한 배에 "결항"을 글자로 적고 사유를 붙인다. 결항한 배는 다음 배로 세지 않는다. 결항이 있는 날에만 "결항은 오늘 07:07에 받은 예보"처럼 받은 시각을 적는다.
 - 오류: 404 `FERRY_TIMETABLE_UNAVAILABLE`(항구가 없거나 transport가 아직 시간표를 주지 않음), 503 `TRANSPORT_EXPORT_UNAVAILABLE`.
@@ -368,7 +402,7 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 응답 `status`는 `stored`·`not_collected`·`no_data`·`not_listed`·`unlinked`(`stored`가 아니면 `routes`가 비고 200).
 오류: 404 `RAIL_STATION_DETAIL_UNAVAILABLE`(`station_not_found`·`detail_unsupported`), 503은 시간표와 같다.
 
-## 주차장·전기차 충전소·졸음쉼터 검색
+## 주차장·전기차 충전소·졸음쉼터·유람선과 도선 검색
 
 로그인한 사용자가 `GET /transport/mobility/{dataset}` 또는 `transportApi(client).mobility(dataset, {q, limit, offset}, {signal})`로 조회한다. 서버가 교통 서비스의 같은 이름의 export를 읽는다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`, 수집본이 없거나 계약이 어긋나면 503 `TRANSPORT_EXPORT_UNAVAILABLE`이다.
 
@@ -377,10 +411,11 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 | dataset | 표시 정보 |
 | --- | --- |
 | parking | 15134478 주차장 주소와 총 면수, 입구 좌표 |
-| parking-live | 15099883 여유 면수와 수집 시각, 무료 시간 |
+| parking-live | 15099883 주차장과 무료 시간. 검색어가 있으면 교통의 `parking-spaces`에서 같은 번호의 남은 자리와 수집 시각을 붙인다 |
 | ev | 충전소 운영사, 운영 시간, 전체·사용 가능 수, 최대 kW 및 충전기별 상태와 갱신값 |
 | shelters | 졸음쉼터의 노선, 방향, 주소와 시설 정보 |
+| small-ferry | 유람선과 도선 항로의 타는 곳, 내리는 곳, 거리. 좌표가 없다 |
 
-항목 키는 `dataset`과 `provider_id`의 조합이다. Map 장소 ID로 쓰지 않는다. 위도 또는 경도가 없으면 마커는 생략한다. 여유 면수 0은 만차, null은 미상이다. `availability_collected_at`은 수집 시각이다. 웹과 모바일은 항목별 수집 시각부터 10분이 지나거나 시각을 확인할 수 없으면 여유 면수와 만차 표시를 미상으로 바꾼다. 검색과 장소 상세 모두 화면 복귀 시 만료 여부를 다시 확인한다. 주차장명으로 검색한 뒤 `@pinvi/schemas`의 `matchParkingLot(page, card, offset)`으로 첫 페이지에 전체 결과가 있고 이름과 주소가 정확히 한 번 일치할 때만 연결한다.
+항목 키는 `dataset`과 `provider_id`의 조합이다. Map 장소 ID로 쓰지 않는다. 위도 또는 경도가 없으면 마커는 생략한다. `availability_collected_at`은 남은 자리를 받은 시각이다. 시각이 있는데 `available_spaces`가 0이거나 null이면 화면은 "남은 자리를 알 수 없어요"라고 적는다. 원천의 0이 만차인지 알 수 없어 "만차"라고 쓰지 않는다. 받은 지 90분이 지났거나 시각이 없으면 남은 자리 줄을 만들지 않는다. 검색과 장소 상세 모두 화면 복귀 시 만료 여부를 다시 확인한다. 주차장명으로 검색한 뒤 `@pinvi/schemas`의 `matchParkingLot(page, card, offset)`으로 첫 페이지에 전체 결과가 있고 이름과 주소가 정확히 한 번 일치할 때만 연결한다.
 
 기존 지도 레이어 `rest_area`와 `/transport/rest-areas/{feature_id}`는 계속 고속도로 휴게소 상태를 제공한다. 이 항목의 `facility_type`은 `service_area`다. 졸음쉼터는 `shelters`에서 `facility_type=rest_area`로 받는다. 장소 카드에서는 `rest_area_insights_available`이 참인 경우에만 휴게소 상세를 호출한다.

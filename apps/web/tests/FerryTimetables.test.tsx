@@ -8,10 +8,12 @@ import {
 } from '@pinvi/schemas';
 
 const ferryTimetable = vi.fn();
+const ferrySupplement = vi.fn();
+const parkLots = vi.fn();
 vi.mock('@/lib/api', () => ({ apiClient: {} }));
 vi.mock('@pinvi/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pinvi/api-client')>()),
-  transportApi: () => ({ ferryTimetable }),
+  transportApi: () => ({ ferryTimetable, ferrySupplement, parkLots }),
 }));
 
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
@@ -79,6 +81,7 @@ const openFull = () => {
 };
 
 beforeEach(() => {
+  ferrySupplement.mockReset().mockRejectedValue(new ApiError('X', 'x', 404));
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
   ferryTimetable
     .mockReset()
@@ -291,6 +294,151 @@ describe('여객선 항구 — 전체 시간표', () => {
     expect(within(list()).getAllByRole('listitem')).toHaveLength(4);
     fireEvent.click(within(full).getByRole('button', { name: '목적지 2곳 더 보기' }));
     expect(within(list()).getAllByRole('listitem')).toHaveLength(6);
+  });
+});
+
+describe('여객선 항구 — 덧붙이는 자료', () => {
+  const route = (code: string, extra: Record<string, unknown> = {}) => ({
+    licensed_route_code: code,
+    licensed_route_name: `항로 ${code}`,
+    recently_operated: true,
+    monthly: [],
+    services: [
+      {
+        name: null,
+        stops: [
+          { port_name: '인천', stops_forward: true, stops_reverse: true },
+          { port_name: '소이작', stops_forward: true, stops_reverse: false },
+          { port_name: '덕적도', stops_forward: true, stops_reverse: true },
+        ],
+      },
+    ],
+    ...extra,
+  });
+  const supplement = {
+    port_key: KEY,
+    port_name: '인천',
+    routes: [
+      route('A', {
+        monthly: [
+          {
+            month: '202611',
+            planned_sailings: 60,
+            operated_sailings: 51,
+            weather_cancellations: null,
+          },
+        ],
+      }),
+      route('B', { recently_operated: null }),
+    ],
+    facilities: ['A', 'B'].map((provider_id) => ({
+      provider_id,
+      reference_date: '2024-10-20',
+      name: '인천',
+      route_name: provider_id,
+      facility_type: '여객터미널',
+      facility_capacity: 1200,
+      ticket_office: null,
+      berth_type: null,
+    })),
+    collected_at: { routes: '2026-12-20T00:00:00Z', route_monthly: null },
+  };
+
+  it('들르는 항구와 월별 운항, 항구 시설을 보이고 모르는 항로는 접는다', async () => {
+    ferrySupplement.mockResolvedValue(supplement);
+    open();
+    await settled();
+    const more = await screen.findByTestId('ferry-more');
+    expect(more).toHaveTextContent('최근 1년 안에 다닌 항로 1개');
+    expect(more).toHaveTextContent('인천 → 소이작(갈 때만) → 덕적도');
+    expect(within(more).queryByText('항로 B')).toBeNull();
+    fireEvent.click(within(more).getByRole('button', { name: '지금 다니는지 모르는 항로 1개' }));
+    expect(within(more).getByText('항로 B')).toBeInTheDocument();
+    fireEvent.click(
+      within(more).getByRole('button', { name: '2026년 11월 계획 60편 중 51편 운항' }),
+    );
+    expect(within(more).getByRole('row', { name: '2026년 11월 60 51 모름' })).toBeInTheDocument();
+    fireEvent.click(within(more).getByRole('button', { name: /항구 시설/ }));
+    expect(within(more).getAllByText('여객터미널 · 1,200명')).toHaveLength(1);
+    expect(more).toHaveTextContent('2024년 10월 20일 자료라 지금과 다를 수 있어요.');
+    expect(more).not.toHaveTextContent('결항률');
+  });
+
+  it('차량 대수와 예약처, 공식 안내를 적고 없는 값은 적지 않는다', async () => {
+    ferryTimetable.mockResolvedValue(
+      timetable({
+        departures: [
+          { ...BOATS[0]!, vehicle_capacity: 0 },
+          { ...BOATS[1]!, vehicle_capacity: 40, booking_url: 'https://example.com/book' },
+          BOATS[2]!,
+        ],
+        notices: [
+          {
+            title: '인천 여객선 운임 지원',
+            provider: '인천광역시',
+            url: 'https://example.com/fare',
+            checked_on: '2026-12-20',
+          },
+        ],
+      }),
+    );
+    open();
+    await settled();
+    expect(screen.getByRole('link', { name: /인천 뱃삯 지원/ })).toHaveTextContent(
+      '인천광역시 누리집 · 2026년 12월 20일 확인',
+    );
+    const full = openFull();
+    expect(full).toHaveTextContent('차량은 싣지 않아요');
+    expect(full).toHaveTextContent('차량 40대까지 싣는 배');
+    expect(within(full).getAllByRole('link', { name: '예약 사이트' })).toHaveLength(1);
+    expect(full).toHaveTextContent('출처: 한국해양교통안전공단(차량), 경상북도(예약처)');
+  });
+});
+
+describe('국립공원 — 주차장', () => {
+  const show = (park_id?: string) =>
+    render(
+      <FeatureDetailCardBody
+        card={FeatureDetailCardSchema.parse({
+          kind: 'place',
+          feature_id: 'feat-park',
+          name: '솔빛국립공원',
+          address_line: '전남 구례군 산동면',
+          park_id,
+        })}
+      />,
+    );
+
+  it('공원 번호로만 묻고 가까운 세 곳을 먼저 보인다', async () => {
+    parkLots.mockResolvedValue({
+      park_id: 'solbit',
+      park_name: '솔빛',
+      reference_date: '2025-12-31',
+      items: ['전북 남원시', '전북 남원시', '전북 남원시', '전남 구례군'].map((address, i) => ({
+        provider_id: String(i),
+        name: `주차장 ${i}`,
+        address,
+        capacity: 10,
+        large_spaces: null,
+        small_spaces: null,
+      })),
+    });
+    show('solbit');
+    const lots = await screen.findByTestId('park-lots');
+    expect(parkLots.mock.calls.map(([id]) => id)).toEqual(['solbit']);
+    expect(within(lots).getByRole('heading')).toHaveTextContent('솔빛국립공원 주차장 4곳');
+    expect(within(lots).getAllByRole('listitem')[0]).toHaveTextContent('주차장 3모두 10면');
+    expect(within(lots).getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(within(lots).getByRole('button', { name: '주차장 1곳 더 보기' }));
+    expect(within(lots).getAllByRole('listitem')).toHaveLength(4);
+    expect(lots).toHaveTextContent('2025년 12월 31일 기준 · 출처: 국립공원공단');
+  });
+
+  it('공원 번호가 없으면 묻지 않는다', () => {
+    parkLots.mockClear();
+    show();
+    expect(parkLots).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('park-lots')).toBeNull();
   });
 });
 

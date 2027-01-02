@@ -9,15 +9,22 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.clients.kor_travel_transport import (
+    EXTRA_READ_TIMEOUT_SECONDS,
     KorTravelTransportClient,
     KorTravelTransportError,
     KorTravelTransportNotFound,
 )
 from app.clients.kor_travel_transport_state import StateContractError, StateCursorExpired, _envelope
-from app.schemas.transport import FerryTimetableResponse, TransportAddress, TransportCoord
+from app.schemas.transport import (
+    FerrySupplementResponse,
+    FerryTimetableResponse,
+    TransportAddress,
+    TransportCoord,
+)
 
 FERRY_PORTS_PATH: Final = "/v1/service/transport/ferry-ports"
 FERRY_TIMETABLE_PATH: Final = "/v1/service/transport/ferry-ports/{port_key}/timetable"
+FERRY_SUPPLEMENT_PATH: Final = "/v1/service/transport/ferry-ports/{port_key}/supplement"
 PAGE_LIMIT: Final = 500
 #: 항구는 800곳이 안 된다. 끝나지 않는 쪽 번호에 묶이지 않게 한다.
 _MAX_PAGES: Final = 10
@@ -126,3 +133,32 @@ async def read_ferry_timetable(
     if fresh:
         client._cache.put(key, data)
     return timetable
+
+
+async def read_ferry_supplement(
+    client: KorTravelTransportClient, port_key: str
+) -> FerrySupplementResponse:
+    """항구에 들르는 항로의 순서, 월별 운항, 시설. 항구가 없거나 옛 서버면 `KorTravelTransportNotFound`다."""
+    key = ("ferry-supplement", port_key)
+    data = client._cache.get(key)
+    fresh = data is None
+    if data is None:
+        response = await client._send(
+            "GET",
+            FERRY_SUPPLEMENT_PATH.format(port_key=port_key),
+            params=None,
+            read_timeout=EXTRA_READ_TIMEOUT_SECONDS,
+            lane="ferry_supplement",
+        )
+        if response.status_code == 404:
+            raise KorTravelTransportNotFound("항구 보강 자료 없음")
+        data, _ = _envelope(response)
+    try:
+        supplement = FerrySupplementResponse.model_validate(data)
+    except ValidationError as exc:
+        raise StateContractError(f"항구 보강 자료 칸 {exc.error_count()}개 오류") from None
+    if supplement.port_key != port_key:
+        raise StateContractError("다른 항구의 보강 자료")
+    if fresh:
+        client._cache.put(key, data)
+    return supplement

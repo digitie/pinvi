@@ -1,7 +1,8 @@
 'use client';
 
-import { ferryEmptyLabel, ferryCancelNotice } from '@pinvi/domain';
+import { ferryEmptyLabel, ferryCancelNotice, vesselNote } from '@pinvi/domain';
 import { InsightRetry } from '@/components/map/FuelStationGrades';
+import { FerryMore, VesselExtra } from '@/components/map/MoveInfo';
 import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
 import { kstClock, kstDate } from '@/lib/airportInsights';
 import {
@@ -170,6 +171,7 @@ function DepartureRow({ departure, nowMs }: { departure: FerryDeparture; nowMs: 
             </li>
           ))}
         </ul>
+        <VesselExtra departure={departure} />
         {rest > 0 && (
           <button
             type="button"
@@ -195,6 +197,7 @@ function DayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: number
           : '이날은 등록된 배편이 없어요.'}
       </p>
     );
+  const note = vesselNote(data.departures);
   return (
     <>
       <ul
@@ -207,6 +210,7 @@ function DayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: number
           <DepartureRow key={key} departure={item} nowMs={nowMs} />
         ))}
       </ul>
+      {note && <p className="text-xs text-muted">{note}</p>}
       {data.stale && <p className="text-xs text-muted">{ferryCollectedLabel(data, nowMs)}</p>}
     </>
   );
@@ -374,6 +378,7 @@ export function FerryTimetables({
           testId={testId}
         />
       )}
+      <FerryMore portKey={portKey} notices={today?.notices ?? []} />
     </div>
   );
 }

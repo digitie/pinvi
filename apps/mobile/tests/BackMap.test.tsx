@@ -223,7 +223,7 @@ it('위치를 기다리는 동안 무엇이든 열면 늦게 온 위치는 점�
       },
       '이 위치 장소 제안',
     ],
-    ['주차·충전 검색', () => tap('주차·충전 검색'), '전국 주차·충전 검색'],
+    ['주차·충전 검색', () => tap('주차·충전 검색'), '전국 주차·충전·뱃길 검색'],
     ['장소 검색', () => tap('장소·주소 검색'), '닫기'],
   ];
   await open();
@@ -461,9 +461,9 @@ it('주차 상세는 뒤로와 X 모두 검색 목록으로 돌아간다', async
     expect(shown('목록으로')).toBe(true);
     await back();
     expect(shown('목록으로')).toBe(false);
-    expect(shown('전국 주차·충전 검색')).toBe(true);
+    expect(shown('전국 주차·충전·뱃길 검색')).toBe(true);
     await pressBack();
-    expect(shown('전국 주차·충전 검색')).toBe(false);
+    expect(shown('전국 주차·충전·뱃길 검색')).toBe(false);
   }
 });
 
