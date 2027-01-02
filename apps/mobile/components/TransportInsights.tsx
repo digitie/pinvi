@@ -63,7 +63,7 @@ function AirportTabs({ iata }: { iata: string }) {
   return (
     <View className="gap-3">
       {departure ? <AirportNow data={departure} /> : null}
-      <View className="flex-row gap-pv-seam">
+      <View className="flex-row flex-wrap gap-pv-seam">
         {tabs.map(([key, label], index) => {
           const on = open === key;
           return (
@@ -76,7 +76,7 @@ function AirportTabs({ iata }: { iata: string }) {
               aria-pressed={Platform.OS === 'web' ? on : undefined}
               android_ripple={{ foreground: true }}
               onPress={() => setOpen(on ? null : key)}
-              className={`min-h-12 flex-1 items-center justify-center overflow-hidden px-2 active:opacity-75 ${on ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(on, index, tabs.length - 1)}`}
+              className={`min-h-12 grow items-center justify-center overflow-hidden px-2 active:opacity-75 ${on ? 'bg-pv-accent' : 'bg-surface-strong'} ${connectedShape(on, index, tabs.length - 1)}`}
             >
               <Text
                 className={`text-center text-sm font-pinvi-semibold ${on ? 'text-pv-on-accent' : 'text-ink'}`}

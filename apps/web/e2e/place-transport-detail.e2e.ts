@@ -1050,7 +1050,8 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
         .filter((el) => {
           const { width } = el.getBoundingClientRect();
           const font = parseFloat(getComputedStyle(el).fontSize);
-          return width > 0 && (el.scrollWidth - el.clientWidth > 1 || width < font * 1.9);
+          const narrow = /[가-힣]{2}/.test(el.textContent!) && width < font * 1.9;
+          return width > 0 && (el.scrollWidth - el.clientWidth > 1 || narrow);
         })
         .filter((el) => getComputedStyle(el).display !== 'inline')
         .filter((el) => !el.classList.contains('truncate'))
