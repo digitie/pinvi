@@ -1,10 +1,26 @@
 import { useMapStyle } from '../lib/useMapStyle';
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { HeritageZoneLines } from '@pinvi/domain';
 import { DisclosureRow, RowGroup } from './DisclosureRow';
 import { MapDetailSheet } from './MapDetailSheet';
 import { DETAIL_ZOOM, groupMapPins, overlappingPins } from './mapPinGroups';
 import { MAP_ANIMATION_MS } from './mapControl';
 import { samePoint } from '../lib/cameraBbox';
+import { useHeritageZones } from '../lib/heritageZones';
+import { placeSheetSize } from '../lib/placeSheetSize';
+import { fitCameraToPoints } from '../lib/tripMapCamera';
 import type { MapView } from '../lib/useMapTrail';
 import { VWorldMapView } from './VWorldMap';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from './VWorldMap.types';
@@ -78,6 +94,48 @@ const StableMap = memo(
         a.markers.every((marker, i) => sameMarker(marker, b.markers[i]!)))),
 );
 
+/** 구역의 이름이 선 바깥에 놓일 자리. */
+const ZONE_MARGIN = 32;
+/** 지도 위쪽의 검색과 분류 단추. */
+const ZONE_TOP = 128;
+
+/** 상세가 구역을 그리면 그 구역이 상세 창에 가리지 않는 위쪽에 모두 들어오게 지도를 옮긴다. */
+function useZoneFit(mapRef: Props['mapRef']) {
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const { height: viewport } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const fit = useEffectEvent((lines: HeritageZoneLines) => {
+    const points = [lines.designated, lines.buffer].flatMap((line) =>
+      (line?.geometry.coordinates.flat() ?? []).map(([lon, lat]) => ({ lon, lat })),
+    );
+    frame.current?.measureInWindow((_x, y, width, height) => {
+      const map = typeof mapRef === 'object' ? mapRef?.current : null;
+      if (!map || !width || !height) return;
+      const covered = Math.max(
+        0,
+        y + height - (viewport - placeSheetSize(viewport, insets).summary),
+      );
+      // 작은 화면에서는 단추 뒤로 조금 들어가더라도 구역을 너무 작게 보이지 않는다.
+      const top = Math.min(ZONE_TOP, (height - covered) / 3);
+      const to = fitCameraToPoints(
+        points,
+        { width, height },
+        { top, right: ZONE_MARGIN, bottom: covered + ZONE_MARGIN, left: ZONE_MARGIN },
+        { singlePointZoom: 16, maxZoom: 18 },
+      );
+      if (to) map.flyTo({ ...to, durationMs: MAP_ANIMATION_MS });
+    });
+  });
+  useEffect(() => {
+    const map = { fit: (lines: HeritageZoneLines) => fit(lines) };
+    useHeritageZones.setState({ map });
+    return () => {
+      if (useHeritageZones.getState().map === map) useHeritageZones.setState({ map: null });
+    };
+  }, []);
+  return frame;
+}
+
 // 지도 재렌더 없이도 최신 선택 상태와 클러스터를 참조한다.
 export function MapSurface({
   onCameraChanged,
@@ -107,6 +165,7 @@ export function MapSurface({
     [props.markers, zoom],
   );
   const { mapRef } = props;
+  const frame = useZoneFit(mapRef);
   function select(pin: PlatformMarkerItem) {
     const group = groups.get(pin.id);
     if (!group) {
@@ -174,7 +233,9 @@ export function MapSurface({
     : [];
   return (
     <>
-      <StableMap {...props} markers={markers} onCameraChanged={camera} onFeaturePress={press} />
+      <View ref={frame} style={{ flex: 1 }} collapsable={false}>
+        <StableMap {...props} markers={markers} onCameraChanged={camera} onFeaturePress={press} />
+      </View>
       {choices.length > 0 && !picked && (
         <MapDetailSheet title="장소 선택" onClose={() => setChoiceIds(null)}>
           <RowGroup>

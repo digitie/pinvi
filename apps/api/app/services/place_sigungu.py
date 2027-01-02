@@ -163,7 +163,7 @@ class PlaceSigungu:
                 levels=["sido", "sigungu"],
                 max_attempts=1,
                 attempt_timeout_seconds=_GEO_TIMEOUT_SECONDS,
-                background=True,
+                circuit="background",
             )
         return parse_regions(body)
 

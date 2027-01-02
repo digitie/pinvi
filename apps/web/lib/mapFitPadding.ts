@@ -250,8 +250,13 @@ export function fitBoundsClear(
   });
 }
 
-/** 지도 위쪽을 가린 줄(여행 머리글, 검색칸, 칩)의 아래 끝(px, 지도 위 기준). `x` 자리에 걸친 것만 센다. */
-function coveredTop(container: Element, surface: DOMRect, x: number): number {
+/** 지도 위쪽을 가린 줄(여행 머리글, 검색칸, 칩)의 아래 끝(px, 지도 위 기준). `x`에서 좌우로 `reach`까지에 걸친 것만 센다. */
+export function coveredTop(
+  container: Element,
+  surface: DOMRect,
+  x: number,
+  reach = MARKER_EDGE,
+): number {
   const boundary = container.closest('[data-map-fit-boundary]');
   // 오른쪽 아래 지도 단추 묶음(`data-lifted`)은 위쪽 줄이 아니다.
   const rows = boundary?.querySelectorAll(
@@ -261,7 +266,7 @@ function coveredTop(container: Element, surface: DOMRect, x: number): number {
   for (const row of rows ?? []) {
     const rect = row.getBoundingClientRect();
     const at = x + surface.left;
-    if (rect.height <= 0 || rect.left > at + MARKER_EDGE || rect.right < at - MARKER_EDGE) continue;
+    if (rect.height <= 0 || rect.left > at + reach || rect.right < at - reach) continue;
     if (rect.top - surface.top < surface.height / 2) top = Math.max(top, rect.bottom - surface.top);
   }
   return top;

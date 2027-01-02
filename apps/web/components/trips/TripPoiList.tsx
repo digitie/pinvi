@@ -1,6 +1,7 @@
 'use client';
 
 import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
+import { SafetySigns } from '@/components/map/PlaceInfo';
 import { PoiEditor } from '@/components/trips/PoiEditor';
 import { TripAttachmentsDisclosure } from '@/components/trips/TripAttachments';
 import { PoiRiseSetLine } from '@/components/trips/TripDayHeader';
@@ -412,6 +413,7 @@ export function TripPoiList({
                     )}
                     {(editable || showInlineAttachments) && rowMenu(fileCount, toggle)}
                   </div>
+                  <SafetySigns signs={poi.safety_signs} />
                   {showVisitInfo && (
                     <TripVisitInfo poi={poi} date={dayDate} isHoliday={isHoliday} />
                   )}

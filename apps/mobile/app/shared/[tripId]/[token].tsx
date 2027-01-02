@@ -16,6 +16,7 @@ import { api } from '../../../lib/api';
 import { useTripMapLinking } from '../../../lib/useTripMapLinking';
 import { useSharedVWorldToken } from '../../../lib/vworldToken';
 import { Badge, Body, Card, Button, Heading, Loading, Muted, Screen } from '../../../components/ui';
+import { AlertCheckNotice } from '../../../components/PlaceInfo';
 import { TripDayHeader } from '../../../components/TripDayHeader';
 import { TripMapPanel } from '../../../components/TripMap';
 import { TripPoiRow } from '../../../components/TripPoiRow';
@@ -117,6 +118,7 @@ export default function SharedTripScreen() {
             <Muted>새 일정을 불러오지 못했습니다. 마지막으로 확인한 일정입니다.</Muted>
           )}
           <TripOutput key={tripId + ':' + token} view={sharedQuery.data} />
+          <AlertCheckNotice check={sharedQuery.data.alert_check} />
           <SharedDays days={sharedQuery.data.days} linking={linking} />
           {(visibility === 'comment' || visibility === 'edit') && (
             <Suspense fallback={<Loading />}>

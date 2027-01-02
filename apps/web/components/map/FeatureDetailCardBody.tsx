@@ -1,6 +1,8 @@
 'use client';
 
 import { featureCategory } from '@/lib/mobility';
+import { ParkLots } from '@/components/map/MoveInfo';
+import { InfoSections, PlaceEncyclopedia, PlacePicks } from '@/components/map/PlaceInfo';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
 import type { StationTrail } from '@/lib/useStationTrail';
@@ -245,21 +247,11 @@ function VisitGuideSection({
   );
 }
 
-function FeatureDetailCardBodyView0Part0({
-  viewModel,
-}: {
-  viewModel: FeatureDetailCardBodyView0Model;
-}) {
-  const { testId, card } = viewModel;
-  const introduction = cardIntroduction(card);
+/** 문을 닫은 곳이라는 안내와 일부를 읽지 못했다는 안내. */
+function CardNotices({ card, testId }: { card: FeatureDetailCard; testId: string }) {
   const closed = closedPlaceNotice(card.closed_on);
   return (
-    <div
-      className="space-y-3"
-      data-testid={testId}
-      data-kind={card.kind}
-      data-feature-id={card.feature_id}
-    >
+    <>
       {closed && (
         <p
           className="flex items-start gap-1 text-sm text-ink"
@@ -280,6 +272,26 @@ function FeatureDetailCardBodyView0Part0({
           일부 상세 정보를 불러오지 못했습니다.
         </p>
       )}
+    </>
+  );
+}
+
+function FeatureDetailCardBodyView0Part0({
+  viewModel,
+}: {
+  viewModel: FeatureDetailCardBodyView0Model;
+}) {
+  const { testId, card } = viewModel;
+  const introduction = cardIntroduction(card);
+  const article = card.kind === 'place' ? card.article : null;
+  return (
+    <div
+      className="space-y-3"
+      data-testid={testId}
+      data-kind={card.kind}
+      data-feature-id={card.feature_id}
+    >
+      <CardNotices card={card} testId={testId} />
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
       <CardActions
         card={card}
@@ -288,11 +300,13 @@ function FeatureDetailCardBodyView0Part0({
         more={<LoadEnrichmentButton viewModel={viewModel} />}
       />
       <RecommendationEvidence card={card} />
+      <PlacePicks picks={card.picks} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
         <SourceIntroduction introduction={introduction} testId={`${testId}-introduction`} />
       )}
       <CardWikipedia card={card} slot="intro" testId={testId} />
+      {!introduction?.overview && <PlaceEncyclopedia article={article} />}
       {card.address_line && (
         <Row label="주소" testId={`${testId}-address`}>
           {card.address_line}
@@ -318,6 +332,9 @@ function FeatureDetailCardBodyView0Part0({
 
       {/* 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물) — 출처 문장 그대로, 값이 없으면 블록이 없다. */}
       <VisitGuideSection card={card} testId={testId} />
+      <InfoSections sections={card.info_sections} />
+      <ParkLots parkId={card.park_id} address={card.address_line} />
+      {introduction?.overview && <PlaceEncyclopedia article={article} />}
 
       {/* 원천 소개문이 있을 때의 위키백과 — 원천 소개와 섞지 않는 별도 칸(출처·CC BY-SA 링크 포함). */}
       <CardWikipedia card={card} slot="separate" testId={testId} />

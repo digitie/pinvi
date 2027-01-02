@@ -13,8 +13,11 @@ SPRINT-4 산출물 `apps/api/app/services/trip_view_builder.py`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, assert_never
 
@@ -33,6 +36,7 @@ from app.clients.kor_travel_map import (
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
 from app.core.markers import resolve_display_marker_color
+from app.core.time import KST
 from app.db.session import release_read_connection
 from app.models.attachment import CuratedPlanAttachment
 from app.models.companion import TripCompanion
@@ -41,11 +45,14 @@ from app.models.poi import TripDayPoi
 from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
+from app.schemas.place_info import SafetySign
+from app.services.alert_freshness import alert_names, without_alerts
 from app.services.direct_places import DirectPlaces
 from app.services.feature_cache import CachedFeature, cache_generation_observer, feature_cache
 from app.services.forest_places import NOTHING, same_numbers, trip_card
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStations
 from app.services.kasi import extract_feature_coordinates
+from app.services.place_safety import PlaceSafety, Visit
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
 from app.services.trip_weather_batch import (
     build_trip_weather_via_kor_travel_weather,
@@ -55,6 +62,8 @@ logger = logging.getLogger(__name__)
 # 직접 경로(플래그 off, 운영 미사용)의 view 예산. 그 회로 집계(#703/#717 — deadline이 깎은 timeout은 정상 read의
 # 절반 이상을 받았을 때만 실패)가 이 길이에 기대므로 #621의 짧은 view 예산은 Map 경로에만 적용한다.
 _WEATHER_BATCH_VIEW_BUDGET_SECONDS = 10.0
+#: 날씨를 다 읽은 뒤 산불위험예보를 더 기다리는 시간.
+SAFETY_GRACE_SECONDS = 0.5
 
 
 async def build_trip_view(
@@ -67,6 +76,7 @@ async def build_trip_view(
     include_attachment_counts: bool = False,
     unobserved_fuel: UnobservedFuelStations | None = None,
     forest: DirectPlaces | None = None,
+    safety: PlaceSafety | None = None,
 ) -> dict[str, Any]:
     """Trip + 모든 Day + 모든 POI + (feature snapshot 또는 라이브러리 fresh fetch).
 
@@ -94,6 +104,10 @@ async def build_trip_view(
     `unobserved_fuel`이 있으면 90일 넘게 유가 자료에 없는 주유소의 장소에 `operation_unconfirmed`를
     켠다. 날씨를 읽는 동안 배경에서 확인하고 따로 기다리지 않는다. 그때까지 확인하지 못한 장소는
     표시 없이 나가고 다음 조회에 나온다.
+
+    `safety`가 있으면 장소마다 통제 공지와 산불위험예보의 표시(`safety_signs`)를 붙이고, 기상특보 수집이 끊겼을 때
+    특보를 빼고 `alert_check`를 준다. 통제는 읽어 둔 목록에서 찾고, 산불은 날씨와 함께 읽으며 날씨가 끝난 뒤
+    `SAFETY_GRACE_SECONDS`만 더 기다린다. 늦은 표시는 다음 조회에 나온다.
 
     `include_attachment_counts`는 첨부를 볼 수 있는 구성원에게만 켠다. 꺼져 있으면 `attachment_count`는
     None이다(공유 링크, MCP).
@@ -321,16 +335,38 @@ async def build_trip_view(
     if unobserved_fuel is not None and kor_travel_map_client is not None:
         unobserved_fuel.ask_later(kor_travel_map_client, fuel_candidates)
 
-    (
-        weather_by_day_index,
-        weather_cards_by_day_index,
-    ) = await build_trip_weather_via_kor_travel_weather(
-        db,
-        pois=pois,
-        day_effective_date=day_effective_date,
-        weather_client=weather_detail_client,
-        budget_seconds=settings.pinvi_trip_view_weather_budget_seconds,
+    safety_signs, reading_fire = _start_safety(
+        safety,
+        [
+            Visit(
+                key=str(poi.attachment_id),
+                place=in_forest.places.get(poi.feature_id or ""),
+                category=_poi_category(view),
+                point=extract_feature_coordinates(view) if isinstance(view, dict) else None,
+                day=day_effective_date.get(poi.day_index),
+            )
+            for poi in pois
+            for view in (_poi_feature_view(poi, resolved_features),)
+        ],
     )
+    try:
+        (
+            weather_by_day_index,
+            weather_cards_by_day_index,
+        ) = await build_trip_weather_via_kor_travel_weather(
+            db,
+            pois=pois,
+            day_effective_date=day_effective_date,
+            weather_client=weather_detail_client,
+            budget_seconds=settings.pinvi_trip_view_weather_budget_seconds,
+        )
+        if reading_fire is not None and not reading_fire.done():
+            await release_read_connection(db)
+            await asyncio.wait({reading_fire}, timeout=SAFETY_GRACE_SECONDS)
+    finally:
+        if reading_fire is not None:
+            reading_fire.cancel()
+    alert_check = _check_alerts(safety, day_effective_date, weather_cards_by_day_index)
 
     # 일출·일몰은 좌표·날짜로 바로 계산한다(2026-11-16 소유자 요청 18, `services/sun_times.py`). 일자 기준
     # 좌표는 그 일자 POI들의 centroid, 기준 라벨은 가장 먼저 추가된 장소(`resolve_day_reference`)다.
@@ -392,6 +428,7 @@ async def build_trip_view(
                 ),
                 "feature_resolution_state": resolution_state,
                 "operation_unconfirmed": feature_id in unconfirmed_fuel,
+                "safety_signs": safety_signs.signs(str(poi.attachment_id)),
                 "attachment_count": (
                     attachment_counts.get(poi.attachment_id, 0)
                     if include_attachment_counts
@@ -458,7 +495,58 @@ async def build_trip_view(
         "companions": companions_view,
         "share_links": share_links_view,
         "broken_feature_count": broken_count,
+        "alert_check": alert_check,
     }
+
+
+@dataclass(frozen=True, slots=True)
+class _SafetySigns:
+    controls: dict[str, SafetySign]
+    #: 뒤에서 읽는 동안 채워진다.
+    fire: dict[str, SafetySign]
+
+    def signs(self, key: str) -> list[dict[str, Any]]:
+        found = (self.controls.get(key), self.fire.get(key))
+        return [sign.model_dump() for sign in found if sign is not None]
+
+
+def _start_safety(
+    safety: PlaceSafety | None, visits: list[Visit]
+) -> tuple[_SafetySigns, asyncio.Task[None] | None]:
+    """통제 표시는 바로 찾고, 산불위험예보는 뒤에서 읽기 시작한다."""
+    if safety is None:
+        return _SafetySigns({}, {}), None
+    controls = {visit.key: sign for visit in visits if (sign := safety.control_sign(visit))}
+    fire: dict[str, SafetySign] = {}
+
+    async def read() -> None:
+        try:
+            await safety.fire_signs(visits, fire)
+        except Exception:
+            # 표시가 없을 뿐 일정은 열린다.
+            logger.exception("trip_safety.fire_failed")
+
+    return _SafetySigns(controls, fire), asyncio.create_task(read())
+
+
+def _check_alerts(
+    safety: PlaceSafety | None,
+    dates: Mapping[int, date | None],
+    cards_by_day: dict[int, dict[str, dict[str, Any]]],
+) -> dict[str, Any] | None:
+    """특보 수집이 끊겼으면 날씨 카드에서 특보를 빼고, 오늘이나 내일의 일정이 있을 때 알린다."""
+    since = safety.alerts.broken_since() if safety and safety.alerts else None
+    if since is None:
+        return None
+    names: list[str] = []
+    for cards in cards_by_day.values():
+        for key, card in cards.items():
+            names += alert_names(card["metrics"])
+            cards[key] = without_alerts(card)
+    today = datetime.now(KST).date()
+    if not any(day in (today, today + timedelta(days=1)) for day in dates.values()):
+        return None
+    return {"last_success_at": since, "last_alerts": list(dict.fromkeys(names))}
 
 
 def _poi_feature_view(poi: TripDayPoi, resolved: dict[str, dict[str, Any]]) -> dict[str, Any]:

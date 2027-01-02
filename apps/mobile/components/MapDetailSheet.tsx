@@ -48,7 +48,6 @@ export function MapDetailSheet({
   return (
     <PlaceSheetFrame
       name={title}
-      summaryRatio={0.54}
       reducedMotion={reduced}
       expanded={expanded}
       onExpand={setExpanded}

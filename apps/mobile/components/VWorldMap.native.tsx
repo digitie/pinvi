@@ -3,6 +3,7 @@ import { createStore } from 'zustand';
 import { colors } from '@pinvi/design-tokens';
 import { Marker, VWorldMapView as NativeVWorldMapView } from 'vworld-map-rn';
 import { HeadingLayer } from './HeadingLayer';
+import { HeritageZoneLayer } from './HeritageZoneLayer';
 import { MapPin } from './MapPin';
 import { mapPinPlacement } from './mapPinLayout';
 import {
@@ -23,7 +24,7 @@ export function VWorldMapView({
   onCameraChanged,
   ...props
 }: PlatformVWorldMapProps) {
-  // 배율은 보는 방향의 부채꼴만 쓴다. 지도를 다시 그리지 않게 따로 둔다.
+  // 배율은 보는 방향의 부채꼴과 구역 이름만 쓴다. 지도를 다시 그리지 않게 따로 둔다.
   const [zoom] = useState(() => createStore<number>(() => props.initialZoom ?? 14));
   const plain: PlatformMarkerItem[] = [];
   const custom: PlatformMarkerItem[] = [];
@@ -38,6 +39,7 @@ export function VWorldMapView({
         onCameraChanged?.(camera);
       }}
     >
+      <HeritageZoneLayer zoom={zoom} />
       {heading ? <HeadingLayer coordinate={heading} zoom={zoom} /> : null}
       {drawing ? (
         <Marker id="drawing" lngLat={drawing.coordinate} zIndex={0}>

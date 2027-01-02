@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { CoordSchema, CoordSourceSchema, Iso8601Schema } from './common';
 import { ShelterInfoSchema } from './mobility';
+import {
+  AlertCheckSchema,
+  InfoSectionSchema,
+  PlaceArticleSchema,
+  PlacePickSchema,
+} from './placeInfo';
 
 /** `kor-travel-map` 의 7가지 kind. */
 export const FeatureKindSchema = z.enum([
@@ -110,6 +116,8 @@ export const FeatureSummarySchema = z.object({
   route: RouteSummarySchema.nullable().optional().catch(null),
   // 이 표시가 대신하는 같은 곳의 다른 번호. 지도 범위 조회에만 있고 옛 API에는 없다.
   same_feature_ids: z.array(z.string()).optional(),
+  // "숲·산"에서 고른 묶음 가운데 이 장소가 든 것.
+  forest_group: z.string().nullish().catch(null),
 });
 export type FeatureSummary = z.infer<typeof FeatureSummarySchema>;
 
@@ -129,6 +137,8 @@ export const FeaturesInBoundsResponseSchema = z.object({
   truncated: z.boolean().optional(),
   /** 답하지 못해 빠진 출처. 이 필드가 없던 서버면 비어 있다. */
   degraded_sources: z.array(z.string()).optional(),
+  // "숲·산"으로 고른 장소가 많아 일부만 들었다.
+  forest_truncated: z.boolean().optional(),
   zoom: z.number().int().min(5).max(19),
   bbox: BBoxSchema,
 });
@@ -200,6 +210,22 @@ const detailCardBase = {
   closed_on: z.string().optional(),
   /** 산사태 예보를 물어볼 장소인가. 없으면(꺼진 서버, 대상이 아닌 장소) 부르지 않는다. */
   landslide_notice_available: z.boolean().optional().catch(undefined),
+  /** "출발 전 확인"을 물어볼 장소인가. 없으면 `/features/{id}/safety`를 부르지 않는다. */
+  safety_available: z.boolean().optional().catch(undefined),
+  /** 선정된 사실(100대 명산, 백년가게). */
+  picks: z
+    .preprocess(dropInvalidItems(PlacePickSchema), z.array(PlacePickSchema).optional())
+    .catch(undefined),
+  /** 접어 두는 자료 칸. 서버가 정한 순서 그대로 그린다. 어긋난 칸만 빠진다. */
+  info_sections: z
+    .preprocess(dropInvalidItems(InfoSectionSchema), z.array(InfoSectionSchema).optional())
+    .catch(undefined),
+  /** 한국민족문화대백과사전. 있으면 위키백과 대신 이것만 보인다. */
+  article: PlaceArticleSchema.nullish().catch(null),
+  /** 지도에 그릴 국가유산 지정·보호구역이 있는가. true일 때만 `/features/{id}/heritage-zones`를 부른다. */
+  heritage_zones_available: z.boolean().optional().catch(undefined),
+  /** 국립공원 번호(영문, 예: `jirisan`). 국립공원이 아니거나 모르면 null. */
+  park_id: z.string().nullish().catch(null),
 };
 
 /**
@@ -559,19 +585,7 @@ const placeHoursSummary = z.object({
   source_text: z.array(z.string()),
 });
 
-export const EncyclopediaReferenceSchema = z.object({
-  eid: z.string(),
-  headword: z.string(),
-  field: z.string(),
-  url: z.string().startsWith('https://encykorea.aks.ac.kr/Article/'),
-  description: z.string(),
-  keywords: z.array(z.string()),
-  media_title: z.string(),
-});
-export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
-
 export const PlaceDetailCardSchema = z.object({
-  enckc: EncyclopediaReferenceSchema.nullish().catch(null),
   facility_type: z.enum(['service_area', 'rest_area']).nullish().catch(null),
   parking_lot: z
     .object({
@@ -710,6 +724,8 @@ export const FeatureWeatherCardSchema = z.object({
   is_stale: z.boolean(),
   source_styles: z.array(z.string()),
   metrics: z.array(WeatherMetricSchema),
+  /** 기상특보 수집이 끊겼을 때만 있다. 이때 `metrics`에는 특보가 없다. */
+  alert_check: AlertCheckSchema.nullish().catch(null),
 });
 export type FeatureWeatherCard = z.infer<typeof FeatureWeatherCardSchema>;
 

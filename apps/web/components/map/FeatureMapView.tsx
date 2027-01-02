@@ -87,11 +87,13 @@ import { viewportSearchBias } from '@/lib/searchBias';
 import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
+import { HeritageZoneLayer } from '@/components/map/HeritageZoneLayer';
 import { MapTrailChip, MapTrailLayers } from '@/components/map/MapTrail';
 import { HeadingCone } from '@/components/sky/Heading';
 import { SkyView } from '@/components/sky/SkyView';
 import { SkyProvider, useSky } from '@/components/sky/SkyContext';
 import { focusAfterClose } from '@/lib/focusAfterClose';
+import { noteUserMapMove } from '@/lib/heritageZones';
 import { moveMap, rememberGoal } from '@/lib/mapDestination';
 import { mapSession } from '@/lib/mapSession';
 import { useHoldWhileOpen, useMapBack } from '@/lib/useMapBack';
@@ -254,6 +256,7 @@ function useFeatureMapViewModel({
   >(new Map());
 
   const [points, setPoints] = useState<MapPoint[]>([]);
+  const [forestTruncated, setForestTruncated] = useState(false);
   // 마지막으로 조회한 확대 — 역·공항 칩 안내와 이름 겹침에 쓴다.
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const [weatherPoints, setWeatherPoints] = useState<WeatherMapPoint[]>([]);
@@ -327,9 +330,11 @@ function useFeatureMapViewModel({
     toggleKind,
     toggleGroup,
     selectRecommendations,
+    selectForest,
+    forestLabel,
     selectAll,
     selectNone,
-  } = useExploreFilterChips(mapZoom);
+  } = useExploreFilterChips(mapZoom, forestTruncated);
 
   const { shelters, setShelterBounds, searchingMobility, setSearchingMobility } =
     useMobilitySelection(transport.visible, [
@@ -387,6 +392,7 @@ function useFeatureMapViewModel({
       if (cached) {
         const cachedPoints = toExplorePoints(cached, restAreaClusters);
         setPoints(cachedPoints);
+        setForestTruncated(!!cached.forest_truncated);
         if (zoomToken) settleClusterZoom(zoomToken);
         setError(null);
         setLoading(false);
@@ -414,6 +420,7 @@ function useFeatureMapViewModel({
         if (!data.degraded_sources?.length) rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data, restAreaClusters);
         setPoints(nextPoints);
+        setForestTruncated(!!data.forest_truncated);
         if (zoomToken) settleClusterZoom(zoomToken);
         setError(partialFeaturesMessage(data));
         setViewportSource('network');
@@ -500,6 +507,7 @@ function useFeatureMapViewModel({
   // 발화한다. 사용자 제스처만 걸러내려면 원본 DOM 이벤트가 실린 경우만 세야 한다.
   const markUserInteracted = useCallback((event?: { originalEvent?: unknown }) => {
     if (event && event.originalEvent == null) return;
+    noteUserMapMove();
     userInteractedRef.current = true;
   }, []);
 
@@ -937,6 +945,8 @@ function useFeatureMapViewModel({
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
+    selectForest,
+    forestLabel,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -957,15 +967,27 @@ function highlightedFeatureId({
   return (stationTrail.current ?? detailPlace ?? selected)?.featureId;
 }
 
-/** 이름을 숨길 표식. 여객선터미널은 묶음 층에 있지만 넓은 지도에 긴 이름이 놓여 역·공항과 함께 본다. */
-function useHiddenLabels(single: MapPoint[], clustered: MapPoint[], zoom: number) {
+/**
+ * 이름을 숨길 표식. 여객선터미널은 묶음 층에 있지만 넓은 지도에 긴 이름이 놓여 역·공항과 함께 본다. 숲·산처럼 서버 묶음과
+ * 섞여 하나씩 온 장소도 이름이 묶음을 덮지 않게 함께 본다.
+ */
+function useHiddenLabels(
+  single: MapPoint[],
+  clustered: MapPoint[],
+  bubbles: ServerClusterBubblePoint[],
+  zoom: number,
+) {
   return useMemo(
     () =>
       overlappingLabelIds(
-        [...single, ...clustered.filter((point) => isZoomGatedCategory(point.category))],
+        [
+          ...single,
+          ...clustered.filter((point) => bubbles.length > 0 || isZoomGatedCategory(point.category)),
+        ],
         zoom,
+        bubbles,
       ),
-    [single, clustered, zoom],
+    [single, clustered, bubbles, zoom],
   );
 }
 
@@ -1094,7 +1116,12 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
       })),
     };
   }, [points, viewedStation]);
-  const hiddenLabels = useHiddenLabels(singlePoints, clusteredPoints, viewModel.mapZoom ?? 0);
+  const hiddenLabels = useHiddenLabels(
+    singlePoints,
+    clusteredPoints,
+    serverClusterPoints,
+    viewModel.mapZoom ?? 0,
+  );
   const basemap = useMapBasemap();
   const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick, selected?.id);
   /** 고른 장소를 닫는다. 고르면서 옮긴 지도와 고르던 목록으로 돌아간다. */
@@ -1178,6 +1205,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               className="h-full w-full"
               unsupportedTileFallback={{ label: 'VWorld tile' }}
             >
+              <HeritageZoneLayer onMove={viewModel.beginMarkerMove} />
               {/* 장소 묶음 — 라이브러리 기본 확대 대신 같은 확대 길(따라가기 해제 + 개별 마커까지 확대, #860). */}
               <ClusterLayer
                 points={clusteredPoints}
@@ -1419,6 +1447,8 @@ function FeatureMapViewView0Part0({
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
+    selectForest,
+    forestLabel,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1476,6 +1506,8 @@ function FeatureMapViewView0Part0({
             onSelectNone={selectNoPlaces}
             savedRecommendations={savedRecommendations}
             onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
+            onForestGroups={(ids) => handleFilterQueryChange(selectForest(ids))}
+            forestLabel={forestLabel}
             transport={transport}
             onToggleLayer={viewModel.toggleLayer}
             className={viewModel.mobileLayout ? 'mt-0.5' : ''}

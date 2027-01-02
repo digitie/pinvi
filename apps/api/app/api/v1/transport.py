@@ -16,11 +16,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import re
 from datetime import date, timedelta
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, Any, Final, NoReturn
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from kortravelcommon.feature import GeoPoint
@@ -40,7 +41,7 @@ from app.clients.kor_travel_transport import (
     OptionalKorTravelTransportClientDep,
     is_general_rail_key,
 )
-from app.clients.kor_travel_transport_ferry import read_ferry_timetable
+from app.clients.kor_travel_transport_ferry import read_ferry_supplement, read_ferry_timetable
 from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM, ViewportQuery
 from app.core.config import settings
@@ -48,9 +49,20 @@ from app.core.deps import CurrentUserId
 from app.core.time import kst_now
 from app.schemas.envelope import Envelope
 from app.schemas.feature import BBox
-from app.schemas.mobility import Dataset, MobilityPage, ParkingPage, ShelterPage, StationPage
+from app.schemas.mobility import (
+    Dataset,
+    MobilityPage,
+    Parking,
+    ParkingPage,
+    ParkLots,
+    ShelterPage,
+    SmallFerryPage,
+    StationPage,
+)
 from app.schemas.transport import (
     TRANSPORT_LAYERS,
+    AirportBusesResponse,
+    AirportDepartureResponse,
     AirportFlight,
     AirportFlightsResponse,
     AirportParkingLot,
@@ -58,6 +70,7 @@ from app.schemas.transport import (
     AirportParkingTotals,
     AirportParkingTypicalNow,
     AirportParkingWeekdayHour,
+    FerrySupplementResponse,
     FerryTimetableResponse,
     FuelPriceDistribution,
     FuelPriceHistoryResponse,
@@ -630,6 +643,10 @@ _PARKING_NOT_FOUND_REASONS: dict[str, str] = {
     "AIRPORT_NOT_FOUND": "airport_not_found",
     "AIRPORT_NO_PARKING_DATA": "no_parking_data",
 }
+_DEPARTURE_NOT_FOUND_REASONS: dict[str, str] = {
+    "AIRPORT_DEPARTURE_UNSUPPORTED": "departure_unsupported",
+}
+_BUSES_NOT_FOUND_REASONS: dict[str, str] = {"AIRPORT_BUS_NOT_FOUND": "no_buses"}
 _TIMETABLE_NOT_FOUND_REASONS: dict[str, str] = {
     "RAIL_STATION_NOT_FOUND": "station_not_found",
     "RAIL_STATION_TIMETABLE_UNSUPPORTED": "timetable_unsupported",
@@ -734,6 +751,67 @@ async def airport_flights(
             "UPSTREAM_CONTRACT", message=_AIRPORT_UNAVAILABLE_MESSAGE
         ) from exc
     return Envelope.of(result)
+
+
+@router.get(
+    "/airports/iata/{iata}/departure",
+    response_model=Envelope[AirportDepartureResponse],
+)
+async def airport_departure(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    iata: IataPath,
+) -> Envelope[AirportDepartureResponse]:
+    """출발 혼잡도와 체크인부터 탑승까지 걸리는 시간(국내선 다섯 공항), 출국장 대기(인천). 저장된 값만 짧게 기다려 읽는다.
+
+    404 ``AIRPORT_DEPARTURE_UNAVAILABLE``(자료가 없는 공항) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``(아직 수집 전이면
+    ``no_history``). 어느 쪽이든 화면은 이 칸을 만들지 않는다.
+    """
+    resolved = _require_export_client(client, _AIRPORT_DISABLED_MESSAGE)
+    try:
+        body = await resolved.airport_departure(iata)
+        return Envelope.of(AirportDepartureResponse.model_validate(body))
+    except KorTravelTransportError as exc:
+        _raise_coded_export(
+            exc,
+            reasons=_DEPARTURE_NOT_FOUND_REASONS,
+            not_found_code="AIRPORT_DEPARTURE_UNAVAILABLE",
+            not_found_message="이 공항은 출발 수속 정보를 제공하지 않습니다.",
+            unavailable_message=_AIRPORT_UNAVAILABLE_MESSAGE,
+            log_event="transport.airport_departure_hidden_404",
+        )
+    except ValidationError as exc:
+        logger.warning("transport.airport_departure_contract", extra={"errors": exc.error_count()})
+        raise _export_unavailable(
+            "UPSTREAM_CONTRACT", message=_AIRPORT_UNAVAILABLE_MESSAGE
+        ) from exc
+
+
+@router.get("/airports/iata/{iata}/buses", response_model=Envelope[AirportBusesResponse])
+async def airport_buses(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    iata: IataPath,
+) -> Envelope[AirportBusesResponse]:
+    """공항버스 노선. 404 ``AIRPORT_BUSES_UNAVAILABLE``(노선이 없는 공항), 나머지는 `departure`와 같다."""
+    resolved = _require_export_client(client, _AIRPORT_DISABLED_MESSAGE)
+    try:
+        body = await resolved.airport_buses(iata)
+        return Envelope.of(AirportBusesResponse.model_validate(body))
+    except KorTravelTransportError as exc:
+        _raise_coded_export(
+            exc,
+            reasons=_BUSES_NOT_FOUND_REASONS,
+            not_found_code="AIRPORT_BUSES_UNAVAILABLE",
+            not_found_message="이 공항은 버스 노선을 제공하지 않습니다.",
+            unavailable_message=_AIRPORT_UNAVAILABLE_MESSAGE,
+            log_event="transport.airport_buses_hidden_404",
+        )
+    except ValidationError as exc:
+        logger.warning("transport.airport_buses_contract", extra={"errors": exc.error_count()})
+        raise _export_unavailable(
+            "UPSTREAM_CONTRACT", message=_AIRPORT_UNAVAILABLE_MESSAGE
+        ) from exc
 
 
 @router.get(
@@ -979,19 +1057,50 @@ FERRY_TIMETABLE_DAYS = 7
 _FERRY_UNAVAILABLE_MESSAGE = "배 시간표를 일시적으로 불러올 수 없습니다."
 
 
+FerryPortKey = Annotated[
+    str,
+    Query(
+        min_length=3,
+        max_length=161,
+        pattern=r"^[a-z0-9_]+:[A-Za-z0-9_-]+$",
+        description="장소 상세 `transport_ref.port_key`",
+    ),
+]
+
+
+@router.get("/ferry-ports/supplement", response_model=Envelope[FerrySupplementResponse])
+async def ferry_supplement(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    port_key: FerryPortKey,
+) -> Envelope[FerrySupplementResponse]:
+    """항구에 들르는 항로의 순서, 월별 계획과 운항, 항구 시설. 오늘 다니는지는 알려 주지 않는다.
+
+    404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_SUPPLEMENT_UNAVAILABLE`` · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.
+    """
+    message = "항구 정보를 일시적으로 불러올 수 없습니다."
+    resolved = _require_export_client(
+        client if settings.pinvi_kor_travel_map_transport_enabled else None,
+        "항구 정보 기능이 꺼져 있습니다.",
+    )
+    try:
+        return Envelope.of(await read_ferry_supplement(resolved, port_key))
+    except KorTravelTransportError as exc:
+        logger.warning("transport.ferry_supplement", extra={"error": type(exc).__name__})
+        _raise_export(
+            exc,
+            not_found=_detail_not_found(
+                "FERRY_SUPPLEMENT_UNAVAILABLE", "이 항구의 정보가 없습니다.", "not_provided"
+            ),
+            message=message,
+        )
+
+
 @router.get("/ferry-ports/timetable", response_model=Envelope[FerryTimetableResponse])
 async def ferry_timetable(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
-    port_key: Annotated[
-        str,
-        Query(
-            min_length=3,
-            max_length=161,
-            pattern=r"^[a-z0-9_]+:[A-Za-z0-9_-]+$",
-            description="장소 상세 `transport_ref.port_key`",
-        ),
-    ],
+    port_key: FerryPortKey,
     day: Annotated[
         date | None, Query(alias="date", description="운항일(한국 날짜). 비우면 오늘이다.")
     ] = None,
@@ -1032,6 +1141,82 @@ async def ferry_timetable(
         )
 
 
+@router.get("/national-parks/parking", response_model=Envelope[ParkLots])
+async def national_park_parking(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    park_id: Annotated[
+        str,
+        Query(
+            max_length=40,
+            pattern=r"^[A-Za-z0-9_-]+$",
+            description="국립공원공단 공원 번호(예: jirisan)",
+        ),
+    ],
+) -> Envelope[ParkLots]:
+    """국립공원 하나의 주차장. 번호가 똑같은 것만 준다. 이름이나 주소로 잇지 않는다. 없으면 빈 목록이다."""
+    message = "국립공원 주차장을 불러올 수 없습니다."
+    resolved = _require_export_client(client, message)
+    try:
+        # 교통의 검색은 글자가 들었는지만 본다. 번호가 똑같은지는 여기서 가린다.
+        body = await resolved.mobility_extra("park-parking", q=park_id)
+        rows = [row for row in body.get("items") or [] if row.get("park_id") == park_id]
+        first = rows[0] if rows else {}
+        return Envelope.of(
+            ParkLots.model_validate(
+                {
+                    "park_id": park_id,
+                    "park_name": first.get("park_name"),
+                    "reference_date": first.get("reference_date"),
+                    "items": rows,
+                }
+            )
+        )
+    except KorTravelTransportError as exc:
+        _raise_export(
+            exc,
+            not_found=_export_unavailable("UPSTREAM_UNAVAILABLE", message=message),
+            message=message,
+        )
+    except ValidationError, AttributeError, TypeError:
+        raise _export_unavailable("UPSTREAM_CONTRACT", message=message) from None
+
+
+#: 검색 결과가 온 뒤에 남은 자리를 더 기다리는 시간. 함께 묻기 시작하므로 보통은 기다리지 않는다.
+_SPACES_WAIT_SECONDS: Final = 0.5
+
+
+async def _add_spaces(lots: list[Parking], spaces_read: asyncio.Task[dict[str, Any]]) -> None:
+    """주차장의 남은 자리를 같은 번호의 주차장에 붙인다. 받지 못했거나 오래된 값이면 아무것도 붙이지 않는다.
+
+    원천의 0은 만차인지 모르는 것인지 가를 수 없어 교통이 수를 비워 준다. 이때도 받은 시각은 붙여 화면이 "모른다"고 적게 한다.
+    """
+    if not lots:
+        return
+    try:
+        body = await asyncio.wait_for(spaces_read, timeout=_SPACES_WAIT_SECONDS)
+        spaces = {row["provider_id"]: row for row in body["items"] if not row["is_stale"]}
+        for lot in lots:
+            if row := spaces.get(lot.provider_id):
+                found = Parking.model_validate(
+                    {
+                        **lot.model_dump(),
+                        "available_spaces": row["available_spaces"] or None,
+                        "availability_collected_at": row["availability_collected_at"],
+                    }
+                )
+                lot.available_spaces = found.available_spaces
+                lot.availability_collected_at = found.availability_collected_at
+    except (
+        KorTravelTransportError,
+        ValidationError,
+        KeyError,
+        TypeError,
+        TimeoutError,
+    ) as exc:
+        logger.info("transport.parking_spaces", extra={"error": type(exc).__name__})
+
+
 @router.get("/mobility/{dataset}", response_model=Envelope[MobilityPage])
 async def mobility(
     _current_user: CurrentUserId,
@@ -1041,9 +1226,14 @@ async def mobility(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
 ) -> Envelope[MobilityPage]:
-    """주차장·충전소·졸음쉼터 검색. 수집 시각은 원천 관측 시각과 다르다."""
+    """주차장·충전소·졸음쉼터·유람선과 도선 검색. 수집 시각은 원천 관측 시각과 다르다."""
     message = "교통 시설 정보를 불러올 수 없습니다."
     resolved = _require_export_client(client, message)
+    spaces = (
+        asyncio.create_task(resolved.mobility_extra("parking-spaces", q=q.strip()))
+        if dataset == "parking-live" and q.strip()
+        else None
+    )
     try:
         body = await resolved.mobility(dataset, q=q.strip(), limit=limit, offset=offset)
         page = {
@@ -1057,8 +1247,12 @@ async def mobility(
             result = StationPage.model_validate(page)
         elif dataset == "shelters":
             result = ShelterPage.model_validate(page)
+        elif dataset == "small-ferry":
+            result = SmallFerryPage.model_validate(page)
         else:
             result = ParkingPage.model_validate(page)
+            if spaces is not None:
+                await _add_spaces(result.items, spaces)
     except KorTravelTransportError as exc:
         _raise_export(
             exc,
@@ -1067,4 +1261,8 @@ async def mobility(
         )
     except ValidationError:
         raise _export_unavailable("UPSTREAM_CONTRACT", message=message) from None
+    finally:
+        if spaces is not None:
+            spaces.cancel()
+            await asyncio.gather(spaces, return_exceptions=True)
     return Envelope[MobilityPage].of(result)

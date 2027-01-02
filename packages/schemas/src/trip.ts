@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Iso8601Schema, NonNegativeDecimalStringSchema } from './common';
 import { WeatherMetricSchema } from './feature';
+import { AlertCheckSchema, SafetySignSchema } from './placeInfo';
 import { PoiRiseSetResponseSchema } from './poi';
 import { AttachmentCreateSchema, AttachmentResponseSchema } from './storage';
 
@@ -246,6 +247,8 @@ export const TripViewPoiSchema = z.object({
   ]),
   // 90일 넘게 유가 자료에 나오지 않은 주유소("운영 여부 확인 필요").
   operation_unconfirmed: z.boolean().optional(),
+  // 통제 공지와 가는 날의 산불위험예보. 옛 API에는 없다.
+  safety_signs: z.array(SafetySignSchema).optional().catch(undefined),
   // 첨부 파일 수. 볼 권한이 없거나(공유 링크) 옛 서버면 null이다.
   attachment_count: z.number().int().nonnegative().nullable().optional(),
   user_note: z.string().nullable(),
@@ -368,6 +371,8 @@ export const TripViewSchema = z.object({
    * 부르지 않는다(꺼진 배포 = 지금과 같다). 옛 서버는 이 필드가 없다.
    */
   weather_detail_available: z.boolean().optional(),
+  /** 기상특보 수집이 끊겼고, 오늘이 여행 기간에 들 때만 있다. */
+  alert_check: AlertCheckSchema.nullish().catch(null),
 });
 export type TripView = z.infer<typeof TripViewSchema>;
 
@@ -376,6 +381,7 @@ export const TripSharedViewSchema = z.object({
   trip: TripResponseSchema,
   days: z.array(TripViewDaySchema),
   broken_feature_count: z.number().int().nonnegative(),
+  alert_check: AlertCheckSchema.nullish().catch(null),
 });
 export type TripSharedView = z.infer<typeof TripSharedViewSchema>;
 

@@ -26,6 +26,7 @@ export type ExploreMapPoint = ClusterPoint & {
   category?: string | null;
   /** feature kind(place·event·notice·price·route…) — 분류 칩으로 걸러진 선택 popup을 닫는 데 쓴다. */
   featureKind?: string | null;
+  forestGroup?: string | null;
   /**
    * 선택의 출처 — 지도 마커(`layer`)인지 검색 결과(`search`)인지. 칩을 바꿨을 때 **layer 출처 선택만** 새 실효 선택에
    * 맞는지 검사해 닫는다. 검색으로 고른 장소는 칩이 지도 레이어 필터일 뿐이라 닫지 않는다
@@ -78,6 +79,7 @@ export function explorePointFromFeature(f: FeatureSummary): ExploreMapPoint | nu
     lat: f.coord.lat,
     category: style.category,
     featureKind: f.kind,
+    forestGroup: f.forest_group,
     source: 'layer',
     featureId: f.feature_id,
   };

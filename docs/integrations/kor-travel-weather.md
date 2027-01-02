@@ -4,6 +4,7 @@
 
 장소·관리자 카드는 화면이 넘긴 lat/lon, 여행·공유·일일 안내는 저장 좌표를 사용한다. 서버에 PINVI_KOR_TRAVEL_WEATHER_BASE_URL과 PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN을 설정한다. 브라우저에는 서비스 자격을 전달하지 않는다.
 Weather #416의 /v1/service/weather 아래 resolve, resolve/batch, locations/batch, markers를 사용한다. 일괄 해석은 50개씩 순서와 좌표를 확인하고, 미해석만 20→50→100 km로 확장한다. 지도는 별도 표시 설정을 따른다. 지역 특보 발송은 공개 Weather 경로를 유지한다.
+산불위험예보는 공개 경로 `/v1/weather/wildfire-risk?bjd_code=`를 시군구 다섯 자리로 부르고 30분 기억한다. 기상특보 수집이 끊겼는지는 `/v1/weather/alert-events`의 `last_success_at`을 5분마다 읽어 판단한다([설계](../design/new-source-data.md)).
 Map 날씨 플래그와 해석 작업은 폐기했다. 아래는 이관 이력이며 현재 호출 방법은 docs/api의 features·trips·admin·weather를 따른다.
 
 ## 이관 이력

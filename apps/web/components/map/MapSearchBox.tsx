@@ -408,7 +408,10 @@ export function MapSearchBox({
             // 주소(출발점 역지오)는 그 아래 줄에 그대로 둔다.
             const routeLine = result.kind === 'route' ? routeSummaryLine(result.route) : null;
             const secondary =
-              result.road_address ?? result.address ?? searchResultCategory(result) ?? null;
+              result.road_address ??
+              result.address ??
+              // 장소의 분류는 이름 옆에 이미 있다.
+              (result.source === 'feature' ? null : searchResultCategory(result));
             const isExternal = result.source === 'kakao' || result.source === 'naver';
             // §5.2(HARD): kakao/naver 행은 가시적 attribution 배지 + provider_url back-link 필수.
             // 앵커를 pick 버튼 안에 중첩하면 invalid HTML이므로 형제 요소로 둔다.
@@ -434,7 +437,7 @@ export function MapSearchBox({
                       <span
                         className={`shrink-0 rounded-sm px-1 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
                       >
-                        {meta.label}
+                        {(result.source === 'feature' && result.category_label) || meta.label}
                       </span>
                     </span>
                     {!result.coord && (

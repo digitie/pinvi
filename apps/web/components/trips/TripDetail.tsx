@@ -9,6 +9,7 @@ import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { MobilitySearch } from '@/components/map/MobilitySearch';
+import { DayAlertCheck } from '@/components/map/PlaceInfo';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
 import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
 import { TripActions } from '@/components/trips/TripActions';
@@ -3499,6 +3500,11 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       />
                     )}
                     {active && <MutationNotice viewModel={viewModel} />}
+                    <DayAlertCheck
+                      check={view.alert_check}
+                      days={view.days}
+                      dayIndex={day.day_index}
+                    />
                     {/* 고른 날짜와 고르지 않은 날짜의 줄은 같다 — 고른 날짜는 바탕과 검색창으로 구분한다. */}
                     <TripPoiList
                       pois={day.pois}

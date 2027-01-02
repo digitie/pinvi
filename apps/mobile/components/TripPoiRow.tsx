@@ -26,6 +26,7 @@ import {
 import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
 import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
+import { SafetySigns } from './PlaceInfo';
 import { PoiWeatherBadge } from './PoiWeatherBadge';
 import { SunTimes } from './SkyLink';
 import { Body, Muted } from './ui';
@@ -42,6 +43,7 @@ type PoiRowProps = {
     | 'display_marker_color'
     | 'marker_color'
     | 'operation_unconfirmed'
+    | 'safety_signs'
     | 'user_note'
   > & {
     planned_arrival_at?: string | null;
@@ -282,6 +284,7 @@ function PoiDetails({
           <OperationUnconfirmedBadge testID={`trip-poi-unconfirmed-${poi.poi_id}`} />
         </View>
       ) : null}
+      <SafetySigns signs={poi.safety_signs} selected={selected} />
       {point && weatherTripId ? (
         // 좌표를 아는 장소만 현재 날씨를 묻는다(공유 캐시·동시 2건, 모르면 아무것도 그리지 않는다).
         <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} selected={selected} />

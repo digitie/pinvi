@@ -27,6 +27,7 @@
 
 - **Map에서 지우기 전:** 주소와 토큰을 둘 다 비우고 `pinvi-api`를 같은 방법으로 다시 만든다(`recreate`). Map 값으로 보인다. forest가 새로 만든 번호는 Map에 없어, 그 번호를 담은 여행에는 "장소 정보 사용 불가"로 나온다.
 - **Map에서 지운 뒤:** 주소와 토큰을 비우거나 forest를 읽지 않던 이미지로 내리면 숲·산이 지도, 검색, 상세, 여행에서 사라진다. 이때는 forest를 켠 채로 고친다.
+- **forest만 `trail-controls`가 없는 버전으로 내릴 때:** 받아 둔 통제 목록을 24시간 동안 쓴다. 그 뒤에는 PinVi API를 다시 시작할 때까지 모든 탐방로와 국립공원 일정에 "통제 공지를 확인하지 못함"이 나온다. 오래 내려 둘 것이면 `pinvi-api`를 다시 시작한다.
 
 ## 2. 부르는 조회
 
@@ -37,11 +38,12 @@
 | `/v1/service/exports/places`                                             | 지도에서 장소를 하나씩 보여 주는 확대(줌 14부터), 추천여행지 보기, `/features/nearby`, 추천 여행의 주변 추천 |
 | `/v1/service/exports/places/containing`                                  | 상세의 "국립공원 안" 표시                                                                                    |
 | `/v1/service/exports/places/lists/{list_id}`                             | 추천 여행 가져오기와 새로고침(관리자)                                                                        |
-| `/v1/service/exports/places/{place_id}`                                  | 산사태 예보가 있을 때 등산로의 선                                                                            |
+| `/v1/service/exports/places/{place_id}`                                  | 산사태 예보가 있을 때 등산로의 선. 상세의 접는 자료와 통제 공지(`supplements`, 5분 기억)                     |
 | `/v1/service/exports/source-features/krforest_landslide_forecast_issues` | 산사태 예보. 서버가 5분마다 읽는다                                                                           |
+| `/v1/service/exports/trail-controls`                                     | 끝나지 않은 통제 공지. 서버가 5분마다 읽어 여행 일정에 표시한다. 없는 forest(404)면 10분 뒤 다시 묻는다      |
 
-`apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 일곱 경로와 모델만 옮긴 것이다. forest 계약이 바뀌면 다시 옮기고
-`tests/unit/test_forest_places.py`, `tests/unit/test_landslide_notices.py`, `tests/unit/test_curation_forest_items.py`를 돌린다.
+`apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 경로들과 모델만 옮긴 것이다. forest 계약이 바뀌면 다시 옮기고
+`tests/unit/test_forest_places.py`, `tests/unit/test_place_safety.py`, `tests/unit/test_landslide_notices.py`, `tests/unit/test_curation_forest_items.py`를 돌린다.
 
 ## 3. 두 곳의 값을 합치는 규칙
 
@@ -103,7 +105,10 @@ forest 명단을 읽지 않던 이미지로 되돌려도 DB는 그대로 둔다.
 
 날씨는 장소 번호가 아니라 좌표로 묻는다. forest 장소도 상세, 지도의 작은 카드, 저장된 여행에서 그대로 나온다.
 
-숲길 지점과 전국 주요 봉우리 코스는 forest에 있어도 화면에 내지 않는다. 화면에 내는 자료 이름은 `forest_places.py`에 적혀 있다.
+숲길 지점과 전국 주요 봉우리 코스는 forest에 있어도 화면에 내지 않는다. 화면에 내는 자료 이름은 `forest_places.py`에 적혀 있다. 경관자원, 조망점, 봉우리처럼 수가 많은 자료는 지도에서
+"숲·산"을 고를 때와 검색에만 나온다(`forest_groups.py`).
+
+새 자료 이름을 모르는 옛 forest는 그 이름이 든 조회를 422로 거절한다. 그러면 10분 동안 전부터 있던 자료만 묻는다. forest와 PinVi 가운데 어느 쪽을 먼저 배포해도 지도와 검색이 이어진다.
 
 ## 4. forest가 느리거나 멈출 때
 
@@ -114,6 +119,8 @@ forest 명단을 읽지 않던 이미지로 되돌려도 DB는 그대로 둔다.
 - 상세와 여행은 Map 값으로 보인다. Map이 그 번호를 모르면 상세는 503, 여행 항목은 `unverified`(저장된 정보)다. 404나 `missing`으로 단정하지 않는다.
 - 검색은 Map 결과를 보이고 `degraded_sources`에 `features`를 넣는다. 지도와 추천여행지 보기도 같다. 웹은 이런 지도 응답을 기억하지 않고 다음에 다시
   묻는다. 가까운 장소, 추천 여행의 주변 추천, 속한 구역은 Map 결과만 보인다.
+- 자료 이름은 한 번에 20개까지 보낸다. "숲·산"은 수가 많은 자료(산길 코스, 보호지역, 경관자원)를 따로 물어 같은 묶음의 다른 자료가 상한에 밀리지 않게 한다. 한 화면은 세 개씩 묻는다.
+- 새 자료 이름을 보내 422를 받으면 아는 이름만으로 다시 묻고, 그 답을 받았을 때만 10분 동안 옛 forest로 본다. 422에는 다른 까닭도 있다.
 - 지도에서 forest가 상한(500곳)까지만 주면 응답의 `truncated`가 참이다.
 - 반대로 Map이 멈춰도 숲·산 장소의 상세, 저장된 여행, 검색은 보인다. 지도는 503이다.
 - 토큰이 틀리면 forest는 404를 준다. 1분 동안 다시 부르지 않고 `kor_travel_forest.access_refused`를 남긴다.

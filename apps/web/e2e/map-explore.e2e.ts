@@ -137,11 +137,11 @@ const afterPlace = [
   '축제·행사',
   '공지',
   '졸음쉼터',
-  '주차·충전 검색',
+  '주차·충전·뱃길 검색',
   '주유소',
   '교통 돌발',
 ];
-const expectedChips = ['전체', '추천여행지', '장소', ...afterPlace];
+const expectedChips = ['전체', '추천여행지', '장소', '숲·산', ...afterPlace];
 
 test('지도 준비 전에 입력한 검색어를 한 번만 조회하고 실패 뒤 다시 검색할 수 있다', async ({
   page,
@@ -295,7 +295,7 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   const scroll = await chipsRow.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
   expect(scroll.sw).toBeGreaterThan(scroll.cw);
   await page.getByTestId('map-kind-chip-place').focus();
-  for (const label of afterPlace) {
+  for (const label of ['숲·산', ...afterPlace]) {
     await page.keyboard.press('Tab');
     const focused = chipsRow.locator('button:focus');
     await expect(focused).toHaveText(label);

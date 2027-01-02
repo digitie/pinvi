@@ -223,7 +223,7 @@ it('위치를 기다리는 동안 무엇이든 열면 늦게 온 위치는 점�
       },
       '이 위치 장소 제안',
     ],
-    ['주차·충전 검색', () => tap('주차·충전 검색'), '전국 주차·충전 검색'],
+    ['주차·충전·뱃길 검색', () => tap('주차·충전·뱃길 검색'), '전국 주차·충전·뱃길 검색'],
     ['장소 검색', () => tap('장소·주소 검색'), '닫기'],
   ];
   await open();
@@ -456,14 +456,14 @@ it('제안 링크로 연 창은 닫은 뒤 화면에 다시 와도 열리지 않
 it('주차 상세는 뒤로와 X 모두 검색 목록으로 돌아간다', async () => {
   await open();
   for (const back of [pressBack, () => tap('닫기')]) {
-    await tap('주차·충전 검색');
+    await tap('주차·충전·뱃길 검색');
     await tap('공영 주차장');
     expect(shown('목록으로')).toBe(true);
     await back();
     expect(shown('목록으로')).toBe(false);
-    expect(shown('전국 주차·충전 검색')).toBe(true);
+    expect(shown('전국 주차·충전·뱃길 검색')).toBe(true);
     await pressBack();
-    expect(shown('전국 주차·충전 검색')).toBe(false);
+    expect(shown('전국 주차·충전·뱃길 검색')).toBe(false);
   }
 });
 
@@ -527,6 +527,20 @@ it('탐색 상세에서 연 해·달 화면은 뒤로 가기 한 번에 보던 �
   await pressBack();
   expect(shown(/해와 달 방향 보기/)).toBe(false);
   expect(screen.getByTestId('map')).toBeTruthy();
+});
+
+it('넓은 구역 때문에 지도가 넓어진 상세도 해·달 화면에 다녀오면 그대로 열려 있다', async () => {
+  await open();
+  await pressMarker(/공원/);
+  // 국가유산 구역이 모두 들어오게 넓어져 연 장소가 묶음에 들어갔다.
+  server.zoomed = false;
+  await dragMap([127, 37.2], 11);
+  await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  await tap(/해와 달 방향 보기/);
+  expect(shown('해 방향')).toBe(true);
+  await pressBack();
+  await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  expect(mapView()).toMatchObject({ zoom: 11 });
 });
 
 it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 센서를 끈다', async () => {

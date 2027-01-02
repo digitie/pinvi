@@ -7,13 +7,13 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import httpx
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from app.api.v1 import features as features_api
 from app.api.v1 import search as search_api
@@ -25,8 +25,11 @@ from app.clients.kor_travel_forest import (
     MAX_SEARCH,
     SERVICE_TOKEN_HEADER,
     ForestPlace,
+    ForestPlaceDetail,
     KorTravelForestClient,
     KorTravelForestUnavailable,
+    TrailControl,
+    TrailControls,
     create_kor_travel_forest_client,
 )
 from app.clients.kor_travel_map import (
@@ -68,6 +71,21 @@ SPEC = json.loads(
     (Path(__file__).parents[1] / "contract" / "kor-travel-forest-openapi.json").read_text("utf-8")
 )
 Handler = Callable[[httpx.Request], Any]
+
+
+def contract_row(model: str, **values: Any) -> dict[str, Any]:
+    """forest 계약 사본의 모양으로 만든 답. 적지 않은 칸은 비어 있는 값이고, 계약에 없는 칸을 적으면 실패한다."""
+    schema = SPEC["components"]["schemas"][model]
+    assert set(values) <= set(schema["properties"]), set(values) - set(schema["properties"])
+    empty: dict[str, Any] = {"array": [], "object": {}, "boolean": False, "integer": 0}
+    row = {}
+    for name, shape in schema["properties"].items():
+        kinds = json_types(SPEC, shape)
+        row[name] = values.get(
+            name, None if "null" in kinds else empty.get(next(iter(kinds)), "비어 있음")
+        )
+    assert schema_errors(SPEC, schema, row, model) == []
+    return row
 
 
 def _raw(place_id: str = FOREST, **over: Any) -> dict[str, Any]:
@@ -867,7 +885,6 @@ async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
     labels = AsyncMock(return_value=CategoryLabels({"03060100": "야영장"}))
     with patch.object(features_api, "get_category_labels", labels):
         response = await features_api.get_feature_detail_card(
-            SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())),  # type: ignore[arg-type]
             feature_id,
             "user-1",
             client,  # type: ignore[arg-type]
@@ -876,6 +893,7 @@ async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
             None,
             DirectPlaces(ForestPlaces(_client(forest))),
             UnobservedFuelStations(),
+            None,
             None,
         )
     return response.data
@@ -1251,7 +1269,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
     ):
         answers = {
             "상세": await features_api.get_feature_detail_card(
-                request, OTHER, "user-1", client, None, None, None, direct, unobserved, None
+                OTHER, "user-1", client, None, None, None, direct, unobserved, None, None
             ),
             "지도": await view(None),
             "추천": await view(["tourism100", "forest"]),
@@ -1328,18 +1346,54 @@ def _parameters(path: str) -> dict[str, Any]:
     return {p["name"]: p["schema"] for p in SPEC["paths"][path]["get"]["parameters"]}
 
 
-def test_every_field_read_from_forest_is_in_its_contract() -> None:
-    schema = SPEC["components"]["schemas"]["ExportPlace"]
-    for name, field in ForestPlace.model_fields.items():
-        if name == "transport_ref":  # transport가 준 장소에만 있는 칸
+@pytest.mark.parametrize(
+    ("model", "name"),
+    [
+        (ForestPlace, "ExportPlace"),
+        (ForestPlaceDetail, "ExportPlaceDetail"),
+        (TrailControl, "ExportTrailControl"),
+        (TrailControls, "ExportTrailControls"),
+    ],
+)
+def test_every_field_read_from_forest_is_in_its_contract(model: type[BaseModel], name: str) -> None:
+    schema = SPEC["components"]["schemas"][name]
+    for key, field in model.model_fields.items():
+        if key == "transport_ref":  # transport가 준 장소에만 있는 칸
             continue
-        assert name in schema["properties"], name
-        nullable = "null" in json_types(SPEC, schema["properties"][name])
+        assert key in schema["properties"], key
+        if "null" in json_types(SPEC, schema["properties"][key]):
+            assert type(None) in get_args(field.annotation), key
         if field.is_required():
-            assert name in schema["required"], name
-            assert not nullable, name
+            assert key in schema["required"], key
+
+
+def test_the_contract_check_catches_a_wrong_row() -> None:
+    schema = SPEC["components"]["schemas"]["ExportPlace"]
     assert schema_errors(SPEC, schema, _raw(), "$") == []
     assert schema_errors(SPEC, schema, _raw(name=None), "$")  # 검증기가 실제로 잡는다
+
+
+def test_what_is_read_from_the_attached_rows_is_in_the_contract() -> None:
+    detail = SPEC["components"]["schemas"]["ExportPlaceDetail"]["properties"]
+    assert {"supplements", "supplements_truncated"} <= set(detail)
+    row = SPEC["components"]["schemas"]["ExportPlaceSupplement"]["properties"]
+    assert {
+        "dataset",
+        "name",
+        "attribution",
+        "attributes",
+        "homepage_url",
+        "reference_date",
+        "collected_at",
+        "match",
+        "timing",
+        "notice_group",
+    } <= set(row)
+    for name, known in (
+        ("timing", {"current", "unknown", "planned", "past"}),
+        ("notice_group", {"control", "other"}),
+    ):
+        assert next(set(x["enum"]) for x in row[name]["anyOf"] if "enum" in x) == known
 
 
 async def test_requests_stay_within_the_contract() -> None:
@@ -1347,18 +1401,25 @@ async def test_requests_stay_within_the_contract() -> None:
     places = ForestPlaces(_client(forest))
     await places.lookup([FOREST])
     await places.search("산음", limit=100)
+    await places.search("지리산 화장실", limit=100)
     await places.in_bounds((127.0, 37.0, 128.0, 43.0), listed=True)
     await places.areas_containing(latitude=37.6, longitude=127.0)
 
     # 장소 하나의 선과 산사태 예보는 `test_landslide_notices.py`, 추천 명단은 `test_curation_forest_items.py`가 본다.
     others = {
-        f"{_PATHS}/{{place_id}}",
+        f"{_PATHS}/{{place_id}}",  # `test_place_safety.py`도 본다.
         f"{_PATHS}/lists/{{list_id}}",
         "/v1/service/exports/source-features/{dataset}",
+        "/v1/service/exports/trail-controls",  # `test_place_safety.py`가 본다. 묻는 값이 없다.
     }
     assert {r.url.path for r in forest.requests} == set(SPEC["paths"]) - others
     for request in forest.requests:
-        assert set(request.url.params) <= set(_parameters(request.url.path))
+        allowed = _parameters(request.url.path)
+        assert set(request.url.params) <= set(allowed)
+        for name in request.url.params:
+            shape = next((x for x in allowed[name].get("anyOf", []) if "maxItems" in x), {})
+            most = shape.get("maxItems", allowed[name].get("maxItems"))
+            assert most is None or len(request.url.params.get_list(name)) <= most
     assert _parameters(f"{_PATHS}/batch")["id"]["maxItems"] == MAX_BATCH_IDS
     assert _parameters(_PATHS)["limit"]["maximum"] == MAX_IN_BOUNDS
     assert _parameters(f"{_PATHS}/search")["limit"]["maximum"] == MAX_SEARCH

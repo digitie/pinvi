@@ -110,7 +110,11 @@ function NextDepartures({
             key={key}
             className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-muted"
           >
-            <span className={index === 0 ? 'text-xl font-bold text-ink' : undefined}>{time}</span>
+            <span
+              className={index === 0 ? 'whitespace-nowrap text-xl font-bold text-ink' : undefined}
+            >
+              {time}
+            </span>
             {wait && <span>{wait}</span>}
           </li>
         );
@@ -139,7 +143,7 @@ function DirectionCard({
   ].filter(Boolean);
   return (
     <li
-      className="min-w-0 space-y-1 bg-canvas p-3 last:odd:col-span-2"
+      className="min-w-0 space-y-1 bg-canvas p-3 @min-[15rem]:last:odd:col-span-2"
       data-testid={`${testId}-group`}
     >
       <h4 className="text-sm font-semibold text-ink">{groupTitle(group)}</h4>
@@ -175,7 +179,7 @@ function DirectionCards({
 }) {
   const notice = timetableNotice(data);
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       {notice ? (
         <p
           className="text-sm text-muted"
@@ -186,7 +190,7 @@ function DirectionCards({
         </p>
       ) : (
         <ul
-          className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline"
+          className="grid gap-px overflow-hidden rounded-md border border-hairline bg-hairline @min-[15rem]:grid-cols-2"
           aria-label="행선지별 열차"
         >
           {directionKeys(data.groups).map(({ item: group, key }) => (

@@ -275,6 +275,7 @@ class TestPublicStatusFieldRemoved:
             "geometry",
             "route",
             "same_feature_ids",
+            "forest_group",
         }
 
     def test_detail_field_set_is_exact(self) -> None:
@@ -316,6 +317,12 @@ class TestPublicStatusFieldRemoved:
             "containing_areas",
             "closed_on",
             "landslide_notice_available",
+            "safety_available",
+            "picks",
+            "info_sections",
+            "article",
+            "heritage_zones_available",
+            "park_id",
         }
 
     @pytest.mark.parametrize("model", _DETAIL_CARD_ARMS)

@@ -54,6 +54,7 @@ from app.schemas.trip import (
 )
 from app.services.direct_places import OptionalDirectPlacesDep
 from app.services.fuel_unobserved import UnobservedFuelStationsDep
+from app.services.place_safety import OptionalPlaceSafetyDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.push_outbox import enqueue_system
 from app.services.realtime_broker import realtime_broker
@@ -459,6 +460,7 @@ async def get_trip_endpoint(
     forest: OptionalDirectPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
     unobserved_fuel: UnobservedFuelStationsDep,
+    safety: OptionalPlaceSafetyDep,
 ) -> Envelope[TripView]:
     try:
         trip, role = await get_trip_access(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
@@ -474,6 +476,7 @@ async def get_trip_endpoint(
             include_management=can_manage_trip(role),
             include_attachment_counts=True,
             unobserved_fuel=unobserved_fuel,
+            safety=safety,
         )
     )
     # ADR-086 — 웹이 실패하는 요청 없이 상세 기능 유무를 안다(꺼진 배포는 상세 요청 0건).
@@ -838,6 +841,7 @@ async def get_shared_trip_endpoint(
     forest: OptionalDirectPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
     unobserved_fuel: UnobservedFuelStationsDep,
+    safety: OptionalPlaceSafetyDep,
 ) -> Envelope[TripSharedView]:
     try:
         trip, share = await get_trip_for_share_token(db, trip_id=trip_id, token=token)
@@ -856,6 +860,7 @@ async def get_shared_trip_endpoint(
             weather_detail_client=weather_detail_client,
             include_management=False,
             unobserved_fuel=unobserved_fuel,
+            safety=safety,
         )
     )
     return Envelope.of(
@@ -864,6 +869,7 @@ async def get_shared_trip_endpoint(
             trip=view.trip,
             days=view.days,
             broken_feature_count=view.broken_feature_count,
+            alert_check=view.alert_check,
         )
     )
 

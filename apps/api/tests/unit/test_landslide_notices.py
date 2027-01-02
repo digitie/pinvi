@@ -625,7 +625,6 @@ async def test_detail_card_tells_the_web_whether_to_ask(
     labels = AsyncMock(return_value=CategoryLabels({}))
     monkeypatch.setattr(features_api, "get_category_labels", labels)
     card = await features_api.get_feature_detail_card(
-        SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())),  # type: ignore[arg-type]
         place["place_id"],
         "user",
         world.map,
@@ -635,6 +634,7 @@ async def test_detail_card_tells_the_web_whether_to_ask(
         DirectPlaces(world.forest_places),
         UnobservedFuelStations(),
         world.notices if on else None,
+        None,
     )
     # 꺼져 있으면 응답에 칸 자체가 없다. 상세는 산사태 예보를 읽지 않는다.
     assert card.data is not None

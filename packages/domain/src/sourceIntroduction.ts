@@ -465,7 +465,8 @@ export function isShowableWikipedia(supplement: IntroductionSupplement): boolean
 export function cardWikipedia(
   card: FeatureDetailCard | null | undefined,
 ): IntroductionSupplement | null {
-  if (!card || card.kind !== 'place') return null;
+  // 한국민족문화대백과사전 글이 있으면 그것만 보인다. 사전 글은 한 장소에 하나다.
+  if (!card || card.kind !== 'place' || card.article) return null;
   // 스키마를 거치지 않은 카드(옛 캐시·테스트 mock)에는 필드가 없을 수 있다.
   const supplements: readonly IntroductionSupplement[] = card.introduction_supplements ?? [];
   return supplements.find(isShowableWikipedia) ?? null;

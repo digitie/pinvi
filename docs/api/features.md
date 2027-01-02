@@ -72,6 +72,29 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 `notices[]`는 높은 것부터이고 `kind`와 `issuer`는 원본 이름 그대로다. `as_of`는 산림청 자료를 마지막으로 받은 시각이다. `PINVI_LANDSLIDE_NOTICE_ENABLED`가
 꺼져 있으면 카드에 `landslide_notice_available`이 없고 이 경로는 404 `LANDSLIDE_NOTICE_DISABLED`다.
 
+## 다른 기관의 자료와 출발 전 확인 (2027-01-03)
+
+규칙과 문구는 [설계](../design/new-source-data.md)에 있다. 아래 칸은 모두 선택이고, 내용이 없으면 응답에 나오지 않는다.
+
+| 카드의 칸 | 뜻 |
+| --- | --- |
+| `picks[]` | 선정된 사실 한 줄(`title`, `line`) |
+| `info_sections[]` | 접는 자료. 서버가 제목, 접었을 때의 한 줄, 묶음을 만든다 |
+| `article` | 한국민족문화대백과사전 글. 있으면 `introduction_supplements`의 위키백과는 비운다 |
+| `park_id` | 이 장소가 국립공원이면 그 공원의 번호. 주차장 안내가 쓴다 |
+| `safety_available` | `true`일 때만 `/safety`를 부른다 |
+| `heritage_zones_available` | `true`일 때만 `/heritage-zones`를 부른다 |
+
+Map이나 Forest의 부가 자료를 읽지 못하면 나머지를 보이고 `degraded_providers`에 `place_info`를 넣는다.
+
+`GET /features/{feature_id}/safety`는 `sections[]`를 준다. 모양은 `info_sections`와 같다. 탐방로 통제 공지, 공원에만 붙은 공지, 산불위험예보가 이 순서로
+나온다. 알릴 것이 없으면 빈 목록이다. 통제 공지를 읽지 못하면 503 `SAFETY_UNAVAILABLE`이다. 산불위험예보만 읽지 못하거나 4초 안에 오지 않으면 그 칸 없이 `wildfire_unread`가 `true`다. 예보가 없거나 이 기능이 꺼져 있으면 `false`다. 카드는 이 조회를 기다리지 않는다.
+
+`GET /features/{feature_id}/heritage-zones`는 `zones[]`(`title`, `zone`=`designated`·`buffer`, `geometry`=MultiPolygon)를 준다. 지정·보호구역의 참고용 경계다.
+
+날씨 응답(`/features/{id}/weather`, 일정 장소의 날씨)의 `alert_check`는 기상특보 수집이 끊겼을 때만 있다. `last_success_at`은 마지막으로 받은
+시각이고 `last_alerts[]`는 그때의 특보 이름이다. 이때 `metrics`에는 특보가 없다.
+
 ## 상세 카드의 transport 조회 키 (2026-12-02, ADR-086)
 
 place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·지하철역·여객선터미널만, Map #1602)를 typed로 싣고, 서버가 정한
@@ -132,9 +155,13 @@ Cookie: pinvi_access=...
   미분류 `00000000`은 Map이 판정하고 그 422 `details`의 선택자 키(예: `{"unknown_categories":["02019900"]}`)만 싣는다.
 - `category`(**없앤 파라미터**): 선언은 남아 있지만 값을 보내면 422 `PARAMETER_REMOVED` — `category_groups`를 쓴다. 적중은
   `pinvi_api_removed_parameter_hits_total{route,parameter}`로 세고, 14일 연속 0건이면 선언을 지운다.
+- `forest_groups`: 지도 단추 "숲·산"에서 고른 묶음 반복 파라미터. `trail`, `forest`, `park`, `view`, `facility`다. 다른 선택과 더해지고, 이것만 보내면 Map을 부르지 않는다. 줌 13부터
+  하나씩, 그보다 넓으면 서버가 화면 64px 칸으로 묶어 `clusters`로 준다. 고르지 않으면 이 묶음에만 있는 자료(경관자원, 조망점 등)는 지도에 나오지 않는다.
 - `cluster_unit`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items` 그대로)
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.
+- `forest_group`은 `forest_groups`로 찾은 장소에만 있고, 그 장소가 든 묶음이다. 많아서 일부만 들었으면 `forest_truncated`가 참이고 묶음의 수도 실제보다 적다. 이때 지도 단추에
+  "숲·산 · 일부"라고 적는다. 상한을 넘으면 다른 분류와 반씩 나눈다.
 - truncated는 Map과 숲 정보 서버(forest)의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
 - degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 항구 목록(transport)은 서버가 미리 읽어 두고, 서버가 뜬 뒤 한 번도 읽지 못했을 때만 여기에 든다. 화면은 받은 장소를 보이고 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 띄우며, 이 응답을 기억하지 않는다. `truncated`만 참이면 알리지 않는다.
 - `recommendations`는 `concierge`, `heritage`, `forest` 중 최대 세 값을 반복해서 보낸다. Map의 대표 원천 필터로 합집합을 구하고, 별도 분류 조건이 없으면 장소만 조회한다. 국가유산투어는 국가유산청 등록 장소를 가리킨다.
@@ -509,22 +536,11 @@ Weather 경로는 선택된 부분의 freshness.stale가 true이거나 source_st
 
 이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
 
-## 장소 카드의 백과사전과 교통 정보
+## 장소 카드의 교통 정보
 
 `GET /features/{feature_id}/detail-card`의 장소 응답에서 아래 항목은 선택 사항이다. 원천별 근거는 기존 소개나 저장한 메모와 분리해 표시한다.
 
-- `enckc`는 한국학중앙연구원 한국민족문화대백과사전의 `eid`, `headword`, `field`, `url`, `description`, `keywords[]`, `media_title`을 담는다. 간단히 보기에는 분야·짧은 설명·원문 링크를, 상세에는 키워드와 미디어 제목을 함께 표시한다. 설명은 미디어 자료의 설명이며 항목 본문과 다르다. 지역·분류 단서가 맞는 유일한 항목만 싣는다. 분류명이나 색인이 없으면 생략한다.
 - `parking_lot`은 Map 주차장의 `capacity`(면수), `classification`(구분), `fee`(요금 안내)다. 빈 값은 미상이다. 여유 면수는 [교통 검색](transport.md)에서 별도로 조회한다.
 - `facility_type`은 휴게소 `service_area`와 졸음쉼터 `rest_area`를 구분한다. 쉼터의 `shelter`에는 노선 번호·이름, 방향, 주차 면수, 화장실 여부, 편의시설, 기준일, CCTV 수가 들어간다. 쉼터에는 휴게소 유가·음식 정보를 연결하지 않는다.
 
 경로 요약 `route`에는 Map이 제공하는 경우 `route_idx`, `route_name`, `mountain_name`, `dataset_id` 문자열도 전달한다. 앞자리 0을 보존한다.
-
-### 백과사전 원본 교체
-
-`python-enckc-api`의 `ReferenceIndex` 지원 버전을 설치한 API 환경에서 `apps/api`를 기준으로 실행한다.
-
-```sh
-python -m app.commands.enckc_snapshot /data/enckc-v1
-```
-
-부모 디렉터리에는 쓰기 권한이 필요하다. 대상은 새 경로여야 한다. 공개 파일 3059498과 3059514를 내려받아 함께 검증한 뒤 디렉터리를 교체한다. API 실행 계정에 읽기 권한을 주고 `PINVI_ENCKC_DIR`을 그 경로로 지정한다. 각 워커는 시작 시 한 번 색인을 만든다. 요청 중 다운로드나 인증 API 호출은 없다. 이전 원본으로 되돌릴 때는 설정을 이전 경로로 바꿔 다시 시작한다.

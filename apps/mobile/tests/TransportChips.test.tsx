@@ -51,6 +51,7 @@ vi.mock('../lib/api', () => ({
               },
             ],
             clusters: [],
+            forest_truncated: params.has('forest_groups'),
           };
         }
         return {
@@ -222,7 +223,7 @@ it('전체와 주유소 해제 후 캐시가 돌아와도 상세는 닫히고 �
     expect(screen.queryByText('솔빛 주유소')).toBeNull();
   }
   fireEvent.click(screen.getByText('주유소 마커'));
-  fireEvent.click(screen.getByText('주차·충전 검색'));
+  fireEvent.click(screen.getByText('주차·충전·뱃길 검색'));
   expect(screen.queryByText('솔빛 주유소')).toBeNull();
   expect(screen.getByText('검색 카드')).toBeTruthy();
   fireEvent.click(all);
@@ -365,6 +366,22 @@ it('보이는 휴게소로 한 번만 확대하고 실제로 좁아진 범위에
   expect(map.flyTo).toHaveBeenCalledOnce();
 });
 
+it('지도가 움직여도 연 상세와 "일부" 표시는 사라지지 않는다', async () => {
+  requests.rest = 'visible';
+  const move = renderHarness(CAMERA);
+  fireEvent.click(screen.getByText('숲·산'));
+  await screen.findAllByText('숲·산 · 일부');
+  fireEvent.click(await screen.findByRole('button', { name: '솔빛휴게소' }));
+  const sent = requests.paths.length;
+  // 그 장소가 없는 자리로 옮긴다. 옮기는 동안에도, 새 답이 온 뒤에도 상세는 열려 있다.
+  move({ ...CAMERA, bounds: { sw: [126.9, 37.4], ne: [127, 37.6] } });
+  expect(screen.getAllByText('숲·산 · 일부').length).toBeGreaterThan(0);
+  expect(screen.getByText('선택한 장소 솔빛휴게소')).toBeTruthy();
+  await waitFor(() => expect(requests.paths.length).toBeGreaterThan(sent));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '솔빛휴게소' })).toBeNull());
+  expect(screen.getByText('선택한 장소 솔빛휴게소')).toBeTruthy();
+});
+
 it('분류가 불명확한 묶음 대신 원래 범위를 조회하고 휴게소 묶음을 누를 때만 확대한다', async () => {
   const move = renderHarness({ ...CAMERA, zoom: 8 });
   await screen.findByText('12곳 확대');
@@ -496,6 +513,46 @@ it('추천여행지는 체크 즉시 조회하고 연속 선택과 해제, 초�
   expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(screen.getByRole('button', { name: '장소' }).getAttribute('aria-pressed')).toBe('true');
+});
+it('추천여행지와 숲·산은 하나를 켜면 다른 하나가 풀린다', async () => {
+  renderHarness({ ...CAMERA, zoom: 14 });
+  const last = () => {
+    const path = requests.paths.filter((p) => p.startsWith('/features/in-bounds')).at(-1);
+    const asked = new URLSearchParams(path?.split('?')[1]);
+    return [asked.getAll('recommendations'), asked.getAll('forest_groups').length];
+  };
+  fireEvent.click(await screen.findByText('추천여행지'));
+  fireEvent.click(screen.getByText('숲 여행'));
+  await waitFor(() => expect(last()).toEqual([['forest'], 0]));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  fireEvent.click(screen.getByRole('button', { name: '숲·산' }));
+  await waitFor(() => expect(last()).toEqual([[], 4]));
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  fireEvent.click(screen.getByText('추천여행지'));
+  fireEvent.click(screen.getByText('한국관광 100선'));
+  await waitFor(() => expect(last()).toEqual([['tourism100'], 0]));
+});
+it('숲·산은 누르면 편의시설만 빼고 켜지고, 고른 것이 모두 숨는 확대이면 묻지 않는다', async () => {
+  const move = renderHarness({ ...CAMERA, zoom: 14 });
+  const forest = () =>
+    new URLSearchParams(
+      requests.paths
+        .filter((p) => p.startsWith('/features/in-bounds'))
+        .at(-1)
+        ?.split('?')[1],
+    ).getAll('forest_groups');
+  fireEvent.click(await screen.findByRole('button', { name: '숲·산' }));
+  await waitFor(() => expect(forest()).toEqual(['trail', 'forest', 'park', 'view']));
+  expect(screen.getByRole('button', { name: '전체' }).getAttribute('aria-pressed')).toBe('false');
+  for (const name of [/숲·정원/, /안내소/, /볼거리/])
+    fireEvent.click(screen.getByRole('checkbox', { name }));
+  await waitFor(() => expect(forest()).toEqual(['trail']));
+  const asked = requests.paths.length;
+  move({ ...CAMERA, zoom: 8 });
+  expect(await screen.findByText('숲·산 · 확대')).toBeTruthy();
+  expect(requests.paths).toHaveLength(asked);
+  fireEvent.click(screen.getByText('초기화'));
+  expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
 });
 it('지연된 추천 조회는 목록을 닫아도 진행 중 표시가 남고 응답 완료 시 사라진다', async () => {
   renderHarness(CAMERA);

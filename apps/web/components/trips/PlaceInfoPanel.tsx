@@ -9,9 +9,16 @@ import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
 import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { DETAIL_ACTION_CLASS, PlaceActions } from '@/components/map/PlaceDetailParts';
+import {
+  InfoSections,
+  PlaceEncyclopedia,
+  PlacePicks,
+  SafetyNotices,
+} from '@/components/map/PlaceInfo';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
+import { ParkLots } from '@/components/map/MoveInfo';
 import { PlaceTimetables } from '@/components/map/PlaceTimetables';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
@@ -28,6 +35,7 @@ import type { StationTrail } from '@/lib/useStationTrail';
 import { tripCategoryLabel } from './tripCategoryLabel';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
+import { useShowHeritageZones } from '@/lib/heritageZones';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import {
   useKakaoPhone,
@@ -295,10 +303,13 @@ function HoursDisclosure({
           className="focus-ring flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-sm text-left text-sm text-ink"
           data-testid="place-info-hours-toggle"
         >
-          <span className="w-16 shrink-0 text-muted">운영 시간</span>
-          <span className="min-w-0 flex-1">
-            <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
-            {headline && <span data-testid="place-info-today-hours">{headline}</span>}
+          {/* 글자를 키워 나란히 들어가지 않으면 값이 이름 아래 줄로 내려간다. */}
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+            <span className="w-16 shrink-0 text-muted">운영 시간</span>
+            <span className="min-w-24 flex-1 break-keep">
+              <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
+              {headline && <span data-testid="place-info-today-hours">{headline}</span>}
+            </span>
           </span>
           <ChevronDown
             className={`size-5 shrink-0 text-muted ${open ? 'rotate-180' : ''}`}
@@ -402,6 +413,7 @@ function IntroductionSections({
 }) {
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   const introduction = cardIntroduction(card);
+  const article = card?.kind === 'place' ? card.article : null;
   const layout = introductionLayout(introduction, cardWikipedia(card), failedImageUrls);
   // 영업 정보가 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
   const visitGuides = guides
@@ -426,6 +438,7 @@ function IntroductionSections({
           </div>
         </section>
       )}
+      {!introduction?.overview && <PlaceEncyclopedia article={article} />}
       {(visitGuides.length > 0 || extraGuide) && (
         <section aria-label="이용 안내" className={SECTION_CLASS} data-testid="place-info-guide">
           <h3 className="mb-1.5 text-sm font-semibold text-ink">이용 안내</h3>
@@ -442,6 +455,9 @@ function IntroductionSections({
           </div>
         </section>
       )}
+      <InfoSections sections={card?.info_sections} />
+      {card && <ParkLots parkId={card.park_id} address={card.address_line} />}
+      {introduction?.overview && <PlaceEncyclopedia article={article} />}
       {layout.wikipediaSeparate && (
         <section aria-label="위키백과" className={SECTION_CLASS} data-testid="place-info-wikipedia">
           <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} testId="place-info-wiki" />
@@ -633,6 +649,7 @@ function PlaceInfoContent({
   const details = state.data;
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
   const { card, loading } = useFeatureDetailCard(poi.feature_id);
+  useShowHeritageZones(card);
   const hours = useCardHours(card);
   const guides = cardVisitGuides(card);
   const enrichment = usePlaceEnrichment({
@@ -695,6 +712,7 @@ function PlaceInfoContent({
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
         <LandslideNotice card={card} />
+        <SafetyNotices card={card} alertCheck={weatherCard?.alert_check} />
         <PlaceTimetables card={card} testId="place-info" actions={actions} trail={trail} />
         {insight && (
           <section aria-label={insight.title} data-testid="place-info-transport">
@@ -702,6 +720,7 @@ function PlaceInfoContent({
           </section>
         )}
         {card && <RecommendationEvidence card={card} />}
+        <PlacePicks picks={card?.picks} />
         <div className={`space-y-2 ${SECTION_CLASS}`}>
           <PlaceFacts
             note={poi.user_note?.trim()}

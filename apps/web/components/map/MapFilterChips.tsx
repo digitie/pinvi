@@ -20,7 +20,13 @@ import { MAP_BUTTON_CLASS } from '@/components/map/MapStyleControl';
 import { useScrollCue } from '@/lib/useScrollCue';
 import type { ChipStatus } from '@/lib/useExploreFilterChips';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
-import { TRANSPORT_LAYER_META } from '@pinvi/domain';
+import {
+  DEFAULT_FOREST_GROUPS,
+  FOREST_GROUPS,
+  forestGroupIds,
+  TRANSPORT_LAYER_META,
+  type ForestGroup,
+} from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
 import {
   Check,
@@ -29,6 +35,7 @@ import {
   Compass,
   Fuel,
   LayoutGrid,
+  TreePine,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
@@ -164,6 +171,10 @@ export interface MapFilterChipsProps {
   onSelectNone: () => void;
   savedRecommendations?: readonly Recommendation[];
   onRecommendations?: (ids: readonly Recommendation[]) => void;
+  /** 숲·산에서 고른 묶음을 적용함. 생략하면 그 칩이 없다. */
+  onForestGroups?: (ids: readonly ForestGroup[]) => void;
+  /** 단추의 이름(`forestChipLabel`). */
+  forestLabel?: string;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
   /** 교통 칩을 눌렀을 때. 생략하면 `transport.toggle`만 부른다. */
@@ -208,6 +219,8 @@ export function MapFilterChips({
   onSelectNone,
   savedRecommendations,
   onRecommendations,
+  onForestGroups,
+  forestLabel,
   transport,
   onToggleLayer = transport?.toggle,
   categories = true,
@@ -298,6 +311,16 @@ export function MapFilterChips({
                 aria-label="장소 세부 분류"
                 data-testid="map-category-group-chips"
               >
+                {onForestGroups && (
+                  <ForestPicker
+                    selected={filters.forest}
+                    label={forestLabel}
+                    onApply={(ids) => {
+                      if (shelters?.active) shelters.toggle();
+                      onForestGroups(ids);
+                    }}
+                  />
+                )}
                 {EXPLORE_CATEGORY_GROUPS.map((group) => (
                   <FilterChip
                     key={group.code}
@@ -340,7 +363,7 @@ export function MapFilterChips({
                 <span
                   className={`${CHIP_PILL_CLASS} bg-canvas text-ink group-hover:bg-surface-soft`}
                 >
-                  주차·충전 검색
+                  주차·충전·뱃길 검색
                 </span>
               </button>
             )}
@@ -496,6 +519,117 @@ function useChipDrag(): React.DOMAttributes<HTMLDivElement> {
   };
 }
 
+/** 여러 개를 골라 한 번에 적용하는 창. 추천여행지와 숲·산이 같이 쓴다. */
+function PickerDialog<T extends string>({
+  title,
+  help,
+  options,
+  draft,
+  unsaved,
+  onDraft,
+  onApply,
+  onClose,
+  testId,
+}: {
+  title: string;
+  help: string;
+  options: readonly { id: T; label: string; description: string }[];
+  draft: readonly T[];
+  unsaved: boolean;
+  onDraft: (next: readonly T[]) => void;
+  onApply: () => void;
+  onClose: () => void;
+  testId: string;
+}) {
+  const chosen = new Set(draft);
+  return (
+    <FeatureDetailModal open title={title} onClose={onClose} unsaved={unsaved} testId={testId}>
+      <p className="text-sm text-muted">{help}</p>
+      <div className="my-3 divide-y divide-hairline">
+        {options.map(({ id, label, description }) => (
+          <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
+            <input
+              type="checkbox"
+              className="checkbox"
+              checked={chosen.has(id)}
+              onChange={() =>
+                onDraft(chosen.has(id) ? draft.filter((k) => k !== id) : [...draft, id])
+              }
+            />
+            <span className="text-base font-semibold text-ink">
+              {label}
+              <span className="mt-1 block text-sm font-normal text-muted">{description}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="flex gap-3">
+        <button
+          type="button"
+          className="focus-ring min-h-12 rounded-full bg-surface-strong px-5 text-sm font-semibold hover:bg-hairline"
+          onClick={() => onDraft([])}
+        >
+          초기화
+        </button>
+        <button
+          type="button"
+          className="focus-ring min-h-12 flex-1 rounded-full bg-cta font-semibold text-on-primary hover:bg-cta-hover"
+          onClick={onApply}
+        >
+          {draft.length ? '지도에 적용' : '선택 지우기'}
+        </button>
+      </div>
+    </FeatureDetailModal>
+  );
+}
+
+function sameIds(a: readonly string[], b: readonly string[]) {
+  const others = new Set(b);
+  return a.length === b.length && a.every((id) => others.has(id));
+}
+
+/** 숲·산 — 다섯 묶음에서 고른다. 처음 열면 편의시설만 빼고 골라져 있다. */
+function ForestPicker({
+  selected = [],
+  label = '숲·산',
+  onApply,
+}: {
+  selected: readonly ForestGroup[] | undefined;
+  label: string | undefined;
+  onApply: (ids: readonly ForestGroup[]) => void;
+}) {
+  const [draft, setDraft] = useState<readonly ForestGroup[] | null>(null);
+  const start = selected.length ? selected : DEFAULT_FOREST_GROUPS;
+  return (
+    <>
+      <FilterChip
+        icon={TreePine}
+        color="P-05"
+        label={label}
+        pressed={selected.length > 0}
+        testId="map-forest"
+        onToggle={() => setDraft(start)}
+      />
+      {draft && (
+        <PickerDialog
+          title="숲·산"
+          help="지도에 보일 종류를 고르세요."
+          options={FOREST_GROUPS}
+          draft={draft}
+          unsaved={!sameIds(draft, start)}
+          onDraft={setDraft}
+          onClose={() => setDraft(null)}
+          onApply={() => {
+            onApply(forestGroupIds(draft));
+            setDraft(null);
+          }}
+          testId="map-forest-picker"
+        />
+      )}
+    </>
+  );
+}
+
 function RecommendationPicker({
   filters,
   savedRecommendations,
@@ -509,9 +643,6 @@ function RecommendationPicker({
 }) {
   const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
   const saved = filters.recommendations ?? savedRecommendations ?? [];
-  const savedIds = new Set(saved);
-  const changed =
-    draft != null && (draft.length !== saved.length || draft.some((id) => !savedIds.has(id)));
   return (
     <>
       <FilterChip
@@ -523,56 +654,21 @@ function RecommendationPicker({
         onToggle={() => setDraft(saved)}
       />
       {draft && (
-        <FeatureDetailModal
-          open
+        <PickerDialog
           title="추천여행지"
+          help="여러 항목을 함께 고르고 음식점 등으로 좁혀 보세요. 공개된 장소만 표시됩니다. 전체로 돌아가도 선택은 계정에 남습니다."
+          options={RECOMMENDATIONS}
+          draft={draft}
+          unsaved={!sameIds(draft, saved)}
+          onDraft={setDraft}
           onClose={() => setDraft(null)}
-          unsaved={changed}
+          onApply={() => {
+            if (shelters?.active) shelters.toggle();
+            onRecommendations(recommendationIds(draft));
+            setDraft(null);
+          }}
           testId="map-recommendation-picker"
-        >
-          <p className="text-sm text-muted">
-            여러 항목을 함께 고르고 음식점 등으로 좁혀 보세요. 공개된 장소만 표시됩니다. 전체로
-            돌아가도 선택은 계정에 남습니다.
-          </p>
-          <div className="my-3 divide-y divide-hairline">
-            {RECOMMENDATIONS.map(({ id, label, description }) => (
-              <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
-                <input
-                  type="checkbox"
-                  className="checkbox"
-                  checked={draft.includes(id)}
-                  onChange={() =>
-                    setDraft(draft.includes(id) ? draft.filter((k) => k !== id) : [...draft, id])
-                  }
-                />
-                <span className="text-base font-semibold text-ink">
-                  {label}
-                  <span className="mt-1 block text-sm font-normal text-muted">{description}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              className="focus-ring min-h-12 rounded-full bg-surface-strong px-5 text-sm font-semibold hover:bg-hairline"
-              onClick={() => setDraft([])}
-            >
-              초기화
-            </button>
-            <button
-              type="button"
-              className="focus-ring min-h-12 flex-1 rounded-full bg-cta font-semibold text-on-primary hover:bg-cta-hover"
-              onClick={() => {
-                if (shelters?.active) shelters.toggle();
-                onRecommendations(recommendationIds(draft));
-                setDraft(null);
-              }}
-            >
-              {draft.length ? '지도에 적용' : '선택 지우기'}
-            </button>
-          </div>
-        </FeatureDetailModal>
+        />
       )}
     </>
   );

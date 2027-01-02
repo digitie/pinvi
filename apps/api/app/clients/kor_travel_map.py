@@ -65,6 +65,7 @@ CircuitScope = Literal[
     "viewport",
     "festivals",
     "areas",
+    "boundaries",
     "lists",
     "fuel_refs",
     "rail_stations",
@@ -518,6 +519,7 @@ class KorTravelMapClient:
             limits[scope] = limit
         # 상세 카드의 선택 정보(containing-areas)는 상세(`features`)와 같은 크기의 **별도** 자리를 쓴다.
         limits.setdefault("areas", limits["features"])
+        limits.setdefault("boundaries", limits["features"])
         limits.setdefault("rail_stations", limits["features"])
         self._bulkhead_limits = limits
         self._bulkheads: dict[BulkheadScope, asyncio.Semaphore] = {
@@ -530,6 +532,7 @@ class KorTravelMapClient:
             "viewport": TransportCircuit(clock=clock),
             "festivals": TransportCircuit(clock=clock),
             "areas": TransportCircuit(clock=clock),
+            "boundaries": TransportCircuit(clock=clock),
             "lists": TransportCircuit(clock=clock, open_seconds=LISTS_CIRCUIT_OPEN_SECONDS),
             "fuel_refs": TransportCircuit(clock=clock),
             "same_places": TransportCircuit(clock=clock),
@@ -920,6 +923,24 @@ class KorTravelMapClient:
             circuit="areas",
         )
         # 대표 좌표가 없는 feature는 Map이 200 + 빈 items를 준다.
+        items = self._data(resp).get("items")
+        return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+    async def get_feature_boundaries(self, feature_id: str) -> list[dict[str, Any]]:
+        """장소에 붙은 국가유산 지정·보호구역의 경계. 없으면 빈 목록이다.
+
+        Map `GET /v1/features/{feature_id}/boundaries`. 선택 정보라 자기 회로(`boundaries`)를 쓴다.
+        """
+        segment = _path_segment(feature_id)
+        if segment is None:
+            return []
+        feature_id = segment
+        resp = await self._send(
+            "GET",
+            f"/v1/features/{feature_id}/boundaries",
+            allow_public_api_key=True,
+            circuit="boundaries",
+        )
         items = self._data(resp).get("items")
         return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 

@@ -183,7 +183,7 @@ export function SearchResults({
       scrollRef={restore.list}
       onScrollY={restore.onScrollY}
       key={dataset + offset}
-      title="전국 주차·충전 검색"
+      title="전국 주차·충전·뱃길 검색"
       onClose={onClose}
     >
       <ChipGroup

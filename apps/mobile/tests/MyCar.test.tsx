@@ -448,7 +448,7 @@ it('여행 당일에만 차 카드가 보이고, 충전소 찾기는 그 지역�
   await screen.findByText('도중에 충전해야 할 수 있습니다');
   expect(shown('시험 전기차 주행 가능 120km, 오늘 08:12 기준')).toBe(true);
   await tap('충전소 보기');
-  await screen.findByText('전국 주차·충전 검색');
+  await screen.findByText('전국 주차·충전·뱃길 검색');
   await waitFor(() =>
     expect(
       asked.some(
@@ -459,7 +459,7 @@ it('여행 당일에만 차 카드가 보이고, 충전소 찾기는 그 지역�
     ).toBe(true),
   );
   await pressBack();
-  expect(screen.queryByText('전국 주차·충전 검색')).toBeNull();
+  expect(screen.queryByText('전국 주차·충전·뱃길 검색')).toBeNull();
   expect(history()).toEqual(['/trips', '/trips/t']);
   closeApp();
 

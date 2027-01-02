@@ -21,7 +21,14 @@ vi.mock('react-native-svg', () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Path: ({ d }: { d: string }) => <span data-testid="price-path">{d}</span>,
 }));
-vi.mock('../lib/api', () => ({ apiClient: { request } }));
+/** 항구에 덧붙이는 자료의 답. 정하지 않으면 없는 항구다. */
+const supplement = vi.hoisted(() => vi.fn(async (): Promise<unknown> => Promise.reject()));
+vi.mock('../lib/api', () => ({
+  apiClient: {
+    request: (path: string, ...rest: unknown[]) =>
+      path.includes('/ferry-ports/supplement') ? supplement() : request(path, ...rest),
+  },
+}));
 vi.mock('../components/PlaceSources', () => ({ PlaceSources: () => null }));
 
 beforeEach(() => {
@@ -252,6 +259,60 @@ it('결항을 다음 배에서 제외하고 한국 날짜로 다른 날만 추�
   fireEvent.click(screen.getByText(/오늘 28일/));
   expect(screen.getByText('결항 풍랑')).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(2);
+});
+it('들르는 항구와 시설을 접어 보이고 차량 대수와 안내 링크를 적는다', async () => {
+  supplement.mockResolvedValueOnce({
+    port_key: 'P',
+    port_name: '인천',
+    routes: [
+      {
+        licensed_route_code: 'A',
+        licensed_route_name: '인천 - 덕적도',
+        recently_operated: true,
+        monthly: [
+          {
+            month: '202611',
+            planned_sailings: 60,
+            operated_sailings: 51,
+            weather_cancellations: null,
+          },
+        ],
+        services: [
+          {
+            name: null,
+            stops: [
+              { port_name: '인천', stops_forward: true, stops_reverse: true },
+              { port_name: '소이작', stops_forward: false, stops_reverse: true },
+            ],
+          },
+        ],
+      },
+    ],
+    facilities: [],
+    collected_at: { routes: '2026-12-20T00:00:00Z', route_monthly: null },
+  });
+  request.mockResolvedValueOnce({
+    ...schedule,
+    departures: [{ ...boat, vehicle_capacity: 40, booking_url: 'https://example.com/book' }],
+    notices: [
+      {
+        title: '인천 여객선 운임 지원',
+        provider: '인천광역시',
+        url: 'https://example.com/fare',
+        checked_on: '2026-12-20',
+      },
+    ],
+  });
+  mount(place(port));
+  expect(await screen.findByLabelText(/들르는 항구 · 최근 1년 안에 다닌 항로 1개/)).toBeTruthy();
+  expect(screen.getByText(/소이작/).parentElement!.textContent).toContain('(올 때만)');
+  fireEvent.click(screen.getByText('달마다 보기'));
+  expect(screen.getByText('2026년 11월')).toBeTruthy();
+  expect(screen.queryByText('항구 시설')).toBeNull();
+  expect(screen.getByLabelText(/인천 뱃삯 지원/)).toBeTruthy();
+  fireEvent.click(screen.getByText('전체 시간표'));
+  expect(screen.getByText('차량 40대까지 싣는 배')).toBeTruthy();
+  expect(screen.getByText('예약 사이트')).toBeTruthy();
 });
 it('일시 장애는 재시도하고 등록된 배편이 없는 날을 구별한다', async () => {
   request

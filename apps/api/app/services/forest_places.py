@@ -12,9 +12,10 @@ import asyncio
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Any, Final, Protocol
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from http import HTTPStatus
+from typing import Any, Final, Literal, Protocol
 from uuid import UUID
 
 from kortravelcommon.feature.category import mapbox_maki_icon_or_none
@@ -34,6 +35,7 @@ from app.clients.kor_travel_map import (
 )
 from app.core.time import KST
 from app.schemas.source_place import SourcePlace
+from app.services.forest_details import ForestDetails
 from app.services.restrooms import asks_for_restrooms
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,61 @@ KRFOREST_DATASETS: Final = PLACE_DATASETS[:3]
 ROUTE_DATASETS: Final = ("knps_trails", "krforest_mountain_trails", "krforest_dulle_trails")
 AREA_DATASETS: Final = ("knps_protected_areas",)
 SEARCH_DATASETS: Final = PLACE_DATASETS + ROUTE_DATASETS + AREA_DATASETS
+#: Map에는 없고 forest에만 있는 자료. 검색과 지도의 "숲·산" 단추에서만 보인다. 이 이름을 모르는 옛 forest는 422로 답한다.
+SCENERY: Final = "knps_scenic_resources"
+VIEWPOINTS: Final = "knps_viewpoints"
+GARDENS: Final = "krforest_gardens"
+KID_FORESTS: Final = "krforest_kid_forests"
+RENOWNED_FORESTS: Final = "krforest_renowned_forests"
+BARRIER_FREE_TRAILS: Final = "krforest_barrier_free_trails"
+ECOTOUR_PLACES: Final = "krforest_ecotour_places"
+PEAKS: Final = "krmount_peaks"
+FACILITIES: Final = "krmount_trail_facilities"
+NEW_DATASETS: Final = (
+    SCENERY,
+    VIEWPOINTS,
+    GARDENS,
+    KID_FORESTS,
+    RENOWNED_FORESTS,
+    BARRIER_FREE_TRAILS,
+    ECOTOUR_PLACES,
+    PEAKS,
+    FACILITIES,
+)
+NATIONAL_PARK: Final = "국립공원"
+#: 종류 이름. forest 공개 웹과 같다. 이름만으로 무엇인지 알기 어려운 곳이 많아 분류 이름 대신 보인다.
+_LABELS: Final = {
+    "knps_trails": "국립공원 탐방로",
+    "knps_visitor_centers": "탐방안내소",
+    "knps_shelters": "대피소",
+    "knps_campgrounds": "야영장",
+    "knps_geosites": "지질명소",
+    SCENERY: "경관자원",
+    VIEWPOINTS: "조망점",
+    "knps_restrooms": "화장실",
+    "krforest_recreation_forests": "자연휴양림",
+    "krforest_arboretums": "수목원",
+    "krforest_welfare": "산림복지시설",
+    GARDENS: "정원",
+    KID_FORESTS: "유아숲체험원",
+    RENOWNED_FORESTS: "명품숲",
+    BARRIER_FREE_TRAILS: "무장애나눔길",
+    PEAKS: "봉우리",
+    FACILITIES: "숲길 시설",
+    ECOTOUR_PLACES: "생태관광지",
+}
+_FACILITY_LABELS: Final = {
+    "TOILET": "화장실",
+    "SPRING": "약수터",
+    "REST": "쉼터",
+    "SIGN": "갈림길",
+    "PEAK": "봉우리",
+    "PHOTO": "포토존",
+}
+#: 문을 닫았는지 알 수 없어 보이지 않는 숲길 시설.
+_HIDDEN_FACILITIES: Final = frozenset({"FOOD", "STORE"})
+#: 새 자료를 모르는 forest에 다시 물어보기까지의 시간.
+_NEW_DATASETS_RETRY_SECONDS: Final = 600.0
 #: 화장실을 찾을 때만 묻는 자료.
 RESTROOM_DATASET: Final = "knps_restrooms"
 
@@ -62,6 +119,9 @@ _MARKER_COLORS: Final = {
     "krforest_recreation_forests": "P-05",
     "krforest_arboretums": "P-05",
     "krforest_welfare": "P-05",
+    GARDENS: "P-05",
+    KID_FORESTS: "P-05",
+    RENOWNED_FORESTS: "P-05",
     "knps_restrooms": "P-13",
     "transport_ferry_ports": "P-10",
 }
@@ -116,6 +176,8 @@ class ForestPlaces:
         self._client = client
         self._clock = clock
         self._cache: OrderedDict[UUID, tuple[float, ForestPlace | None]] = OrderedDict()
+        #: forest가 새 자료의 이름을 모르는 동안.
+        self._old_until = 0.0
 
     @property
     def client(self) -> KorTravelForestClient:
@@ -181,14 +243,42 @@ class ForestPlaces:
     async def search(self, query: str, *, limit: int) -> list[dict[str, Any]] | None:
         """이름으로 찾은 숲·산 장소(Map 항목 모양). 읽지 못하면 None."""
         datasets = [
-            x for x in SEARCH_DATASETS if x != RESTROOM_DATASET or asks_for_restrooms(query)
+            name
+            for name in (*SEARCH_DATASETS, *NEW_DATASETS)
+            if name != RESTROOM_DATASET or asks_for_restrooms(query)
         ]
         try:
-            places = await self._client.search(query, datasets=datasets, limit=limit)
+            places = await self._asking_known(
+                datasets,
+                lambda names: self._client.search(query, datasets=names, limit=limit),
+            )
         except KorTravelForestUnavailable as exc:
             logger.warning("forest_places.search_failed", extra={"code": exc.code})
             return None
-        return [to_summary(place) for place in places]
+        return [to_summary(place) for place in places or () if _shown(place)]
+
+    async def _asking_known[T](
+        self, datasets: Sequence[str], ask: Callable[[Sequence[str]], Awaitable[T]]
+    ) -> T | None:
+        """새 자료의 이름을 모르는 옛 forest면 아는 것만 다시 묻는다. 아는 것이 없으면 None.
+
+        422에는 다른 까닭도 있다. 아는 이름만으로 답을 받았을 때만 옛 forest로 기억한다.
+        """
+        old = [name for name in datasets if name not in NEW_DATASETS]
+        if len(old) == len(datasets):
+            return await ask(datasets)
+        if self._clock() < self._old_until:
+            return await ask(old) if old else None
+        try:
+            return await ask(datasets)
+        except KorTravelForestUnavailable as exc:
+            if exc.status != HTTPStatus.UNPROCESSABLE_ENTITY:
+                raise
+        if not old:
+            return None
+        answer = await ask(old)
+        self._old_until = self._clock() + _NEW_DATASETS_RETRY_SECONDS
+        return answer
 
     async def in_bounds(
         self,
@@ -196,20 +286,32 @@ class ForestPlaces:
         *,
         datasets: Sequence[str] = PLACE_DATASETS,
         listed: bool = False,
+        lane: Literal["places", "groups"] = "places",
     ) -> Found | None:
         """범위(서, 남, 동, 북) 안의 숲·산 장소. 경로와 경계는 `datasets`에 적을 때만 나온다. 읽지 못하면 None."""
         west, south, east, north = box
         north = min(north, FOREST_NORTH)
-        if north <= south:
+        # 지도를 나라 밖으로 옮기면 서쪽과 동쪽이 같은 값으로 잘려 온다.
+        if north <= south or east <= west:
             return Found()
         try:
-            places, truncated = await self._client.places_in_bounds(
-                west=west, south=south, east=east, north=north, datasets=datasets, listed=listed
+            answer = await self._asking_known(
+                datasets,
+                lambda names: self._client.places_in_bounds(
+                    west=west,
+                    south=south,
+                    east=east,
+                    north=north,
+                    datasets=names,
+                    listed=listed,
+                    lane=lane,
+                ),
             )
         except KorTravelForestUnavailable as exc:
             logger.warning("forest_places.in_bounds_failed", extra={"code": exc.code})
             return None
-        return Found([to_summary(place) for place in places], truncated)
+        places, truncated = answer or ([], False)
+        return Found([to_summary(place) for place in places if _shown(place)], truncated)
 
     async def areas_containing(
         self, *, latitude: float, longitude: float
@@ -382,6 +484,23 @@ def same_numbers(place: SourcePlace, feature_id: str) -> list[str]:
     return [key for key in dict.fromkeys(map(str, numbers)) if key != feature_id]
 
 
+def _shown(place: SourcePlace) -> bool:
+    return (
+        place.dataset != FACILITIES
+        or place.attributes.get("place_type_code") not in _HIDDEN_FACILITIES
+    )
+
+
+def kind_label(place: SourcePlace) -> str | None:
+    """장소의 종류 이름. 없으면 분류 이름을 쓴다."""
+    if place.dataset == "knps_protected_areas":
+        return NATIONAL_PARK if place.attributes.get("area_kind") == "national_park" else None
+    label = _LABELS.get(place.dataset)
+    if place.dataset == FACILITIES:
+        return _FACILITY_LABELS.get(str(place.attributes.get("place_type_code")), label)
+    return label
+
+
 def _other_names(place: SourcePlace) -> list[str]:
     listed = place.attributes.get("also_listed")
     rows = listed if isinstance(listed, list) else []
@@ -395,6 +514,7 @@ def to_summary(place: SourcePlace) -> dict[str, Any]:
     return {
         **{key: feature[key] for key in keys},
         "address": _text(place.address) or _text(place.region_name),
+        "category_label": kind_label(place),
         "route": feature["route"],
         "curations": feature["curations"],
         TWINS: [str(number) for number in place.map_place_ids],
@@ -467,6 +587,11 @@ class SamePlaces:
     features: list[dict[str, Any]] = field(default_factory=list)
     #: 제때 읽지 못한 것이 있다. Map이 "없음"이라고 답한 것은 세지 않는다.
     missed: bool = False
+    #: 상세를 연 장소가 숲·산이나 항구일 때 그 원천의 값.
+    place: SourcePlace | None = None
+    #: 다른 기관의 자료가 숲·산 장소에 대해 알려 주는 것(forest 모양).
+    supplements: list[dict[str, Any]] = field(default_factory=list)
+    supplements_missed: bool = False
 
 
 async def _within[T](task: asyncio.Task[T], seconds: float) -> T | None:
@@ -504,6 +629,19 @@ async def _same_places(
             task.cancel()
 
 
+async def _supplements(
+    details: ForestDetails | None, place: SourcePlace
+) -> tuple[list[dict[str, Any]], bool]:
+    """(장소에 붙은 자료, 제때 읽지 못했는지)."""
+    if details is None or not isinstance(place, ForestPlace):
+        return [], False
+    try:
+        async with asyncio.timeout(MAP_EXTRA_SECONDS):
+            return (await details.get(place.place_id)).supplements, False
+    except KorTravelForestUnavailable, TimeoutError:
+        return [], True
+
+
 async def read_feature(
     client: KorTravelMapClient,
     forest: PlaceLookup | None,
@@ -527,8 +665,9 @@ async def read_feature_with_same_places(
     number: UUID | None = None,
     *,
     same: bool = True,
+    details: ForestDetails | None = None,
 ) -> tuple[dict[str, Any] | None, SamePlaces]:
-    """`read_feature`에 같은 곳의 다른 자료를 더한다(숲·산 장소일 때만).
+    """`read_feature`에 같은 곳의 다른 자료와 장소에 붙은 자료를 더한다(숲·산 장소일 때만).
 
     - 숲·산 장소는 Map이 멈추거나 지웠어도 보인다.
     - forest가 답하지 않으면 Map 값을 그대로 쓴다. Map에도 없으면 "없음"이 아니라 `KorTravelMapUnavailable`이다.
@@ -546,6 +685,7 @@ async def read_feature_with_same_places(
             return feature, SamePlaces()
         opened = {feature_id, str(number)}
         others = asyncio.create_task(_same_places(client, place, opened)) if same else None
+        attached = asyncio.create_task(_supplements(details, place))
         try:
             try:
                 feature = await _within(reading, MAP_EXTRA_SECONDS)
@@ -556,8 +696,13 @@ async def read_feature_with_same_places(
             )
             if feature_id in found.unsure:
                 merged["closed_on"] = None
-            return merged, await others if others else SamePlaces()
+            rows, missed = await attached
+            found_same = await others if others else SamePlaces()
+            return merged, replace(
+                found_same, place=place, supplements=rows, supplements_missed=missed
+            )
         finally:
+            attached.cancel()
             if others:
                 others.cancel()
     finally:

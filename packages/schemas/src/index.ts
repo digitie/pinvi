@@ -684,7 +684,6 @@ export {
   PriceItemSchema,
   PriceDetailCardSchema,
   FeatureDetailCardSchema,
-  EncyclopediaReferenceSchema,
 } from './feature';
 export type {
   FeatureKind,
@@ -712,7 +711,6 @@ export type {
   ContainingArea,
   ExternalEnrichment,
   FeatureDetailCard,
-  EncyclopediaReference,
   KoglType,
   IntroductionProvider,
   SourceImage,
@@ -837,6 +835,8 @@ export type {
 } from './telegram';
 export {
   AirportFlightSchema,
+  AirportBusesResponseSchema,
+  AirportDepartureResponseSchema,
   AirportFlightsResponseSchema,
   AirportItemSchema,
   AirportParkingLotSchema,
@@ -849,6 +849,7 @@ export {
   RailStationDetailResponseSchema,
   RailStationNeighborSchema,
   RailStationRouteSchema,
+  FerrySupplementResponseSchema,
   FerryTimetableResponseSchema,
   RailStationTimetableResponseSchema,
   FuelPriceComparisonSchema,
@@ -883,6 +884,10 @@ export {
 } from './transport';
 export type {
   AirportFlight,
+  AirportBus,
+  AirportBusesResponse,
+  AirportDepartureGate,
+  AirportDepartureResponse,
   AirportFlightsResponse,
   AirportItem,
   AirportParkingLot,
@@ -899,6 +904,11 @@ export type {
   RailStationRoute,
   RailStationStop,
   FerryDeparture,
+  FerryFacility,
+  FerryNotice,
+  FerryRoute,
+  FerryRouteStop,
+  FerrySupplementResponse,
   FerryTimetableResponse,
   RailStationTimetableResponse,
   FuelPrice,
@@ -959,6 +969,27 @@ export type {
 } from './home';
 export * from './mobility';
 
+export {
+  AlertCheckSchema,
+  FeatureSafetySchema,
+  HeritageZonesSchema,
+  InfoSectionSchema,
+  PlaceArticleSchema,
+  PlacePickSchema,
+  SafetySignSchema,
+} from './placeInfo';
+export type {
+  AlertCheck,
+  FeatureSafety,
+  HeritageZone,
+  HeritageZones,
+  InfoBlock,
+  InfoRow,
+  InfoSection,
+  PlaceArticle,
+  PlacePick,
+  SafetySign,
+} from './placeInfo';
 export { LandslideNoticeSchema, LandslideNoticeResponseSchema } from './landslide';
 export type { LandslideNotice, LandslideNoticeResponse } from './landslide';
 export * from './travelNotifications';

@@ -68,6 +68,7 @@ import { TripDayCar } from '../../../../components/TripDayCar';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
 import { TripMapPanel, type TripSearch } from '../../../../components/TripMap';
 import { usePoiDrag, type PoiDrag } from '../../../../lib/usePoiDrag';
+import { DayAlertCheck } from '../../../../components/PlaceInfo';
 import { PoiDragPreview, TripPoiRow } from '../../../../components/TripPoiRow';
 import { OwnerSharing } from '../../../../components/OwnerSharing';
 import { TripComments } from '../../../../components/TripComments';
@@ -339,6 +340,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
                   activeDay={chosen?.day_index}
                   onChooseDay={chooseDay}
                   visibleDays={visibleDays}
+                  alertCheck={view.alert_check}
                   tripId={tripId}
                   editable={editable}
                   expanded={expanded}
@@ -589,6 +591,7 @@ function Itinerary({
   activeDay,
   onChooseDay,
   visibleDays,
+  alertCheck,
   tripId,
   editable,
   expanded,
@@ -603,6 +606,7 @@ function Itinerary({
   activeDay?: number;
   onChooseDay: (next: number | null) => void;
   visibleDays: TripView['days'];
+  alertCheck: TripView['alert_check'];
   tripId: string;
   editable: boolean;
   expanded: number | null;
@@ -717,6 +721,7 @@ function Itinerary({
                   onFind={(target) => onFindForCar(day, target, primaryCar(car)?.fuel_type ?? null)}
                 />
               )}
+              <DayAlertCheck check={alertCheck} days={visibleDays} dayIndex={day.day_index} />
               {!day.pois.length && <Muted>이 날의 장소가 없습니다.</Muted>}
               {day.pois.map((poi, index) => (
                 <TripPoiRow

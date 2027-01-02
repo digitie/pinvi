@@ -101,6 +101,34 @@ export function ExploreSearch({
   );
 }
 
+/** 종류, 이름, 주소, 길의 길이. 장소의 분류는 이름 위에 적는다. */
+function ResultText({ row }: { row: PlaceSearchResult }) {
+  const kind = row.source === 'feature' ? row.category_label : null;
+  const description = row.road_address ?? row.address ?? (kind ? null : searchResultCategory(row));
+  const route = row.kind === 'route' ? routeSummaryLine(row.route) : null;
+  return (
+    <>
+      <Muted>{kind || mapSearchSources[row.source]}</Muted>
+      <Subheading>{row.name}</Subheading>
+      {description ? <Body>{description}</Body> : null}
+      {route ? <Muted>{route}</Muted> : null}
+    </>
+  );
+}
+
+/** 카카오와 네이버에서 찾은 장소를 그 지도에서 연다. */
+function ProviderLink({ row }: { row: PlaceSearchResult }) {
+  const link =
+    row.source === 'kakao' || row.source === 'naver' ? safeExternalUrl(row.provider_url) : null;
+  return link ? (
+    <Button
+      variant="secondary"
+      label={mapSearchSources[row.source] + '에서 보기'}
+      onPress={() => void Linking.openURL(link).catch(() => Alert.alert('링크를 열 수 없습니다.'))}
+    />
+  ) : null;
+}
+
 function Result({
   row,
   choose,
@@ -108,10 +136,6 @@ function Result({
   row: PlaceSearchResult;
   choose: (row: PlaceSearchResult) => void;
 }) {
-  const link =
-    row.source === 'kakao' || row.source === 'naver' ? safeExternalUrl(row.provider_url) : null;
-  const route = row.kind === 'route' ? routeSummaryLine(row.route) : null;
-  const description = row.road_address ?? row.address ?? searchResultCategory(row);
   const disabled = !row.coord && !row.feature_id;
   return (
     <View className="mb-1 rounded-pv-control bg-surface-soft px-4 py-2">
@@ -121,24 +145,13 @@ function Result({
         onPress={() => choose(row)}
         className="min-h-[48px] justify-center gap-1 py-2"
       >
-        <Muted>{mapSearchSources[row.source]}</Muted>
-        <Subheading>{row.name}</Subheading>
-        {description ? <Body>{description}</Body> : null}
-        {route ? <Muted>{route}</Muted> : null}
+        <ResultText row={row} />
         {row.operation_unconfirmed ? <Muted>{OPERATION_UNCONFIRMED_LABEL}</Muted> : null}
         {!row.coord ? (
           <Muted>{disabled ? '위치 정보 없음' : '위치 정보 없음 · 상세 보기'}</Muted>
         ) : null}
       </Pressable>
-      {link ? (
-        <Button
-          variant="secondary"
-          label={mapSearchSources[row.source] + '에서 보기'}
-          onPress={() =>
-            void Linking.openURL(link).catch(() => Alert.alert('링크를 열 수 없습니다.'))
-          }
-        />
-      ) : null}
+      <ProviderLink row={row} />
     </View>
   );
 }

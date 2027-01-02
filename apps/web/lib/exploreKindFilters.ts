@@ -7,6 +7,7 @@ import {
   KIND_MARKER,
   type MarkerColorKey,
 } from '@pinvi/domain';
+import type { ForestGroup } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
 import {
   BedDouble,
@@ -233,6 +234,8 @@ export interface ExploreFilterState {
   readonly recommendations?: readonly Recommendation[];
   readonly kinds: ReadonlySet<ExploreKindFilter>;
   readonly groups: ReadonlySet<ExploreCategoryGroup>;
+  /** 숲·산에서 고른 묶음. 다른 칩과 OR다. */
+  readonly forest?: readonly ForestGroup[];
 }
 
 /** 아무것도 고르지 않음. */
@@ -249,6 +252,7 @@ export interface ExploreFilterQuery {
   readonly recommendations?: readonly Recommendation[];
   readonly kinds: readonly ExploreKindFilter[];
   readonly categoryGroups: readonly ExploreCategoryCode[];
+  readonly forestGroups?: readonly ForestGroup[];
 }
 
 /**
@@ -267,6 +271,7 @@ export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
     !state.all &&
     state.kinds.size === 0 &&
     state.groups.size === 0 &&
+    !state.forest?.length &&
     !state.recommendations?.length
   );
 }
@@ -293,8 +298,14 @@ export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuer
     state.groups.has(codes[0]),
   );
   return {
-    kinds: kinds.length === EXPLORE_KIND_FILTERS.length && !categoryGroups.length ? [] : kinds,
+    kinds:
+      kinds.length === EXPLORE_KIND_FILTERS.length &&
+      !categoryGroups.length &&
+      !state.forest?.length
+        ? []
+        : kinds,
     categoryGroups,
+    ...(state.forest?.length ? { forestGroups: state.forest } : {}),
     ...(state.recommendations?.length ? { recommendations: state.recommendations } : {}),
   };
 }
@@ -303,7 +314,8 @@ export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuer
 export function exploreFilterQueryKey(query: ExploreFilterQuery): string {
   if (query.empty) return 'none';
   const sources = query.recommendations?.length ? '|r=' + query.recommendations.join(',') : '';
-  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}${sources}`;
+  const forest = query.forestGroups?.length ? '|f=' + query.forestGroups.join(',') : '';
+  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}${forest}${sources}`;
 }
 
 /** kind 칩 하나를 누름 — '전체'를 풀고 K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
@@ -314,7 +326,7 @@ export function toggleExploreKind(
   const kinds = new Set(state.kinds);
   if (kinds.has(kind)) kinds.delete(kind);
   else kinds.add(kind);
-  return { kinds, groups: state.groups };
+  return { kinds, groups: state.groups, forest: state.forest };
 }
 
 /**
@@ -329,7 +341,20 @@ export function toggleExploreGroup(
   const groups = new Set(state.groups);
   if (groups.has(group)) groups.delete(group);
   else groups.add(group);
-  return { kinds: state.kinds, groups, recommendations: state.recommendations };
+  return {
+    kinds: state.kinds,
+    groups,
+    forest: state.forest,
+    recommendations: state.recommendations,
+  };
+}
+
+/** 숲·산에서 고른 묶음을 적용함 — '전체'와 추천여행지를 풀고 나머지 칩은 그대로 둔다. */
+export function selectForestGroups(
+  state: ExploreFilterState,
+  forest: readonly ForestGroup[],
+): ExploreFilterState {
+  return { kinds: state.kinds, groups: state.groups, forest };
 }
 
 /** 두 상태가 같은 칩 모양인지. */
@@ -340,6 +365,7 @@ export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState):
     a.all === b.all &&
     same(a.kinds, b.kinds) &&
     same(a.groups, b.groups) &&
+    (a.forest ?? []).join() === (b.forest ?? []).join() &&
     (a.recommendations ?? []).join() === (b.recommendations ?? []).join()
   );
 }
@@ -362,16 +388,19 @@ const CATEGORY_PREFIX_BY_CODE: ReadonlyMap<string, string> = new Map(
 /**
  * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린
  * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ * 숲·산으로 찾은 장소는 그 묶음이 아직 골라져 있으면 맞는다.
  * 화장실만은 '전체'와 '장소'에도 들지 않으므로 그 분류를 골랐을 때만 맞는다.
  */
 export function explorePointMatchesQuery(
-  point: { featureKind?: string | null; category?: string | null },
+  point: { featureKind?: string | null; category?: string | null; forestGroup?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
   if (query.empty || query.recommendations?.length) return false;
+  if (query.forestGroups?.some((group) => group === point.forestGroup)) return true;
   const kind = point.featureKind ?? null;
   if (kind !== 'place' || !isChosenOnlyCategory(point.category)) {
-    if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
+    if (!query.kinds.length && !query.categoryGroups.length && !query.forestGroups?.length)
+      return true;
     if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
   }
   if (kind !== 'place' || !point.category) return false;

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { useHeritageZones } from '../lib/heritageZones';
 import { MapSurface } from '../components/MapSurface';
 import type { PlatformVWorldMapProps } from '../components/VWorldMap.types';
 import { nextViewport, type MapCamera } from '../lib/cameraBbox';
@@ -32,6 +33,46 @@ it('핀 값이 같으면 지도를 유지하고 최신 이벤트만 전달하며
   unmount();
   tap({ id: 'poi' });
   expect(latest).toHaveBeenCalledOnce();
+});
+
+it('국가유산 구역은 상세 창에 가리지 않는 위쪽에 모두 들어오게 옮긴다', async () => {
+  const size = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ left: 0, top: 24, width: 390, height: 760 } as DOMRect);
+  const flyTo = vi.fn();
+  const { unmount } = render(
+    <MapSurface mapRef={{ current: { flyTo } as never }} apiKey="test" markers={[]} />,
+  );
+  const line = {
+    type: 'Feature' as const,
+    properties: {},
+    geometry: {
+      type: 'MultiLineString' as const,
+      coordinates: [
+        [
+          [126.97, 37.57],
+          [126.98, 37.57],
+          [126.98, 37.58],
+          [126.97, 37.57],
+        ] as [number, number][],
+      ],
+    },
+  };
+  act(() => useHeritageZones.getState().map?.fit({ designated: line, buffer: null }));
+  await vi.waitFor(() => expect(flyTo).toHaveBeenCalledOnce());
+  const { center, zoom } = flyTo.mock.calls[0]![0] as { center: [number, number]; zoom: number };
+  /** 화면(390×844) 맨 위에서의 거리. 지도는 24부터 760만큼이다. */
+  const yOf = (lat: number) => {
+    const y = (value: number) => Math.asinh(Math.tan((value * Math.PI) / 180)) / (2 * Math.PI);
+    return 24 + 760 / 2 - (y(lat) - y(center[1])) * 512 * 2 ** zoom;
+  };
+  const sheetTop = 844 - Math.round(844 * 0.54);
+  expect(yOf(37.58)).toBeGreaterThan(24);
+  expect(yOf(37.57)).toBeLessThan(sheetTop - 20); // 아래에 이름이 놓일 자리.
+  expect(yOf(37.57) - yOf(37.58)).toBeGreaterThan(64);
+  unmount();
+  expect(useHeritageZones.getState().map).toBeNull();
+  size.mockRestore();
 });
 
 it('동일한 카메라 이벤트는 무시하고 중심과 줌이 같아도 경계 변경은 반영한다', () => {

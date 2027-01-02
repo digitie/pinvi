@@ -9,7 +9,7 @@ Map 커밋 `dc10bd2ae371e7acfac81abb1717acc280153e6e`에서 `5b7fff5dbdb3f2fc7da
 - 장소 상세 응답의 `supplements`와 `GET /v1/features/{feature_id}/boundaries`
 - 관리자 조회 `GET /v1/admin/place-supplements`와 `/v1/admin/place-supplements/{dataset_key}/rows`
 
-PinVi는 아직 이 필드와 경로를 쓰지 않는다. M05는 관리자와 전체에 같은 원본을 쓰므로 네 표면 중
+이 회전 때 PinVi는 이 필드와 경로를 쓰지 않았다. 지금은 장소 상세의 접는 자료와 국가유산 구역에 쓴다([설계](../design/new-source-data.md)). 관리자 조회는 쓰지 않는다. M05는 관리자와 전체에 같은 원본을 쓰므로 네 표면 중
 관리자·전체·사용자의 지문이 바뀐다. 배포 전 Manager의 회전 사전 검사로 실제 병합 커밋 쌍을 다시 확인한다.
 공개 경로의 인증 방식은 Map #1751과 같다.
 

@@ -201,3 +201,35 @@ async def test_a_broken_forecast_time_does_not_hide_the_timetable(
     data = await asked.get()
     assert (data.forecast_collected_at is not None) is known
     assert data.departures
+
+
+async def test_vessel_extras_and_notices_never_drop_the_timetable() -> None:
+    def answer(extra: dict[str, Any], **over: Any) -> Answer:
+        return lambda request: httpx.Response(
+            200, json=_with(request.url.params["date"], extra, **over)
+        )
+
+    notice = {
+        "title": "안내",
+        "provider": "인천광역시",
+        "url": "https://example.test/a",
+        "checked_on": "2027-01-02",
+    }
+    data = await _Asked(
+        answer(
+            {"vehicle_capacity": 0, "booking_url": "http://booking.test"},
+            notices=[notice, {**notice, "url": "javascript:alert(1)"}],
+        )
+    ).get()
+    assert data.departures[0].vehicle_capacity == 0
+    assert data.departures[0].booking_url == "http://booking.test"
+    assert [row.url for row in data.notices or []] == ["https://example.test/a", None]
+
+    odd = await _Asked(
+        answer({"vehicle_capacity": "많음", "booking_url": "javascript:alert(1)"}, notices="?")
+    ).get()
+    assert (odd.departures[0].vehicle_capacity, odd.departures[0].booking_url) == (None, None)
+    assert odd.notices is None
+
+    old = await _Asked().get()
+    assert (old.departures[0].vehicle_capacity, old.notices) == (None, None)

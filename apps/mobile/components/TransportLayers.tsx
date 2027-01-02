@@ -199,7 +199,7 @@ export function TransportChips({
         {state.visible && shelters && onMobilitySearch ? (
           <MapChipButton selected={false} onPress={onMobilitySearch}>
             <CircleParking size={18} color={ink} />
-            <Text className="text-sm font-pinvi-semibold text-ink">주차·충전 검색</Text>
+            <Text className="text-sm font-pinvi-semibold text-ink">주차·충전·뱃길 검색</Text>
           </MapChipButton>
         ) : null}
         {state.visible &&

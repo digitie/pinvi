@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { exploreZoomInText, isUnclusteredCategory } from '@pinvi/domain';
+import {
+  exploreZoomInText,
+  forestChipLabel,
+  forestZoomInText,
+  isUnclusteredCategory,
+  type ForestGroup,
+} from '@pinvi/domain';
 
 import { readRecommendations, saveRecommendations } from '@/lib/mapRecommendations';
 import {
@@ -14,6 +20,7 @@ import {
   exploreFilterQueryKey,
   exploreGroupLabels,
   sameExploreFilter,
+  selectForestGroups,
   toggleExploreGroup,
   toggleExploreKind,
   type ExploreCategoryGroup,
@@ -47,7 +54,7 @@ export interface ChipStatus {
  * 장소가 켜진 채 분류 칩을 누르면(죽은 탭) 보이는 안내를 내고, 그 안내는 잠시 뒤 스스로 내려간다. 역·공항 칩을 켰는데 지금
  * 확대(`mapZoom`)에서 보이지 않을 때와 지도 화면의 한 번짜리 안내(`showHint`)도 같은 방식이다.
  */
-export function useExploreFilterChips(mapZoom: number | null = null) {
+export function useExploreFilterChips(mapZoom: number | null = null, forestTruncated = false) {
   const [filters, setFilters] = useState<ExploreFilterState>(ALL_EXPLORE_FILTER);
   // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
   const filtersRef = useRef<ExploreFilterState>(ALL_EXPLORE_FILTER);
@@ -191,11 +198,24 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
     },
     [announce, apply, mapZoom, showHint],
   );
+  const selectForest = useCallback(
+    (ids: readonly ForestGroup[]) => {
+      const current = filtersRef.current;
+      // 고른 것이 없던 창을 비워서 닫으면 보고 있던 지도를 비우지 않는다.
+      if (!ids.length && !current.forest?.length) return null;
+      const query = switchKind(selectForestGroups(current, ids));
+      const zoomIn = mapZoom != null ? forestZoomInText(ids, mapZoom) : null;
+      if (zoomIn) showHint(zoomIn);
+      return query;
+    },
+    [mapZoom, showHint, switchKind],
+  );
   const selectAll = useCallback(() => switchKind(ALL_EXPLORE_FILTER), [switchKind]);
   const selectNone = useCallback(() => switchKind(EMPTY_EXPLORE_FILTER), [switchKind]);
 
   return {
     filters,
+    forestLabel: forestChipLabel(filters.forest ?? [], mapZoom, forestTruncated),
     /** 최신 실효 쿼리 — in-bounds 조회가 읽는다. */
     queryRef,
     chipStatus,
@@ -205,6 +225,7 @@ export function useExploreFilterChips(mapZoom: number | null = null) {
     /** 각 토글은 실효 쿼리가 바뀌었으면 그 쿼리를, 아니면 `null`을 돌려준다(호출자가 다시 조회·popup 정리). */
     toggleKind,
     toggleGroup,
+    selectForest,
     selectRecommendations,
     restoreRecommendations,
     savedRecommendations,

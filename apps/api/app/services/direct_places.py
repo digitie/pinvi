@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import Depends, Request
 
 from app.services.ferry_ports import FERRY_PORTS_DATASET, FerryPorts
+from app.services.forest_groups import GROUP, GROUP_DATASETS, ForestGroup, in_group
 from app.services.forest_places import (
     NOTHING,
     PLACE_DATASETS,
@@ -25,6 +26,11 @@ from app.services.forest_places import (
 
 #: 지도의 장소로 하나씩 보여 주는 자료.
 MAP_DATASETS: Final = (*PLACE_DATASETS, FERRY_PORTS_DATASET)
+
+#: 지도 한 화면이 "숲·산"을 동시에 묻는 수.
+GROUPS_AT_ONCE: Final = 3
+#: "숲·산"을 기다리는 시간. 넘으면 그때까지 온 것만 보인다. 함께 고른 다른 분류를 늦추지 않는다.
+GROUPS_SECONDS: Final = 2.0
 
 
 def map_datasets(*, restrooms: bool) -> tuple[str, ...]:
@@ -83,6 +89,52 @@ class DirectPlaces:
             [item for part in found for item in part.items],
             truncated=any(part.truncated for part in found),
             missed=len(found) < len(answers),
+        )
+
+    async def in_groups(
+        self, box: tuple[float, float, float, float], groups: Iterable[ForestGroup]
+    ) -> Found | None:
+        """지도 단추 "숲·산"에서 고른 묶음의 장소. 하나도 읽지 못했으면 None.
+
+        나눠 묻는 까닭은 `GROUP_DATASETS`에 있다. 한 화면이 원천의 자리를 다 쓰지 않게 몇 개씩만 묻는다.
+        """
+        forest = self._forest
+        if forest is None:
+            return None
+        asked = [
+            (group, datasets)
+            for group in dict.fromkeys(groups)
+            for datasets in GROUP_DATASETS[group]
+        ]
+        slots = asyncio.Semaphore(GROUPS_AT_ONCE)
+
+        async def ask(datasets: Sequence[str]) -> Found | None:
+            async with slots:
+                return await forest.in_bounds(box, datasets=datasets, lane="groups")
+
+        if not asked:
+            return Found()
+        tasks = [asyncio.create_task(ask(datasets)) for _group, datasets in asked]
+        try:
+            await asyncio.wait(tasks, timeout=GROUPS_SECONDS)
+        finally:
+            late = [task for task in tasks if task.cancel()]
+        found = [
+            (group, part)
+            for (group, _datasets), task in zip(asked, tasks, strict=True)
+            if task not in late and (part := task.result()) is not None
+        ]
+        if not found:
+            return None
+        return Found(
+            [
+                {**item, GROUP: group}
+                for group, part in found
+                for item in part.items
+                if in_group(item, group)
+            ],
+            truncated=any(part.truncated for _group, part in found),
+            missed=len(found) < len(asked),
         )
 
     async def areas_containing(
