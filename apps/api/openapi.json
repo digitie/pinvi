@@ -13541,6 +13541,82 @@
         "title": "CarConnectResponse",
         "type": "object"
       },
+      "CarConnectedResponse": {
+        "properties": {
+          "cars": {
+            "items": {
+              "$ref": "#/components/schemas/CarVehicleResponse"
+            },
+            "title": "Cars",
+            "type": "array"
+          },
+          "previous_revoked": {
+            "title": "Previous Revoked",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unavailable",
+                  "refused",
+                  "consent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "reading": {
+            "default": false,
+            "title": "Reading",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "not_connected",
+              "active",
+              "expired"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "previous_revoked"
+        ],
+        "title": "CarConnectedResponse",
+        "type": "object"
+      },
+      "CarDisconnectResponse": {
+        "properties": {
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "title": "CarDisconnectResponse",
+        "type": "object"
+      },
       "CarDistance": {
         "properties": {
           "at": {
@@ -13645,6 +13721,19 @@
                 "type": "null"
               }
             ]
+          },
+          "unread": {
+            "items": {
+              "enum": [
+                "range",
+                "odometer",
+                "battery",
+                "charging"
+              ],
+              "type": "string"
+            },
+            "title": "Unread",
+            "type": "array"
           },
           "vehicle_id": {
             "format": "uuid",
@@ -16130,6 +16219,30 @@
           "data"
         ],
         "title": "Envelope[CarConnectResponse]",
+        "type": "object"
+      },
+      "Envelope_CarConnectedResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CarConnectedResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[CarConnectedResponse]",
+        "type": "object"
+      },
+      "Envelope_CarDisconnectResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CarDisconnectResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[CarDisconnectResponse]",
         "type": "object"
       },
       "Envelope_ContentReportListResponse_": {
@@ -22095,6 +22208,7 @@
               {
                 "enum": [
                   "unavailable",
+                  "refused",
                   "consent"
                 ],
                 "type": "string"
@@ -22116,6 +22230,11 @@
               }
             ],
             "title": "Read At"
+          },
+          "reading": {
+            "default": false,
+            "title": "Reading",
+            "type": "boolean"
           },
           "state": {
             "enum": [
@@ -66148,9 +66267,17 @@
     },
     "/users/me/car": {
       "delete": {
+        "description": "허용 목록에서 빠졌거나 기능을 껐어도 본인의 연결은 끊을 수 있다.",
         "operationId": "disconnect_my_car_users_me_car_delete",
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_CarDisconnectResponse_"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -66233,7 +66360,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_MyCarResponse_"
+                  "$ref": "#/components/schemas/Envelope_CarConnectedResponse_"
                 }
               }
             },

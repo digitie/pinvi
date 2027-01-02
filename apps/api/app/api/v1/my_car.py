@@ -1,4 +1,4 @@
-"""내 차 — `docs/api/my-car.md`. 허용한 계정이 아니면 모두 404다."""
+"""내 차 — `docs/api/my-car.md`. 허용한 계정이 아니면 이미 있는 연결을 끊는 것 말고는 모두 404다."""
 
 from __future__ import annotations
 
@@ -14,24 +14,31 @@ from app.models.user import User
 from app.schemas.envelope import Envelope
 from app.schemas.my_car import (
     CarCompleteRequest,
+    CarConnectedResponse,
     CarConnectRequest,
     CarConnectResponse,
+    CarDisconnectResponse,
     CarVehicleUpdateRequest,
     MyCarResponse,
 )
 from app.services import my_car as service
 
 router = APIRouter(tags=["my-car"])
+NO_STORE = {"Cache-Control": "no-store"}
 
 
 def _not_found() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
+        headers=NO_STORE,
     )
 
 
-async def _car_user_id(current_user_id: CurrentUserId, db: DbSession) -> uuid.UUID:
+async def _car_user_id(
+    current_user_id: CurrentUserId, response: Response, db: DbSession
+) -> uuid.UUID:
+    response.headers.update(NO_STORE)
     user = await db.get(User, uuid.UUID(current_user_id))
     if user is None or not service.car_allowed(user):
         raise _not_found()
@@ -65,14 +72,14 @@ async def bluelink_callback(
     return RedirectResponse(
         url,
         status_code=303,
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        headers={**NO_STORE, "Referrer-Policy": "no-referrer"},
     )
 
 
-@router.post("/users/me/car/complete", response_model=Envelope[MyCarResponse])
+@router.post("/users/me/car/complete", response_model=Envelope[CarConnectedResponse])
 async def complete_my_car(
     body: CarCompleteRequest, user_id: CarUserId, db: DbSession
-) -> Envelope[MyCarResponse]:
+) -> Envelope[CarConnectedResponse]:
     try:
         return Envelope.of(
             await service.complete_connect(db, user_id=user_id, handoff=body.connect)
@@ -124,7 +131,15 @@ async def update_my_car_vehicle(
         raise _not_found() from exc
 
 
-@router.delete("/users/me/car", status_code=status.HTTP_204_NO_CONTENT)
-async def disconnect_my_car(user_id: CarUserId, db: DbSession) -> Response:
-    await service.disconnect(db, user_id=user_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/users/me/car", response_model=Envelope[CarDisconnectResponse])
+async def disconnect_my_car(
+    current_user_id: CurrentUserId, response: Response, db: DbSession
+) -> Envelope[CarDisconnectResponse]:
+    """허용 목록에서 빠졌거나 기능을 껐어도 본인의 연결은 끊을 수 있다."""
+    response.headers.update(NO_STORE)
+    user = await db.get(User, uuid.UUID(current_user_id))
+    allowed = user is not None and service.car_allowed(user)
+    revoked = await service.disconnect(db, user_id=uuid.UUID(current_user_id))
+    if revoked is None and not allowed:
+        raise _not_found()
+    return Envelope.of(CarDisconnectResponse(revoked=revoked is not False))

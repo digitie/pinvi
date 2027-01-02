@@ -15,10 +15,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CAR_BATTERY_LOW,
   CAR_FUEL_LABELS,
+  CAR_NOT_CONNECTED,
+  carBatteryText,
   carChargingText,
+  carConnectedText,
+  carDisconnectText,
   carHasBattery,
   carKm,
   carListText,
+  carNoRangeText,
+  carReadInFull,
   carReadingTime,
   carUsesFuel,
   carWarningText,
@@ -36,6 +42,7 @@ import {
   Sentence,
   Subheading,
 } from '../../../components/ui';
+import { Alert } from '../../../lib/alert';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { carErrorText, connectCar, finishCarLink } from '../../../lib/carLink';
@@ -53,7 +60,6 @@ const FUEL_OPTIONS = [
   { value: '' as const, label: '고르지 않음' },
   ...CarFuelTypeSchema.options.map((value) => ({ value, label: CAR_FUEL_LABELS[value] })),
 ];
-const DISCONNECTED: MyCar = { state: 'not_connected', problem: null, read_at: null, cars: [] };
 
 function ReadRow({
   icon: Icon,
@@ -203,6 +209,7 @@ function CarCard({
   onFuel: (fuel: CarFuelType | null) => void;
 }) {
   const warning = carWarningText(car.warnings);
+  const noRange = carNoRangeText(car);
   const shownAt = car.range?.at;
   /** 값마다 보낸 시각이 다르면 그 시각을 이름 옆에 적는다. */
   const named = (label: string, at: string | null) =>
@@ -217,11 +224,8 @@ function CarCard({
         </>
       ) : (
         <>
-          <Text className="text-xl font-pinvi-bold text-muted">주행 가능 거리 없음</Text>
-          <Sentence className="pt-1">
-            현대자동차가 값을 보내지 않았습니다. 오래 운행하지 않은 차는 값이 없을 수 있습니다. 차를
-            한 번 운행한 뒤 다시 읽어 주세요.
-          </Sentence>
+          <Text className="text-xl font-pinvi-bold text-muted">{noRange.title}</Text>
+          <Sentence className="pt-1">{noRange.text}</Sentence>
         </>
       )}
       <View className="pt-3">
@@ -259,11 +263,7 @@ function BatteryFacts({
   return (
     <>
       <Fact label={battery ? named('배터리', battery.at) : '배터리'}>
-        {battery ? (
-          <Value>{`${battery.percent}%`}</Value>
-        ) : (
-          <Value tone="text-muted">확인 안 됨</Value>
-        )}
+        <Value tone={battery ? 'text-ink' : 'text-muted'}>{carBatteryText(car)}</Value>
       </Fact>
       {battery && (
         <View
@@ -311,7 +311,7 @@ function useMyCar(enabled: boolean) {
     onSuccess: async (next, _, key) => {
       if (!next) return;
       await save(key, next);
-      showSnackbar({ text: '차를 연결했습니다.' });
+      tell(next.previous_revoked, carConnectedText(next.previous_revoked));
     },
   });
   const refresh = useMutation({
@@ -319,7 +319,7 @@ function useMyCar(enabled: boolean) {
     mutationFn: () => api.car.refresh(),
     onSuccess: async (next, _, key) => {
       await save(key, next);
-      if (next.state === 'active' && !next.problem) showSnackbar({ text: '다시 읽었습니다.' });
+      if (carReadInFull(next)) showSnackbar({ text: '다시 읽었습니다.' });
     },
   });
   const update = useMutation({
@@ -330,9 +330,9 @@ function useMyCar(enabled: boolean) {
   const disconnect = useMutation({
     ...store,
     mutationFn: () => api.car.disconnect(),
-    onSuccess: async (_, __, key) => {
-      await save(key, DISCONNECTED);
-      showSnackbar({ text: '연결을 끊고 차 정보를 지웠습니다.' });
+    onSuccess: async ({ revoked }, _, key) => {
+      await save(key, CAR_NOT_CONNECTED);
+      tell(revoked, carDisconnectText(revoked));
     },
   });
   const all = [link, refresh, update, disconnect];
@@ -346,6 +346,10 @@ function useMyCar(enabled: boolean) {
   };
   return { query, link, refresh, update, disconnect, busy, error: failed?.error ?? null, start };
 }
+
+/** 현대자동차 쪽 연결이 남았을 수 있으면 놓치지 않게 창으로 알린다. */
+const tell = (revoked: boolean, text: string) =>
+  revoked ? showSnackbar({ text }) : Alert.alert('현대자동차 쪽 연결을 끊지 못했습니다', text);
 
 function MyCarScreen() {
   const router = useRouter();

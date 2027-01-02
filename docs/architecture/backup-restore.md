@@ -11,7 +11,7 @@ Pinvi 데이터의 일관성 / 무중단 복구. SPEC V8 RTO 1h / RPO 24h.
 | 데이터                                                | 책임                         | 백업 방식                         |
 | ----------------------------------------------------- | ---------------------------- | --------------------------------- |
 | `app` schema (사용자 / trip / poi / 동의 / audit_log) | Pinvi                        | pg_dump --custom                  |
-| 내 차(`app.car_*`)의 행                               | —                            | 백업하지 않음([이유](../integrations/my-car.md#백업과-복원)) |
+| 내 차(`app.car_*`)의 행                               | —                            | 스크립트는 담지 않음. 매일 백업은 Manager 변경이 필요([설명](../integrations/my-car.md#백업과-복원)) |
 | `feature` / `provider_sync` schema                    | `kor-travel-map` (별 저장소) | 별 저장소가 관리 — 본 PR 범위 외  |
 | RustFS (사용자 첨부 + feature 미디어)                 | Pinvi + 라이브러리           | RustFS native snapshot 또는 rsync |
 

@@ -1473,10 +1473,11 @@ trip_day_rise_sets·trip_poi_rise_sets를 삭제한다. 일출·일몰·월출·
 [내 차 연동](integrations/my-car.md)에 있다.
 
 - car_link_states: 진행 중인 연결 시도. PK = user_id라 사용자마다 하나다. state_hash(UNIQUE), handoff_hash,
-  code_ciphertext, return_to(`web`|`app`), expires_at. 한 번 쓰면 지운다.
+  code_ciphertext, return_to(`web`|`app`), expires_at. 한 번 쓰면 지우고, 끝난 것은 보존 작업이 지운다.
 - car_connections: PK = user_id. connection_id(연결할 때마다 새 값), access_ciphertext, refresh_ciphertext,
-  access_expires_at, status(`active`|`expired`), problem(`unavailable`|`consent`), connected_at, read_started_at, read_at.
+  access_expires_at, status(`active`|`expired`), problem(`unavailable`|`refused`|`consent`), connected_at, read_started_at, read_at, reading(읽는 중).
 - car_vehicles: PK = vehicle_id, FK car_connections ON DELETE CASCADE. car_id_hash((user_id, car_id_hash)
   UNIQUE), name, kind, position, is_primary(사용자마다 하나, 부분 UNIQUE), fuel_type(사용자가 고름).
 - car_readings: PK = vehicle_id, FK car_vehicles ON DELETE CASCADE. 차마다 마지막 값 한 벌 — 거리·누적 거리·배터리·충전과
-  각 값의 기준 시각, warnings(jsonb, 경고등 이름 → true|false|null과 `incomplete`).
+  각 값의 기준 시각, warnings(jsonb, 경고등 이름 → true|false|null과 `incomplete`), unread(jsonb, 마지막 읽기에서 답을 받지
+  못한 항목의 이름).

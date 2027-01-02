@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Locator, type Page } from './fixtures';
 import { json, mockRoutes, POI, tripId, TRIP_VIEW } from './placeFixtures';
 import { mockTripUser } from './tripUser';
 
@@ -29,6 +29,7 @@ const EV = {
   battery: { percent: 74, at: AT },
   charging: { state: 'unplugged', at: AT },
   warnings: OFF,
+  unread: [] as string[],
 };
 const GAS = {
   ...EV,
@@ -51,12 +52,25 @@ type Car = Omit<typeof EV, 'fuel_type' | 'range' | 'battery' | 'charging' | 'war
 };
 interface State {
   state: 'not_connected' | 'active' | 'expired';
-  problem: null | 'unavailable' | 'consent';
+  problem: null | 'unavailable' | 'refused' | 'consent';
   read_at: string | null;
+  reading: boolean;
   cars: Car[];
 }
-const active = (...cars: Car[]): State => ({ state: 'active', problem: null, read_at: AT, cars });
-const NONE: State = { state: 'not_connected', problem: null, read_at: null, cars: [] };
+const active = (...cars: Car[]): State => ({
+  state: 'active',
+  problem: null,
+  read_at: AT,
+  reading: false,
+  cars,
+});
+const NONE: State = {
+  state: 'not_connected',
+  problem: null,
+  read_at: null,
+  reading: false,
+  cars: [],
+};
 
 const WIDTHS = [
   { name: '390', width: 390, height: 844 },
@@ -69,6 +83,16 @@ const above = (page: Page) =>
   page.evaluate(() => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0);
 
 /** 허용한 계정으로 바꾼다. 뒤에 건 경로가 먼저 답한다. */
+const large = (page: Page) => page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+/** 단추가 상자(없으면 화면)의 좌우를 벗어나지 않는다. */
+async function inside(page: Page, button: Locator, box?: Locator) {
+  await expect(button).toBeVisible();
+  const outer = (await box?.boundingBox()) ?? { x: 0, width: page.viewportSize()!.width };
+  const inner = (await button.boundingBox())!;
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+}
+
 async function allow(page: Page, over: Record<string, unknown> = {}) {
   await page.route('**/auth/me', async (route) =>
     route.fulfill({
@@ -93,7 +117,14 @@ async function allow(page: Page, over: Record<string, unknown> = {}) {
 /** 내 차 API. 부른 순서를 `calls`에 남긴다. */
 async function mockCar(page: Page, initial: State) {
   /** `fail`에 넣은 상태 코드를 차례로 먼저 준다. */
-  const box = { state: initial, calls: [] as string[], fail: [] as number[] };
+  const box = {
+    state: initial,
+    calls: [] as string[],
+    fail: [] as number[],
+    revoked: true,
+    /** 다음 한 번의 답을 이 약속이 끝날 때까지 미룬다. */
+    hold: null as Promise<void> | null,
+  };
   await allow(page);
   await page.route(
     (url) => url.port === '12801' && url.pathname.startsWith('/users/me/car'),
@@ -101,6 +132,13 @@ async function mockCar(page: Page, initial: State) {
       const path = new URL(request.url()).pathname.replace('/users/me/car', '');
       box.calls.push(`${request.method()} ${path}`);
       const status = box.fail.shift();
+      const answer = box.state;
+      const { hold } = box;
+      if (hold) {
+        box.hold = null;
+        await hold;
+        return route.fulfill({ json: { data: answer } });
+      }
       if (status)
         return route.fulfill({
           status,
@@ -109,7 +147,7 @@ async function mockCar(page: Page, initial: State) {
       const body = request.postDataJSON() as Record<string, unknown> | null;
       if (request.method() === 'DELETE') {
         box.state = NONE;
-        return route.fulfill({ status: 204, body: '' });
+        return route.fulfill({ json: { data: { revoked: box.revoked } } });
       }
       if (path === '/connect') {
         return route.fulfill({
@@ -123,6 +161,9 @@ async function mockCar(page: Page, initial: State) {
             json: { error: { code: 'CAR_LINK_EXPIRED', message: '연결 시간이 지났습니다.' } },
           });
         box.state = active(EV);
+        return route.fulfill({
+          json: { data: { ...box.state, previous_revoked: box.revoked } },
+        });
       }
       if (request.method() === 'PATCH') {
         const id = path.split('/').at(-1);
@@ -322,6 +363,89 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(page.getByText('312km')).toBeVisible();
     });
 
+    test('계정을 바꾼 뒤 늦게 온 답은 버린다', async ({ page }) => {
+      const box = await mockCar(page, active(EV));
+      await page.goto('/settings/car');
+      await expect(page.getByText('312km')).toBeVisible();
+      let release = () => {};
+      box.state = active({ ...EV, range: { km: 77, at: AT } });
+      box.hold = new Promise((done) => (release = done));
+      await page.getByRole('button', { name: '다시 읽기' }).click();
+      await expect.poll(() => box.calls.at(-1)).toBe('POST /refresh');
+
+      await allow(page, { user_id: '22222222-2222-4222-8222-222222222223' });
+      box.state = NONE;
+      await comeBack(page);
+      await expect(page.getByTestId('car-intro')).toBeVisible();
+      const late = page.waitForResponse(/\/users\/me\/car\/refresh$/);
+      release();
+      await (await late).finished();
+      await expect(page.getByTestId('car-intro')).toBeVisible();
+      await expect(page.getByText('77km')).toHaveCount(0);
+      await expect(page.getByText('다시 읽었습니다.')).toHaveCount(0);
+    });
+
+    test('계정을 바꾼 뒤 늦게 온 첫 읽기도 앞 사람의 차를 띄우지 않는다', async ({ page }) => {
+      const box = await mockCar(page, active(EV));
+      let release = () => {};
+      box.hold = new Promise((done) => (release = done));
+      await page.goto('/settings/car');
+      await expect.poll(() => box.calls).toEqual(['GET ']);
+      await allow(page, { user_id: '22222222-2222-4222-8222-222222222223' });
+      box.state = NONE;
+      const late = page.waitForResponse(/\/users\/me\/car$/);
+      await comeBack(page);
+      await expect(page.getByTestId('car-intro')).toBeVisible();
+      release();
+      await (await late).finished();
+      await expect(page.getByTestId('car-intro')).toBeVisible();
+      await expect(page.getByText('312km')).toHaveCount(0);
+    });
+
+    test('다른 탭이 읽는 중이면 그렇다고 적고, 끝나면 새 값을 보인다', async ({ page }) => {
+      const box = await mockCar(page, { ...active(EV), reading: true });
+      await page.goto('/settings/car');
+      await expect(page.getByText('새 값을 읽는 중입니다.')).toBeVisible();
+      box.state = active({ ...EV, range: { km: 298, at: AT } });
+      await expect(page.getByText('298km')).toBeVisible();
+      await expect(page.getByText('새 값을 읽는 중입니다.')).toHaveCount(0);
+    });
+
+    test('못 읽은 값이 있으면 없다고도, 다시 읽었다고도 하지 않는다', async ({ page }) => {
+      const box = await mockCar(page, active(EV));
+      await page.goto('/settings/car');
+      await expect(page.getByText('312km')).toBeVisible();
+      box.state = active({ ...EV, range: null, battery: null, unread: ['battery', 'range'] });
+      await page.getByRole('button', { name: '다시 읽기' }).click();
+      await expect(page.getByText('주행 가능 거리를 읽지 못했습니다')).toBeVisible();
+      await expect(page.getByText('읽지 못했습니다', { exact: true })).toBeVisible();
+      await expect(page.getByText('읽지 못한 값이 있습니다.')).toBeVisible();
+      await expect(page.getByText('주행 가능 거리 없음')).toHaveCount(0);
+      await expect(page.getByText('다시 읽었습니다.')).toHaveCount(0);
+    });
+
+    test('현대자동차 쪽을 끊지 못했으면 그렇다고 알린다', async ({ page }) => {
+      const box = await mockCar(page, active(EV));
+      box.revoked = false;
+      await page.goto('/settings/car');
+      await page.getByRole('button', { name: '연결 끊기' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: '연결 끊기' }).click();
+      await expect(page.getByTestId('car-intro')).toBeVisible();
+      await expect(page.getByText('끊지 못해 남아 있을 수 있습니다.')).toBeVisible();
+
+      // 다시 연결할 때 앞 연결을 끊지 못한 것도 알린다.
+      await page.goto('/settings/car?connect=once');
+      await expect(page.getByText('차를 연결했습니다. 앞에 쓰던 연결은')).toBeVisible();
+    });
+
+    test('글자를 200%로 키워도 단추가 화면 안에 있다', async ({ page }) => {
+      await mockCar(page, active(EV, GAS));
+      await page.goto('/settings/car');
+      await large(page);
+      for (const label of ['다시 읽기', '연결 끊기'])
+        await inside(page, page.getByRole('button', { name: label }));
+    });
+
     test('만료되면 다시 연결하게 한다', async ({ page }) => {
       await mockCar(page, { ...active(EV), state: 'expired' });
       await page.goto('/settings/car');
@@ -394,17 +518,31 @@ for (const { name, ...viewport } of WIDTHS) {
     }
 
     test('당일과 전날인 날에만 보이고 넉넉하면 단추가 없다', async ({ page }) => {
-      const box = await openTrip(page, { ...EV, range: { km: 900, at: AT } });
+      const box = await openTrip(page, { ...EV, range: { km: 1900, at: AT } });
       const cards = page.getByTestId('trip-day-car');
       await expect(cards).toHaveCount(2);
-      await expect(cards.first()).toContainText('주행 가능 900km');
+      await expect(cards.first()).toContainText('주행 가능 1,900km');
       await expect(cards.first()).toContainText('오늘 08:12 기준');
       await expect(cards.first()).toContainText('이날 장소 사이 직선거리');
+      await expect(cards.last()).toContainText('오늘과 내일 장소 사이 직선거리');
       await expect(cards.getByRole('button')).toHaveCount(0);
       expect(box.calls).toEqual(['GET ']);
 
-      // 탭으로 돌아왔을 때 다른 사람이면 지운다.
-      box.fail = [404];
+      // 탭으로 돌아왔을 때 읽지 못해도 카드는 그대로다. 날이 바뀌면 다시 읽는다.
+      box.fail = [503];
+      box.state = active({ ...EV, range: { km: 1800, at: AT } });
+      await comeBack(page);
+      await expect.poll(() => box.calls.length).toBeGreaterThan(1);
+      await expect(cards).toHaveCount(2);
+      await expect(cards.first()).toContainText('주행 가능 1,800km', { timeout: 15_000 });
+      box.calls.length = 0;
+      box.state = active({ ...EV, range: { km: 1700, at: AT } });
+      await page.clock.setFixedTime(new Date('2026-07-02T00:10:00+09:00'));
+      await comeBack(page);
+      await expect(cards.first()).toContainText('주행 가능 1,700km');
+
+      // 그 사이 다른 사람이 로그인했으면 지운다.
+      await allow(page, { user_id: '22222222-2222-4222-8222-222222222223' });
       await comeBack(page);
       await expect(cards).toHaveCount(0);
       box.calls.length = 0;
@@ -413,6 +551,22 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(page.getByText('벨라스테이춘천').first()).toBeVisible();
       await expect(cards).toHaveCount(0);
       expect(box.calls).toEqual([]);
+    });
+
+    test('계정을 바꾼 뒤 늦게 온 읽기는 앞 사람의 카드를 띄우지 않는다', async ({ page }) => {
+      const box = await openTrip(page, { ...EV, range: { km: 1900, at: AT } });
+      const cards = page.getByTestId('trip-day-car');
+      await expect(cards).toHaveCount(2);
+      let release = () => {};
+      box.hold = new Promise((done) => (release = done));
+      await comeBack(page);
+      await expect.poll(() => box.calls.length).toBe(2);
+      await allow(page, { user_id: '22222222-2222-4222-8222-222222222223' });
+      await comeBack(page);
+      await expect(cards).toHaveCount(0);
+      release();
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+      await expect(cards).toHaveCount(0);
     });
 
     test('처음 읽기가 한 번 실패해도 새로고침 없이 카드가 나온다', async ({ page }) => {
@@ -434,13 +588,20 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(card).toContainText('도중에 충전해야 할 수 있습니다');
       await card.getByRole('button', { name: '충전소 보기' }).click();
       const search = page.getByLabel('이름 또는 주소');
-      await expect(search).toHaveValue('제주시');
-      await expect.poll(() => asked).toEqual(['제주시']);
+      await expect(search).toHaveValue('제주특별자치도 제주시');
+      await expect.poll(() => asked).toEqual(['제주특별자치도 제주시']);
       await expect.poll(() => above(page)).toBe(1);
       await page.goBack();
       await expect(search).toHaveCount(0);
       await expect(card).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    });
+
+    test('글자를 200%로 키워도 카드의 단추가 카드 안에 있다', async ({ page }) => {
+      await openTrip(page, EV);
+      await large(page);
+      const card = page.getByTestId('trip-day-car').first();
+      await inside(page, card.getByRole('button', { name: '충전소 보기' }), card);
     });
 
     test('기름차가 모자라면 여행 지도에 주유소를 켠다', async ({ page }) => {

@@ -1201,6 +1201,11 @@ _EXECUTE_PII_SQL = text(
       DELETE FROM app.oauth_mobile_exchanges
       WHERE expires_at <= :now
       RETURNING code_hash
+    ),
+    deleted_car_link_states AS (
+      DELETE FROM app.car_link_states
+      WHERE expires_at <= :now
+      RETURNING user_id
     )
     SELECT
       (SELECT count(*) FROM anonymized_users)::int AS anonymized_users,
@@ -1216,7 +1221,8 @@ _EXECUTE_PII_SQL = text(
       (SELECT count(*) FROM deleted_revoked_sessions)::int AS deleted_revoked_sessions,
       (SELECT count(*) FROM deleted_expired_sessions)::int AS deleted_expired_sessions,
       (SELECT count(*) FROM deleted_oauth_login_states)::int AS deleted_oauth_login_states,
-      (SELECT count(*) FROM deleted_mobile_oauth_exchanges)::int AS deleted_mobile_oauth_exchanges
+      (SELECT count(*) FROM deleted_mobile_oauth_exchanges)::int AS deleted_mobile_oauth_exchanges,
+      (SELECT count(*) FROM deleted_car_link_states)::int AS deleted_car_link_states
     """
 )
 

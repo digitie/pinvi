@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -16,10 +17,13 @@ from app.clients.bluelink import (
     BluelinkError,
     BluelinkLoginError,
     BluelinkNoDataError,
+    BluelinkRefusedError,
     BluelinkUnsupportedError,
+    CarKind,
     Measured,
     authorize_url,
 )
+from app.core.config import settings
 from app.core.redaction import redact_secrets
 from app.core.time import KST
 from app.services import car_crypto
@@ -50,22 +54,32 @@ async def test_authorize_url_keeps_the_secret_out(monkeypatch: pytest.MonkeyPatc
     assert "fake-secret" not in url
 
 
+PHEV = {"value": 30, "unit": 1, "phevTotalValue": 600, "phevTotalUnit": 1}
+
+
 @pytest.mark.parametrize(
-    ("body", "expected"),
+    ("kind", "body", "expected"),
     [
-        ({"value": 168, "unit": 1, "timestamp": "20270102081200"}, Measured(168, SENT)),
-        ({"value": 100, "unit": 3}, Measured(160.9344, None)),
-        ({"value": 5000, "unit": 2}, Measured(5, None)),
-        # PHEV는 배터리와 기름을 더한 거리를 쓴다.
-        ({"value": 30, "unit": 1, "phevTotalValue": 600, "phevTotalUnit": 1}, Measured(600, None)),
-        ({"value": 168, "unit": 9}, None),
-        ({"value": -1, "unit": 1}, None),
-        ({"value": None, "unit": 1}, None),
-        ({"value": 1, "unit": 1, "timestamp": "20271399000000"}, Measured(1, None)),
+        ("ev", {"value": 168, "unit": 1, "timestamp": "20270102081200"}, Measured(168, SENT)),
+        ("gas", {"value": 100, "unit": 3}, Measured(160.9344, None)),
+        ("ev", {"value": 5000, "unit": 2}, Measured(5, None)),
+        # 배터리와 기름을 더한 거리는 PHEV에서만 쓴다.
+        ("phev", PHEV, Measured(600, None)),
+        ("phev", {"value": 30, "unit": 1}, Measured(30, None)),
+        ("hybrid", PHEV, Measured(30, None)),
+        ("gas", PHEV | {"phevTotalValue": 0}, Measured(30, None)),
+        # 0km는 값이다. 차 종류를 모를 때만 믿지 않는다.
+        ("ev", {"value": 0, "unit": 1}, Measured(0, None)),
+        ("unknown", {"value": 0, "unit": 1}, None),
+        ("unknown", {"value": 168, "unit": 1}, Measured(168, None)),
+        ("ev", {"value": 168, "unit": 9}, None),
+        ("ev", {"value": -1, "unit": 1}, None),
+        ("ev", {"value": None, "unit": 1}, None),
+        ("ev", {"value": 1, "unit": 1, "timestamp": "20271399000000"}, Measured(1, None)),
     ],
 )
-async def test_range(body: dict[str, Any], expected: Measured | None) -> None:
-    found = await _client(200, body).range_km("t", "c")
+async def test_range(kind: CarKind, body: dict[str, Any], expected: Measured | None) -> None:
+    found = await _client(200, body).range_km("t", "c", kind)
     if expected is None:
         assert found is None
     else:
@@ -132,13 +146,52 @@ async def test_transport_error_hides_the_car_id() -> None:
 
     client = BluelinkClient(httpx.AsyncClient(transport=httpx.MockTransport(fail)))
     with pytest.raises(BluelinkError) as caught:
-        await client.range_km("t", "secret-car")
+        await client.range_km("t", "secret-car", "ev")
     assert "secret-car" not in str(caught.value)
     assert caught.value.__cause__ is None
 
 
-async def test_no_cars_is_an_empty_list() -> None:
-    assert await _client(400, {"errCode": "4045"}).cars("t") == []
+async def test_only_two_codes_mean_an_empty_car_list() -> None:
+    assert await _client(200, {"cars": []}).cars("t") == []
+    for code in ("4045", "4046"):
+        assert await _client(400, {"errCode": code}).cars("t") == []
+    for code in ("4006", "4041", "4043", "5032", "5001"):
+        with pytest.raises(BluelinkError):
+            await _client(400, {"errCode": code}).cars("t")
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "ended"),
+    [
+        (400, {"errCode": "4011"}, True),
+        (403, {"errCode": "4012"}, True),
+        (400, {"error": "invalid_grant"}, True),
+        # 우리 앱의 인증이 틀린 것일 수 있다. 사용자의 토큰이 끝났다고 보지 않는다.
+        (401, {"errCode": "4010"}, False),
+        (401, {"error": "invalid_client"}, False),
+        (401, {}, False),
+    ],
+)
+async def test_refused_client_is_not_an_ended_token(
+    status: int, body: dict[str, Any], ended: bool
+) -> None:
+    expected = BluelinkLoginError if ended else BluelinkRefusedError
+    client = _client(status, body)
+    with pytest.raises(expected):
+        await client.refresh(refresh_token="r", redirect_uri="u")
+    with pytest.raises(expected):
+        await client.delete_token(access_token="a", redirect_uri="u")
+
+
+async def test_one_call_has_one_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def drip(_: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, json={})
+
+    monkeypatch.setattr(settings, "pinvi_bluelink_timeout_seconds", 0.01)
+    client = BluelinkClient(httpx.AsyncClient(transport=httpx.MockTransport(drip)))
+    with pytest.raises(BluelinkError, match="TimeoutError"):
+        await client.cars("t")
 
 
 async def test_repr_hides_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -156,7 +209,7 @@ async def test_repr_hides_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def test_rejected_token_request_means_login_again() -> None:
     for status in (400, 401, 403):
-        with pytest.raises(BluelinkLoginError):
+        with pytest.raises(BluelinkRefusedError):
             await _client(status, {"errCode": "4002"}).refresh(refresh_token="r", redirect_uri="u")
     with pytest.raises(BluelinkError) as caught:
         await _client(503, {}).refresh(refresh_token="r", redirect_uri="u")

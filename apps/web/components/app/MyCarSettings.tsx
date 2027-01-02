@@ -6,11 +6,18 @@ import { ApiError, authApi, myCarApi } from '@pinvi/api-client';
 import {
   CAR_BATTERY_LOW,
   CAR_FUEL_LABELS,
+  CAR_NOT_CONNECTED,
+  CAR_READING_POLL_MS,
+  carBatteryText,
   carChargingText,
+  carConnectedText,
   carConnectErrorText,
+  carDisconnectText,
   carHasBattery,
   carKm,
   carListText,
+  carNoRangeText,
+  carReadInFull,
   carReadingTime,
   carUsesFuel,
   carWarningText,
@@ -85,12 +92,22 @@ function useMyCar() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [action, setAction] = useState<Action | null>(null);
+  /** 연결을 끊을지 묻는 창. */
+  const [confirming, setConfirming] = useState(false);
   const started = useRef(false);
   const userId = useRef<string | null>(null);
+  /** 마지막에 시작한 일의 번호. 늦게 온 앞 요청의 답과 오류는 버린다. */
+  const turn = useRef(0);
+  const begin = () => {
+    const mine = ++turn.current;
+    return () => mine === turn.current;
+  };
 
   const load = async () => {
+    const current = begin();
     try {
       const me = await authApi(apiClient).me();
+      if (!current()) return;
       userId.current = me.user_id;
       setAllowed(me.my_car === true);
       if (!me.my_car) return;
@@ -98,17 +115,23 @@ function useMyCar() {
       if (code) setError(carConnectErrorText(code));
       if (connect) {
         try {
-          setState(await myCarApi(apiClient).complete(connect));
-          setNotice('차를 연결했습니다.');
+          const next = await myCarApi(apiClient).complete(connect);
+          if (!current()) return;
+          setState(next);
+          setNotice(carConnectedText(next.previous_revoked));
           setLoadError(null);
           return;
         } catch (err) {
+          if (!current()) return;
           setError(publicErrorText(err, '차를 연결하지 못했습니다. 다시 연결해 주세요.'));
         }
       }
-      setState(await myCarApi(apiClient).get());
+      const next = await myCarApi(apiClient).get();
+      if (!current()) return;
+      setState(next);
       setLoadError(null);
     } catch (err) {
+      if (!current()) return;
       if (err instanceof ApiError && err.status === 404) setAllowed(false);
       else setLoadError(publicErrorText(err, '화면을 불러오지 못했습니다.'));
     }
@@ -124,32 +147,65 @@ function useMyCar() {
   }, []);
 
   const api = myCarApi(apiClient);
-  /** 보이던 차를 지우고 처음부터 다시 읽는다. */
+  // 다른 탭이나 기기가 읽는 중이면 끝날 때까지 새 값을 다시 묻는다.
+  const reading = state?.reading === true && !action;
+  const follow = useEffectEvent(async () => {
+    const mine = turn.current;
+    const next = await api.get().catch(() => null);
+    if (next && mine === turn.current) setState(next);
+  });
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => void follow(), CAR_READING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [reading]);
+  /** 보이던 차와 창을 지우고 처음부터 다시 읽는다. 하던 일의 답은 버린다. */
   const restart = () => {
     setState(null);
     setNotice('');
+    setError(null);
+    setAction(null);
+    setConfirming(false);
     return load();
   };
   useAccountChange(userId, () => void restart());
 
-  const run = async (name: Action, work: () => Promise<MyCar | null>, failed: string) => {
+  /** 한 번에 하나만 한다. `work`는 새 상태와 알릴 말을 준다. 보일 것이 없으면 null. */
+  const run = async (
+    name: Action,
+    work: () => Promise<{ next: MyCar; notice?: string } | null>,
+    failed: string,
+  ) => {
     if (action) return;
+    const current = begin();
     setAction(name);
     setError(null);
     setNotice('');
     try {
-      const next = await work();
-      if (next) setState(next);
+      const done = await work();
+      if (!current()) return;
+      if (done) {
+        setState(done.next);
+        setNotice(done.notice ?? '');
+      }
     } catch (err) {
-      setError(publicErrorText(err, failed));
+      if (!current()) return;
       const status = err instanceof ApiError ? err.status : 0;
       // 그 사이 계정이나 연결이 바뀌었다.
-      if (status === 404) await restart();
+      if (status === 404) {
+        const reading = restart();
+        setError(publicErrorText(err, failed));
+        return void (await reading);
+      }
+      setError(publicErrorText(err, failed));
       // 다른 곳에서 방금 읽었다. 그 값을 가져온다.
-      if (status === 429) await api.get().then(setState, () => {});
-    } finally {
-      setAction(null);
+      if (status === 429) {
+        const next = await api.get().catch(() => null);
+        if (!current()) return;
+        if (next) setState(next);
+      }
     }
+    setAction(null);
   };
   return {
     state,
@@ -158,12 +214,16 @@ function useMyCar() {
     error,
     notice,
     action,
+    confirming,
+    setConfirming,
     load,
     connect: () =>
       run(
         'connect',
         async () => {
-          window.location.assign((await api.connect('web')).authorize_url);
+          const startedBy = turn.current;
+          const { authorize_url } = await api.connect('web');
+          if (startedBy === turn.current) window.location.assign(authorize_url);
           return null;
         },
         '현대자동차 화면을 열지 못했습니다.',
@@ -173,23 +233,28 @@ function useMyCar() {
         'refresh',
         async () => {
           const next = await api.refresh();
-          if (next.state === 'active' && !next.problem) setNotice('다시 읽었습니다.');
-          return next;
+          return { next, notice: carReadInFull(next) ? '다시 읽었습니다.' : '' };
         },
         '차 정보를 다시 읽지 못했습니다.',
       ),
     update: (id: string, body: { is_primary: true } | { fuel_type: CarFuelType | null }) =>
-      run('update', () => api.updateVehicle(id, body), '바꾸지 못했습니다.'),
+      run(
+        'update',
+        async () => ({ next: await api.updateVehicle(id, body) }),
+        '바꾸지 못했습니다.',
+      ),
     disconnect: () =>
       run(
         'disconnect',
         async () => {
-          await api.disconnect();
-          setNotice('연결을 끊고 차 정보를 지웠습니다.');
-          return { state: 'not_connected', problem: null, read_at: null, cars: [] };
+          const { revoked } = await api.disconnect();
+          return {
+            next: CAR_NOT_CONNECTED,
+            notice: carDisconnectText(revoked),
+          };
         },
         '연결을 끊지 못했습니다.',
-      ),
+      ).then(() => setConfirming(false)),
   };
 }
 
@@ -295,6 +360,7 @@ function CarCard({
   onFuel: (fuel: CarFuelType | null) => void;
 }) {
   const warning = carWarningText(car.warnings);
+  const noRange = carNoRangeText(car);
   const shownAt = car.range?.at;
   return (
     <article
@@ -329,11 +395,8 @@ function CarCard({
         </>
       ) : (
         <>
-          <p className="m-0 text-xl font-bold text-muted">주행 가능 거리 없음</p>
-          <p className="mt-1 text-sm break-keep text-body">
-            현대자동차가 값을 보내지 않았습니다. 오래 운행하지 않은 차는 값이 없을 수 있습니다. 차를
-            한 번 운행한 뒤 다시 읽어 주세요.
-          </p>
+          <p className="m-0 text-xl font-bold break-keep text-muted">{noRange.title}</p>
+          <p className="mt-1 text-sm break-keep text-body">{noRange.text}</p>
         </>
       )}
       <dl className="mt-3">
@@ -347,11 +410,9 @@ function CarCard({
             <Fact
               label={car.battery ? factLabel('배터리', car.battery.at, shownAt, now) : '배터리'}
             >
-              {car.battery ? (
-                `${car.battery.percent}%`
-              ) : (
-                <span className="font-normal text-muted">확인 안 됨</span>
-              )}
+              <span className={car.battery ? '' : 'font-normal text-muted'}>
+                {carBatteryText(car)}
+              </span>
             </Fact>
             {car.battery && (
               <div className="mb-2 h-2 overflow-hidden rounded-full bg-surface-strong" aria-hidden>
@@ -464,7 +525,7 @@ function Connected({
       ) : (
         <Expired busy={action === 'connect'} onConnect={() => void car.connect()} />
       )}
-      <div className="flex gap-2 pt-2">
+      <div className="flex flex-wrap gap-2 pt-2">
         {active && (
           <button
             type="button"
@@ -514,7 +575,7 @@ function CarBody({ car, onDisconnect }: { car: Car; onDisconnect: () => void }) 
 /** 내 차 — 연결 전, 연결 뒤, 값 없음, 연결 만료. 허용하지 않은 계정에는 없는 화면이다. */
 export function MyCarSettings() {
   const car = useMyCar();
-  const [confirming, setConfirming] = useState(false);
+  const { confirming, setConfirming } = car;
   if (car.allowed === false) notFound();
   return (
     <div className="space-y-5">
@@ -540,7 +601,7 @@ export function MyCarSettings() {
         tone="danger"
         busy={car.action === 'disconnect'}
         onCancel={() => setConfirming(false)}
-        onConfirm={() => void car.disconnect().then(() => setConfirming(false))}
+        onConfirm={() => void car.disconnect()}
       />
     </div>
   );

@@ -78,7 +78,7 @@ from app.services.avatar_storage import (
     get_storage_settings,
     validate_avatar_apply,
 )
-from app.services.my_car import revoke_tokens
+from app.services.my_car import revoke_tokens, take_connection
 from app.services.rustfs_admin import delete_object
 from app.services.rustfs_storage import (
     FileTooLargeError,
@@ -771,6 +771,7 @@ async def disable_user_endpoint(
     user_id: uuid.UUID,
     body: AdminActionRequest,
     request: Request,
+    background: BackgroundTasks,
     admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -788,6 +789,8 @@ async def disable_user_endpoint(
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
 
+    # 세션처럼 내 차 연결도 바로 끊는다. 다시 활성화하면 본인이 다시 연결한다.
+    background.add_task(revoke_tokens, await take_connection(db, user_id=user_id))
     await append_admin_audit(
         db,
         actor_user_id=admin.admin_id,

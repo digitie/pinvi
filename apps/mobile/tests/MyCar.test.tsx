@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { act, screen, waitFor } from '@testing-library/react';
 import { ApiError } from '@pinvi/api-client';
 import type { MyCar } from '@pinvi/schemas';
@@ -11,6 +12,7 @@ import { closeApp, history, openApp, pressBack, shown, tap } from './backHarness
 const server = vi.hoisted(() => ({
   allowed: true,
   userId: 'owner',
+  web: '',
   car: {
     get: vi.fn(),
     connect: vi.fn(),
@@ -22,6 +24,7 @@ const server = vi.hoisted(() => ({
   browser: vi.fn(),
   trip: vi.fn(),
   request: vi.fn(),
+  snackbar: vi.fn(),
 }));
 vi.mock('expo-router', async () => {
   const { expoRouter } = await import('./backHarness');
@@ -33,6 +36,10 @@ vi.mock('expo-router', async () => {
   }
   return { ...expoRouter, Redirect };
 });
+vi.mock('../lib/snackbar', async (original) => ({
+  ...(await original<object>()),
+  showSnackbar: server.snackbar,
+}));
 vi.mock('../components/VWorldMap', async () => import('./fakeMap'));
 vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
 vi.mock('../components/TripLive', () => ({ TripLive: () => null }));
@@ -42,6 +49,10 @@ vi.mock('expo-application', () => ({ nativeApplicationVersion: null, nativeBuild
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '0.1.0' } } }));
 vi.mock('../lib/devicePush', () => ({
   syncDevice: async () => ({ enabled: false, preview: false, message: '' }),
+}));
+vi.mock('../lib/accountWeb', async (original) => ({
+  ...(await original<object>()),
+  accountWebOrigin: () => server.web,
 }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({
@@ -97,6 +108,7 @@ const ev: MyCar['cars'][number] = {
   battery: { percent: 74, at: AT },
   charging: { state: 'unplugged', at: AT },
   warnings: OFF,
+  unread: [],
 };
 const gas: MyCar['cars'][number] = {
   ...ev,
@@ -111,9 +123,16 @@ const active = (...cars: MyCar['cars']): MyCar => ({
   state: 'active',
   problem: null,
   read_at: AT,
+  reading: false,
   cars,
 });
-const none: MyCar = { state: 'not_connected', problem: null, read_at: null, cars: [] };
+const none: MyCar = {
+  state: 'not_connected',
+  problem: null,
+  read_at: null,
+  reading: false,
+  cars: [],
+};
 
 const poi = (id: string, title: string, lon: number, lat: number, road: string) => ({
   poi_id: id,
@@ -173,6 +192,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   server.allowed = true;
   server.userId = 'owner';
+  server.web = '';
   asked.length = 0;
   server.car.get.mockResolvedValue(active(ev));
   server.trip.mockResolvedValue(trip('2026-07-01'));
@@ -210,7 +230,7 @@ it('허용하지 않은 계정에는 메뉴도 화면도 없고 내 차 API를 �
 it('설정에서 열어 연결하고, 뒤로 가면 설정이다', async () => {
   server.car.get.mockResolvedValue(none);
   server.car.connect.mockResolvedValue({ authorize_url: 'https://login.example/authorize' });
-  server.car.complete.mockResolvedValue(active(ev));
+  server.car.complete.mockResolvedValue({ ...active(ev), previous_revoked: true });
   server.browser.mockResolvedValue({ type: 'success', url: 'pinvi://car?connect=once' });
   openApp(pages, ['/settings']);
   await tap('내 차');
@@ -218,7 +238,9 @@ it('설정에서 열어 연결하고, 뒤로 가면 설정이다', async () => {
   await screen.findByText('312km');
   expect(shown('주행 가능 거리, 오늘 08:12 기준')).toBe(true);
   expect(server.car.connect).toHaveBeenCalledWith('app');
-  expect(server.browser).toHaveBeenCalledWith('https://login.example/authorize', 'pinvi://car');
+  expect(server.browser).toHaveBeenCalledWith('https://login.example/authorize', 'pinvi://car', {
+    createTask: false,
+  });
   expect(server.car.complete).toHaveBeenCalledWith('once');
   await pressBack();
   expect(history()).toEqual(['/settings']);
@@ -248,7 +270,7 @@ it('앱이 꺼졌다 돌아오면 내 차 화면이 이어서 한 번만 마친�
   );
   expect(path('pinvi://cars', true)).toBe('pinvi://cars');
   server.car.get.mockResolvedValue(none);
-  server.car.complete.mockResolvedValue(active(ev));
+  server.car.complete.mockResolvedValue({ ...active(ev), previous_revoked: true });
   openApp(pages, [path('pinvi://car?connect=once', true)]);
   await screen.findByText('312km');
   expect(server.car.complete).toHaveBeenCalledTimes(1);
@@ -380,8 +402,33 @@ it('계정을 바꾸면 앞 사람의 차도, 늦게 온 답도 보이지 않는
   expect(shown('현대자동차 계정으로 연결')).toBe(true);
 });
 
+it('계정을 바꾼 뒤 늦게 온 첫 읽기도 앞 사람의 차를 띄우지 않는다', async () => {
+  let late: (value: MyCar) => void = () => {};
+  server.car.get.mockReturnValueOnce(new Promise<MyCar>((done) => (late = done)));
+  openApp(pages, ['/settings', '/settings/car']);
+  await waitFor(() => expect(server.car.get).toHaveBeenCalledTimes(1));
+  server.userId = 'next';
+  server.car.get.mockResolvedValue(none);
+  await pressBack();
+  await tap('내 차');
+  await screen.findByLabelText('현대자동차 계정으로 연결');
+  await act(async () => late(active({ ...ev, range: { km: 77, at: AT } })));
+  expect(shown('77km')).toBe(false);
+  expect(shown('현대자동차 계정으로 연결')).toBe(true);
+});
+
+it('다른 기기가 읽는 중이면 그렇다고 적고, 끝나면 새 값을 보인다', async () => {
+  server.car.get
+    .mockResolvedValueOnce({ ...active(ev), reading: true })
+    .mockResolvedValue(active({ ...ev, range: { km: 298, at: AT } }));
+  openApp(pages, ['/settings/car']);
+  await screen.findByLabelText('새 값을 읽는 중입니다. 마지막으로 읽은 값입니다.');
+  await screen.findByText('298km', undefined, { timeout: 6_000 });
+  expect(screen.queryByLabelText(/읽는 중입니다/)).toBeNull();
+}, 10_000);
+
 it('연결 끊기는 먼저 묻고, 뒤로 가기는 묻는 창만 닫는다', async () => {
-  server.car.disconnect.mockResolvedValue(undefined);
+  server.car.disconnect.mockResolvedValue({ revoked: true });
   openApp(pages, ['/settings', '/settings/car']);
   await tap('연결 끊기');
   expect(shown('연결을 끊을까요?')).toBe(true);
@@ -406,7 +453,7 @@ it('여행 당일에만 차 카드가 보이고, 충전소 찾기는 그 지역�
       asked.some(
         (path) =>
           path.startsWith('/transport/mobility/ev') &&
-          new URLSearchParams(path.split('?')[1]).get('q') === '강릉시',
+          new URLSearchParams(path.split('?')[1]).get('q') === '강원특별자치도 강릉시',
       ),
     ).toBe(true),
   );
@@ -421,6 +468,60 @@ it('여행 당일에만 차 카드가 보이고, 충전소 찾기는 그 지역�
   await screen.findByLabelText('여행 더보기');
   expect(screen.queryByTestId('trip-day-car')).toBeNull();
   expect(server.car.get).not.toHaveBeenCalled();
+});
+
+it('못 읽은 값이 있으면 없다고도, 다시 읽었다고도 하지 않는다', async () => {
+  server.car.refresh.mockResolvedValue(
+    active({ ...ev, range: null, battery: null, unread: ['range', 'battery'] }),
+  );
+  openApp(pages, ['/settings/car']);
+  await screen.findByText('312km');
+  await tap('다시 읽기');
+  await screen.findByText('주행 가능 거리를 읽지 못했습니다');
+  expect(shown('읽지 못했습니다')).toBe(true);
+  await screen.findByLabelText('읽지 못한 값이 있습니다. 잠시 뒤 다시 읽어 주세요.');
+  expect(shown('주행 가능 거리 없음')).toBe(false);
+  expect(server.snackbar).not.toHaveBeenCalled();
+  server.car.refresh.mockResolvedValue(active(ev));
+  await tap('다시 읽기');
+  await waitFor(() => expect(server.snackbar).toHaveBeenCalledWith({ text: '다시 읽었습니다.' }));
+});
+
+it('현대자동차 쪽을 끊지 못했으면 그렇다고 알린다', async () => {
+  server.car.disconnect.mockResolvedValue({ revoked: false });
+  openApp(pages, ['/settings/car']);
+  await tap('연결 끊기');
+  await tap('연결 끊기');
+  await screen.findByText('블루링크에 등록한 차를 연결하세요');
+  // 놓치지 않게 확인할 때까지 떠 있는 창으로 알린다.
+  await screen.findByText(
+    '차 정보는 모두 지웠습니다. 현대자동차 쪽 연결은 끊지 못해 남아 있을 수 있습니다.',
+  );
+  expect(server.snackbar).not.toHaveBeenCalled();
+});
+
+it('다시 연결할 때 앞 연결을 끊지 못했으면 그렇다고 알린다', async () => {
+  server.car.get.mockResolvedValue({ ...active(), state: 'expired' });
+  server.car.complete.mockResolvedValue({ ...active(ev), previous_revoked: false });
+  openApp(pages, ['/settings/car?connect=once']);
+  await screen.findByText('312km');
+  await screen.findByText(
+    '차를 연결했습니다. 앞에 쓰던 연결은 끊지 못해 현대자동차에 남아 있을 수 있습니다.',
+  );
+});
+
+it('운영 주소에서는 고른 기름 종류로 Fuel을 연다', async () => {
+  server.web = 'https://pinvi.example.com';
+  const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  server.car.get.mockResolvedValue(
+    active({ ...gas, is_primary: true, fuel_type: 'diesel', range: { km: 40, at: AT } }),
+  );
+  openApp(pages, ['/trips', '/trips/t']);
+  await tap('주유소 보기');
+  expect(open).toHaveBeenCalledWith(
+    'https://fuel.example.com/?latitude=37.8&longitude=128.9&product=D047',
+  );
+  expect(screen.queryByTestId('map')).toBeNull();
 });
 
 it('기름차가 모자라면 여행 지도에 주유소를 켜고, 뒤로 가면 일정이다', async () => {

@@ -153,3 +153,50 @@ async def test_previous_image_preserves_telegram_opt_outs(
         assert not await claim_messages(
             await db.connection(), LEDGER, send_limits(), channel=CHANNEL
         )
+
+
+async def test_previous_image_leaves_car_rows_alone(
+    client: Any, session_factory: Any, verified_user: Any, auth_cookies: Any
+) -> None:
+    """이전 코드는 내 차 표를 모른다. 행이 있어도 탈퇴까지 그대로 돌지만 행은 남는다.
+
+    그래서 기능을 켠 뒤에는 연결을 모두 끊고 되돌린다(docs/runbooks/deploy.md).
+    """
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    async with session_factory() as db:
+        await db.execute(
+            text("""
+                INSERT INTO app.car_link_states (user_id, state_hash, return_to, expires_at)
+                VALUES (:user_id, 'synthetic-state', 'web', now())
+            """),
+            {"user_id": user_id},
+        )
+        await db.execute(
+            text("""
+                INSERT INTO app.car_connections
+                    (user_id, connection_id, access_ciphertext, access_expires_at)
+                VALUES (:user_id, gen_random_uuid(), 'synthetic', now())
+            """),
+            {"user_id": user_id},
+        )
+        await db.execute(
+            text("""
+                WITH car AS (
+                    INSERT INTO app.car_vehicles (user_id, car_id_hash, name, kind, is_primary)
+                    VALUES (:user_id, 'synthetic-car', '시험 차', 'ev', true)
+                    RETURNING vehicle_id
+                )
+                INSERT INTO app.car_readings (vehicle_id, range_km) SELECT vehicle_id, 312 FROM car
+            """),
+            {"user_id": user_id},
+        )
+        await db.commit()
+    assert (await client.get("/auth/me", cookies=cookies)).status_code == 200
+    assert (await client.delete("/users/me", cookies=cookies)).status_code == 204
+    async with session_factory() as db:
+        left = await db.scalar(
+            text("SELECT count(*) FROM app.car_connections WHERE user_id = :user_id"),
+            {"user_id": user_id},
+        )
+    assert left == 1

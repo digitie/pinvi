@@ -70,7 +70,9 @@ import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
   canEditTrip,
+  carFuelUrl,
   dayRegion,
+  primaryCar,
   placeWeatherCards,
 } from '@pinvi/domain';
 import {
@@ -3380,8 +3382,14 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   // 좁은 창과 태블릿에서도 마우스를 쓰면 HTML 드래그를 지원한다.
   const hasMouse = useMediaQuery('(any-pointer: fine)');
   const [optimizeDayIndex, setOptimizeDayIndex] = useState<number | null>(null);
-  const car = useTripCar(viewModel.user?.my_car === true, view.days);
+  const car = useTripCar(viewModel.user, view.days);
   const [chargerRegion, setChargerRegion] = useState<string | null>(null);
+  const findForCar = (day: TripViewDay, target: 'ev' | 'fuel') => {
+    if (target === 'ev') return setChargerRegion(dayRegion(day));
+    const fuel = carFuelUrl(window.location.origin, day, primaryCar(car)?.fuel_type ?? null);
+    if (fuel) window.open(fuel, '_blank', 'noopener');
+    else viewModel.showFuelStations(day.day_index);
+  };
   const optimizeDay = view.days.find((day) => day.day_index === optimizeDayIndex);
   const { planBusyRef, reloadQuietly } = viewModel;
   const planBusy = drag.source != null || optimizeDay != null;
@@ -3471,11 +3479,8 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       <TripDayCar
                         car={car}
                         day={day}
-                        onFind={(target) =>
-                          target === 'ev'
-                            ? setChargerRegion(dayRegion(day))
-                            : viewModel.showFuelStations(day.day_index)
-                        }
+                        days={view.days}
+                        onFind={(target) => findForCar(day, target)}
                       />
                     )}
                     {active && day.note && (

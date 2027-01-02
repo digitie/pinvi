@@ -44,8 +44,7 @@ class CarConnection(Base):
     __tablename__ = "car_connections"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'expired')", name="status"),
-        CheckConstraint("status = 'expired' OR access_ciphertext IS NOT NULL", name="active_token"),
-        CheckConstraint("problem IN ('unavailable', 'consent')", name="problem"),
+        CheckConstraint("problem IN ('unavailable', 'refused', 'consent')", name="problem"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -53,7 +52,8 @@ class CarConnection(Base):
     )
     #: 연결할 때마다 새로 만든다. 늦게 도착한 읽기 결과가 다른 연결에 섞이지 않게 한다.
     connection_id: Mapped[uuid.UUID]
-    access_ciphertext: Mapped[str | None] = mapped_column(Text)
+    #: 만료로 적은 뒤에도 남긴다. 끊을 때 현대자동차에 지워 달라고 한다.
+    access_ciphertext: Mapped[str] = mapped_column(Text)
     refresh_ciphertext: Mapped[str | None] = mapped_column(Text)
     access_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16), server_default="active")
@@ -64,6 +64,8 @@ class CarConnection(Base):
     #: 마지막으로 읽기를 시작한 시각(실패도 센다)과 끝낸 시각.
     read_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: 읽기를 맡은 요청이 아직 끝내지 않았다. 서버가 중간에 멈추면 남으므로 시작한 시각과 함께 본다.
+    reading: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class CarVehicle(Base):
@@ -117,3 +119,5 @@ class CarReading(Base):
     charging_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: 경고등 이름 → 켜짐(true), 꺼짐(false), 모름(null). `incomplete`는 이번에 답하지 않은 것이 있다는 표시.
     warnings: Mapped[dict[str, bool | None]] = mapped_column(JSONB, server_default=text("'{}'"))
+    #: 마지막 읽기에서 답하지 않은 항목(`range`, `odometer`, `battery`, `charging`).
+    unread: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@pinvi/api-client';
-import { isCarCardDay } from '@pinvi/domain';
+import { CAR_READING_POLL_MS, isCarCardDay } from '@pinvi/domain';
 import type { MyCar, TripViewDay } from '@pinvi/schemas';
 import { api } from './api';
 import { useAuth } from './auth';
@@ -10,24 +10,28 @@ import { useAuth } from './auth';
 export type CarKey = readonly ['my-car', string | undefined];
 const useCarKey = (): CarKey => ['my-car', useAuth().user?.user_id];
 
-/** 1분마다 바뀌는 지금. "오늘"과 "어제"가 날이 바뀌면 따라간다. */
-export function useMinute(): number {
+/** 1분마다 바뀌는 지금. "오늘"과 "어제"가 날이 바뀌면 따라간다. 쓰지 않을 때는 시계를 돌리지 않는다. */
+export function useMinute(enabled = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!enabled) return;
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [enabled]);
   return now;
 }
+
+const DAY_MS = 86_400_000;
+const untilTomorrow = (now: number) => DAY_MS - ((now + 9 * 3_600_000) % DAY_MS);
 
 /** 내 차. 더는 허용하지 않는 계정이면 null이고 앞에서 읽은 차도 남기지 않는다. */
 export function useCarQuery(options: {
   enabled: boolean;
   staleTime?: number;
-  /** 조용히 실패한 읽기를 다시 할 간격. */
-  retryEvery?: number;
+  /** 여행 화면의 조용한 읽기. 실패하면 30초마다, 아니면 날(한국)이 바뀔 때 다시 읽는다. */
+  quiet?: boolean;
 }) {
-  const { enabled, staleTime, retryEvery } = options;
+  const { enabled, staleTime, quiet } = options;
   return useQuery<MyCar | null>({
     queryKey: useCarKey(),
     queryFn: () =>
@@ -37,7 +41,12 @@ export function useCarQuery(options: {
       }),
     enabled,
     staleTime,
-    refetchInterval: ({ state }) => (retryEvery && state.status === 'error' ? retryEvery : false),
+    refetchInterval: ({ state }) => {
+      // 다른 기기가 읽는 중이면 새 값이 올 때까지 다시 묻는다.
+      if (state.data?.reading) return CAR_READING_POLL_MS;
+      if (!quiet) return false;
+      return state.status === 'error' ? 30_000 : untilTomorrow(Date.now());
+    },
   });
 }
 
@@ -62,10 +71,11 @@ export function useCarStore() {
   };
 }
 
-/** 여행 당일이나 전날인 날이 있을 때만 읽는다. 실패해도 일정은 그대로 둔다. */
-export function useTripCar(days: readonly TripViewDay[], now: number): MyCar | undefined {
-  const { user } = useAuth();
-  const needed = user?.my_car === true && days.some((day) => isCarCardDay(day, now));
-  const query = useCarQuery({ enabled: needed, staleTime: 60_000, retryEvery: 30_000 });
-  return needed ? (query.data ?? undefined) : undefined;
+/** 여행 일정의 차와 지금. 여행 당일이나 전날인 날이 있을 때만 읽는다. 실패해도 일정은 그대로 둔다. */
+export function useTripCar(days: readonly TripViewDay[]): { car: MyCar | null; now: number } {
+  const allowed = useAuth().user?.my_car === true;
+  const now = useMinute(allowed);
+  const needed = allowed && days.some((day) => isCarCardDay(day, now));
+  const query = useCarQuery({ enabled: needed, staleTime: 60_000, quiet: true });
+  return { car: (needed && query.data) || null, now };
 }

@@ -16,6 +16,7 @@ from pydantic import SecretStr
 from app.clients import bluelink
 from app.core.config import settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
+from app.services import my_car
 
 EV = "synthetic-ev-0001"
 GAS = "synthetic-gas-0002"
@@ -37,6 +38,9 @@ class FakeBluelink:
         ]
     )
     range_km: float = 168.9
+    wrong_client: dict[str, str] = field(default_factory=lambda: {"errCode": "4010"})
+    #: 다음 몇 번의 토큰 삭제에 503을 준다.
+    delete_outages: int = 0
 
     def _tokens(self) -> httpx.Response:
         self.generation += 1
@@ -59,12 +63,17 @@ class FakeBluelink:
             self.forms.append(form)
             self.calls[form["grant_type"]] += 1
             expected = base64.b64encode(b"fake-client:fake-secret").decode()
-            assert request.headers["Authorization"] == f"Basic {expected}"
+            if request.headers["Authorization"] != f"Basic {expected}":
+                # 우리 앱의 인증이 틀렸다. 사용자의 토큰이 끝난 것과 다르다.
+                return httpx.Response(401, json=self.wrong_client)
             if answer := self.override.get(form["grant_type"]):
                 return httpx.Response(answer[0], json=answer[1])
             if form["grant_type"] == "delete":
+                if self.delete_outages:
+                    self.delete_outages -= 1
+                    return httpx.Response(503, json={})
                 if form["access_token"] not in self.valid_access:
-                    return httpx.Response(401, json={"errCode": "4010"})
+                    return httpx.Response(401, json={"errCode": "4011"})
                 self.valid_access.discard(form["access_token"])
                 return httpx.Response(200, json={"access_token": form["access_token"]})
             if form["grant_type"] == "refresh_token" and (
@@ -101,6 +110,7 @@ def install_fake_bluelink(monkeypatch: pytest.MonkeyPatch, *emails: str) -> Fake
         "pinvi_bluelink_data_base_url": "https://data.bluelink.invalid/api/v1",
     }.items():
         monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(my_car, "REVOKE_RETRY_DELAYS", (0, 0))
     monkeypatch.setattr(
         bluelink,
         "http_client",

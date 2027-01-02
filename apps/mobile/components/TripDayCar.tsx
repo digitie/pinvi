@@ -9,16 +9,18 @@ import { Button, Sentence } from './ui';
 export function TripDayCar({
   car,
   day,
+  days,
   now,
   onFind,
 }: {
   car: MyCar;
   day: TripViewDay;
+  days: readonly TripViewDay[];
   now: number;
   onFind: (target: 'ev' | 'fuel') => void;
 }) {
   const { accent, warning } = usePalette();
-  const card = carDayCard(car, day, now);
+  const card = carDayCard(car, day, days, now);
   if (!card) return null;
   const { action } = card;
   const short = card.tone === 'short';

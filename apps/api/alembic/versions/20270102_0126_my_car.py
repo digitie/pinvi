@@ -60,7 +60,7 @@ def upgrade() -> None:
         "car_connections",
         sa.Column("user_id", sa.Uuid(), primary_key=True),
         sa.Column("connection_id", sa.Uuid(), nullable=False),
-        sa.Column("access_ciphertext", sa.Text()),
+        sa.Column("access_ciphertext", sa.Text(), nullable=False),
         sa.Column("refresh_ciphertext", sa.Text()),
         sa.Column("access_expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("status", sa.String(16), nullable=False, server_default="active"),
@@ -70,17 +70,15 @@ def upgrade() -> None:
         ),
         sa.Column("read_started_at", sa.DateTime(timezone=True)),
         sa.Column("read_at", sa.DateTime(timezone=True)),
+        sa.Column("reading", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.ForeignKeyConstraint(
             ["user_id"], ["app.users.user_id"], name=op.f("fk_car_connections_user_id_users"),
             ondelete="CASCADE",
         ),
         sa.CheckConstraint("status IN ('active', 'expired')", name=op.f("ck_car_connections_status")),
         sa.CheckConstraint(
-            "status = 'expired' OR access_ciphertext IS NOT NULL",
-            name=op.f("ck_car_connections_active_token"),
-        ),
-        sa.CheckConstraint(
-            "problem IN ('unavailable', 'consent')", name=op.f("ck_car_connections_problem")
+            "problem IN ('unavailable', 'refused', 'consent')",
+            name=op.f("ck_car_connections_problem"),
         ),
         schema="app",
     )
@@ -127,6 +125,7 @@ def upgrade() -> None:
         sa.Column("charging", sa.String(16)),
         sa.Column("charging_at", sa.DateTime(timezone=True)),
         sa.Column("warnings", JSONB(), nullable=False, server_default=sa.text("'{}'")),
+        sa.Column("unread", JSONB(), nullable=False, server_default=sa.text("'[]'")),
         sa.ForeignKeyConstraint(
             ["vehicle_id"], ["app.car_vehicles.vehicle_id"],
             name=op.f("fk_car_readings_vehicle_id_car_vehicles"), ondelete="CASCADE",

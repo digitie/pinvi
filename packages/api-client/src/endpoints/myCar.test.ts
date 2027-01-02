@@ -11,21 +11,28 @@ describe('내 차 endpoint', () => {
         baseUrl: 'https://example.invalid/v1',
         fetcher: async (url, init) => {
           calls.push([init?.method, String(url).slice(26), init?.body ?? null]);
-          if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+          if (init?.method === 'DELETE') return Response.json({ data: { revoked: false } });
           return Response.json({
             data: String(url).endsWith('/connect')
               ? { authorize_url: 'https://account.example.invalid/authorize' }
-              : { state: 'not_connected', problem: null, read_at: null, cars: [] },
+              : {
+                  state: 'not_connected',
+                  problem: null,
+                  read_at: null,
+                  reading: false,
+                  cars: [],
+                  previous_revoked: false,
+                },
           });
         },
       }),
     );
     await api.get();
     await api.connect('app');
-    await api.complete('handoff');
+    expect(await api.complete('handoff')).toMatchObject({ previous_revoked: false });
     await api.refresh();
     await api.updateVehicle(id, { fuel_type: 'diesel' });
-    await api.disconnect();
+    expect(await api.disconnect()).toEqual({ revoked: false });
     expect(calls).toEqual([
       ['GET', '/users/me/car', null],
       ['POST', '/users/me/car/connect', '{"return_to":"app"}'],

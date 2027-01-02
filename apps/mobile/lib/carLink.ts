@@ -1,7 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { ApiError } from '@pinvi/api-client';
 import { carConnectErrorText, friendlyErrorText } from '@pinvi/domain';
-import type { MyCar } from '@pinvi/schemas';
+import type { CarConnected } from '@pinvi/schemas';
 import { api } from './api';
 
 const REDIRECT_URL = 'pinvi://car';
@@ -10,15 +10,18 @@ const REDIRECT_URL = 'pinvi://car';
 export async function finishCarLink(link: {
   connect?: string | null;
   error?: string | null;
-}): Promise<MyCar> {
+}): Promise<CarConnected> {
   if (link.error || !link.connect) throw new Error(carConnectErrorText(link.error ?? 'expired'));
   return api.car.complete(link.connect);
 }
 
 /** 브라우저에서 현대자동차 로그인을 열고 연결을 마친다. 사용자가 닫으면 null. */
-export async function connectCar(): Promise<MyCar | null> {
+export async function connectCar(): Promise<CarConnected | null> {
   const { authorize_url } = await api.car.connect('app');
-  const result = await WebBrowser.openAuthSessionAsync(authorize_url, REDIRECT_URL);
+  // 따로 띄우면(기본값) 앱이 꺼졌다 켜진 뒤 전에 열어 둔 로그인 탭이 다시 나와, 지난 시도로 로그인하게 된다.
+  const result = await WebBrowser.openAuthSessionAsync(authorize_url, REDIRECT_URL, {
+    createTask: false,
+  });
   if (result.type !== 'success' || !result.url) return null;
   const params = new URL(result.url).searchParams;
   return finishCarLink({ connect: params.get('connect'), error: params.get('connect_error') });

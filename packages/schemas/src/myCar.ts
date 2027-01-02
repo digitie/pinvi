@@ -38,19 +38,30 @@ export const CarVehicleSchema = z.object({
     .object({ state: z.enum(['unplugged', 'plugged', 'charging']), at: sentAt })
     .nullable(),
   warnings: CarWarningsSchema,
+  /** 마지막 읽기에서 답을 받지 못한 항목. 값이 있으면 그 전에 읽은 것이고, null이면 읽은 적이 없다. */
+  unread: z.array(z.enum(['range', 'odometer', 'battery', 'charging'])),
 });
 export type CarVehicle = z.infer<typeof CarVehicleSchema>;
 
 export const MyCarSchema = z.object({
   state: z.enum(['not_connected', 'active', 'expired']),
-  problem: z.enum(['unavailable', 'consent']).nullable(),
+  /** refused는 현대자동차가 로그인 확인을 거절한 것이다. 까닭이 사용자인지 우리 설정인지 모른다. */
+  problem: z.enum(['unavailable', 'refused', 'consent']).nullable(),
   /** 차 목록을 마지막으로 받은 시각. null이면 받은 적이 없어 차가 있는지 모른다. */
   read_at: sentAt,
+  /** 다른 요청이 새 값을 읽는 중이다. 곧 다시 물으면 새 값이 온다. */
+  reading: z.boolean(),
   cars: z.array(CarVehicleSchema),
 });
 export type MyCar = z.infer<typeof MyCarSchema>;
 
+/** 연결을 마친 결과. `previous_revoked`가 false면 앞 연결이 현대자동차에 남아 있을 수 있다. */
+export const CarConnectedSchema = MyCarSchema.extend({ previous_revoked: z.boolean() });
+export type CarConnected = z.infer<typeof CarConnectedSchema>;
+
 export const CarConnectSchema = z.object({ authorize_url: z.string().url() });
+/** 연결을 끊은 결과. `revoked`가 false여도 우리 쪽 정보는 모두 지웠다. */
+export const CarDisconnectSchema = z.object({ revoked: z.boolean() });
 export const CarReturnToSchema = z.enum(['web', 'app']);
 export const CarVehicleUpdateSchema = z
   .object({ is_primary: z.literal(true), fuel_type: CarFuelTypeSchema.nullable() })

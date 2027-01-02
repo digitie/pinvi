@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -41,6 +42,10 @@ WARNING_PATHS: dict[str, str] = {
 _KM_PER_UNIT = {0: 0.0003048, 1: 1.0, 2: 0.001, 3: 1.609344}
 
 _LOGIN_CODES = {"4010", "4011", "4012"}
+#: 토큰 요청에서 그 사용자의 토큰이 끝났다고 잘라 말하는 코드.
+_TOKEN_ENDED_CODES = {"4011", "4012"}
+#: 차 목록에서 차가 없다는 뜻인 코드. 다른 코드는 목록을 받지 못한 것이다.
+_EMPTY_LIST_CODES = {"4045", "4046"}
 _NO_DATA_CODES = {"4041", "4043", "4045", "4046", "5032"}
 
 
@@ -52,12 +57,20 @@ class BluelinkLoginError(BluelinkError):
     """로그인이 만료됐거나 취소됐다."""
 
 
+class BluelinkRefusedError(BluelinkError):
+    """토큰 요청을 거절했다. 토큰이 끝났는지, 우리 Client Secret이 틀렸는지 알 수 없다."""
+
+
 class BluelinkConsentError(BluelinkError):
     """정보 제공에 동의하지 않았거나 동의를 거뒀다."""
 
 
 class BluelinkNoDataError(BluelinkError):
     """현대자동차에 그 값이 없다."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(f"bluelink no data {code}")
+        self.code = code
 
 
 class BluelinkUnsupportedError(BluelinkError):
@@ -138,22 +151,27 @@ def _km(value: object, unit: object) -> float | None:
     return None if number is None or scale is None else number * scale
 
 
-def _payload(response: httpx.Response) -> dict[str, Any]:
+def _body(response: httpx.Response) -> tuple[dict[str, Any] | None, str]:
+    """(본문, 오류 코드)."""
     try:
         body = response.json()
     except ValueError:
         body = None
-    code = ""
-    if isinstance(body, dict):
-        code = str(body.get("errCode") or body.get("retCode") or "")
-    if response.status_code < 400 and isinstance(body, dict) and not code:
+    if not isinstance(body, dict):
+        return None, ""
+    return body, str(body.get("errCode") or body.get("retCode") or "")
+
+
+def _payload(response: httpx.Response) -> dict[str, Any]:
+    body, code = _body(response)
+    if response.status_code < 400 and body is not None and not code:
         return body
     if code in _LOGIN_CODES or (not code and response.status_code == 401):
         raise BluelinkLoginError(f"bluelink login {code or response.status_code}")
     if code == "5005":
         raise BluelinkConsentError("bluelink consent 5005")
     if code in _NO_DATA_CODES:
-        raise BluelinkNoDataError(f"bluelink no data {code}")
+        raise BluelinkNoDataError(code)
     if code == "4006":
         raise BluelinkUnsupportedError("bluelink unsupported 4006")
     raise BluelinkError(f"bluelink error {code or response.status_code}")
@@ -165,8 +183,10 @@ class BluelinkClient:
 
     async def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         try:
-            return await self._http.request(method, url, **kwargs)
-        except httpx.HTTPError as exc:
+            # httpx의 시간 제한은 단계마다 따로 센다. 한 번 부르는 전체 시간을 여기서 묶는다.
+            async with asyncio.timeout(settings.pinvi_bluelink_timeout_seconds):
+                return await self._http.request(method, url, **kwargs)
+        except (httpx.HTTPError, TimeoutError) as exc:
             # 원래 예외에는 차 ID가 든 URL이 있을 수 있어 잇지 않는다.
             raise BluelinkError(f"bluelink transport {type(exc).__name__}") from None
 
@@ -182,12 +202,13 @@ class BluelinkClient:
         )
         try:
             return _payload(response)
-        except BluelinkLoginError:
-            raise
-        except BluelinkError:
-            # 토큰 요청이 거절되면 같은 코드나 갱신 토큰은 다시 쓸 수 없다.
-            if response.status_code in {400, 401, 403}:
-                raise BluelinkLoginError(f"bluelink token {response.status_code}") from None
+        except BluelinkError as exc:
+            body, code = _body(response)
+            if code in _TOKEN_ENDED_CODES or (body or {}).get("error") == "invalid_grant":
+                raise BluelinkLoginError(f"bluelink token ended {code}") from None
+            if isinstance(exc, BluelinkLoginError) or response.status_code in {400, 401, 403}:
+                reason = code or response.status_code
+                raise BluelinkRefusedError(f"bluelink token refused {reason}") from None
             raise
 
     async def _issue(self, grant_type: str, **form: str) -> Tokens:
@@ -224,8 +245,10 @@ class BluelinkClient:
     async def cars(self, access: str) -> list[Car]:
         try:
             body = await self._get(access, "/car/profile/carlist")
-        except BluelinkNoDataError:
-            return []
+        except BluelinkNoDataError as exc:
+            if exc.code in _EMPTY_LIST_CODES:
+                return []
+            raise
         rows = body.get("cars")
         if not isinstance(rows, list):
             raise BluelinkError("bluelink car list missing")
@@ -247,12 +270,16 @@ class BluelinkClient:
             )
         return list(cars.values())
 
-    async def range_km(self, access: str, car_id: str) -> Measured | None:
+    async def range_km(self, access: str, car_id: str, kind: CarKind) -> Measured | None:
         body = await self._status(access, car_id, "dte")
-        # PHEV는 배터리와 기름을 더한 거리가 따로 온다.
-        km = _km(body.get("phevTotalValue"), body.get("phevTotalUnit"))
+        km = None
+        if kind == "phev":
+            # 배터리와 기름을 더한 거리가 따로 온다.
+            km = _km(body.get("phevTotalValue"), body.get("phevTotalUnit"))
         if km is None:
             km = _km(body.get("value"), body.get("unit"))
+        if kind == "unknown" and km == 0:
+            return None  # 어느 칸에 거리를 보내는 차인지 몰라 0km인지 빈 칸인지 가릴 수 없다.
         return None if km is None else Measured(km, _sent_at(body.get("timestamp")))
 
     async def odometer_km(self, access: str, car_id: str) -> Measured | None:
