@@ -70,7 +70,7 @@ def _dates_in_korean(text: str, today: date) -> str:
     return _DATE.sub(replace, text)
 
 
-def period_line(values: Mapping[str, Any], today: date, *, control: bool = True) -> str:
+def period_line(values: Mapping[str, Any], today: date) -> str:
     """적힌 기간을 그대로 옮긴다. 적혀 있지 않은 것은 적혀 있지 않다고 쓴다."""
     period = clean(values.get("period_text")) or ""
     if values.get("record_type") == _NOTICE:
@@ -85,13 +85,7 @@ def period_line(values: Mapping[str, Any], today: date, *, control: bool = True)
             when = begin
         else:
             when = " · ".join(
-                filter(
-                    None,
-                    (
-                        f"{begin}부터" if begin else None,
-                        "끝나는 날은 적혀 있지 않음" if control else None,
-                    ),
-                )
+                filter(None, (f"{begin}부터" if begin else None, "끝나는 날은 적혀 있지 않음"))
             )
         parts = (_NOTICE, f"{posted} 올림" if posted else None, when)
         return _dates_in_korean(" · ".join(filter(None, parts)), today)
@@ -104,9 +98,16 @@ def period_line(values: Mapping[str, Any], today: date, *, control: bool = True)
     return _dates_in_korean(period, today)
 
 
-def _row(item: Item, today: date, *, on_trail: bool, control: bool = True) -> InfoRow:
+def _other_line(values: Mapping[str, Any], today: date) -> str:
+    """통제가 아닌 공지는 올린 날만 적는다. "부터"를 붙이면 지금도 열려 있다는 말로 읽힌다."""
+    posted = (clean(values.get("period_text")) or "").split("·")[0].strip()
+    kind = " ".join(filter(None, (clean(values.get("category")), _NOTICE)))
+    return _dates_in_korean(f"{kind} · {posted} 올림" if posted else kind, today)
+
+
+def _row(item: Item, today: date, *, on_trail: bool) -> InfoRow:
     """탐방로의 상세에서는 사유가 제목이고, 공원에서는 구간 이름이 제목이다."""
-    when = period_line(item.values, today, control=control)
+    when = period_line(item.values, today)
     reason = clean(item.values.get("reason"))
     if item.values.get("record_type") == _NOTICE:
         return InfoRow(title=item.name, line=when)
@@ -120,19 +121,13 @@ def _row(item: Item, today: date, *, on_trail: bool, control: bool = True) -> In
 
 @dataclass(frozen=True, slots=True)
 class _Controls:
-    """통제와 그 밖의 공지. 원천의 순서(지금 것부터)를 지킨다."""
+    """원천의 순서(지금 것부터)를 지킨다."""
 
-    controls: tuple[Item, ...]
-    others: tuple[Item, ...]
-
-    def timed(self, timing: str) -> list[Item]:
-        # 모르는 때는 날짜를 알 수 없는 것으로 본다. 지난 것으로 숨기지 않는다.
-        known = (*_OPEN, "past")
-        return [
-            item
-            for item in self.controls
-            if (item.timing if item.timing in known else "unknown") == timing
-        ]
+    #: 끝나지 않았을 수 있는 통제. 때를 모르는 것도 든다.
+    open: Mapping[str, Sequence[Item]]
+    #: 지난 통제와, 통제가 아닌 공지. 개방 공지는 최근 것이어도 접어 둔다. 그 뒤의 통제는 접혀 있는데 개방만 펼쳐지면 지금 열린 것으로
+    #: 읽힌다. 짝의 둘째 값은 통제인지다.
+    history: Sequence[tuple[Item, bool]]
 
 
 def _read(supplements: Iterable[Mapping[str, Any]]) -> _Controls:
@@ -140,11 +135,16 @@ def _read(supplements: Iterable[Mapping[str, Any]]) -> _Controls:
     found = forest_items(rows).get(TRAIL_CONTROLS, [])
     # `forest_items`는 이름이 없는 줄을 뺀다. 구분은 줄마다 다시 읽는다.
     groups = [row.get("notice_group") for row in rows if clean(row.get("name"))]
-    controls: list[Item] = []
-    others: list[Item] = []
+    opened: dict[str, list[Item]] = {timing: [] for timing in _OPEN}
+    history: list[tuple[Item, bool]] = []
     for item, group in zip(found, groups, strict=True):
-        (controls if is_control(group) else others).append(item)
-    return _Controls(tuple(controls), tuple(others))
+        control = is_control(group)
+        if not control or item.timing == "past":
+            history.append((item, control))
+        else:
+            # 모르는 때는 날짜를 알 수 없는 것으로 본다. 지난 것으로 숨기지 않는다.
+            opened[item.timing if item.timing in opened else "unknown"].append(item)
+    return _Controls(opened, history)
 
 
 def _link() -> InfoBlock:
@@ -158,47 +158,47 @@ def control_section(
 ) -> InfoSection | None:
     """탐방로나 국립공원 자신에 붙은 통제 자료."""
     found = _read(supplements)
-    open_items = {timing: found.timed(timing) for timing in _OPEN}
-    past = found.timed("past")
-    others = [item for item in found.others if item.timing != "past"]
-    count = sum(map(len, open_items.values()))
-    if not count and not past and not others:
+    count = sum(map(len, found.open.values()))
+    history = found.history
+    if not count and not history:
         return None
 
-    def row(item: Item, *, control: bool = True) -> InfoRow:
-        shown = _row(item, today, on_trail=on_trail, control=control)
+    def row(item: Item) -> InfoRow:
+        shown = _row(item, today, on_trail=on_trail)
         unknown = item.match == "trail_unknown"
         return shown.model_copy(update={"tag": UNKNOWN_TRAIL}) if unknown else shown
+
+    def past_row(item: Item, control: bool) -> InfoRow:
+        if control:
+            return _row(item, today, on_trail=on_trail)
+        return InfoRow(title=item.name, line=_other_line(item.values, today))
 
     blocks = [_link()]
     blocks += [
         InfoBlock(head=f"{_HEADS[timing]} {len(items)}", rows=[row(item) for item in items])
-        for timing, items in open_items.items()
+        for timing, items in found.open.items()
         if items
     ]
-    if others:
+    if history:
+        hidden = f", 최근 {PAST_ROWS}건" if len(history) > PAST_ROWS else ""
         blocks.append(
             InfoBlock(
-                head=f"그 밖의 공지 {len(others)}",
-                rows=[row(item, control=False) for item in others],
+                fold=InfoFold(
+                    title=f"지난 이력 {len(history)}건{hidden}",
+                    rows=[past_row(*entry) for entry in history[:PAST_ROWS]],
+                )
             )
         )
-    if past:
-        shown = [_row(item, today, on_trail=on_trail) for item in past[:PAST_ROWS]]
-        hidden = f", 최근 {PAST_ROWS}건" if len(past) > PAST_ROWS else ""
-        blocks.append(
-            InfoBlock(fold=InfoFold(title=f"지난 이력 {len(past)}건{hidden}", rows=shown))
-        )
-    blocks.append(InfoBlock(source=(*found.controls, *found.others)[0].source))
+    first = next((items[0] for items in found.open.values() if items), None) or history[0][0]
+    blocks.append(InfoBlock(source=first.source))
     if count:
-        summary = " · ".join(
-            f"{_SUMMARY[timing]} {len(items)}" for timing, items in open_items.items() if items
-        )
         title = f"탐방로 통제 공지 {count}건"
+        summary = " · ".join(
+            f"{_SUMMARY[timing]} {len(items)}" for timing, items in found.open.items() if items
+        )
     else:
         # 지난 것뿐이면 경고하지 않는다.
-        title = "탐방로 통제 이력" if past else "탐방로 공지"
-        summary = f"지난 이력 {len(past)}건" if past else f"{len(others)}건"
+        title, summary = "탐방로 통제 이력", f"지난 이력 {len(history)}건"
     return InfoSection(
         id="trail-controls",
         title=title,
@@ -219,8 +219,8 @@ def park_section(
     found = _read(supplements)
     items = [
         item
-        for timing in _OPEN
-        for item in found.timed(timing)
+        for group in found.open.values()
+        for item in group
         if item.match in ("trail_unknown", "park")
     ]
     if not items:

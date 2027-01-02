@@ -82,13 +82,12 @@ def test_controls_are_sorted_by_when_and_never_claim_to_be_in_force() -> None:
         "아직 끝나지 않았을 수 있음 1",
         "날짜를 알 수 없음 1",
         "앞으로의 계획 1",
-        "그 밖의 공지 1",
     ]
     assert section.blocks[1].rows[0].title == "낙석 위험"
     assert section.blocks[1].rows[0].line == "12월 1일 ~ 2월 28일"
     assert section.blocks[2].rows[0].line == "기간은 적혀 있지 않음"
     folds = [block.fold for block in section.blocks if block.fold]
-    assert [fold.title for fold in folds] == ["지난 이력 1건"]
+    assert [fold.title for fold in folds] == ["지난 이력 2건"]
     assert "통제 중" not in section.model_dump_json()
     assert section.blocks[0].link is not None
 
@@ -116,9 +115,14 @@ def test_only_what_forest_calls_something_else_is_not_a_control() -> None:
     assert section.title == "탐방로 통제 공지 1건"
     lines = {row.title: row.line for block in section.blocks for row in block.rows}
     assert lines == {
-        "부분개방": "공지 · 12월 20일 올림 · 12월 21일부터 · 끝나는 날은 적혀 있지 않음",
-        "개방": "공지 · 12월 20일 올림 · 12월 21일부터",
+        "부분개방": "공지 · 12월 20일 올림 · 12월 21일부터 · 끝나는 날은 적혀 있지 않음"
     }
+    # 개방 공지는 지금 것이어도 접어 두고 올린 날만 적는다.
+    fold = next(block.fold for block in section.blocks if block.fold)
+    assert [(row.title, row.line) for row in fold.rows] == [("개방", "개방 공지 · 12월 20일 올림")]
+    alone = control_section([opening], TODAY, on_trail=False)
+    assert alone is not None
+    assert (alone.title, alone.tone) == ("탐방로 통제 이력", "plain")
 
 
 def test_park_notices_say_the_trail_is_not_known() -> None:

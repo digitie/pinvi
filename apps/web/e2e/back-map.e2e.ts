@@ -350,7 +350,10 @@ test.describe('뒤로 가기와 지도', () => {
         await open();
         await picker.getByRole('checkbox', { name: /편의시설/ }).check();
         await page.keyboard.press('Escape');
-        await page.getByTestId('discard-confirm').getByRole('button', { name: '계속 쓰기' }).click();
+        await page
+          .getByTestId('discard-confirm')
+          .getByRole('button', { name: '계속 쓰기' })
+          .click();
         await expect(picker.getByRole('checkbox', { name: /편의시설/ })).toBeChecked();
 
         // 적용하면 창의 기록이 남지 않는다. 고른 것은 뒤로 가기로 되돌리지 않고 앞 페이지로 나간다.
