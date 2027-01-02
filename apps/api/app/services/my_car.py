@@ -246,6 +246,17 @@ class CarTokens:
     stale: bool
 
 
+async def _forget_values(db: AsyncSession, *, user_id: uuid.UUID) -> None:
+    """읽을 권한이 없어진 값을 지운다. 차 이름과 고른 기름 종류는 다시 연결할 때 쓴다."""
+    await db.execute(
+        delete(CarReading).where(
+            CarReading.vehicle_id.in_(
+                select(CarVehicle.vehicle_id).where(CarVehicle.user_id == user_id)
+            )
+        )
+    )
+
+
 async def _access_token(
     db: AsyncSession, client: BluelinkClient, *, user_id: uuid.UUID, rejected: str | None = None
 ) -> tuple[uuid.UUID, str]:
@@ -276,6 +287,7 @@ async def _access_token(
         row.status = "expired"
         row.problem = None
         row.access_ciphertext = row.refresh_ciphertext = None
+        await _forget_values(db, user_id=user_id)
         await db.commit()
         raise BluelinkLoginError("connection expired") from None
     except BaseException:
@@ -351,7 +363,10 @@ class _CarValues:
 
 async def _read_car(
     client: BluelinkClient, access: str, car: Car, slots: asyncio.Semaphore
-) -> _CarValues:
+) -> _CarValues | None:
+    """차 한 대의 값. 그 차의 정보 제공 동의가 없으면 None이다."""
+    no_consent = False
+
     async def call[T](request: Awaitable[T]) -> tuple[bool, T | None]:
         """(답을 받았는가, 값). 값이 없다는 답도 답이다."""
         async with slots:
@@ -359,7 +374,11 @@ async def _read_car(
                 return True, await request
             except BluelinkNoDataError, BluelinkUnsupportedError:
                 return True, None
-            except BluelinkLoginError, BluelinkConsentError:
+            except BluelinkConsentError:
+                nonlocal no_consent
+                no_consent = True
+                return False, None
+            except BluelinkLoginError:
                 raise
             except BluelinkError:
                 return False, None
@@ -398,10 +417,11 @@ async def _read_car(
         for name in WARNING_PATHS:
             group.create_task(warning(name))
     columns["warnings"] = warnings
-    return _CarValues(car, columns)
+    return None if no_consent else _CarValues(car, columns)
 
 
-async def _read_values(client: BluelinkClient, access: str) -> list[_CarValues]:
+async def _read_values(client: BluelinkClient, access: str) -> tuple[list[_CarValues], bool]:
+    """(읽은 차, 동의가 없어 뺀 차가 있는가)."""
     cars = await client.cars(access)
     slots = asyncio.Semaphore(READ_CONCURRENCY)
     try:
@@ -413,13 +433,20 @@ async def _read_values(client: BluelinkClient, access: str) -> list[_CarValues]:
             found = found.exceptions[0]
         error = found
     else:
-        return [task.result() for task in tasks]
+        values = [value for task in tasks if (value := task.result()) is not None]
+        return values, len(values) < len(cars)
     raise error
 
 
 async def _store_values(
-    db: AsyncSession, *, user_id: uuid.UUID, connection_id: uuid.UUID, values: list[_CarValues]
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    connection_id: uuid.UUID,
+    values: list[_CarValues],
+    no_consent: bool,
 ) -> None:
+    """읽은 값으로 바꾼다. 목록에 없거나 동의를 거둔 차는 값까지 지운다."""
     row = await db.scalar(
         select(CarConnection)
         .where(CarConnection.user_id == user_id, CarConnection.connection_id == connection_id)
@@ -465,7 +492,7 @@ async def _store_values(
     )
     if vehicles and not any(vehicle.is_primary for vehicle in vehicles):
         vehicles[0].is_primary = True
-    row.problem = None
+    row.problem = "consent" if no_consent else None
     row.read_at = utc_now()
     await db.commit()
 
@@ -497,22 +524,24 @@ async def _read(db: AsyncSession, *, user_id: uuid.UUID) -> None:
             client = BluelinkClient(http)
             connection_id, access = await _access_token(db, client, user_id=user_id)
             try:
-                values = await _read_values(client, access)
+                values, no_consent = await _read_values(client, access)
             except BluelinkLoginError:
                 # 아직 남았다던 토큰을 거절했다. 한 번만 새로 받아 다시 읽는다.
                 connection_id, access = await _access_token(
                     db, client, user_id=user_id, rejected=access
                 )
-                values = await _read_values(client, access)
+                values, no_consent = await _read_values(client, access)
     except CarNotConnectedError:
         return
+    except BluelinkConsentError:
+        # 계정 전체의 동의가 없다. 전에 읽은 차와 값도 남기지 않는다.
+        values, no_consent = [], True
     except (BluelinkError, TimeoutError) as exc:
         await db.rollback()
         logger.warning("car_read_failed", error=type(exc).__name__)
         changes: dict[str, Any] = {"problem": "unavailable"}
-        if isinstance(exc, BluelinkConsentError):
-            changes = {"problem": "consent"}
-        elif isinstance(exc, BluelinkLoginError):
+        login_ended = isinstance(exc, BluelinkLoginError)
+        if login_ended:
             changes = {
                 "status": "expired",
                 "problem": None,
@@ -522,12 +551,24 @@ async def _read(db: AsyncSession, *, user_id: uuid.UUID) -> None:
         same = [CarConnection.user_id == user_id, CarConnection.status == "active"]
         if connection_id is not None:
             same.append(CarConnection.connection_id == connection_id)
-        elif isinstance(exc, BluelinkLoginError):
+        elif login_ended:
             return  # `_access_token`이 이미 만료로 적었다.
-        await db.execute(update(CarConnection).where(*same).values(**changes))
+        changed = await db.scalar(
+            update(CarConnection).where(*same).values(**changes).returning(CarConnection.user_id)
+        )
+        if login_ended and changed is not None:
+            await _forget_values(db, user_id=user_id)
         await db.commit()
         return
-    await _store_values(db, user_id=user_id, connection_id=connection_id, values=values)
+    if connection_id is None:  # 동의 오류는 토큰을 얻은 뒤에만 난다.
+        return
+    await _store_values(
+        db,
+        user_id=user_id,
+        connection_id=connection_id,
+        values=values,
+        no_consent=no_consent,
+    )
 
 
 def _vehicle_response(vehicle: CarVehicle, reading: CarReading | None) -> CarVehicleResponse:

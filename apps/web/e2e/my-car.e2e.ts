@@ -219,6 +219,17 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(page.getByText('12,480km')).toBeVisible();
     });
 
+    test('차 정보 제공에 동의하지 않았으면 차 없이 동의가 필요하다고 적는다', async ({ page }) => {
+      const box = await mockCar(page, { ...active(), problem: 'consent' });
+      await page.goto('/settings/car');
+      await expect(page.getByText('차 정보 제공에 동의한 뒤 다시 읽어 주세요.')).toBeVisible();
+      await expect(page.getByTestId('car-card')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '연결 끊기' })).toBeVisible();
+      box.state = active(EV);
+      await page.getByRole('button', { name: '다시 읽기' }).click();
+      await expect(page.getByText('312km')).toBeVisible();
+    });
+
     test('만료되면 다시 연결하게 한다', async ({ page }) => {
       await mockCar(page, { ...active(EV), state: 'expired' });
       await page.goto('/settings/car');

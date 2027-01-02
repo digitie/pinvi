@@ -247,14 +247,77 @@ async def test_refresh_interval_and_partial_failure(
     fake.override["/car/profile/carlist"] = (503, {})
     data = await refresh()
     assert data["problem"] == "unavailable" and len(data["cars"]) == 2
-    fake.override["/car/profile/carlist"] = (400, {"errCode": "5005"})
-    assert (await refresh())["problem"] == "consent"
     # 현대자동차에서 사라진 차는 우리 쪽에서도 지우고 대표 차를 넘긴다.
     del fake.override["/car/profile/carlist"]
     fake.cars = fake.cars[1:]
     data = await refresh()
     assert data["problem"] is None
     assert [(car["name"], car["is_primary"]) for car in data["cars"]] == [("시험 기름차", True)]
+
+
+async def test_first_connect_without_consent(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any, fake: FakeBluelink
+) -> None:
+    """제3자 제공 동의가 없으면 연결은 되고 차 없이 동의가 필요하다고 알린다."""
+    client.cookies.update(auth_cookies(verified_user[0]))
+    fake.override["/car/profile/carlist"] = (403, {"errCode": "5005"})
+    data = await _connect(client)
+    assert (data["state"], data["problem"], data["cars"]) == ("active", "consent", [])
+    # 동의한 뒤 다시 읽으면 이어진다.
+    fake.override.clear()
+    await _change(session_factory, read_started_at=None)
+    data = (await client.post(f"{CAR}/refresh")).json()["data"]
+    assert data["problem"] is None and len(data["cars"]) == 2
+
+
+async def test_withdrawn_consent_removes_values(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any, fake: FakeBluelink
+) -> None:
+    client.cookies.update(auth_cookies(verified_user[0]))
+    await _connect(client)
+    # 철회 알림은 받지 않는다. 다음 읽기 전에는 값이 남는다.
+    assert await _count(session_factory, CarReading) == 2
+    fake.override[f"/car/status/{EV}/dte"] = (403, {"errCode": "5005"})
+    await _change(session_factory, read_started_at=utc_now() - timedelta(minutes=11))
+    data = (await client.get(CAR)).json()["data"]
+    assert data["problem"] == "consent"
+    assert [(car["name"], car["is_primary"]) for car in data["cars"]] == [("시험 기름차", True)]
+    assert await _count(session_factory, CarReading) == 1
+
+    fake.override["/car/profile/carlist"] = (403, {"errCode": "5005"})
+    await _change(session_factory, read_started_at=None)
+    data = (await client.get(CAR)).json()["data"]
+    assert (data["problem"], data["cars"]) == ("consent", [])
+    assert (
+        await _count(session_factory, CarVehicle) == await _count(session_factory, CarReading) == 0
+    )
+
+
+async def test_app_login_tells_the_app(
+    client: Any, session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """앱은 로그인 응답의 사용자를 그대로 쓴다. `/auth/me`와 같아야 메뉴가 나온다."""
+    from app.core.security import hash_password
+
+    install_fake_bluelink(monkeypatch, "car@example.com")
+    async with session_factory() as db:
+        for email in ("car@example.com", "other@example.com"):
+            db.add(
+                User(
+                    email=email,
+                    password_hash=hash_password("carcar-Test-1"),
+                    nickname="시험",
+                    status="active",
+                    email_verified_at=utc_now(),
+                )
+            )
+        await db.commit()
+    for email, seen in (("car@example.com", True), ("other@example.com", False)):
+        response = await client.post(
+            "/mobile/auth/login", json={"email": email, "password": "carcar-Test-1"}
+        )
+        assert response.status_code == 200, response.text
+        assert ("my_car" in response.json()["data"]["user"]) is seen
 
 
 async def test_old_values_are_read_once(
@@ -305,6 +368,7 @@ async def test_expired_login_keeps_choices_for_reconnect(
     async with session_factory() as db:
         row = await db.scalar(select(CarConnection))
         assert row.access_ciphertext is None and row.refresh_ciphertext is None
+    assert await _count(session_factory, CarReading) == 0
     before = fake.calls.total()
     assert (await client.post(f"{CAR}/refresh")).json()["data"]["state"] == "expired"
     assert fake.calls.total() == before

@@ -445,7 +445,7 @@ function Connected({
           onClick={onDisconnect}
           className={buttonClassName({
             variant: 'secondary',
-            className: 'flex-1 text-error-text',
+            className: 'flex-1 traveler:enabled:text-error-text',
           })}
         >
           <Unlink className="size-5" aria-hidden />

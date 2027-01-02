@@ -285,6 +285,17 @@ it('값이 없으면 없다고, 안 온 경고등은 확인 안 됨이라고 적
   expect(shown('12,480km')).toBe(true);
 });
 
+it('차 정보 제공에 동의하지 않았으면 차 없이 동의가 필요하다고 적는다', async () => {
+  server.car.get.mockResolvedValue({ ...active(), problem: 'consent' });
+  server.car.refresh.mockResolvedValue(active(ev));
+  openApp(pages, ['/settings/car']);
+  await screen.findByText('현대자동차에서 차 정보 제공에 동의한 뒤 다시 읽어 주세요.');
+  expect(screen.queryByTestId('car-card')).toBeNull();
+  expect(shown('연결 끊기')).toBe(true);
+  await tap('다시 읽기');
+  await screen.findByText('312km');
+});
+
 it('만료되면 다시 연결만 보이고, 너무 이른 다시 읽기는 까닭을 적는다', async () => {
   server.car.get.mockResolvedValue({ ...active(ev), state: 'expired' });
   openApp(pages, ['/settings/car']);

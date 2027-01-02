@@ -155,7 +155,7 @@ export function Button({
     tonal: palette.onSelected,
     secondary: palette.ink,
     ghost: palette.accent,
-    danger: palette.ink,
+    danger: palette.danger,
   }[variant];
   const background = inactive ? 'bg-surface-strong' : BUTTON_BG[variant];
   const text = inactive ? 'text-muted' : BUTTON_TEXT[variant];

@@ -269,7 +269,7 @@ function BatteryFacts({
       {battery && (
         <View
           accessible={false}
-          className="mb-2 h-2 overflow-hidden rounded-full bg-surface-strong"
+          className="-mt-1 mb-3 h-2 overflow-hidden rounded-full bg-surface-strong"
         >
           <View
             className={`h-2 rounded-full ${battery.percent <= CAR_BATTERY_LOW ? 'bg-warning-text' : 'bg-success-text'}`}
