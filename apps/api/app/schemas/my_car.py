@@ -53,6 +53,8 @@ class CarCharging(BaseModel):
 class CarWarnings(BaseModel):
     """true 켜짐, false 꺼짐, null 확인 안 됨."""
 
+    #: 마지막 읽기에서 답하지 않은 경고등이 있다. 그 값은 그 전에 읽은 것이다.
+    incomplete: bool = False
     low_fuel: bool | None = None
     tire_pressure: bool | None = None
     lamp: bool | None = None
@@ -79,5 +81,6 @@ class MyCarResponse(BaseModel):
     state: Literal["not_connected", "active", "expired"]
     #: 마지막 읽기가 실패한 까닭. 값은 그 전에 읽은 것이다.
     problem: Literal["unavailable", "consent"] | None = None
+    #: 차 목록을 마지막으로 받은 시각. null이면 받은 적이 없어 차가 있는지 모른다.
     read_at: datetime | None = None
     cars: list[CarVehicleResponse] = Field(default_factory=list)

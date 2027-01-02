@@ -33,7 +33,7 @@ const CHARGING_LABELS = {
   charging: '충전 중',
 } as const;
 
-const WARNING_LABELS: Readonly<Record<keyof CarWarnings, string>> = {
+const WARNING_LABELS: Readonly<Record<Exclude<keyof CarWarnings, 'incomplete'>, string>> = {
   low_fuel: '연료 부족',
   tire_pressure: '타이어 공기압',
   lamp: '등화 장치',
@@ -71,17 +71,17 @@ export function carChargingText(car: CarVehicle): string {
   return car.charging ? CHARGING_LABELS[car.charging.state] : '확인 안 됨';
 }
 
-/** 켜진 경고등의 이름. 모두 꺼졌다고 온 때만 "없음"이다. */
+/** 켜진 경고등의 이름과 모르는 것이 있는지. 모두 꺼졌다고 온 때만 "없음"이다. */
 export function carWarningText(warnings: CarWarnings): {
   text: string;
   tone: 'on' | 'off' | 'unknown';
 } {
-  const keys = Object.keys(WARNING_LABELS) as (keyof CarWarnings)[];
-  const on = keys.filter((key) => warnings[key] === true);
-  if (on.length) return { text: on.map((key) => WARNING_LABELS[key]).join(', '), tone: 'on' };
-  return keys.every((key) => warnings[key] === false)
-    ? { text: '없음', tone: 'off' }
-    : { text: '확인 안 됨', tone: 'unknown' };
+  const keys = Object.keys(WARNING_LABELS) as (keyof typeof WARNING_LABELS)[];
+  const on = keys.filter((key) => warnings[key] === true).map((key) => WARNING_LABELS[key]);
+  const unknown = warnings.incomplete || keys.some((key) => warnings[key] === null);
+  if (on.length)
+    return { text: [...on, ...(unknown ? ['일부 확인 안 됨'] : [])].join(', '), tone: 'on' };
+  return unknown ? { text: '확인 안 됨', tone: 'unknown' } : { text: '없음', tone: 'off' };
 }
 
 /** 배터리 막대를 주의 색으로 칠할 만큼 적은가. */
@@ -184,11 +184,24 @@ export function carConnectErrorText(code: string): string {
     : '연결 시간이 지났습니다. 처음부터 다시 연결해 주세요.';
 }
 
-/** 마지막 읽기가 실패했을 때 카드 위에 적는 문구. */
-export function carProblemText(problem: MyCar['problem'], hasCars: boolean): string | null {
+/** 차 카드 위나 자리에 적는 문구. 차 목록을 받은 적이 없으면 차가 없다고 하지 않는다. */
+export function carListText({
+  problem,
+  read_at: readAt,
+  cars,
+}: Pick<MyCar, 'problem' | 'read_at' | 'cars'>): { text: string; warning: boolean } | null {
+  const text = problemText(problem, readAt != null);
+  if (text) return { text, warning: true };
+  if (cars.length) return null;
+  return readAt == null
+    ? { text: '차 정보를 아직 읽지 못했습니다. 잠시 뒤 다시 읽어 주세요.', warning: true }
+    : { text: '블루링크에 등록한 차가 없습니다.', warning: false };
+}
+
+function problemText(problem: MyCar['problem'], read: boolean): string | null {
   if (problem === 'consent') return '현대자동차에서 차 정보 제공에 동의한 뒤 다시 읽어 주세요.';
   if (problem === 'unavailable')
-    return hasCars
+    return read
       ? '새 값을 읽지 못했습니다. 마지막으로 읽은 값입니다.'
       : '현대자동차에서 차 정보를 읽지 못했습니다. 잠시 뒤 다시 읽어 주세요.';
   return null;

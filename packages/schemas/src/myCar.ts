@@ -20,6 +20,8 @@ export const CarWarningsSchema = z.object({
   washer_fluid: warning,
   brake_oil: warning,
   engine_oil: warning,
+  /** 마지막 읽기에서 답하지 않은 경고등이 있다. 그 값은 그 전에 읽은 것이다. */
+  incomplete: z.boolean(),
 });
 export type CarWarnings = z.infer<typeof CarWarningsSchema>;
 
@@ -42,6 +44,7 @@ export type CarVehicle = z.infer<typeof CarVehicleSchema>;
 export const MyCarSchema = z.object({
   state: z.enum(['not_connected', 'active', 'expired']),
   problem: z.enum(['unavailable', 'consent']).nullable(),
+  /** 차 목록을 마지막으로 받은 시각. null이면 받은 적이 없어 차가 있는지 모른다. */
   read_at: sentAt,
   cars: z.array(CarVehicleSchema),
 });

@@ -215,10 +215,12 @@ fi
 
 run_pg_dump() {
   # pg_dump custom format is a single-file artifact. Parallel jobs are used at restore time.
+  # 내 차(car_*)는 표만 담고 행은 뺀다. 끊은 연결과 토큰이 복원으로 되살아나지 않는다.
   if [[ "${PG_DUMP_BIN}" == /* && -x "${PG_DUMP_BIN}" ]] || command -v "${PG_DUMP_BIN}" >/dev/null 2>&1; then
     "${PG_DUMP_BIN}" \
       --format=custom \
       --schema="${SCHEMA}" \
+      --exclude-table-data="${SCHEMA}.car_*" \
       --no-owner \
       --no-privileges \
       --file="${tmp_file}" \
@@ -251,7 +253,7 @@ run_pg_dump() {
     "${DOCKER_IMAGE}"
     sh
     -c
-    'exec pg_dump --format=custom --schema="${PINVI_BACKUP_SCHEMA}" --no-owner --no-privileges --file="${PINVI_BACKUP_DUMP_FILE}" "${PINVI_BACKUP_DATABASE_URL}"'
+    'exec pg_dump --format=custom --schema="${PINVI_BACKUP_SCHEMA}" --exclude-table-data="${PINVI_BACKUP_SCHEMA}.car_*" --no-owner --no-privileges --file="${PINVI_BACKUP_DUMP_FILE}" "${PINVI_BACKUP_DATABASE_URL}"'
   )
 
   PINVI_BACKUP_DATABASE_URL="${DATABASE_URL}" \

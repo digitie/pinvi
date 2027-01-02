@@ -94,6 +94,24 @@ export function Muted({ children, className }: { children: ReactNode; className?
   );
 }
 
+/** 낱말 가운데에서 줄이 바뀌지 않게 글자 사이를 보이지 않는 문자(U+2060)로 잇는다. */
+const keepWords = (text: string) => text.replace(/\S+/g, (word) => Array.from(word).join('\u2060'));
+
+/**
+ * 안내 문장. 좁은 화면에서 낱말 단위로 줄을 바꾸고, 화면 읽기에는 원문을 준다. Android의 React Native에는 한글을
+ * 낱말 단위로 넘기는 설정이 없다.
+ */
+export function Sentence({ children, className }: { children: string; className?: string }) {
+  return (
+    <Text
+      accessibilityLabel={children}
+      className={`text-sm font-pinvi-regular text-body ${className ?? ''}`}
+    >
+      {keepWords(children)}
+    </Text>
+  );
+}
+
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <View className={`rounded-xl bg-surface-soft p-4 ${className ?? ''}`}>{children}</View>;
 }

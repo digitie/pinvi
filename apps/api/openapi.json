@@ -13732,6 +13732,11 @@
             ],
             "title": "Engine Oil"
           },
+          "incomplete": {
+            "default": false,
+            "title": "Incomplete",
+            "type": "boolean"
+          },
           "lamp": {
             "anyOf": [
               {

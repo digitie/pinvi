@@ -10,6 +10,7 @@ import { closeApp, history, openApp, pressBack, shown, tap } from './backHarness
 
 const server = vi.hoisted(() => ({
   allowed: true,
+  userId: 'owner',
   car: {
     get: vi.fn(),
     connect: vi.fn(),
@@ -46,7 +47,7 @@ vi.mock('../lib/auth', () => ({
   useAuth: () => ({
     status: 'authenticated',
     user: {
-      user_id: 'owner',
+      user_id: server.userId,
       nickname: '별',
       oauth_identities: [],
       ...(server.allowed && { my_car: true }),
@@ -83,6 +84,7 @@ const OFF = {
   washer_fluid: false,
   brake_oil: false,
   engine_oil: false,
+  incomplete: false,
 };
 const ev: MyCar['cars'][number] = {
   vehicle_id: '88888888-8888-4888-8888-888888888881',
@@ -170,6 +172,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   server.allowed = true;
+  server.userId = 'owner';
   asked.length = 0;
   server.car.get.mockResolvedValue(active(ev));
   server.trip.mockResolvedValue(trip('2026-07-01'));
@@ -289,7 +292,7 @@ it('차 정보 제공에 동의하지 않았으면 차 없이 동의가 필요�
   server.car.get.mockResolvedValue({ ...active(), problem: 'consent' });
   server.car.refresh.mockResolvedValue(active(ev));
   openApp(pages, ['/settings/car']);
-  await screen.findByText('현대자동차에서 차 정보 제공에 동의한 뒤 다시 읽어 주세요.');
+  await screen.findByLabelText('현대자동차에서 차 정보 제공에 동의한 뒤 다시 읽어 주세요.');
   expect(screen.queryByTestId('car-card')).toBeNull();
   expect(shown('연결 끊기')).toBe(true);
   await tap('다시 읽기');
@@ -304,14 +307,76 @@ it('만료되면 다시 연결만 보이고, 너무 이른 다시 읽기는 까�
   expect(shown('다시 읽기')).toBe(false);
   expect(screen.queryByTestId('car-card')).toBeNull();
   closeApp();
-  server.car.get.mockResolvedValue(active(ev));
+  // 다른 기기에서 방금 읽었으면 그 값을 한 번 가져온다.
+  server.car.get
+    .mockResolvedValueOnce(active(ev))
+    .mockResolvedValue(active({ ...ev, range: { km: 298, at: AT } }));
   server.car.refresh.mockRejectedValue(
     new ApiError('CAR_REFRESH_TOO_SOON', '방금 읽었습니다. 1분 뒤에 다시 읽어 주세요.', 429),
   );
   openApp(pages, ['/settings/car']);
   await tap('다시 읽기');
   await screen.findByText('방금 읽었습니다. 1분 뒤에 다시 읽어 주세요.');
-  expect(shown('312km')).toBe(true);
+  await screen.findByText('298km');
+  expect(server.car.get).toHaveBeenCalledTimes(3);
+});
+
+it('차 목록을 받은 적이 없으면 차가 없다고 하지 않는다', async () => {
+  server.car.get.mockResolvedValue({ ...active(), read_at: null });
+  openApp(pages, ['/settings/car']);
+  await screen.findByLabelText('차 정보를 아직 읽지 못했습니다. 잠시 뒤 다시 읽어 주세요.');
+  expect(shown('블루링크에 등록한 차가 없습니다.')).toBe(false);
+  closeApp();
+  server.car.get.mockResolvedValue(active());
+  openApp(pages, ['/settings/car']);
+  await screen.findByLabelText('블루링크에 등록한 차가 없습니다.');
+});
+
+it('배터리와 충전의 시각이 거리와 다르면 각각 적고, 답하지 않은 경고등이 있으면 알린다', async () => {
+  const later = '2026-07-01T08:40:00+09:00';
+  server.car.get.mockResolvedValue(
+    active({
+      ...ev,
+      battery: { percent: 74, at: '2026-06-30T19:40:00+09:00' },
+      charging: { state: 'charging', at: later },
+      warnings: { ...OFF, washer_fluid: true, incomplete: true },
+    }),
+  );
+  openApp(pages, ['/settings/car']);
+  await screen.findByText('배터리, 어제 19:40 기준');
+  expect(shown('충전, 오늘 08:40 기준')).toBe(true);
+  expect(shown('워셔액 부족, 일부 확인 안 됨')).toBe(true);
+});
+
+it('더는 허용하지 않으면 설정으로 나가고, 앞에서 읽은 차도 남기지 않는다', async () => {
+  server.car.refresh.mockRejectedValue(
+    new ApiError('RESOURCE_NOT_FOUND', '찾을 수 없습니다.', 404),
+  );
+  openApp(pages, ['/trips', '/trips/t', '/settings/car']);
+  await screen.findByText('312km');
+  server.car.get.mockRejectedValue(new ApiError('RESOURCE_NOT_FOUND', '찾을 수 없습니다.', 404));
+  await tap('다시 읽기');
+  await waitFor(() => expect(history().at(-1)).toBe('/settings'));
+  await pressBack();
+  await screen.findByLabelText('여행 더보기');
+  expect(screen.queryByTestId('trip-day-car')).toBeNull();
+});
+
+it('계정을 바꾸면 앞 사람의 차도, 늦게 온 답도 보이지 않는다', async () => {
+  let late: (value: MyCar) => void = () => {};
+  server.car.refresh.mockReturnValue(new Promise<MyCar>((done) => (late = done)));
+  openApp(pages, ['/settings', '/settings/car']);
+  await screen.findByText('312km');
+  await tap('다시 읽기');
+  server.userId = 'next';
+  server.car.get.mockResolvedValue(none);
+  await pressBack();
+  await tap('내 차');
+  await screen.findByLabelText('현대자동차 계정으로 연결');
+  await act(async () => late(active({ ...ev, range: { km: 77, at: AT } })));
+  expect(shown('77km')).toBe(false);
+  expect(shown('312km')).toBe(false);
+  expect(shown('현대자동차 계정으로 연결')).toBe(true);
 });
 
 it('연결 끊기는 먼저 묻고, 뒤로 가기는 묻는 창만 닫는다', async () => {

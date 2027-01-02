@@ -10,7 +10,7 @@ import {
   carConnectErrorText,
   carHasBattery,
   carKm,
-  carProblemText,
+  carListText,
   carReadingTime,
   carUsesFuel,
   carWarningText,
@@ -27,12 +27,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { notFound } from 'next/navigation';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { LoadFailure } from '@/components/app/LoadFailure';
 import { PendingIcon } from '@/components/PendingIcon';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { buttonClassName } from '@/components/ui/button-styles';
-import { apiClient } from '@/lib/api';
+import { apiClient, sharedApiClient } from '@/lib/api';
 import { publicErrorText } from '@/lib/errorText';
 import { useNowTick } from '@/lib/useNowTick';
 
@@ -54,6 +54,29 @@ function takeReturn() {
   return { connect, error };
 }
 
+/** 다른 탭에서 로그아웃했거나 계정을 바꾸고 이 화면으로 돌아오면 앞 사람의 차를 지운다. */
+function useAccountChange(userId: RefObject<string | null>, onChange: () => void) {
+  const check = useEffectEvent(async () => {
+    if (document.visibilityState !== 'visible' || userId.current === null) return;
+    try {
+      const me = await authApi(sharedApiClient).me();
+      if (me.user_id === userId.current && me.my_car) return;
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) return;
+    }
+    onChange();
+  });
+  useEffect(() => {
+    const listen = () => void check();
+    document.addEventListener('visibilitychange', listen);
+    window.addEventListener('pageshow', listen);
+    return () => {
+      document.removeEventListener('visibilitychange', listen);
+      window.removeEventListener('pageshow', listen);
+    };
+  }, []);
+}
+
 function useMyCar() {
   const [state, setState] = useState<MyCar | null>(null);
   /** 허용한 계정인지. 알기 전에는 화면 이름도 보이지 않는다. */
@@ -63,10 +86,12 @@ function useMyCar() {
   const [notice, setNotice] = useState('');
   const [action, setAction] = useState<Action | null>(null);
   const started = useRef(false);
+  const userId = useRef<string | null>(null);
 
   const load = async () => {
     try {
       const me = await authApi(apiClient).me();
+      userId.current = me.user_id;
       setAllowed(me.my_car === true);
       if (!me.my_car) return;
       const { connect, error: code } = takeReturn();
@@ -98,6 +123,15 @@ function useMyCar() {
     })();
   }, []);
 
+  const api = myCarApi(apiClient);
+  /** 보이던 차를 지우고 처음부터 다시 읽는다. */
+  const restart = () => {
+    setState(null);
+    setNotice('');
+    return load();
+  };
+  useAccountChange(userId, () => void restart());
+
   const run = async (name: Action, work: () => Promise<MyCar | null>, failed: string) => {
     if (action) return;
     setAction(name);
@@ -108,11 +142,15 @@ function useMyCar() {
       if (next) setState(next);
     } catch (err) {
       setError(publicErrorText(err, failed));
+      const status = err instanceof ApiError ? err.status : 0;
+      // 그 사이 계정이나 연결이 바뀌었다.
+      if (status === 404) await restart();
+      // 다른 곳에서 방금 읽었다. 그 값을 가져온다.
+      if (status === 429) await api.get().then(setState, () => {});
     } finally {
       setAction(null);
     }
   };
-  const api = myCarApi(apiClient);
   return {
     state,
     allowed,
@@ -323,7 +361,7 @@ function CarCard({
                 />
               </div>
             )}
-            <Fact label="충전">
+            <Fact label={car.charging ? factLabel('충전', car.charging.at, shownAt, now) : '충전'}>
               <span className={car.charging ? '' : 'font-normal text-muted'}>
                 {carChargingText(car)}
               </span>
@@ -379,12 +417,18 @@ type Car = ReturnType<typeof useMyCar>;
 /** 연결한 차의 카드. */
 function CarList({ car, state }: { car: Car; state: MyCar }) {
   const now = useNowTick(60_000);
-  const problem = carProblemText(state.problem, state.cars.length > 0);
+  const message = carListText(state);
   return (
     <>
-      {problem && (
-        <p className="rounded-sm bg-warning-bg p-3 text-sm break-keep text-warning-text">
-          {problem}
+      {message && (
+        <p
+          className={
+            message.warning
+              ? 'rounded-sm bg-warning-bg p-3 text-sm break-keep text-warning-text'
+              : 'text-sm text-body'
+          }
+        >
+          {message.text}
         </p>
       )}
       {state.cars.map((item) => (
@@ -397,9 +441,6 @@ function CarList({ car, state }: { car: Car; state: MyCar }) {
           onFuel={(fuel) => void car.update(item.vehicle_id, { fuel_type: fuel })}
         />
       ))}
-      {!state.cars.length && !problem && (
-        <p className="text-sm text-body">블루링크에 등록한 차가 없습니다.</p>
-      )}
     </>
   );
 }

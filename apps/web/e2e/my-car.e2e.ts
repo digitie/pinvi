@@ -16,6 +16,7 @@ const OFF = {
   washer_fluid: false,
   brake_oil: false,
   engine_oil: false,
+  incomplete: false,
 };
 const EV = {
   vehicle_id: carId,
@@ -61,11 +62,14 @@ const WIDTHS = [
   { name: '390', width: 390, height: 844 },
   { name: '1440', width: 1440, height: 900 },
 ];
+/** 다른 탭에 다녀온 것처럼 알린다. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
 const above = (page: Page) =>
   page.evaluate(() => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0);
 
 /** 허용한 계정으로 바꾼다. 뒤에 건 경로가 먼저 답한다. */
-async function allow(page: Page) {
+async function allow(page: Page, over: Record<string, unknown> = {}) {
   await page.route('**/auth/me', async (route) =>
     route.fulfill({
       json: {
@@ -79,6 +83,7 @@ async function allow(page: Page) {
           email_verified_at: '2026-06-01T09:00:00+09:00',
           has_password: true,
           my_car: true,
+          ...over,
         },
       },
     }),
@@ -87,13 +92,20 @@ async function allow(page: Page) {
 
 /** 내 차 API. 부른 순서를 `calls`에 남긴다. */
 async function mockCar(page: Page, initial: State) {
-  const box = { state: initial, calls: [] as string[] };
+  /** `fail`에 넣은 상태 코드를 차례로 먼저 준다. */
+  const box = { state: initial, calls: [] as string[], fail: [] as number[] };
   await allow(page);
   await page.route(
     (url) => url.port === '12801' && url.pathname.startsWith('/users/me/car'),
     async (route, request) => {
       const path = new URL(request.url()).pathname.replace('/users/me/car', '');
       box.calls.push(`${request.method()} ${path}`);
+      const status = box.fail.shift();
+      if (status)
+        return route.fulfill({
+          status,
+          json: { error: { code: 'FAILED', message: '방금 읽었습니다.' } },
+        });
       const body = request.postDataJSON() as Record<string, unknown> | null;
       if (request.method() === 'DELETE') {
         box.state = NONE;
@@ -156,6 +168,21 @@ test('허용하지 않은 계정에는 메뉴도 화면도 없고 내 차 API를
   expect(calls).toEqual([]);
 });
 
+test('계정을 한 번 읽지 못해도 새로고침 없이 메뉴가 나온다', async ({ page }) => {
+  await json(page, /.*\/auth\/oauth\/providers$/, () => ({ providers: [] }));
+  await allow(page);
+  let failed = false;
+  await page.route('**/auth/me', async (route) => {
+    if (failed) return route.fallback();
+    failed = true;
+    await route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto('/settings');
+  await expect(page.locator('main a[href="/settings/car"]').first()).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
 for (const { name, ...viewport } of WIDTHS) {
   test.describe(`내 차 ${name}`, () => {
     test.use({ viewport });
@@ -208,6 +235,68 @@ for (const { name, ...viewport } of WIDTHS) {
       await page.getByRole('button', { name: '다시 읽기' }).click();
       await expect(page.getByText('다시 읽었습니다.')).toBeVisible();
       expect(box.calls.filter((call) => call === 'POST /refresh')).toHaveLength(1);
+
+      // 다른 기기에서 방금 읽었으면 그 값을 가져온다.
+      box.state = active({ ...EV, range: { km: 298, at: AT } });
+      box.fail = [429];
+      await page.getByRole('button', { name: '다시 읽기' }).click();
+      await expect(page.getByTestId('car-error')).toContainText('방금 읽었습니다.');
+      await expect(page.getByText('298km')).toBeVisible();
+    });
+
+    test('차 목록을 받은 적이 없으면 차가 없다고 하지 않는다', async ({ page }) => {
+      const box = await mockCar(page, { ...active(), read_at: null });
+      await page.goto('/settings/car');
+      await expect(page.getByText('차 정보를 아직 읽지 못했습니다.')).toBeVisible();
+      await expect(page.getByText('블루링크에 등록한 차가 없습니다.')).toHaveCount(0);
+      box.state = active();
+      await page.reload();
+      await expect(page.getByText('블루링크에 등록한 차가 없습니다.')).toBeVisible();
+    });
+
+    test('배터리와 충전의 시각이 거리와 다르면 각각 적는다', async ({ page }) => {
+      await mockCar(
+        page,
+        active({
+          ...EV,
+          battery: { percent: 74, at: '2026-06-30T19:40:00+09:00' },
+          charging: { state: 'charging', at: '2026-07-01T08:40:00+09:00' },
+          warnings: { ...OFF, washer_fluid: true, incomplete: true },
+        }),
+      );
+      await page.goto('/settings/car');
+      await expect(page.getByText('배터리, 어제 19:40 기준')).toBeVisible();
+      await expect(page.getByText('충전, 오늘 08:40 기준')).toBeVisible();
+      await expect(page.getByText('워셔액 부족, 일부 확인 안 됨')).toBeVisible();
+    });
+
+    test('다른 탭에서 계정을 바꾸고 돌아오면 앞 사람의 차를 지운다', async ({ page }) => {
+      const box = await mockCar(page, active(EV));
+      await page.goto('/settings/car');
+      await expect(page.getByText('312km')).toBeVisible();
+      await comeBack(page);
+      await expect(page.getByText('312km')).toBeVisible();
+
+      await allow(page, { user_id: '22222222-2222-4222-8222-222222222223' });
+      box.state = NONE;
+      await comeBack(page);
+      await expect(page.getByTestId('car-intro')).toBeVisible();
+      await expect(page.getByText('312km')).toHaveCount(0);
+
+      await allow(page, { my_car: undefined });
+      await comeBack(page);
+      await expect(page.getByTestId('not-found-page')).toBeVisible();
+    });
+
+    test('동작하다 더는 허용하지 않는다고 하면 없는 화면이 된다', async ({ page }) => {
+      const box = await mockCar(page, active(EV));
+      await page.goto('/settings/car');
+      await expect(page.getByText('312km')).toBeVisible();
+      await allow(page, { my_car: undefined });
+      box.fail = [404];
+      await page.getByRole('button', { name: '다시 읽기' }).click();
+      await expect(page.getByTestId('not-found-page')).toBeVisible();
+      await expect(page.getByText('312km')).toHaveCount(0);
     });
 
     test('값이 없으면 없다고, 경고등이 안 오면 확인 안 됨이라고 적는다', async ({ page }) => {
@@ -276,7 +365,7 @@ for (const { name, ...viewport } of WIDTHS) {
         address: { road: '제주특별자치도 제주시 예시로 1' },
       },
     };
-    async function openTrip(page: Page, car: Car) {
+    async function openTrip(page: Page, car: Car, fail: number[] = []) {
       await mockRoutes(page);
       await mockTripUser(page);
       await json(page, /.*\/trips(\?.*)?$/, () => []);
@@ -295,6 +384,7 @@ for (const { name, ...viewport } of WIDTHS) {
         radius_m: { fuel_station: 10_000 },
       }));
       const box = await mockCar(page, active(car));
+      box.fail = fail;
       await page.goto('/legal/terms');
       await page.goto(`/trips/${tripId}`);
       return box;
@@ -310,14 +400,27 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(cards.getByRole('button')).toHaveCount(0);
       expect(box.calls).toEqual(['GET ']);
 
+      // 탭으로 돌아왔을 때 다른 사람이면 지운다.
+      box.fail = [404];
+      await comeBack(page);
+      await expect(cards).toHaveCount(0);
+      box.calls.length = 0;
       await page.clock.setFixedTime(new Date('2026-06-29T09:00:00+09:00'));
       await page.reload();
       await expect(page.getByText('벨라스테이춘천').first()).toBeVisible();
       await expect(cards).toHaveCount(0);
-      expect(box.calls).toEqual(['GET ']);
+      expect(box.calls).toEqual([]);
     });
 
-    test('전기차가 모자라면 충전소 찾기를 그 지역으로 열고 뒤로 가기로 닫는다', async ({ page }) => {
+    test('처음 읽기가 한 번 실패해도 새로고침 없이 카드가 나온다', async ({ page }) => {
+      const box = await openTrip(page, EV, [503]);
+      await expect(page.getByTestId('trip-day-car').first()).toBeVisible({ timeout: 15_000 });
+      expect(box.calls).toEqual(['GET ', 'GET ']);
+    });
+
+    test('전기차가 모자라면 충전소 찾기를 그 지역으로 열고 뒤로 가기로 닫는다', async ({
+      page,
+    }) => {
       const asked: string[] = [];
       await openTrip(page, EV);
       await json(page, /.*\/transport\/mobility\/ev(\?.*)?$/, (url) => {

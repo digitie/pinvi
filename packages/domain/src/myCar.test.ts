@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CarVehicle, CarWarnings, MyCar } from '@pinvi/schemas';
 import {
   carDayCard,
-  carProblemText,
+  carListText,
   carReadingTime,
   carWarningText,
   dayRegion,
@@ -20,6 +20,7 @@ const off: CarWarnings = {
   washer_fluid: false,
   brake_oil: false,
   engine_oil: false,
+  incomplete: false,
 };
 const car = (over: Partial<CarVehicle> = {}): CarVehicle => ({
   vehicle_id: '11111111-1111-4111-8111-111111111111',
@@ -68,16 +69,30 @@ describe('내 차 문구', () => {
     expect(carWarningText(off)).toEqual({ text: '없음', tone: 'off' });
     expect(carWarningText({ ...off, lamp: null })).toEqual({ text: '확인 안 됨', tone: 'unknown' });
     expect(carWarningText({ ...off, lamp: null, low_fuel: true, engine_oil: true })).toEqual({
-      text: '연료 부족, 엔진 오일',
+      text: '연료 부족, 엔진 오일, 일부 확인 안 됨',
       tone: 'on',
     });
+    expect(carWarningText({ ...off, low_fuel: true }).text).toBe('연료 부족');
+    // 이번에 답하지 않은 것이 있으면 앞에서 꺼졌더라도 없음이라고 하지 않는다.
+    expect(carWarningText({ ...off, incomplete: true }).text).toBe('확인 안 됨');
+    expect(carWarningText({ ...off, lamp: true, incomplete: true }).text).toBe(
+      '등화 장치, 일부 확인 안 됨',
+    );
   });
 
   it('읽지 못한 까닭은 값이 남아 있는지에 따라 적는다', () => {
-    expect(carProblemText(null, true)).toBeNull();
-    expect(carProblemText('unavailable', true)).toContain('마지막으로 읽은 값');
-    expect(carProblemText('unavailable', false)).toContain('읽지 못했습니다');
-    expect(carProblemText('consent', false)).toContain('동의');
+    const at = '2027-01-02T08:12:00+09:00';
+    const text = (problem: MyCar['problem'], readAt: string | null, ...cars: CarVehicle[]) =>
+      carListText({ problem, read_at: readAt, cars })?.text;
+    expect(text(null, at, car())).toBeUndefined();
+    expect(text('unavailable', at, car())).toContain('마지막으로 읽은 값');
+    expect(text('unavailable', null)).toBe(
+      '현대자동차에서 차 정보를 읽지 못했습니다. 잠시 뒤 다시 읽어 주세요.',
+    );
+    expect(text('consent', null)).toContain('동의');
+    // 목록을 받은 적이 없으면 차가 없다고 하지 않는다.
+    expect(text(null, null)).toContain('아직 읽지 못했습니다');
+    expect(text(null, at)).toBe('블루링크에 등록한 차가 없습니다.');
   });
 });
 

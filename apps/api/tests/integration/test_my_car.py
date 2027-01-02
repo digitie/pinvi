@@ -119,14 +119,16 @@ async def test_connect_read_and_disconnect(
     assert ev["range"]["km"] == 168 and ev["range"]["at"].startswith("2027-01-0")
     assert ev["battery"]["percent"] == 42 and ev["charging"]["state"] == "unplugged"
     assert set(ev["warnings"].values()) == {False}
+    assert gas["warnings"].pop("incomplete") is False
     assert gas["battery"] is None and set(gas["warnings"].values()) == {None}
+    gas["warnings"]["incomplete"] = False
     assert not any(GAS in path and "/ev/" in path for path in fake.calls)
 
     async with session_factory() as db:
         row = await db.scalar(select(CarConnection))
         assert "access" not in row.access_ciphertext and "refresh" not in row.refresh_ciphertext
         for vehicle in await db.scalars(select(CarVehicle)):
-            assert "synthetic" not in vehicle.car_id_ciphertext + vehicle.car_id_hash
+            assert "synthetic" not in vehicle.car_id_hash
         logged = await db.execute(text("SELECT to_jsonb(t)::text FROM ops_console.ops_call_log t"))
         assert not any("synthetic" in line or "access-" in line for line in logged.scalars())
     assert EV not in str(data)
@@ -169,10 +171,10 @@ async def test_state_belongs_to_one_user_and_one_use(
     assert (await _callback(client, state=first, code="c")).status_code == 404
 
     location = (await _callback(client, state=state, code="c")).headers["location"]
-    assert location.startswith("pinvi://car?connect=")
+    handoff = _param(location, "connect")
+    assert location == f"pinvi://car?connect={handoff}"
     again = (await _callback(client, state=state, code="c2")).headers["location"]
     assert again == "pinvi://car?connect_error=expired"
-    handoff = _param(location, "connect")
 
     async with session_factory() as db:
         stranger = User(
@@ -207,12 +209,15 @@ async def test_denied_expired_and_foreign_return(
     assert denied.headers["location"] == f"{web}?connect_error=denied"
     assert denied.headers["cache-control"] == "no-store"
 
-    state = await _start(client)
-    async with session_factory() as db:
-        await db.execute(update(CarLinkState).values(expires_at=utc_now()))
-        await db.commit()
-    late = await _callback(client, state=state, code="c")
-    assert late.headers["location"] == f"{web}?connect_error=expired"
+    # 시간이 지나도 시작한 곳으로 돌아간다.
+    for return_to, home in (("web", web), ("app", "pinvi://car")):
+        for answer in ({"code": "c"}, {"errCode": "4003"}):
+            state = await _start(client, return_to)
+            async with session_factory() as db:
+                await db.execute(update(CarLinkState).values(expires_at=utc_now()))
+                await db.commit()
+            late = await _callback(client, state=state, **answer)
+            assert late.headers["location"] == f"{home}?connect_error=expired"
 
     fake.override["authorization_code"] = (400, {"errCode": "4002"})
     location = (await _callback(client, state=await _start(client), code="c")).headers["location"]
@@ -253,6 +258,86 @@ async def test_refresh_interval_and_partial_failure(
     data = await refresh()
     assert data["problem"] is None
     assert [(car["name"], car["is_primary"]) for car in data["cars"]] == [("시험 기름차", True)]
+
+
+async def test_unanswered_warning_keeps_its_state(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any, fake: FakeBluelink
+) -> None:
+    client.cookies.update(auth_cookies(verified_user[0]))
+    washer = f"/car/status/warning/{EV}/washerFluid"
+    fake.override[washer] = (200, {"status": True})
+    # 그 차에 없는 경고등은 꺼진 것이다.
+    fake.override[f"/car/status/warning/{EV}/lowFuel"] = (400, {"errCode": "4006"})
+    first = (await _connect(client))["cars"][0]["warnings"]
+    assert first["washer_fluid"] is True and first["low_fuel"] is False
+    assert first["incomplete"] is False
+
+    async def read() -> dict[str, Any]:
+        await _change(session_factory, read_started_at=None)
+        return (await client.get(CAR)).json()["data"]["cars"][0]["warnings"]
+
+    fake.override[washer] = (503, {})
+    assert await read() == first | {"incomplete": True}
+    fake.override[washer] = (200, {"status": False})
+    assert await read() == first | {"washer_fluid": False}
+
+
+@pytest.mark.parametrize("failure", ["refused", "slow", "disconnected", "login"])
+async def test_first_read_that_does_not_finish(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    fake: FakeBluelink,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str,
+) -> None:
+    """차 목록을 받은 적이 없으면 `read_at`이 null이다. 차가 없다고 하지 않는다."""
+    client.cookies.update(auth_cookies(verified_user[0]))
+    if failure == "refused":
+        fake.override["/car/profile/carlist"] = (503, {})
+    if failure == "login":
+        fake.override["/car/profile/carlist"] = (401, {"errCode": "4010"})
+    if failure in {"slow", "disconnected"}:
+        if failure == "slow":
+            monkeypatch.setattr(service, "READ_TIMEOUT_SECONDS", 0.05)
+
+        async def stuck(*_: Any) -> Any:
+            if failure == "disconnected":
+                assert (await client.delete(CAR)).status_code == 204
+                raise TimeoutError
+            await asyncio.sleep(5)
+
+        monkeypatch.setattr(service, "_read_values", stuck)
+    data = await _connect(client)
+    assert data["cars"] == [] and data["read_at"] is None
+    assert (data["state"], data["problem"]) == {
+        "refused": ("active", "unavailable"),
+        "slow": ("active", "unavailable"),
+        "disconnected": ("not_connected", None),
+        "login": ("expired", None),
+    }[failure]
+
+
+async def test_reading_in_another_request_is_not_an_empty_list(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    fake: FakeBluelink,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.cookies.update(auth_cookies(verified_user[0]))
+    real = service._read_values
+    seen: list[dict[str, Any]] = []
+
+    async def watched(*args: Any) -> Any:
+        seen.append((await client.get(CAR)).json()["data"])
+        return await real(*args)
+
+    monkeypatch.setattr(service, "_read_values", watched)
+    assert len((await _connect(client))["cars"]) == 2
+    assert seen == [{"state": "active", "problem": None, "read_at": None, "cars": []}]
 
 
 async def test_first_connect_without_consent(
@@ -373,8 +458,14 @@ async def test_expired_login_keeps_choices_for_reconnect(
     assert (await client.post(f"{CAR}/refresh")).json()["data"]["state"] == "expired"
     assert fake.calls.total() == before
 
+    # 다시 연결한 뒤 첫 읽기가 실패하면 값이 없는 차를 보이지 않는다.
+    fake.override["/car/profile/carlist"] = (503, {})
     data = await _connect(client)
-    assert data["state"] == "active"
+    assert (data["state"], data["problem"], data["read_at"]) == ("active", "unavailable", None)
+    assert data["cars"] == []
+    fake.override.clear()
+    await _change(session_factory, read_started_at=None)
+    data = (await client.get(CAR)).json()["data"]
     assert (data["cars"][0]["name"], data["cars"][0]["fuel_type"]) == ("시험 기름차", "lpg")
 
 
@@ -421,6 +512,101 @@ async def test_disconnect_deletes_even_when_hyundai_fails(
     assert fake.calls["delete"] == (1 if failure == "refused" else 0)
     for model in (CarConnection, CarVehicle, CarReading):
         assert await _count(session_factory, model) == 0
+
+
+async def test_disconnect_renews_a_rejected_token_once(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any, fake: FakeBluelink
+) -> None:
+    client.cookies.update(auth_cookies(verified_user[0]))
+    await _connect(client)
+    # 시간은 남았지만 현대자동차가 먼저 무효로 만든 토큰이다.
+    fake.valid_access.clear()
+    assert (await client.delete(CAR)).status_code == 204
+    assert fake.calls["refresh_token"] == 1 and fake.calls["delete"] == 2
+    assert fake.forms[-1]["access_token"] == "access-2" and not fake.valid_access
+
+    await _connect(client)
+    fake.override["delete"] = (401, {"errCode": "4010"})
+    assert (await client.delete(CAR)).status_code == 204
+    assert fake.calls["refresh_token"] == 2 and fake.calls["delete"] == 4
+    assert await _count(session_factory, CarConnection) == 0
+
+
+async def test_ciphertext_moved_to_another_user_is_useless(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    fake: FakeBluelink,
+) -> None:
+    client.cookies.update(auth_cookies(verified_user[0]))
+    await _connect(client)
+    async with session_factory() as db:
+        other = User(email="other@example.com", status="active", email_verified_at=utc_now())
+        db.add(other)
+        await db.flush()
+        mine = await db.scalar(select(CarConnection))
+        db.add(
+            CarConnection(
+                user_id=other.user_id,
+                connection_id=mine.connection_id,
+                access_ciphertext=mine.access_ciphertext,
+                refresh_ciphertext=mine.refresh_ciphertext,
+                access_expires_at=mine.access_expires_at,
+            )
+        )
+        await db.commit()
+        before = fake.calls.total()
+        assert (await service.my_car(db, user_id=other.user_id)).state == "expired"
+    assert fake.calls.total() == before
+
+
+@pytest.mark.parametrize("failure", [None, "refused", "key_changed"])
+async def test_disconnect_all_before_changing_the_key(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    fake: FakeBluelink,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str | None,
+) -> None:
+    client.cookies.update(auth_cookies(verified_user[0]))
+    await _connect(client)
+    await _start(client)
+    # 새 연결을 막으려고 허용 목록을 먼저 비운다. 그래도 끊을 수 있어야 한다.
+    monkeypatch.setattr(settings, "pinvi_bluelink_allowed_emails", "")
+    if failure == "refused":
+        fake.override["delete"] = (503, {})
+    if failure == "key_changed":
+        install_fake_bluelink(monkeypatch)
+    async with session_factory() as db:
+        assert await service.count_connections(db) == 1
+        assert await service.disconnect_all(db) == (1, 0 if failure is None else 1)
+        assert await service.disconnect_all(db) == (0, 0)
+    assert fake.calls["delete"] == (0 if failure == "key_changed" else 1)
+    for model in (CarConnection, CarVehicle, CarReading, CarLinkState):
+        assert await _count(session_factory, model) == 0
+
+
+async def test_disconnect_all_command(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    fake: FakeBluelink,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.commands import my_car_disconnect_all as command
+
+    client.cookies.update(auth_cookies(verified_user[0]))
+    await _connect(client)
+    assert await command._run(confirm=False) == 0
+    assert "끊을 연결: 1개" in capsys.readouterr().out
+    assert await _count(session_factory, CarConnection) == 1
+    assert await command._run(confirm=True) == 0
+    assert "지운 연결: 1개" in capsys.readouterr().out
+    assert fake.calls["delete"] == 1 and await _count(session_factory, CarConnection) == 0
 
 
 async def test_account_deletion_removes_the_car(

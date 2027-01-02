@@ -1,15 +1,19 @@
 'use client';
 
-import { myCarApi } from '@pinvi/api-client';
+import { ApiError, myCarApi } from '@pinvi/api-client';
 import { carDayCard, isCarCardDay } from '@pinvi/domain';
 import type { MyCar, TripViewDay } from '@pinvi/schemas';
 import { BatteryLow, CarFront, Fuel, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { buttonClassName } from '@/components/ui/button-styles';
-import { apiClient } from '@/lib/api';
+import { sharedApiClient } from '@/lib/api';
+import { retryRead } from '@/lib/retryRead';
 import { useNowTick } from '@/lib/useNowTick';
 
-/** 여행 당일이나 전날인 날이 있을 때만 한 번 읽는다. 실패해도 일정은 그대로 둔다. */
+/**
+ * 여행 당일이나 전날인 날이 있을 때만 읽고, 이 탭으로 돌아오면 다시 읽는다. 실패해도 일정은 그대로 둔다.
+ * 다른 탭에서 로그아웃했거나 계정을 바꿨으면 앞 사람의 차를 지운다.
+ */
 export function useTripCar(allowed: boolean, days: readonly TripViewDay[]): MyCar | null {
   const [openedAt] = useState(() => Date.now());
   const needed = allowed && days.some((day) => isCarCardDay(day, openedAt));
@@ -17,11 +21,23 @@ export function useTripCar(allowed: boolean, days: readonly TripViewDay[]): MyCa
   useEffect(() => {
     if (!needed) return;
     const controller = new AbortController();
-    myCarApi(apiClient)
-      .get({ signal: controller.signal })
-      .then(setCar)
-      .catch(() => {});
-    return () => controller.abort();
+    const { signal } = controller;
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      retryRead(() => myCarApi(sharedApiClient).get({ signal }), signal)
+        .then((next) => {
+          if (!signal.aborted) setCar(next);
+        })
+        .catch((err: unknown) => {
+          if (err instanceof ApiError && (err.status === 401 || err.status === 404)) setCar(null);
+        });
+    };
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', read);
+    };
   }, [needed]);
   return needed ? car : null;
 }

@@ -45,6 +45,7 @@ import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
 import { pendingProps } from '@kor-travel/ui/pending';
+import { retryRead } from '@/lib/retryRead';
 import { pickSearchBias, tripSearchBias } from '@/lib/searchBias';
 import {
   buildPoiConflictFields,
@@ -586,14 +587,12 @@ function useTripAccess(view: TripView | null, tripId: string, realtimeStatus: Tr
   // 권한과 프로필은 같은 웹 세션을 한 번만 조회한다.
   const [user, setUser] = useState<AuthUser | null>(null);
   useEffect(() => {
-    let live = true;
-    void authApi(apiClient)
-      .me()
-      .then((me) => live && setUser(me))
+    const controller = new AbortController();
+    const { signal } = controller;
+    void retryRead(() => authApi(apiClient).me(), signal)
+      .then((me) => !signal.aborted && setUser(me))
       .catch(() => undefined);
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
   }, []);
   const userId = user?.user_id ?? null;
   const hasAccess = view?.trip.trip_id === tripId && realtimeStatus !== 'permission-denied';

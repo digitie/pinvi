@@ -11,15 +11,14 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '@pinvi/api-client';
+import { useMutation } from '@tanstack/react-query';
 import {
   CAR_BATTERY_LOW,
   CAR_FUEL_LABELS,
   carChargingText,
   carHasBattery,
   carKm,
-  carProblemText,
+  carListText,
   carReadingTime,
   carUsesFuel,
   carWarningText,
@@ -33,15 +32,15 @@ import {
   ErrorView,
   Heading,
   Loading,
-  Muted,
   Screen,
+  Sentence,
   Subheading,
 } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { carErrorText, connectCar, finishCarLink } from '../../../lib/carLink';
 import { confirmDestructive } from '../../../lib/confirm';
-import { MY_CAR_KEY, useMinute } from '../../../lib/myCar';
+import { useCarQuery, useCarStore, useMinute } from '../../../lib/myCar';
 import { showSnackbar } from '../../../lib/snackbar';
 import { usePalette } from '../../../lib/theme';
 
@@ -78,9 +77,9 @@ function ConnectIntro({ busy, onConnect }: { busy: boolean; onConnect: () => voi
   return (
     <View className="gap-2 py-2">
       <Heading>블루링크에 등록한 차를 연결하세요</Heading>
-      <Body className="text-base">
+      <Sentence className="text-base">
         여행하는 날 주행 가능 거리를 보고, 충전소와 주유소를 바로 찾을 수 있습니다.
-      </Body>
+      </Sentence>
       <View className="mt-2 rounded-pv-panel bg-surface-soft px-5 py-4">
         <Subheading>읽는 정보</Subheading>
         {READS.map(([icon, label]) => (
@@ -93,13 +92,13 @@ function ConnectIntro({ busy, onConnect }: { busy: boolean; onConnect: () => voi
           차의 위치와 운행 기록
         </ReadRow>
       </View>
-      <Muted className="py-2">
+      <Sentence className="py-2 text-muted">
         차가 시동을 끌 때 보낸 값입니다. 달리는 동안에는 바뀌지 않습니다.
-      </Muted>
+      </Sentence>
       <Button label="현대자동차 계정으로 연결" large loading={busy} onPress={onConnect} />
-      <Muted className="text-center">
+      <Sentence className="text-center text-muted">
         언제든 연결을 끊을 수 있습니다. 끊으면 차 정보도 지웁니다.
-      </Muted>
+      </Sentence>
     </View>
   );
 }
@@ -219,10 +218,10 @@ function CarCard({
       ) : (
         <>
           <Text className="text-xl font-pinvi-bold text-muted">주행 가능 거리 없음</Text>
-          <Body className="pt-1">
+          <Sentence className="pt-1">
             현대자동차가 값을 보내지 않았습니다. 오래 운행하지 않은 차는 값이 없을 수 있습니다. 차를
             한 번 운행한 뒤 다시 읽어 주세요.
-          </Body>
+          </Sentence>
         </>
       )}
       <View className="pt-3">
@@ -277,7 +276,7 @@ function BatteryFacts({
           />
         </View>
       )}
-      <Fact label="충전">
+      <Fact label={car.charging ? named('충전', car.charging.at) : '충전'}>
         <Value tone={car.charging ? 'text-ink' : 'text-muted'}>{carChargingText(car)}</Value>
       </Fact>
     </>
@@ -288,7 +287,7 @@ function Expired({ busy, onConnect }: { busy: boolean; onConnect: () => void }) 
   return (
     <View testID="car-expired" className="gap-2 rounded-pv-panel bg-warning-bg p-5">
       <Subheading>연결이 끊겼습니다</Subheading>
-      <Body>현대자동차 로그인이 만료됐습니다. 다시 연결하면 이어서 볼 수 있습니다.</Body>
+      <Sentence>현대자동차 로그인이 만료됐습니다. 다시 연결하면 이어서 볼 수 있습니다.</Sentence>
       <Button label="다시 연결" large loading={busy} onPress={onConnect} className="mt-2" />
     </View>
   );
@@ -298,35 +297,37 @@ type Change = { id: string; body: { is_primary: true } | { fuel_type: CarFuelTyp
 
 /** 내 차 상태와 동작. 동작은 한 번에 하나만 한다. */
 function useMyCar(enabled: boolean) {
-  const client = useQueryClient();
-  const query = useQuery({ queryKey: MY_CAR_KEY, queryFn: () => api.car.get(), enabled });
-  const onSuccess = (next: MyCar | null) => {
-    if (next) client.setQueryData(MY_CAR_KEY, next);
-  };
+  const query = useCarQuery({ enabled });
+  const { save, ...store } = useCarStore();
   const link = useMutation({
+    ...store,
     gcTime: 0,
     mutationFn: (back: Parameters<typeof finishCarLink>[0] | null) =>
       back ? finishCarLink(back) : connectCar(),
-    onSuccess: (next) => {
-      onSuccess(next);
-      if (next) showSnackbar({ text: '차를 연결했습니다.' });
+    onSuccess: async (next, _, key) => {
+      if (!next) return;
+      await save(key, next);
+      showSnackbar({ text: '차를 연결했습니다.' });
     },
   });
   const refresh = useMutation({
+    ...store,
     mutationFn: () => api.car.refresh(),
-    onSuccess: (next) => {
-      onSuccess(next);
+    onSuccess: async (next, _, key) => {
+      await save(key, next);
       if (next.state === 'active' && !next.problem) showSnackbar({ text: '다시 읽었습니다.' });
     },
   });
   const update = useMutation({
+    ...store,
     mutationFn: ({ id, body }: Change) => api.car.updateVehicle(id, body),
-    onSuccess,
+    onSuccess: (next, _, key) => save(key, next),
   });
   const disconnect = useMutation({
+    ...store,
     mutationFn: () => api.car.disconnect(),
-    onSuccess: () => {
-      onSuccess(DISCONNECTED);
+    onSuccess: async (_, __, key) => {
+      await save(key, DISCONNECTED);
       showSnackbar({ text: '연결을 끊고 차 정보를 지웠습니다.' });
     },
   });
@@ -359,10 +360,9 @@ function MyCarScreen() {
   });
   useEffect(() => takeReturn(), []);
 
-  if (query.error instanceof ApiError && query.error.status === 404)
-    return <Redirect href="/settings" />;
   const state = query.data;
-  const problem = state ? carProblemText(state.problem, state.cars.length > 0) : null;
+  if (state === null) return <Redirect href="/settings" />;
+  const message = state ? carListText(state) : null;
   const connect = () => start(() => car.link.mutate(null));
   const change = (next: Change) => start(() => car.update.mutate(next));
   return (
@@ -382,9 +382,9 @@ function MyCarScreen() {
             <Expired busy={car.link.isPending} onConnect={connect} />
           ) : (
             <>
-              {problem && (
+              {message?.warning && (
                 <View className="rounded-pv-control bg-warning-bg px-4 py-3">
-                  <Text className="text-sm text-warning-text">{problem}</Text>
+                  <Sentence className="text-warning-text">{message.text}</Sentence>
                 </View>
               )}
               {state.cars.map((item) => (
@@ -397,7 +397,7 @@ function MyCarScreen() {
                   onFuel={(fuel) => change({ id: item.vehicle_id, body: { fuel_type: fuel } })}
                 />
               ))}
-              {!state.cars.length && !problem && <Body>블루링크에 등록한 차가 없습니다.</Body>}
+              {message && !message.warning && <Sentence>{message.text}</Sentence>}
             </>
           )}
           <View className="flex-row gap-2 pt-1">

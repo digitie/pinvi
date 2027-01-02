@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,13 +95,15 @@ def _allowed_emails() -> set[str]:
     }
 
 
-def feature_ready() -> bool:
+def _client_ready() -> bool:
     return bool(
         settings.pinvi_bluelink_client_id
         and settings.pinvi_bluelink_client_secret.get_secret_value()
-        and _allowed_emails()
-        and key_ready()
     )
+
+
+def feature_ready() -> bool:
+    return _client_ready() and bool(_allowed_emails()) and key_ready()
 
 
 def car_allowed(user: User) -> bool:
@@ -157,30 +159,24 @@ async def receive_callback(db: AsyncSession, *, state: str | None, code: str | N
     if not state or not feature_ready():
         return None
     state_hash = _hash(state)
-    handoff = secrets.token_urlsafe(32)
-    if code:
-        received = await db.scalar(
-            update(CarLinkState)
-            .where(
-                CarLinkState.state_hash == state_hash,
-                CarLinkState.handoff_hash.is_(None),
-                CarLinkState.expires_at > utc_now(),
-            )
-            .values(handoff_hash=_hash(handoff), code_ciphertext=encrypt_secret(code))
-            .returning(CarLinkState.return_to)
-        )
-        if received is not None:
-            await db.commit()
-            return _return_url(received, connect=handoff)
-    row = await db.scalar(select(CarLinkState).where(CarLinkState.state_hash == state_hash))
+    row = await db.scalar(
+        select(CarLinkState).where(CarLinkState.state_hash == state_hash).with_for_update()
+    )
     if row is None:
         return None
     return_to = row.return_to
-    denied = not code and row.handoff_hash is None and row.expires_at > utc_now()
-    if denied:
+    if row.handoff_hash is not None or row.expires_at <= utc_now():
+        await db.rollback()
+        return _return_url(return_to, connect_error="expired")
+    if not code:
         await db.delete(row)
         await db.commit()
-    return _return_url(return_to, connect_error="denied" if denied else "expired")
+        return _return_url(return_to, connect_error="denied")
+    handoff = secrets.token_urlsafe(32)
+    row.handoff_hash = _hash(handoff)
+    row.code_ciphertext = encrypt_secret(code, user_id=row.user_id, kind="code")
+    await db.commit()
+    return _return_url(return_to, connect=handoff)
 
 
 async def complete_connect(db: AsyncSession, *, user_id: uuid.UUID, handoff: str) -> MyCarResponse:
@@ -198,7 +194,7 @@ async def complete_connect(db: AsyncSession, *, user_id: uuid.UUID, handoff: str
     if code_ciphertext is None:
         raise CarLinkExpiredError("link expired")
     try:
-        code = decrypt_secret(code_ciphertext)
+        code = decrypt_secret(code_ciphertext, user_id=user_id, kind="code")
     except CarSecretUnreadableError as exc:
         raise CarLinkExpiredError("link unreadable") from exc
     async with bluelink.http_client() as http:
@@ -211,13 +207,17 @@ async def complete_connect(db: AsyncSession, *, user_id: uuid.UUID, handoff: str
     )
     if active is None:
         await db.rollback()
-        await revoke_tokens(CarTokens(access=tokens.access, refresh=None, stale=False))
+        await revoke_tokens(CarTokens(access=tokens.access, refresh=tokens.refresh, stale=False))
         raise CarLinkExpiredError("user gone")
     now = utc_now()
     values: dict[str, Any] = {
         "connection_id": uuid.uuid4(),
-        "access_ciphertext": encrypt_secret(tokens.access),
-        "refresh_ciphertext": encrypt_secret(tokens.refresh) if tokens.refresh else None,
+        "access_ciphertext": encrypt_secret(tokens.access, user_id=user_id, kind="access"),
+        "refresh_ciphertext": (
+            encrypt_secret(tokens.refresh, user_id=user_id, kind="refresh")
+            if tokens.refresh
+            else None
+        ),
         "access_expires_at": now + timedelta(seconds=tokens.expires_in),
         "status": "active",
         "problem": None,
@@ -249,6 +249,9 @@ class CarTokens:
 async def _forget_values(db: AsyncSession, *, user_id: uuid.UUID) -> None:
     """읽을 권한이 없어진 값을 지운다. 차 이름과 고른 기름 종류는 다시 연결할 때 쓴다."""
     await db.execute(
+        update(CarConnection).where(CarConnection.user_id == user_id).values(read_at=None)
+    )
+    await db.execute(
         delete(CarReading).where(
             CarReading.vehicle_id.in_(
                 select(CarVehicle.vehicle_id).where(CarVehicle.user_id == user_id)
@@ -273,7 +276,7 @@ async def _access_token(
     try:
         if row.status != "active" or row.access_ciphertext is None:
             raise BluelinkLoginError("connection expired")
-        access = decrypt_secret(row.access_ciphertext)
+        access = decrypt_secret(row.access_ciphertext, user_id=user_id, kind="access")
         if access != rejected and row.access_expires_at > utc_now() + TOKEN_MARGIN:
             connection_id = row.connection_id
             await db.commit()
@@ -281,7 +284,8 @@ async def _access_token(
         if row.refresh_ciphertext is None:
             raise BluelinkLoginError("no refresh token")
         tokens = await client.refresh(
-            refresh_token=decrypt_secret(row.refresh_ciphertext), redirect_uri=_redirect_uri()
+            refresh_token=decrypt_secret(row.refresh_ciphertext, user_id=user_id, kind="refresh"),
+            redirect_uri=_redirect_uri(),
         )
     except BluelinkLoginError, CarSecretUnreadableError:
         row.status = "expired"
@@ -293,9 +297,9 @@ async def _access_token(
     except BaseException:
         await db.rollback()
         raise
-    row.access_ciphertext = encrypt_secret(tokens.access)
+    row.access_ciphertext = encrypt_secret(tokens.access, user_id=user_id, kind="access")
     if tokens.refresh:
-        row.refresh_ciphertext = encrypt_secret(tokens.refresh)
+        row.refresh_ciphertext = encrypt_secret(tokens.refresh, user_id=user_id, kind="refresh")
     row.access_expires_at = utc_now() + timedelta(seconds=tokens.expires_in)
     connection_id = row.connection_id
     await db.commit()
@@ -320,35 +324,77 @@ async def take_connection(db: AsyncSession, *, user_id: uuid.UUID) -> CarTokens 
         return None
     try:
         return CarTokens(
-            access=decrypt_secret(row.access_ciphertext),
-            refresh=decrypt_secret(row.refresh_ciphertext) if row.refresh_ciphertext else None,
+            access=decrypt_secret(row.access_ciphertext, user_id=user_id, kind="access"),
+            refresh=(
+                decrypt_secret(row.refresh_ciphertext, user_id=user_id, kind="refresh")
+                if row.refresh_ciphertext
+                else None
+            ),
             stale=row.access_expires_at <= utc_now() + TOKEN_MARGIN,
         )
     except CarSecretUnreadableError, ValueError:
         return None
 
 
-async def revoke_tokens(tokens: CarTokens | None) -> None:
-    """현대자동차의 토큰을 지운다. 실패해도 우리 쪽은 이미 지웠으므로 기록만 남긴다."""
-    if tokens is None or not feature_ready():
-        return
+async def revoke_tokens(tokens: CarTokens | None) -> bool:
+    """현대자동차의 토큰을 지웠는가. 실패해도 우리 쪽은 이미 지웠으므로 기록만 남긴다."""
+    if tokens is None or not _client_ready():
+        return False
+
+    async def delete_token(access: str) -> None:
+        await client.delete_token(access_token=access, redirect_uri=_redirect_uri())
+
+    async def delete_renewed(refresh: str) -> None:
+        renewed = await client.refresh(refresh_token=refresh, redirect_uri=_redirect_uri())
+        await delete_token(renewed.access)
+
     try:
         async with bluelink.http_client() as http:
             client = BluelinkClient(http)
-            access = tokens.access
             if tokens.stale and tokens.refresh:
-                access = (
-                    await client.refresh(refresh_token=tokens.refresh, redirect_uri=_redirect_uri())
-                ).access
-            await client.delete_token(access_token=access, redirect_uri=_redirect_uri())
+                await delete_renewed(tokens.refresh)
+                return True
+            try:
+                await delete_token(tokens.access)
+            except BluelinkLoginError:
+                # 아직 남았다던 토큰을 거절했다. 한 번만 새로 받아 다시 지운다.
+                if tokens.refresh is None:
+                    raise
+                await delete_renewed(tokens.refresh)
     except BluelinkError as exc:
         logger.warning("car_token_revoke_failed", error=type(exc).__name__)
+        return False
+    return True
 
 
-async def disconnect(db: AsyncSession, *, user_id: uuid.UUID) -> None:
+async def disconnect(db: AsyncSession, *, user_id: uuid.UUID) -> bool:
+    """우리 쪽을 모두 지우고 현대자동차의 토큰도 지웠는지 돌려준다."""
     tokens = await take_connection(db, user_id=user_id)
     await db.commit()
-    await revoke_tokens(tokens)
+    return await revoke_tokens(tokens)
+
+
+async def count_connections(db: AsyncSession) -> int:
+    return int(await db.scalar(select(func.count()).select_from(CarConnection)) or 0)
+
+
+async def disconnect_all(db: AsyncSession) -> tuple[int, int]:
+    """모든 연결을 끊는다 — (지운 연결, 현대자동차의 토큰을 지우지 못한 연결).
+
+    암호화 키를 바꾸거나 백업을 복원하기 전에 쓴다. 허용 목록이 비어 있어도 된다.
+    """
+    rows = (
+        await db.execute(
+            select(CarConnection.user_id, CarConnection.access_ciphertext.is_not(None))
+        )
+    ).all()
+    await db.execute(delete(CarLinkState))
+    await db.commit()
+    left = 0
+    for user_id, had_token in rows:
+        if not await disconnect(db, user_id=user_id) and had_token:
+            left += 1
+    return len(rows), left
 
 
 # ── 값 읽기 ─────────────────────────────────────────────────────────────────
@@ -397,10 +443,21 @@ async def _read_car(
         if answered:
             columns["charging"], columns["charging_at"] = found or (None, None)
 
-    warnings: dict[str, bool | None] = {}
+    #: 답한 경고등만 담는다. 답하지 않은 것은 앞의 상태를 지키고 `incomplete`로 알린다.
+    warnings: dict[str, bool | None] = {"incomplete": False}
+
+    async def lamp(name: str) -> bool | None:
+        try:
+            return await client.warning(access, car.car_id, name)
+        except BluelinkUnsupportedError:
+            return False  # 그 차에 없는 경고등은 켜질 수 없다.
 
     async def warning(name: str) -> None:
-        _, warnings[name] = await call(client.warning(access, car.car_id, name))
+        answered, on = await call(lamp(name))
+        if answered:
+            warnings[name] = on
+        else:
+            warnings["incomplete"] = True
 
     async with asyncio.TaskGroup() as group:
         group.create_task(measured(client.range_km(access, car.car_id), "range_km", "range_at"))
@@ -469,7 +526,6 @@ async def _store_values(
             .values(
                 user_id=user_id,
                 car_id_hash=car_hash,
-                car_id_ciphertext=encrypt_secret(value.car.car_id),
                 **known,
             )
             .on_conflict_do_update(
@@ -477,10 +533,12 @@ async def _store_values(
             )
             .returning(CarVehicle.vehicle_id)
         )
+        reading = insert(CarReading).values(vehicle_id=vehicle_id, **value.columns)
+        merged = {"warnings": CarReading.warnings.op("||")(reading.excluded.warnings)}
         await db.execute(
-            insert(CarReading)
-            .values(vehicle_id=vehicle_id, **value.columns)
-            .on_conflict_do_update(index_elements=[CarReading.vehicle_id], set_=value.columns)
+            reading.on_conflict_do_update(
+                index_elements=[CarReading.vehicle_id], set_=value.columns | merged
+            )
         )
     vehicles = list(
         await db.scalars(
@@ -520,17 +578,21 @@ async def _claim_read(db: AsyncSession, *, user_id: uuid.UUID, older_than: timed
 async def _read(db: AsyncSession, *, user_id: uuid.UUID) -> None:
     connection_id: uuid.UUID | None = None
     try:
-        async with bluelink.http_client() as http, asyncio.timeout(READ_TIMEOUT_SECONDS):
+        async with bluelink.http_client() as http:
             client = BluelinkClient(http)
+            # 토큰 갱신은 시간 제한으로 끊지 않는다. 끊으면 새 토큰을 받고도 잃는다.
             connection_id, access = await _access_token(db, client, user_id=user_id)
+            deadline = asyncio.get_running_loop().time() + READ_TIMEOUT_SECONDS
             try:
-                values, no_consent = await _read_values(client, access)
+                async with asyncio.timeout_at(deadline):
+                    values, no_consent = await _read_values(client, access)
             except BluelinkLoginError:
                 # 아직 남았다던 토큰을 거절했다. 한 번만 새로 받아 다시 읽는다.
                 connection_id, access = await _access_token(
                     db, client, user_id=user_id, rejected=access
                 )
-                values, no_consent = await _read_values(client, access)
+                async with asyncio.timeout_at(deadline):
+                    values, no_consent = await _read_values(client, access)
     except CarNotConnectedError:
         return
     except BluelinkConsentError:
@@ -607,6 +669,9 @@ async def _stored(db: AsyncSession, *, user_id: uuid.UUID) -> MyCarResponse:
     )
     if row is None:
         return MyCarResponse(state="not_connected")
+    if row.read_at is None:
+        # 이 연결로는 차 목록을 받은 적이 없다. 차가 없다는 뜻이 아니다.
+        return MyCarResponse.model_validate({"state": row.status, "problem": row.problem})
     vehicles = await db.execute(
         select(CarVehicle, CarReading)
         .outerjoin(CarReading, CarReading.vehicle_id == CarVehicle.vehicle_id)

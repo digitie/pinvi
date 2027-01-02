@@ -63,6 +63,8 @@ class FakeBluelink:
             if answer := self.override.get(form["grant_type"]):
                 return httpx.Response(answer[0], json=answer[1])
             if form["grant_type"] == "delete":
+                if form["access_token"] not in self.valid_access:
+                    return httpx.Response(401, json={"errCode": "4010"})
                 self.valid_access.discard(form["access_token"])
                 return httpx.Response(200, json={"access_token": form["access_token"]})
             if form["grant_type"] == "refresh_token" and (

@@ -3,7 +3,7 @@ import type { MyCar, TripViewDay } from '@pinvi/schemas';
 import { BatteryLow, CarFront, Fuel, Zap } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { usePalette } from '../lib/theme';
-import { Button } from './ui';
+import { Button, Sentence } from './ui';
 
 /** 그날 장소 목록 위의 차 카드. */
 export function TripDayCar({
@@ -36,9 +36,7 @@ export function TripDayCar({
       <View className="flex-1 items-start gap-0.5">
         <Text className="text-base font-pinvi-bold text-ink">{card.title}</Text>
         {card.lines.map((line) => (
-          <Text key={line} className="text-sm font-pinvi-regular text-body">
-            {line}
-          </Text>
+          <Sentence key={line}>{line}</Sentence>
         ))}
         {action && (
           <Button

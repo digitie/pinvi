@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 import httpx
 import pytest
@@ -185,11 +186,16 @@ async def test_callback_query_is_redacted() -> None:
 
 async def test_crypto(monkeypatch: pytest.MonkeyPatch) -> None:
     install_fake_bluelink(monkeypatch, "a@example.com")
-    secret = car_crypto.encrypt_secret("token")
-    assert "token" not in secret and car_crypto.decrypt_secret(secret) == "token"
+    owner = UUID(int=1)
+    secret = car_crypto.encrypt_secret("token", user_id=owner, kind="access")
+    assert "token" not in secret
+    assert car_crypto.decrypt_secret(secret, user_id=owner, kind="access") == "token"
+    for user_id, kind in ((UUID(int=2), "access"), (owner, "refresh")):
+        with pytest.raises(car_crypto.CarSecretUnreadableError):
+            car_crypto.decrypt_secret(secret, user_id=user_id, kind=kind)
     first = car_crypto.car_id_fingerprint("car")
     assert first == car_crypto.car_id_fingerprint("car") and len(first) == 64
     install_fake_bluelink(monkeypatch, "a@example.com")
     assert car_crypto.car_id_fingerprint("car") != first
     with pytest.raises(car_crypto.CarSecretUnreadableError):
-        car_crypto.decrypt_secret(secret)
+        car_crypto.decrypt_secret(secret, user_id=owner, kind="access")

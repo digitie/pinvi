@@ -82,6 +82,8 @@ printf 'docker-dump' > "$host_target"
     assert "--network\npinvi_app_default" in args
     assert "postgis/postgis:16-3.5" in args
     assert "credential" not in args
+    # 내 차의 토큰과 값은 백업에 담지 않는다.
+    assert '--exclude-table-data="${PINVI_BACKUP_SCHEMA}.car_*"' in args
 
 
 def test_backup_db_script_can_disable_docker_fallback(tmp_path: Path) -> None:

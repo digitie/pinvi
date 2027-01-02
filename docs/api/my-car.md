@@ -23,7 +23,7 @@
   "data": {
     "state": "active", // not_connected | active | expired
     "problem": null, // unavailable(마지막 읽기 실패) | consent(정보 제공 동의 필요)
-    "read_at": "2027-01-02T00:10:00Z",
+    "read_at": "2027-01-02T00:10:00Z", // 차 목록을 마지막으로 받은 시각. null이면 받은 적이 없고 cars는 비어 있다
     "cars": [
       {
         "vehicle_id": "…", // PinVi가 만든 번호. 현대자동차의 차 ID가 아니다.
@@ -43,7 +43,8 @@
 ```
 
 `warnings`에는 `low_fuel`, `tire_pressure`, `lamp`, `smart_key_battery`, `washer_fluid`, `brake_oil`,
-`engine_oil`이 늘 모두 있다. `at`은 차가 값을 보낸 시각이고, 모르면 null이다.
+`engine_oil`이 늘 모두 있다. `incomplete`가 true면 마지막 읽기에서 답하지 않은 경고등이 있고, 그 값은 앞에서 읽은 것이다.
+`at`은 차가 값을 보낸 시각이고, 모르면 null이다.
 
 ## 연결 순서
 

@@ -90,7 +90,6 @@ def upgrade() -> None:
             "vehicle_id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()")
         ),
         sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column("car_id_ciphertext", sa.Text(), nullable=False),
         sa.Column("car_id_hash", sa.String(64), nullable=False),
         sa.Column("name", sa.String(80), nullable=False),
         sa.Column("kind", sa.String(16), nullable=False),

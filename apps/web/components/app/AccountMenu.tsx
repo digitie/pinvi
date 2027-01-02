@@ -19,6 +19,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiClient, sharedApiClient } from '@/lib/api';
+import { retryRead } from '@/lib/retryRead';
 import { MapStyleSelect } from '@/components/map/MapStyleControl';
 import { LogoutButton } from './LogoutButton';
 import { AccountAvatar } from './AccountAvatar';
@@ -96,9 +97,9 @@ export function AccountMenu({ path }: { path: string }) {
   const [connected, setConnected] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
+    const controller = new AbortController();
     const client = path === '/settings' ? apiClient : sharedApiClient;
-    void authApi(client)
-      .me()
+    void retryRead(() => authApi(client).me(), controller.signal)
       .then((user) => {
         if (live) setMe(user);
       })
@@ -112,6 +113,7 @@ export function AccountMenu({ path }: { path: string }) {
         .catch(() => {});
     return () => {
       live = false;
+      controller.abort();
     };
   }, [path]);
   const Tag = path === '/settings' ? 'h1' : 'h2';

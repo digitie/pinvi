@@ -1,6 +1,6 @@
 """내 차(현대자동차 블루링크) 연결, 차, 차가 마지막으로 보낸 값 — `docs/integrations/my-car.md`.
 
-토큰과 차 ID는 암호문만 둔다. 연결을 끊거나 탈퇴하면 연결 행과 함께 모두 지워진다.
+토큰은 암호문만, 차 ID는 해시만 둔다. 연결을 끊거나 탈퇴하면 연결 행과 함께 모두 지워진다.
 """
 
 import uuid
@@ -90,7 +90,6 @@ class CarVehicle(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("app.car_connections.user_id", ondelete="CASCADE")
     )
-    car_id_ciphertext: Mapped[str] = mapped_column(Text)
     car_id_hash: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(16))
@@ -116,5 +115,5 @@ class CarReading(Base):
     battery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     charging: Mapped[str | None] = mapped_column(String(16))
     charging_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    #: 경고등 이름 → 켜짐(true), 꺼짐(false), 모름(null).
+    #: 경고등 이름 → 켜짐(true), 꺼짐(false), 모름(null). `incomplete`는 이번에 답하지 않은 것이 있다는 표시.
     warnings: Mapped[dict[str, bool | None]] = mapped_column(JSONB, server_default=text("'{}'"))
