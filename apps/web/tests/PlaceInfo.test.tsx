@@ -81,6 +81,11 @@ it('산불위험예보만 읽지 못했으면 통제 공지를 보인 채 그렇
   render(<SafetyNotices card={card(true)} alertCheck={null} />);
   await screen.findByRole('button', { name: /탐방로 통제 공지 2건/ });
   expect(screen.getByText('산불위험예보를 확인하지 못했습니다.')).toBeVisible();
+  // 다시 읽지 못해도 보이던 공지는 남긴다.
+  safety.mockRejectedValueOnce(new Error('끊김'));
+  await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  expect(await screen.findByText(/통제와 산불위험예보를 확인하지 못했습니다/)).toBeVisible();
+  expect(screen.getByRole('button', { name: /탐방로 통제 공지 2건/ })).toBeVisible();
   safety.mockResolvedValue({ sections: [controls], wildfire_unread: false });
   await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
   await vi.waitFor(() => expect(screen.queryByRole('status')).toBeNull());

@@ -89,7 +89,13 @@ type ExploreOptions = {
   /** 묶음을 눌러 지도를 옮기기 직전에 부른다. 분류를 눌러 자동으로 확대할 때는 부르지 않는다. */
   onMove?: (to: MapView) => void;
 };
-export type ExploreSaved = { all: boolean; selected: string[]; featureId: string | null };
+export type ExploreSaved = {
+  all: boolean;
+  selected: string[];
+  featureId: string | null;
+  /** 연 장소. 돌아온 지도가 넓어 그 장소가 묶음에 들어가도 상세를 다시 연다. */
+  feature?: FeatureSummary;
+};
 
 const RECOMMENDATIONS = [
   { id: 'concierge', label: 'Concierge 추천', description: '여행 영상 속 장소와 소개 시점' },
@@ -212,8 +218,12 @@ function placeMarkers(
 }
 
 /** 마지막으로 있던 값. `stillFits`가 거짓이면 버린다. */
-function useKept<T>(value: T | undefined, stillFits: (kept: T) => boolean = () => true) {
-  const [kept, setKept] = useState(value);
+function useKept<T>(
+  value: T | undefined,
+  stillFits: (kept: T) => boolean = () => true,
+  before?: T,
+) {
+  const [kept, setKept] = useState(value ?? before);
   if (value !== undefined && value !== kept) setKept(value);
   return value ?? (kept !== undefined && stillFits(kept) ? kept : undefined);
 }
@@ -306,6 +316,7 @@ export function useExplorePlaces(options: ExploreOptions) {
   const feature = useKept(
     items.find((item) => item.feature_id === featureId),
     (kept) => kept.feature_id === featureId,
+    saved?.feature,
   );
   const truncated = useKept(data?.forest_truncated);
   const clusters = data?.clusters ?? [];
@@ -317,7 +328,7 @@ export function useExplorePlaces(options: ExploreOptions) {
 
   const markers = placeMarkers(items, clusters, featureId);
   return {
-    saved: { all, selected, featureId } satisfies ExploreSaved,
+    saved: { all, selected, featureId, feature } satisfies ExploreSaved,
     feature,
     closeFeature: () => setFeatureId(null),
     zoomForCategory: (code: string) => {

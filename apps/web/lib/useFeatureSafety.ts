@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 /**
  * 장소의 "출발 전 확인". 상세 카드가 먼저 보이고 이것은 따로 온다. `featureId`가 null이면 부르지 않는다.
  *
- * `failed`는 읽지 못한 것이다. 없는 것으로 보이지 않게 화면이 그렇다고 적는다. 다시 읽는 동안에는 앞서 읽은 것을 그대로 준다.
+ * `failed`는 읽지 못한 것이다. 없는 것으로 보이지 않게 화면이 그렇다고 적는다. 다시 읽는 동안과 다시 읽지 못했을 때는 앞서 읽은 것을 그대로 준다.
  */
 export function useFeatureSafety(featureId: string | null): {
   safety: FeatureSafety | null;
@@ -27,8 +27,14 @@ export function useFeatureSafety(featureId: string | null): {
   useEffect(() => {
     if (featureId === null) return;
     const controller = new AbortController();
-    const done = (safety: FeatureSafety | null, failed: boolean) => {
-      if (!controller.signal.aborted) setResult({ id: featureId, attempt, safety, failed });
+    const done = (found: FeatureSafety | null, failed: boolean) => {
+      if (controller.signal.aborted) return;
+      setResult((last) => ({
+        id: featureId,
+        attempt,
+        safety: failed && last?.id === featureId ? last.safety : found,
+        failed,
+      }));
     };
     featureApi(apiClient)
       .safety(featureId, { signal: controller.signal })

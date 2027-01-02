@@ -46,6 +46,7 @@ from tests.unit.test_forest_places import (
     _place,
     _raw,
     _trail,
+    contract_row,
 )
 
 TODAY = date(2027, 1, 3)
@@ -320,8 +321,8 @@ def test_a_wide_dangerous_part_is_told_even_when_the_level_is_low() -> None:
     assert "20% 이상" in (section.blocks[1].note or "")
     signs = [wildfire_sign(outlook, TODAY + timedelta(days=i)) for i in range(3)]
     assert [(sign.text, sign.tone) if sign else None for sign in signs] == [
-        ("일부 지역 산불위험 높음", "plain"),
-        ("일부 지역 산불위험 매우높음", "warn"),
+        ("산불위험예보 · 일부 지역 높음", "plain"),
+        ("산불위험예보 · 일부 지역 매우높음", "warn"),
         None,
     ]
 
@@ -448,16 +449,32 @@ def _safety(handler: Any, *, weather: Any = None, geo: Any = None) -> PlaceSafet
 def _details(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path.endswith("/trail-controls"):
-        row = _listed().model_dump(mode="json")
-        return httpx.Response(200, json={"items": [row], "collected_at": NOW.isoformat()})
+        return httpx.Response(200, json=_listed_answer())
     if path.endswith("/containing"):
-        area = _raw(PARK, dataset="knps_protected_areas", kind="area", name="북한산국립공원")
-        area["attributes"] = {"area_kind": "national_park"}
-        return httpx.Response(200, json={"items": [area], "truncated": False})
-    if path.endswith(PARK):
-        park = _raw(PARK, dataset="knps_protected_areas", kind="area", name="북한산국립공원")
-        return httpx.Response(200, json={**park, "supplements": [_control(match="trail_unknown")]})
-    return httpx.Response(200, json={**_trail(), "supplements": [_control()]})
+        area = contract_row("ExportPlace", **_park())
+        return httpx.Response(200, json=contract_row("ExportPlaceList", items=[area]))
+    place, control = (
+        (_park(), _control(match="trail_unknown"))
+        if path.endswith(PARK)
+        else (_trail(park_manager="knps"), _control())
+    )
+    attached = [contract_row("ExportPlaceSupplement", **control)]
+    return httpx.Response(
+        200, json=contract_row("ExportPlaceDetail", **place, supplements=attached)
+    )
+
+
+def _park(**over: Any) -> dict[str, Any]:
+    area = {"dataset": "knps_protected_areas", "kind": "area", "name": "북한산국립공원"}
+    attributes = {"area_kind": "national_park"}
+    return _raw(PARK, **{**area, "park_manager": "knps", "attributes": attributes, **over})
+
+
+def _listed_answer(**over: Any) -> dict[str, Any]:
+    """forest `trail-controls`의 답 하나. 칸은 계약 사본에서 만든다."""
+    row = {"place_id": TRAIL, "park_place_id": PARK, "match": "name", "timing": "current"}
+    item = contract_row("ExportTrailControl", **{"notice_group": "control", **row, **over})
+    return contract_row("ExportTrailControls", items=[item], collected_at=NOW.isoformat())
 
 
 async def test_a_trail_shows_its_own_controls_then_the_park_then_the_forecast() -> None:
@@ -608,25 +625,43 @@ async def test_a_control_list_that_stops_answering_is_not_shown_as_no_controls()
 
 
 async def test_a_park_wide_notice_marks_its_trails_without_claiming_them() -> None:
-    def listed(**over: Any) -> PlaceSafety:
-        row = _listed(place_id=PARK, park_place_id=PARK, match="park", **over)
-        safety = _safety(_details)
-        safety._controls = (
-            safety._clock(),
-            OpenControls(TrailControls(items=[row], collected_at=NOW)),
-        )
+    async def listed(**over: Any) -> PlaceSafety:
+        answer = _listed_answer(place_id=PARK, match="park", **over)
+        safety = _safety(lambda _: httpx.Response(200, json=answer))
+        assert await safety.refresh_controls() == 300.0
         return safety
 
-    trail = _trail()
-    trail["attributes"] = {**trail["attributes"], "park_place_id": PARK}
+    # forest가 주는 모양 그대로다. 공원의 번호가 놓인 칸이 바뀌면 이 표시가 사라진다.
+    trail = contract_row("ExportPlace", **_trail(park_place_id=PARK, park_manager="knps"))
     visit = _visit("a", place=_place(trail))
-    sign = listed().control_sign(visit)
+    sign = (await listed()).control_sign(visit)
     assert sign is not None
     assert (sign.text, sign.tone) == ("국립공원 공지 있음 · 이 길인지 확인 필요", "plain")
     # 때를 모르는 것까지 붙이면 모든 길에 늘 표시가 붙는다.
-    assert listed(timing="unknown").control_sign(visit) is None
-    assert listed(ends_on=TODAY - timedelta(days=1)).control_sign(visit) is None
-    assert listed().control_sign(_visit("b")) is None
+    assert (await listed(timing="unknown")).control_sign(visit) is None
+    ended = (TODAY - timedelta(days=1)).isoformat()
+    assert (await listed(ends_on=ended)).control_sign(visit) is None
+    assert (await listed()).control_sign(_visit("b")) is None
+
+
+async def test_hallasan_is_checked_at_its_own_office() -> None:
+    hallasan = "https://www.jeju.go.kr/hallasan/info/info/realtime.htm"
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        place = _park() if request.url.path.endswith(PARK) else _trail(park_place_id=PARK)
+        rows = [contract_row("ExportPlaceSupplement", **_control(match="trail_unknown"))]
+        shown = {**place, "park_manager": "jeju", "supplements": rows}
+        return httpx.Response(200, json=contract_row("ExportPlaceDetail", **shown))
+
+    place = _place(contract_row("ExportPlace", **_trail(park_place_id=PARK, park_manager="jeju")))
+    found = await _safety(answer).sections(place=place, point=None)
+    assert [section.id for section in found.sections] == ["trail-controls", "park-controls"]
+    links = [block.link.url for s in found.sections for block in s.blocks if block.link]
+    assert links == [hallasan, hallasan]
+    assert "국립공원공단 공지" not in "".join(s.model_dump_json() for s in found.sections)
+    knps = await _safety(_details).sections(place=_place(_trail()), point=None)
+    links = [block.link.url for s in knps.sections for block in s.blocks if block.link]
+    assert links == ["https://www.knps.or.kr/"] * 2
 
 
 async def test_slow_forecasts_do_not_hide_controls(monkeypatch: pytest.MonkeyPatch) -> None:

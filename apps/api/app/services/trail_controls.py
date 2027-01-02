@@ -30,9 +30,11 @@ from app.services.place_info import (
     korean_day,
 )
 
-NOTICES_URL: Final = "https://www.knps.or.kr/"
-CHECK_NOTE: Final = (
-    "지금 통제하는지는 이 자료로 알 수 없습니다. 가기 전에 국립공원공단 공지를 확인하세요."
+_KNPS_LINK: Final = InfoLink(label="국립공원공단 공지 보기", url="https://www.knps.or.kr/")
+#: 한라산은 제주특별자치도가 관리해 공단의 공지에 없다. 관리소는 탐방로마다 지금 갈 수 있는지를 적는다.
+_HALLASAN_LINK: Final = InfoLink(
+    label="한라산국립공원관리소 안내 보기",
+    url="https://www.jeju.go.kr/hallasan/info/info/realtime.htm",
 )
 UNKNOWN_TRAIL: Final = "어느 탐방로인지 확인하지 못함"
 #: 탐방로에 잇지 못해 국립공원에 붙은 것.
@@ -149,9 +151,17 @@ def _read(supplements: Iterable[Mapping[str, Any]]) -> _Controls:
     return _Controls(opened, history)
 
 
-def _link() -> InfoBlock:
+def _notices(manager: str | None) -> InfoLink:
+    """지금 통제하는지 확인할 곳. 관리하는 곳을 적지 않는 옛 forest면 공단이다."""
+    return _HALLASAN_LINK if manager == "jeju" else _KNPS_LINK
+
+
+def _check(manager: str | None) -> InfoBlock:
+    link = _notices(manager)
+    where = link.label.removesuffix(" 보기")
     return InfoBlock(
-        note=CHECK_NOTE, link=InfoLink(label="국립공원공단 공지 보기", url=NOTICES_URL)
+        note=f"지금 통제하는지는 이 자료로 알 수 없습니다. 가기 전에 {where}를 확인하세요.",
+        link=link,
     )
 
 
@@ -161,6 +171,7 @@ def control_section(
     *,
     on_trail: bool,
     truncated: bool = False,
+    manager: str | None = None,
 ) -> InfoSection | None:
     """탐방로나 국립공원 자신에 붙은 통제 자료. `truncated`면 원천이 오래된 이력을 뺐다."""
     found = _read(supplements)
@@ -180,7 +191,7 @@ def control_section(
             return _row(item, today, on_trail=on_trail)
         return InfoRow(title=item.name, line=_other_line(item.values, today))
 
-    blocks = [_link()]
+    blocks = [_check(manager)]
     blocks += [
         InfoBlock(head=f"{_HEADS[timing]} {len(items)}", rows=[row(item) for item in items])
         for timing, items in found.open.items()
@@ -221,6 +232,7 @@ def park_section(
     today: date,
     *,
     on_trail: bool,
+    manager: str | None = None,
 ) -> InfoSection | None:
     """어느 탐방로인지 확인되지 않아 공원에만 붙은 공지. 지난 것은 빼고 알린다."""
     found = _read(supplements)
@@ -236,7 +248,7 @@ def park_section(
             InfoBlock(rows=[_row(item, today, on_trail=False) for item in items]),
             InfoBlock(
                 note=f"{what}에 해당하는지 알 수 없습니다. 가기 전에 확인하세요.",
-                link=InfoLink(label="국립공원공단 공지 보기", url=NOTICES_URL),
+                link=_notices(manager),
             ),
             InfoBlock(source=items[0].source),
         ],

@@ -144,7 +144,7 @@ function Block({ block }: { block: InfoBlock }) {
           {block.days.map((day) => (
             <div key={day.label} className="flex flex-wrap items-center justify-between gap-x-3">
               <dt className="text-body">{day.label}</dt>
-              <dd className={`m-0 whitespace-nowrap text-ink ${day.strong ? 'font-semibold' : ''}`}>
+              <dd className={`m-0 break-keep text-ink ${day.strong ? 'font-semibold' : ''}`}>
                 {day.value}
               </dd>
             </div>

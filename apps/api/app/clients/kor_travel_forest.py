@@ -74,6 +74,10 @@ class ForestPlace(SourcePlace):
     attributes: dict[str, Any]
     revision: int
     changed_at: datetime
+    #: 공단 탐방로가 있는 국립공원의 번호.
+    park_place_id: UUID | None = None
+    #: 국립공원과 탐방로를 관리하는 곳. `knps`는 국립공원공단, `jeju`는 제주특별자치도(한라산)다.
+    park_manager: str | None = None
 
 
 class ForestPlaceDetail(ForestPlace):

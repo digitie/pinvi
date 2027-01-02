@@ -529,6 +529,20 @@ it('탐색 상세에서 연 해·달 화면은 뒤로 가기 한 번에 보던 �
   expect(screen.getByTestId('map')).toBeTruthy();
 });
 
+it('넓은 구역 때문에 지도가 넓어진 상세도 해·달 화면에 다녀오면 그대로 열려 있다', async () => {
+  await open();
+  await pressMarker(/공원/);
+  // 국가유산 구역이 모두 들어오게 넓어져 연 장소가 묶음에 들어갔다.
+  server.zoomed = false;
+  await dragMap([127, 37.2], 11);
+  await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  await tap(/해와 달 방향 보기/);
+  expect(shown('해 방향')).toBe(true);
+  await pressBack();
+  await waitFor(() => expect(shown(/해와 달 방향 보기/)).toBe(true));
+  expect(mapView()).toMatchObject({ zoom: 11 });
+});
+
 it('보는 방향은 내 위치를 찾아 켜고, 끄거나 화면을 떠나면 센서를 끈다', async () => {
   let send: (value: object) => void = () => undefined;
   compass.watch.mockImplementation(async (callback: typeof send) => {

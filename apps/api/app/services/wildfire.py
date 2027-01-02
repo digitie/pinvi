@@ -69,7 +69,7 @@ class DayRisk:
     part: RiskClass | None = None
 
     @property
-    def text(self) -> str:
+    def title(self) -> str:
         if self.part:
             return f"일부 지역 산불위험 {NAMES[self.part]}"
         return f"산불위험예보 {NAMES[self.level]}"
@@ -206,7 +206,7 @@ def wildfire_section(outlook: Outlook, today: date) -> InfoSection | None:
     if not days:
         return None
     first, risk = days[0]
-    title = risk.text if first == today else f"{korean_day(first, today)} {risk.text}"
+    title = risk.title if first == today else f"{korean_day(first, today)} {risk.title}"
     analysis = outlook.analysis_at.astimezone(KST)
     received = outlook.collected_at.astimezone(KST) if outlook.collected_at else None
     later = [
@@ -256,10 +256,11 @@ def wildfire_sign(outlook: Outlook, visit: date) -> SafetySign | None:
     risk = outlook.days.get(visit)
     if risk is None or risk.worst not in _SIGNED:
         return None
-    text = risk.text
-    if risk.part and risk.level in _SIGNED:
-        # 일정에는 둘째 줄이 없다. 시군구 전체도 높음이라는 것을 함께 적는다.
-        text = f"산불위험예보 {NAMES[risk.level]} · 일부 지역 {NAMES[risk.part]}"
+    text = risk.title
+    if risk.part:
+        # 일정에는 둘째 줄이 없다. 예보라는 말과, 시군구 전체도 높음이면 그것을 함께 적는다.
+        whole = f" {NAMES[risk.level]}" if risk.level in _SIGNED else ""
+        text = f"산불위험예보{whole} · 일부 지역 {NAMES[risk.part]}"
     return SafetySign(
         kind="wildfire",
         text=text,

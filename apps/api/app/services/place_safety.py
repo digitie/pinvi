@@ -87,8 +87,7 @@ def is_national_park(place: SourcePlace) -> bool:
 
 def _park_number(place: SourcePlace) -> UUID | None:
     """forest가 탐방로에 적어 준 국립공원의 번호."""
-    listed = place.attributes.get("park_place_id")
-    return place_number(listed) if isinstance(listed, str) else None
+    return place.park_place_id if isinstance(place, ForestPlace) else None
 
 
 def is_safety_target(feature: Mapping[str, Any], place: SourcePlace | None) -> bool:
@@ -280,11 +279,20 @@ class PlaceSafety:
                 today,
                 on_trail=on_trail,
                 truncated=detail.supplements_truncated,
+                manager=detail.park_manager,
             )
         else:
             own, park = None, await self._park_of(place)
         around = (
-            park_section(park.name, park.supplements, today, on_trail=on_trail) if park else None
+            park_section(
+                park.name,
+                park.supplements,
+                today,
+                on_trail=on_trail,
+                manager=park.park_manager,
+            )
+            if park
+            else None
         )
         return [section for section in (own, around) if section]
 

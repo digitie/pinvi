@@ -42,8 +42,8 @@
 | `/v1/service/exports/source-features/krforest_landslide_forecast_issues` | 산사태 예보. 서버가 5분마다 읽는다                                                                           |
 | `/v1/service/exports/trail-controls`                                     | 끝나지 않은 통제 공지. 서버가 5분마다 읽어 여행 일정에 표시한다. 없는 forest(404)면 10분 뒤 다시 묻는다      |
 
-`apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 경로들과 모델만 옮긴 것이다. `trail-controls`는 forest 계약에 올라온 뒤에 옮긴다. 그 전까지 이 경로는 계약 시험이 지키지 않는다. forest 계약이 바뀌면 다시 옮기고
-`tests/unit/test_forest_places.py`, `tests/unit/test_landslide_notices.py`, `tests/unit/test_curation_forest_items.py`를 돌린다.
+`apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 경로들과 모델만 옮긴 것이다. forest 계약이 바뀌면 다시 옮기고
+`tests/unit/test_forest_places.py`, `tests/unit/test_place_safety.py`, `tests/unit/test_landslide_notices.py`, `tests/unit/test_curation_forest_items.py`를 돌린다.
 
 ## 3. 두 곳의 값을 합치는 규칙
 
