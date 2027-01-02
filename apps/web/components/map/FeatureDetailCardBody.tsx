@@ -1,6 +1,7 @@
 'use client';
 
 import { featureCategory } from '@/lib/mobility';
+import { ParkLots } from '@/components/map/MoveInfo';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
 import type { StationTrail } from '@/lib/useStationTrail';
@@ -315,6 +316,8 @@ function FeatureDetailCardBodyView0Part0({
       {card.kind === 'event' && <EventFacts card={card} testId={testId} />}
 
       {card.kind === 'notice' && <NoticeFacts card={card} testId={testId} />}
+
+      <ParkLots parkId={card.park_id} address={card.address_line} />
 
       {/* 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물) — 출처 문장 그대로, 값이 없으면 블록이 없다. */}
       <VisitGuideSection card={card} testId={testId} />

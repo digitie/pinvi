@@ -1,5 +1,6 @@
 import { ApiError, transportApi, type ApiClient } from '@pinvi/api-client';
 import type {
+  AirportDepartureResponse,
   FuelProductCode,
   FuelStationPriceDistributionResponse,
   FuelStationPriceTrendResponse,
@@ -100,6 +101,42 @@ export function useFuelStationInsights(
 export function useFerryTimetable(client: ApiClient, portKey: string | null, date: string) {
   return useTransportRemote(portKey === null ? null : `ferry:${portKey}:${date}`, (signal) =>
     transportApi(client).ferryTimetable(portKey ?? '', date, { signal }),
+  );
+}
+
+/** 덧붙이는 칸. 불러오는 중이거나 받지 못했으면 null이고, 화면은 그 칸을 만들지 않는다. */
+function useExtra<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): T | null {
+  const [state] = useTransportRemote(key, load);
+  return state?.state === 'ok' ? state.data : null;
+}
+
+/** 저장된 값이 바뀌는 간격. 상세를 열어 둔 동안 이만큼마다 다시 묻는다. */
+const DEPARTURE_REFRESH_MS = 300_000;
+
+export function useAirportDeparture(client: ApiClient, iata: string, nowMs: number) {
+  const round = Math.floor(nowMs / DEPARTURE_REFRESH_MS);
+  const [last, setLast] = useState<{ iata: string; data: AirportDepartureResponse } | null>(null);
+  const data = useExtra(`departure:${iata}:${round}`, (signal) =>
+    transportApi(client).airportDeparture(iata, { signal }),
+  );
+  // 다시 묻는 동안이나 실패했을 때는 앞의 값을 둔다. 오래되면 화면이 시각을 보고 흐리게 하거나 숨긴다.
+  if (data && last?.data !== data) setLast({ iata, data });
+  return data ?? (last?.iata === iata ? last.data : null);
+}
+
+export function useAirportBuses(client: ApiClient, iata: string) {
+  return useExtra(`buses:${iata}`, (signal) => transportApi(client).airportBuses(iata, { signal }));
+}
+
+export function useFerrySupplement(client: ApiClient, portKey: string) {
+  return useExtra(`ferry-supplement:${portKey}`, (signal) =>
+    transportApi(client).ferrySupplement(portKey, { signal }),
+  );
+}
+
+export function useParkLots(client: ApiClient, parkId: string | null) {
+  return useExtra(parkId === null ? null : `park-lots:${parkId}`, (signal) =>
+    transportApi(client).parkLots(parkId ?? '', { signal }),
   );
 }
 

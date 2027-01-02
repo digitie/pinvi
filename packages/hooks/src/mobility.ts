@@ -5,6 +5,7 @@ import {
   type Parking,
   type Shelter,
   type EvStation,
+  type SmallFerry,
   type MobilityDataset,
   type MobilityPage,
 } from '@pinvi/schemas';
@@ -15,19 +16,25 @@ export const searches = {
   parking: '주차장',
   'parking-live': '주차 여유',
   ev: '전기차 충전소',
+  'small-ferry': '유람선·도선',
 } as const;
 export type Search = keyof typeof searches;
 
 type SubscribeResume = (check: () => void) => () => void;
 
+/** 남은 자리를 받은 지 이만큼 지나면 보이지 않는다. 제공기관이 한 시간마다 준다. */
+const SPACES_LIFE_MS = 90 * 60_000;
+
 function expiresAt(row: Parking) {
-  return Date.parse(row.availability_collected_at ?? '') + 600_000;
+  return Date.parse(row.availability_collected_at ?? '') + SPACES_LIFE_MS;
 }
 
 function freshParking(page: MobilityPage, now: number) {
   if (page.dataset !== 'parking-live' && page.dataset !== 'parking') return page;
   const items = page.items.map((row) =>
-    row.available_spaces == null || expiresAt(row) > now ? row : { ...row, available_spaces: null },
+    row.availability_collected_at == null || expiresAt(row) > now
+      ? row
+      : { ...row, available_spaces: null, availability_collected_at: null },
   );
   return items.every((row, i) => row === page.items[i]) ? page : { ...page, items };
 }
@@ -104,7 +111,7 @@ export function useMobility(
         });
     };
     load();
-    if (dataset === 'shelters' || dataset === 'parking') return () => controller.abort();
+    if (dataset !== 'parking-live' && dataset !== 'ev') return () => controller.abort();
     timer = setInterval(load, 60000);
     return () => {
       controller.abort();
@@ -116,7 +123,7 @@ export function useMobility(
   useLayoutEffect(() => {
     if (page?.dataset !== 'parking-live' && page?.dataset !== 'parking') return;
     const next = Math.min(
-      ...page.items.filter((row) => row.available_spaces != null).map(expiresAt),
+      ...page.items.filter((row) => row.availability_collected_at != null).map(expiresAt),
     );
     if (!Number.isFinite(next)) return;
     return onParkingExpiry(next, subscribeResume, (now) => {
@@ -230,9 +237,32 @@ export type MobilityDetail = {
   collected: string;
 };
 
-function describe(row: Parking | EvStation | Shelter, page: MobilityPage): MobilityDetail {
+function ferryFacts(r: SmallFerry) {
+  return [
+    join(
+      [r.departure_name, r.arrival_name].filter(Boolean).join(' → '),
+      r.distance_km != null && r.distance_km > 0 && r.distance_km + 'km',
+    ),
+    r.reference_date && '기준일 ' + r.reference_date,
+  ].filter(Boolean);
+}
+
+function describe(
+  row: Parking | EvStation | Shelter | SmallFerry,
+  page: MobilityPage,
+): MobilityDetail {
   const { latitude: lat, longitude: lon } = row;
   const shelter = 'facility_type' in row;
+  if ('departure_name' in row)
+    return {
+      id: page.dataset + ':' + row.provider_id,
+      name: row.name.trim() || '유람선·도선',
+      category: '유람선·도선',
+      address: row.departure_address,
+      coord: null,
+      facts: ferryFacts(row).filter((fact): fact is string => !!fact),
+      collected: stamp(page.collected_at),
+    };
   const category = shelter ? '졸음쉼터' : 'chargers' in row ? '전기차 충전소' : '주차장';
   const facts = shelter
     ? shelterFacts(row)
@@ -281,7 +311,6 @@ export function stamp(value: string) {
 }
 export function parkingFacts(p: Parking | null, base?: Place['parking_lot']) {
   const capacity = base?.capacity ?? p?.capacity;
-  const free = p && expiresAt(p) > Date.now() ? p.available_spaces : null;
   return [
     join(
       base?.classification,
@@ -289,10 +318,12 @@ export function parkingFacts(p: Parking | null, base?: Place['parking_lot']) {
       base?.fee && '요금 ' + base.fee,
       p?.free_minutes != null && p.free_minutes > 0 && p.free_minutes + '분 무료',
     ),
-    p &&
+    // 0은 만차인지 알 수 없다. 받은 적이 없거나 오래된 값이면 줄을 만들지 않는다.
+    p?.availability_collected_at &&
+      expiresAt(p) > Date.now() &&
       join(
-        free == null ? '여유 정보 없음' : free === 0 ? '만차' : '여유 ' + free + '면',
-        p.availability_collected_at && '수집 ' + stamp(p.availability_collected_at),
+        p.available_spaces ? '남은 자리 ' + p.available_spaces + '면' : '남은 자리를 알 수 없어요',
+        stamp(p.availability_collected_at).slice(11, 16) + ' 수집',
       ),
   ].filter(Boolean);
 }
@@ -322,7 +353,7 @@ export function facility(card: Place) {
 }
 export function rows(page: MobilityPage) {
   return [
-    ...new Map<string, Parking | EvStation | Shelter>(
+    ...new Map<string, Parking | EvStation | Shelter | SmallFerry>(
       page.items.map((row) => [row.provider_id, row]),
     ).values(),
   ];

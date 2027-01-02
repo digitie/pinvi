@@ -20,6 +20,7 @@ import {
 import { useAiPlaceInfo } from './AiPlaceInfo';
 import { SkyLink } from './SkyLink';
 import { PlaceSheetWeather } from './PlaceSheetWeather';
+import { ParkLots } from './MoveInfo';
 import { PlaceTransport } from './TransportInsights';
 import { useCallback, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
@@ -289,6 +290,9 @@ export function PlaceSheet(props: PlaceSheetProps) {
           showSources={!transport}
           onExpand={() => setExpanded(true)}
         />
+        {info.detail ? (
+          <ParkLots parkId={info.detail.park_id} address={info.detail.address_line} />
+        ) : null}
         <Introductions info={info} details={details} extraGuide={ai.guide} />
         {coord && (
           <View

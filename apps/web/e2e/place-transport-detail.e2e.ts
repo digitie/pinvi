@@ -426,6 +426,15 @@ async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCa
       ferryBody(params.get('port_key') ?? '', day),
     );
   });
+  // 덧붙이는 칸은 정하지 않으면 없는 자료다.
+  await page.route(
+    /.*\/transport\/(airports\/iata\/[A-Z]{3}\/(departure|buses)|ferry-ports\/supplement)(\?.*)?$/,
+    async (route, request) => {
+      if (!isFetch(request.resourceType())) return route.fallback();
+      const kind = new URL(request.url()).pathname.split('/').at(-1)!;
+      await fulfill(route, overrides[kind] ?? { status: 404, code: 'UNAVAILABLE' }, () => null);
+    },
+  );
   return calls;
 }
 
@@ -520,6 +529,7 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(flights.getByTestId(`${ID}-airport-flights-flight`)).toHaveCount(1);
     await expect(flights.getByTestId(`${ID}-airport-flights-flight`)).toContainText('제주');
 
+    await sheet.getByRole('button', { name: '주차장', exact: true }).click();
     const parking = sheet.getByRole('region', { name: '주차장 현황' });
     await expect(parking.getByTestId(`${ID}-airport-parking-totals`)).toContainText(
       '여유 310 / 전체 2,400면',
@@ -564,7 +574,7 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(retry).toBeDisabled();
     // 주차 404 — 제목까지 칸 전체가 없다.
     await expect.poll(() => calls.parking.length).toBe(1);
-    await expect(sheet.getByRole('region', { name: '주차장 현황' })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: '주차장', exact: true })).toHaveCount(0);
     delete overrides['flights:GMP'];
     await expect(retry).toBeEnabled({ timeout: 5_000 });
     await retry.click();
@@ -800,11 +810,7 @@ test.describe('교통 장소 상세 시트 — 터치 도중 역 전환', () => 
       await expect(sheet).toBeFocused();
       await expect
         .poll(() => calls.detailKeys)
-        .toEqual([
-          LINE_A.identity_key,
-          LINE_A_CITY_HALL.identity_key,
-          LINE_A.identity_key,
-        ]);
+        .toEqual([LINE_A.identity_key, LINE_A_CITY_HALL.identity_key, LINE_A.identity_key]);
       await page.goBack();
       await expect(sheet).toBeHidden();
       await expect(page).toHaveURL(/\/map(?:\?|$)/);
@@ -1011,11 +1017,13 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
   test('교통 장소 상세 시트 — 390px 공항 시트가 가로로 넘치지 않는다', async ({ page }) => {
     await mockRoutes(page, { cards: { [EXPLORE_FEATURE.feature_id]: AIRPORT_ON } });
     const sheet = await openExploreDetailSheet(page);
-    await expect(sheet.getByTestId(`${ID}-airport-parking-lots`)).toBeVisible();
     await expect(sheet.getByTestId(`${ID}-airport-flights-list`)).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     const box = await sheet.getByTestId(`${ID}-airport-flights-direction-departure`).boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await sheet.getByRole('button', { name: '주차장', exact: true }).click();
+    await expect(sheet.getByTestId(`${ID}-airport-parking-lots`)).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 
   test('교통 장소 상세 시트 — 390px 지하철역 시트가 가로로 넘치지 않는다', async ({ page }) => {
@@ -1033,6 +1041,176 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
     await expect(sheet.getByRole('table')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
+
+  /** 보이는 글자 칸이 잘리거나, 좁아서 한 글자씩 꺾이지 않는다. */
+  const squeezed = (area: Locator) =>
+    area.evaluate((root) =>
+      [...root.querySelectorAll('p, span, dt, dd, th, td, button, a')]
+        .filter((el) => el.textContent!.trim().length > 2 && !el.closest('.sr-only'))
+        .filter((el) => {
+          const { width } = el.getBoundingClientRect();
+          const font = parseFloat(getComputedStyle(el).fontSize);
+          return width > 0 && (el.scrollWidth - el.clientWidth > 1 || width < font * 1.9);
+        })
+        .filter((el) => getComputedStyle(el).display !== 'inline')
+        .filter((el) => !el.classList.contains('truncate'))
+        .map((el) => el.textContent),
+    );
+
+  for (const percent of [100, 200]) {
+    test(`교통 장소 상세 시트 — 출발 수속과 공항버스가 320px, 글자 ${percent}%에서 잘리지 않는다`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 844 });
+      const gateRow = (terminal: string, name: string, wait: number | null) => ({
+        terminal,
+        gate_id: name,
+        name,
+        wait_minutes: wait,
+        wait_over_limit: false,
+        operating_hours: '04:00 ~ 22:00',
+        smart_pass_only: false,
+        observed_at: iso(-3),
+        collected_at: iso(-2),
+        is_stale: false,
+      });
+      const bus = {
+        provider_id: '1',
+        name: '6000',
+        category: '시내버스',
+        boarding_location: '제1여객터미널 1층 6번 승강장',
+        route: '공항 → 솔빛역 → 달빛시외버스터미널 → 별빛호텔',
+        suspended: false,
+        cash_fare: 18000,
+        card_fare: 17000,
+        first_time: '05:00',
+        last_time: '24:10',
+        interval: '20~30분 (주말은 30~40분)',
+        contact: '000-0000-0000',
+      };
+      await mockRoutes(page, {
+        cards: { [EXPLORE_FEATURE.feature_id]: AIRPORT_ON },
+        overrides: {
+          departure: {
+            body: {
+              airport_code: 'GMP',
+              congestion: null,
+              process_time: null,
+              departure_gates: [
+                gateRow('T1', '3번 출국장 서쪽', 7),
+                gateRow('T2', '1번 출국장', 12),
+                gateRow('T1', '5번 출국장', null),
+              ],
+            },
+          },
+          buses: {
+            body: {
+              airport_code: 'GMP',
+              provider: '인천국제공항공사',
+              collected_at: iso(-600),
+              items: [bus, { ...bus, provider_id: '2', name: '7000', suspended: true }],
+            },
+          },
+        },
+      });
+      const sheet = await openExploreDetailSheet(page);
+      await page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+      const now = sheet.getByTestId('airport-now');
+      await now.getByRole('button', { name: '출국장 3곳 모두 보기' }).click();
+      expect(await squeezed(now)).toEqual([]);
+      await sheet.getByRole('button', { name: '공항버스', exact: true }).click();
+      const buses = sheet.getByTestId('airport-buses');
+      await buses.getByRole('button', { name: /^6000/ }).click();
+      await buses.getByRole('button', { name: /운행 중지로 안내된 노선/ }).click();
+      expect(await squeezed(buses)).toEqual([]);
+      expect(await squeezed(sheet.getByRole('group', { name: '공항 정보' }))).toEqual([]);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
+    test(`교통 장소 상세 시트 — 들르는 항구와 시설이 320px, 글자 ${percent}%에서 잘리지 않는다`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 844 });
+      const call = (port_name: string, back = true) => ({
+        port_name,
+        stops_forward: true,
+        stops_reverse: back,
+      });
+      const body = ferryBody(PORT_KEY, '');
+      await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides: {
+          ferry: {
+            body: {
+              ...body,
+              departures: body.departures.map((boat) => ({
+                ...boat,
+                vehicle_capacity: 40,
+                booking_url: 'https://example.com/book',
+              })),
+              notices: [
+                {
+                  title: '인천 여객선 운임 지원',
+                  provider: '인천광역시',
+                  url: 'https://example.com/fare',
+                  checked_on: '2027-01-02',
+                },
+              ],
+            },
+          },
+          supplement: {
+            body: {
+              port_key: PORT_KEY,
+              port_name: '인천',
+              routes: [
+                {
+                  licensed_route_code: 'A',
+                  licensed_route_name: '인천 - 덕적도 - 울도',
+                  recently_operated: true,
+                  monthly: [
+                    {
+                      month: '202611',
+                      planned_sailings: 120,
+                      operated_sailings: 104,
+                      weather_cancellations: 11,
+                    },
+                  ],
+                  services: [
+                    { name: null, stops: [call('인천'), call('소이작도', false), call('덕적도')] },
+                  ],
+                },
+              ],
+              facilities: [
+                {
+                  provider_id: '1',
+                  reference_date: '2024-10-20',
+                  name: '인천',
+                  route_name: 'A',
+                  facility_type: '여객터미널',
+                  facility_capacity: 1200,
+                  ticket_office: '터미널 안 매표소',
+                  berth_type: '부잔교',
+                },
+              ],
+              collected_at: { routes: iso(-600), route_monthly: null },
+            },
+          },
+        },
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      await page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+      const more = sheet.getByTestId('ferry-more');
+      await more.getByRole('button', { name: /2026년 11월 계획/ }).click();
+      await more.getByRole('button', { name: /^항구 시설/ }).click();
+      expect(await squeezed(more)).toEqual([]);
+      await sheet.getByRole('button', { name: '전체 시간표' }).click();
+      const full = sheet.getByRole('region', { name: '전체 시간표' });
+      await expect(full.getByRole('link', { name: '예약 사이트' }).first()).toBeVisible();
+      await expect(full).toContainText('차량 40대까지 싣는 배');
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
 
   for (const [width, percent] of [
     [320, 100],

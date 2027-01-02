@@ -458,6 +458,9 @@ function ExploreFacts({
       <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
       <MapPlaceFacts info={info} />
       {!service ? <PlaceTransport info={info} name={item.name} /> : null}
+      {info.detail ? (
+        <ParkLots parkId={info.detail.park_id} address={info.detail.address_line} />
+      ) : null}
       <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
       {info.introduction && info.wikipedia ? (
         <WikipediaIntroduction wikipedia={info.wikipedia} />

@@ -837,6 +837,8 @@ export type {
 } from './telegram';
 export {
   AirportFlightSchema,
+  AirportBusesResponseSchema,
+  AirportDepartureResponseSchema,
   AirportFlightsResponseSchema,
   AirportItemSchema,
   AirportParkingLotSchema,
@@ -849,6 +851,7 @@ export {
   RailStationDetailResponseSchema,
   RailStationNeighborSchema,
   RailStationRouteSchema,
+  FerrySupplementResponseSchema,
   FerryTimetableResponseSchema,
   RailStationTimetableResponseSchema,
   FuelPriceComparisonSchema,
@@ -883,6 +886,10 @@ export {
 } from './transport';
 export type {
   AirportFlight,
+  AirportBus,
+  AirportBusesResponse,
+  AirportDepartureGate,
+  AirportDepartureResponse,
   AirportFlightsResponse,
   AirportItem,
   AirportParkingLot,
@@ -899,6 +906,11 @@ export type {
   RailStationRoute,
   RailStationStop,
   FerryDeparture,
+  FerryFacility,
+  FerryNotice,
+  FerryRoute,
+  FerryRouteStop,
+  FerrySupplementResponse,
   FerryTimetableResponse,
   RailStationTimetableResponse,
   FuelPrice,

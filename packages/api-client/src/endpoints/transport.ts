@@ -1,7 +1,11 @@
 import {
   MobilityPageSchema,
+  ParkLotsSchema,
+  AirportBusesResponseSchema,
+  AirportDepartureResponseSchema,
   AirportFlightsResponseSchema,
   AirportParkingResponseSchema,
+  FerrySupplementResponseSchema,
   FerryTimetableResponseSchema,
   FuelPriceHistoryResponseSchema,
   FuelStationPriceDistributionResponseSchema,
@@ -36,6 +40,9 @@ const FUEL_DISTRIBUTION_TIMEOUT_MS = 35_000;
  * 있는 503이 브라우저 타임아웃보다 먼저 닿게 한다.
  */
 const AIRPORT_TIMEOUT_MS = 35_000;
+
+/** 덧붙이는 칸의 요청 예산. 서버는 교통 서비스를 3초까지만 기다린다. 늦으면 그 칸 없이 나머지를 보인다. */
+const EXTRA_TIMEOUT_MS = 6_000;
 
 /**
  * 지도 transport 레이어 — Pinvi 서버가 Transport에서 조회(ADR-076, `docs/api/transport.md`).
@@ -176,6 +183,36 @@ export const transportApi = (client: ApiClient) => ({
       timeoutMs: AIRPORT_TIMEOUT_MS,
     }),
 
+  /** 공항 출발 혼잡도와 걸리는 시간, 인천공항 출국장 대기. 404 `AIRPORT_DEPARTURE_UNAVAILABLE`. */
+  airportDeparture: (iata: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/transport/airports/iata/${encodeURIComponent(iata)}/departure`, {
+      method: 'GET',
+      schema: AirportDepartureResponseSchema,
+      signal: opts?.signal,
+      timeoutMs: EXTRA_TIMEOUT_MS,
+    }),
+
+  /** 공항버스 노선. 404 `AIRPORT_BUSES_UNAVAILABLE`. */
+  airportBuses: (iata: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/transport/airports/iata/${encodeURIComponent(iata)}/buses`, {
+      method: 'GET',
+      schema: AirportBusesResponseSchema,
+      signal: opts?.signal,
+      timeoutMs: EXTRA_TIMEOUT_MS,
+    }),
+
+  /** 국립공원 하나의 주차장. `parkId`는 국립공원공단의 공원 번호다. */
+  parkLots: (parkId: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/national-parks/parking?${new URLSearchParams({ park_id: parkId }).toString()}`,
+      {
+        method: 'GET',
+        schema: ParkLotsSchema,
+        signal: opts?.signal,
+        timeoutMs: EXTRA_TIMEOUT_MS,
+      },
+    ),
+
   /**
    * 지하철역 노선 하나의 오늘 예정 시간표. `identityKey`는 `transport_ref.lines[].identity_key`(`|` 포함 원문) — query로
    * 보낸다. 일반철도·KTX 키는 서버가 404 `RAIL_STATION_TIMETABLE_UNAVAILABLE`(`timetable_unsupported`)로 막는다.
@@ -191,6 +228,18 @@ export const transportApi = (client: ApiClient) => ({
     client.request(
       `/transport/ferry-ports/timetable?${new URLSearchParams({ port_key: portKey, date }).toString()}`,
       { method: 'GET', schema: FerryTimetableResponseSchema, signal: opts?.signal },
+    ),
+
+  /** 항구에 들르는 항로의 순서, 월별 운항, 항구 시설. 404 `FERRY_SUPPLEMENT_UNAVAILABLE`. */
+  ferrySupplement: (portKey: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/ferry-ports/supplement?${new URLSearchParams({ port_key: portKey }).toString()}`,
+      {
+        method: 'GET',
+        schema: FerrySupplementResponseSchema,
+        signal: opts?.signal,
+        timeoutMs: EXTRA_TIMEOUT_MS,
+      },
     ),
 
   /** 지하철역 노선 하나의 앞뒤 역. 키는 `railStationTimetable`과 같다. 404 `RAIL_STATION_DETAIL_UNAVAILABLE`. */

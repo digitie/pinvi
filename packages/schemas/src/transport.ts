@@ -565,6 +565,78 @@ export const AirportParkingResponseSchema = z.object({
 });
 export type AirportParkingResponse = z.infer<typeof AirportParkingResponseSchema>;
 
+const observed = {
+  /** 제공기관이 적은 시각. 없으면 받은 시각을 쓴다. */
+  observed_at: Iso8601Schema.nullable(),
+  collected_at: Iso8601Schema.nullable(),
+  is_stale: z.boolean(),
+};
+
+export const AirportDepartureGateSchema = z.object({
+  ...observed,
+  terminal: z.enum(['T1', 'T2']),
+  gate_id: z.string(),
+  name: z.string(),
+  wait_minutes: z.number().int().nullable(),
+  /** 제공기관이 "60분 넘음"으로 주었다. */
+  wait_over_limit: z.boolean(),
+  operating_hours: z.string().nullable(),
+  smart_pass_only: z.boolean(),
+});
+export type AirportDepartureGate = z.infer<typeof AirportDepartureGateSchema>;
+
+/** `GET /transport/airports/iata/{iata}/departure` — 국내선 다섯 공항의 혼잡도와 걸리는 시간, 인천공항 출국장 대기. */
+export const AirportDepartureResponseSchema = z.object({
+  airport_code: z.string(),
+  congestion: z
+    .object({
+      ...observed,
+      overall_label: z.string().nullable(),
+      sections: z.array(z.object({ name: z.string(), label: z.string().nullable() })),
+    })
+    .nullable(),
+  process_time: z
+    .object({
+      ...observed,
+      /** false면 공항이 쉬는 시간이다. */
+      operating: z.boolean().nullable(),
+      /** 체크인부터 탑승까지. 탑승에서 출발까지는 들어 있지 않다. */
+      total_seconds: z.number().int().nullable(),
+      sections: z.array(z.object({ name: z.string(), seconds: z.number().int().nullable() })),
+    })
+    .nullable(),
+  departure_gates: z.array(AirportDepartureGateSchema),
+});
+export type AirportDepartureResponse = z.infer<typeof AirportDepartureResponseSchema>;
+
+export const AirportBusSchema = z.object({
+  provider_id: z.string(),
+  name: z.string(),
+  category: z.string().nullable(),
+  boarding_location: z.string().nullable(),
+  route: z.string().nullable(),
+  /** 제공기관이 운행 중지라고 적었다. 오래된 안내일 수 있다. */
+  suspended: z.boolean(),
+  /** null은 모르는 것이다. 무료가 아니다. */
+  cash_fare: z.number().int().nullable(),
+  card_fare: z.number().int().nullable(),
+  /** 제공기관의 글 그대로다. 24시를 넘긴 시각도 있다. */
+  first_time: z.string().nullable(),
+  last_time: z.string().nullable(),
+  interval: z.string().nullable(),
+  contact: z.string().nullable(),
+});
+export type AirportBus = z.infer<typeof AirportBusSchema>;
+
+/** `GET /transport/airports/iata/{iata}/buses`. */
+export const AirportBusesResponseSchema = z.object({
+  airport_code: z.string(),
+  provider: z.string(),
+  collected_at: Iso8601Schema,
+  items: z.array(AirportBusSchema),
+});
+export type AirportBusesResponse = z.infer<typeof AirportBusesResponseSchema>;
+
 export const RailDepartureSchema = z.object({
   train_number: optionalText,
   /** `HH:MM`(서버가 맞춘 값 — 모르는 형식은 원문). */
@@ -617,8 +689,21 @@ export const FerryDepartureSchema = z.object({
   forecast_status: z.enum(['not_operating', 'operating', 'unknown']).catch('unknown'),
   /** 결항 사유 원문. 원천이 주지 않으면 null. */
   forecast_reason: z.string().nullable().catch(null),
+  /** 면허에 적힌 차량 적재 대수. 그날 남은 자리가 아니다. 0은 차량을 싣지 않는 배, null은 모르는 것이다. */
+  vehicle_capacity: z.number().int().nullable().catch(null),
+  /** 울릉도·독도 편의 예약 사이트. */
+  booking_url: z.string().nullable().catch(null),
 });
 export type FerryDeparture = z.infer<typeof FerryDepartureSchema>;
+
+export const FerryNoticeSchema = z.object({
+  title: z.string(),
+  provider: z.string(),
+  url: z.string().nullable(),
+  /** 안내 페이지를 확인한 날. */
+  checked_on: z.string(),
+});
+export type FerryNotice = z.infer<typeof FerryNoticeSchema>;
 
 /** `GET /transport/ferry-ports/timetable?port_key=&date=` — 하루의 계획 출발편. 결항은 그날 아침 운항예보로만 안다. */
 export const FerryTimetableResponseSchema = z.object({
@@ -631,9 +716,65 @@ export const FerryTimetableResponseSchema = z.object({
   source_name: z.string(),
   /** 그날 운항예보를 받은 시각. 예보가 없으면 null. */
   forecast_collected_at: Iso8601Schema.nullable().catch(null),
+  /** 이 항구의 편에 해당하는 공식 안내. */
+  notices: z.array(FerryNoticeSchema).nullable().catch(null),
   departures: z.array(FerryDepartureSchema),
 });
 export type FerryTimetableResponse = z.infer<typeof FerryTimetableResponseSchema>;
+
+export const FerryRouteStopSchema = z.object({
+  port_name: z.string(),
+  /** 갈 때와 올 때 서는가. 모르면 null. */
+  stops_forward: z.boolean().nullable(),
+  stops_reverse: z.boolean().nullable(),
+});
+export type FerryRouteStop = z.infer<typeof FerryRouteStopSchema>;
+
+export const FerryRouteSchema = z.object({
+  licensed_route_code: z.string(),
+  licensed_route_name: z.string().nullable(),
+  /** 최근 열두 달에 다닌 기록이 있으면 true. null은 모르는 것이고 쉬는 항로가 아니다. */
+  recently_operated: z.boolean().nullable(),
+  /** 최근 달부터. 아직 받지 않았으면 비어 있다. */
+  monthly: z.array(
+    z.object({
+      month: z.string(),
+      planned_sailings: z.number().int().nullable(),
+      operated_sailings: z.number().int().nullable(),
+      /** null은 세지 않은 달이다. */
+      weather_cancellations: z.number().int().nullable(),
+    }),
+  ),
+  services: z.array(
+    z.object({ name: z.string().nullable(), stops: z.array(FerryRouteStopSchema) }),
+  ),
+});
+export type FerryRoute = z.infer<typeof FerryRouteSchema>;
+
+export const FerryFacilitySchema = z.object({
+  provider_id: z.string(),
+  reference_date: z.string().nullable(),
+  name: z.string(),
+  route_name: z.string(),
+  facility_type: z.string().nullable(),
+  facility_capacity: z.number().int().nullable(),
+  ticket_office: z.string().nullable(),
+  berth_type: z.string().nullable(),
+});
+export type FerryFacility = z.infer<typeof FerryFacilitySchema>;
+
+/** `GET /transport/ferry-ports/supplement?port_key=` — 들르는 항로의 순서, 월별 운항, 항구 시설. 오늘 다니는지는 알려 주지 않는다. */
+export const FerrySupplementResponseSchema = z.object({
+  port_key: z.string(),
+  port_name: z.string(),
+  routes: z.array(FerryRouteSchema),
+  facilities: z.array(FerryFacilitySchema),
+  collected_at: z.object({
+    routes: Iso8601Schema.nullable(),
+    route_monthly: Iso8601Schema.nullable(),
+  }),
+});
+export type FerrySupplementResponse = z.infer<typeof FerrySupplementResponseSchema>;
 
 export const RailStationStopSchema = z.object({
   station_name: z.string(),

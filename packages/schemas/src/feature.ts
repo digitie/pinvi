@@ -200,6 +200,8 @@ const detailCardBase = {
   closed_on: z.string().optional(),
   /** 산사태 예보를 물어볼 장소인가. 없으면(꺼진 서버, 대상이 아닌 장소) 부르지 않는다. */
   landslide_notice_available: z.boolean().optional().catch(undefined),
+  /** 국립공원 번호(영문, 예: `jirisan`). 국립공원이 아니거나 모르면 null. */
+  park_id: z.string().nullish().catch(null),
 };
 
 /**

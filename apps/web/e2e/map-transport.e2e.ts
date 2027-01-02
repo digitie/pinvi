@@ -151,7 +151,7 @@ test('390px에서 졸음쉼터를 전환하고 주차 검색을 닫으면 검색
 
   const open = chips.getByRole('button', { name: '주차·충전 검색' });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: '전국 주차·충전 검색' });
+  const dialog = page.getByRole('dialog', { name: '전국 주차·충전·뱃길 검색' });
   await expect(dialog.getByText('검색 결과가 없습니다.')).toBeVisible();
   await dialog.getByRole('textbox', { name: '이름 또는 주소' }).fill('서울역');
   const query = page.waitForRequest((request) => {
