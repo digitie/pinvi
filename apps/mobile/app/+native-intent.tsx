@@ -3,7 +3,20 @@
 // pending browser session, so restart login through the normal auth guard.
 //
 // 아이콘이나 최근 앱에서 열면 보던 화면으로 돌아간다(`lib/lastSeen.ts`).
-import { resumePath, takeLink } from '../lib/lastSeen';
+import { router } from 'expo-router';
+import { AppState, BackHandler, Platform } from 'react-native';
+import { leaveSeen, resumePath, saveSeen, takeLink } from '../lib/lastSeen';
+
+AppState.addEventListener('change', (state) => {
+  if (state === 'background') saveSeen();
+});
+// 화면보다 먼저 등록해 가장 나중에 불린다. 아무도 뒤로 가기를 받지 않아 앱을 나갈 때다.
+if (Platform.OS === 'android')
+  BackHandler.addEventListener('hardwareBackPress', () => {
+    const home = leaveSeen();
+    if (home) router.replace('/');
+    return home;
+  });
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
   if (!initial) takeLink(path);

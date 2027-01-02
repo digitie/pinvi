@@ -1,6 +1,4 @@
-import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { AppState, BackHandler, Platform } from 'react-native';
 
 /**
  * 보던 화면 — Android가 뒤에 있는 앱이나 화면을 정리했다가 다시 만들 때 그 자리에서 연다.
@@ -40,26 +38,23 @@ let bottom = false;
 /** 이미 연 링크. 화면만 새로 만들어지면 Android가 앱을 켠 링크를 또 준다. */
 const taken = new Set<string>();
 
-// 가장 먼저 등록해 가장 나중에 불린다. 아무도 뒤로 가기를 받지 않아 앱을 나갈 때다.
-if (Platform.OS === 'android')
-  BackHandler.addEventListener('hardwareBackPress', () => {
-    if (bottom && seen && seen.path !== '/') {
-      bottom = false;
-      router.replace('/');
-      return true;
-    }
-    taken.clear();
-    return false;
-  });
+/** 아무도 뒤로 가기를 받지 않아 앱을 나갈 때 부른다. 먼저 홈으로 가야 하면 참이다. */
+export function leaveSeen() {
+  const home = bottom && seen !== null && seen.path !== '/';
+  bottom = false;
+  if (!home) taken.clear();
+  return home;
+}
 
-AppState.addEventListener('change', (state) => {
-  if (state !== 'background' || !seen) return;
+/** 앱이 뒤로 갈 때 기기에 적는다. */
+export function saveSeen() {
+  if (!seen) return;
   seen.trip = openTrips.get(seen.path)?.() ?? seen.trip;
   const text = JSON.stringify({ at: Date.now(), seen });
   void storage()
     .then((store) => store.setItem(KEY, text))
     .catch(() => {});
-});
+}
 
 async function read(): Promise<Seen | null> {
   try {

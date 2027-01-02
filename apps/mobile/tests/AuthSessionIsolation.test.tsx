@@ -16,7 +16,6 @@ const state = vi.hoisted(() => ({
   cached: vi.fn(),
 }));
 vi.mock('../lib/config', () => ({ mobileConfig: { apiBaseUrl: 'https://pinvi.example' } }));
-vi.mock('expo-router', () => ({ router: {} }));
 vi.mock('../lib/pendingInvite', () => ({
   readPendingInvite: async () => null,
   savePendingInvite: vi.fn(),
