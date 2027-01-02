@@ -10,6 +10,7 @@ import { MapUtilities } from '../../components/MapUtilities';
 import { useExploreTools, type Panel, type SearchPanel } from '../../components/ExploreTools';
 import { useMapSelection, type MapSelectionSaved } from '../../components/useMapSelection';
 import { MapTrailChip } from '../../components/MapTrailChip';
+import { keepMapView, resumedMapView, useResumeDone } from '../../lib/lastSeen';
 import { useKeep } from '../../lib/useKeep';
 import { useMapHeading } from '../../lib/heading';
 import { useMapTrail, type MapView } from '../../lib/useMapTrail';
@@ -92,7 +93,8 @@ export default function MapScreen() {
   // 보던 위치·분류·카드는 메모리에만 두었다가 돌아오면 그대로 되살린다.
   const focused = useIsFocused();
   const mapRef = useRef<VWorldMapHandle>(null);
-  const [saved, setSaved] = useState<Partial<MapSaved>>({});
+  const [saved, setSaved] = useState<Partial<MapSaved>>(() => resumedMapView<MapSaved>() ?? {});
+  useResumeDone();
   const [searchAgain, setSearchAgain] = useState<SearchPanel | null>(null);
   const cameraRef = useRef<MapView | null>(null);
   const trail = useMapTrail<SearchPanel>(mapRef, cameraRef, setSearchAgain);
@@ -102,7 +104,10 @@ export default function MapScreen() {
       cameraRef={cameraRef}
       trail={trail}
       saved={saved}
-      onKeep={setSaved}
+      onKeep={(next) => {
+        keepMapView(next);
+        setSaved(next);
+      }}
       searchAgain={searchAgain}
     />
   ) : null;
@@ -229,11 +234,12 @@ function ActiveMapScreen({
   const tokenQuery = useVWorldToken();
 
   // 키 미발급(미설정/오프라인) → 지도를 띄울 수 없으므로 안내 화면.
-  if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
+  // 다시 받지 못했어도 받아 둔 키가 있으면 보던 지도를 둔다.
+  if (tokenQuery.isLoadingError || tokenQuery.data?.api_key === '') {
     return <MapUnavailable onRetry={() => tokenQuery.refetch()} />;
   }
 
-  const ready = tokenQuery.isSuccess && autoCenter.resolved;
+  const ready = !!tokenQuery.data && autoCenter.resolved;
   const markers = withTools(
     exploreMarkers(places, transport, selectedTransport, location),
     tools,

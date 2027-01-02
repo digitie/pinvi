@@ -10,9 +10,10 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '../lib/auth';
 import { mobileConfig } from '../lib/config';
+import { queryClient } from '../lib/queryClient';
 import '../global.css';
 
 const fontFamily = tokens.font.sans.$value[0].replace(/ Variable$/, '');
@@ -41,12 +42,6 @@ export default function RootLayout() {
     [fontFamily + '-Bold']: require('pretendard/dist/public/static/Pretendard-Bold.otf'),
   });
   const [fontTimedOut, setFontTimedOut] = useState(false);
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
-      }),
-  );
 
   useEffect(() => {
     if (fontsLoaded || fontError) return;

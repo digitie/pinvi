@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { redirectSystemPath } from '../app/+native-intent';
+
+vi.mock('expo-router', () => ({ router: {} }));
 
 describe('Google OAuth callback navigation', () => {
   it.each(['pinvi://oauth?code=test', 'pinvi:///oauth?error=cancelled'])(

@@ -3,7 +3,15 @@ import { notifyPlaceAiChanged } from '@pinvi/hooks';
 import { aiSchema } from '../lib/aiPlace';
 import { useImperativeHandle } from 'react';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { Alert, Linking } from 'react-native';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from '../components/VWorldMap.types';
@@ -69,6 +77,7 @@ vi.mock('expo-router', async () => ({
   useIsFocused: () => true,
   useLocalSearchParams: () => ({ tripId: 'trip-1' }),
   useRouter: () => ({ push: pushTripRoute }),
+  Redirect: ({ href }: { href: string }) => <p>{'이동 ' + href}</p>,
 }));
 
 const emptyWeather = (path: string): unknown => ({
@@ -430,6 +439,7 @@ Object.assign(TRIP_VIEW.days[0]!, {
 
 const { default: TripDetailScreen } = await import('../app/(app)/trips/[tripId]/index');
 const { poiWeatherStore } = await import('../lib/poiWeather');
+const lastSeen = await import('../lib/lastSeen');
 
 function renderScreen(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
@@ -485,6 +495,52 @@ it.each([
   expect(!!screen.queryByText('여행 복사')).toBe(copy);
   expect(!!screen.queryByText('장소 AI 일괄 보강')).toBe(batch);
 });
+
+it('Android가 화면만 새로 만들면 로딩 없이 보던 탭과 장소를 열고, 나갔다 들어오면 처음부터 연다', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const first = renderScreen(client);
+  await screen.findByText('경포대');
+  const path = renderHook(() => lastSeen.useSeenPath(lastSeen.tripPath('trip-1'), true));
+  first.unmount();
+  path.unmount();
+  // 경포대를 열어 둔 채 화면이 내려갔다.
+  renderHook(() =>
+    lastSeen.useTripSeen('trip-1', () => ({ tab: '일정', day: 1, map: false, poi: 'poi-a', y: 0 })),
+  ).unmount();
+  expect(lastSeen.resumePath('pinvi:///')).toBe('/trips/trip-1');
+
+  const again = renderScreen(client);
+  // 서버의 답을 기다리기 전에 이미 보인다.
+  expect(screen.getByText('안목해변')).toBeTruthy();
+  expect(await screen.findByTestId('place-sheet')).toBeTruthy();
+  again.unmount();
+
+  renderScreen(client);
+  expect(screen.queryByText('안목해변')).toBeNull();
+  await screen.findByText('안목해변');
+  expect(screen.queryByTestId('place-sheet')).toBeNull();
+  lastSeen.forgetSeen();
+});
+
+it.each([404, 403])(
+  '저절로 연 여행을 볼 수 없으면(%i) 홈으로 가고, 눌러서 연 여행이면 알린다',
+  async (status) => {
+    const { api } = await import('../lib/api');
+    const get = vi
+      .spyOn(api.trips, 'get')
+      .mockRejectedValue(new ApiError('UNAVAILABLE', '볼 수 없음', status));
+    renderHook(() => lastSeen.useSeenPath(lastSeen.tripPath('trip-1'), true)).unmount();
+    expect(lastSeen.resumePath('pinvi:///')).toBe('/trips/trip-1');
+    const first = renderScreen();
+    expect(await screen.findByText('이동 /')).toBeTruthy();
+    first.unmount();
+    renderScreen();
+    expect(await screen.findByText('다시 시도')).toBeTruthy();
+    expect(screen.queryByText('이동 /')).toBeNull();
+    get.mockRestore();
+    lastSeen.forgetSeen();
+  },
+);
 
 it('여행 도구는 아이콘과 이름을 함께 표시하고 편집과 내보내기를 독립적으로 실행한다', async () => {
   renderScreen();

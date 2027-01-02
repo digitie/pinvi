@@ -232,7 +232,7 @@ it('설정에서 열어 연결하고, 뒤로 가면 설정이다', async () => {
   server.car.get.mockResolvedValue(none);
   server.car.connect.mockResolvedValue({ authorize_url: 'https://login.example/authorize' });
   server.car.complete.mockResolvedValue({ ...active(ev), previous_revoked: true });
-  server.browser.mockResolvedValue({ type: 'success', url: 'pinvi://car?connect=once' });
+  server.browser.mockResolvedValue({ type: 'success', url: 'pinvi://car?connect=first' });
   openApp(pages, ['/settings']);
   await tap('내 차');
   await tap('현대자동차 계정으로 연결');
@@ -242,7 +242,7 @@ it('설정에서 열어 연결하고, 뒤로 가면 설정이다', async () => {
   expect(server.browser).toHaveBeenCalledWith('https://login.example/authorize', 'pinvi://car', {
     createTask: false,
   });
-  expect(server.car.complete).toHaveBeenCalledWith('once');
+  expect(server.car.complete).toHaveBeenCalledWith('first');
   await pressBack();
   expect(history()).toEqual(['/settings']);
 });
@@ -264,7 +264,8 @@ it('브라우저를 닫으면 그대로 두고, 취소하고 돌아오면 까닭
 });
 
 it('앱이 꺼졌다 돌아오면 내 차 화면이 이어서 한 번만 마친다', async () => {
-  const path = (url: string, initial: boolean) => redirectSystemPath({ path: url, initial });
+  const path = (url: string, initial: boolean) =>
+    redirectSystemPath({ path: url, initial }) as string;
   expect(path('pinvi://car?connect=once', false)).toBe('');
   expect(path('pinvi:///car?connect_error=denied', true)).toBe(
     '/settings/car?connect_error=denied',
@@ -275,6 +276,27 @@ it('앱이 꺼졌다 돌아오면 내 차 화면이 이어서 한 번만 마친�
   openApp(pages, [path('pinvi://car?connect=once', true)]);
   await screen.findByText('312km');
   expect(server.car.complete).toHaveBeenCalledTimes(1);
+});
+
+it('브라우저에 있는 동안 화면이 새로 만들어져 같은 값이 두 곳에 와도 한 번만 마친다', async () => {
+  server.car.get.mockResolvedValue(none);
+  server.car.connect.mockResolvedValue({ authorize_url: 'https://login.example/authorize' });
+  server.car.complete.mockResolvedValue({ ...active(ev), previous_revoked: true });
+  let close!: (value: object) => void;
+  server.browser.mockReturnValueOnce(
+    new Promise((resolve) => {
+      close = resolve;
+    }),
+  );
+  openApp(pages, ['/settings/car']);
+  await tap('현대자동차 계정으로 연결');
+  closeApp();
+  const url = 'pinvi://car?connect=both';
+  openApp(pages, [redirectSystemPath({ path: url, initial: true }) as string]);
+  await act(async () => close({ type: 'success', url }));
+  await screen.findByText('312km');
+  expect(server.car.complete.mock.calls).toEqual([['both']]);
+  expect(server.snackbar).toHaveBeenCalledOnce();
 });
 
 it('대표 차와 기름 종류를 바꾸고, 고르는 창은 뒤로 가기로 창만 닫힌다', async () => {
@@ -504,7 +526,7 @@ it('현대자동차 쪽을 끊지 못했으면 그렇다고 알린다', async ()
 it('다시 연결할 때 앞 연결을 끊지 못했으면 그렇다고 알린다', async () => {
   server.car.get.mockResolvedValue({ ...active(), state: 'expired' });
   server.car.complete.mockResolvedValue({ ...active(ev), previous_revoked: false });
-  openApp(pages, ['/settings/car?connect=once']);
+  openApp(pages, ['/settings/car?connect=again']);
   await screen.findByText('312km');
   await screen.findByText(
     '차를 연결했습니다. 앞에 쓰던 연결은 끊지 못해 현대자동차에 남아 있을 수 있습니다.',

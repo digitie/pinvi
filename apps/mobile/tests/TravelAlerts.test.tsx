@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import WeatherBrief from '../app/(app)/trips/[tripId]/weather/[day_index]';
@@ -97,6 +97,36 @@ it('only validates internal, dated links and versioned allowlisted taps', () => 
   );
   expect(visitPeriods(['11:30-12:30'])).toEqual({ morning: true, afternoon: true });
   expect(visitPeriods(['12:00'])).toEqual({ morning: false, afternoon: true });
+});
+it('이미 연 알림은 화면이 새로 만들어져 또 와도 열지 않고, 여는 중이던 것은 새 화면이 연다', async () => {
+  mock.subscribe.mockReturnValue(() => {});
+  const tap = { ...payload, event_id: 'evt_again' };
+  const show = () => {
+    mock.subscribe.mockClear();
+    const view = mount(<PushLifecycle />);
+    mock.subscribe.mock.calls[0]![1](tap);
+    return view;
+  };
+  let answer!: (value: object) => void;
+  mock.history
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    )
+    .mockResolvedValue({ items: [] });
+  const first = show();
+  first.unmount();
+  const second = show();
+  await waitFor(() => expect(mock.push).toHaveBeenCalledOnce());
+  await act(async () => answer({ items: [] }));
+  second.unmount();
+  show();
+  await act(async () => {});
+  expect(mock.push).toHaveBeenCalledOnce();
+  mock.push.mockClear();
+  mock.history.mockReset();
+  mock.subscribe.mockReset();
 });
 it('checks ownership and current trip day before opening once, and fails closed on foreign events', async () => {
   mock.history
