@@ -50,6 +50,7 @@ from app.services.place_search import (
     my_poi_to_result,
     naver_item_to_result,
 )
+from app.services.restrooms import search_map
 from app.services.transport_place_overlap import overfetch_limit
 
 router = APIRouter(tags=["search"])
@@ -201,8 +202,10 @@ async def unified_search(
         # 검색에서 서울 식당 "안동장"(유사도만)이 안동하회마을(이름 일치)보다 먼저 나왔다(live e2e SRCH-002).
         async def _from_map() -> list[dict[str, Any]] | None:
             try:
-                data = await kor_travel_map.search_features(
-                    q=q,
+                data = await search_map(
+                    kor_travel_map,
+                    q,
+                    limit=limit,
                     # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
                     page_size=(
                         overfetch_limit(limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)

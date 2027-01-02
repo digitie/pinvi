@@ -82,6 +82,8 @@ class CarVehicleResponse(BaseModel):
     warnings: CarWarnings
     #: 마지막 읽기에서 답을 받지 못한 항목. 값이 있으면 그 전에 읽은 것이고, null이면 읽은 적이 없다.
     unread: list[Literal["range", "odometer", "battery", "charging"]] = Field(default_factory=list)
+    #: 현대자동차 개발자 콘솔에 등록하지 않은 차라 값을 주지 않았다. 등록하기 전에는 다시 읽어도 같다.
+    not_registered: bool = False
 
 
 class MyCarResponse(BaseModel):

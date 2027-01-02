@@ -13,7 +13,7 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy import func, select, text, update
 
-from app.clients.bluelink import BluelinkClient, BluelinkError
+from app.clients.bluelink import WARNING_PATHS, BluelinkClient, BluelinkError
 from app.core.config import settings
 from app.core.time import utc_now
 from app.models.my_car import CarConnection, CarLinkState, CarReading, CarVehicle
@@ -426,6 +426,37 @@ async def test_values_that_did_not_answer_are_named(
     fake.override[f"/car/status/{EV}/dte"] = (400, {"errCode": "4043"})
     empty = await read()
     assert empty["range"] is None and empty["unread"] == []
+
+
+async def test_car_missing_from_the_console_is_named(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    fake: FakeBluelink,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """콘솔에 등록하지 않은 차만 알린다. 로그에는 오류 번호만 남는다."""
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        service.logger, "warning", lambda event, **extra: logged.append({"event": event} | extra)
+    )
+    refused = (405, {"errCode": "4051", "errMsg": "private reply"})
+    statuses = [f"/car/status/{EV}/{name}" for name in ("dte", "odometer", "ev/battery")]
+    statuses += [f"/car/status/{EV}/ev/charging"]
+    statuses += [f"/car/status/warning/{EV}/{name}" for name in WARNING_PATHS.values()]
+    fake.override |= dict.fromkeys(statuses, refused)
+    client.cookies.update(auth_cookies(verified_user[0]))
+    ev, gas = (await _connect(client))["cars"]
+    assert ev["not_registered"] is True and ev["range"] is None and len(ev["unread"]) == 4
+    assert gas["not_registered"] is False and gas["unread"] == []
+    assert logged == [{"event": "car_items_unread", "codes": ["4051"]}]
+    # 등록하고 다시 읽으면 사라진다.
+    fake.override.clear()
+    await _change(session_factory, read_started_at=None)
+    ev = (await client.get(CAR)).json()["data"]["cars"][0]
+    assert ev["not_registered"] is False and ev["range"]["km"] == 168 and ev["unread"] == []
+    assert ev["odometer"]["at"] == ev["range"]["at"]
 
 
 async def test_slow_value_does_not_lose_the_others(

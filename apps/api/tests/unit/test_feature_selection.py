@@ -15,11 +15,13 @@ from app.services.feature_selection import (
     FeatureSelection,
     FeatureSelectionError,
     build_in_bounds_selection,
+    selects,
     split_unclustered,
     unclustered_groups,
 )
 
 FUEL = "06020000"
+RESTROOM = "05060000"
 # 전각 숫자 "02010000"(U+FF10~) — 8자리처럼 보이지만 ASCII 숫자가 아니다.
 _FULLWIDTH_02010000 = "".join(chr(0xFF10 + int(d)) for d in "02010000")
 
@@ -104,7 +106,40 @@ def test_translation_table(
 ) -> None:
     selection = build_in_bounds_selection(kinds, groups)
     assert list(selection.match) == match
-    assert list(selection.exclude) == [f"{kind}:{FUEL}" for kind in exclude_kinds]
+    assert list(selection.exclude) == [
+        *(f"{kind}:{FUEL}" for kind in exclude_kinds),
+        *([f"place:{RESTROOM}"] if "place" in exclude_kinds else []),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kinds", "groups", "shown"),
+    [
+        (None, None, False),
+        (["place"], None, False),
+        # 편의시설이나 다른 분류를 고른 것은 화장실을 고른 것이 아니다.
+        (None, ["05000000"], False),
+        (None, ["01000000"], False),
+        (None, [RESTROOM], True),
+        (["event"], ["02010000", RESTROOM], True),
+        # 장소 전체를 켠 채 화장실도 고르면 함께 보인다.
+        (["place"], [RESTROOM], True),
+    ],
+)
+def test_restrooms_show_only_when_chosen(
+    kinds: list[str] | None, groups: list[str] | None, shown: bool
+) -> None:
+    """공중화장실은 그 분류를 골랐을 때만 지도와 묶음 개수에 든다(소유자 결정 2027-01-02)."""
+    selection = build_in_bounds_selection(kinds, groups)
+    assert (f"place:{RESTROOM}" not in selection.exclude) is shown
+    assert selects(selection, "place", RESTROOM) is shown
+    # 장소가 없는 선택에는 보내지 않는다.
+    assert build_in_bounds_selection(["event"], None).exclude == (f"event:{FUEL}",)
+
+
+def test_hidden_group_wins_over_chosen_restrooms() -> None:
+    selection = build_in_bounds_selection(None, [RESTROOM], [RESTROOM])
+    assert not selects(selection, "place", RESTROOM)
 
 
 def test_all_kind_chips_equal_the_default_as_sets() -> None:
@@ -118,13 +153,13 @@ def test_all_kind_chips_equal_the_default_as_sets() -> None:
 def test_fuel_exclude_goes_to_every_effective_kind(kind: str) -> None:
     """어떤 kind가 0602를 쓰는지 가정하지 않는다 — 실효 kind마다 보낸다."""
     selection = build_in_bounds_selection([kind], ["02010000"])
-    assert selection.exclude == (f"{kind}:{FUEL}", f"place:{FUEL}")
+    assert selection.exclude == (f"{kind}:{FUEL}", f"place:{FUEL}", f"place:{RESTROOM}")
 
 
 def test_duplicates_collapse_before_counting() -> None:
     selection = build_in_bounds_selection(["place", "place"], ["02010000", "02010000"])
     assert selection.match == ("place", "place:02010000")
-    assert selection.exclude == (f"place:{FUEL}",)
+    assert selection.exclude == (f"place:{FUEL}", f"place:{RESTROOM}")
 
 
 @pytest.mark.parametrize(
@@ -150,7 +185,7 @@ def test_selector_lists_stay_within_the_map_limits() -> None:
     kinds = ["place", "event", "notice", "price", "weather", "route", "area"]
     selection = build_in_bounds_selection(kinds, None)
     assert len(selection.match) <= MAX_SELECTORS
-    assert len(selection.exclude) == len(kinds) <= MAX_SELECTORS
+    assert len(selection.exclude) == len(kinds) + 1 <= MAX_SELECTORS
 
 
 @pytest.mark.parametrize(
@@ -182,6 +217,7 @@ def test_hidden_groups_join_the_place_exclude_only() -> None:
     assert selection.match == DEFAULT_IN_BOUNDS_KINDS
     assert selection.exclude == (
         *(f"{kind}:{FUEL}" for kind in DEFAULT_IN_BOUNDS_KINDS),
+        f"place:{RESTROOM}",
         "place:06030300",
         "place:06030200",
     )
@@ -197,7 +233,12 @@ def test_unclustered_groups_leave_the_cluster_query() -> None:
     )
     assert single is not None
     assert single.match == (f"place:{AIRPORT}",)
-    assert single.exclude == (f"place:{FUEL}", "place:06030300", "place:06030200")
+    assert single.exclude == (
+        f"place:{FUEL}",
+        f"place:{RESTROOM}",
+        "place:06030300",
+        "place:06030200",
+    )
 
 
 def test_unclustered_split_follows_what_was_selected() -> None:
@@ -225,7 +266,7 @@ def test_hidden_and_unclustered_groups_are_validated() -> None:
     assert raised.value.details["parameter"] == "unclustered_category_groups"
 
     kinds = ["place", "event", "notice", "price", "weather", "route", "area"]
-    groups = [f"0{i}000000" for i in range(1, 10)]
+    groups = [f"0{i}000000" for i in range(1, 9)]
     assert len(groups) == MAX_EXCLUDED_GROUPS
     assert unclustered_groups(groups[:4], groups[4:]) == tuple(groups[:4])
     # 상한을 꽉 채워도 Map `exclude` 상한 안이다.
@@ -244,3 +285,4 @@ def test_official_recommendations_respect_hidden_groups() -> None:
     selection = build_in_bounds_selection(["place"], None, [AIRPORT])
     assert _matches("01070100", selection)
     assert not _matches("06050100", selection)
+    assert not _matches(RESTROOM, selection)

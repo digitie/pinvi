@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
@@ -52,6 +53,11 @@ _NO_DATA_CODES = {"4041", "4043", "4045", "4046", "5032"}
 class BluelinkError(Exception):
     """응답이 없거나 읽을 수 없다. 나중에 다시 부를 수 있다."""
 
+    def __init__(self, message: str, *, code: str = "") -> None:
+        super().__init__(message)
+        #: 로그에 남겨도 되는 오류 번호. 번호를 받지 못했으면 빈 글자다.
+        self.code = code
+
 
 class BluelinkLoginError(BluelinkError):
     """로그인이 만료됐거나 취소됐다."""
@@ -68,13 +74,13 @@ class BluelinkConsentError(BluelinkError):
 class BluelinkNoDataError(BluelinkError):
     """현대자동차에 그 값이 없다."""
 
-    def __init__(self, code: str) -> None:
-        super().__init__(f"bluelink no data {code}")
-        self.code = code
-
 
 class BluelinkUnsupportedError(BluelinkError):
     """그 차에는 없는 항목이다(내연기관 차의 배터리 등)."""
+
+
+class BluelinkNotRegisteredError(BluelinkError):
+    """개발자 콘솔에 등록하지 않은 차다. 등록하기 전에는 다시 불러도 같은 답이 온다."""
 
 
 @dataclass(frozen=True)
@@ -133,13 +139,13 @@ def _number(value: object) -> float | None:
     return number if math.isfinite(number) and number >= 0 else None
 
 
-def _sent_at(value: object) -> datetime | None:
-    """`YYYYMMDDHHmmSS`(한국 시각). 읽을 수 없으면 시각을 모르는 것으로 둔다."""
+def _sent_at(value: object, zone: tzinfo = KST) -> datetime | None:
+    """`YYYYMMDDHHmmSS`. 읽을 수 없으면 시각을 모르는 것으로 둔다."""
     text = str(value or "")
     if len(text) != 14 or not text.isascii() or not text.isdigit():
         return None
     try:
-        return datetime.strptime(text, "%Y%m%d%H%M%S").replace(tzinfo=KST)
+        return datetime.strptime(text, "%Y%m%d%H%M%S").replace(tzinfo=zone)
     except ValueError:
         return None
 
@@ -166,15 +172,19 @@ def _payload(response: httpx.Response) -> dict[str, Any]:
     body, code = _body(response)
     if response.status_code < 400 and body is not None and not code:
         return body
+    # 현대자동차가 보낸 글자를 그대로 로그에 옮기지 않는다. 번호 모양일 때만 쓴다.
+    number = code if re.fullmatch(r"[0-9]{3,5}", code) else str(response.status_code)
     if code in _LOGIN_CODES or (not code and response.status_code == 401):
-        raise BluelinkLoginError(f"bluelink login {code or response.status_code}")
+        raise BluelinkLoginError(f"bluelink login {number}", code=number)
     if code == "5005":
-        raise BluelinkConsentError("bluelink consent 5005")
+        raise BluelinkConsentError("bluelink consent 5005", code=number)
     if code in _NO_DATA_CODES:
-        raise BluelinkNoDataError(code)
+        raise BluelinkNoDataError(f"bluelink no data {number}", code=number)
     if code == "4006":
-        raise BluelinkUnsupportedError("bluelink unsupported 4006")
-    raise BluelinkError(f"bluelink error {code or response.status_code}")
+        raise BluelinkUnsupportedError("bluelink unsupported 4006", code=number)
+    if code == "4051":
+        raise BluelinkNotRegisteredError("bluelink not registered 4051", code=number)
+    raise BluelinkError(f"bluelink error {number}", code=number)
 
 
 class BluelinkClient:
@@ -205,10 +215,9 @@ class BluelinkClient:
         except BluelinkError as exc:
             body, code = _body(response)
             if code in _TOKEN_ENDED_CODES or (body or {}).get("error") == "invalid_grant":
-                raise BluelinkLoginError(f"bluelink token ended {code}") from None
+                raise BluelinkLoginError("bluelink token ended", code=exc.code) from None
             if isinstance(exc, BluelinkLoginError) or response.status_code in {400, 401, 403}:
-                reason = code or response.status_code
-                raise BluelinkRefusedError(f"bluelink token refused {reason}") from None
+                raise BluelinkRefusedError("bluelink token refused", code=exc.code) from None
             raise
 
     async def _issue(self, grant_type: str, **form: str) -> Tokens:
@@ -285,7 +294,8 @@ class BluelinkClient:
     async def odometer_km(self, access: str, car_id: str) -> Measured | None:
         rows = (await self._status(access, car_id, "odometer")).get("odometers")
         found = [
-            Measured(km, _sent_at(row.get("timestamp")))
+            # 이 값의 시각만 UTC다. 같은 전송의 `dte`보다 꼭 9시간 이르다.
+            Measured(km, _sent_at(row.get("timestamp"), UTC))
             for row in (rows if isinstance(rows, list) else [])
             if isinstance(row, dict) and (km := _km(row.get("value"), row.get("unit"))) is not None
         ]

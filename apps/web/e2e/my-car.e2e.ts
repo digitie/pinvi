@@ -30,6 +30,7 @@ const EV = {
   charging: { state: 'unplugged', at: AT },
   warnings: OFF,
   unread: [] as string[],
+  not_registered: false,
 };
 const GAS = {
   ...EV,
@@ -43,9 +44,13 @@ const GAS = {
   charging: null,
   warnings: { ...OFF, washer_fluid: true },
 };
-type Car = Omit<typeof EV, 'fuel_type' | 'range' | 'battery' | 'charging' | 'warnings'> & {
+type Car = Omit<
+  typeof EV,
+  'fuel_type' | 'range' | 'odometer' | 'battery' | 'charging' | 'warnings'
+> & {
   fuel_type: string | null;
   range: typeof EV.range | null;
+  odometer: typeof EV.odometer | null;
   battery: typeof EV.battery | null;
   charging: typeof EV.charging | null;
   warnings: Record<string, boolean | null>;
@@ -424,6 +429,17 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(page.getByText('다시 읽었습니다.')).toHaveCount(0);
     });
 
+    test('콘솔에 등록하지 않은 차는 등록하라고 알린다', async ({ page }) => {
+      const unread = ['battery', 'charging', 'odometer', 'range'];
+      const empty = { range: null, odometer: null, battery: null, charging: null };
+      await mockCar(page, active({ ...EV, ...empty, unread, not_registered: true }, GAS));
+      await page.goto('/settings/car');
+      await expect(page.getByText('콘솔에 등록하지 않은 차입니다')).toBeVisible();
+      await expect(page.getByText('이 차를 등록한 뒤 다시 읽어 주세요.')).toBeVisible();
+      await expect(page.getByText('잠시 뒤 다시 읽어 주세요.')).toHaveCount(0);
+      await expect(page.getByText('430km')).toBeVisible();
+    });
+
     test('현대자동차 쪽을 끊지 못했으면 그렇다고 알린다', async ({ page }) => {
       const box = await mockCar(page, active(EV));
       box.revoked = false;
@@ -433,7 +449,8 @@ for (const { name, ...viewport } of WIDTHS) {
       await expect(page.getByTestId('car-intro')).toBeVisible();
       await expect(page.getByText('끊지 못해 남아 있을 수 있습니다.')).toBeVisible();
 
-      // 다시 연결할 때 앞 연결을 끊지 못한 것도 알린다.
+      // 다시 연결할 때 앞 연결을 끊지 못한 것도 알린다. 닫힌 창이 기록을 되돌리는 중에 옮기면 이동이 취소된다.
+      await expect.poll(() => above(page)).toBe(0);
       await page.goto('/settings/car?connect=once');
       await expect(page.getByText('차를 연결했습니다. 앞에 쓰던 연결은')).toBeVisible();
     });

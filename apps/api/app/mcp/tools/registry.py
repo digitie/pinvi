@@ -31,6 +31,7 @@ from app.services.fuel_unobserved import (
     UnobservedFuelStations,
     get_unobserved_fuel_stations,
 )
+from app.services.restrooms import search_map
 from app.services.transport_place_overlap import overfetch_limit
 from app.services.trip import (
     TripBucket,
@@ -355,8 +356,10 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
             if args.kind in (None, item["kind"]) and (not bbox or _inside(item, bbox))
         ]
 
-    reading = client.search_features(
-        q=args.q,
+    reading = search_map(
+        client,
+        args.q,
+        limit=args.limit,
         kinds=kinds,
         # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
         page_size=(

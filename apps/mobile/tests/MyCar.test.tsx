@@ -109,6 +109,7 @@ const ev: MyCar['cars'][number] = {
   charging: { state: 'unplugged', at: AT },
   warnings: OFF,
   unread: [],
+  not_registered: false,
 };
 const gas: MyCar['cars'][number] = {
   ...ev,

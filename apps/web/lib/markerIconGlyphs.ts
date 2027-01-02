@@ -35,6 +35,7 @@ import {
   SquareParking,
   Star,
   Tent,
+  Toilet,
   TrainFront,
   Trees,
   Umbrella,
@@ -80,6 +81,7 @@ const GLYPHS: Record<MarkerGlyphName, LucideIcon> = {
   Plane,
   Hamburger,
   Ship,
+  Toilet,
   Hospital,
 };
 

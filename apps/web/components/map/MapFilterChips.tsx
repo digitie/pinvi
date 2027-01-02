@@ -184,13 +184,14 @@ export interface MapFilterChipsProps {
  * 흐려지며 화면 밖에 눌린 칩이 있으면 그쪽 끝에 점을 찍는다. 칩은 모두 버튼이라 Tab으로 차례로 닿고, 포커스가 간
  * 칩은 브라우저가 보이게 스크롤한다(`scroll-padding`으로 포커스 링이 끝에서 잘리지 않는다).
  *
- * 순서: [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 13개.
+ * 순서: [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소][화장실] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 15개.
  * 고른 칩 중 하나라도 맞으면 보인다(OR, `docs/architecture/explore-map-category-chips.md`).
  *
  * - '전체' 칩: 처음 눌려 있다. 다른 칩을 켜면 풀리고, 누르면 나머지 선택을 모두 푼다. 눌린 채 다시 누르거나 마지막 칩을 끄면
  *   아무것도 고르지 않은 상태가 되어 장소를 그리지 않는다.
  * - kind 칩: 고른 kind를 보인다. in-bounds `kinds`를 바꾼다 — 묶음(서버 클러스터)까지 같은 술어로 다시 센다.
  * - 분류 칩(장소 세부 분류, 중첩 `role="group"`): 장소 중 그 분류를 보인다. 장소가 켜져 있으면 "장소에 포함" 상태다.
+ *   화장실은 장소에 들지 않아 따로 켠다.
  * - 레이어 칩: 교통 레이어 토글(`TransportLayersState.toggle`)을 부른다. '전체'에서 켜면 교통만 보인다.
  *
  * 칩 상태는 URL에 싣지 않는다(의도) — 탐색 지도는 화면 범위도 URL에 없고, 새로 열면 늘 '전체'에서 시작한다.
@@ -233,7 +234,6 @@ export function MapFilterChips({
     });
   };
   const includedDescriptionId = useId();
-  const included = isCategoryGroupIncluded(filters);
   const kindChip = (item: (typeof EXPLORE_KIND_FILTERS)[number]) => (
     <FilterChip
       key={item.kind}
@@ -308,7 +308,7 @@ export function MapFilterChips({
                     pressed={filters.groups.has(group.code)}
                     onToggle={() => onToggleGroup(group.code)}
                     testId={`map-group-chip-${group.code}`}
-                    included={included}
+                    included={isCategoryGroupIncluded(filters, group.code)}
                     describedBy={includedDescriptionId}
                   />
                 ))}

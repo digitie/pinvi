@@ -12,6 +12,7 @@ import {
   PartyPopper,
   Plane,
   Ship,
+  Toilet,
   TrainFront,
   UtensilsCrossed,
   Check,
@@ -35,6 +36,7 @@ import {
   EXPLORE_CATEGORIES,
   INDIVIDUAL_MARKER_ZOOM,
   exploreCategoryCodes,
+  isPartOfPlaces,
   isRestAreaCategory,
   visibleRestAreaTarget,
   paletteHex,
@@ -104,6 +106,7 @@ const icons = {
   공항: Plane,
   여객선: Ship,
   휴게소: Hamburger,
+  화장실: Toilet,
   '축제·행사': PartyPopper,
   공지: Megaphone,
 } as const;
@@ -392,7 +395,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
       {chips.map((c) => {
         const Icon = icons[c.label];
         const on = state.selectedSet.has(c.label);
-        const disabled = state.includesPlaces && 'codes' in c;
+        const disabled = state.includesPlaces && 'codes' in c && isPartOfPlaces(c);
         return (
           <MapChipButton
             key={c.label}

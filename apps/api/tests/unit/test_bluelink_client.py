@@ -17,6 +17,7 @@ from app.clients.bluelink import (
     BluelinkError,
     BluelinkLoginError,
     BluelinkNoDataError,
+    BluelinkNotRegisteredError,
     BluelinkRefusedError,
     BluelinkUnsupportedError,
     CarKind,
@@ -90,13 +91,33 @@ async def test_range(kind: CarKind, body: dict[str, Any], expected: Measured | N
 
 async def test_odometer_uses_the_latest_row() -> None:
     rows = [
-        {"value": 10, "unit": 1, "timestamp": "20270101081200"},
-        {"value": 20, "unit": 1, "timestamp": "20270102081200"},
+        {"value": 10, "unit": 1, "timestamp": "20261231231200"},
+        {"value": 20, "unit": 1, "timestamp": "20270101231200"},
         {"value": 99, "unit": 1},
     ]
     found = await _client(200, {"odometers": rows}).odometer_km("t", "c")
     assert found == Measured(20, SENT)
     assert await _client(200, {"odometers": []}).odometer_km("t", "c") is None
+
+
+@pytest.mark.parametrize(
+    ("utc", "kst"),
+    [
+        ("20270102145959", datetime(2027, 1, 2, 23, 59, 59, tzinfo=KST)),
+        # 한국에서는 자정을 넘긴 다음 날이다.
+        ("20270102150000", datetime(2027, 1, 3, tzinfo=KST)),
+        ("20261231153000", datetime(2027, 1, 1, 0, 30, tzinfo=KST)),
+    ],
+)
+async def test_only_the_odometer_time_is_utc(utc: str, kst: datetime) -> None:
+    odometer = await _client(
+        200, {"odometers": [{"value": 1, "unit": 1, "timestamp": utc}]}
+    ).odometer_km("t", "c")
+    assert odometer is not None and odometer.at == kst
+    # 같은 전송의 주행 가능 거리는 한국 시각으로 온다.
+    local = {"value": 1, "unit": 1, "timestamp": kst.strftime("%Y%m%d%H%M%S")}
+    distance = await _client(200, local).range_km("t", "c", "gas")
+    assert distance is not None and distance.at == odometer.at
 
 
 @pytest.mark.parametrize(
@@ -128,6 +149,8 @@ async def test_missing_warning_is_unknown_not_off() -> None:
         (400, {"errCode": "5005"}, BluelinkConsentError),
         (400, {"errCode": "4045"}, BluelinkNoDataError),
         (400, {"errCode": "4006"}, BluelinkUnsupportedError),
+        (405, {"errCode": "4051", "errMsg": "secret"}, BluelinkNotRegisteredError),
+        (405, {"errCode": "secret"}, BluelinkError),
         (200, {"errCode": "5001"}, BluelinkError),
         (502, b"<html>", BluelinkError),
         (200, b"[]", BluelinkError),
@@ -138,6 +161,7 @@ async def test_errors(status: int, body: Any, error: type[BluelinkError]) -> Non
         await _client(status, body).battery_percent("secret-access", "secret-car")
     assert type(caught.value) is error
     assert "secret" not in str(caught.value)
+    assert caught.value.code.isdigit()
 
 
 async def test_transport_error_hides_the_car_id() -> None:

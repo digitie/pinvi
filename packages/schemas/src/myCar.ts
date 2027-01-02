@@ -40,6 +40,8 @@ export const CarVehicleSchema = z.object({
   warnings: CarWarningsSchema,
   /** 마지막 읽기에서 답을 받지 못한 항목. 값이 있으면 그 전에 읽은 것이고, null이면 읽은 적이 없다. */
   unread: z.array(z.enum(['range', 'odometer', 'battery', 'charging'])),
+  /** 현대자동차 개발자 콘솔에 등록하지 않은 차다. 등록하기 전에는 다시 읽어도 같다. 이 필드가 없던 서버면 false. */
+  not_registered: z.boolean().default(false),
 });
 export type CarVehicle = z.infer<typeof CarVehicleSchema>;
 

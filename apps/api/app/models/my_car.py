@@ -117,7 +117,8 @@ class CarReading(Base):
     battery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     charging: Mapped[str | None] = mapped_column(String(16))
     charging_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    #: 경고등 이름 → 켜짐(true), 꺼짐(false), 모름(null). `incomplete`는 이번에 답하지 않은 것이 있다는 표시.
+    #: 경고등 이름 → 켜짐(true), 꺼짐(false), 모름(null). `incomplete`는 이번에 답하지 않은 것이 있다는 표시,
+    #: `not_registered`는 콘솔에 등록하지 않은 차라는 표시다.
     warnings: Mapped[dict[str, bool | None]] = mapped_column(JSONB, server_default=text("'{}'"))
     #: 마지막 읽기에서 답하지 않은 항목(`range`, `odometer`, `battery`, `charging`).
     unread: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))

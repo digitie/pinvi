@@ -133,6 +133,7 @@ const afterPlace = [
   '공항',
   '여객선',
   '휴게소',
+  '화장실',
   '축제·행사',
   '공지',
   '졸음쉼터',
@@ -770,6 +771,13 @@ const CATEGORY_FIXTURES = [
     category: '06050000',
     icon: 'airport',
   },
+  {
+    id: 'e2e-cat-toilet',
+    kind: 'place',
+    name: '정동 화장실',
+    category: '05060000',
+    icon: 'toilet',
+  },
 ].map((f, i) => ({
   feature_id: f.id,
   kind: f.kind,
@@ -783,7 +791,11 @@ const CATEGORY_FIXTURES = [
 
 /** 기본 확대(12)에서는 역이 숨는다 — 확대 13부터 보인다. */
 const STATIONS = ['e2e-cat-train', 'e2e-cat-subway'];
-const OVERVIEW = CATEGORY_FIXTURES.map((f) => f.feature_id).filter((id) => !STATIONS.includes(id));
+/** 공중화장실은 그 분류를 골랐을 때만 온다. */
+const RESTROOM = 'e2e-cat-toilet';
+const OVERVIEW = CATEGORY_FIXTURES.map((f) => f.feature_id).filter(
+  (id) => !STATIONS.includes(id) && id !== RESTROOM,
+);
 
 /** Map 선택자 의미를 흉내 낸 in-bounds 목 — kinds ∪ (place 중 분류 접두) − 제외 분류. 고른 것이 없으면 전부. */
 function categoryAnswer(kinds: string[], groups: string[], excluded: string[]) {
@@ -791,6 +803,7 @@ function categoryAnswer(kinds: string[], groups: string[], excluded: string[]) {
     codes.some((code) => category.startsWith(code.replace(/(00)+$/, '')));
   return CATEGORY_FIXTURES.filter((f) => {
     if (f.kind === 'place' && within(excluded, f.category)) return false;
+    if (f.feature_id === RESTROOM) return groups.includes(f.category);
     if (kinds.length === 0 && groups.length === 0) return true;
     return kinds.includes(f.kind) || (f.kind === 'place' && within(groups, f.category));
   });
@@ -1066,6 +1079,32 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect.poll(shownNames).toEqual(names('e2e-cat-rest'));
     expect(distinct()).toEqual([q(), q([], ['06040100'])]);
     await expect(page.getByTestId('feature-map-empty')).toHaveCount(0);
+  });
+
+  test("탐색 지도 분류 칩은 화장실을 눌렀을 때만 화장실을 보이고 '장소'와 함께 켜고 끈다", async ({
+    page,
+  }) => {
+    const { distinct, shownNames, names } = await openCategoryMap(page);
+    const toilet = chipOf(page, 'map-group-chip-05060000');
+    await expect(toilet).toHaveText('화장실');
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect.poll(shownNames).not.toContain('서울 빛초롱 축제');
+    const places = await shownNames();
+    expect(places).not.toContain('정동 화장실');
+    // 장소에 들지 않으므로 장소를 켠 채로도 눌린다.
+    await expect(toilet).not.toHaveAttribute('aria-disabled', 'true');
+    await toilet.click();
+    await expect.poll(shownNames).toEqual([...places, '정동 화장실'].sort());
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect.poll(shownNames).toEqual(names(RESTROOM));
+    await toilet.click();
+    await expect.poll(shownNames).toEqual([]);
+    expect(distinct()).toEqual([
+      q(),
+      q(['place']),
+      q(['place'], ['05060000']),
+      q([], ['05060000']),
+    ]);
   });
 
   test('탐색 지도 분류 칩은 여객선터미널을 하나씩 받아 가까운 곳끼리 숫자로 묶는다', async ({

@@ -79,7 +79,15 @@ export const carChargingText = (car: CarVehicle) =>
   car.charging ? CHARGING_LABELS[car.charging.state] : missingText(car, 'charging');
 
 /** 주행 가능 거리가 비어 있을 때의 제목과 설명. */
-export function carNoRangeText(car: Pick<CarVehicle, 'unread'>): { title: string; text: string } {
+export function carNoRangeText(car: Pick<CarVehicle, 'unread' | 'not_registered'>): {
+  title: string;
+  text: string;
+} {
+  if (car.not_registered)
+    return {
+      title: '콘솔에 등록하지 않은 차입니다',
+      text: '현대자동차 개발자 콘솔에 이 차를 등록한 뒤 다시 읽어 주세요.',
+    };
   return car.unread.includes('range')
     ? {
         title: '주행 가능 거리를 읽지 못했습니다',
@@ -338,7 +346,16 @@ export function carListText({
         : '현대자동차에서 차 정보를 읽지 못했습니다. 잠시 뒤 다시 읽어 주세요.',
       warning: true,
     };
-  if (cars.some((car) => car.unread.length || car.warnings.incomplete))
+  const unread = cars.filter((car) => car.unread.length || car.warnings.incomplete);
+  const unregistered = unread.filter((car) => car.not_registered);
+  if (unregistered.length)
+    return {
+      text:
+        `현대자동차 개발자 콘솔에 등록하지 않은 차는 값을 읽을 수 없습니다.` +
+        (unregistered.length < unread.length ? ' 다른 차에도 읽지 못한 값이 있습니다.' : ''),
+      warning: true,
+    };
+  if (unread.length)
     return { text: '읽지 못한 값이 있습니다. 잠시 뒤 다시 읽어 주세요.', warning: true };
   if (cars.length) return null;
   return readAt == null

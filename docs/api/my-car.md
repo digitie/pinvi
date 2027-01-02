@@ -39,6 +39,7 @@
         "charging": { "state": "unplugged", "at": "…" }, // unplugged | plugged | charging
         "warnings": { "low_fuel": false, "tire_pressure": null }, // true 켜짐, false 꺼짐, null 확인 안 됨
         "unread": [], // 마지막 읽기에서 답을 받지 못한 항목: range | odometer | battery | charging
+        "not_registered": false, // true면 현대자동차 개발자 콘솔에 등록하지 않은 차라 값을 주지 않았다
       },
     ],
   },

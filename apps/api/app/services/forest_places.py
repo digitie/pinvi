@@ -34,6 +34,7 @@ from app.clients.kor_travel_map import (
 )
 from app.core.time import KST
 from app.schemas.source_place import SourcePlace
+from app.services.restrooms import asks_for_restrooms
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,8 @@ KRFOREST_DATASETS: Final = PLACE_DATASETS[:3]
 ROUTE_DATASETS: Final = ("knps_trails", "krforest_mountain_trails", "krforest_dulle_trails")
 AREA_DATASETS: Final = ("knps_protected_areas",)
 SEARCH_DATASETS: Final = PLACE_DATASETS + ROUTE_DATASETS + AREA_DATASETS
+#: 검색어에 "화장실"이 있을 때만 찾는다.
+_RESTROOMS: Final = "knps_restrooms"
 
 #: 표식 색. Map이 쓰던 값 그대로다. 적지 않은 자료는 국립공원 색이다.
 _MARKER_COLORS: Final = {
@@ -177,8 +180,9 @@ class ForestPlaces:
 
     async def search(self, query: str, *, limit: int) -> list[dict[str, Any]] | None:
         """이름으로 찾은 숲·산 장소(Map 항목 모양). 읽지 못하면 None."""
+        datasets = [x for x in SEARCH_DATASETS if x != _RESTROOMS or asks_for_restrooms(query)]
         try:
-            places = await self._client.search(query, datasets=SEARCH_DATASETS, limit=limit)
+            places = await self._client.search(query, datasets=datasets, limit=limit)
         except KorTravelForestUnavailable as exc:
             logger.warning("forest_places.search_failed", extra={"code": exc.code})
             return None

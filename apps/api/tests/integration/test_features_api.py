@@ -172,7 +172,7 @@ async def test_in_bounds_maps_kor_travel_map_shape(
     # 응답을 거르지 않으므로 여유분 없이 limit을 그대로 청한다(주유소는 Map exclude가 뺀다).
     assert fake.calls["in_bounds"]["max_items"] == 500
     assert fake.calls["in_bounds"]["match"] == ["place"]
-    assert fake.calls["in_bounds"]["exclude"] == ["place:06020000"]
+    assert fake.calls["in_bounds"]["exclude"] == ["place:06020000", "place:05060000"]
 
 
 async def test_nearby_uses_lon_lat_and_distance(
@@ -497,6 +497,17 @@ class _TransportOverlapClient(_FakeKorTravelMapClient):
             "distance_m": 50.0,
         },
         {
+            "feature_id": "f_restroom",
+            "kind": "place",
+            "name": "광안리 공중화장실",
+            "category": "05060000",
+            "lon": 129.117,
+            "lat": 35.154,
+            "marker_color": "P-09",
+            "marker_icon": "toilet",
+            "distance_m": 60.0,
+        },
+        {
             "feature_id": "f_incident",
             "kind": "notice",
             "name": "경부선 사고",
@@ -566,7 +577,59 @@ async def test_in_bounds_never_returns_fuel_stations(
     assert "f_fuel" not in ids
     call = fake.calls["in_bounds"]
     kinds = {selector.split(":", 1)[0] for selector in call["match"]}
-    assert set(call["exclude"]) == {f"{kind}:06020000" for kind in kinds}
+    hidden = {"place:05060000"} if "place" in kinds else set()
+    assert set(call["exclude"]) == {f"{kind}:06020000" for kind in kinds} | hidden
+
+
+@pytest.mark.parametrize(
+    ("query", "shown"),
+    [
+        ("", False),
+        ("&kinds=place", False),
+        ("&category_groups=05000000", False),
+        ("&recommendations=heritage", False),
+        ("&category_groups=05060000", True),
+        ("&kinds=place&category_groups=05060000", True),
+    ],
+)
+async def test_in_bounds_shows_restrooms_only_when_chosen(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, query: str, shown: bool
+) -> None:
+    _override(_TransportOverlapClient())
+    try:
+        resp = await client.get(
+            f"/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15{query}",
+            cookies=auth_cookies(verified_user[0]),
+        )
+    finally:
+        _clear()
+
+    assert resp.status_code == 200, resp.text
+    ids = [i["feature_id"] for i in resp.json()["data"]["items"]]
+    assert ("f_restroom" in ids) is shown
+
+
+@pytest.mark.parametrize(("query", "shown"), [("", False), ("&category=05060000", True)])
+async def test_nearby_shows_restrooms_only_when_chosen(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    grant_location_consent: Any,
+    query: str,
+    shown: bool,
+) -> None:
+    await grant_location_consent(verified_user[0])
+    _override(_TransportOverlapClient())
+    try:
+        resp = await client.get(
+            f"/features/nearby?lon=129.118&lat=35.155&radius_m=5000{query}",
+            cookies=auth_cookies(verified_user[0]),
+        )
+    finally:
+        _clear()
+
+    assert resp.status_code == 200, resp.text
+    assert ("f_restroom" in [i["feature_id"] for i in resp.json()["data"]]) is shown
 
 
 async def test_in_bounds_rejects_removed_category_parameter(

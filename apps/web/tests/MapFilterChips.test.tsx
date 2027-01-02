@@ -78,7 +78,7 @@ function renderChips(over: Partial<MapFilterChipsProps> = {}) {
 
 /** 탐색 지도 검색창 아래 분류 칩 줄(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). */
 describe('MapFilterChips', () => {
-  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소] ⎸ [축제·행사][공지] + 교통 2개 = 14개', () => {
+  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소][화장실] ⎸ [축제·행사][공지] + 교통 2개 = 15개', () => {
     renderChips({ filters: filters(['event']) });
     const kinds = screen.getByRole('group', { name: '장소 분류' });
     expect(
@@ -96,18 +96,19 @@ describe('MapFilterChips', () => {
       '공항',
       '여객선',
       '휴게소',
+      '화장실',
       '축제·행사',
       '공지',
     ]);
-    // 분류 8개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
+    // 분류 9개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
     expect(screen.queryByTestId('map-kind-chip-price')).toBeNull();
     const nested = within(kinds).getByRole('group', { name: '장소 세부 분류' });
     expect(
       within(nested)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '여객선', '휴게소']);
-    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(14);
+    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '여객선', '휴게소', '화장실']);
+    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(15);
     // 고른 것이 있으면 '전체'는 눌리지 않는다.
     expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
       'aria-pressed',
@@ -180,10 +181,10 @@ describe('MapFilterChips', () => {
 /** 칩 버튼 안에 보이는 알약. */
 const pill = (chip: HTMLElement) => within(chip).getByTestId('map-chip-pill');
 
-describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 6개)', () => {
+describe('"장소에 포함" 상태(장소가 켜져 있을 때 장소에 드는 분류 칩)', () => {
   it('모두 aria-disabled·설명·포함 표시를 달고, 고른 분류는 aria-pressed="true"와 눌린 모양을 유지한다', () => {
     renderChips({ filters: filters(['place'], ['02010000', '03000000']) });
-    for (const group of EXPLORE_CATEGORY_GROUPS) {
+    for (const group of EXPLORE_CATEGORY_GROUPS.filter((g) => g.partOfPlaces)) {
       const chip = screen.getByTestId(`map-group-chip-${group.code}`);
       expect(chip, group.label).toHaveAttribute('aria-disabled', 'true');
       expect(chip, group.label).toHaveAccessibleDescription(CATEGORY_GROUP_INCLUDED_DESCRIPTION);
@@ -199,6 +200,15 @@ describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 6개)
     expect(other).toHaveAttribute('aria-pressed', 'false');
     expect(pill(other)).toHaveClass('bg-surface-strong');
     expect(screen.getByTestId('map-kind-chip-place')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('화장실 칩은 장소를 켜도 보통 토글이다 — 장소에 들지 않는다', () => {
+    renderChips({ filters: filters(['place']) });
+    const chip = screen.getByRole('button', { name: '화장실' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(chip).not.toHaveAttribute('aria-disabled');
+    expect(chip).not.toHaveAttribute('aria-describedby');
+    expect(within(chip).queryByTestId('map-chip-included')).toBeNull();
   });
 
   it('장소가 꺼져 있으면 분류 칩은 보통 토글이다(aria-disabled·포함 표시 없음)', () => {
@@ -280,6 +290,8 @@ describe('칩 아이콘 분류별 색', () => {
       ['여객선', null, 'P-10'],
       // Map `krex.REST_AREA_MARKER_COLOR`.
       ['휴게소', null, 'P-06'],
+      // Map `tourism_places` 공중화장실.
+      ['화장실', null, 'P-09'],
     ]);
     for (const group of EXPLORE_CATEGORY_GROUPS) {
       if (group.paletteKey == null) continue;
@@ -294,6 +306,7 @@ describe('칩 아이콘 분류별 색', () => {
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail-metro'));
     expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
     expect(iconOf('여객선')).toBe(bundledMarkerIcon('ferry'));
+    expect(iconOf('화장실')).toBe(bundledMarkerIcon('toilet'));
     // 고속도로 휴게소 마커(Map maki fast-food → PinVi 전용 키 rest-area)와 '휴게소' 칩은 같은 묶인 그림이다.
     expect(iconOf('휴게소')).toBe(bundledMarkerIcon('rest-area'));
     // 패스트푸드 음식점의 maki fast-food는 묶지 않는다(maki SVG 그대로).
@@ -356,14 +369,15 @@ describe('EXPLORE_CATEGORY_GROUPS', () => {
       ['06060000'],
       // 휴게소 = 고속도로 휴게소(하위 06040101 한국도로공사 포함). 부모 06040000이 아니다.
       ['06040100'],
+      ['05060000'],
     ]);
     // 한 코드가 두 칩에 들지 않는다.
     const codes = EXPLORE_CATEGORY_GROUPS.flatMap((g) => g.categories.map((c) => c.code));
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 9개', () => {
-    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(11);
+  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 10개', () => {
+    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(12);
     expect(MAX_EXPLORE_QUERY_SELECTORS).toBeLessThanOrEqual(16);
     const everything = filters(
       ['event', 'notice'],
@@ -405,6 +419,19 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
     expect(exploreFilterQuery(filters(['place'], ['02010000']))).toEqual({
       kinds: ['place'],
       categoryGroups: [],
+    });
+  });
+
+  it('화장실은 장소를 켜도 보낸다 — kind가 모두 켜져 있으면 kind도 함께 보낸다', () => {
+    const restroom = ['05060000'] as const;
+    expect(exploreFilterQuery(filters(['place'], ['02010000', ...restroom]))).toEqual({
+      kinds: ['place'],
+      categoryGroups: restroom,
+    });
+    // kind를 생략하면 서버는 화장실만 고른 것으로 읽는다.
+    expect(exploreFilterQuery(filters(['place', 'event', 'notice'], [...restroom]))).toEqual({
+      kinds: ['place', 'event', 'notice'],
+      categoryGroups: restroom,
     });
   });
 
@@ -452,6 +479,9 @@ describe('칩 상태 전이(§2.2)', () => {
     const placeOn = filters(['place'], ['02010000']);
     expect(toggleExploreGroup(placeOn, '02010000')).toBe(placeOn);
     expect(toggleExploreGroup(placeOn, '03000000')).toBe(placeOn);
+    expect(toggleExploreGroup(placeOn, '05060000')).toEqual(
+      filters(['place'], ['02010000', '05060000']),
+    );
   });
 });
 
@@ -489,6 +519,14 @@ describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
     const airport = exploreFilterQuery(filters([], ['06050000']));
     expect(explorePointMatchesQuery(place('06050000'), airport)).toBe(true);
     expect(explorePointMatchesQuery(place('06030300'), airport)).toBe(false);
+  });
+
+  it('화장실은 장소를 켰어도 그 분류를 골랐을 때만 맞는다', () => {
+    const toilet = place('05060000');
+    expect(explorePointMatchesQuery(toilet, exploreFilterQuery(filters(['place'])))).toBe(false);
+    expect(
+      explorePointMatchesQuery(toilet, exploreFilterQuery(filters(['place'], ['05060000']))),
+    ).toBe(true);
   });
 
   it("'전체'(기본 쿼리)는 닫는 근거가 아니다", () => {

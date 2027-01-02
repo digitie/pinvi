@@ -39,6 +39,7 @@ const car = (over: Partial<CarVehicle> = {}): CarVehicle => ({
   charging: null,
   warnings: off,
   unread: [],
+  not_registered: false,
   ...over,
 });
 const mine = (...cars: CarVehicle[]): MyCar => ({
@@ -155,6 +156,22 @@ describe('읽지 못한 값', () => {
     expect(carReadInFull({ ...mine(car()), problem: 'unavailable' })).toBe(false);
     expect(carReadInFull({ ...mine(car()), state: 'expired' })).toBe(false);
     expect(carReadInFull(mine(car()))).toBe(true);
+  });
+
+  it('콘솔에 등록하지 않은 차는 다시 읽으라고만 하지 않고 등록하라고 알린다', () => {
+    const missing = car({ range: null, unread: ['range', 'odometer'], not_registered: true });
+    expect(carNoRangeText(missing)).toEqual({
+      title: '콘솔에 등록하지 않은 차입니다',
+      text: '현대자동차 개발자 콘솔에 이 차를 등록한 뒤 다시 읽어 주세요.',
+    });
+    const notice = '현대자동차 개발자 콘솔에 등록하지 않은 차는 값을 읽을 수 없습니다.';
+    expect(carListText(mine(car(), missing))?.text).toBe(notice);
+    expect(carListText(mine(missing, lost('range')))?.text).toBe(
+      `${notice} 다른 차에도 읽지 못한 값이 있습니다.`,
+    );
+    expect(carDayCard(mine(missing), day('2027-01-02'), [], NOW)?.title).toBe(
+      '콘솔에 등록하지 않은 차입니다',
+    );
   });
 });
 
