@@ -1,5 +1,5 @@
 import type { FeatureDetailCard } from '@pinvi/schemas';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HeritageZoneLayer } from '../components/map/HeritageZoneLayer';
@@ -49,6 +49,8 @@ const view = (shown: FeatureDetailCard | null) => (
   </>
 );
 const ids = () => screen.queryAllByTestId('line').map(({ dataset }) => dataset.id);
+/** 답이 화면에 반영될 때까지. 없어야 할 것을 확인하기 전에 기다린다. */
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
 
 beforeEach(() => {
   heritageZones.mockReset();
@@ -85,7 +87,7 @@ it('다음 장소를 열면 앞 장소의 늦은 답을 그리지 않는다', as
   answers.second?.({ zones: [zone('designated')] });
   await waitFor(() => expect(ids()).toHaveLength(2));
   answers.first?.({ zones: [zone('designated'), zone('buffer')] });
-  await Promise.resolve();
+  await settle();
   expect(ids()).toHaveLength(2);
 });
 
@@ -95,5 +97,6 @@ it('구역이 없는 장소는 부르지 않고, 읽지 못하면 선만 없다'
   heritageZones.mockRejectedValue(new Error('끊김'));
   rerender(view(card('palace')));
   await waitFor(() => expect(heritageZones).toHaveBeenCalledOnce());
+  await settle();
   expect(ids()).toEqual([]);
 });

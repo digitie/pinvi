@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@pinvi/api-client';
 import type { FeatureDetailCard, InfoSection } from '@pinvi/schemas';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -13,6 +13,8 @@ import {
   SafetyNotices,
   SafetySigns,
 } from '../components/PlaceInfo';
+import { useHeritageZones } from '../lib/heritageZones';
+import { useShowHeritageZones } from '../lib/useShowHeritageZones';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../lib/api', () => ({ apiClient: { request } }));
@@ -37,6 +39,8 @@ const card = (flags: Partial<FeatureDetailCard>) =>
   ({ kind: 'place', feature_id: 'f1', ...flags }) as FeatureDetailCard;
 const alertCheck = { last_success_at: '2027-01-01T21:10:00Z', last_alerts: ['강풍주의보'] };
 const off = new ApiError('NOT_FOUND', '없음', 404);
+/** 답이 화면에 반영될 때까지. 없어야 할 것을 확인하기 전에 기다린다. */
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
 
 beforeEach(() => request.mockReset());
 
@@ -63,6 +67,7 @@ it('물어볼 것이 없으면 부르지 않고, 읽지 못하면 알리고, 꺼
   request.mockRejectedValueOnce(off);
   show(<SafetyNotices card={card({ safety_available: true })} alertCheck={null} />);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await settle();
   expect(screen.queryByTestId('safety-notices')).toBeNull();
 });
 
@@ -82,11 +87,41 @@ it('산사태 예보는 발령을 보이고, 발효 중인 것이 없으면 그�
   request.mockResolvedValueOnce({ status: 'ok', as_of: null, notices: [] });
   const none = show(<LandslideNotice card={wanted} />);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await settle();
   expect(screen.queryByTestId('landslide-notice')).toBeNull();
   none.unmount();
   request.mockRejectedValueOnce(new Error('끊김'));
   show(<LandslideNotice card={wanted} />);
   expect(await screen.findByLabelText('산사태 정보를 확인하지 못했습니다.')).toBeTruthy();
+});
+
+it('국가유산 구역의 선은 상세를 바꾸거나 닫으면 지운다', async () => {
+  const ring = [
+    [126.97, 37.57],
+    [126.98, 37.57],
+    [126.98, 37.58],
+    [126.97, 37.57],
+  ];
+  const geometry = { type: 'MultiPolygon', coordinates: [[ring]] };
+  request.mockResolvedValue({ zones: [{ title: '경복궁', zone: 'designated', geometry }] });
+  const client = new QueryClient();
+  const lines = () => useHeritageZones.getState().lines;
+  const palace = card({ heritage_zones_available: true });
+  const { rerender, unmount } = renderHook(({ shown }) => useShowHeritageZones(shown), {
+    initialProps: { shown: palace },
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <>{children}</>
+      </QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(lines()?.designated).toBeTruthy());
+  rerender({ shown: card({ feature_id: 'cafe' }) });
+  expect(lines()).toBeNull();
+  rerender({ shown: palace });
+  expect(lines()?.designated).toBeTruthy();
+  unmount();
+  expect(lines()).toBeNull();
 });
 
 it('선정, 백과사전, 일정 표시는 있을 때만 그린다', () => {

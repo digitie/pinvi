@@ -1,6 +1,6 @@
 import { ApiError } from '@pinvi/api-client';
 import type { FeatureDetailCard, InfoSection } from '@pinvi/schemas';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -32,6 +32,8 @@ const controls: InfoSection = {
 const card = (safety_available: boolean) =>
   ({ kind: 'place', feature_id: 'f1', safety_available }) as FeatureDetailCard;
 const alertCheck = { last_success_at: '2027-01-01T21:10:00Z', last_alerts: ['강풍주의보'] };
+/** 답이 화면에 반영될 때까지. 없어야 할 것을 확인하기 전에 기다린다. */
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
 
 beforeEach(() => safety.mockReset());
 
@@ -64,6 +66,7 @@ it('읽지 못하면 없는 것으로 보이지 않게 알리고, 꺼진 기능�
   safety.mockRejectedValueOnce(new ApiError('NOT_FOUND', '없음', 404));
   const { container } = render(<SafetyNotices card={card(true)} alertCheck={null} />);
   await vi.waitFor(() => expect(safety).toHaveBeenCalledTimes(2));
+  await settle();
   expect(container).toBeEmptyDOMElement();
 });
 
