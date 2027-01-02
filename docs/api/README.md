@@ -9,6 +9,7 @@
 | ------------------------------------ | --------------------------------------------------------------------------------------- | ------ |
 | [auth.md](./auth.md)                 | 이메일 가입/로그인/verify/refresh + Google/Naver/Kakao OAuth                            | 1~2    |
 | [users.md](./users.md)               | 프로필/동의/탈퇴/avatar/OAuth 연결                                                      | 1~2    |
+| [my-car.md](./my-car.md)             | 내 차(현대자동차 블루링크) 연결과 마지막 값. 허용한 계정만                              | post   |
 | [trips.md](./trips.md)               | Trip CRUD + 검색 + 동반자 + 공유 토큰 + items + 내보내기                                | 2/4    |
 | [pois.md](./pois.md)                 | POI CRUD + reorder (fractional indexing)                                                | 2      |
 | [features.md](./features.md)         | 라이브러리 feature read (in-bounds / nearby / search / weather; 통합 `/search`는 T-129) | 4      |

@@ -1466,3 +1466,17 @@ trip_day_rise_sets·trip_poi_rise_sets를 삭제한다. 일출·일몰·월출·
 `app.telegram_notification_preferences`의 `trip_created_enabled`와 `companion_invited_enabled`는 각각 여행 생성과 동행 초대 알림을 제어한다. 두 열은 `boolean NOT NULL DEFAULT true`이며 발송에는 사용자가 지정한 검증된 활성 기본 대상이 필요하다. 설정 행이 없을 때도 같은 규칙을 적용한다. 대상 등록·활성화와 일정·특보 수신 동의는 변경하지 않는다.
 
 `ops_console.ops_outbox`의 `block_legacy_telegram_lease` 트리거는 0123 발송 정책 표시가 없는 워커의 사용자 알림 예약·갱신을 차단한다. 표시는 워커 트랜잭션에만 적용한다. [운영 복귀](runbooks/deploy.md#3-rollback) 시 DB는 유지한다. 시험용 downgrade에서는 0123 감사 기록이 있으면 이전 CHECK를 `NOT VALID`로 복원해 기존 이력을 보존하고 새 행에 이전 계약을 적용한다.
+
+## 내 차 (0126)
+
+새 표 네 개만 더한다. 모두 `app` schema이고 사용자 행이 지워지면 함께 지워진다. 규칙은
+[내 차 연동](integrations/my-car.md)에 있다.
+
+- car_link_states: 진행 중인 연결 시도. PK = user_id라 사용자마다 하나다. state_hash(UNIQUE), handoff_hash,
+  code_ciphertext, return_to(`web`|`app`), expires_at. 한 번 쓰면 지운다.
+- car_connections: PK = user_id. connection_id(연결할 때마다 새 값), access_ciphertext, refresh_ciphertext,
+  access_expires_at, status(`active`|`expired`), problem(`unavailable`|`consent`), connected_at, read_started_at, read_at.
+- car_vehicles: PK = vehicle_id, FK car_connections ON DELETE CASCADE. car_id_ciphertext, car_id_hash((user_id,
+  car_id_hash) UNIQUE), name, kind, position, is_primary(사용자마다 하나, 부분 UNIQUE), fuel_type(사용자가 고름).
+- car_readings: PK = vehicle_id, FK car_vehicles ON DELETE CASCADE. 차마다 마지막 값 한 벌 — 거리·누적 거리·배터리·충전과
+  각 값의 기준 시각, warnings(jsonb, 경고등 이름 → true|false|null).
