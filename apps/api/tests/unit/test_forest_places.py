@@ -591,6 +591,19 @@ async def test_forest_places_stay_out_of_other_views(over: dict[str, Any]) -> No
     assert (await _bounds([], _Forest(_raw()), **over)).items == []
 
 
+@pytest.mark.parametrize(
+    ("over", "asked"),
+    [({}, False), ({"kinds": ["place"]}, False), ({"category_groups": ["05060000"]}, True)],
+)
+async def test_map_view_reads_park_restrooms_only_when_chosen(
+    over: dict[str, Any], asked: bool
+) -> None:
+    forest = _Forest(_raw(TRAIL, dataset="knps_restrooms", category="05060000", name="화장실"))
+    data = await _bounds([], forest, **over)
+    assert ([item.name for item in data.items] == ["화장실"]) is asked
+    assert ("knps_restrooms" in forest.requests[0].url.params.get_list("dataset")) is asked
+
+
 async def test_map_view_survives_a_forest_outage() -> None:
     restaurant = {"feature_id": OTHER, "kind": "place", "name": "식당", "lon": 127.6, "lat": 37.6}
     data = await _bounds([restaurant], _Forest(status=502))

@@ -21,6 +21,7 @@ from app.clients.kor_travel_map import (
     KorTravelMapError,
 )
 from app.services.feature_selection import RESTROOM_CATEGORY
+from app.services.transport_place_overlap import overfetch_limit
 
 _PREFIX: Final[str] = category_subtree_prefix(RESTROOM_CATEGORY)
 _WORD: Final[str] = "화장실"
@@ -42,19 +43,21 @@ def without_restrooms(items: Iterable[Any]) -> list[dict[str, Any]]:
 
 
 async def search_map(
-    client: KorTravelMapClient, query: str, *, limit: int, page_size: int, **where: Any
+    client: KorTravelMapClient, query: str, *, limit: int, **where: Any
 ) -> dict[str, Any]:
     """Map 검색. 화장실을 찾는 말이 아니면 화장실을 뺀다.
 
-    "시청"처럼 이름에 그 말이 든 화장실이 많으면 한 쪽이 화장실로 찰 수 있다. 빼고 나서 `limit`에 못 미치면 한 번만 크게 다시
-    받는다. Map의 cursor는 처음과 같은 `page_size`에서만 쓸 수 있어 처음부터 받는다.
+    화장실과 숨길 주유소를 뺄 몫까지 `limit`보다 넉넉히 받는다. 자르는 것은 부르는 쪽이 한다. "시청"처럼 이름에 그 말이 든
+    화장실이 아주 많아 그래도 모자라면 한 번만 크게 다시 받는다. Map의 cursor는 처음과 같은 `page_size`에서만 쓸 수 있어
+    처음부터 받는다.
     """
+    page_size = overfetch_limit(limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
     data = await client.search_features(q=query, page_size=page_size, **where)
     if asks_for_restrooms(query):
         return data
     found = data.get("items") or []
     kept = without_restrooms(found)
-    if len(kept) < min(limit, len(found)) and len(found) >= page_size < MAP_SEARCH_MAX_PAGE_SIZE:
+    if len(kept) < limit and len(found) >= page_size < MAP_SEARCH_MAX_PAGE_SIZE:
         try:
             data = await client.search_features(
                 q=query, page_size=MAP_SEARCH_MAX_PAGE_SIZE, **where

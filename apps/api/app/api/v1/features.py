@@ -88,7 +88,7 @@ from app.services.category_labels import (
     CategoryLabels,
     get_category_labels,
 )
-from app.services.direct_places import DirectPlaces, OptionalDirectPlacesDep
+from app.services.direct_places import DirectPlaces, OptionalDirectPlacesDep, map_datasets
 from app.services.encyclopedia import attach_reference
 from app.services.feature_detail import (
     apply_transport_availability,
@@ -97,6 +97,7 @@ from app.services.feature_detail import (
 )
 from app.services.feature_request import find_active_suggestion_by_external_ref
 from app.services.feature_selection import (
+    RESTROOM_CATEGORY,
     FeatureSelection,
     FeatureSelectionError,
     build_in_bounds_selection,
@@ -714,7 +715,12 @@ async def features_in_bounds(
                 or "place" not in selection.effective_kinds
             ):
                 return Found()
-            return await forest.in_bounds(_edges(bbox_obj))
+            return await forest.in_bounds(
+                _edges(bbox_obj),
+                datasets=map_datasets(
+                    restrooms=selects(selection, "place", RESTROOM_CATEGORY),
+                ),
+            )
 
         async def ports_alone() -> Found | None:
             """묶음 응답에서 하나씩 보여 주는 항구."""
@@ -834,7 +840,10 @@ async def _forest_nearby(
         return []
     high = radius_m / 111_000
     wide = high / max(0.1, math.cos(math.radians(lat)))
-    found = await forest.in_bounds((lon - wide, lat - high, lon + wide, lat + high))
+    found = await forest.in_bounds(
+        (lon - wide, lat - high, lon + wide, lat + high),
+        datasets=map_datasets(restrooms=is_restroom(category)),
+    )
     near = [
         {**item, "distance_m": haversine_m(lon, lat, item["lon"], item["lat"])}
         for item in (found.items if found else [])
@@ -881,6 +890,7 @@ async def features_nearby(
     kept, added = merge_items([x for x in data.get("items", []) if isinstance(x, dict)], ours)
     found = [*kept, *added]
     if not is_restroom(category):
+        # 여유분보다 화장실이 많은 곳에서는 `limit`보다 적게 줄 수 있다.
         found = without_restrooms(found)
     if forest is not None:
         found = [item for item in found if not forest.hides(item.get("feature_id"))]

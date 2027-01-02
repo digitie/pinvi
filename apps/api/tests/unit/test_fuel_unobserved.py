@@ -580,8 +580,8 @@ async def test_mcp_search_hides_the_station_and_fills_the_page() -> None:
         assert await search() == ["gone", "open"]
         await holder.refresh(_Upstream().client)
         assert await search() == ["open", "next"]
-        # 숨길 것이 있을 때만 더 받는다.
-        assert sizes == [2, 22]
+        # 뺄 몫을 늘 더 받아 다시 묻지 않는다.
+        assert sizes == [22, 22]
     finally:
         await holder.aclose()
         await client.aclose()

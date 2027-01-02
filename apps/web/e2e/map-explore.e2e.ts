@@ -1088,13 +1088,13 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     const toilet = chipOf(page, 'map-group-chip-05060000');
     await expect(toilet).toHaveText('화장실');
     await chipOf(page, 'map-kind-chip-place').click();
-    await expect.poll(shownNames).not.toContain('서울 빛초롱 축제');
-    const places = await shownNames();
-    expect(places).not.toContain('정동 화장실');
+    const places = OVERVIEW.filter((id) => !['e2e-cat-event', 'e2e-cat-notice'].includes(id));
+    await expect.poll(shownNames).toEqual(names(...places));
     // 장소에 들지 않으므로 장소를 켠 채로도 눌린다.
     await expect(toilet).not.toHaveAttribute('aria-disabled', 'true');
     await toilet.click();
-    await expect.poll(shownNames).toEqual([...places, '정동 화장실'].sort());
+    // 분류 칩을 켜면 확대가 13이 되어 역도 보인다.
+    await expect.poll(shownNames).toEqual(names(...places, ...STATIONS, RESTROOM));
     await chipOf(page, 'map-kind-chip-place').click();
     await expect.poll(shownNames).toEqual(names(RESTROOM));
     await toilet.click();

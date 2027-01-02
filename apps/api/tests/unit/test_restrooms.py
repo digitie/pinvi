@@ -7,6 +7,7 @@ from typing import Any, cast
 import pytest
 
 from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapUnavailable
+from app.services.direct_places import map_datasets
 from app.services.forest_places import ForestPlaces
 from app.services.restrooms import asks_for_restrooms, is_restroom, search_map
 
@@ -32,9 +33,8 @@ def _rows(count: int, category: str) -> list[dict[str, Any]]:
     return [{"feature_id": f"{category}-{n}", "category": category} for n in range(count)]
 
 
-async def _search(fake: _Map, query: str = "시청", **sizes: int) -> list[str]:
-    sizes = {"limit": 10, "page_size": 10, **sizes}
-    data = await search_map(cast(KorTravelMapClient, fake), query, **sizes)
+async def _search(fake: _Map, query: str = "시청") -> list[str]:
+    data = await search_map(cast(KorTravelMapClient, fake), query, limit=10)
     return [item["category"] for item in data["items"]]
 
 
@@ -57,31 +57,37 @@ def test_restroom_is_the_whole_subtree() -> None:
     assert not is_restroom("05070000") and not is_restroom(None)
 
 
-async def test_restrooms_leave_ordinary_search_without_another_call() -> None:
-    fake = _Map([*_rows(1, RESTROOM), *_rows(3, "01000000")])
-    assert await _search(fake) == ["01000000"] * 3
-    assert fake.sizes == [10]  # 한 쪽이 차지 않았으면 더 받을 것이 없다.
+async def test_a_few_restrooms_leave_search_without_another_call() -> None:
+    fake = _Map([*_rows(20, RESTROOM), *_rows(40, "01000000")])
+    assert await _search(fake) == ["01000000"] * 10
+    assert fake.sizes == [30]
+    # 한 쪽이 차지 않았으면 더 받을 것이 없다.
+    short = _Map([*_rows(1, RESTROOM), *_rows(3, "01000000")])
+    assert await _search(short) == ["01000000"] * 3
+    assert short.sizes == [30]
 
 
 async def test_asking_for_restrooms_keeps_them() -> None:
     fake = _Map(_rows(12, RESTROOM))
-    assert await _search(fake, "시청 화장실") == [RESTROOM] * 10
-    assert fake.sizes == [10]
+    assert await _search(fake, "시청 화장실") == [RESTROOM] * 12
+    assert fake.sizes == [30]
 
 
 async def test_page_full_of_restrooms_is_read_again_once() -> None:
     fake = _Map([*_rows(30, RESTROOM), *_rows(5, "01000000")])
     assert await _search(fake) == ["01000000"] * 5
-    assert fake.sizes == [10, 200]
-    # 여유분이 몫을 채우면 다시 받지 않는다.
-    enough = _Map([*_rows(5, RESTROOM), *_rows(40, "01000000")])
-    assert len(await _search(enough, page_size=30)) == 25
-    assert enough.sizes == [30]
+    assert fake.sizes == [30, 200]
 
 
 async def test_failed_second_read_keeps_the_first() -> None:
-    fake = _Map([*_rows(8, RESTROOM), *_rows(9, "01000000")], broken=True)
+    fake = _Map([*_rows(28, RESTROOM), *_rows(9, "01000000")], broken=True)
     assert await _search(fake) == ["01000000"] * 2
+
+
+def test_park_restrooms_are_read_for_the_map_only_when_chosen() -> None:
+    assert set(map_datasets(restrooms=True)) - set(map_datasets(restrooms=False)) == {
+        "knps_restrooms"
+    }
 
 
 @pytest.mark.parametrize(("query", "asked"), [("지리산", False), ("지리산 화장실", True)])

@@ -22,7 +22,6 @@ from sqlalchemy import or_, select
 from app.clients.kakao_local import KakaoLocalClientDep, KakaoLocalError
 from app.clients.kor_travel_geo import KorTravelGeoClientDep, KorTravelGeoError
 from app.clients.kor_travel_map import (
-    MAP_SEARCH_MAX_PAGE_SIZE,
     KorTravelMapError,
     KorTravelMapHttpClientDep,
 )
@@ -51,7 +50,6 @@ from app.services.place_search import (
     naver_item_to_result,
 )
 from app.services.restrooms import search_map
-from app.services.transport_place_overlap import overfetch_limit
 
 router = APIRouter(tags=["search"])
 
@@ -206,12 +204,6 @@ async def unified_search(
                     kor_travel_map,
                     q,
                     limit=limit,
-                    # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
-                    page_size=(
-                        overfetch_limit(limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
-                        if unobserved.current()
-                        else limit
-                    ),
                     min_lon=bias.lng_min if bias is not None else None,
                     min_lat=bias.lat_min if bias is not None else None,
                     max_lon=bias.lng_max if bias is not None else None,
