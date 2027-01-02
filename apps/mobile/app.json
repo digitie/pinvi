@@ -71,7 +71,7 @@
       "@maplibre/maplibre-react-native",
       "./plugins/withAndroidAccent",
       "./plugins/withGoogleId",
-      "./plugins/withStableActivity",
+      "./plugins/withLatestLink",
       "expo-status-bar",
       "expo-web-browser"
     ],
