@@ -1,4 +1,4 @@
-"""Transport 상태 13경로와 여객선 항구 두 경로의 호환 기준. Transport docs/openapi.json에서 추출한 스냅샷과 대조한다."""
+"""Transport 상태 13경로와 여객선 항구 세 경로의 호환 기준. Transport docs/openapi.json에서 추출한 스냅샷과 대조한다."""
 
 from __future__ import annotations
 
@@ -25,6 +25,14 @@ from app.schemas.transport import (
     AirportItem,
     FerryDeparture,
     FerryDestination,
+    FerryFacility,
+    FerryMonthly,
+    FerryNotice,
+    FerryRoute,
+    FerryRouteStop,
+    FerryService,
+    FerrySupplementResponse,
+    FerrySupplementTimes,
     FerryTimetableResponse,
     FuelPrice,
     FuelPriceHistoryPoint,
@@ -86,6 +94,7 @@ _EXPECTED_QUERY: dict[str, set[str]] = {
     "/v1/service/transport/fuel-stations/unobserved": set(),
     "/v1/service/transport/ferry-ports": _LIST_QUERY,
     "/v1/service/transport/ferry-ports/{port_key}/timetable": {"date"},
+    "/v1/service/transport/ferry-ports/{port_key}/supplement": set(),
     # Transport T-READ-04 묶음 근처 조회 — POST 본문만, query 없음.
     **{f"/v1/service/transport/{d}/near-batch": set() for d in NEAR_BATCH_DATASET_PATH.values()},
 }
@@ -122,6 +131,8 @@ async def _sent_requests() -> tuple[dict[str, set[str]], dict[str, Any]]:
         await kor_travel_transport_ferry.read_ferry_ports(transport)
     with suppress(KorTravelTransportError):
         await kor_travel_transport_ferry.read_ferry_timetable(transport, "p1", date(2026, 12, 23))
+    with suppress(KorTravelTransportError):
+        await kor_travel_transport_ferry.read_ferry_supplement(transport, "p1")
     await client.status()
     await client.unobserved_fuel_stations()
     for dataset in LAYER_DATASET_PATH.values():
@@ -273,6 +284,14 @@ _MODEL_SCHEMAS: list[tuple[type[BaseModel], str, set[str]]] = [
     (FerryTimetableResponse, "FerryTimetableData", set()),
     (FerryDeparture, "FerryDeparture", set()),
     (FerryDestination, "FerryDestination", set()),
+    (FerryNotice, "FerryNotice", set()),
+    (FerrySupplementResponse, "FerrySupplementData", set()),
+    (FerrySupplementTimes, "FerrySupplementTimes", set()),
+    (FerryRoute, "FerryRouteOut", set()),
+    (FerryService, "FerryServiceOut", set()),
+    (FerryRouteStop, "FerryRouteStopOut", set()),
+    (FerryMonthly, "FerryMonthlyOut", set()),
+    (FerryFacility, "FerryFacilityOut", set()),
 ]
 
 
