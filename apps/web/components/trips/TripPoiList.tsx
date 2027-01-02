@@ -1,6 +1,7 @@
 'use client';
 
 import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
+import { SafetySigns } from '@/components/map/PlaceInfo';
 import { PoiEditor } from '@/components/trips/PoiEditor';
 import { TripAttachmentsDisclosure } from '@/components/trips/TripAttachments';
 import { PoiRiseSetLine } from '@/components/trips/TripDayHeader';
@@ -388,6 +389,7 @@ export function TripPoiList({
                             {departure && <span>{departure} 출발</span>}
                           </span>
                         )}
+                        <SafetySigns signs={poi.safety_signs} />
                         {!showVisitInfo && poi.operation_unconfirmed && (
                           <span className="mt-1 flex">
                             <OperationUnconfirmedBadge testId="trip-visit-unconfirmed" />

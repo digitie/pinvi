@@ -489,6 +489,7 @@ function useTripMapViewModel({
     toggleKind,
     toggleGroup,
     selectRecommendations,
+    selectForest,
     selectAll,
     selectNone,
   } = useExploreFilterChips(mapZoom);
@@ -1174,6 +1175,7 @@ function useTripMapViewModel({
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
+    selectForest,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1718,6 +1720,7 @@ function TripMapViewView0Part0({
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
+    selectForest,
     handleFilterQueryChange,
     savedRecommendations,
   } = viewModel;
@@ -1765,6 +1768,7 @@ function TripMapViewView0Part0({
               onSelectNone={selectNoPlaces}
               savedRecommendations={savedRecommendations}
               onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
+              onForestGroups={(ids) => handleFilterQueryChange(selectForest(ids))}
               transport={transport}
               categories={showFeatures}
             />

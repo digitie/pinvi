@@ -111,7 +111,9 @@ function Result({
   const link =
     row.source === 'kakao' || row.source === 'naver' ? safeExternalUrl(row.provider_url) : null;
   const route = row.kind === 'route' ? routeSummaryLine(row.route) : null;
-  const description = row.road_address ?? row.address ?? searchResultCategory(row);
+  // 장소의 분류는 이름 위에 적는다.
+  const kind = row.source === 'feature' ? row.category_label : null;
+  const description = row.road_address ?? row.address ?? (kind ? null : searchResultCategory(row));
   const disabled = !row.coord && !row.feature_id;
   return (
     <View className="mb-1 rounded-pv-control bg-surface-soft px-4 py-2">
@@ -121,7 +123,7 @@ function Result({
         onPress={() => choose(row)}
         className="min-h-[48px] justify-center gap-1 py-2"
       >
-        <Muted>{mapSearchSources[row.source]}</Muted>
+        <Muted>{kind || mapSearchSources[row.source]}</Muted>
         <Subheading>{row.name}</Subheading>
         {description ? <Body>{description}</Body> : null}
         {route ? <Muted>{route}</Muted> : null}

@@ -67,6 +67,13 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { MapEvidence } from './MapPlaceFacts';
 import { MapActions } from './MapDetailSheet';
+import {
+  InfoSections,
+  LandslideNotice,
+  PlaceEncyclopedia,
+  PlacePicks,
+  SafetyNotices,
+} from './PlaceInfo';
 import { PlaceSources } from './PlaceSources';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
@@ -251,6 +258,11 @@ export function PlaceSheet(props: PlaceSheetProps) {
         onScrollEndDrag={onScrollSettled}
         onMomentumScrollEnd={onScrollSettled}
       >
+        <LandslideNotice card={info.detail} />
+        <SafetyNotices
+          card={info.detail}
+          alertCheck={'card' in weather ? weather.card?.alert_check : null}
+        />
         <SheetSummary
           info={info}
           phone={details?.phone}
@@ -276,6 +288,7 @@ export function PlaceSheet(props: PlaceSheetProps) {
         />
         {transport ? <PlaceTransport info={info} name={name} /> : null}
         {info.detail ? <MapEvidence card={info.detail} /> : null}
+        <PlacePicks picks={info.detail?.picks} />
         <SheetFacts
           schedule={ai.schedule}
           website={details?.website || ai.website}
@@ -800,6 +813,7 @@ function Introductions({
           {about}
         </View>
       )}
+      {!introduction?.overview && <PlaceEncyclopedia article={info.place?.article} />}
       {(guide || extraGuide) && (
         <View testID="place-sheet-guide" className="gap-1.5 border-t border-hairline pt-3">
           <Text accessibilityRole="header" className="text-base font-semibold text-ink">
@@ -809,6 +823,8 @@ function Introductions({
           {extraGuide}
         </View>
       )}
+      <InfoSections sections={info.detail?.info_sections} />
+      {introduction?.overview && <PlaceEncyclopedia article={info.place?.article} />}
       {wikipediaSection && (
         <View testID="place-sheet-wikipedia" className="border-t border-hairline pt-3">
           {wikipediaSection}

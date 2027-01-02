@@ -66,3 +66,6 @@ export * from './skyLabels';
 export * from './skyRing';
 export * from './skyText';
 export * from './myCar';
+export * from './placeInfo';
+export * from './forestGroups';
+export * from './landslide';

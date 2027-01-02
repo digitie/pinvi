@@ -327,6 +327,7 @@ function useFeatureMapViewModel({
     toggleKind,
     toggleGroup,
     selectRecommendations,
+    selectForest,
     selectAll,
     selectNone,
   } = useExploreFilterChips(mapZoom);
@@ -937,6 +938,7 @@ function useFeatureMapViewModel({
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
+    selectForest,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1419,6 +1421,7 @@ function FeatureMapViewView0Part0({
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
+    selectForest,
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
@@ -1476,6 +1479,7 @@ function FeatureMapViewView0Part0({
             onSelectNone={selectNoPlaces}
             savedRecommendations={savedRecommendations}
             onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
+            onForestGroups={(ids) => handleFilterQueryChange(selectForest(ids))}
             transport={transport}
             onToggleLayer={viewModel.toggleLayer}
             className={viewModel.mobileLayout ? 'mt-0.5' : ''}

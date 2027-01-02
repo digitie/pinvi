@@ -13,6 +13,7 @@ import {
   Plane,
   Ship,
   Toilet,
+  TreePine,
   TrainFront,
   UtensilsCrossed,
   Check,
@@ -33,7 +34,10 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
 import {
+  DEFAULT_FOREST_GROUPS,
   EXPLORE_CATEGORIES,
+  FOREST_GROUPS,
+  forestGroupsAtZoom,
   INDIVIDUAL_MARKER_ZOOM,
   exploreCategoryCodes,
   isPartOfPlaces,
@@ -55,6 +59,13 @@ import { Forecast } from './PlaceExtras';
 import { SkyLink } from './SkyLink';
 import { PlaceTransport } from './TransportInsights';
 
+import {
+  InfoSections,
+  LandslideNotice,
+  PlaceEncyclopedia,
+  PlacePicks,
+  SafetyNotices,
+} from './PlaceInfo';
 import { VisitGuides } from './VisitGuide';
 import { SourceIntroduction } from './SourceIntroduction';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
@@ -95,6 +106,9 @@ const RECOMMENDATIONS = [
   },
   { id: 'forest', label: '숲 여행', description: '산림청 휴양림과 수목원' },
 ] as const;
+
+/** 숲·산 묶음을 `selected`에 담는 이름. */
+const forestChoice = (id: string) => 'forest:' + id;
 
 const icons = {
   장소: MapPin,
@@ -217,9 +231,23 @@ export function useExplorePlaces(options: ExploreOptions) {
     selectedSet.has(label),
   );
   const recommendations = RECOMMENDATIONS.filter((r) => selectedSet.has(r.id)).map((r) => r.id);
-  const show = !!bbox && zoom != null && (all || active.length > 0 || recommendations.length > 0);
+  const forest = FOREST_GROUPS.filter((g) => selectedSet.has(forestChoice(g.id))).map((g) => g.id);
+  const forestGroups = zoom == null ? [] : forestGroupsAtZoom(forest, zoom);
+  const show =
+    !!bbox &&
+    zoom != null &&
+    (all || active.length > 0 || recommendations.length > 0 || forestGroups.length > 0);
   const query = useQuery({
-    queryKey: ['features', 'bounds', bbox, zoom, kinds, categoryGroups, recommendations],
+    queryKey: [
+      'features',
+      'bounds',
+      bbox,
+      zoom,
+      kinds,
+      categoryGroups,
+      recommendations,
+      forestGroups,
+    ],
     queryFn: ({ signal }) =>
       featureApi(apiClient).inBounds(
         {
@@ -228,6 +256,7 @@ export function useExplorePlaces(options: ExploreOptions) {
           kinds,
           categoryGroups,
           recommendations,
+          forestGroups,
           limit: recommendations.length ? 2000 : 100,
         },
         { signal },
@@ -274,6 +303,8 @@ export function useExplorePlaces(options: ExploreOptions) {
     selected,
     selectedSet,
     setSelected,
+    /** 숲·산에서 고른 것이 지금 확대에서 모두 숨는다. */
+    forestHidden: zoom != null && forest.length > 0 && !forestGroups.length,
     all,
     selectAll,
     includesPlaces,
@@ -284,7 +315,7 @@ export function useExplorePlaces(options: ExploreOptions) {
 }
 export type ExploreState = ReturnType<typeof useExplorePlaces>;
 function RecommendationChip({ state }: { state: ExploreState }) {
-  const { ink, onAccent, onSelected } = usePalette();
+  const { ink, onSelected } = usePalette();
   const [open, setOpen] = useState(false);
   const on = RECOMMENDATIONS.some(({ id }) => state.selectedSet.has(id));
   const busy = state.fetching && (open || on);
@@ -317,38 +348,11 @@ function RecommendationChip({ state }: { state: ExploreState }) {
           busyLabel={loading ? '추천여행지 적용 중' : undefined}
           onClose={() => setOpen(false)}
         >
-          {RECOMMENDATIONS.map(({ id, label, description }) => {
-            const checked = state.selectedSet.has(id);
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                style={{ minHeight: spacing[12] }}
-                className="flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
-                onPress={() =>
-                  state.setSelected((prev) =>
-                    prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id],
-                  )
-                }
-              >
-                <View
-                  className={`h-6 w-6 items-center justify-center rounded-sm border ${checked ? 'border-pv-accent bg-pv-accent' : 'border-muted'}`}
-                >
-                  {checked ? <Check size={18} strokeWidth={3} color={onAccent} /> : null}
-                </View>
-                <View className="flex-1">
-                  <Text className="text-base font-pinvi-semibold text-ink">{label}</Text>
-                  <Text className="text-sm text-muted">{description}</Text>
-                </View>
-              </Pressable>
-            );
-          })}
-          <Button
-            label="초기화"
-            variant="secondary"
-            disabled={!on}
-            onPress={() =>
+          <Choices
+            options={RECOMMENDATIONS}
+            selected={state.selectedSet}
+            onToggle={(id) => state.setSelected((prev) => toggled(prev, id))}
+            onReset={() =>
               state.setSelected((prev) =>
                 prev.filter((value) => !RECOMMENDATIONS.some((r) => r.id === value)),
               )
@@ -359,6 +363,95 @@ function RecommendationChip({ state }: { state: ExploreState }) {
     </>
   );
 }
+const toggled = (values: string[], value: string) =>
+  values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
+
+/** 누르면 바로 지도에 적용되는 고르기 목록. */
+function Choices({
+  options,
+  selected,
+  onToggle,
+  onReset,
+}: {
+  options: readonly { id: string; label: string; description: string }[];
+  selected: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  onReset: () => void;
+}) {
+  const { onAccent } = usePalette();
+  return (
+    <>
+      {options.map(({ id, label, description }) => {
+        const checked = selected.has(id);
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked }}
+            style={{ minHeight: spacing[12] }}
+            className="flex-row items-center gap-3 border-b border-hairline py-3 active:bg-surface-soft"
+            onPress={() => onToggle(id)}
+          >
+            <View
+              className={`h-6 w-6 items-center justify-center rounded-sm border ${checked ? 'border-pv-accent bg-pv-accent' : 'border-muted'}`}
+            >
+              {checked ? <Check size={18} strokeWidth={3} color={onAccent} /> : null}
+            </View>
+            <View className="flex-1">
+              <Text className="text-base font-pinvi-semibold text-ink">{label}</Text>
+              <Text className="text-sm text-muted">{description}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+      <Button
+        label="초기화"
+        variant="secondary"
+        disabled={!options.some(({ id }) => selected.has(id))}
+        onPress={onReset}
+      />
+    </>
+  );
+}
+
+const FOREST_CHOICES = FOREST_GROUPS.map((g) => ({ ...g, id: forestChoice(g.id) }));
+const isForestChoice = (value: string) => FOREST_CHOICES.some(({ id }) => id === value);
+
+/** 숲·산. 처음 누르면 편의시설만 빼고 모두 켜고 고르는 창을 연다. */
+function ForestChip({ state }: { state: ExploreState }) {
+  const { ink, onSelected } = usePalette();
+  const [open, setOpen] = useState(false);
+  const on = state.selected.some(isForestChoice);
+  return (
+    <>
+      <MapChipButton
+        selected={on}
+        onPress={() => {
+          if (!on)
+            state.setSelected((prev) => [...prev, ...DEFAULT_FOREST_GROUPS.map(forestChoice)]);
+          setOpen(true);
+        }}
+      >
+        <TreePine size={18} color={on ? onSelected : ink} />
+        <Text className={`text-sm font-pinvi-semibold ${on ? 'text-pv-on-selected' : 'text-ink'}`}>
+          {state.forestHidden ? '숲·산 · 확대' : '숲·산'}
+        </Text>
+      </MapChipButton>
+      {open && (
+        <MapDetailSheet title="숲·산" onClose={() => setOpen(false)}>
+          <Text className="text-sm text-muted">지도에 보일 종류를 고르세요.</Text>
+          <Choices
+            options={FOREST_CHOICES}
+            selected={state.selectedSet}
+            onToggle={(id) => state.setSelected((prev) => toggled(prev, id))}
+            onReset={() => state.setSelected((prev) => prev.filter((v) => !isForestChoice(v)))}
+          />
+        </MapDetailSheet>
+      )}
+    </>
+  );
+}
+
 export function MapChipButton({
   selected,
   disabled,
@@ -396,7 +489,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
         const Icon = icons[c.label];
         const on = state.selectedSet.has(c.label);
         const disabled = state.includesPlaces && 'codes' in c && isPartOfPlaces(c);
-        return (
+        const chip = (
           <MapChipButton
             key={c.label}
             selected={on}
@@ -420,6 +513,8 @@ export function PlaceChips({ state }: { state: ExploreState }) {
             </Text>
           </MapChipButton>
         );
+        // 웹과 같이 장소 바로 뒤에 둔다.
+        return c.label === '장소' ? [chip, <ForestChip key="숲·산" state={state} />] : chip;
       })}
     </>
   );
@@ -445,6 +540,7 @@ function ExploreFacts({
       ) : null}
       {info.detail ? <MapEvidence card={info.detail} /> : null}
       {service ? <PlaceTransport info={info} name={item.name} /> : null}
+      <PlacePicks picks={info.detail?.picks} />
       {info.introduction ? (
         <SourceIntroduction
           introduction={info.introduction}
@@ -455,10 +551,13 @@ function ExploreFacts({
       {!info.introduction && info.wikipedia ? (
         <WikipediaIntroduction wikipedia={info.wikipedia} />
       ) : null}
+      {!info.introduction?.overview ? <PlaceEncyclopedia article={info.place?.article} /> : null}
       <MapContact title={item.name} address={info.address} phone={info.place?.phone} />
       <MapPlaceFacts info={info} />
       {!service ? <PlaceTransport info={info} name={item.name} /> : null}
       <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
+      <InfoSections sections={info.detail?.info_sections} />
+      {info.introduction?.overview ? <PlaceEncyclopedia article={info.place?.article} /> : null}
       {info.introduction && info.wikipedia ? (
         <WikipediaIntroduction wikipedia={info.wikipedia} />
       ) : null}
@@ -530,6 +629,8 @@ export function ExploreCard({
         ) : null
       }
     >
+      <LandslideNotice card={info.detail} />
+      <SafetyNotices card={info.detail} alertCheck={weather.data?.alert_check} />
       {info.closure ? (
         <TemporarilyClosedBadge asOf={info.closure.asOf} testID="explore-closed" />
       ) : null}
