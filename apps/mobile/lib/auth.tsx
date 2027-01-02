@@ -112,7 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await savePendingInvite(link);
   }, []);
   const session = sessionOf(queryClient);
-  const { user, status, offline } = useSyncExternalStore(session.subscribe, session.get);
+  const { user, status, offline } = useSyncExternalStore(
+    session.subscribe,
+    session.get,
+    session.get,
+  );
   const setStoreAuth = useAuthStore((s) => s.setAuth);
   const clearStoreAuth = useAuthStore((s) => s.clear);
   const applyUser = useCallback(
