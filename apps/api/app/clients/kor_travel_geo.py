@@ -15,7 +15,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
@@ -35,6 +35,9 @@ _BUSY_RETRY_MAX_SECONDS = 1.0
 #: 첫 429를 받기까지 이만큼(초) 지났으면 다시 보내지 않는다. 재시도까지 합친 시간은 이 값 + 대기 1초 +
 #: 한 번의 제한 시간을 넘지 않는다.
 _BUSY_RETRY_DEADLINE_SECONDS = 2.5
+
+#: 실패를 함께 세는 조회의 묶음.
+CircuitName = Literal["screen", "background", "safety"]
 
 
 class KorTravelGeoError(Exception):
@@ -89,9 +92,11 @@ class KorTravelGeoClient:
             raise ValueError("max_concurrent_requests는 양수여야 합니다.")
         self._slots = asyncio.Semaphore(max_concurrent_requests)
         self._clock = clock
-        self._transport_circuit = TransportCircuit(clock=clock)
-        # 배경 조회는 제한 시간이 짧아 먼저 끊긴다. 그 실패가 화면 조회의 회로를 열지 않게 따로 둔다.
-        self._background_circuit = TransportCircuit(clock=clock)
+        # 배경 조회는 제한 시간이 짧아 먼저 끊긴다. 그 실패가 화면 조회의 회로를 열지 않게 따로 둔다. 일정의 산불위험예보도 산사태 안내의 회로를
+        # 열지 않게 나눈다.
+        self._circuits: dict[CircuitName, TransportCircuit] = {
+            name: TransportCircuit(clock=clock) for name in ("screen", "background", "safety")
+        }
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -103,17 +108,17 @@ class KorTravelGeoClient:
         *,
         max_attempts: int | None = None,
         attempt_timeout_seconds: float | None = None,
-        background: bool = False,
+        circuit: CircuitName = "screen",
     ) -> dict[str, Any]:
         """한 번 보내고, geo가 붐벼 거절(429)했으면 짧게 기다려 한 번만 더 보낸다.
 
         기다리는 동안 동시 호출 자리를 놓는다. 쥐고 기다리면 붐비지 않는 다른 조회까지 막힌다.
         """
-        circuit = self._background_circuit if background else self._transport_circuit
+        guard = self._circuits[circuit]
         started = self._clock()
         try:
             return await self._send(
-                circuit,
+                guard,
                 path,
                 payload,
                 max_attempts=max_attempts,
@@ -130,7 +135,7 @@ class KorTravelGeoClient:
                 raise
         await asyncio.sleep(wait)
         return await self._send(
-            circuit,
+            guard,
             path,
             payload,
             max_attempts=1,
@@ -296,7 +301,7 @@ class KorTravelGeoClient:
             },
             max_attempts=max_attempts,
             attempt_timeout_seconds=attempt_timeout_seconds,
-            background=background,
+            circuit="background" if background else "screen",
         )
 
     async def search(
@@ -331,13 +336,13 @@ class KorTravelGeoClient:
         levels: Sequence[str] | None = None,
         max_attempts: int | None = None,
         attempt_timeout_seconds: float | None = None,
-        background: bool = False,
+        circuit: CircuitName = "screen",
     ) -> dict[str, Any]:
         """좌표 반경 내 행정구역(level별 그룹).
 
         v2 계약: `radius_km`(≤500) + `levels`(sido|sigungu|emd, 비어있지 않음).
         data = {status, center, radius_km, sido[], sigungu[], emd[]} (구 candidate[] 폐지).
-        `background=True`면 화면 조회와 다른 회로를 쓴다(`reverse`와 같다).
+        `circuit`은 실패를 함께 세는 묶음이다. 화면 밖의 조회는 화면의 회로를 열지 않게 다른 이름을 쓴다.
         """
         return await self._post(
             "/v2/regions/within-radius",
@@ -349,7 +354,7 @@ class KorTravelGeoClient:
             },
             max_attempts=max_attempts,
             attempt_timeout_seconds=attempt_timeout_seconds,
-            background=background,
+            circuit=circuit,
         )
 
     async def healthz(self) -> dict[str, Any]:

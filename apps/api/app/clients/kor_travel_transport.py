@@ -111,6 +111,8 @@ DEPARTURE_CACHE_TTL_SECONDS: Final = 60.0
 TIMETABLE_CACHE_TTL_SECONDS: Final = 60.0
 STATION_DETAIL_CACHE_TTL_SECONDS: Final = 3600.0
 _CACHE_MAX_ENTRIES: Final = 512
+#: 검색 글자마다 생기고 한 건이 최대 1,000행이다. 다른 상세의 값을 밀어내지 않게 따로, 적게 둔다.
+_EXTRA_CACHE_MAX_ENTRIES: Final = 32
 #: Retry-After 상한(transport 최대값 3600초 — 공개 통계 세대 없음).
 _MAX_RETRY_AFTER_SECONDS: Final = 3600
 
@@ -273,6 +275,9 @@ class KorTravelTransportClient:
         self._flights_inflight: dict[tuple[str, str], asyncio.Task[dict[str, Any]]] = {}
         self._cache = _TtlCache(
             ttl_seconds=cache_ttl_seconds, max_entries=cache_max_entries, clock=clock
+        )
+        self._extra_cache = _TtlCache(
+            ttl_seconds=cache_ttl_seconds, max_entries=_EXTRA_CACHE_MAX_ENTRIES, clock=clock
         )
 
     async def aclose(self) -> None:
@@ -502,8 +507,8 @@ class KorTravelTransportClient:
 
     async def mobility_extra(self, dataset: str, *, q: str) -> dict[str, Any]:
         """다른 화면에 덧붙이는 자료. 검색 글자에 걸리는 행을 한 쪽(1,000개)까지 짧게 기다려 받는다."""
-        key = ("mobility-extra", dataset, q)
-        cached = self._cache.get(key)
+        key = (dataset, q)
+        cached = self._extra_cache.get(key)
         if cached is not None:
             return cached
         body = await self._get_export(
@@ -512,7 +517,7 @@ class KorTravelTransportClient:
             read_timeout=EXTRA_READ_TIMEOUT_SECONDS,
             lane="mobility_extra",
         )
-        self._cache.put(key, body)
+        self._extra_cache.put(key, body)
         return body
 
     async def airport_departure(self, iata: str) -> dict[str, Any]:

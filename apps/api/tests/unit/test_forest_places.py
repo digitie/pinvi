@@ -1342,11 +1342,35 @@ def test_every_field_read_from_forest_is_in_its_contract() -> None:
     assert schema_errors(SPEC, schema, _raw(name=None), "$")  # 검증기가 실제로 잡는다
 
 
+def test_what_is_read_from_the_attached_rows_is_in_the_contract() -> None:
+    detail = SPEC["components"]["schemas"]["ExportPlaceDetail"]["properties"]
+    assert {"supplements", "supplements_truncated"} <= set(detail)
+    row = SPEC["components"]["schemas"]["ExportPlaceSupplement"]["properties"]
+    assert {
+        "dataset",
+        "name",
+        "attribution",
+        "attributes",
+        "homepage_url",
+        "reference_date",
+        "collected_at",
+        "match",
+        "timing",
+        "notice_group",
+    } <= set(row)
+    for name, known in (
+        ("timing", {"current", "unknown", "planned", "past"}),
+        ("notice_group", {"control", "other"}),
+    ):
+        assert next(set(x["enum"]) for x in row[name]["anyOf"] if "enum" in x) == known
+
+
 async def test_requests_stay_within_the_contract() -> None:
     forest = _Forest(_raw())
     places = ForestPlaces(_client(forest))
     await places.lookup([FOREST])
     await places.search("산음", limit=100)
+    await places.search("지리산 화장실", limit=100)
     await places.in_bounds((127.0, 37.0, 128.0, 43.0), listed=True)
     await places.areas_containing(latitude=37.6, longitude=127.0)
 
@@ -1358,7 +1382,12 @@ async def test_requests_stay_within_the_contract() -> None:
     }
     assert {r.url.path for r in forest.requests} == set(SPEC["paths"]) - others
     for request in forest.requests:
-        assert set(request.url.params) <= set(_parameters(request.url.path))
+        allowed = _parameters(request.url.path)
+        assert set(request.url.params) <= set(allowed)
+        for name in request.url.params:
+            shape = next((x for x in allowed[name].get("anyOf", []) if "maxItems" in x), {})
+            most = shape.get("maxItems", allowed[name].get("maxItems"))
+            assert most is None or len(request.url.params.get_list(name)) <= most
     assert _parameters(f"{_PATHS}/batch")["id"]["maxItems"] == MAX_BATCH_IDS
     assert _parameters(_PATHS)["limit"]["maximum"] == MAX_IN_BOUNDS
     assert _parameters(f"{_PATHS}/search")["limit"]["maximum"] == MAX_SEARCH

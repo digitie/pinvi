@@ -16,11 +16,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import re
 from datetime import date, timedelta
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, Any, Final, NoReturn
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from kortravelcommon.feature import GeoPoint
@@ -1181,15 +1182,19 @@ async def national_park_parking(
         raise _export_unavailable("UPSTREAM_CONTRACT", message=message) from None
 
 
-async def _add_spaces(client: KorTravelTransportClient, lots: list[Parking], q: str) -> None:
+#: 검색 결과가 온 뒤에 남은 자리를 더 기다리는 시간. 함께 묻기 시작하므로 보통은 기다리지 않는다.
+_SPACES_WAIT_SECONDS: Final = 0.5
+
+
+async def _add_spaces(lots: list[Parking], spaces_read: asyncio.Task[dict[str, Any]]) -> None:
     """주차장의 남은 자리를 같은 번호의 주차장에 붙인다. 받지 못했거나 오래된 값이면 아무것도 붙이지 않는다.
 
     원천의 0은 만차인지 모르는 것인지 가를 수 없어 교통이 수를 비워 준다. 이때도 받은 시각은 붙여 화면이 "모른다"고 적게 한다.
     """
-    if not q or not lots:
+    if not lots:
         return
     try:
-        body = await client.mobility_extra("parking-spaces", q=q)
+        body = await asyncio.wait_for(spaces_read, timeout=_SPACES_WAIT_SECONDS)
         spaces = {row["provider_id"]: row for row in body["items"] if not row["is_stale"]}
         for lot in lots:
             if row := spaces.get(lot.provider_id):
@@ -1202,7 +1207,13 @@ async def _add_spaces(client: KorTravelTransportClient, lots: list[Parking], q: 
                 )
                 lot.available_spaces = found.available_spaces
                 lot.availability_collected_at = found.availability_collected_at
-    except (KorTravelTransportError, ValidationError, KeyError, TypeError) as exc:
+    except (
+        KorTravelTransportError,
+        ValidationError,
+        KeyError,
+        TypeError,
+        TimeoutError,
+    ) as exc:
         logger.info("transport.parking_spaces", extra={"error": type(exc).__name__})
 
 
@@ -1218,6 +1229,11 @@ async def mobility(
     """주차장·충전소·졸음쉼터·유람선과 도선 검색. 수집 시각은 원천 관측 시각과 다르다."""
     message = "교통 시설 정보를 불러올 수 없습니다."
     resolved = _require_export_client(client, message)
+    spaces = (
+        asyncio.create_task(resolved.mobility_extra("parking-spaces", q=q.strip()))
+        if dataset == "parking-live" and q.strip()
+        else None
+    )
     try:
         body = await resolved.mobility(dataset, q=q.strip(), limit=limit, offset=offset)
         page = {
@@ -1235,8 +1251,8 @@ async def mobility(
             result = SmallFerryPage.model_validate(page)
         else:
             result = ParkingPage.model_validate(page)
-            if dataset == "parking-live":
-                await _add_spaces(resolved, result.items, q.strip())
+            if spaces is not None:
+                await _add_spaces(result.items, spaces)
     except KorTravelTransportError as exc:
         _raise_export(
             exc,
@@ -1245,4 +1261,8 @@ async def mobility(
         )
     except ValidationError:
         raise _export_unavailable("UPSTREAM_CONTRACT", message=message) from None
+    finally:
+        if spaces is not None:
+            spaces.cancel()
+            await asyncio.gather(spaces, return_exceptions=True)
     return Envelope[MobilityPage].of(result)

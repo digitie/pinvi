@@ -19108,6 +19108,17 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "forest_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forest Group"
+          },
           "geometry": {
             "anyOf": [
               {
@@ -19346,6 +19357,11 @@
             },
             "title": "Degraded Sources",
             "type": "array"
+          },
+          "forest_truncated": {
+            "default": false,
+            "title": "Forest Truncated",
+            "type": "boolean"
           },
           "items": {
             "items": {

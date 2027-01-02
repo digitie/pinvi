@@ -275,6 +275,7 @@ class TestPublicStatusFieldRemoved:
             "geometry",
             "route",
             "same_feature_ids",
+            "forest_group",
         }
 
     def test_detail_field_set_is_exact(self) -> None:

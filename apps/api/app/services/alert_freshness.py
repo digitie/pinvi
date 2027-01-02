@@ -25,6 +25,8 @@ RETRY_SECONDS: Final = 60.0
 UNVERIFIED_AFTER: Final = timedelta(minutes=30)
 #: 수집 시각만 읽는다. 어느 지역을 물어도 같아서 하나로 정해 둔다.
 _ANY_REGION: Final = "11"
+#: 원천은 자기 시계보다 뒤의 시각을 거절한다. 두 서버의 시계가 조금 달라도 되게 앞선 시각을 보낸다.
+_CLOCK_MARGIN: Final = timedelta(minutes=5)
 _ADVISORY: Final = "advisory"
 
 
@@ -41,7 +43,9 @@ class AlertFreshness:
 
     async def refresh(self) -> bool:
         try:
-            found = await self._client.alert_events(bjd_code=_ANY_REGION, since=self._now())
+            found = await self._client.alert_events(
+                bjd_code=_ANY_REGION, since=self._now() - _CLOCK_MARGIN
+            )
         except KorTravelWeatherError as exc:
             logger.warning(
                 "alert_freshness.read_failed", extra={"failure_type": type(exc).__name__}

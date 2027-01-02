@@ -18,7 +18,7 @@ from app.clients.kor_travel_weather import (
     KorTravelWeatherError,
     KorTravelWeatherNotFound,
 )
-from app.clients.weather_wildfire import RiskClass, WildfireRisk
+from app.clients.weather_wildfire import RiskClass, WildfireEntry, WildfireRisk
 from app.core.time import KST
 from app.schemas.place_info import InfoBlock, InfoDay, InfoSection, SafetySign
 from app.services.place_info import korean_day
@@ -44,6 +44,7 @@ NAMES: Final[Mapping[RiskClass, str]] = {
     "very_high": "매우높음",
 }
 _ORDER: Final[tuple[RiskClass, ...]] = ("low", "somewhat_high", "high", "very_high")
+_HALF: Final = 50.0
 #: 일정에 붙이는 단계(소유자 결정 2027-01-02).
 _SIGNED: Final = frozenset({"high", "very_high"})
 
@@ -54,8 +55,22 @@ class Outlook:
     analysis_at: datetime
     collected_at: datetime | None
     agency: str
-    #: 날마다 가장 높은 단계.
+    #: 날마다 가장 높은 때의 단계.
     days: Mapping[date, RiskClass]
+
+
+def level_of(entry: WildfireEntry) -> RiskClass:
+    """그 시군구의 단계.
+
+    원천의 `leading_class`는 가장 넓은 등급이라, 위험한 쪽이 여러 등급으로 나뉘면 낮게 나온다(낮음 40%, 높음 25%, 매우높음 30%). 절반이
+    넘는 넓이가 그 이상인 단계와 견줘 높은 쪽을 쓴다.
+    """
+    covered = 0.0
+    for level in reversed(_ORDER):
+        covered += getattr(entry.class_percent, level)
+        if covered >= _HALF:
+            return max(level, entry.leading_class, key=_ORDER.index)
+    return entry.leading_class
 
 
 def outlook_of(risk: WildfireRisk) -> Outlook | None:
@@ -65,7 +80,7 @@ def outlook_of(risk: WildfireRisk) -> Outlook | None:
     days: dict[date, RiskClass] = {}
     for entry in (*([risk.current] if risk.current else []), *risk.forecast):
         day = entry.target_at.astimezone(KST).date()
-        days[day] = max(days.get(day, "low"), entry.leading_class, key=_ORDER.index)
+        days[day] = max(days.get(day, "low"), level_of(entry), key=_ORDER.index)
     if not days:
         return None
     region = " ".join(filter(None, (risk.region.sido_name, risk.region.name)))
@@ -163,8 +178,8 @@ def wildfire_section(outlook: Outlook, today: date) -> InfoSection | None:
             *([InfoBlock(head="앞으로의 예보", days=later)] if later else []),
             InfoBlock(
                 note=(
-                    "시군구 전체를 본 예보이고, 날마다 가장 높은 단계입니다. "
-                    "산에 들어갈 수 있는지는 따로 확인하세요."
+                    "시군구의 넓은 곳이 해당하는 단계이고, 하루 가운데 가장 높은 때의 것입니다. "
+                    "더 위험한 곳이 있을 수 있습니다. 산에 들어갈 수 있는지는 따로 확인하세요."
                 )
             ),
             InfoBlock(

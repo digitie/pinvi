@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Final
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Request
 
@@ -42,7 +43,7 @@ logger = logging.getLogger(__name__)
 CONTROLS_REFRESH_SECONDS: Final = 300.0
 CONTROLS_RETRY_SECONDS: Final = 60.0
 #: 통제 목록 조회가 없는 옛 forest에 다시 묻기까지.
-CONTROLS_ABSENT_SECONDS: Final = 1800.0
+CONTROLS_ABSENT_SECONDS: Final = 600.0
 #: 이보다 오래된 통제 목록은 쓰지 않는다. 하루에 한 번 바뀌는 자료라 잠깐의 장애로 표시를 지우지 않는다.
 CONTROLS_MAX_AGE_SECONDS: Final = 86_400.0
 AREAS: Final = "knps_protected_areas"
@@ -56,12 +57,30 @@ _GEO_CONCURRENCY: Final = 3
 #: 바닷가처럼 좌표가 시군구 경계 밖에 조금 벗어날 때 가까운 곳을 쓰는 거리(km).
 _NEAR_KM: Final = 0.5
 _CODES_MAX: Final = 5_000
+#: 줄을 선 조회의 상한. 열고 바로 닫은 여행의 조회가 쌓여 다른 상세를 기다리게 하지 않는다. 넘친 곳은 다음에 열 때 찾는다.
+_CODES_WAITING: Final = 30
+#: 상세가 산불위험예보를 기다리는 시간. 넘으면 그 칸만 없이 통제 공지를 보인다.
+FIRE_SECONDS: Final = 4.0
 
 type Point = tuple[float, float]
+
+UNREAD_SIGN: Final = SafetySign(
+    kind="trail_control", text="통제 공지를 확인하지 못함 · 출발 전 확인", tone="plain"
+)
+#: 공원에만 붙은 공지. 이 길의 통제라고 적지 않는다.
+PARK_SIGN: Final = SafetySign(
+    kind="trail_control", text="국립공원 공지 있음 · 이 길인지 확인 필요", tone="plain"
+)
 
 
 def is_national_park(place: SourcePlace) -> bool:
     return place.dataset == AREAS and place.attributes.get("area_kind") == "national_park"
+
+
+def _park_number(place: SourcePlace) -> UUID | None:
+    """forest가 탐방로에 적어 준 국립공원의 번호."""
+    listed = place.attributes.get("park_place_id")
+    return place_number(listed) if isinstance(listed, str) else None
 
 
 def is_safety_target(feature: Mapping[str, Any], place: SourcePlace | None) -> bool:
@@ -90,6 +109,8 @@ class SigunguCodes:
             return kept
         task = self._tasks.get(key)
         if task is None:
+            if len(self._tasks) >= _CODES_WAITING:
+                return None
             task = asyncio.create_task(self._ask(key))
             self._tasks[key] = task
             task.add_done_callback(lambda _done: self._tasks.pop(key, None))
@@ -105,7 +126,7 @@ class SigunguCodes:
                     levels=["sigungu"],
                     max_attempts=1,
                     attempt_timeout_seconds=_GEO_TIMEOUT_SECONDS,
-                    background=True,
+                    circuit="safety",
                 )
             code = code_of(body)
         except KorTravelGeoError:
@@ -161,6 +182,8 @@ class PlaceSafety:
         self._wildfire = WildfireOutlooks(weather, clock=clock) if weather else None
         self.alerts = AlertFreshness(weather) if weather else None
         self._controls: tuple[float, OpenControls] | None = None
+        #: 목록이 있는 forest인데 마지막 조회가 실패했다.
+        self._controls_failed = False
 
     # ── 뒤에서 읽는 통제 목록 ──
 
@@ -172,11 +195,13 @@ class PlaceSafety:
             listed = await client.trail_controls()
         except KorTravelForestUnavailable as exc:
             absent = exc.code == "UPSTREAM_DISABLED"
+            self._controls_failed = not absent
             (logger.info if absent else logger.warning)(
                 "trail_controls.read_failed", extra={"code": exc.code}
             )
             return CONTROLS_ABSENT_SECONDS if absent else CONTROLS_RETRY_SECONDS
         self._controls = (self._clock(), OpenControls(listed))
+        self._controls_failed = False
         logger.info("trail_controls.read", extra={"rows": len(listed.items)})
         return CONTROLS_REFRESH_SECONDS
 
@@ -201,11 +226,13 @@ class PlaceSafety:
         self, *, place: SourcePlace | None, point: Point | None
     ) -> list[InfoSection]:
         """통제 공지, 공원에만 붙은 공지, 산불위험예보. 통제 자료를 읽지 못하면 `KorTravelForestUnavailable`."""
+        until = time.monotonic() + FIRE_SECONDS
         fire = asyncio.create_task(self._fire_section(point))
         try:
             woods = place if isinstance(place, ForestPlace) else None
             controls = await self._control_sections(woods) if woods else []
-            last = await fire
+            done, _late = await asyncio.wait({fire}, timeout=max(0.0, until - time.monotonic()))
+            last = fire.result() if done else None
             return [*controls, *([last] if last else [])]
         finally:
             fire.cancel()
@@ -219,7 +246,12 @@ class PlaceSafety:
             detail, park = await asyncio.gather(
                 self.details.get(place.place_id), self._park_of(place)
             )
-            own = control_section(detail.supplements, today, on_trail=on_trail)
+            own = control_section(
+                detail.supplements,
+                today,
+                on_trail=on_trail,
+                truncated=detail.supplements_truncated,
+            )
         else:
             own, park = None, await self._park_of(place)
         around = (
@@ -231,8 +263,7 @@ class PlaceSafety:
         """이 장소가 든 국립공원. 국립공원 자신이거나 공원 밖이면 None."""
         if self.details is None or self._forest is None or place.dataset == AREAS:
             return None
-        listed = place.attributes.get("park_place_id")
-        number = place_number(listed) if isinstance(listed, str) else None
+        number = _park_number(place)
         if number is None and place.latitude is not None and place.longitude is not None:
             areas = await self._forest.areas_containing(
                 latitude=place.latitude, longitude=place.longitude
@@ -285,11 +316,20 @@ class PlaceSafety:
         await asyncio.gather(*(one(*row) for row in near))
 
     def control_sign(self, visit: Visit) -> SafetySign | None:
-        listed, place = self._open_controls(), visit.place
-        if listed is None or place is None:
+        """통제 표시. 목록을 읽지 못했으면 "없음"으로 보이지 않게 그렇다고 적는다."""
+        listed, place, today = self._open_controls(), visit.place, self._today()
+        if place is None or (visit.day is not None and visit.day < today):
             return None
-        items = listed.of(place.place_id, is_park=is_national_park(place))
-        return control_sign(items, visit.day, self._today())
+        is_park = is_national_park(place)
+        if listed is None:
+            unread = self._controls_failed and (is_park or place.dataset == TRAILS)
+            return UNREAD_SIGN if unread else None
+        own = control_sign(listed.of(place.place_id, is_park=is_park), visit.day, today)
+        number = _park_number(place)
+        if own or is_park or number is None:
+            return own
+        around = control_sign(listed.park_wide(number), visit.day, today)
+        return PARK_SIGN if around else None
 
     async def aclose(self) -> None:
         for part in (self.details, self._codes, self._wildfire):

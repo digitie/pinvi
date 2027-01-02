@@ -19,7 +19,7 @@ from app.clients.kor_travel_weather import KorTravelWeatherError, KorTravelWeath
 from app.clients.weather_wildfire import WildfireRisk
 from app.core.time import KST
 from app.schemas.feature import FeatureWeatherCard
-from app.services import alert_freshness
+from app.services import alert_freshness, place_safety
 from app.services.alert_freshness import AlertFreshness, check_card
 from app.services.category_labels import CategoryLabels
 from app.services.direct_places import DirectPlaces
@@ -52,7 +52,7 @@ def _control(name: str = "대남문~대성문", **over: Any) -> dict[str, Any]:
         "name": name,
         "attribution": "국립공원공단 탐방로 통제",
         "collected_at": "2027-01-02T00:00:00Z",
-        "match": "trail",
+        "match": "name",
         "timing": "current",
         "notice_group": "control",
         **over,
@@ -98,6 +98,9 @@ def test_only_past_controls_are_not_a_warning() -> None:
     assert (section.title, section.tone) == ("탐방로 통제 이력", "plain")
     fold = next(block.fold for block in section.blocks if block.fold)
     assert (fold.title, len(fold.rows)) == ("지난 이력 30건, 최근 20건", 20)
+    cut = control_section([_control(timing="past")], TODAY, on_trail=True, truncated=True)
+    assert cut is not None
+    assert cut.summary == "지난 이력 1건 이상"
 
 
 def test_a_timing_we_do_not_know_is_not_hidden_as_past() -> None:
@@ -126,7 +129,7 @@ def test_only_what_forest_calls_something_else_is_not_a_control() -> None:
 
 
 def test_park_notices_say_the_trail_is_not_known() -> None:
-    rows = [_control("둘레길 통제", match="trail_unknown"), _control(match="trail")]
+    rows = [_control("둘레길 통제", match="trail_unknown"), _control(match="name")]
     section = park_section("북한산국립공원", rows, TODAY, on_trail=True)
     assert section is not None
     assert section.title == "북한산국립공원 공지 1건"
@@ -137,7 +140,7 @@ def test_park_notices_say_the_trail_is_not_known() -> None:
 
 
 def _listed(**over: Any) -> TrailControl:
-    row = {"place_id": TRAIL, "park_place_id": PARK, "match": "trail", "timing": "current"}
+    row = {"place_id": TRAIL, "park_place_id": PARK, "match": "name", "timing": "current"}
     return TrailControl.model_validate({"notice_group": "control", **row, **over})
 
 
@@ -175,9 +178,36 @@ def test_a_notice_without_a_trail_is_only_on_the_park() -> None:
 # ── 산불위험예보 ──────────────────────────────────────────────────────────────
 
 
+def _percent(**over: float) -> dict[str, float]:
+    return {"low": 0, "somewhat_high": 0, "high": 0, "very_high": 0, **over}
+
+
+@pytest.mark.parametrize(
+    ("percent", "leading", "level"),
+    [
+        # 가장 넓은 등급은 낮음이지만 절반이 넘는 곳이 높음 이상이다.
+        ({"low": 40, "somewhat_high": 5, "high": 25, "very_high": 30}, "low", "high"),
+        ({"low": 60, "high": 40}, "low", "low"),
+        ({"low": 30, "somewhat_high": 30, "very_high": 40}, "very_high", "very_high"),
+    ],
+)
+def test_a_split_region_is_not_shown_as_its_lowest_part(
+    percent: dict[str, float], leading: str, level: str
+) -> None:
+    current = {
+        "target_at": NOW.isoformat(),
+        "leading_class": leading,
+        "class_percent": _percent(**percent),
+    }
+    outlook = outlook_of(_risk(current=current, forecast=[]))
+    assert outlook is not None
+    assert list(outlook.days.values()) == [level]
+
+
 def _risk(analysis: datetime = NOW - timedelta(hours=3), **over: Any) -> WildfireRisk:
     def entry(hours: int, level: str) -> dict[str, Any]:
-        return {"target_at": (NOW + timedelta(hours=hours)).isoformat(), "leading_class": level}
+        at = (NOW + timedelta(hours=hours)).isoformat()
+        return {"target_at": at, "leading_class": level, "class_percent": _percent(**{level: 100})}
 
     return WildfireRisk.model_validate(
         {
@@ -385,11 +415,68 @@ async def test_trip_control_signs_come_from_the_list_read_in_the_background() ->
 
 async def test_an_old_forest_without_the_control_list_is_asked_rarely() -> None:
     safety = _safety(lambda _: httpx.Response(404))
-    assert await safety.refresh_controls() == 1800.0
+    assert await safety.refresh_controls() == 600.0
     # 목록이 없다고 다른 조회까지 멈추지 않는다.
     assert safety.control_sign(_visit("a")) is None
     down = _safety(lambda _: httpx.Response(502))
     assert await down.refresh_controls() == 60.0
+    # 읽지 못한 것을 "통제 없음"으로 보이지 않는다.
+    sign = down.control_sign(_visit("a"))
+    assert sign is not None
+    assert sign.text == "통제 공지를 확인하지 못함 · 출발 전 확인"
+    assert down.control_sign(_visit("a", day=TODAY - timedelta(days=1))) is None
+    assert down.control_sign(_visit("a", place=_place(_raw(FOREST)))) is None
+
+
+async def test_a_park_wide_notice_marks_its_trails_without_claiming_them() -> None:
+    def listed(**over: Any) -> PlaceSafety:
+        row = _listed(place_id=PARK, park_place_id=PARK, match="park", **over)
+        safety = _safety(_details)
+        safety._controls = (safety._clock(), OpenControls(TrailControls(items=[row])))
+        return safety
+
+    trail = _trail()
+    trail["attributes"] = {**trail["attributes"], "park_place_id": PARK}
+    visit = _visit("a", place=_place(trail))
+    sign = listed().control_sign(visit)
+    assert sign is not None
+    assert (sign.text, sign.tone) == ("국립공원 공지 있음 · 이 길인지 확인 필요", "plain")
+    # 때를 모르는 것까지 붙이면 모든 길에 늘 표시가 붙는다.
+    assert listed(timing="unknown").control_sign(visit) is None
+    assert listed(ends_on=TODAY - timedelta(days=1)).control_sign(visit) is None
+    assert listed().control_sign(_visit("b")) is None
+
+
+async def test_slow_forecasts_do_not_hide_controls(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Stuck(_Geo):
+        async def regions_within_radius(self, **_: Any) -> dict[str, Any]:
+            await asyncio.sleep(60)
+            return {}
+
+    monkeypatch.setattr(place_safety, "FIRE_SECONDS", 0.05)
+    safety = _safety(_details, weather=_Weather(_risk()), geo=Stuck())
+    found = await safety.sections(place=_place(_trail()), point=(127.0, 37.6))
+    assert [section.id for section in found] == ["trail-controls", "park-controls"]
+    await safety.aclose()
+
+
+async def test_abandoned_trips_do_not_pile_up_region_questions() -> None:
+    gate = asyncio.Event()
+
+    class Waiting(_Geo):
+        async def regions_within_radius(self, **_: Any) -> dict[str, Any]:
+            await gate.wait()
+            return {"sigungu": [{"code": "51820"}]}
+
+    codes = SigunguCodes(Waiting())  # type: ignore[arg-type]
+    asked = [asyncio.create_task(codes.at((127.0, 37.0 + i / 10))) for i in range(40)]
+    await asyncio.sleep(0)
+    for task in asked:
+        task.cancel()
+    await asyncio.gather(*asked, return_exceptions=True)
+    assert len(codes._tasks) == 30
+    assert await codes.at((128.0, 38.0)) is None
+    await codes.aclose()
 
 
 # ── 기상특보 확인 안 됨 ───────────────────────────────────────────────────────
@@ -414,9 +501,10 @@ CARD = FeatureWeatherCard.model_validate(
 
 class _Alerts:
     def __init__(self, last: datetime | None) -> None:
-        self.last, self.fails = last, False
+        self.last, self.fails, self.since = last, False, None
 
-    async def alert_events(self, **_: Any) -> Any:
+    async def alert_events(self, *, since: datetime, **_: Any) -> Any:
+        self.since = since
         if self.fails:
             raise KorTravelWeatherError("느림")
         return type("Page", (), {"last_success_at": self.last})()
@@ -429,9 +517,12 @@ def _freshness(last: datetime | None) -> tuple[AlertFreshness, _Alerts]:
 
 async def test_a_broken_alert_feed_hides_alerts_and_names_the_last_ones() -> None:
     last = NOW - timedelta(minutes=30)
-    freshness, _alerts = _freshness(last)
+    freshness, alerts = _freshness(last)
     assert freshness.broken_since() is None  # 아직 읽지 않았다.
     assert await freshness.refresh()
+    # 원천은 자기 시계보다 뒤의 시각을 거절한다.
+    assert alerts.since is not None
+    assert alerts.since < NOW
     card = check_card(CARD, freshness)
     assert card.alert_check is not None
     assert card.alert_check.last_success_at == last

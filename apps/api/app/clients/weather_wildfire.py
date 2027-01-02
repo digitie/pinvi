@@ -9,10 +9,20 @@ from pydantic import AwareDatetime, BaseModel, Field
 RiskClass = Literal["low", "somewhat_high", "high", "very_high"]
 
 
+class ClassPercent(BaseModel):
+    """그 시군구에서 각 등급이 차지하는 넓이(%)."""
+
+    low: float
+    somewhat_high: float
+    high: float
+    very_high: float
+
+
 class WildfireEntry(BaseModel):
     target_at: AwareDatetime
     #: 그 시군구에서 넓이가 가장 큰 등급.
     leading_class: RiskClass
+    class_percent: ClassPercent
 
 
 class WildfireRegion(BaseModel):

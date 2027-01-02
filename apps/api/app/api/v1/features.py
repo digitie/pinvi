@@ -106,6 +106,7 @@ from app.services.feature_selection import (
     unclustered_groups,
 )
 from app.services.ferry_ports import FERRY_PORTS_DATASET
+from app.services.forest_groups import GROUP as WOODS_GROUP
 from app.services.forest_groups import ITEMS_ZOOM as WOODS_ITEMS_ZOOM
 from app.services.forest_groups import ForestGroup
 from app.services.forest_groups import cluster as cluster_woods
@@ -816,6 +817,7 @@ async def features_in_bounds(
             ]
     twins = {item["feature_id"]: item[TWINS] for item in ours}
     same_places = {key for numbers in twins.values() for key in numbers}
+    groups = {x["feature_id"]: x[WOODS_GROUP] for x in (grouped.items if grouped else [])}
     labels = await get_category_labels(client)
     items = [
         _summary_from_kor_travel_map(x, labels)
@@ -836,6 +838,15 @@ async def features_in_bounds(
             clusters.append(_cluster_from_kor_travel_map(cluster))
     clusters += map(_cluster_from_kor_travel_map, wood_clusters)
     trimmed = len(items) > max_items
+    woods_cut = grouped is not None and grouped.truncated
+    if trimmed and groups:
+        # 숲·산이 함께 고른 다른 분류를 밀어내지 않게 반씩 나눈다. 한쪽이 적으면 남는 자리는 다른 쪽이 쓴다.
+        ranked = [x for x in items if x.feature_id in groups]
+        others = [x for x in items if x.feature_id not in groups]
+        room = max(max_items // 2, max_items - len(others))
+        woods_cut = woods_cut or len(ranked) > room
+        ranked = ranked[:room]
+        items = [*others[: max_items - len(ranked)], *ranked]
     if trimmed and not official and not ours and single is None:
         # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
         log.warning(
@@ -846,6 +857,7 @@ async def features_in_bounds(
     items = items[:max_items]
     for item in items:
         item.same_feature_ids = twins.get(item.feature_id, [])
+        item.forest_group = groups.get(item.feature_id)
     return Envelope.of(
         FeaturesInBoundsResponse(
             items=items,
@@ -858,9 +870,10 @@ async def features_in_bounds(
                     more_official,
                     picks.truncated,
                     around.truncated,
-                    grouped is not None and grouped.truncated,
+                    woods_cut,
                 )
             ),
+            forest_truncated=woods_cut,
             degraded_sources=["features"] if missed else [],
             zoom=zoom,
             bbox=bbox_obj,

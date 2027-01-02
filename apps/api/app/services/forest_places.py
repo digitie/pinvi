@@ -260,16 +260,25 @@ class ForestPlaces:
     async def _asking_known[T](
         self, datasets: Sequence[str], ask: Callable[[Sequence[str]], Awaitable[T]]
     ) -> T | None:
-        """새 자료의 이름을 모르는 옛 forest면 아는 것만 다시 묻는다. 아는 것이 없으면 None."""
+        """새 자료의 이름을 모르는 옛 forest면 아는 것만 다시 묻는다. 아는 것이 없으면 None.
+
+        422에는 다른 까닭도 있다. 아는 이름만으로 답을 받았을 때만 옛 forest로 기억한다.
+        """
         old = [name for name in datasets if name not in NEW_DATASETS]
-        if len(old) == len(datasets) or self._clock() >= self._old_until:
-            try:
-                return await ask(datasets)
-            except KorTravelForestUnavailable as exc:
-                if len(old) == len(datasets) or exc.status != HTTPStatus.UNPROCESSABLE_ENTITY:
-                    raise
-                self._old_until = self._clock() + _NEW_DATASETS_RETRY_SECONDS
-        return await ask(old) if old else None
+        if len(old) == len(datasets):
+            return await ask(datasets)
+        if self._clock() < self._old_until:
+            return await ask(old) if old else None
+        try:
+            return await ask(datasets)
+        except KorTravelForestUnavailable as exc:
+            if exc.status != HTTPStatus.UNPROCESSABLE_ENTITY:
+                raise
+        if not old:
+            return None
+        answer = await ask(old)
+        self._old_until = self._clock() + _NEW_DATASETS_RETRY_SECONDS
+        return answer
 
     async def in_bounds(
         self,
@@ -282,7 +291,8 @@ class ForestPlaces:
         """범위(서, 남, 동, 북) 안의 숲·산 장소. 경로와 경계는 `datasets`에 적을 때만 나온다. 읽지 못하면 None."""
         west, south, east, north = box
         north = min(north, FOREST_NORTH)
-        if north <= south:
+        # 지도를 나라 밖으로 옮기면 서쪽과 동쪽이 같은 값으로 잘려 온다.
+        if north <= south or east <= west:
             return Found()
         try:
             answer = await self._asking_known(

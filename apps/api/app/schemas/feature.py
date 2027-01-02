@@ -186,6 +186,8 @@ class FeatureSummary(BaseModel):
     route: RouteSummary | None = None  # kind=route 요약(Map ADR-128)
     # 이 표시가 대신하는 같은 곳의 다른 번호. in-bounds 응답에만 채운다. 그 번호로 담은 곳도 이미 담은 곳이다.
     same_feature_ids: list[str] = Field(default_factory=list)
+    # "숲·산"에서 고른 묶음 가운데 이 장소가 든 것. 그 묶음으로 찾은 장소에만 있다.
+    forest_group: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FeatureCluster(BaseModel):
@@ -207,6 +209,8 @@ class FeaturesInBoundsResponse(BaseModel):
     clusters: list[FeatureCluster] = Field(default_factory=list)
     cluster_unit: str | None = None  # sido | sigungu | eupmyeondong | individual
     truncated: bool = False  # Map이나 forest의 상한에서 잘린 결과임을 보존한다.
+    # "숲·산"으로 고른 장소가 많아 일부만 들었다. 묶음의 수도 실제보다 적다.
+    forest_truncated: bool = False
     # 답하지 못해 빠진 출처(통합 검색과 같은 이름). forest가 답하지 않으면 `features`다.
     degraded_sources: list[str] = Field(default_factory=list)
     zoom: int

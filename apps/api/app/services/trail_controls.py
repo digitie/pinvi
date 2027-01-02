@@ -35,6 +35,8 @@ CHECK_NOTE: Final = (
     "지금 통제하는지는 이 자료로 알 수 없습니다. 가기 전에 국립공원공단 공지를 확인하세요."
 )
 UNKNOWN_TRAIL: Final = "어느 탐방로인지 확인하지 못함"
+#: 탐방로에 잇지 못해 국립공원에 붙은 것.
+PARK_MATCHES: Final = frozenset({"trail_unknown", "park"})
 #: 지난 이력을 펼쳤을 때 보이는 줄의 상한. 탐방로 하나에 십 년 치가 붙기도 한다.
 PAST_ROWS: Final = 20
 _OPEN: Final = ("current", "unknown", "planned")
@@ -154,14 +156,19 @@ def _link() -> InfoBlock:
 
 
 def control_section(
-    supplements: Iterable[Mapping[str, Any]], today: date, *, on_trail: bool
+    supplements: Iterable[Mapping[str, Any]],
+    today: date,
+    *,
+    on_trail: bool,
+    truncated: bool = False,
 ) -> InfoSection | None:
-    """탐방로나 국립공원 자신에 붙은 통제 자료."""
+    """탐방로나 국립공원 자신에 붙은 통제 자료. `truncated`면 원천이 오래된 이력을 뺐다."""
     found = _read(supplements)
     count = sum(map(len, found.open.values()))
     history = found.history
     if not count and not history:
         return None
+    past = f"지난 이력 {len(history)}건{' 이상' if truncated else ''}"
 
     def row(item: Item) -> InfoRow:
         shown = _row(item, today, on_trail=on_trail)
@@ -184,7 +191,7 @@ def control_section(
         blocks.append(
             InfoBlock(
                 fold=InfoFold(
-                    title=f"지난 이력 {len(history)}건{hidden}",
+                    title=f"{past}{hidden}",
                     rows=[past_row(*entry) for entry in history[:PAST_ROWS]],
                 )
             )
@@ -198,7 +205,7 @@ def control_section(
         )
     else:
         # 지난 것뿐이면 경고하지 않는다.
-        title, summary = "탐방로 통제 이력", f"지난 이력 {len(history)}건"
+        title, summary = "탐방로 통제 이력", past
     return InfoSection(
         id="trail-controls",
         title=title,
@@ -217,12 +224,7 @@ def park_section(
 ) -> InfoSection | None:
     """어느 탐방로인지 확인되지 않아 공원에만 붙은 공지. 지난 것은 빼고 알린다."""
     found = _read(supplements)
-    items = [
-        item
-        for group in found.open.values()
-        for item in group
-        if item.match in ("trail_unknown", "park")
-    ]
+    items = [item for group in found.open.values() for item in group if item.match in PARK_MATCHES]
     if not items:
         return None
     what = "이 길" if on_trail else "이곳에서 오르는 길"
@@ -250,16 +252,26 @@ class OpenControls:
     def __init__(self, listed: TrailControls) -> None:
         self._by_trail: dict[UUID, list[TrailControl]] = {}
         self._by_park: dict[UUID, list[TrailControl]] = {}
+        #: 어느 탐방로인지 모르거나 공원 전체에 낸 것.
+        self._park_wide: dict[UUID, list[TrailControl]] = {}
         for item in listed.items:
             if item.timing == "past" or not is_control(item.notice_group):
                 continue
             if item.match != "trail_unknown":
                 self._by_trail.setdefault(item.place_id, []).append(item)
-            self._by_park.setdefault(item.park_place_id or item.place_id, []).append(item)
+            park = item.park_place_id or item.place_id
+            self._by_park.setdefault(park, []).append(item)
+            # 때를 모르는 것까지 붙이면 그 공원의 모든 길에 늘 표시가 붙는다.
+            if item.match in PARK_MATCHES and item.timing != "unknown":
+                self._park_wide.setdefault(park, []).append(item)
 
     def of(self, place_id: UUID, *, is_park: bool) -> Sequence[TrailControl]:
         """탐방로면 그 탐방로의 것, 국립공원이면 공원 안의 모든 것."""
         return (self._by_park if is_park else self._by_trail).get(place_id, ())
+
+    def park_wide(self, park_id: UUID) -> Sequence[TrailControl]:
+        """그 공원의 어느 길에나 해당할 수 있는 것."""
+        return self._park_wide.get(park_id, ())
 
 
 def control_sign(

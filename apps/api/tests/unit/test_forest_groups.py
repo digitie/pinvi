@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, get_args
 
 import httpx
 import pytest
 
 from app.api.v1 import features as features_api
-from app.services.direct_places import DirectPlaces
+from app.services.direct_places import GROUPS_AT_ONCE, DirectPlaces
 from app.services.forest_groups import GROUP_DATASETS, ForestGroup, cluster
 from app.services.forest_places import (
     NEW_DATASETS,
     SEARCH_DATASETS,
     ForestPlaces,
+    Found,
     merge_items,
     to_summary,
 )
@@ -70,7 +72,7 @@ async def _bounds(
 
 def test_every_group_has_known_datasets() -> None:
     assert set(GROUP_DATASETS) == set(get_args(ForestGroup))
-    listed = [name for names in GROUP_DATASETS.values() for name in names]
+    listed = [name for parts in GROUP_DATASETS.values() for names in parts for name in names]
     assert len(listed) == len(set(listed))
     assert set(listed) <= {*SEARCH_DATASETS, *NEW_DATASETS}
     assert set(NEW_DATASETS) <= set(listed)
@@ -93,7 +95,10 @@ async def test_woods_join_the_other_choices() -> None:
         _Forest(_raw()), ["forest"], items=[_map_feature(), cafe], kinds=["place"]
     )
     assert len(asked) == 1
-    assert sorted(item.name for item in data.items) == ["산음자연휴양림", "식당"]
+    assert sorted((item.name, item.forest_group) for item in data.items) == [
+        ("산음자연휴양림", "forest"),
+        ("식당", None),
+    ]
 
 
 async def test_wide_views_are_clustered_on_the_server() -> None:
@@ -155,14 +160,58 @@ async def test_an_old_forest_shows_what_it_knows() -> None:
     assert not found.missed
     sent = len(forest.requests)
     await direct.in_groups(BOX, ["trail"])
-    assert len(forest.requests) == sent + 1  # 모르는 이름을 다시 보내지 않는다.
+    assert len(forest.requests) == sent + 2  # 모르는 이름을 다시 보내지 않는다.
     searched = await places.search("백운대", limit=5)
     assert searched is not None
     assert len(searched) == 1
     now[0] = 601.0
     sent = len(forest.requests)
     await direct.in_groups(BOX, ["trail"])
-    assert len(forest.requests) == sent + 2
+    assert len(forest.requests) == sent + 3
+
+
+async def test_another_422_does_not_make_forest_look_old() -> None:
+    refusing = [True]
+    forest = _Forest(_trail(), _peak())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if refusing[0]:
+            return httpx.Response(422, json={"title": "Unprocessable", "status": 422})
+        return forest(request)
+
+    places = ForestPlaces(_client(handler))
+    assert await places.search("백운대", limit=5) is None
+    refusing[0] = False
+    found = await DirectPlaces(places).in_groups(BOX, ["trail"])
+    assert found is not None
+    assert {item["name"] for item in found.items} == {"백운대코스", "백운대"}
+
+
+async def test_a_view_outside_the_country_is_not_asked() -> None:
+    forest = _Forest(_peak())
+    found = await DirectPlaces(ForestPlaces(_client(forest))).in_groups(
+        (132.0, 37.0, 132.0, 38.0), ["trail"]
+    )
+    assert found is not None
+    assert (found.items, found.missed, forest.requests) == ([], False, [])
+
+
+async def test_one_view_asks_a_few_at_a_time() -> None:
+    now, most = [0], [0]
+
+    class Slow:
+        async def in_bounds(self, *_: Any, **__: Any) -> Found:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+            await asyncio.sleep(0)
+            now[0] -= 1
+            return Found()
+
+    direct = DirectPlaces(Slow())  # type: ignore[arg-type]
+    found = await direct.in_groups(BOX, list(GROUP_DATASETS))
+    assert found is not None
+    assert not found.missed
+    assert most[0] == GROUPS_AT_ONCE
 
 
 async def test_a_forest_that_is_down_is_told_apart_from_no_places() -> None:
@@ -175,7 +224,33 @@ async def test_a_forest_that_is_down_is_told_apart_from_no_places() -> None:
 
 async def test_a_cut_list_is_told() -> None:
     data, _asked = await _bounds(_Forest(_peak(), truncated=True), ["trail"])
-    assert data.truncated
+    assert (data.truncated, data.forest_truncated) == (True, True)
+    whole, _asked = await _bounds(_Forest(_peak()), ["trail"])
+    assert (whole.truncated, whole.forest_truncated) == (False, False)
+
+
+async def test_woods_do_not_push_out_the_other_choices() -> None:
+    peaks = [_peak(f"01a161cc-0000-7000-8000-0000000001{i:02}", name=f"봉{i}") for i in range(20)]
+    cafes = [
+        {
+            "feature_id": f"01a161cc-0000-7000-8000-0000000002{i:02}",
+            "kind": "place",
+            "name": f"식당{i}",
+            "lon": 127.6,
+            "lat": 37.6,
+        }
+        for i in range(20)
+    ]
+
+    async def shown(count: int) -> tuple[int, int, bool]:
+        data, _asked = await _bounds(
+            _Forest(*peaks), ["trail"], items=cafes[:count], kinds=["place"], limit=10
+        )
+        woods = sum(item.forest_group == "trail" for item in data.items)
+        return woods, len(data.items) - woods, data.forest_truncated
+
+    assert await shown(20) == (5, 5, True)
+    assert await shown(2) == (8, 2, True)
 
 
 def test_search_results_name_the_kind_of_place() -> None:

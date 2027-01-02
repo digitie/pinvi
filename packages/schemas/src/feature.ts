@@ -116,6 +116,8 @@ export const FeatureSummarySchema = z.object({
   route: RouteSummarySchema.nullable().optional().catch(null),
   // 이 표시가 대신하는 같은 곳의 다른 번호. 지도 범위 조회에만 있고 옛 API에는 없다.
   same_feature_ids: z.array(z.string()).optional(),
+  // "숲·산"에서 고른 묶음 가운데 이 장소가 든 것.
+  forest_group: z.string().nullish().catch(null),
 });
 export type FeatureSummary = z.infer<typeof FeatureSummarySchema>;
 
@@ -135,6 +137,8 @@ export const FeaturesInBoundsResponseSchema = z.object({
   truncated: z.boolean().optional(),
   /** 답하지 못해 빠진 출처. 이 필드가 없던 서버면 비어 있다. */
   degraded_sources: z.array(z.string()).optional(),
+  // "숲·산"으로 고른 장소가 많아 일부만 들었다.
+  forest_truncated: z.boolean().optional(),
   zoom: z.number().int().min(5).max(19),
   bbox: BBoxSchema,
 });

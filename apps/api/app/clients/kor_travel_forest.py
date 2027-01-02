@@ -42,6 +42,8 @@ MAX_BATCH_IDS: Final = 100
 MAX_IN_BOUNDS: Final = 500
 MAX_SEARCH: Final = 50
 MAX_QUERY_LENGTH: Final = 80
+#: 한 번에 묻는 자료 이름의 수. 넘기면 422다.
+MAX_DATASETS: Final = 20
 MAX_SOURCE_ROWS: Final = 1000
 #: 산사태 예보를 나눠 받는 횟수의 상한. 최근 7일치라 보통 한 번이면 끝난다.
 _MAX_SOURCE_PAGES: Final = 5
@@ -51,6 +53,9 @@ LATCH_SECONDS: Final = 60.0
 #: 번호 조회, 지도·검색, 지도의 "숲·산" 묶음, 산사태 안내, 상세에 붙는 자료가 저마다 쓰는 자리.
 _MAX_CONCURRENCY: Final = 4
 _SLOT_WAIT_SECONDS: Final = 0.3
+#: "숲·산"은 한 화면이 여러 번 나눠 묻는다. 자리를 더 두고 더 기다린다.
+_GROUPS_CONCURRENCY: Final = 6
+_GROUPS_WAIT_SECONDS: Final = 1.0
 
 
 class KorTravelForestUnavailable(Exception):
@@ -75,6 +80,8 @@ class ForestPlaceDetail(ForestPlace):
     """장소 하나의 상세. `supplements`는 다른 자료가 이 장소에 대해 알려 주는 것이고, 옛 forest에는 없다."""
 
     supplements: list[dict[str, Any]] = Field(default_factory=list)
+    #: 지난 통제 이력이 많아 오래된 것을 뺐다.
+    supplements_truncated: bool = False
 
 
 class TrailControl(BaseModel):
@@ -130,6 +137,7 @@ class _Lane:
     name: str
     slots: asyncio.Semaphore
     circuit: TransportCircuit
+    wait_seconds: float = _SLOT_WAIT_SECONDS
 
 
 class _Geometry(BaseModel):
@@ -171,9 +179,15 @@ class KorTravelForestClient:
             raise ValueError("kor-travel-forest service token 형식이 올바르지 않습니다.")
         self._http = http
         self._headers = {SERVICE_TOKEN_HEADER: token}
-        self._numbers, self._places, self._groups, self._landslides, self._details = (
+        self._numbers, self._places, self._landslides, self._details = (
             _Lane(name, asyncio.Semaphore(max_concurrent_requests), TransportCircuit(clock=clock))
-            for name in ("numbers", "places", "groups", "landslides", "details")
+            for name in ("numbers", "places", "landslides", "details")
+        )
+        self._groups = _Lane(
+            "groups",
+            asyncio.Semaphore(_GROUPS_CONCURRENCY),
+            TransportCircuit(clock=clock),
+            _GROUPS_WAIT_SECONDS,
         )
         self._clock = clock
         self._disabled_until = 0.0
@@ -225,12 +239,21 @@ class KorTravelForestClient:
         query = query.strip()
         if not 2 <= len(query) <= MAX_QUERY_LENGTH:
             return []
-        body = await self._get(
-            "/v1/service/exports/places/search",
-            {"q": query, "dataset": list(datasets), "limit": min(limit, MAX_SEARCH)},
-            _PlaceList,
+        answers = await asyncio.gather(
+            *(
+                self._get(
+                    "/v1/service/exports/places/search",
+                    {
+                        "q": query,
+                        "dataset": list(datasets[at : at + MAX_DATASETS]),
+                        "limit": min(limit, MAX_SEARCH),
+                    },
+                    _PlaceList,
+                )
+                for at in range(0, len(datasets), MAX_DATASETS)
+            )
         )
-        return body.items
+        return [place for body in answers for place in body.items]
 
     async def areas_containing(self, *, latitude: float, longitude: float) -> list[ForestPlace]:
         """좌표를 덮는 국립공원과 보호지역. 작은 면이 앞이다."""
@@ -323,7 +346,7 @@ class KorTravelForestClient:
         if self._clock() < self._disabled_until:
             raise KorTravelForestUnavailable("forest 조회가 꺼져 있음", code="UPSTREAM_DISABLED")
         try:
-            await asyncio.wait_for(lane.slots.acquire(), timeout=_SLOT_WAIT_SECONDS)
+            await asyncio.wait_for(lane.slots.acquire(), timeout=lane.wait_seconds)
         except TimeoutError as exc:
             BULKHEAD_REJECTIONS.labels(provider="kor_travel_forest", scope=lane.name).inc()
             raise KorTravelForestUnavailable("forest 동시 호출 상한", code="BULKHEAD_FULL") from exc

@@ -442,8 +442,13 @@ def _heritage_zones(items: Items, _today: date) -> InfoSection | None:
     return _section(
         "heritage-zones",
         "국가유산 구역",
-        f"{'과 '.join(row.title for row in rows)}을 지도에 표시",
-        [InfoBlock(rows=rows), InfoBlock(note="참고용 경계이며 법적 효력이 없습니다.")],
+        "과 ".join(row.title for row in rows),
+        [
+            InfoBlock(rows=rows),
+            InfoBlock(
+                note="지도의 선은 참고용이며 법적 효력이 없습니다. 선이 보이지 않으면 불러오지 못한 것입니다."
+            ),
+        ],
         found[0].source,
     )
 

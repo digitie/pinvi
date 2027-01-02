@@ -88,7 +88,7 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 Map이나 Forest의 부가 자료를 읽지 못하면 나머지를 보이고 `degraded_providers`에 `place_info`를 넣는다.
 
 `GET /features/{feature_id}/safety`는 `sections[]`를 준다. 모양은 `info_sections`와 같다. 탐방로 통제 공지, 공원에만 붙은 공지, 산불위험예보가 이 순서로
-나온다. 알릴 것이 없으면 빈 목록이다. 통제 공지를 읽지 못하면 503 `SAFETY_UNAVAILABLE`이다. 산불위험예보만 읽지 못하면 그 칸이 없을 뿐이다. 카드는 이 조회를 기다리지 않는다.
+나온다. 알릴 것이 없으면 빈 목록이다. 통제 공지를 읽지 못하면 503 `SAFETY_UNAVAILABLE`이다. 산불위험예보만 읽지 못하거나 4초 안에 오지 않으면 그 칸이 없을 뿐이다. 카드는 이 조회를 기다리지 않는다.
 
 `GET /features/{feature_id}/heritage-zones`는 `zones[]`(`title`, `zone`=`designated`·`buffer`, `geometry`=MultiPolygon)를 준다. 지정·보호구역의 참고용 경계다.
 
@@ -160,6 +160,8 @@ Cookie: pinvi_access=...
 - `cluster_unit`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items` 그대로)
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.
+- `forest_group`은 `forest_groups`로 찾은 장소에만 있고, 그 장소가 든 묶음이다. 많아서 일부만 들었으면 `forest_truncated`가 참이고 묶음의 수도 실제보다 적다. 이때 지도 단추에
+  "숲·산 · 일부"라고 적는다. 상한을 넘으면 다른 분류와 반씩 나눈다.
 - truncated는 Map과 숲 정보 서버(forest)의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
 - degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 항구 목록(transport)은 서버가 미리 읽어 두고, 서버가 뜬 뒤 한 번도 읽지 못했을 때만 여기에 든다. 화면은 받은 장소를 보이고 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 띄우며, 이 응답을 기억하지 않는다. `truncated`만 참이면 알리지 않는다.
 - `recommendations`는 `concierge`, `heritage`, `forest` 중 최대 세 값을 반복해서 보낸다. Map의 대표 원천 필터로 합집합을 구하고, 별도 분류 조건이 없으면 장소만 조회한다. 국가유산투어는 국가유산청 등록 장소를 가리킨다.

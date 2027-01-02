@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import Depends, Request
 
 from app.services.ferry_ports import FERRY_PORTS_DATASET, FerryPorts
-from app.services.forest_groups import GROUP_DATASETS, ForestGroup, in_group
+from app.services.forest_groups import GROUP, GROUP_DATASETS, ForestGroup, in_group
 from app.services.forest_places import (
     NOTHING,
     PLACE_DATASETS,
@@ -26,6 +26,9 @@ from app.services.forest_places import (
 
 #: 지도의 장소로 하나씩 보여 주는 자료.
 MAP_DATASETS: Final = (*PLACE_DATASETS, FERRY_PORTS_DATASET)
+
+#: 지도 한 화면이 "숲·산"을 동시에 묻는 수.
+GROUPS_AT_ONCE: Final = 3
 
 
 def map_datasets(*, restrooms: bool) -> tuple[str, ...]:
@@ -91,24 +94,39 @@ class DirectPlaces:
     ) -> Found | None:
         """지도 단추 "숲·산"에서 고른 묶음의 장소. 하나도 읽지 못했으면 None.
 
-        묶음마다 따로 묻는다. 수가 많은 묶음이 원천의 상한을 다 채워 다른 묶음이 빠지지 않게 한다.
+        나눠 묻는 까닭은 `GROUP_DATASETS`에 있다. 한 화면이 원천의 자리를 다 쓰지 않게 몇 개씩만 묻는다.
         """
-        if self._forest is None:
+        forest = self._forest
+        if forest is None:
             return None
-        chosen = list(dict.fromkeys(groups))
-        answers = await asyncio.gather(
-            *(
-                self._forest.in_bounds(box, datasets=GROUP_DATASETS[group], lane="groups")
-                for group in chosen
-            )
-        )
-        found = [(group, part) for group, part in zip(chosen, answers, strict=True) if part]
-        if chosen and not found:
+        asked = [
+            (group, datasets)
+            for group in dict.fromkeys(groups)
+            for datasets in GROUP_DATASETS[group]
+        ]
+        slots = asyncio.Semaphore(GROUPS_AT_ONCE)
+
+        async def ask(datasets: Sequence[str]) -> Found | None:
+            async with slots:
+                return await forest.in_bounds(box, datasets=datasets, lane="groups")
+
+        answers = await asyncio.gather(*(ask(datasets) for _group, datasets in asked))
+        found = [
+            (group, part)
+            for (group, _datasets), part in zip(asked, answers, strict=True)
+            if part is not None
+        ]
+        if asked and not found:
             return None
         return Found(
-            [item for group, part in found for item in part.items if in_group(item, group)],
+            [
+                {**item, GROUP: group}
+                for group, part in found
+                for item in part.items
+                if in_group(item, group)
+            ],
             truncated=any(part.truncated for _group, part in found),
-            missed=len(found) < len(chosen),
+            missed=len(found) < len(asked),
         )
 
     async def areas_containing(

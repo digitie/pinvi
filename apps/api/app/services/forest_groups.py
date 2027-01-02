@@ -25,32 +25,32 @@ from app.services.forest_places import (
 
 ForestGroup = Literal["trail", "forest", "park", "view", "facility"]
 
-#: 묶음 → forest 자료. 좌표가 없는 유아숲과 명품숲은 지도에 나오지 않지만, 원천이 좌표를 더하면 바로 보이게 적어 둔다.
-GROUP_DATASETS: Final[dict[ForestGroup, tuple[str, ...]]] = {
+#: 묶음 → forest 자료. 안쪽 묶음마다 따로 묻는다. 수가 많은 자료(산길 코스, 보호지역, 경관자원)가 원천의 상한을 다 채워 같은 묶음의 다른 자료를
+#: 밀어내지 않게 한다. 좌표가 없는 유아숲과 명품숲은 지도에 나오지 않지만, 원천이 좌표를 더하면 바로 보이게 적어 둔다.
+GROUP_DATASETS: Final[dict[ForestGroup, tuple[tuple[str, ...], ...]]] = {
     "trail": (
-        "knps_trails",
-        "krforest_mountain_trails",
-        "krforest_dulle_trails",
-        BARRIER_FREE_TRAILS,
-        PEAKS,
+        ("krforest_mountain_trails",),
+        ("knps_trails", "krforest_dulle_trails", BARRIER_FREE_TRAILS, PEAKS),
     ),
     "forest": (
-        "krforest_recreation_forests",
-        "krforest_arboretums",
-        "krforest_welfare",
-        GARDENS,
-        KID_FORESTS,
-        RENOWNED_FORESTS,
+        (
+            "krforest_recreation_forests",
+            "krforest_arboretums",
+            "krforest_welfare",
+            GARDENS,
+            KID_FORESTS,
+            RENOWNED_FORESTS,
+        ),
     ),
     "park": (
-        "knps_protected_areas",
-        "knps_visitor_centers",
-        "knps_shelters",
-        "knps_campgrounds",
+        ("knps_protected_areas",),
+        ("knps_visitor_centers", "knps_shelters", "knps_campgrounds"),
     ),
-    "view": ("knps_geosites", SCENERY, VIEWPOINTS, ECOTOUR_PLACES),
-    "facility": (FACILITIES,),
+    "view": ((SCENERY,), ("knps_geosites", VIEWPOINTS, ECOTOUR_PLACES)),
+    "facility": ((FACILITIES,),),
 }
+#: 묶음으로 찾은 장소에 적는 칸.
+GROUP: Final = "forest_group"
 #: 이 확대부터 하나씩 보인다.
 ITEMS_ZOOM: Final = 13
 #: 묶는 칸의 크기(화면 픽셀).
