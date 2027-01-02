@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image, Linking, Text, View } from 'react-native';
 import { Alert } from '../lib/alert';
 import { useQuery } from '@tanstack/react-query';
@@ -19,26 +19,9 @@ import type {
 } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { usePalette } from '../lib/theme';
+import { useWebOrigin } from '../lib/useWebOrigin';
 import { Glyph } from './Glyph';
 import { Button, Muted } from './ui';
-
-function useWebOrigin() {
-  const [origin, setOrigin] = useState('');
-  useEffect(() => {
-    let active = true;
-    void import('../lib/accountWeb')
-      .then(({ accountWebOrigin }) => {
-        if (active) setOrigin(accountWebOrigin());
-      })
-      .catch(() => {
-        /* The pump glyph works offline. */
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return origin;
-}
 
 export function FuelBrandLine({ brand }: { brand: FuelBrand | null }) {
   const palette = usePalette();

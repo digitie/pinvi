@@ -46,6 +46,7 @@ function transport(over: Partial<TransportLayersState> = {}): TransportLayersSta
     points: [],
     selectedId: null,
     toggle: vi.fn(),
+    show: vi.fn(),
     retry: vi.fn(),
     onViewportChange: vi.fn(),
     detail: null,

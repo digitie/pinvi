@@ -774,6 +774,18 @@ class Settings(BaseSettings):
     pinvi_mobile_oauth_redirect: str = "pinvi://oauth"
     pinvi_mobile_oauth_exchange_ttl_seconds: int = 120
 
+    # 내 차(현대자동차 블루링크, docs/integrations/my-car.md). 하나라도 비면 기능 전체가 꺼진다.
+    pinvi_bluelink_client_id: str = ""
+    pinvi_bluelink_client_secret: SecretStr = SecretStr("")
+    # 토큰·차 ID 암호화 전용 Fernet 키. 다른 키와 함께 쓰지 않는다.
+    pinvi_bluelink_encryption_key: SecretStr = SecretStr("")
+    # 쓸 수 있는 계정의 이메일(쉼표로 여럿). 그 밖의 계정에는 404다.
+    pinvi_bluelink_allowed_emails: str = ""
+    pinvi_bluelink_account_base_url: str = "https://prd.kr-ccapi.hyundai.com/api/v1"
+    pinvi_bluelink_data_base_url: str = "https://dev.kr-ccapi.hyundai.com/api/v1"
+    pinvi_bluelink_timeout_seconds: float = Field(default=8.0, gt=0, le=30)
+    pinvi_mobile_car_redirect: str = "pinvi://car"
+
     # RustFS (S3 호환 객체 저장소)
     pinvi_rustfs_endpoint_url: str = "http://localhost:12101"
     pinvi_rustfs_public_endpoint_url: str = "http://127.0.0.1:12101"

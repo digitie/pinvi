@@ -43,6 +43,7 @@ from app.models import (  # noqa: E402,F401
     kasi,
     mcp_token,
     moderation,
+    my_car,
     oauth_identity,
     place_ai,
     place_ai_questions,

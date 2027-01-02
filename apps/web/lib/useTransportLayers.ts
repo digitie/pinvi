@@ -308,6 +308,14 @@ export function useTransportLayers({
     [fetchNow],
   );
 
+  /** 켜져 있지 않을 때만 켠다. */
+  const show = useCallback(
+    (layer: TransportLayer) => {
+      if (!enabledRef.current.has(layer)) toggle(layer);
+    },
+    [toggle],
+  );
+
   /** 불러오지 못한 레이어를 다시 조회한다. 그동안 상태 줄은 "불러오는 중"이다. */
   const retry = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -359,6 +367,7 @@ export function useTransportLayers({
     points,
     selectedId,
     toggle,
+    show,
     retry,
     onViewportChange,
     detail,

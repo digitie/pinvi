@@ -2,6 +2,7 @@ import {
   ApiClient,
   authApi,
   mobileAuthApi,
+  myCarApi,
   noticePlanApi,
   poiApi,
   telegramApi,
@@ -183,6 +184,7 @@ export const api = {
   noticePlans: noticePlanApi(apiClient),
   user: userApi(apiClient),
   telegram: telegramApi(apiClient),
+  car: myCarApi(apiClient),
 };
 
 /** 로그인/verify 성공 응답의 토큰을 SecureStore에 저장한다. */

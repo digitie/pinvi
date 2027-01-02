@@ -77,6 +77,11 @@ PINVI_REDACTOR = Redactor(
             rf"((?<!trips){_SLASH}(?:shared|join){_SLASH}(?!\[REDACTED\]){_SEG}{_SLASH}){_SEG}",
             "{1}[REDACTED]",
         ),
+        # 블루링크 차 ID(`/car/status/{차 ID}/…`, `/car/status/warning/{차 ID}/…`).
+        (
+            rf"({_SLASH}car{_SLASH}status{_SLASH}(?:warning{_SLASH})?)(?!warning{_SLASH}|\[REDACTED\]){_TOKEN}",
+            "{1}[REDACTED]",
+        ),
     ),
 )
 REDACTED = PINVI_REDACTOR.replacement

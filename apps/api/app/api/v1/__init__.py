@@ -8,6 +8,7 @@ from app.api.v1 import (
     geo,
     healthz,
     mobile,
+    my_car,
     notice_plans,
     oauth,
     place_weather_brief,
@@ -42,6 +43,7 @@ api_router.include_router(auth.router)
 api_router.include_router(oauth.router)
 api_router.include_router(users.router)
 api_router.include_router(mobile.router)
+api_router.include_router(my_car.router)
 api_router.include_router(telegram_targets.router)
 api_router.include_router(place_weather_brief.router)
 api_router.include_router(push_installations.router)

@@ -81,6 +81,13 @@ v1 `docs/data-sources.md` + `skills/data-policy.ko.md` 정리.
   않고 응답 때 계산하며 저장하지 않는다(`app.trip_poi_rise_sets` 삭제).
 - 자세히는 `docs/integrations/kasi.md`.
 
+### 2.7 현대자동차 블루링크
+
+- 허용한 계정이 직접 연결한 차의 마지막 값만 저장한다. 위치와 운행 기록은 읽지 않는다
+- 토큰은 전용 키로 암호화하고 차 ID는 해시만 둔다. 로그·응답에 적지 않는다
+- 연결 끊기, 탈퇴, 관리자의 중지와 삭제 때 모두 지운다
+- 자세히는 `docs/integrations/my-car.md`
+
 ## 3. 라이브러리 위임 provider (`kor-travel-map` 소유)
 
 다음 provider는 본 저장소가 직접 호출하지 않음 — `kor-travel-map.providers`가

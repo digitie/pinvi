@@ -195,6 +195,14 @@ async def test_withdrawn_owner_trips_go_to_best_member_and_only_solo_trips_are_t
             ),
             {"user": withdrawn},
         )
+        await db.execute(
+            text(
+                "INSERT INTO app.car_connections (user_id, connection_id, access_ciphertext, "
+                "access_expires_at) SELECT id, gen_random_uuid(), 'x', now() "
+                "FROM unnest(ARRAY[CAST(:gone AS uuid), CAST(:kept AS uuid)]) AS id"
+            ),
+            {"gone": withdrawn, "kept": recent},
+        )
         await db.commit()
 
     started = datetime.now(UTC)
@@ -209,6 +217,7 @@ async def test_withdrawn_owner_trips_go_to_best_member_and_only_solo_trips_are_t
     assert content["comments_anonymized"] == 1
     assert content["telegram_targets_removed"] == 1
     assert content["mcp_tokens_revoked"] == 1
+    assert content["car_connections_deleted"] == 1
     snapshot = run.candidate_snapshot["record_retention"]
     assert snapshot["withdrawn_users"] == 1
     assert snapshot["withdrawn_trips_to_transfer"] == 4

@@ -43,6 +43,7 @@
 | 지도 SDK                    | `vworld-map-web` (`maplibre-vworld-react` Web 패키지, VWorld + MapLibre GL JS, ADR-046) | `docs/integrations/maplibre-vworld.md` |
 | AI Research (사용자 키)     | Google Gemini                                                                           | `docs/integrations/gemini.md`          |
 | 알림                        | Telegram Bot                                                                            | `docs/integrations/telegram.md`        |
+| 사용자가 연결한 차          | 현대자동차 블루링크(허용한 계정만)                                                       | `docs/integrations/my-car.md`          |
 | 에러 추적                   | Sentry                                                                                  | `docs/integrations/sentry.md`          |
 | 로그 집계                   | Loki + Grafana                                                                          | `docs/integrations/loki.md`            |
 | 객체 저장소                 | RustFS (S3 호환)                                                                        | `docs/runbooks/file-storage.md`        |

@@ -1488,5 +1488,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0126은 내 차 연결, 차, 마지막 값 표를 더한다.
+  if [ "${applied_revision}" = "20270102_0126" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

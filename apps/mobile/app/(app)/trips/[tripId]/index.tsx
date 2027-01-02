@@ -21,7 +21,7 @@ import { TripActions } from '../../../../components/TripActions';
 import { ProfileMenu } from '../../../../components/ProfileMenu';
 import { TripOutput } from '../../../../components/TripOutput';
 import { DayOptimize } from '../../../../components/DayOptimize';
-import type { TripView } from '@pinvi/schemas';
+import type { CarFuelType, TripView } from '@pinvi/schemas';
 import { useMemo, useRef, useState } from 'react';
 import { BackBar } from '../../../../components/BackBar';
 import { TabPanel } from '../../../../components/TabPanel';
@@ -29,22 +29,28 @@ import { useBack } from '../../../../lib/useBack';
 import { DayStrip } from '../../../../components/DayStrip';
 import { ExtendedFab, FAB_SPACE } from '../../../../components/ExtendedFab';
 import { RowGroup } from '../../../../components/DisclosureRow';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { ScreenArea } from '../../../../components/ScreenArea';
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import {
+  carFuelUrl,
   companionDisplayName,
+  dayRegion,
   formatTripDateWithWeekday,
   tripDayTone,
   friendlyErrorText,
   plannedFeatureIds,
   placeWeatherCards,
+  primaryCar,
   tripDaysToMapPoints,
 } from '@pinvi/domain';
 import { api } from '../../../../lib/api';
 import { useAuth } from '../../../../lib/auth';
+import { Alert } from '../../../../lib/alert';
+import { useWebOrigin } from '../../../../lib/useWebOrigin';
+import { useTripCar } from '../../../../lib/myCar';
 import { useTripMapLinking } from '../../../../lib/useTripMapLinking';
 import { useTripTransport } from '../../../../lib/useTripTransport';
 import { useVWorldToken } from '../../../../lib/vworldToken';
@@ -57,6 +63,8 @@ import {
   Muted,
   Subheading,
 } from '../../../../components/ui';
+import { SearchResults } from '../../../../components/MobilitySearch';
+import { TripDayCar } from '../../../../components/TripDayCar';
 import { TripDayHeader } from '../../../../components/TripDayHeader';
 import { TripMapPanel, type TripSearch } from '../../../../components/TripMap';
 import { usePoiDrag, type PoiDrag } from '../../../../lib/usePoiDrag';
@@ -136,6 +144,12 @@ function TripDetail({ tripId }: { tripId: string }) {
   return <TripContent tripId={tripId} view={tripQuery.data} />;
 }
 
+type FindForCar = (
+  day: TripView['days'][number],
+  target: 'ev' | 'fuel',
+  fuelType: CarFuelType | null,
+) => void;
+
 function mapPoiTarget(
   view: TripView,
   editable: boolean,
@@ -208,6 +222,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
   const [sheetPoiId, setSheetPoiId] = useState<string | null>(null);
   const sheet = findSheetPlace(days, sheetPoiId);
   const vworldToken = useVWorldToken();
+  const [chargerRegion, setChargerRegion] = useState<string | null>(null);
 
   const { access, memberId, tabs, active, fileDay, seen, selectTab, openFiles, scroll } =
     useTripTabs(view, linking.scrollRef, setTools);
@@ -221,6 +236,21 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
     setDayIndex(next);
     linking.showDay(false);
   }
+  const webOrigin = useWebOrigin();
+  const findForCar: FindForCar = (day, target, fuelType) => {
+    if (target === 'ev') {
+      setChargerRegion(dayRegion(day));
+      return;
+    }
+    const fuel = carFuelUrl(webOrigin, day, fuelType);
+    if (fuel) {
+      void Linking.openURL(fuel).catch(() => Alert.alert('Fuel을 열 수 없습니다.'));
+      return;
+    }
+    chooseDay(day.day_index);
+    transport.show('fuel_station');
+    openMap();
+  };
   const drag = usePoiDrag({
     tripId,
     days: visibleDays,
@@ -317,6 +347,7 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
                   linking={linking}
                   openMap={openMap}
                   setSheetPoiId={setSheetPoiId}
+                  onFindForCar={findForCar}
                 />
               )}
               {seen.has('파일') && (
@@ -357,6 +388,18 @@ function TripContent({ tripId, view }: { tripId: string; view: TripView }) {
             requestAnimationFrame(() => linking.selectFromMap(sheet.poi.poi_id));
           }}
           onClose={() => setSheetPoiId(null)}
+        />
+      ) : null}
+      {chargerRegion != null ? (
+        <SearchResults
+          saved={{
+            dataset: 'ev',
+            draft: chargerRegion,
+            q: chargerRegion,
+            offset: 0,
+            selectedId: null,
+          }}
+          onClose={() => setChargerRegion(null)}
         />
       ) : null}
     </ScreenArea>
@@ -554,6 +597,7 @@ function Itinerary({
   linking,
   openMap,
   setSheetPoiId,
+  onFindForCar,
 }: {
   drag: PoiDrag;
   activeDay?: number;
@@ -567,7 +611,9 @@ function Itinerary({
   linking: ReturnType<typeof useTripMapLinking>;
   openMap: (search?: boolean) => void;
   setSheetPoiId: (id: string) => void;
+  onFindForCar: FindForCar;
 }) {
+  const { car, now } = useTripCar(visibleDays);
   const colors = usePalette();
   const reducedMotion = useReducedMotion();
   const offsets = useRef(new Map<number, number>());
@@ -661,6 +707,15 @@ function Itinerary({
                     <DayOptimize tripId={tripId} dayIndex={day.day_index} pois={day.pois} />
                   )}
                 </View>
+              )}
+              {car && (
+                <TripDayCar
+                  car={car}
+                  day={day}
+                  days={visibleDays}
+                  now={now}
+                  onFind={(target) => onFindForCar(day, target, primaryCar(car)?.fuel_type ?? null)}
+                />
               )}
               {!day.pois.length && <Muted>이 날의 장소가 없습니다.</Muted>}
               {day.pois.map((poi, index) => (

@@ -20,7 +20,7 @@ export default function AppLayout() {
   const { invite, date } = useGlobalSearchParams();
   const path = usePathname();
   const tripId = /^\/trips\/([^/]+)$/.exec(path)?.[1];
-  const { status } = useAuth();
+  const { status, user } = useAuth();
 
   if (status === 'loading') {
     return (
@@ -84,6 +84,7 @@ export default function AppLayout() {
           <Stack.Screen name="settings/dsr" options={{ title: '개인정보 요청' }} />
           <Stack.Screen name="settings/moderation" options={{ title: '신고 관리' }} />
           <Stack.Screen name="settings/legal" options={{ title: '약관 및 정책' }} />
+          <Stack.Screen name="settings/car" options={{ title: user?.my_car ? '내 차' : '' }} />
           <Stack.Screen name="settings/withdrawal" options={{ title: '회원 탈퇴' }} />
           <Stack.Screen name="profile" options={{ title: '프로필 편집' }} />
         </Stack>

@@ -167,17 +167,19 @@ async def test_migration_round_trip(session_factory: Any, monkeypatch: pytest.Mo
         original = conn.execute(audit).one()
         assert original.schema_revision == "20261228_0124"
         with Operations.context(MigrationContext.configure(conn)):
-            latest = ScriptDirectory.from_config(Config("alembic.ini")).get_revision(
-                "20261229_0125"
-            )
-            assert latest is not None
-            latest.module.downgrade()
+            scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+            newer = [scripts.get_revision(name) for name in ("20270102_0126", "20261229_0125")]
+            for revision in newer:
+                assert revision is not None
+                revision.module.downgrade()
             script.module.downgrade()
             assert conn.execute(audit).one() == original
             assert not inspect(conn).has_table("push_installations", schema="app")
             assert inspect(conn).has_table("telegram_notification_preferences", schema="app")
             script.module.upgrade()
-            latest.module.upgrade()
+            for revision in reversed(newer):
+                assert revision is not None
+                revision.module.upgrade()
             assert conn.execute(audit).one() == original
             assert inspect(conn).has_table("push_deliveries", schema="app")
 

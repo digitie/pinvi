@@ -217,6 +217,7 @@ def test_repair_runs_for_ops_console_heads() -> None:
         "20261228_0123",
         "20261228_0124",
         "20261229_0125",
+        "20270102_0126",
     ):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]

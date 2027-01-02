@@ -65,3 +65,4 @@ export * from './facing';
 export * from './skyLabels';
 export * from './skyRing';
 export * from './skyText';
+export * from './myCar';

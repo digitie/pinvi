@@ -8,6 +8,7 @@ import { useSheetSwipe } from '@kor-travel/ui/sheet-swipe';
 import { EscapeBackLayer } from '@/lib/EscapeBackLayer';
 import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
+import { MobilitySearch } from '@/components/map/MobilitySearch';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
 import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
 import { TripActions } from '@/components/trips/TripActions';
@@ -15,6 +16,7 @@ import { TripAttachments, TripAttachmentsDisclosure } from '@/components/trips/T
 import { TripComments } from '@/components/trips/TripComments';
 import { TripCompanions } from '@/components/trips/TripCompanions';
 import { TripDayControls } from '@/components/trips/TripDayControls';
+import { TripDayCar, useTripCar } from '@/components/trips/TripDayCar';
 import { TripDayDateLabel } from '@/components/trips/TripDayHeader';
 import { PoiDragLayer } from '@/components/trips/PoiDragLayer';
 import { TripDayOptimizeDialog } from '@/components/trips/TripDayOptimizeDialog';
@@ -43,6 +45,7 @@ import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
 import { createSequencedReload } from '@/lib/latestReload';
 import { pendingProps } from '@kor-travel/ui/pending';
+import { retryRead } from '@/lib/retryRead';
 import { pickSearchBias, tripSearchBias } from '@/lib/searchBias';
 import {
   buildPoiConflictFields,
@@ -67,6 +70,9 @@ import {
   MAX_TRIP_DAYS,
   MAX_TRIP_DAYS_MESSAGE,
   canEditTrip,
+  carFuelUrl,
+  dayRegion,
+  primaryCar,
   placeWeatherCards,
 } from '@pinvi/domain';
 import {
@@ -583,14 +589,12 @@ function useTripAccess(view: TripView | null, tripId: string, realtimeStatus: Tr
   // 권한과 프로필은 같은 웹 세션을 한 번만 조회한다.
   const [user, setUser] = useState<AuthUser | null>(null);
   useEffect(() => {
-    let live = true;
-    void authApi(apiClient)
-      .me()
-      .then((me) => live && setUser(me))
+    const controller = new AbortController();
+    const { signal } = controller;
+    void retryRead(() => authApi(apiClient).me(), signal)
+      .then((me) => !signal.aborted && setUser(me))
       .catch(() => undefined);
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
   }, []);
   const userId = user?.user_id ?? null;
   const hasAccess = view?.trip.trip_id === tripId && realtimeStatus !== 'permission-denied';
@@ -893,6 +897,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [detailFromPreview, setDetailFromPreview] = useState(false);
   // 상세를 닫았다고 지도에 알린다. 상세를 열며 옮긴 지도가 함께 돌아간다.
   const closePoiOnMap = useRef<(toMap: boolean) => void>(() => {});
+  const showFuelOnMap = useRef<() => void>(() => {});
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 같은 날짜나 장소를 다시 눌러도 지도를 그 범위로 되돌린다.
   const [dayFocusRequest, setDayFocusRequest] = useState(0);
@@ -1367,6 +1372,16 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (dayIndex != null) setSelectedDayIndex(dayIndex);
     setVisibleDayIndexes(new Set(dayIndex == null ? [] : [dayIndex]));
   };
+
+  /** 그날 장소를 지도에 맞추고 주유소를 켠다. 휴대전화에서는 일정을 접어 지도를 보인다. */
+  const showFuelStations = (dayIndex: number) =>
+    leaveEditor(() => {
+      showDays(dayIndex);
+      showFuelOnMap.current();
+      if (!mobileWebLayout) return;
+      keepListScroll();
+      setMobilePanelOpen(false);
+    });
 
   const switchDayVisibility = (dayIndex: number) => {
     const allVisible = visibleDayIndexes.size === 0;
@@ -2113,6 +2128,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     openFromList,
     closePoiDetail,
     closePoiOnMap,
+    showFuelOnMap,
+    showFuelStations,
     detailFromPreview,
     previewPoiId,
     showInPlan,
@@ -2493,6 +2510,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         poiPopupOpen={previewOpen}
         poiDetailOpen={selectedPoiId != null && viewModel.previewPoiId == null}
         closePoiRef={viewModel.closePoiOnMap}
+        showFuelRef={viewModel.showFuelOnMap}
         focusRequest={poiFocusRequest}
         dayFocusRequest={viewModel.dayFocusRequest}
         visitedStation={stationTrail.current}
@@ -3364,6 +3382,14 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   // 좁은 창과 태블릿에서도 마우스를 쓰면 HTML 드래그를 지원한다.
   const hasMouse = useMediaQuery('(any-pointer: fine)');
   const [optimizeDayIndex, setOptimizeDayIndex] = useState<number | null>(null);
+  const car = useTripCar(viewModel.user, view.days);
+  const [chargerRegion, setChargerRegion] = useState<string | null>(null);
+  const findForCar = (day: TripViewDay, target: 'ev' | 'fuel') => {
+    if (target === 'ev') return setChargerRegion(dayRegion(day));
+    const fuel = carFuelUrl(window.location.origin, day, primaryCar(car)?.fuel_type ?? null);
+    if (fuel) window.open(fuel, '_blank', 'noopener');
+    else viewModel.showFuelStations(day.day_index);
+  };
   const optimizeDay = view.days.find((day) => day.day_index === optimizeDayIndex);
   const { planBusyRef, reloadQuietly } = viewModel;
   const planBusy = drag.source != null || optimizeDay != null;
@@ -3449,6 +3475,14 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                   />
 
                   <div className={active ? 'space-y-3 px-3 pb-3' : 'px-3 pb-2'}>
+                    {car && (
+                      <TripDayCar
+                        car={car}
+                        day={day}
+                        days={view.days}
+                        onFind={(target) => findForCar(day, target)}
+                      />
+                    )}
                     {active && day.note && (
                       <p
                         className="whitespace-pre-wrap break-words text-sm text-body"
@@ -3512,6 +3546,12 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
         {viewModel.canEdit && <TripAddDayRow viewModel={viewModel} />}
       </section>
       {lift && <LiftedPoi lift={lift} drag={drag} dayOrders={dayOrders} days={view.days} />}
+      {chargerRegion != null && (
+        <MobilitySearch
+          initial={{ dataset: 'ev', q: chargerRegion }}
+          onClose={() => setChargerRegion(null)}
+        />
+      )}
       {viewModel.canEdit && optimizeDay && (
         <TripDayOptimizeDialog
           tripId={tripId}

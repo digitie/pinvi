@@ -101,7 +101,13 @@ function useDetailOverList(selected: boolean, toList: () => void, onClose: () =>
   return { list, previous, close: selected ? toList : onClose };
 }
 
-export function MobilitySearch({ onClose }: { onClose: () => void }) {
+export function MobilitySearch({
+  onClose,
+  initial,
+}: {
+  onClose: () => void;
+  initial?: Parameters<typeof useSearch>[0];
+}) {
   const {
     draft,
     edit,
@@ -117,7 +123,7 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
     results,
     selected,
     selectResult,
-  } = useSearch();
+  } = useSearch(initial);
   const toList = () => selectResult(null);
   const { list, previous, close } = useDetailOverList(selected != null, toList, onClose);
   return (

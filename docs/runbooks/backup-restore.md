@@ -80,7 +80,7 @@ gate에서 이미 같은 endpoint를 고정하므로, 그 실행 evidence에는 
 남는다.
 
 스크립트는 `pg_dump --format=custom --schema=app --no-owner --no-privileges`로
-단일 `.dump`를 만들고, 같은 경로에 `.sha256` 파일을 남긴다. host에 `pg_dump`가 없으면
+(내 차 `app.car_*`의 행은 빼고) 단일 `.dump`를 만들고, 같은 경로에 `.sha256` 파일을 남긴다. host에 `pg_dump`가 없으면
 `PINVI_BACKUP_DOCKER_FALLBACK=1` 기본값에 따라 `PINVI_BACKUP_DOCKER_IMAGE` one-off container에서
 같은 명령을 실행한다. 이 fallback은 운영 노드 host CLI용이다. API Docker image는
 `scripts/backup-db.sh`와 `postgresql-client`를 포함하므로 Admin snapshot 경로에서는 host

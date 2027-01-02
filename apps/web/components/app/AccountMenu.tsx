@@ -2,6 +2,7 @@
 import { authApi, telegramApi } from '@pinvi/api-client';
 import type { AuthUser } from '@pinvi/schemas';
 import {
+  CarFront,
   ChevronRight,
   KeyRound,
   Link2,
@@ -18,6 +19,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiClient, sharedApiClient } from '@/lib/api';
+import { retryRead } from '@/lib/retryRead';
 import { MapStyleSelect } from '@/components/map/MapStyleControl';
 import { LogoutButton } from './LogoutButton';
 import { AccountAvatar } from './AccountAvatar';
@@ -53,6 +55,8 @@ const groups: { label: string; items: [string, string, LucideIcon][] }[] = [
   },
   { label: '', items: [['/settings/mcp-tokens', '고급 설정', Settings2]] },
 ];
+const MY_CAR: (typeof groups)[number]['items'][number] = ['/settings/car', '내 차', CarFront];
+
 function MenuHint({
   href,
   me,
@@ -93,9 +97,9 @@ export function AccountMenu({ path }: { path: string }) {
   const [connected, setConnected] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
+    const controller = new AbortController();
     const client = path === '/settings' ? apiClient : sharedApiClient;
-    void authApi(client)
-      .me()
+    void retryRead(() => authApi(client).me(), controller.signal)
       .then((user) => {
         if (live) setMe(user);
       })
@@ -109,6 +113,7 @@ export function AccountMenu({ path }: { path: string }) {
         .catch(() => {});
     return () => {
       live = false;
+      controller.abort();
     };
   }, [path]);
   const Tag = path === '/settings' ? 'h1' : 'h2';
@@ -134,7 +139,10 @@ export function AccountMenu({ path }: { path: string }) {
           {group.label && (
             <h3 className="pt-1.5 text-xs font-semibold text-muted">{group.label}</h3>
           )}
-          {group.items.map(([href, label, Icon]) => (
+          {(me?.my_car && group.label === '알림 및 연동'
+            ? [...group.items, MY_CAR]
+            : group.items
+          ).map(([href, label, Icon]) => (
             <Link
               key={href}
               href={href}

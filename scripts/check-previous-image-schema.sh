@@ -27,8 +27,20 @@ uv sync --quiet --frozen --all-extras --python "$python"
 export PATH="$PWD/.venv/bin:$PATH"
 it=tests/integration
 
-# 구조가 정확히 같은지 보는 시험처럼 달라지는 것이 맞는 시험만 이유와 함께 적는다. 지금은 라벨의 커밋과 migration이 같아 없다.
-differs=()
+# 구조가 정확히 같은지 보는 시험처럼 달라지는 것이 맞는 시험만 이유와 함께 적는다. 지금은 라벨의 커밋 뒤에 내 차 표(0126)만 늘어
+# migration 번호만 다르다.
+differs=(
+  # migration 번호가 정확히 같은지 본다.
+  "$it/test_m05_activation_anchor_migration.py::test_0101_installs_m05_final_contract_with_minimal_public_surface"
+  "$it/test_m05_activation_anchor_migration.py::test_online_alembic_serializes_concurrent_fresh_upgrades"
+  "$it/test_m05_migrator_login_lifecycle.py::test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions"
+  # cache-target 마감 명령은 아는 번호에서만 돈다. 되돌린 동안 쓰지 않는다.
+  "$it/test_cache_target_causal_canary.py::test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence"
+  "$it/test_cache_target_causal_canary.py::test_final_boundary_audit_rejects_all_mutation"
+  "$it/test_cache_target_causal_canary.py::test_crash_after_success_replay_rejects_current_state_drift[backlog]"
+  "$it/test_cache_target_causal_canary.py::test_crash_after_success_replay_rejects_current_state_drift[snapshot-identity]"
+  "$it/test_place_ai_questions.py::test_question_migration_round_trip"
+)
 target=("$it/test_previous_image.py" "$it/test_etl_sql_smoke.py")
 if [[ "${1:-}" == "--all" ]]; then
   shift

@@ -25,6 +25,7 @@ from app.services.admin_users import (
 )
 from app.services.auth_session import lock_user_sessions, revoke_active_user_sessions, unlink_push
 from app.services.email_service import enqueue_password_reset_email, enqueue_verification_email
+from app.services.my_car import CarTokens, take_connection
 
 SIGNUP_VERIFICATION_TTL_HOURS = 24
 BLOCKED_AUTH_STATUSES = {"disabled", "pending_delete", "deleted"}
@@ -38,6 +39,8 @@ class AdminUserLifecycleResult:
     revoked_session_ids: list[uuid.UUID] = field(default_factory=list)
     verification_id: uuid.UUID | None = None
     email_dispatched: bool | None = None
+    #: 지운 내 차 연결의 토큰. 커밋한 뒤 `my_car.revoke_tokens`에 넘긴다.
+    car_tokens: CarTokens | None = field(default=None, repr=False)
 
 
 def _hash_token(token: str) -> str:
@@ -339,6 +342,7 @@ async def schedule_user_delete(
     user.access_token_version = (user.access_token_version or 0) + 1
     await revoke_active_user_sessions(db, user_id=user.user_id, revoked_at=now)
     await remove_telegram_targets_on_withdrawal(db, user_id=user.user_id, now=now)
+    car_tokens = await take_connection(db, user_id=user.user_id)
     after_state = {
         **user_lifecycle_state(user),
         "revoked_session_ids": [str(session_id) for session_id in revoked_ids],
@@ -348,6 +352,7 @@ async def schedule_user_delete(
         before_state=before_state,
         after_state=after_state,
         revoked_session_ids=revoked_ids,
+        car_tokens=car_tokens,
     )
 
 
@@ -397,6 +402,7 @@ async def anonymize_user_now(
     user.deleted_at = user.deleted_at or now
     user.access_token_version = (user.access_token_version or 0) + 1
     await revoke_active_user_sessions(db, user_id=user.user_id, revoked_at=now)
+    car_tokens = await take_connection(db, user_id=user.user_id)
 
     after_state = {
         **user_lifecycle_state(user),
@@ -409,6 +415,7 @@ async def anonymize_user_now(
         before_state=before_state,
         after_state=after_state,
         revoked_session_ids=revoked_ids,
+        car_tokens=car_tokens,
     )
 
 
@@ -431,6 +438,7 @@ async def self_delete_user(
     user.access_token_version = (user.access_token_version or 0) + 1
     await revoke_active_user_sessions(db, user_id=user.user_id, revoked_at=now)
     await remove_telegram_targets_on_withdrawal(db, user_id=user.user_id, now=now)
+    car_tokens = await take_connection(db, user_id=user.user_id)
     after_state = {
         **user_lifecycle_state(user),
         "revoked_session_ids": [str(session_id) for session_id in revoked_ids],
@@ -440,6 +448,7 @@ async def self_delete_user(
         before_state=before_state,
         after_state=after_state,
         revoked_session_ids=revoked_ids,
+        car_tokens=car_tokens,
     )
 
 

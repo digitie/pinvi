@@ -218,6 +218,10 @@ _SUMMARY_SQL = text(
         WHERE tokens.revoked_at IS NULL
       )::int AS withdrawn_mcp_tokens,
       (
+        SELECT count(*) FROM app.car_connections
+        WHERE user_id IN (SELECT user_id FROM withdrawn)
+      )::int AS withdrawn_car_connections,
+      (
         SELECT count(*) FROM app.email_queue
         WHERE status <> 'pending' AND {_EMAIL_LAST_EVENT} <= :email_cutoff
           AND {_EMAIL_NOT_DSR_EVIDENCE}
@@ -292,6 +296,7 @@ _COUNT_KEYS = (
     "withdrawn_join_requests",
     "withdrawn_telegram_targets",
     "withdrawn_mcp_tokens",
+    "withdrawn_car_connections",
     "expired_email_queue",
     "email_token_payloads",
     "expired_consent_events",
@@ -475,6 +480,15 @@ _WITHDRAWN_CONTENT_SQL = text(
         AND tokens.revoked_at IS NULL
       RETURNING tokens.token_id
     ),
+    car_connections AS (
+      DELETE FROM app.car_connections
+      WHERE user_id IN (SELECT user_id FROM withdrawn)
+      RETURNING user_id
+    ),
+    car_link_states AS (
+      DELETE FROM app.car_link_states
+      WHERE user_id IN (SELECT user_id FROM withdrawn)
+    ),
     verifications AS (
       DELETE FROM app.user_email_verifications verifications
       USING withdrawn
@@ -490,6 +504,7 @@ _WITHDRAWN_CONTENT_SQL = text(
       (SELECT count(*) FROM share_links)::int AS share_links_revoked,
       (SELECT count(*) FROM telegram_targets)::int AS telegram_targets_removed,
       (SELECT count(*) FROM mcp_tokens)::int AS mcp_tokens_revoked,
+      (SELECT count(*) FROM car_connections)::int AS car_connections_deleted,
       (SELECT count(*) FROM verifications)::int AS email_verifications_deleted
     """  # noqa: S608 - 고정 CTE 조각만 끼운다(사용자 입력 없음).
 )

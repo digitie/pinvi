@@ -13,6 +13,8 @@ export function usePalette() {
     onAccent: dark ? '#66001e' : colors['on-primary'],
     indicator: dark ? '#7a1532' : '#ffd9df',
     onSelected: dark ? '#ffd9df' : '#5c0018',
+    /** 주의 글자(warning-text). */
+    warning: dark ? '#ffd18c' : colors['warning-text'],
     danger: dark ? '#ffb4ab' : '#b3261e',
     outline: dark ? '#81818c' : colors['border-strong'],
   };
