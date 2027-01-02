@@ -215,9 +215,23 @@ class PlaceSafety:
                 "trail_controls.read_failed", extra={"code": exc.code}
             )
             return CONTROLS_ABSENT_SECONDS if absent else CONTROLS_RETRY_SECONDS
+        self._controls_offered = True
+        self._controls_failed = listed.collected_at is None
+        if listed.collected_at is None:
+            # forest가 공단에서 아직 받지 못했다. 빈 목록을 통제가 없는 것으로 읽지 않는다.
+            logger.warning("trail_controls.not_collected")
+            return CONTROLS_RETRY_SECONDS
         self._controls = (self._clock(), OpenControls(listed))
-        self._controls_failed, self._controls_offered = False, True
-        logger.info("trail_controls.read", extra={"rows": len(listed.items)})
+        # 어느 공원의 것인지 몰라 화면에는 알리지 못한다. 빠진 것이 있다는 사실은 기록에 남긴다.
+        incomplete = listed.truncated or listed.unplaced_count > 0
+        (logger.warning if incomplete else logger.info)(
+            "trail_controls.read",
+            extra={
+                "rows": len(listed.items),
+                "unplaced": listed.unplaced_count,
+                "truncated": listed.truncated,
+            },
+        )
         return CONTROLS_REFRESH_SECONDS
 
     async def run(self) -> None:

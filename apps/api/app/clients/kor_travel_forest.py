@@ -99,6 +99,11 @@ class TrailControl(BaseModel):
 
 class TrailControls(BaseModel):
     items: list[TrailControl]
+    #: forest가 공단에서 마지막으로 받은 시각. None이면 한 번도 받지 않은 것이라 빈 목록도 통제가 없다는 뜻이 아니다.
+    collected_at: datetime | None
+    #: 지나지 않았는데 붙일 장소를 찾지 못해 `items`에 없는 통제의 수.
+    unplaced_count: int = 0
+    truncated: bool = False
 
 
 class _PlaceList(BaseModel):

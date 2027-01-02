@@ -175,7 +175,8 @@ def test_a_notice_without_a_trail_is_only_on_the_park() -> None:
                 _listed(place_id=PARK, park_place_id=None, match="trail_unknown"),
                 _listed(notice_group="other"),
                 _listed(timing="past"),
-            ]
+            ],
+            collected_at=NOW,
         )
     )
     assert len(controls.of(UUID(TRAIL), is_park=False)) == 1
@@ -411,7 +412,8 @@ def _safety(handler: Any, *, weather: Any = None, geo: Any = None) -> PlaceSafet
 def _details(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path.endswith("/trail-controls"):
-        return httpx.Response(200, json={"items": [_listed().model_dump(mode="json")]})
+        row = _listed().model_dump(mode="json")
+        return httpx.Response(200, json={"items": [row], "collected_at": NOW.isoformat()})
     if path.endswith("/containing"):
         area = _raw(PARK, dataset="knps_protected_areas", kind="area", name="북한산국립공원")
         area["attributes"] = {"area_kind": "national_park"}
@@ -536,6 +538,14 @@ async def test_only_a_404_of_its_own_means_the_list_does_not_exist() -> None:
     assert latched.control_sign(_visit("a")) is not None
 
 
+async def test_a_list_forest_never_collected_is_not_read_as_no_controls() -> None:
+    empty = _safety(lambda _: httpx.Response(200, json={"items": [], "collected_at": None}))
+    assert await empty.refresh_controls() == 60.0
+    sign = empty.control_sign(_visit("a"))
+    assert sign is not None
+    assert sign.text == "통제 공지를 확인하지 못함 · 출발 전 확인"
+
+
 async def test_a_control_list_that_stops_answering_is_not_shown_as_no_controls() -> None:
     down = _safety(lambda _: httpx.Response(502))
     assert await down.refresh_controls() == 60.0
@@ -565,7 +575,10 @@ async def test_a_park_wide_notice_marks_its_trails_without_claiming_them() -> No
     def listed(**over: Any) -> PlaceSafety:
         row = _listed(place_id=PARK, park_place_id=PARK, match="park", **over)
         safety = _safety(_details)
-        safety._controls = (safety._clock(), OpenControls(TrailControls(items=[row])))
+        safety._controls = (
+            safety._clock(),
+            OpenControls(TrailControls(items=[row], collected_at=NOW)),
+        )
         return safety
 
     trail = _trail()
