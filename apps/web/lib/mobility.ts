@@ -26,8 +26,13 @@ function subscribeResume(check: () => void) {
   };
 }
 
-export function useSearch() {
-  return mobility.useSearch(apiClient, subscribeResume);
+/** `initial`을 주면 그 시설과 검색어로 연다. */
+export function useSearch(initial?: { dataset: mobility.Search; q: string }) {
+  return mobility.useSearch(
+    apiClient,
+    subscribeResume,
+    initial && { ...initial, draft: initial.q, offset: 0, selectedId: null },
+  );
 }
 export function useParking(place: mobility.Place) {
   return mobility.useParking(apiClient, place, subscribeResume);

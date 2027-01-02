@@ -203,11 +203,17 @@ export function useTripTransport({
     });
   }, []);
 
+  /** 켜져 있지 않을 때만 켠다. */
+  const show = useCallback((layer: TransportLayer) => {
+    setEnabled((prev) => (prev.has(layer) ? prev : new Set(prev).add(layer)));
+  }, []);
+
   return {
     visible,
     status: statusQuery.data ?? null,
     enabled,
     toggle,
+    show,
     /** 켠 레이어의 결과가 아직 없으면 "불러오는 중"을 보일 수 있는가(기준 장소가 있어 조회가 나간다). */
     loading: nearPoints.length > 0,
     results,

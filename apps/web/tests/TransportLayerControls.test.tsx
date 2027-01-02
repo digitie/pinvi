@@ -61,6 +61,7 @@ function makeState(over: Partial<TransportLayersState>): TransportLayersState {
     points: [],
     selectedId: null,
     toggle: vi.fn(),
+    show: vi.fn(),
     retry: vi.fn(),
     onViewportChange: vi.fn(),
     detail: null,

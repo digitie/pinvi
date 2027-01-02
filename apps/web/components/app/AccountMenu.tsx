@@ -2,6 +2,7 @@
 import { authApi, telegramApi } from '@pinvi/api-client';
 import type { AuthUser } from '@pinvi/schemas';
 import {
+  CarFront,
   ChevronRight,
   KeyRound,
   Link2,
@@ -53,6 +54,8 @@ const groups: { label: string; items: [string, string, LucideIcon][] }[] = [
   },
   { label: '', items: [['/settings/mcp-tokens', '고급 설정', Settings2]] },
 ];
+const MY_CAR: (typeof groups)[number]['items'][number] = ['/settings/car', '내 차', CarFront];
+
 function MenuHint({
   href,
   me,
@@ -134,7 +137,10 @@ export function AccountMenu({ path }: { path: string }) {
           {group.label && (
             <h3 className="pt-1.5 text-xs font-semibold text-muted">{group.label}</h3>
           )}
-          {group.items.map(([href, label, Icon]) => (
+          {(me?.my_car && group.label === '알림 및 연동'
+            ? [...group.items, MY_CAR]
+            : group.items
+          ).map(([href, label, Icon]) => (
             <Link
               key={href}
               href={href}

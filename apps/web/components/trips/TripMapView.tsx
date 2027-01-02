@@ -175,6 +175,8 @@ export interface TripMapViewProps {
   poiDetailOpen?: boolean;
   /** 호출부가 여행 장소를 닫을 때 부를 함수를 넣어 준다. 열기 전의 지도로 함께 돌아간다. */
   closePoiRef?: RefObject<(toMap: boolean) => void>;
+  /** 호출부가 주유소를 켤 때 부를 함수를 넣어 준다. 이미 켜져 있으면 그대로 둔다. */
+  showFuelRef?: RefObject<() => void>;
   onPreviewPoi?: (poiId: string) => void;
   mobilePanelOpen?: boolean;
   /** 값이 바뀌면 지도에서 고른 장소와 교통의 상세를 닫는다. */
@@ -384,6 +386,7 @@ function useTripMapViewModel({
   poiPopupOpen = selectedPoiId != null,
   poiDetailOpen = false,
   closePoiRef,
+  showFuelRef,
   onPreviewPoi,
   mobilePanelOpen,
   detailCloseRequest = 0,
@@ -979,6 +982,10 @@ function useTripMapViewModel({
       if (toMap) focusAfterClose(mapRef.current, `poi:${selectedPoiId}`);
     };
   }, [closePoiRef, closeSpot, selectedPoiId]);
+  const { show: showTransport } = transport;
+  useEffect(() => {
+    if (showFuelRef) showFuelRef.current = () => showTransport('fuel_station');
+  }, [showFuelRef, showTransport]);
   useEffect(() => {
     // 사용자가 선택을 풀면 잊는다 — 같은 장소를 다시 고르는 것도 고른 이동이다. 목록 가시성 때문에 `selected`가
     // 잠깐 null이 되는 것은 선택 해제가 아니다.

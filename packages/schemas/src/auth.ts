@@ -127,6 +127,8 @@ export const AuthUserSchema = z.object({
   email_verified_at: Iso8601Schema.nullable(),
   has_password: z.boolean(),
   oauth_identities: z.array(AuthUserOAuthIdentitySchema).default([]),
+  /** 내 차를 쓸 수 있는 계정에만 온다. */
+  my_car: z.literal(true).optional(),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 

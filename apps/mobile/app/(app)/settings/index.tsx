@@ -9,6 +9,7 @@ import { nativeApplicationVersion, nativeBuildVersion } from 'expo-application';
 import Constants from 'expo-constants';
 import { useRouter, type Href } from 'expo-router';
 import {
+  CarFront,
   ChevronRight,
   KeyRound,
   Link2,
@@ -48,6 +49,14 @@ export default function SettingsScreen() {
         ['/settings/telegram', 'Telegram 알림', Send, telegram],
       ],
     },
+    ...(user?.my_car
+      ? [
+          {
+            label: '연동',
+            items: [['/settings/car', '내 차', CarFront] as [Href, string, LucideIcon]],
+          },
+        ]
+      : []),
     {
       label: '계정 및 보안',
       items: [

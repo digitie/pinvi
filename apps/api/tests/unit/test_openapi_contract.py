@@ -16,6 +16,7 @@ from app.main import app
 
 #: 로그인 없이 부르는 경로. 주소에 든 토큰(공유 링크, 저장소 주소)은 인증 방식으로 선언할 수 없다.
 PUBLIC = {
+    "GET /auth/bluelink/callback",
     "GET /health",
     "GET /health/admin-login",
     "GET /health/cache-target-sync",
