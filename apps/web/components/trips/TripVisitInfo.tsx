@@ -1,6 +1,7 @@
 'use client';
 
 import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
+import { TimeText } from '@/components/map/TimeText';
 import { useVisitCard } from '@/lib/useVisitCard';
 import {
   cardOperationUnconfirmed,
@@ -134,11 +135,14 @@ export function TripVisitInfo({
           {hours && (
             <>
               <Clock3 className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-              <span className="min-w-0 break-words text-ink" data-testid="trip-visit-hours">
+              <span
+                className="min-w-0 break-words break-keep text-ink"
+                data-testid="trip-visit-hours"
+              >
                 {!/^(체크인|입실|운영시간|이용시간|현재 휴장)/.test(hours) && (
                   <span className="text-muted">운영시간 </span>
                 )}
-                {hours}
+                <TimeText>{hours}</TimeText>
               </span>
             </>
           )}

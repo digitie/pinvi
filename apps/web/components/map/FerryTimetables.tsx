@@ -49,12 +49,12 @@ function CancelledBoats({ cancelled }: { cancelled: FerryIsland['cancelled'] }) 
 function IslandCard({ island, nowMs }: { island: FerryIsland; nowMs: number }) {
   const [next, ...later] = island.left;
   return (
-    <li className="min-w-0 space-y-1 bg-canvas p-3 last:odd:col-span-2">
+    <li className="min-w-0 space-y-1 bg-canvas p-3 @min-[15rem]:last:odd:col-span-2">
       <h4 className="text-sm font-semibold text-ink">{island.name}</h4>
       {next ? (
         <>
           <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-muted tabular-nums">
-            <span className="text-xl font-bold text-ink">{next.time}</span>{' '}
+            <span className="whitespace-nowrap text-xl font-bold text-ink">{next.time}</span>{' '}
             <span>{waitLabel(minuteOf(next.at) - minuteOf(nowMs))}</span>
           </p>
           <p className="text-sm text-muted tabular-nums">{laterLabel(later)}</p>
@@ -74,9 +74,10 @@ function IslandCards({ islands, nowMs }: { islands: readonly FerryIsland[]; nowM
   const [all, setAll] = useState(false);
   const rest = islands.length - FIRST_ISLANDS;
   return (
-    <>
+    <div className="@container space-y-2">
+      {/* 글자를 키워 두 칸에 시각이 들어가지 않으면 한 칸씩 놓는다. */}
       <ul
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline"
+        className="grid gap-px @min-[15rem]:grid-cols-2 overflow-hidden rounded-md border border-hairline bg-hairline"
         aria-label="목적지별 다음 배"
       >
         {(all ? islands : islands.slice(0, FIRST_ISLANDS)).map((island) => (
@@ -93,7 +94,7 @@ function IslandCards({ islands, nowMs }: { islands: readonly FerryIsland[]; nowM
           {all ? `목적지 ${FIRST_ISLANDS}곳만 보기` : `목적지 ${rest}곳 더 보기`}
         </button>
       )}
-    </>
+    </div>
   );
 }
 
@@ -141,7 +142,7 @@ function DepartureRow({ departure, nowMs }: { departure: FerryDeparture; nowMs: 
   const { destinations } = departure;
   const rest = destinations.length - FIRST_DESTINATIONS;
   return (
-    <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 px-3 py-2.5">
+    <li className="grid gap-x-2 px-3 py-2.5 @min-[15rem]:grid-cols-[4.5rem_minmax(0,1fr)]">
       <div className="tabular-nums">
         <p className={`text-sm ${dim ? 'text-muted' : 'font-semibold text-ink'}`}>
           {cancelled ? (
@@ -201,7 +202,7 @@ function DayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: number
   return (
     <>
       <ul
-        className="divide-y divide-hairline rounded-md border border-hairline"
+        className="@container divide-y divide-hairline rounded-md border border-hairline"
         aria-label="배 시간표"
       >
         {withOccurrenceKeys(data.departures, (departure) =>

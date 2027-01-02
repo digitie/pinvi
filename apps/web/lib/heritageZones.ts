@@ -4,7 +4,7 @@ import { apiClient } from '@/lib/api';
 import { featureApi } from '@pinvi/api-client';
 import { heritageZoneLines, type HeritageZoneLines } from '@pinvi/domain';
 import type { FeatureDetailCard } from '@pinvi/schemas';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /** 상세가 연 구역. `lines`가 없으면 읽지 못했거나 그릴 것이 없는 것이다. */
 type Shown = { owner: symbol; lines: HeritageZoneLines | null; retry: () => void };
@@ -28,6 +28,17 @@ function subscribe(notify: () => void) {
   return () => listeners.delete(notify);
 }
 
+/** 사용자가 마지막으로 지도를 움직인 때와, 지금 그린 구역의 상세를 연 때. */
+const time = { moved: -Infinity, opened: -Infinity };
+
+/** 사용자가 지도를 직접 움직였다. */
+export function noteUserMapMove() {
+  time.moved = performance.now();
+}
+
+/** 상세를 연 뒤 사용자가 지도를 직접 움직였는가. */
+export const mapMovedSinceOpen = () => time.moved > time.opened;
+
 const useZoneState = () =>
   useSyncExternalStore(
     subscribe,
@@ -39,12 +50,17 @@ const useZoneState = () =>
 export function useShowHeritageZones(card: FeatureDetailCard | null) {
   const featureId = card?.heritage_zones_available ? card.feature_id : null;
   const [attempt, setAttempt] = useState(0);
+  const opened = useRef(0);
+  useEffect(() => {
+    opened.current = performance.now();
+  }, [attempt]);
   useEffect(() => {
     if (featureId === null) return;
     const owner = Symbol(featureId);
     const controller = new AbortController();
     const show = (lines: HeritageZoneLines | null) => {
       if (controller.signal.aborted) return;
+      time.opened = opened.current;
       update({ shown: { owner, lines, retry: () => setAttempt((count) => count + 1) } });
     };
     featureApi(apiClient)

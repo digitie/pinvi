@@ -1,13 +1,15 @@
 import type { FeatureDetailCard } from '@pinvi/schemas';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { HeritageZoneLayer } from '../components/map/HeritageZoneLayer';
 import { InfoSections } from '../components/map/PlaceInfo';
-import { useShowHeritageZones } from '../lib/heritageZones';
+import { mapMovedSinceOpen, noteUserMapMove, useShowHeritageZones } from '../lib/heritageZones';
 
 const heritageZones = vi.hoisted(() => vi.fn());
 const zoom = vi.hoisted(() => ({ now: 15 }));
+/** 구역에 맞춰 지도를 옮기는 때마다, 그사이 사용자가 지도를 움직였는지. */
+const fits = vi.hoisted(() => vi.fn());
 /** 지도에 넘긴 점선 배열. 그릴 때마다 새 배열이면 선을 지우고 다시 얹는다. */
 const dashes = vi.hoisted(() => new Set<number[]>());
 vi.mock('@pinvi/api-client', async (original) => ({
@@ -18,6 +20,10 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   RouteLine: ({ id, color, dashArray }: { id: string; color: string; dashArray?: number[] }) => {
     if (dashArray) dashes.add(dashArray);
     return <i data-testid="line" data-id={id} data-color={color} data-dash={dashArray?.join()} />;
+  },
+  HeritageZoneFit: ({ lines }: { lines: unknown }) => {
+    useEffect(() => fits(mapMovedSinceOpen()), [lines]);
+    return null;
   },
   AtZoom: ({ min, children }: { min: number; children: ReactNode }) =>
     zoom.now >= min ? children : null,
@@ -55,7 +61,7 @@ function Detail({ card }: { card: FeatureDetailCard }) {
 const view = (shown: FeatureDetailCard | null, map = true) => (
   <>
     {shown && <Detail card={shown} />}
-    {map && <HeritageZoneLayer />}
+    {map && <HeritageZoneLayer onMove={() => {}} />}
   </>
 );
 const LEGAL = /참고용이며 법적 효력이 없습니다/;
@@ -66,6 +72,7 @@ const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20))
 
 beforeEach(() => {
   heritageZones.mockReset();
+  fits.mockReset();
   zoom.now = 15;
 });
 
@@ -89,6 +96,25 @@ it('상세를 연 동안만 지정구역과 보호구역의 선을 그린다', a
   expect(dashes.size).toBe(1);
   rerender(view(null));
   expect(ids()).toEqual([]);
+});
+
+it('구역을 그리면 지도를 한 번 맞추고, 읽는 사이 사용자가 지도를 움직였으면 그대로 둔다', async () => {
+  let answer: (value: unknown) => void = () => {};
+  const zones = { zones: [zone('designated')] };
+  heritageZones.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  const { rerender } = render(view(card('palace')));
+  await settle();
+  act(() => answer(zones));
+  await waitFor(() => expect(fits.mock.calls).toEqual([[false]]));
+  rerender(view(card('palace')));
+  rerender(view(null));
+  noteUserMapMove(); // 앞 장소를 닫고 움직인 것은 세지 않는다.
+  await settle();
+  rerender(view(card('temple')));
+  await settle();
+  noteUserMapMove();
+  act(() => answer(zones));
+  await waitFor(() => expect(fits.mock.calls).toEqual([[false], [true]]));
 });
 
 it('다음 장소를 열면 앞 장소의 늦은 답을 그리지 않는다', async () => {

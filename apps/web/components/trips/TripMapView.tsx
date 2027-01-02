@@ -94,6 +94,7 @@ import { HeadingCone } from '@/components/sky/Heading';
 import { SkyView } from '@/components/sky/SkyView';
 import { useSky } from '@/components/sky/SkyContext';
 import { focusAfterClose } from '@/lib/focusAfterClose';
+import { noteUserMapMove } from '@/lib/heritageZones';
 import { moveMap } from '@/lib/mapDestination';
 import { useHoldWhileOpen, useMapBack } from '@/lib/useMapBack';
 import { useTrailOwners } from '@/lib/useMapTrail';
@@ -743,7 +744,9 @@ function useTripMapViewModel({
       fitCleanupRef.current?.();
       // moveend보다 먼저 기록해 드래그 도중 늦은 UI 응답이 시점을 되돌리지 않게 한다.
       const markUserMove = (event: { originalEvent?: unknown }) => {
-        if (event.originalEvent) userMovedRef.current = true;
+        if (!event.originalEvent) return;
+        noteUserMapMove();
+        userMovedRef.current = true;
       };
       const unbindTap = bindMarkerTap(map);
       map.on('movestart', markUserMove);
@@ -1441,7 +1444,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           className={`h-full ${mapMinHeightClassName}`}
           unsupportedTileFallback={{ label: 'VWorld tile' }}
         >
-          <HeritageZoneLayer />
+          <HeritageZoneLayer onMove={viewModel.beginMarkerMove} />
           <ClusterLayer
             points={clusteredPois}
             radius={28}

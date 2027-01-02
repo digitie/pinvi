@@ -1,6 +1,6 @@
 'use client';
 
-import { AtZoom, Marker, RouteLine } from '@/components/map/vworldPrimitives';
+import { AtZoom, HeritageZoneFit, Marker, RouteLine } from '@/components/map/vworldPrimitives';
 import { useHeritageZoneLines } from '@/lib/heritageZones';
 import { HERITAGE_ZONE_LINES, zoneLabel } from '@pinvi/domain';
 
@@ -13,11 +13,11 @@ const STYLES = {
 
 const LABEL_HALO = '0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff';
 
-/** 국가유산 지정구역(빨간 선)과 보호구역(검은 점선). 상세를 연 동안만 있다. */
-export function HeritageZoneLayer() {
+/** 국가유산 지정구역(빨간 선)과 보호구역(검은 점선). 상세를 연 동안만 있다. `onMove`는 구역에 맞춰 지도를 옮기기 직전에 부른다. */
+export function HeritageZoneLayer({ onMove }: { onMove: () => void }) {
   const lines = useHeritageZoneLines();
   if (!lines) return null;
-  return (['buffer', 'designated'] as const).map((zone) => {
+  const drawn = (['buffer', 'designated'] as const).map((zone) => {
     const data = lines[zone];
     if (!data) return null;
     const style = STYLES[zone];
@@ -50,4 +50,10 @@ export function HeritageZoneLayer() {
       </AtZoom>,
     ];
   });
+  return (
+    <>
+      {drawn}
+      <HeritageZoneFit lines={lines} onMove={onMove} />
+    </>
+  );
 }

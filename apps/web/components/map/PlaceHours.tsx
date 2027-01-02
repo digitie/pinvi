@@ -1,3 +1,4 @@
+import { TimeText } from '@/components/map/TimeText';
 import type { CardHours } from '@pinvi/domain';
 
 export function HoursHeadline({ hours }: { hours: CardHours }) {
@@ -8,7 +9,9 @@ export function HoursHeadline({ hours }: { hours: CardHours }) {
         {hours.active && (
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />
         )}
-        <span className="break-keep">{hours.headline}</span>
+        <span className="break-keep">
+          <TimeText>{hours.headline}</TimeText>
+        </span>
       </span>
       <span className="mt-0.5 block text-xs whitespace-nowrap text-muted tabular-nums">
         {hours.asOf}
@@ -52,7 +55,7 @@ export function PlaceHours({
                       : 'text-right text-muted'
                   }
                 >
-                  {text}
+                  <TimeText>{text}</TimeText>
                 </span>
               </li>
             ))}

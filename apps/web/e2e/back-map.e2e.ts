@@ -226,6 +226,73 @@ test.describe('뒤로 가기와 지도', () => {
         await expect(chip(page)).toHaveCount(0);
       });
 
+      test('국가유산 상세를 열면 구역이 가리지 않게 모두 보이고, 닫으면 보던 자리로 돌아온다', async ({
+        page,
+      }) => {
+        // 지도를 누르기 전에는 점으로 보이는 작은 구역이다.
+        const { lon, lat } = EXPLORE_FEATURE.coord;
+        const ring = (half: number) => [
+          [lon - half, lat - half],
+          [lon + half, lat - half],
+          [lon + half, lat + half],
+          [lon - half, lat + half],
+          [lon - half, lat - half],
+        ];
+        await openExplore(page, async () => {
+          await json(page, /\/features\/[^/]+\/detail-card(\?.*)?$/, () => ({
+            kind: 'place',
+            feature_id: EXPLORE_FEATURE.feature_id,
+            name: '가람궁',
+            coord: EXPLORE_FEATURE.coord,
+            category_label: '궁궐',
+            heritage_zones_available: true,
+          }));
+          await json(page, /\/features\/[^/]+\/heritage-zones$/, () => ({
+            zones: [
+              ['designated', 0.0004],
+              ['buffer', 0.0008],
+            ].map(([kind, half]) => ({
+              title: '가람궁',
+              zone: kind,
+              geometry: { type: 'MultiPolygon', coordinates: [[ring(half as number)]] },
+            })),
+          }));
+        });
+        const before = await camera(page);
+        await marker(page).click();
+        await popup(page).getByRole('button', { name: /상세/ }).click();
+        const sheet = page.getByTestId('feature-detail-modal');
+        await expect(sheet).toBeVisible();
+        await leaves(page, before);
+        for (const label of ['지정구역', '보호구역'])
+          await expect(
+            page.locator('.maplibregl-marker').getByText(label, { exact: true }),
+          ).toBeVisible();
+        await camera(page);
+        const clear = await page.evaluate(() => {
+          const rect = (el: Element) => el.getBoundingClientRect();
+          const names = [...document.querySelectorAll('.maplibregl-marker')].filter((el) =>
+            ['지정구역', '보호구역'].includes(el.textContent ?? ''),
+          );
+          const covers = document.querySelectorAll(
+            '[data-testid="feature-detail-modal"], .maplibregl-ctrl-scale, [data-lifted] button, [data-testid="map-search"]',
+          );
+          return names.flatMap((name) =>
+            [...covers]
+              .filter((cover) => {
+                const [a, b] = [rect(name), rect(cover)];
+                return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+              })
+              .map((cover) => `${name.textContent} ↔ ${cover.className || cover.tagName}`),
+          );
+        });
+        expect(clear).toEqual([]);
+        if (shots) await page.screenshot({ path: `${shots}/zone-fit-${name}.png` });
+        await back(page, 2);
+        await expect(sheet).toHaveCount(0);
+        await returnsTo(page, before);
+      });
+
       test('지도 메뉴는 뒤로 가기로 닫히고 "여기서 주변 보기"는 되돌릴 수 있다', async ({
         page,
       }) => {

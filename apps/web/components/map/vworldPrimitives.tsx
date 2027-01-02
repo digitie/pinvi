@@ -122,6 +122,11 @@ const DynamicAtZoom = dynamic(() => import('./AtZoom').then((module) => module.A
   ssr: false,
 });
 
+const DynamicHeritageZoneFit = dynamic(
+  () => import('./HeritageZoneFit').then((module) => module.HeritageZoneFit),
+  { ssr: false },
+);
+
 const DynamicPinMarker = dynamic<PinMarkerProps>(
   () => import('vworld-map-web').then((module) => module.PinMarker),
   { ssr: false },
@@ -224,6 +229,11 @@ export function MakiMarker(props: MakiMarkerProps) {
 /** children을 그대로 그리는 기본 마커(원형 장소 마커처럼 모양을 앱이 정할 때). */
 export function Marker(props: MarkerProps) {
   return <DynamicMarker {...props} />;
+}
+
+/** 국가유산 구역이 모두 보이게 지도를 옮긴다. 지도 안에서만 쓴다. */
+export function HeritageZoneFit(props: ComponentProps<typeof DynamicHeritageZoneFit>) {
+  return <DynamicHeritageZoneFit {...props} />;
 }
 
 /** 이만큼 확대했을 때만 그린다. 지도 안에서만 쓴다. */
